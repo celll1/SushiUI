@@ -73,7 +73,7 @@ from core.models.minimax_h3.hybrid_spec import (
 
 # The initial preset is resolved only for the matching native block layout.
 DIT_REWIRING_REGION_DEFAULTS: Dict[str, Any] = {"edge_blocks": 1, "down_factor": [2, 2],
-    "temporal_down_factor": [2, 1]}
+    "temporal_down_factor": [2, 1], "detail_skip": "adaptive_parent_v1"}
 
 DIT_HYBRID_DEFAULTS: Dict[str, Any] = {
     "rank": 64, "kernel": 3, "refiner_interval": 4, "skip_interval": 2,

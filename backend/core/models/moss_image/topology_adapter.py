@@ -30,6 +30,8 @@ def validate_retired(metadata,spec):
 
 
 def register_gates(adapter,layers):
+    from .detail_adapters import register
+    register(adapter,layers)
     model=adapter.trainer.transformer;view=gate_view(model)
     if view is not None:
         from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
@@ -99,6 +101,8 @@ class TopologyTransaction:
             raise ValueError('MOSS native structural adapters require U-Net application')
         from core.rewiring.adapters import HybridPayloadTransaction
         self.hybrid=HybridPayloadTransaction(model,files,self.required,restore_topology)
+        from .detail_adapters import Transaction as DetailTransaction
+        self.detail=DetailTransaction(model,files,self.required)
         self.prepared=None
         owners=[]
         for file in files:
@@ -128,6 +132,7 @@ class TopologyTransaction:
         self.installed=True
         try:
             self.hybrid.install()
+            self.detail.install()
             if self.prepared is not None:self.model.rewiring_preservation=self.prepared
             restore_topology(self.model,self.required)
         except BaseException:
@@ -137,6 +142,7 @@ class TopologyTransaction:
         if not self.installed:return
         if self.original is not None:self.model.rewiring_preservation=self.original
         elif hasattr(self.model,'rewiring_preservation'):del self.model.rewiring_preservation
+        self.detail.restore()
         restore_topology(self.model,self.base)
         self.hybrid.restore()
         self.installed=False

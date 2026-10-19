@@ -10049,6 +10049,7 @@ export interface ResidualDiTRewiringSpec {
   token_lift?: "anima_parent_2x2_v1";
   parent_grid?: { version: 1; method: "native_parent_v1"; source_stride: number; target_stride: number; dimensions?: 1 | 2 };
   preserve_output?: "gated_teacher_v1";
+  detail_skip?: "identity" | "adaptive_parent_v1";
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
@@ -10059,6 +10060,8 @@ export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "sc
 }
 export type DiTRewiringSpec = ResidualDiTRewiringSpec | HybridDiTRewiringSpec;
 export interface DiTRewiringPlan {
+  detail_skip_parameters?: number;
+  preservation_parameters?: number;
   feature_fusion_workspace?: { id: string; region: string; stream: string; elements: number }[];
   hybrid_activation_layout?: {
     basis: "per_image_grid_per_batch_item";
@@ -10115,8 +10118,9 @@ export interface DiTRewiringVideoGeometry {
   grid_policy: "independent_spatial_frames_v1" | "packed_target_spatial_frames_v1";
 }
 export interface DiTRewiringParameterCounts {
-  scope: "native_dit"; source: "native_config_census";
-  total: number; shared: number; added: 0;
+  scope: "native_dit" | "native_dit_with_topology"; source: "native_config_census" | "meta_module_census";
+  total: number; shared: number; added: number;
+  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number };
   blocks: { stream: string; index: number; count: number }[];
 }
 export interface HybridInitializationRecord {
@@ -10210,6 +10214,7 @@ export interface DiTRewiringModelInfo {
 }
 export const getDiTRewiringSchema = async (): Promise<{
   hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank"; use_default_modules: boolean };
+  region_defaults: { edge_blocks: number; down_factor: [number, number]; temporal_down_factor: [number, number]; detail_skip: "identity" | "adaptive_parent_v1" };
   presets: Record<string, unknown>; runtime_architectures: string[];
   initialization_defaults: HybridInitializationSettings & {
     phases: HybridInitializationRecord["phases"]; spec: null; item_ids: null;

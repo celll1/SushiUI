@@ -110,6 +110,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
         from core.models.moss_image.reference_training import metadata as reference_metadata
         values.update(reference_metadata(self.trainer))
+        from core.models.moss_image.detail_adapters import metadata as detail_metadata
+        values.update(detail_metadata(self,lora_layers))
         from core.models.moss_image.lora_frozen_text import metadata as frozen_metadata
         return frozen_metadata(self,lora_layers,values)
 
@@ -142,7 +144,11 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         prepare_weights(trainer)
         train_dit=bool(trainer.train_unet)
         choice=trainer.config.get('train_adapter')
+        detail=getattr(trainer.transformer,'rewiring_detail_gates',None)
+        detail_state=None if detail is None else {key:value.detach().clone() for key,value in detail.state_dict().items()}
         trainer.transformer.to(dtype=trainer.weight_dtype).requires_grad_(train_dit).train()
+        if detail is not None:
+            detail.float().load_state_dict(detail_state,strict=True)
         trainer.transformer.text_embedder.requires_grad_(train_dit if choice is None else bool(choice))
         from core.models.moss_image.training_depth import freeze_skipped_blocks
         freeze_skipped_blocks(trainer)
@@ -243,7 +249,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             from core.models.moss_image.target_channel_io import precise_tensor
             from core.models.moss_image.fp8_full import state_items,precise_key as fp8_precise_key
             for key,value in state_items(self.trainer):
-                dtype=self.trainer.output_dtype if value.is_floating_point() and not fp8_precise_key(key,getattr(self.trainer,'_moss_fp8_record',None)) and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and not fp8_precise_key(key,getattr(self.trainer,'_moss_fp8_record',None)) and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','rewiring_detail_gates.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():

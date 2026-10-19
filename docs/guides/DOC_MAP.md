@@ -30,6 +30,7 @@ machine-local working material.
 | [docs/guides/DATABASE_MIGRATION.md](DATABASE_MIGRATION.md) | SQLite schema migration procedure. |
 | [docs/guides/GENERATION_QUEUE_PROCESSOR.md](GENERATION_QUEUE_PROCESSOR.md) | Frontend queue ownership and dispatch invariants. |
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
+| [docs/guides/DIT_ADAPTIVE_DETAIL_SKIP.md](DIT_ADAPTIVE_DETAIL_SKIP.md) | Parent-mean-preserving adaptive boundary gains, structural weights and native MOSS adapter ownership. |
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/guides/NATIVE_DEPTH_CONVERSION.md](NATIVE_DEPTH_CONVERSION.md) | Native layer addition/removal, local/global repair, independent candidates and named optimizer/EMA continuity. |
 | [docs/audits/NATIVE_DEPTH_CONVERSION_20261019.md](../audits/NATIVE_DEPTH_CONVERSION_20261019.md) | Native depth identity tests, full-weight compensation, overfitting findings and output-preservation limits. |
@@ -361,3 +362,5 @@ and must not be referenced as current contracts.
 - [MOSS vision/reference feasibility](../audits/MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md): current text-only encoder inputs and requirements for a learned visual-conditioning route.
 - [MOSS native vision-conditioning foundation](../audits/MOSS_IMAGE_VISION_CONDITIONING_2026_10.md): strict Qwen image packets, actual DiT-loss visual gradients, state cleanup and local component roundtrip; public integration pending.
 - [MOSS native reference generation](../audits/MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md): verified local processor installation, positive-branch image tokens, adapter timelines and HTTP/UI/PNG wiring.
+
+- [MOSS adaptive detail CPU port](../audits/MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md)

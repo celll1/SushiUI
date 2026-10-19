@@ -34,6 +34,8 @@ class OutputPreservation(nn.Module):
 def install(model, spec):
     from .parent_grid import install as install_parent_grid
     install_parent_grid(model, spec, None if spec is None else spec['architecture'])
+    from .detail_gate import install as install_detail_gates
+    install_detail_gates(model, spec)
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
     active = spec is not None and spec.get('preserve_output') is not None
     existing = getattr(model, NAME, None)
@@ -67,6 +69,8 @@ def retire_teacher(model, regions=None):
 
 def validate_loaded(model, missing=(), unexpected=()):
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
+    from .detail_gate import validate_loaded as validate_detail_gates
+    validate_detail_gates(model, missing, unexpected)
     if any(NAME+'.' in name for name in (*missing, *unexpected)):
         raise ValueError('Output-preservation structural weights are missing or unexpected')
     if any('parent_token_io.' in name for name in (*missing, *unexpected)):

@@ -4,7 +4,11 @@ New pooled training presets preserve the initial flat prediction through saved
 region gates and native-stream replay. The replay initially adds compute and is
 retired explicitly after evaluating the coarse-only output. See the current
 [source-grid and preservation contract](VAE_SWAP_SOURCE_GRID.md). Existing saved
-topologies retain their operators and hashes.
+topologies retain their operators and hashes. New presets additionally use
+[adaptive parent-detail gates](DIT_ADAPTIVE_DETAIL_SKIP.md): four learned
+coefficients per boundary start as an exact identity correction. Older specs
+without this declaration retain their hashes and behavior; introduction into a
+saved run requires an explicit structure transition.
 
 Status: implemented experimental option; functional verification accepted by
 the owner on 2026-10-01. Qwen-Image 2.1 has actual GPU/API

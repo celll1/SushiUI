@@ -104,7 +104,7 @@ class HybridModules(nn.Module):
                 if not allow_encoder_replay:
                     raise ValueError("Hybrid encoder replay is incompatible with Block Swap")
                 execution.configure_replay(value, h, w, p, current, execute, coarse,
-                                           parent_active=parent_active, native_prefix=native_prefix)
+                                           parent_active=parent_active, native_prefix=native_prefix, owner=owner)
             return execution
         return run_rewired_stream(hidden, legacy_topology(self.declaration), stream, height, width, prefix,
             context, execute_block, coarse_context, grid_groups=grid_groups, extension_factory=make_execution,
@@ -129,7 +129,7 @@ class HybridExecution:
         self.boundaries = {item["region"]: item["id"] for item in modules.declaration["boundaries"]}
 
     def configure_replay(self, hidden, height, width, prefix, context, execute_block, coarse_context,
-                         *, parent_active=False, native_prefix=None):
+                         *, parent_active=False, native_prefix=None, owner=None):
         from torch.utils.checkpoint import checkpoint
         device = hidden.device
         devices = [device.index if device.index is not None else torch.cuda.current_device()] if hidden.is_cuda else []
@@ -151,7 +151,7 @@ class HybridExecution:
                     run_rewired_stream(value.to(device), topology, stream, height, width,
                         prefix, context, execute_block, coarse_context, grid_groups=groups,
                         extensions=execution, stop_after=item["source_after"],
-                        _parent_active=parent_active, _native_prefix=native_prefix)
+                        _parent_active=parent_active, _native_prefix=native_prefix, owner=owner)
                     return execution.captured
             return checkpoint(prefix_forward, cpu_input, use_reentrant=False)
         self.replay = replay

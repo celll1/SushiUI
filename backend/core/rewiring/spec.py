@@ -61,8 +61,14 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid'}:
+    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid', 'detail_skip'}:
         raise ValueError("Topology has missing or unsupported fields")
+    if 'detail_skip' in value and value['detail_skip'] not in ('identity', 'adaptive_parent_v1'):
+        raise ValueError('Unsupported detail-skip policy')
+    if value.get('detail_skip') == 'adaptive_parent_v1':
+        from .capability import RUNTIME_ARCHITECTURES
+        if value['architecture'] not in RUNTIME_ARCHITECTURES:
+            raise ValueError('Adaptive detail skips require a supported native execution port')
     if 'preserve_output' in value and (value['preserve_output'] != 'gated_teacher_v1' or 'token_lift' in value):
         raise ValueError('Unsupported output-preserving topology')
     if 'parent_grid' in value:
@@ -145,12 +151,14 @@ def validate_spec(value):
     return result
 
 
-def build_spec(architecture, streams, regions, base_config, *, token_lift=None, preserve_output=None, parent_grid=None):
+def build_spec(architecture, streams, regions, base_config, *, token_lift=None, preserve_output=None, parent_grid=None, detail_skip=None):
     extra = {} if token_lift is None else dict(token_lift=token_lift)
     if preserve_output is not None:
         extra['preserve_output'] = preserve_output
     if parent_grid is not None:
         extra['parent_grid'] = parent_grid
+    if detail_skip is not None:
+        extra['detail_skip'] = detail_skip
     return validate_spec(dict(schema_version=VERSION, method=METHOD,
         architecture=architecture, streams=streams, regions=regions,
         base_config_sha256=digest(base_config),
@@ -158,11 +166,12 @@ def build_spec(architecture, streams, regions, base_config, *, token_lift=None, 
 
 
 def build_preset_spec(architecture, streams, regions, base_config, *, token_lift=None):
-    from api.param_defaults import DIT_REWIRING_PRESETS
+    from api.param_defaults import DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS
     preset = DIT_REWIRING_PRESETS[architecture]
     regions = [dict(region, **preset.get('operators', {})) for region in regions]
     return build_spec(architecture, streams, regions, base_config, token_lift=token_lift,
-                      preserve_output=None if token_lift else preset.get('preserve_output'))
+                      preserve_output=None if token_lift else preset.get('preserve_output'),
+                      detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip'])
 
 
 def preview_plan(spec, token_height, token_width):
@@ -193,6 +202,10 @@ def preview_plan(spec, token_height, token_width):
             blocks.append(dict(stream=stream["name"], index=index,
                                **{k: level[k] for k in ("depth", "height", "width", "tokens")}))
     result = dict(levels=list(levels.values()), skip_edges=edges, blocks=blocks)
+    if spec.get('detail_skip') == 'adaptive_parent_v1':
+        result['detail_skip_parameters'] = 4 * len(spec['regions'])
+    if spec.get('preserve_output'):
+        result['preservation_parameters'] = len(spec['regions'])
     if hybrid is not None:
         from .hybrid_partition import convolution_halo
         from .hybrid_spec import hybrid_parameter_counts, activation_layout, feature_fusion_workspace

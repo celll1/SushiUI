@@ -118,7 +118,7 @@ def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None,fp8_re
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
                     from .target_channel_io import precise_tensor
                     from .fp8_full import precise_key as fp8_precise_key
-                    if not fp8_precise_key(key,fp8_record) and not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
+                    if not fp8_precise_key(key,fp8_record) and not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "rewiring_detail_gates.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:

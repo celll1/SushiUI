@@ -104,6 +104,8 @@ def resolve_adapter_topology(model, files, validate_identity, *, preservation_pa
         raise ValueError('Parent-token adapters require an equipped full-parameter checkpoint')
     if required is not None and required.get('preserve_output') and base is None and not preservation_payload:
         raise ValueError('Output-preserving adapters require an equipped full-parameter checkpoint')
+    if required is not None and required.get('detail_skip') == 'adaptive_parent_v1' and base is None and not preservation_payload:
+        raise ValueError('Adaptive detail-skip adapters require an equipped full-parameter checkpoint')
     if any(value != required for value in declarations):
         raise ValueError("Selected LoRAs require different residual topologies")
     if base is not None and required != base:

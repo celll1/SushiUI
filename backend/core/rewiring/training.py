@@ -37,6 +37,11 @@ def validate_training_features(config, architecture=None):
         frozen_moss=frozen_moss or policy(config) is not None
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
+    from api.param_defaults import DIT_REWIRING_REGION_DEFAULTS
+    adaptive = (requested.get('detail_skip') if requested is not None else
+                DIT_REWIRING_REGION_DEFAULTS['detail_skip'] if config.get('dit_rewiring_mode') == 'configure' else None)
+    if adaptive == 'adaptive_parent_v1' and architecture != 'moss_image' and method not in (None,'full','full_finetune'):
+        raise ValueError('Adaptive detail skips require full-parameter training')
     if requested is not None and requested.get('parent_grid'):
         if method not in (None, 'full', 'full_finetune') and not (
                 architecture=='moss_image' and method in {'lora','relora','controlnet'}
@@ -100,7 +105,7 @@ NO_RESUME_SPEC = object()
 
 def validate_loaded_hybrid_training(trainer, model):
     spec = getattr(model, "_residual_unet_spec", None)
-    if spec is not None and spec["method"] == "hybrid_unet_ssdit":
+    if spec is not None:
         from core.training.ops.training_method import resolve_training_method
         validate_training_features(dict(trainer.config, dit_rewiring_spec=spec,
             training_method=resolve_training_method(trainer)), spec["architecture"])

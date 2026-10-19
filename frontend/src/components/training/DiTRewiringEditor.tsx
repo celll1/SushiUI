@@ -248,6 +248,23 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         }}>Start custom layout</button>}
     </div>
     {conversionError && <p role="alert" className="text-red-400">{conversionError}</p>}
+    {current && info?.initial_spec?.detail_skip && <label className="block">Boundary detail skip
+      <select aria-label="Boundary detail skip" value={current.detail_skip ?? "identity"}
+        disabled={!configuring || pending || hybridEditing}
+        className="ml-2 rounded bg-gray-800 p-1" onChange={event => {
+          onValidated?.(null);
+          onChange("configure", { ...current, detail_skip: event.target.value as "identity" | "adaptive_parent_v1" });
+        }}>
+        <option value="adaptive_parent_v1">{current.architecture === "moss_image" ? "Adaptive parent detail (structural weights)" : "Adaptive parent detail (full parameter)"}</option>
+        <option value="identity">Fixed identity (legacy)</option>
+      </select>
+    </label>}
+    {current?.detail_skip === "adaptive_parent_v1" && <p className="text-gray-400">
+      Learned detail gain uses encoder and decoder features, preserving each parent mean.
+      Starts at gain 1 to retain the current output; can attenuate detail toward 0 or amplify it toward 2.
+      {plan?.detail_skip_parameters !== undefined && <> Adds {plan.detail_skip_parameters} parameters.</>}
+      {" "}Existing checkpoints require an explicit structure transition. Quality improvement requires training.
+    </p>}
     <MingGlobalSummary info={info?.ming_partition_global} />
     {current?.preserve_output && <p className="text-gray-400">
       Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
@@ -279,7 +296,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         ? `Checkpoint initialized with a native teacher: ${info.initialization.sample_count} samples, ${info.initialization.phases.reduce((total, phase) => total + phase.updates, 0)} updates, seed ${info.initialization.seed}. This records its origin; weights may have been fine-tuned since initialization.`
         : "Checkpoint initialization lineage is unknown."}
     </p>}
-    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.architecture === "moss_image" && current.parent_grid ? "MOSS parent grids support full-parameter training and equipped LoRA/Control inheritance; LoRA saves complete spatial and skip weights." : current.token_lift || current.parent_grid ? "Parent-token topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "moss_image" ? "Training Block Swap supports GPU/CPU saved skips with CUDA, checkpointing, a fused-backward optimizer and GAS1; corrections stay resident. Teacher and encoder replay, EMA and H2D-only mode are refused." : current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
+    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.architecture === "moss_image" && (current.parent_grid || current.detail_skip === "adaptive_parent_v1") ? "MOSS supports full-parameter training and complete structural LoRA/ReLoRA weights; parent IO requires equipped inheritance, and Control keeps base gates fixed." : current.token_lift || current.parent_grid || current.detail_skip === "adaptive_parent_v1" ? "Parent-token and adaptive detail-skip topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "moss_image" ? "Conventional MOSS block streaming supports partitions, accumulation, EMA and replay; plain fused paths retain their checkpoint and optimizer restrictions. Structural corrections stay resident." : current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
     {info && <DiTParameterSummary counts={info.parameter_counts} plan={plan} spec={current} />}
     {current && <>
       {info?.video_geometry && <p className="my-2 text-gray-400">Spatial grids and skip connections apply independently to each video frame. Frame count and audio tokens stay at native resolution.</p>}

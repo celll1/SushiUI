@@ -3997,8 +3997,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [presets, hybrid_defaults, runtime_architectures, initialization_defaults, initializer_architectures]
+                required: [presets, region_defaults, hybrid_defaults, runtime_architectures, initialization_defaults, initializer_architectures]
                 properties:
+                  region_defaults:
+                    type: object
+                    required: [edge_blocks, down_factor, temporal_down_factor, detail_skip]
+                    properties:
+                      edge_blocks: {type: integer, minimum: 1}
+                      down_factor: {type: array, items: {type: integer}}
+                      temporal_down_factor: {type: array, items: {type: integer}}
+                      detail_skip: {type: string, enum: [identity, adaptive_parent_v1], example: adaptive_parent_v1}
                   initialization_defaults:
                     type: object
                     description: Central defaults for HybridInitializationRequest; includes the ordered fitting phases.
@@ -4407,6 +4415,14 @@ paths:
                     additionalProperties: true
                     description: Resolution levels, blocks and skip edges. Hybrid plans report hybrid_parameter_counts, hybrid_convolution_halo and hybrid_activation_layout. Activation layout counts logical retained bypass, low-input and compressed-skip elements per image grid and batch item, with capture/release block phases and per-stream peak. Multiply by element bytes, batch and layer grids; this excludes autograd, aliased storage, prefix, temporaries, weights and optimizer and is not measured peak VRAM. Halo excludes global attention equivalence.
                     properties:
+                      detail_skip_parameters:
+                        type: integer
+                        minimum: 0
+                        description: Four FP32 coefficients per region when adaptive_parent_v1 is selected.
+                      preservation_parameters:
+                        type: integer
+                        minimum: 0
+                        description: One output-preservation coefficient per region when gated_teacher_v1 is selected.
                       hybrid_activation_layout: {$ref: '#/components/schemas/HybridDiTActivationLayout'}
                       feature_fusion_workspace:
                         type: array
@@ -13662,14 +13678,21 @@ components:
               peak_phase: {type: string, enum: [before, after]}
     DiTRewiringParameterCounts:
       type: object
-      description: Logical native DiT parameter census for Anima, Ming-Image 0.1 and Qwen-Image 2.1. Includes internal conditioning bridges; excludes external text encoders, VAE and added hybrid modules.
+      description: Logical DiT parameter census. Includes internal conditioning bridges; excludes external text encoders and VAE. MOSS meta-module counts include installed topology weights and identify the hybrid/detail portions so previews do not count them twice.
       required: [scope, source, total, shared, added, blocks]
       properties:
-        scope: {type: string, enum: [native_dit]}
-        source: {type: string, enum: [native_config_census]}
+        scope: {type: string, enum: [native_dit, native_dit_with_topology]}
+        source: {type: string, enum: [native_config_census, meta_module_census]}
         total: {type: integer, minimum: 0, example: 7115124736}
         shared: {type: integer, minimum: 0}
-        added: {type: integer, enum: [0]}
+        added: {type: integer, minimum: 0}
+        topology_parameters:
+          type: object
+          required: [hybrid, detail_skip]
+          properties:
+            hybrid: {type: integer, minimum: 0}
+            detail_skip: {type: integer, minimum: 0}
+            preservation: {type: integer, minimum: 0}
         blocks:
           type: array
           items:
@@ -13864,6 +13887,11 @@ components:
           type: string
           enum: [gated_teacher_v1]
           description: Preserve the flat native stream at initialization using a zero gate per region. Both fine and coarse paths run until the teacher is explicitly retired. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights.
+        detail_skip:
+          type: string
+          enum: [identity, adaptive_parent_v1]
+          example: adaptive_parent_v1
+          description: Adaptive boundary detail gain conditioned on encoder mean, detail energy and decoder features. Four zero-initialized coefficients per region preserve the current prediction exactly; gain ranges from 0 to 2 and stays constant within each parent cell/channel, preserving the parent mean. Full-parameter training, or native MOSS complete structural adapter ownership; MOSS Control retains fixed base gates. Structural weights must be saved. Absent means legacy identity and is never inserted when loading older artifacts. New U-Net presets use the schema region default. Changing an existing checkpoint requires an explicit structure transition.
         stream_widths:
           type: object
           additionalProperties: {type: integer, minimum: 1, maximum: 16384}
@@ -29130,6 +29158,7 @@ components:
             applying a native structural adapter requires U-Net application even when its trainable factors are text-only.
             MOSS FP32 ReLoRA may configure native-grid residual/gated/hybrid structure on a native base;
             ordinary MOSS Qwen-only LoRA/LoHa/LoKr and floating DoRA also retain fixed native structure; new native gate/hybrid payloads are saved even with train_unet=false, remain frozen outside optimizer/merge targets, and require caption or Qwen training. Parent and equipped-source ReLoRA inherit without edits.
+            MOSS Control may explicitly name the identical inherited checkpoint specification; configuring a new Control structure remains refused.
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             New Anima presets use one nearest-delta region and parent-average RoPE.

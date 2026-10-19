@@ -159,5 +159,7 @@ def parameter_counts(config,spec=None):
     native=sum(parameter.numel() for parameter in model.parameters())
     if spec is not None:restore_topology(model,spec)
     total=sum(parameter.numel() for parameter in model.parameters())
-    return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,
+    parts={key:sum(parameter.numel() for parameter in getattr(model,name,torch.nn.Module()).parameters())
+        for key,name in (('hybrid','rewiring_modules'),('detail_skip','rewiring_detail_gates'),('preservation','rewiring_preservation'))}
+    return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,topology_parameters=parts,
         blocks=[dict(stream='main',index=index,count=value) for index,value in enumerate(counts)])

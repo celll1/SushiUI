@@ -8,7 +8,7 @@ def split_layers(layers):
     for name,layer in layers.items():
         if getattr(layer,'_moss_frozen_qwen',False):continue
         if isinstance(layer,FullModulePayload):
-            if name not in {'rewiring_modules','moss_unet_gates','moss_partition_global_adapter'}:
+            if name not in {'rewiring_modules','moss_unet_gates','moss_detail_gates','moss_partition_global_adapter'}:
                 raise ValueError('Unknown MOSS ReLoRA structural payload')
             if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in layer.branch_tensors().values()):
                 raise ValueError('MOSS ReLoRA structural payload requires finite FP32 tensors')

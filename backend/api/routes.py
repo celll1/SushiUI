@@ -15947,7 +15947,8 @@ class TrainingRunCreateRequest(BaseModel):
             validate_training_options(self.model_dump(), method=self.training_method)
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
             from core.rewiring.training import supports_configured_training
-            if not supports_configured_training(architecture,self.training_method):
+            inherited_control=(architecture=="moss_image" and self.training_method=="controlnet" and self.dit_rewiring_mode=="inherit")
+            if not inherited_control and not supports_configured_training(architecture,self.training_method):
                 raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
             from core.rewiring.training import validate_training_features
             validate_training_features(self.model_dump(), architecture)

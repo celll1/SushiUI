@@ -36,7 +36,7 @@ def initialize(trainer):
     from .training_options import artifact_topology
     if spec is not None and getattr(trainer,'model_path',None) and artifact_topology(trainer.model_path) is None:
         # New structural payloads are checkpoint-owned, so initialization RNG cannot identify the source.
-        identity=parent_source_digest(trainer.transformer,exclude_prefixes=('rewiring_modules.','rewiring_preservation.'))
+        identity=parent_source_digest(trainer.transformer,exclude_prefixes=('rewiring_modules.','rewiring_preservation.','rewiring_detail_gates.'))
     else:identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
     if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']) or getattr(trainer,'_moss_lora_frozen_text',False):

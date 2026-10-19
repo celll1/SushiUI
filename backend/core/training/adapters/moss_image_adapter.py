@@ -10,8 +10,14 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
     LORA_LAYER_CLS=MiniMaxH3LoRALinearLayer
 
     @property
+    def carries_native_structure(self):
+        spec=getattr(self.trainer.transformer,'_residual_unet_spec',None)
+        return bool(hasattr(self.trainer,'relora_merge_every') and getattr(self.trainer,'_moss_native_base',False)
+            and spec is not None)
+
+    @property
     def owns_hybrid_payload(self):
-        if hasattr(self.trainer,'relora_merge_every'):return bool(self.trainer.train_unet)
+        if hasattr(self.trainer,'relora_merge_every'):return bool(self.trainer.train_unet or self.carries_native_structure)
         return bool(self.trainer.train_unet or self.trainer.config.get('train_adapter') is True)
     def apply_lora_to_unet(self,lora_layers):
         if (getattr(self.trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(self.trainer,'_moss_parent_lora_base_digest'):
@@ -50,6 +56,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         if hasattr(self.trainer,'relora_merge_every'):
             from core.models.moss_image.relora import initialize
             initialize(self.trainer)
+        if self.carries_native_structure and 'moss_unet_gates' not in lora_layers:
+            from core.models.moss_image.topology_adapter import register_gates
+            register_gates(self,lora_layers)
         from core.models.moss_image.text_adapters import install_training
         return install_training(self,lora_layers)
 
@@ -79,7 +88,7 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         global_metadata=payload_metadata(self.trainer) if 'moss_partition_global_adapter' in lora_layers else {}
         text=bool(getattr(self.trainer,'train_text_encoder',self.trainer.config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])))
         text=text or getattr(self.trainer,'_moss_lora_frozen_text',False)
-        dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers)
+        dit=any(self.lora_components.get(name) in (LORA_COMPONENT_UNET,LORA_COMPONENT_ADAPTER) for name in lora_layers) or self.carries_native_structure
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         from core.models.moss_image.fp8_base import metadata as fp8_metadata
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata

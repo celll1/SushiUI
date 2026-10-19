@@ -1,5 +1,8 @@
 # MOSS configured native ReLoRA
 
+> Historical acceptance snapshot. The new gate/hybrid DiT-ownership restriction
+> below is superseded by the [frozen-structure follow-up](MOSS_IMAGE_NATIVE_FROZEN_STRUCTURE_2026_10.md).
+
 2026-10-20, `codex/moss-image`, after `9d71b0225`.
 
 ## Shipped behavior

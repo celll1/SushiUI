@@ -6633,6 +6633,27 @@ paths:
                   optimizer: adamw
                   gradient_accumulation_steps: 3
                   sample_every: 0
+              moss_native_frozen_structure_relora:
+                summary: Configure a frozen native gated U-Net and train only caption/Qwen ReLoRA
+                value:
+                  training_method: relora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-frozen-unet-relora
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  dit_rewiring_mode: configure
+                  dit_rewiring_spec: null
+                  train_unet: false
+                  train_adapter: true
+                  train_text_encoder: true
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  optimizer: adamw
+                  sample_every: 0
               moss_sigma_null_lora:
                 summary: MOSS sigma-dependent aligned null labels with shared stochastic guidance draws
                 value:
@@ -13932,7 +13953,7 @@ components:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
             architecture: {enum: [anima, ming_image_01, qwen_image_21, moss_image]}
-          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control/ReLoRA inheritance. Native MOSS bases also support configured native-grid residual/gated/hybrid FP32 ReLoRA; newly owned gate/hybrid payloads require train_unet=true. Parent-token ReLoRA retains equipped-base inheritance. Body-owned ReLoRA saves complete structural payloads outside Linear merges and requires strength one without step modulation for generation; caption-only and optional Qwen ReLoRA may retain the equipped hybrid body frozen; only Linear adapters merge, while exported body-owned structural payloads retain their optimizer state and frozen equipped payloads stay unchanged. Hybrid training Block Swap requires GPU/CPU skip storage, CUDA, checkpointing, a fused-backward optimizer and GAS1. For MOSS, conventional merge-refresh streaming supports structural FP32 ReLoRA, including partitions and CPU/GPU skip storage; immutable H2D-only ReLoRA remains refused. Other hybrid mutable-streaming restrictions still apply. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
+          description: Experimental fixed-width Anima/Ming/Qwen 2.1/MOSS hybrid for full-parameter and supported LoRA training. MOSS supports topology-preserving parent additions and equipped LoRA/Control/ReLoRA inheritance. Native MOSS bases also support configured native-grid residual/gated/hybrid FP32 ReLoRA; new native gate/hybrid payloads are saved even with train_unet=false, remain frozen outside optimizer/merge targets, and require caption or Qwen training. Parent-token ReLoRA retains equipped-base inheritance. Body-owned ReLoRA saves complete structural payloads outside Linear merges and requires strength one without step modulation for generation; caption-only and optional Qwen ReLoRA may retain the equipped hybrid body frozen; only Linear adapters merge, while exported body-owned structural payloads retain their optimizer state and frozen equipped payloads stay unchanged. Hybrid training Block Swap requires GPU/CPU skip storage, CUDA, checkpointing, a fused-backward optimizer and GAS1. For MOSS, conventional merge-refresh streaming supports structural FP32 ReLoRA, including partitions and CPU/GPU skip storage; immutable H2D-only ReLoRA remains refused. Other hybrid mutable-streaming restrictions still apply. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
     HybridDiTBoundary:
       type: object
       additionalProperties: false
@@ -29080,8 +29101,10 @@ components:
           example: configure
           description: >-
             Inherit the checkpoint topology, or configure a new residual U-Net.
+            Native MOSS ReLoRA can retain a fixed residual graph during Qwen-only updates;
+            applying a native structural adapter requires U-Net application even when its trainable factors are text-only.
             MOSS FP32 ReLoRA may configure native-grid residual/gated/hybrid structure on a native base;
-            newly owned gate/hybrid payloads require train_unet=true. Parent and equipped-source ReLoRA inherit without edits.
+            new native gate/hybrid payloads are saved even with train_unet=false, remain frozen outside optimizer/merge targets, and require caption or Qwen training. Parent and equipped-source ReLoRA inherit without edits.
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             New Anima presets use one nearest-delta region and parent-average RoPE.

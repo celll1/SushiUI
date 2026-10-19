@@ -229,7 +229,8 @@ def export_cumulative(adapter,layers):
 
 def frozen_caption_recipe(trainer):
     if (not hasattr(trainer,'relora_merge_every') or trainer.train_unet
-            or trainer.config.get('train_adapter') is not True):return None
+            or not (trainer.config.get('train_adapter') is True
+                or getattr(getattr(trainer,'adapter',None),'carries_native_structure',False))):return None
     spec=getattr(trainer.transformer,'_residual_unet_spec',None)
     # Pure parent continuation already binds its original equipped base.
     if spec is None or spec.get('parent_grid') and spec['method']!='hybrid_unet_ssdit':return None

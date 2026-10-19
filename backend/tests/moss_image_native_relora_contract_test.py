@@ -10,7 +10,7 @@ from moss_image_native_structural_adapter_test import assert_generation
 from moss_image_frozen_text_execution_test import owner,data,train
 
 
-@pytest.mark.parametrize('boundary',['equipped','parent','missing_payload_owner','text_only','wrong_base',
+@pytest.mark.parametrize('boundary',['equipped','parent','no_training_targets','extended_algorithm','wrong_base',
     'inherit_edits','bf16_weights','bf16_training','bf16_factors','amp','h2d_only','no_preset'])
 def test_invalid_native_relora_contract_refuses_before_component_load(tmp_path,monkeypatch,boundary):
     if boundary=='equipped':
@@ -25,8 +25,8 @@ def test_invalid_native_relora_contract_refuses_before_component_load(tmp_path,m
         from moss_image_parent_grid_test import parent_spec
         from core.models.moss_image.model import load_transformer
         config['dit_rewiring_spec']=parent_spec(load_transformer(tmp_path/'base',dtype=torch.float32))
-    elif boundary=='missing_payload_owner':config['train_unet']=False
-    elif boundary=='text_only':config.update(train_unet=False,train_adapter=False,train_text_encoder=True)
+    elif boundary=='no_training_targets':config.update(train_unet=False,train_adapter=False,train_text_encoder=False)
+    elif boundary=='extended_algorithm':config['adapter_algorithm']='loha'
     elif boundary=='wrong_base':config['dit_rewiring_spec']=dict(spec,base_config_sha256='0'*64)
     elif boundary=='inherit_edits':config['dit_rewiring_mode']='inherit'
     elif boundary=='bf16_weights':config['weight_dtype']='bf16'

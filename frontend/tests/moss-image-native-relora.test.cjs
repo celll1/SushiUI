@@ -38,5 +38,5 @@ test('the form keeps model/draft validation and full-only structure transitions'
   assert.ok(form.includes('validatedRewiring?.modelPath !== rewiringModelPath'));
   assert.ok(form.includes('validatedRewiring?.input !== params.dit_rewiring_spec'));
   assert.ok(form.includes("onTransition={trainingMethod === 'full_finetune'"));
-  assert.ok(form.includes('new gate/hybrid payloads require U-Net training'));
+  assert.ok(form.includes('new gate/hybrid weights can stay frozen during caption/Qwen-only training'));
 });

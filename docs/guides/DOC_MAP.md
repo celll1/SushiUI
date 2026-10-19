@@ -354,3 +354,5 @@ and must not be referenced as current contracts.
 - [MOSS fixed-Qwen structural execution](../audits/MOSS_IMAGE_FROZEN_TEXT_EXECUTION_2026_10.md): CPU source/factor alignment, gated/hybrid/Parent learning, offload/stream/AOT and pending continuation.
 - [MOSS native-base structural adapters](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md): gated/hybrid configure, frozen Qwen and algebra/precision continuation, generation cleanup and rollback.
 - [MOSS configured native ReLoRA](../audits/MOSS_IMAGE_NATIVE_RELORA_2026_10.md): new native-grid structures, automatic topology resume, API/YAML method parity and validated MOSS hybrid form saves.
+
+- [MOSS native frozen-structure ReLoRA](../audits/MOSS_IMAGE_NATIVE_FROZEN_STRUCTURE_2026_10.md): fixed residual/gate/hybrid payloads during caption/Qwen-only training, CPU continuation and generation acceptance.

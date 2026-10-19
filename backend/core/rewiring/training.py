@@ -50,8 +50,6 @@ def validate_training_features(config, architecture=None):
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))
-    if moss_relora and config.get('dit_rewiring_mode')=='configure' and (protected or hybrid) and not config.get('train_unet',TRAINING_DEFAULTS['train_unet']):
-        raise ValueError('MOSS configured structural ReLoRA requires train_unet=true to retain its payload')
     if protected:
         if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and
                 (method=='lora' or moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):

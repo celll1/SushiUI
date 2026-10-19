@@ -1,4 +1,4 @@
-"""Live native image conditioning with checkpoint-bound reference sources."""
+"""Native image conditioning with checkpoint-bound reference sources."""
 import hashlib
 import json
 from pathlib import Path
@@ -18,8 +18,11 @@ def validate_config(config):
     value=config.get('use_reference_images',D['use_reference_images'])
     if type(value) is not bool:raise ValueError('MOSS use_reference_images must be boolean')
     if not value:return
-    if config.get('text_encoding_mode',D['text_encoding_mode'])!='onthefly_gpu':
-        raise ValueError('MOSS native reference training requires text_encoding_mode=onthefly_gpu; reference caches are not connected yet')
+    mode=config.get('text_encoding_mode',D['text_encoding_mode'])
+    if mode not in ('onthefly_gpu','pre_encoded_cache'):
+        raise ValueError('MOSS native reference training requires onthefly_gpu or pre_encoded_cache')
+    if mode=='pre_encoded_cache' and config.get('train_text_encoder',D['train_text_encoder']):
+        raise ValueError('MOSS reference caches require a frozen Qwen encoder')
     if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
         raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
     if config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
@@ -146,18 +149,28 @@ def configure(trainer,datasets,enabled):
 
 def recipe(trainer):
     value=stable_recipe(trainer)
-    if value is not None:return dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None))
+    if value is not None:
+        result=dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None))
+        if trainer.config.get('text_encoding_mode',D['text_encoding_mode'])=='pre_encoded_cache':
+            from .reference_cache import FORMAT as cache_format
+            result['cache_format']=cache_format
+        return result
     inherited=getattr(trainer,'_moss_reference_inherited_recipe',None)
     return None if inherited is None else dict(format='moss-inherited-reference-v1',conditioning=inherited)
 
 
-def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
-    processor,_=_processor(trainer)
+def checked_images(trainer,item,dataset_id):
     key=(str(dataset_id),str(Path(item['image_path']).resolve()));references=paths(item)
     if trainer._moss_reference_bindings.get(key)!=references:raise ValueError('MOSS reference pairing changed during training')
     images,rows=load_images(references)
     if any(trainer._moss_reference_sources.get(path)!=row for path,row in zip(references,rows)):
         raise ValueError('MOSS reference image content changed during training')
+    return images,rows
+
+
+def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
+    processor,_=_processor(trainer)
+    images,_=checked_images(trainer,item,dataset_id)
     from .conditioning import encode_prompts
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     device=next(trainer.text_encoder.parameters()).device

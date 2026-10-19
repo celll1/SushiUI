@@ -1285,7 +1285,7 @@ _add_training_feature_unsupported(
     "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge")
 
 _add_training_feature_advisory('moss_image','reference_images','experimental',
-    'Native Qwen image references support LoRA/Full/FP32 ReLoRA/Control with live onthefly_gpu encoding and static paired datasets. The vision tower stays frozen; optional language training remains available. CFG null removes caption and image references together. Processor identity and decoded RGB contents bind exact continuation. Cached text modes, online collection, dataset rebasing and vision updates remain refused. Tiny CPU training/continuation is verified; official GPU quality is pending.')
+    'Native Qwen image references support LoRA/Full/FP32 ReLoRA/Control with live onthefly_gpu encoding or frozen-Qwen pre_encoded_cache and static paired datasets. The vision tower stays frozen; optional language training remains available. CFG null removes caption and image references together. Processor identity and decoded RGB contents bind exact continuation. Swap/prefetch reference modes, online collection, dataset rebasing and vision updates remain refused. Content-bound atomic reference caches preserve ordered images, caption/null labels and frozen conditioner identity. Tiny CPU training/continuation is verified; official GPU quality is pending.')
 
 # --- Text-encoder training --------------------------------------------------
 # Declared where the text encoder is frozen by the adapter regardless of the

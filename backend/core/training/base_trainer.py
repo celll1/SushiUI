@@ -15567,6 +15567,10 @@ class BaseTrainer(ABC):
         epoch_info = f" (Epoch {epoch_num + 1})" if epoch_num is not None else ""
         print(f"{self.log_prefix} Validating and generating text encoder caches ({arch_name}){epoch_info}...")
 
+        if self.is_moss_image and self.config.get('use_reference_images', _TRAINING_DEFAULTS['use_reference_images']):
+            from core.models.moss_image.reference_cache import generate
+            return generate(self,datasets,text_encoder_caches,progress_callback)
+
         # Collect captions per dataset
         dataset_captions = {}
         total_captions = 0
@@ -19894,6 +19898,13 @@ class BaseTrainer(ABC):
                                 )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
+
+                        elif self.is_moss_image and use_reference_images and text_encoding_mode == "pre_encoded_cache":
+                            from core.models.moss_image.reference_cache import load_item
+                            embeddings,auxiliary=load_item(self,item,dataset.unique_id,caption,text_encoder_caches,
+                                cfg_null=caption_is_cfg_null)
+                            text_embeddings_list.append(embeddings.to(self.device,non_blocking=True))
+                            auxiliary_data_list.append(self._aux_to_device(auxiliary))
 
                         elif text_encoding_mode == "pre_encoded_cache":
                             # Load from disk cache (per-dataset)

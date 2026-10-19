@@ -29021,11 +29021,11 @@ components:
             reference latents; SenseNova inserts understanding-tower image tokens
             into the prompt prefix; SD1.5/SDXL append SigLIP2 VE tokens and require
             vision_encoder_path (selecting one automatically arms this flag).
-            MOSS uses native Qwen image tokens with frozen vision, live
-            onthefly_gpu text encoding and static paired datasets; CFG null
-            drops caption and images together. Reference-aware cached modes,
+            MOSS uses native Qwen image tokens with frozen vision and static paired datasets.
+            Select onthefly_gpu, or pre_encoded_cache when Qwen is frozen. CFG null
+            drops caption and images together. Swap/prefetch reference modes,
             online collection, dataset rebasing and vision updates are unsupported.
-          x-moss-contract: Native Qwen references use onthefly_gpu; vision stays frozen, CFG null drops caption and image references together, and immutable dataset/processor identity binds exact continuation. Cached text modes, online reference collection and vision updates remain unsupported.
+          x-moss-contract: Native Qwen references use onthefly_gpu, or pre_encoded_cache with frozen Qwen. Atomic reference caches bind ordered RGB images, processor, frozen conditioner, caption and CFG-null identity and rebuild corrupt entries. Vision stays frozen; CFG null drops caption and references together. Swap/prefetch reference modes, online collection, dataset rebasing and vision updates remain unsupported.
         # SigLIP2 Vision Encoder
         vision_encoder_path:
           type: string

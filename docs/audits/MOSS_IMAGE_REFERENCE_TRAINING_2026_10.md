@@ -1,5 +1,7 @@
 # MOSS native reference training
 
+Follow-up: frozen-Qwen `pre_encoded_cache` is now implemented in the [reference cache audit](MOSS_IMAGE_REFERENCE_CACHE_2026_10.md). The live-only/cache-refusal boundary below records the original acceptance scope.
+
 2026-10-20, `codex/moss-image`, based on `341a5cf8b`. CPU/static only;
 no server lifecycle operations or GPU queries/context were used.
 

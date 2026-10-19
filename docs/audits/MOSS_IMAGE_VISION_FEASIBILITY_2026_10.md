@@ -1,6 +1,6 @@
 # MOSS learned vision/reference conditioning feasibility
 
-Update 2026-10-20: [live frozen-vision reference training](MOSS_IMAGE_REFERENCE_TRAINING_2026_10.md) is now integrated. Vision parameter updates and reference-aware cached modes remain outstanding. The initial feasibility findings below describe the earlier boundary.
+Update 2026-10-20: [live frozen-vision reference training](MOSS_IMAGE_REFERENCE_TRAINING_2026_10.md) is now integrated. Frozen-Qwen pre-encoded reference caches are now covered by the [cache audit](MOSS_IMAGE_REFERENCE_CACHE_2026_10.md). Vision updates, swap/prefetch reference modes and online journals remain outstanding. The initial feasibility findings below describe the earlier boundary.
 
 Public training integration was outstanding at the initial audit.  Standalone [native reference generation](MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md) is now wired. A first internal image-packet and
 gradient path is implemented and CPU verified in the [foundation audit](MOSS_IMAGE_VISION_CONDITIONING_2026_10.md); training dataset/API/job wiring is now covered by the linked follow-up; vision update ownership remains incomplete.
@@ -10,7 +10,7 @@ identifies Base as text-to-image. The pinned
 [official pipeline](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base/blob/1ceede80badddd6a7812069619edaa5633587192/pipeline_moss_image.py)
 is recorded in `backend/core/models/moss_image/vendor/SOURCE.md`.
 
-## Current source evidence
+## Initial source evidence (historical)
 
 - `text.build_text_encoder` constructs a complete `Qwen3_5Model`, including the
   visual tower. Loading that tower does not imply it receives training input.
@@ -50,5 +50,4 @@ removing those refusals, the following must be implemented together:
 No new conditioning format or pretrained capability is claimed by this note.
 The initial seven related entries were pending. The live reference flag now has
 a conditional implementation; six vision-update/LR/routing entries remain
-`pending_or_refused`. Reference-aware caches and online journals are additional
-remaining work.
+`pending_or_refused`. Swap/prefetch reference modes and online journals remain additional work.

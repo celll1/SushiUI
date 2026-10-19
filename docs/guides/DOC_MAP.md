@@ -364,3 +364,5 @@ and must not be referenced as current contracts.
 - [MOSS native reference generation](../audits/MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md): verified local processor installation, positive-branch image tokens, adapter timelines and HTTP/UI/PNG wiring.
 
 - [MOSS adaptive detail CPU port](../audits/MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md)
+
+- [MOSS native reference disk caches](../audits/MOSS_IMAGE_REFERENCE_CACHE_2026_10.md): frozen-Qwen cache identities, corrupt-entry rebuild and CPU/live parity acceptance.

@@ -169,7 +169,10 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     codec=read_vae_declaration(metadata)
     from .codec_artifact import is_native_bundle
     native_bundle=is_native_bundle(codec)
-    if native_bundle and (alignment is not None or native_io is not None):raise ValueError('Native MOSS codec cannot carry alignment or migrated IO')
+    if native_bundle and (alignment is not None or native_io is not None):
+        if native_io is not None:raise ValueError('Native MOSS codec cannot carry migrated IO')
+        from .codec_artifact import validate_clean_alignment
+        validate_clean_alignment(codec,alignment)
     if not native_bundle and (alignment is not None or native_io is not None)!=bool(codec):
         raise ValueError('MOSS saved codec and alignment declarations must appear together')
     embedded=[key for key in state if key.startswith('vae.')]

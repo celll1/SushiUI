@@ -31,12 +31,34 @@ def read(value):
 
 
 @contextmanager
-def target_input(model):
+def target_input(model,*,native_record=None):
     from .clean_io_conversion import validate_source
     from .target_channel_io import MossTargetChannelIO,fuse
     from .native_io_structure import snapshot,restore
     from .residual_unet import native_config
-    pair=validate_source(model,allow_legacy=True)
+    pair=validate_source(model,allow_legacy=True,native_record=native_record)
+    if isinstance(pair,dict):
+        from core.models.components import native_codec_io
+        previous=native_codec_io.declaration(model)
+        missing=object();identity=model.__dict__.get('_moss_codec_artifact_identity',missing)
+        weight=model.final_linear_video.weight.detach().clone()
+        declaration=dict(native_codec_io.identity_declaration(pair),channel_io='target_channels_v1')
+        with torch.random.fork_rng(devices=[]):replacement=MossTargetChannelIO(declaration,model.config.dim,2)
+        replacement.to(model.final_linear_video.weight)
+        replacement.calibrated.fill_(True);replacement._ready=True
+        for parameter in replacement.parameters():parameter.requires_grad_(model.final_linear_video.weight.requires_grad)
+        replacement.eval()
+        model.__dict__.pop(native_codec_io.ATTR,None)
+        model.vae_latent_bridge=replacement
+        try:yield None
+        except BaseException:
+            del model.vae_latent_bridge
+            model.final_linear_video.weight.data.copy_(weight)
+            if previous is not None:setattr(model,native_codec_io.ATTR,previous)
+            if identity is missing:model.__dict__.pop('_moss_codec_artifact_identity',None)
+            else:model._moss_codec_artifact_identity=identity
+            raise
+        return
     if isinstance(pair,MossTargetChannelIO):
         yield None
         return

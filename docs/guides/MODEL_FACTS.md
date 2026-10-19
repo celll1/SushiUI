@@ -3919,3 +3919,14 @@ run mutation controls to the affected output directory. Deferred-response,
 uncertain-submit, cancellation-ID and unmount/StrictMode behavior is hook-tested.
 See `docs/audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md`; live-browser/GPU
 acceptance remains pending.
+
+
+MOSS native/plain clean-head follow-up (2026-10-19): explicit sample-head
+conversion now accepts native external or embedded FLUX.2 codecs and saved plain
+codec IO. Identity input corrections preserve coordinates; independent readout
+regression fits the source teacher's clean estimate. Native VAE weights/BN and
+shared DiT owners stay intact. Clean outputs retain codec-bound provenance;
+plain conversion history becomes archived initialization evidence, not an active
+plain-velocity contract. Fresh optimizer, held-out manifest/ridge and no velocity
+refiner remain required. See `docs/audits/MOSS_IMAGE_CLEAN_IO_NATIVE_2026_10.md`
+for CPU, API and frontend evidence and deferred GPU/quality acceptance.

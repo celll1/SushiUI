@@ -4,21 +4,39 @@ import math
 import torch
 
 
-def validate_source(model,*,allow_legacy=False):
+def validate_source(model,*,allow_legacy=False,native_record=None):
     from .native_io_conversion import convert as validate_native
     from .target_channel_io import MossTargetChannelIO
     pair=getattr(model,'vae_latent_bridge',None)
     from core.models.components.latent_adapter import SpatialAlignmentPair
     legacy=allow_legacy and isinstance(pair,SpatialAlignmentPair) and pair.declaration.get('channel_io') is None
-    if not (isinstance(pair,MossTargetChannelIO) or legacy) or pair.declaration.get('output_prediction') is not None:
+    native=None
+    if pair is None:
+        from core.models.components import native_codec_io
+        native=native_codec_io.declaration(model) if native_record is None else native_codec_io.validate(native_record)
+    if native is None and (not (isinstance(pair,MossTargetChannelIO) or legacy) or pair.declaration.get('output_prediction') is not None):
         raise ValueError('MOSS clean migration requires calibrated spatial or target-channel velocity IO')
     if getattr(model,'latent_detail_refiner',None) is not None:
         raise ValueError('Detach the velocity refiner before MOSS clean migration')
-    validate_native(model,validate_only=True)
+    if native is None:validate_native(model,validate_only=True)
+    else:
+        from torch import nn
+        from core.adapters import is_adapter_covered
+        from core.models.components import native_codec_io
+        if (model.training or any(p.grad is not None for p in model.parameters())
+                or getattr(model,'_layer_offload_conductor',None) is not None or hasattr(model,'_orig_mod')
+                or any(is_adapter_covered(m) for m in model.modules())):
+            raise ValueError('MOSS clean migration requires offline evaluation without live adapters or gradients')
+        if (native_codec_io.declaration(model) not in (None,native) or model.config.latent_channels!=native['channels']*4
+                or type(model.video_embedder) is not nn.Linear or type(model.final_linear_video) is not nn.Linear
+                or model.video_embedder.weight.shape!=(model.config.dim,native['channels']*4)
+                or model.final_linear_video.weight.shape!=(native['channels']*4,model.config.dim)
+                or model.final_linear_video.bias is not None):
+            raise ValueError('MOSS native clean source projections disagree with its codec')
     if any(p.device.type!='cpu' or p.is_floating_point() and p.dtype!=torch.float32 for p in model.parameters()):
         raise ValueError('MOSS clean migration requires offline FP32 CPU parameters')
     if any(value.device.type!='cpu' for value in model.buffers()):raise ValueError('MOSS clean migration requires CPU buffers')
-    return pair
+    return native if native is not None else pair
 
 
 @torch.no_grad()
@@ -118,9 +136,9 @@ def _calibrate_target(model,training,validation,*,ridge,cancel_check=None,progre
 
 
 @torch.no_grad()
-def calibrate(model,training,validation,*,ridge,cancel_check=None,progress=None,_storage=None):
+def calibrate(model,training,validation,*,ridge,cancel_check=None,progress=None,_storage=None,native_record=None):
     from .clean_io_legacy import target_input
-    with target_input(model) as source:
+    with target_input(model,native_record=native_record) as source:
         report=_calibrate_target(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=_storage)
         if source is not None:report['source_input_conversion']=source
         return report

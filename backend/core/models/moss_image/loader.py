@@ -66,6 +66,9 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     tokenizer=AutoTokenizer.from_pretrained(str(paths['tokenizer']),local_files_only=True,trust_remote_code=False)
     pair=getattr(transformer,'vae_latent_bridge',None)
     native_identity=None
+    if native_bundle and pair is not None:
+        from core.models.common.vae_source import resolve_vae_source
+        declared=resolve_vae_source('model:'+str(path),arch='moss_image',download=False,require_backbone=False)
     if declared is not None:
         module=declared.load_module(torch_dtype=torch.float32)
         if native_io is not None:

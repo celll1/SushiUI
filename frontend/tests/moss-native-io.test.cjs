@@ -158,8 +158,8 @@ test('an inference export disables migration; monitor keys runs and locks destru
   const h = harness({}, { exportBusy: true }); await h.flush(); assert.equal(h.button('Create IO').props.disabled, true); h.unmount();
   const monitor = fs.readFileSync(path.join(root, 'src/components/training/TrainingMonitor.tsx'), 'utf8');
   assert.match(monitor, /MossNativeIOControls key=\{currentRun.id\}/);
-  assert.match(monitor, /disabled=\{isStarting \|\| nativeIOBusy\}/); assert.match(monitor, /disabled=\{isDeleting \|\| nativeIOBusy\}/);
-  assert.match(monitor, /disabled=\{nativeIOBusy \|\| isExporting/);
+  assert.match(monitor, /disabled=\{isStarting \|\| nativeIOBusy \|\| decoderRebindBusy\}/); assert.match(monitor, /disabled=\{isDeleting \|\| nativeIOBusy \|\| decoderRebindBusy\}/);
+  assert.match(monitor, /disabled=\{nativeIOBusy \|\| decoderRebindBusy \|\| isExporting/);
 });
 
 

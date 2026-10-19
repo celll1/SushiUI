@@ -158,6 +158,16 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     parts = load_components(source, torch_dtype=torch.float32)
     cancel_check()
     model = parts['transformer']
+    clean_native=None
+    if output_prediction=='sample' and getattr(model,'vae_latent_bridge',None) is None:
+        clean_native=native_codec_io.declaration(model)
+        if clean_native is None:
+            from .codec_artifact import native_metadata
+            from core.models.common.vae_source import read_vae_declaration,latent_space_hash
+            codec=read_vae_declaration(native_metadata(parts['vae']))
+            clean_native=dict(version=1,channels=int(codec['channels']),scale=8,ndim=4,norm='batchnorm',norm_pack=2,
+                input_channels=3,source=parts['component_paths']['vae'],
+                target_identity=latent_space_hash(codec['hash'],codec['config']))
     if calibration_manifest is None:
         progress(dict(phase='converting'))
         report = convert(model)
@@ -165,12 +175,13 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         from .native_io_calibration import prepare_cases,calibrate
         if output_prediction=='sample':
             from .clean_io_conversion import validate_source,calibrate
-            validate_source(model,allow_legacy=True)
+            validate_source(model,allow_legacy=True,native_record=clean_native)
         else:convert(model,validate_only=True)
         from .native_io_storage import NativeIOStorage
         with NativeIOStorage(destination.parent,cancel_check=cancel_check) as storage:
             training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress,_storage=storage)
-            report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=storage)
+            report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress,_storage=storage,
+                **({'native_record':clean_native} if output_prediction=='sample' else {}))
             report['calibration']['data']=data
     seed=None
     if optimizer_state=='shared':
@@ -179,6 +190,13 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     if output_prediction=='sample':
         from core.models.components.spatial_swap import artifact_metadata as spatial_metadata
         from .clean_io_conversion import KEY as clean_key
+        metadata.pop(native_codec_io.META_KEY,None)
+        previous=metadata.pop('moss_native_io_migration',None)
+        if previous is not None:report['source_native_io_migration']=json.loads(previous)
+        metadata.pop('moss_optimizer_warmstart',None)
+        if clean_native is not None and parts['declared_vae'] is None:
+            from .codec_artifact import native_metadata
+            metadata.update(native_metadata(parts['vae']))
         metadata.update(spatial_metadata(model))
         metadata[clean_key]=json.dumps(dict(report,source=str(source)),sort_keys=True)
     else:
@@ -230,10 +248,14 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
             if index%max(1,len(tensors)//100)==0:progress(dict(phase='writing',current=index,total=len(tensors)))
             writer.add(name, value.detach().cpu().contiguous())
         progress(dict(phase='writing_companions'))
+        embed_native=clean_native is not None and parts['declared_vae'] is None
+        if embed_native:
+            for name,value in parts['vae'].state_dict().items():
+                cancel_check();writer.add('vae.'+name,value.detach().cpu().contiguous())
         for file in sorted(set(locations.values())):
             with safe_open(str(file), framework='pt', device='cpu') as handle:
                 for name in handle.keys():
-                    if name.startswith(('text_encoder.', 'vae.')):
+                    if name.startswith(('text_encoder.', 'vae.')) and not (embed_native and name.startswith('vae.')):
                         cancel_check()
                         writer.add(name, handle.get_tensor(name))
         cancel_check()

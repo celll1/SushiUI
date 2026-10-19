@@ -117,15 +117,20 @@ def _source(root,run_name,checkpoint,*,output_prediction=None):
     declaration=read_declaration(metadata)
     topology=read_checkpoint_metadata(metadata)
     from core.models.components.latent_adapter import uses_exposure_noise
-    if (metadata.get('model_type')!='moss_image' or not declaration or declaration.get('channel_io') not in (None,'target_channels_v1')
-            or declaration.get('grid_transport') or declaration.get('output_prediction') is not None or uses_exposure_noise(declaration)
-            or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact','component.vae.native_io'))):
+    from core.models.components.native_codec_io import read as read_native
+    native=read_native(metadata)
+    native_clean=output_prediction=='sample' and declaration is None
+    if (metadata.get('model_type')!='moss_image'
+            or not native_clean and (not declaration or declaration.get('channel_io') not in (None,'target_channels_v1')
+                or declaration.get('grid_transport') or declaration.get('output_prediction') is not None or uses_exposure_noise(declaration))
+            or native is not None and not native_clean
+            or any(key in metadata for key in ('moss_fp8_full','moss_schedule_free_artifact'))):
         raise ValueError('Native IO migration requires a calibrated legacy MOSS bridge on the target native grid')
     if output_prediction=='sample':
         if 'sushi.latent_refiner' in metadata or any(key.startswith('sushi.latent_refiner.') for key in metadata):
             raise ValueError('Clean prediction requires velocity IO without a velocity refiner')
     from core.models.moss_image.native_io_parent import alignment_grid
-    alignment_grid(declaration,topology)
+    if declaration is not None:alignment_grid(declaration,topology)
     return source
 
 

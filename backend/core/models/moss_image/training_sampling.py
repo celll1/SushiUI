@@ -10,6 +10,14 @@ from .runtime import sample_latents
 from .vendor.pipeline_moss_image import MOSSImageScheduler
 
 
+def preview_ancestral_seed(seed,sampler):
+    from .sampling import STOCHASTIC
+    if sampler not in STOCHASTIC:return seed
+    from core.training.sample_occurrence import stable_seed
+    value=stable_seed('moss-preview-ancestral-v1',seed)%(2**31)
+    return value if value!=seed else (value+1)%(2**31)
+
+
 @torch.no_grad()
 def generate_sample(trainer, ctx):
     from .residual_unet import spatial_alignment
@@ -80,14 +88,16 @@ def generate_sample(trainer, ctx):
             options=dict(MOSS_IMAGE_OPTIONS)
             options['uncond_skip_layers']=[i for i in options['uncond_skip_layers'] if i<len(trainer.transformer.layers)]
             precision=torch.autocast(device_type=device.type,dtype=trainer.training_dtype,cache_enabled=False) if trainer.mixed_precision else nullcontext()
-            actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ctx.seed,width=width,height=height)
+            ancestral_seed=preview_ancestral_seed(ctx.seed,ctx.sampler)
+            actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ancestral_seed,
+                ancestral_seed_policy='moss-preview-ancestral-v1',width=width,height=height)
             if control is not None:actual['control_condition']=control_receipt
             with precision:
                 latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),
                     positive.to(device),positive_mask.to(device),negative=None if negative is None else negative.to(device),
                     negative_mask=None if negative_mask is None else negative_mask.to(device),
                     height=height,width=width,steps=ctx.num_inference_steps,cfg=ctx.guidance_scale,
-                    sampler=ctx.sampler,schedule_type=schedule,receipt=actual,guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,ancestral_generator=torch.Generator('cpu').manual_seed(ctx.seed),
+                    sampler=ctx.sampler,schedule_type=schedule,receipt=actual,guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,ancestral_generator=torch.Generator('cpu').manual_seed(ancestral_seed),
                     generator=torch.Generator('cpu').manual_seed(ctx.seed),uncond_skip_layers=options['uncond_skip_layers'],
                     slg_layers=options['slg_layers'],slg_scale=options['slg_scale'],slg_start=options['slg_start'],
                     slg_stop=options['slg_stop'],progress=progress,cancel_check=cancelled,**extra)

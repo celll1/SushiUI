@@ -77,7 +77,7 @@ def test_cancel_restores_methods_hooks_and_context(mode):
 
 
 @pytest.mark.parametrize('mode',MODES)
-@pytest.mark.parametrize('sampler',['euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a'])
+@pytest.mark.parametrize('sampler',['euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a','ddim','ddpm','pndm'])
 @pytest.mark.parametrize('schedule',['uniform','karras','exponential'])
 def test_cfg_slg_masks_and_all_flow_solvers_keep_finite_outputs(mode,sampler,schedule):
     model,p,n=fixture();values=arguments(model,p,n)

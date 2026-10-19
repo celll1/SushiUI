@@ -33,7 +33,7 @@ no server was started or restarted. CPU imports stub CUDA initialization.
 
 At this original milestone, DPM2/DPM2 ancestral and epsilon/VP-oriented
 schedulers still required a flow-coordinate port and numerical acceptance.
-DPM2 now has the separate CPU follow-up below; epsilon/VP ports remain pending. Unsupported training selections remain
+DPM2 and the later VP-ID native-flow variants have separate CPU follow-ups below. Unsupported training selections remain
 visible and disabled in the UI; available choices come from the selected training
 architecture rather than whichever inference model happens to be loaded.
 Public generation batch persistence is accepted separately through the
@@ -48,8 +48,8 @@ The per-option implementation census remains
 The [native-sigma LMS audit](MOSS_IMAGE_LMS_2026_10.md) adds a seventh solver
 with up to four observed velocities, partial-start history warmup and direct
 flow-velocity integration. Its CPU evidence is separate from the six-solver
-CUDA and official-weight figures above. DPM2/ancestral subsequently gained the CPU follow-up below; VP-oriented ports
-remain pending.
+CUDA and official-weight figures above. DPM2/ancestral and VP-ID native-flow variants subsequently gained the CPU
+follow-ups below.
 
 ## 2026-10-19 DPM2 follow-up
 
@@ -58,3 +58,11 @@ including an ancestral down-step/rescale/noise split with a finite pure-noise
 startup. Actual midpoint and noise coefficients are retained in per-image
 receipts. CPU numerical/generation/training evidence is separate from the
 original six-solver CUDA and official-weight figures above.
+
+## 2026-10-19 DDIM/DDPM/native PNDM follow-up
+
+The [native VP-ID audit](MOSS_IMAGE_VP_SAMPLERS_2026_10.md) closes the shared
+sampler-ID vocabulary with explicit flow semantics. DDIM eta0 is native Euler;
+DDPM uses the transformed fixed-small posterior; PNDM uses native PRK4/PLMS,
+including nonuniform quadrature and actual stage/history receipts. This does
+not claim raw VP-PNDM parity or extend the original GPU/quality figures above.

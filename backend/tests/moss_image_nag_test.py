@@ -76,7 +76,7 @@ def test_model_nag_variable_text_lengths_and_restoration(tmp_path,monkeypatch,pr
     assert all(torch.equal(value,model.state_dict()[key]) for key,value in before.items())
 
 
-@pytest.mark.parametrize('sampler',['euler','heun','dpmpp_2m','lms','dpm2','dpm2_a'])
+@pytest.mark.parametrize('sampler',['euler','heun','dpmpp_2m','lms','dpm2','dpm2_a','ddim','ddpm','pndm'])
 @pytest.mark.parametrize('cutoff',[0.,3.])
 def test_native_stage_cutoff_and_disabled_identity(sampler,cutoff,device='cpu'):
     from moss_image_runtime_test import fixture,arguments

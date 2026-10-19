@@ -74,9 +74,9 @@
         "backend/core/models/moss_image/full_text.py:88",
         "backend/core/models/moss_image/text_adapters.py:62",
         "backend/core/models/moss_image/training_options.py:308",
-        "backend/core/models/moss_image/training_sampling.py:49",
-        "backend/core/models/moss_image/training_sampling.py:53",
         "backend/core/models/moss_image/training_sampling.py:57",
+        "backend/core/models/moss_image/training_sampling.py:61",
+        "backend/core/models/moss_image/training_sampling.py:65",
         "backend/core/training/ops/moss_image_ops.py:13",
         "backend/core/training/training_config.py:218"
       ]
@@ -1521,7 +1521,7 @@
       "parameter": "sample_sampler",
       "default": "euler",
       "status": "conditional_sampling",
-      "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
+      "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:312",
         "backend/core/training/base_trainer.py:13741",
@@ -1534,7 +1534,7 @@
       "parameter": "sample_schedule_type",
       "default": "sgm_uniform",
       "status": "conditional_sampling",
-      "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. Other algorithms remain pending.",
+      "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:312",
         "backend/core/training/base_trainer.py:13742",
@@ -1547,7 +1547,7 @@
       "parameter": "sample_cfg_schedule_type",
       "default": "constant",
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13743",
         "backend/core/training/base_trainer.py:13820",
@@ -1559,7 +1559,7 @@
       "parameter": "sample_cfg_schedule_min",
       "default": 1.0,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13744",
         "backend/core/training/base_trainer.py:13821",
@@ -1571,7 +1571,7 @@
       "parameter": "sample_cfg_schedule_max",
       "default": null,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13745",
         "backend/core/training/base_trainer.py:13822",
@@ -1583,7 +1583,7 @@
       "parameter": "sample_cfg_schedule_power",
       "default": 2.0,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13746",
         "backend/core/training/base_trainer.py:13823",
@@ -1595,7 +1595,7 @@
       "parameter": "sample_cfg_rescale_snr_alpha",
       "default": 0.0,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13747",
         "backend/core/training/base_trainer.py:13824",
@@ -1607,7 +1607,7 @@
       "parameter": "sample_dynamic_threshold_percentile",
       "default": 0.0,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13748",
         "backend/core/training/base_trainer.py:13825",
@@ -1619,7 +1619,7 @@
       "parameter": "sample_dynamic_threshold_mimic_scale",
       "default": 7.0,
       "status": "conditional_guidance",
-      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS and DPM2/DPM2 ancestral have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
+      "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:13749",
         "backend/core/training/base_trainer.py:13826",

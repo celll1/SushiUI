@@ -124,8 +124,11 @@ def run_preview_continuation(tmp_path,method,schedule,sampler):
         previews=list((trainer.output_dir/'samples').glob('*.webp'));assert previews
         for picture in previews:
             saved=cached_sample_params(picture);actual=json.loads(saved['moss_image_sampling_actual'])
-            assert actual['sampler']==sampler and actual['solver']=={'lms':'MossLMSScheduler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral'}[sampler]
-            assert actual['schedule_type']==schedule and actual['model_evaluations']=={'lms':5,'dpm2':9,'dpm2_a':8}[sampler]
+            assert actual['sampler']==sampler and actual['solver']=={'lms':'MossLMSScheduler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral','ddim':'MOSS DDIM','ddpm':'MOSS DDPM','pndm':'MossPNDMScheduler','euler_a':'MOSS stochastic Euler','dpmpp_sde':'DPMSolverSinglestepScheduler'}[sampler]
+            assert actual['schedule_type']==schedule and actual['model_evaluations']=={'lms':5,'dpm2':9,'dpm2_a':8,'ddim':5,'ddpm':5,'pndm':14,'euler_a':5,'dpmpp_sde':5}[sampler]
+            from core.models.moss_image.training_sampling import preview_ancestral_seed
+            assert actual['ancestral_seed']==preview_ancestral_seed(actual['seed'],sampler)
+            assert actual['ancestral_seed_policy']=='moss-preview-ancestral-v1'
             assert len(actual['sigmas'])==6 and actual['sigmas'][0]==1 and actual['sigmas'][-1]==0
     assert not torch.cuda.is_initialized()
 

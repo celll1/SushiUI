@@ -3705,3 +3705,22 @@ packed-codec summary/batch, CFG/NAG/cache and four-method preview/continuation
 scope is recorded in `docs/audits/MOSS_IMAGE_DPM2_2026_10.md`; physical GPU and
 official-weight speed/VRAM/quality remain pending. These are MOSS flow-coordinate
 ports, not raw SD epsilon schedulers.
+
+MOSS exposes all twelve shared sampler IDs through architecture-specific choices.
+DDIM eta0 is algebraically native Euler and uses its exact update. DDPM has the
+normalized-VP fixed-small posterior expressed in native flow coordinates.
+PNDM is an explicit native-flow PRK4/variable-PLMS analogue: up to three
+nonterminal bootstrap intervals, observed history from partial starts, and
+actual sigma-grid quadrature coefficients. It is not raw VP-epsilon PNDM;
+MOSS's linear-flow transfer degenerates to an affine update. Stage/variance/
+history receipts distinguish these semantics. See
+`docs/audits/MOSS_IMAGE_VP_SAMPLERS_2026_10.md`; official-weight GPU quality,
+VRAM and throughput remain pending and no universal advantage over LMS is claimed.
+
+MOSS stochastic training previews use the deterministic
+`moss-preview-ancestral-v1` seed domain for Euler-a, DPM++ SDE, DPM2-a and DDPM.
+The actual derived ancestral seed is stored alongside the initial seed for
+replay. Deterministic methods retain their unused initial seed. This avoids
+repeating initial-noise bytes from identically seeded separate generators;
+preview/checkpoint continuation and training/global RNG remain separately
+verified in the VP sampler audit.

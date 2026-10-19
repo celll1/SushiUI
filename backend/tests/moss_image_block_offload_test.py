@@ -179,7 +179,7 @@ def test_cuda_shared_training_preview_save_and_resume(tmp_path,method,profile,op
         saved=cached_sample_params(next((trainer.output_dir/'samples').glob('*.webp')))
         actual=json.loads(saved['moss_image_sampling_actual'])
         assert actual['sampler']==preview_sampler and actual['schedule_type']==preview_schedule
-        if not preview_guidance:assert actual['model_evaluations']==(3 if preview_sampler=='heun' else 2)
+        if not preview_guidance:assert actual['model_evaluations']==(5 if preview_sampler=='pndm' else 3 if preview_sampler in ('heun','dpm2') else 2)
         else:
             assert actual['guidance_trace']
             for key,value in preview_guidance.items():

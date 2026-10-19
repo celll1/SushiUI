@@ -150,8 +150,7 @@ def test_public_dpm2_create_edit_and_yaml(tmp_path,monkeypatch,method,sampler):
         preview_guidance=dict(sample_sampler=sampler,sample_schedule_type='karras'))
 
 
-@pytest.mark.parametrize('sampler',['dpm2','dpm2_a'])
-def test_packed_swapped_codec_summary_batch_generation(tmp_path,sampler):
+def run_packed_codec_batch(tmp_path,sampler):
     from moss_image_codec_partition_test import aligned_source
     from core.models.moss_image.loader import load_components
     from core.pipeline import DiffusionPipelineManager
@@ -167,6 +166,11 @@ def test_packed_swapped_codec_summary_batch_generation(tmp_path,sampler):
     first,values=run();second,_=run()
     assert len(first)==2 and all(a.tobytes()==b.tobytes() for a,b in zip(first,second))
     actual=values['moss_image_actual']
-    assert actual['sampler']==sampler and actual['sampling']['dpm2']['coordinate']=='native_flow_sigma'
-    assert actual['ancestral_seeds']==([79,80] if sampler=='dpm2_a' else [14,15])
+    assert actual['sampler']==sampler and actual['sampling']['dpm2' if sampler in ('dpm2','dpm2_a') else 'vp_sampling' if sampler in ('ddim','ddpm') else 'pndm']['coordinate']=='native_flow_sigma'
+    assert actual['ancestral_seeds']==([79,80] if sampler in ('dpm2_a','ddpm') else [14,15])
     assert getattr(parts['transformer'],'moss_partition_global_adapter',None) is not None
+
+
+@pytest.mark.parametrize('sampler',['dpm2','dpm2_a'])
+def test_packed_swapped_codec_summary_batch_generation(tmp_path,sampler):
+    run_packed_codec_batch(tmp_path,sampler)

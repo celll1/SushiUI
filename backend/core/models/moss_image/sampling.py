@@ -1,9 +1,9 @@
 """MOSS-native sigma grids and explicit flow-compatible solver selection."""
 import torch
 
-SAMPLERS=('euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a')
+SAMPLERS=('euler','euler_a','heun','dpmpp_2m','dpmpp_sde','unipc','lms','dpm2','dpm2_a','ddim','ddpm','pndm')
 SCHEDULES=('uniform','karras','exponential')
-STOCHASTIC=frozenset(('euler_a','dpmpp_sde','dpm2_a'))
+STOCHASTIC=frozenset(('euler_a','dpmpp_sde','dpm2_a','ddpm'))
 
 
 def training_schedule(value):
@@ -39,18 +39,20 @@ def schedule_start(scheduler,strength):
 
 
 def make_solver(native,sampler,start):
-    if sampler in ('euler','euler_a','heun','dpm2','dpm2_a'):return None
+    if sampler in ('euler','euler_a','heun','dpm2','dpm2_a','ddim','ddpm'):return None
     from diffusers import DPMSolverMultistepScheduler,DPMSolverSinglestepScheduler,UniPCMultistepScheduler
     options=dict(num_train_timesteps=native.config.num_train_timesteps,prediction_type='flow_prediction',use_flow_sigmas=True,flow_shift=1.,solver_order=2)
-    if sampler=='lms':
+    if sampler in ('lms','pndm'):
         from .lms import MossLMSScheduler
-        solver=MossLMSScheduler(num_train_timesteps=native.config.num_train_timesteps,prediction_type='flow_prediction')
+        from .pndm import MossPNDMScheduler
+        cls=MossLMSScheduler if sampler=='lms' else MossPNDMScheduler
+        solver=cls(num_train_timesteps=native.config.num_train_timesteps,prediction_type='flow_prediction')
     elif sampler=='dpmpp_2m':solver=DPMSolverMultistepScheduler(**options,algorithm_type='dpmsolver++')
     elif sampler=='dpmpp_sde':solver=DPMSolverSinglestepScheduler(**options,algorithm_type='sde-dpmsolver++')
     else:solver=UniPCMultistepScheduler(**options,disable_corrector=[0] if native.sigmas[0]==1 else [])
     solver.set_timesteps(len(native.timesteps),device=native.timesteps.device)
     solver.sigmas=native.sigmas.detach().cpu();solver.timesteps=native.timesteps
-    if sampler=='lms':solver.sigmas=solver.sigmas.double()
+    if sampler in ('lms','pndm'):solver.sigmas=solver.sigmas.double()
     solver.set_begin_index(start)
     # The native grid starts at alpha=0; single-step second order needs finite history.
     if sampler=='dpmpp_sde' and native.sigmas[0]==1 and len(solver.order_list)>1:solver.order_list[1]=1

@@ -17,6 +17,7 @@ import LrScheduleRetargetPanel from "./LrScheduleRetargetPanel";
 import LrScheduleTriggerPanel from "./LrScheduleTriggerPanel";
 import ImageViewer from "../common/ImageViewer";
 import LiveSampleSettings from "./LiveSampleSettings";
+import MossNativeIOControls from "./MossNativeIOControls";
 
 interface TrainingMonitorProps {
   run: TrainingRun;
@@ -134,6 +135,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   const [isStopping, setIsStopping] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [exportStatus, setExportStatus] = useState<TrainingExportStatus | null>(null);
+  const [nativeIOBusy, setNativeIOBusy] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [samples, setSamples] = useState<TrainingSampleStep[]>([]);
   const [sampleQueue, setSampleQueue] = useState<TrainingSampleQueueResponse | null>(null);
@@ -1100,7 +1102,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               <>
                 <button
                   onClick={handleStart}
-                  disabled={isStarting}
+                  disabled={isStarting || nativeIOBusy}
                   className="flex-1 px-3 sm:px-4 py-1.5 sm:py-2 bg-green-600 hover:bg-green-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-1.5 sm:space-x-2"
                 >
                   <Play className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1111,7 +1113,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 </button>
                 <button
                   onClick={handleDelete}
-                  disabled={isDeleting}
+                  disabled={isDeleting || nativeIOBusy}
                   className="px-3 sm:px-4 py-1.5 sm:py-2 bg-red-600 hover:bg-red-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-1.5 sm:space-x-2"
                 >
                   <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
@@ -1134,7 +1136,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
             <div className="flex items-center gap-3 text-xs text-gray-300">
               <button
                 onClick={handleExport}
-                disabled={isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
+                disabled={nativeIOBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
                 className="flex items-center gap-1.5 rounded bg-blue-700 px-3 py-1.5 hover:bg-blue-600 disabled:opacity-50"
               >
                 <Download className="h-3.5 w-3.5" />
@@ -1146,6 +1148,9 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 "Floating checkpoint remains available for resume"}</span>
             </div>
           )}
+
+          {canExport && sampleQueue?.architecture === "moss_image" && <MossNativeIOControls key={currentRun.id} runId={currentRun.id}
+            exportBusy={isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setNativeIOBusy} />}
 
           {/* Trainer notices — settings this run overrode or ignored. Backlog
               from the status response, live ones over the WebSocket. */}

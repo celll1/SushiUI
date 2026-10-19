@@ -94,3 +94,9 @@ travel together, with the original learned Parameter objects preserved. Dedicate
 Gaussian/non-Gaussian reload and no-mutation rejection tests cover this repair.
 The original three failures and their passing rerun are retained in verification
 records, rather than counted as an initially green run.
+
+
+Follow-up: public CPU migration API/UI controls are implemented in
+[MOSS_IMAGE_NATIVE_IO_API_2026_10.md](MOSS_IMAGE_NATIVE_IO_API_2026_10.md). Earlier
+statements here that those controls were pending describe this milestone's
+original scope; the follow-up records its own verification and CUDA incident.

@@ -101,7 +101,7 @@ def convert(model, *, validate_only=False):
 
 
 @torch.no_grad()
-def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, cancel_check=None):
+def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=None, cancel_check=None, progress=None):
     """Write a separate converted model; old optimizer states require a fresh run."""
     import json
     from pathlib import Path
@@ -114,6 +114,8 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     from .partition_global import metadata_for
     if cancel_check is not None and not callable(cancel_check):raise ValueError('Native IO cancellation check must be callable')
     cancel_check=(lambda:None) if cancel_check is None else cancel_check
+    progress=(lambda value:None) if progress is None else progress
+    if not callable(progress):raise ValueError('Native IO progress callback must be callable')
     cancel_check()
     if (calibration_manifest is None)!=(ridge is None):
         raise ValueError('Native MOSS calibration requires both a manifest and explicit ridge')
@@ -127,16 +129,18 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
         raise ValueError('Native MOSS migration currently requires ordinary floating or ConvRot checkpoint weights')
     _, locations, _ = inventory(source)
     cancel_check()
+    progress(dict(phase='loading'))
     parts = load_components(source, torch_dtype=torch.float32)
     cancel_check()
     model = parts['transformer']
     if calibration_manifest is None:
+        progress(dict(phase='converting'))
         report = convert(model)
     else:
         from .native_io_calibration import prepare_cases,calibrate
         convert(model,validate_only=True)
-        training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check)
-        report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check)
+        training,validation,data=prepare_cases(parts,calibration_manifest,cancel_check=cancel_check,progress=progress)
+        report=calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress)
         report['calibration']['data']=data
     metadata.pop('component.vae.alignment', None)
     metadata.update(native_codec_io.metadata(model))
@@ -147,12 +151,16 @@ def export_checkpoint(source, output_dir, *, calibration_manifest=None, ridge=No
     paths = parts['component_paths']
     locators = dict(format='moss-components-v2', **{key:paths[key] for key in ('text_encoder', 'vae', 'tokenizer')})
     cancel_check()
+    progress(dict(phase='writing'))
     destination.mkdir()
     writer = ShardWriter(str(destination/'moss_image_native_io.safetensors'), metadata, DEFAULT_EXPORT_SHARD_BYTES)
     try:
-        for name, value in model.state_dict().items():
+        tensors=model.state_dict()
+        for index,(name,value) in enumerate(tensors.items()):
             cancel_check()
+            if index%max(1,len(tensors)//100)==0:progress(dict(phase='writing',current=index,total=len(tensors)))
             writer.add(name, value.detach().cpu().contiguous())
+        progress(dict(phase='writing_companions'))
         for file in sorted(set(locations.values())):
             with safe_open(str(file), framework='pt', device='cpu') as handle:
                 for name in handle.keys():

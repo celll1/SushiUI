@@ -98,7 +98,7 @@ def error_metrics(model,cases,targets,cancel_check):
 
 
 @torch.no_grad()
-def _calibrate(model, training, validation, *, ridge, cancel_check=None):
+def _calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None):
     """Convert a working model in-place; callers preserve the source checkpoint."""
     from .native_io_conversion import convert
     if any(p.device.type!='cpu' or p.is_floating_point() and p.dtype!=torch.float32 for p in model.parameters()):
@@ -114,10 +114,12 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None):
                     or held['mask'] is not None and train['mask'] is not None and torch.equal(held['mask'],train['mask'])) for train in training):
             raise ValueError('Native IO validation repeats a training case')
     cancel_check=(lambda:None) if cancel_check is None else cancel_check
+    progress=(lambda value:None) if progress is None else progress
     incoming=RidgeProjection(bias=True);global_fit=RidgeProjection();targets=[]
     summary=getattr(model,'moss_partition_global_adapter',None)
     with capture(model) as tapped:
         for index,item in enumerate(training+validation):
+            progress(dict(phase='teacher_capture',current=index,total=len(training)+len(validation)))
             cancel_check();tapped['embedding'].clear();tapped['readout'].clear();tapped['summary'].clear()
             targets.append(prediction(model,item).detach().clone())
             if index<len(training):
@@ -127,10 +129,12 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None):
                     from .partition_global import MossPartitionGlobalAdapter
                     features=MossPartitionGlobalAdapter.features(SimpleNamespace(channels=channels),item['state'])
                     global_fit.add(features.flatten(1,2),torch.cat([tapped['summary'][name] for name in ('key','value','query')],-1))
+    progress(dict(phase='input_fit'))
     input_weight=incoming.finish(ridge)
     global_weight=global_fit.finish(ridge) if summary is not None else None
     train_targets,held_targets=targets[:len(training)],targets[len(training):]
     cancel_check();receipt=convert(model)
+    progress(dict(phase='validation_central'))
     before=error_metrics(model,validation,held_targets,cancel_check)
     weight=input_weight[:,:-1].to(model.video_embedder.weight)
     bias=input_weight[:,-1].to(model.video_embedder.bias)
@@ -144,13 +148,16 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None):
             layer.weight.copy_(weight)
     outgoing=RidgeProjection()
     with capture(model) as tapped:
-        for item,target in zip(training,train_targets):
+        for index,(item,target) in enumerate(zip(training,train_targets)):
+            progress(dict(phase='readout_capture',current=index,total=len(training)))
             cancel_check();tapped['readout'].clear();tapped['embedding'].clear()
             prediction(model,item)
             outgoing.add(torch.cat(tapped['readout'],0),rows(target))
+    progress(dict(phase='readout_fit'))
     weight=outgoing.finish(ridge).to(model.final_linear_video.weight)
     if not torch.isfinite(weight).all():raise ValueError('Native IO regression overflowed readout precision')
     model.final_linear_video.weight.copy_(weight)
+    progress(dict(phase='validation_fitted'))
     after=error_metrics(model,validation,held_targets,cancel_check)
     return dict(receipt,calibration=dict(format='moss-plain-io-ridge-v1',ridge=float(ridge),
         input_rows=incoming.rows,output_rows=outgoing.rows,global_rows=global_fit.rows,
@@ -159,7 +166,7 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None):
 
 
 @torch.no_grad()
-def calibrate(model, training, validation, *, ridge, cancel_check=None):
+def calibrate(model, training, validation, *, ridge, cancel_check=None, progress=None):
     from core.models.components.native_codec_io import ATTR
     missing=object()
     original={name:model._modules.get(name,missing) for name in ('video_embedder','final_linear_video','vae_latent_bridge')}
@@ -168,7 +175,7 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None):
     summary=getattr(model,'moss_partition_global_adapter',None)
     projections=None if summary is None else {name:getattr(summary,name) for name in ('key','value','query')}
     channels=None if summary is None else summary.channels
-    try:return _calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check)
+    try:return _calibrate(model,training,validation,ridge=ridge,cancel_check=cancel_check,progress=progress)
     except BaseException:
         for name,value in original.items():
             if value is missing:model._modules.pop(name,None)
@@ -184,7 +191,7 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None):
 
 
 @torch.no_grad()
-def prepare_cases(parts, manifest_path, *, cancel_check=None):
+def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
     import hashlib,json,io
     from pathlib import Path
     import numpy as np
@@ -223,8 +230,10 @@ def prepare_cases(parts, manifest_path, *, cancel_check=None):
         records.append(dict(image=str(image),source_sha256=digest,pixel_sha256=identity,
             prompt_sha256=hashlib.sha256(item['prompt'].encode()).hexdigest(),split=item['split']))
     if set(splits.values())!={'train','validation'}:raise ValueError('Native IO requires separate train and validation images')
+    progress=(lambda value:None) if progress is None else progress
     training=[];validation=[]
-    for item,pixels,identity in prepared:
+    for index,(item,pixels,identity) in enumerate(prepared):
+        progress(dict(phase='encoding',current=index,total=len(prepared)))
         cancel_check();clean=encode_images(parts['vae'],pixels,sample=False).float()
         text,mask=encode_prompts(parts['text_encoder'],parts['tokenizer'],[item['prompt']],
             device='cpu',max_sequence_length=length)

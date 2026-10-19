@@ -3754,3 +3754,13 @@ disjoint-manifest validation, rollback, receipt/PNG and Full continuation CPU
 coverage; see `docs/audits/MOSS_IMAGE_NATIVE_IO_CALIBRATION_2026_10.md`. Target-channel
 U-Net transitions also synchronize their grid-bound saved identity while retaining
 learned coefficients. See `docs/audits/MOSS_IMAGE_PLAIN_NATIVE_IO_2026_10.md`.
+
+
+MOSS plain native IO migration is now exposed through run-scoped REST jobs and
+the stopped/completed Full training monitor. Persistent PID/creation-time
+verification gates resume/delete/config/export, and cancellation requires the
+observed job ID. Optional manifest/ridge fitting retains the offline source
+boundary and fresh-optimizer requirement. CPU/API/UI/static/build evidence and
+the corrected development CUDA-bootstrap incident are recorded in
+`docs/audits/MOSS_IMAGE_NATIVE_IO_API_2026_10.md`; official-weight quality, native
+codec adapter/Control/refiner and selective optimizer migration remain pending.

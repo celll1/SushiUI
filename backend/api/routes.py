@@ -49,7 +49,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
-    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS, MOSS_NATIVE_IO_DEFAULTS,
     GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
@@ -17286,6 +17286,14 @@ async def get_training_run_params(
     print(f"[get_training_run_params] Total time: {time.time() - start_time:.3f}s")
     return params
 
+def _require_native_io_idle(run):
+    output=getattr(run,"output_dir",None)
+    if not output:return
+    from api.moss_native_io_job import require_idle
+    try:require_idle(output)
+    except (RuntimeError,ValueError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
 @router.put("/training/runs/{run_id}")
 async def update_training_run(
     run_id: int,
@@ -17299,6 +17307,8 @@ async def update_training_run(
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
+
+    _require_native_io_idle(run)
 
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot update config while training is running")
@@ -17461,6 +17471,8 @@ async def delete_training_run(run_id: int, db: Session = Depends(get_training_db
         if training_export_running(run_id):
             raise HTTPException(status_code=409, detail="Wait for this run's export to finish")
 
+        _require_native_io_idle(run)
+
         from database.training_cleanup import delete_training_run_record
         delete_training_run_record(db, run)
         db.commit()
@@ -17590,6 +17602,8 @@ async def start_training_run(run_id: int, db: Session = Depends(get_training_db)
             detail=f"Training run {run_id} already has a live training process; "
                    f"stop it before starting the run again.",
         )
+    _require_native_io_idle(run)
+
     if training_process_manager.get_process(run_id) is not None:
         # Finished/never-spawned entry: reap it so create_process starts clean.
         await training_process_manager.remove_process(run_id)
@@ -18200,6 +18214,58 @@ async def stop_training_run(run_id: int, db: Session = Depends(get_training_db))
         raise HTTPException(status_code=500, detail=f"Failed to stop training: {str(e)}")
 
 
+class MossNativeIORequest(BaseModel):
+    model_config={"extra":"forbid"}
+    checkpoint: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["checkpoint"],min_length=1,strict=True)
+    calibration_manifest: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["calibration_manifest"],min_length=1,strict=True)
+    ridge: Optional[float] = Field(default=MOSS_NATIVE_IO_DEFAULTS["ridge"],gt=0,le=1,allow_inf_nan=False,strict=True)
+    cpu_threads: int = Field(default=MOSS_NATIVE_IO_DEFAULTS["cpu_threads"],ge=1,le=64,strict=True)
+
+    @model_validator(mode="after")
+    def validate_calibration_pair(self):
+        if (self.calibration_manifest is None)!=(self.ridge is None):
+            raise ValueError("Supply calibration_manifest and ridge together")
+        return self
+
+
+@router.get("/training/runs/{run_id}/native-io")
+async def get_moss_native_io(run_id:int,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_native_io_job import status
+    return status(run.output_dir)
+
+
+@router.post("/training/runs/{run_id}/native-io",status_code=202)
+async def start_moss_native_io(run_id:int,request:MossNativeIORequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    if run.training_method!="full_finetune":raise HTTPException(status_code=400,detail="Native IO migration requires a MOSS Full run")
+    if run.status not in {"stopped","completed"} or training_process_manager.is_live(run_id):
+        raise HTTPException(status_code=409,detail="Wait until the training process has exited")
+    from api.training_export_job import job_is_running
+    if job_is_running(run_id):raise HTTPException(status_code=409,detail="Wait for this run's inference export to finish")
+    from api.moss_native_io_job import start
+    try:return start(run_id,run.run_name,run.output_dir,request.model_dump())
+    except (FileNotFoundError,FileExistsError,RuntimeError) as exc:
+        raise HTTPException(status_code=409,detail=str(exc)) from exc
+    except ValueError as exc:raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+class MossNativeIOCancelRequest(BaseModel):
+    model_config={"extra":"forbid"}
+    job_id: str = Field(pattern="^[0-9a-f]{32}$",strict=True)
+
+
+@router.post("/training/runs/{run_id}/native-io/cancel")
+async def cancel_moss_native_io(run_id:int,request:MossNativeIOCancelRequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_native_io_job import cancel
+    try:return cancel(run.output_dir,request.job_id)
+    except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
 class TrainingExportRequest(BaseModel):
     format: Literal["int8_convrot"] = "int8_convrot"
     overwrite: bool = False
@@ -18229,6 +18295,7 @@ async def start_training_export(
         raise HTTPException(status_code=400, detail="INT8 ConvRot training export is not available for this architecture")
     if run.status not in {"stopped", "completed"} or training_process_manager.is_live(run_id):
         raise HTTPException(status_code=409, detail="Wait until the training process has exited")
+    _require_native_io_idle(run)
     from api.training_export_job import start_export
     try:
         return start_export(run_id, run.run_name, run.output_dir, overwrite=request.overwrite)
@@ -18271,6 +18338,8 @@ async def update_training_config(
     if not run:
         print(f"[Training] ERROR: Run ID {run_id} not found in database")
         raise HTTPException(status_code=404, detail="Training run not found")
+
+    _require_native_io_idle(run)
 
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot update config while training is running")
@@ -18317,6 +18386,8 @@ async def reload_training_config(
     if not run:
         print(f"[Training] ERROR: Run ID {run_id} not found in database")
         raise HTTPException(status_code=404, detail="Training run not found")
+
+    _require_native_io_idle(run)
 
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot reload config while training is running")

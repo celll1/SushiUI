@@ -96,3 +96,9 @@ outcome without promoting it to a production-quality model. Public migration
 controls, named optimizer moment migration, saved-topology conversion,
 native-codec adapter/ReLoRA/Control/refiner acceptance, learned reference/vision
 training and the remaining detailed model matrix remain open.
+
+
+Follow-up: public CPU migration API/UI controls are implemented in
+[MOSS_IMAGE_NATIVE_IO_API_2026_10.md](MOSS_IMAGE_NATIVE_IO_API_2026_10.md). Earlier
+statements here that those controls were pending describe this milestone's
+original scope; the follow-up records its own verification and CUDA incident.

@@ -31,6 +31,7 @@ from api.param_defaults import (
     CONTROLNET_ITEM_DEFAULTS, REFERENCE_GUIDE_DEFAULTS, STYLE_TRANSFER_UI_DEFAULTS,
     QWEN_IMAGE_21_PROMPT_UPSAMPLE_DEFAULTS,
     MING_IMAGE_01_PROMPT_UPSAMPLE_DEFAULTS,
+    MOSS_NATIVE_IO_DEFAULTS,
     REF2VID_DEFAULTS,
     STUDIO_RENDER_DEFAULTS,
     STYLE_TRAINING_DEFAULTS,
@@ -212,3 +213,8 @@ async def get_arch_capabilities():
 @router.get("/schema/ming-image-01-prompt-upsample-defaults")
 def get_ming_image_01_prompt_upsample_defaults():
     return MING_IMAGE_01_PROMPT_UPSAMPLE_DEFAULTS
+
+
+@router.get("/schema/moss-native-io-defaults")
+async def get_moss_native_io_defaults():
+    return MOSS_NATIVE_IO_DEFAULTS

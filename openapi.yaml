@@ -7417,6 +7417,86 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /schema/moss-native-io-defaults:
+    get:
+      tags: [schema]
+      summary: Get canonical MOSS native IO migration defaults
+      responses:
+        '200':
+          description: Defaults backed by backend/api/param_defaults.py
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIORequest'}
+  /training/runs/{run_id}/native-io:
+    get:
+      tags: [training]
+      summary: Inspect this run's latest MOSS native IO migration
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Persistent result plus verified worker liveness
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '404': {description: Training run not found}
+    post:
+      tags: [training]
+      summary: Convert a stopped MOSS Full checkpoint to plain native codec IO
+      description: |
+        Experimental approximate conversion in an isolated CPU venv subprocess.
+        Requires a completed calibrated flat legacy bridge on the native target
+        grid. Source files and optimizer remain intact; the output requires a
+        fresh optimizer. Optional manifest and ridge must be supplied together.
+        Output is placed in a fresh exports/native_io job directory. Training,
+        deletion, configuration changes and inference export for this run are
+        blocked until worker exit. Saved U-Net/parent/refiner and folded target
+        IO sources are refused. Quality acceptance is not established by fitting.
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MossNativeIORequest'}
+            examples:
+              central:
+                summary: Explicit central-seed conversion of the latest complete checkpoint
+                value: {}
+              calibrated:
+                summary: Fit the selected legacy checkpoint using separate train/validation images
+                value: {checkpoint: run_step_001000.safetensors, calibration_manifest: '<PRIVATE_PATH>', ridge: 0.001, cpu_threads: 4}
+      responses:
+        '202':
+          description: CPU worker queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '400': {description: Unsupported source or invalid migration settings}
+        '404': {description: Training run not found}
+        '409': {description: Run or export busy, unknown worker liveness, or no complete checkpoint}
+        '422': {description: Invalid request fields or unpaired manifest/ridge}
+  /training/runs/{run_id}/native-io/cancel:
+    post:
+      tags: [training]
+      summary: Request cooperative cancellation of the latest MOSS native IO worker
+      description: The observed job_id must still match; otherwise cancellation returns 409 without touching a newer job. A cancellation flag is checked between loading, encoding, fitting and writing units. A completed result remains completed if cancellation arrives afterward.
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MossNativeIOCancelRequest'}
+      responses:
+        '200':
+          description: Current status; cancelling can persist until the next safe boundary
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '404': {description: Training run not found}
+        '409': {description: Job identity changed or job documents unavailable}
+        '422': {description: Invalid or missing job_id}
   /training/runs/{run_id}/skip-rescan:
     post:
       tags: [training]
@@ -13001,6 +13081,56 @@ components:
       bearerFormat: JWT
 
   schemas:
+    MossNativeIORequest:
+      type: object
+      additionalProperties: false
+      properties:
+        checkpoint:
+          type: string
+          nullable: true
+          default: null
+          minLength: 1
+          description: Complete checkpoint basename inside this run, or null for the latest complete checkpoint.
+        calibration_manifest:
+          type: string
+          nullable: true
+          default: null
+          minLength: 1
+          description: Local versioned image/prompt manifest with separate train/validation images; requires ridge.
+        ridge:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: Explicit relative ridge; requires calibration_manifest.
+        cpu_threads: {type: integer, minimum: 1, maximum: 64, default: 1}
+    MossNativeIOCancelRequest:
+      type: object
+      additionalProperties: false
+      required: [job_id]
+      properties:
+        job_id: {type: string, pattern: '^[0-9a-f]{32}$'}
+    MossNativeIOStatus:
+      type: object
+      required: [state, process_live]
+      properties:
+        state: {type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed, unknown]}
+        process_live: {type: boolean, nullable: true}
+        job_id: {type: string}
+        source: {type: string}
+        path: {type: string}
+        error: {type: string}
+        phase: {type: string}
+        current: {type: integer}
+        total: {type: integer}
+        pid: {type: integer}
+        process_created_at: {type: number}
+        started_at: {type: string}
+        finished_at: {type: string}
+        log_path: {type: string}
+        cuda_initialized: {type: boolean, enum: [false]}
     TrainingCheckpointList:
       type: object
       required: [checkpoints]

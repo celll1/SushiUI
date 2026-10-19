@@ -8127,6 +8127,35 @@ export const stopTrainingRun = async (id: number): Promise<{ message: string; ru
   return response.data;
 };
 
+export interface MossNativeIORequest {
+  checkpoint: string | null;
+  calibration_manifest: string | null;
+  ridge: number | null;
+  cpu_threads: number;
+}
+
+export interface MossNativeIOStatus {
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed" | "unknown";
+  process_live: boolean | null;
+  job_id?: string;
+  source?: string;
+  path?: string;
+  error?: string;
+  phase?: string;
+  current?: number;
+  total?: number;
+  cuda_initialized?: false;
+}
+
+export const fetchMossNativeIODefaults = async (): Promise<MossNativeIORequest> =>
+  (await api.get("/schema/moss-native-io-defaults")).data;
+export const getMossNativeIOStatus = async (id: number): Promise<MossNativeIOStatus> =>
+  (await api.get(`/training/runs/${id}/native-io`)).data;
+export const startMossNativeIO = async (id: number, request: MossNativeIORequest): Promise<MossNativeIOStatus> =>
+  (await api.post(`/training/runs/${id}/native-io`, request)).data;
+export const cancelMossNativeIO = async (id: number, jobId: string): Promise<MossNativeIOStatus> =>
+  (await api.post(`/training/runs/${id}/native-io/cancel`, { job_id: jobId })).data;
+
 export interface TrainingExportStatus {
   state: "idle" | "queued" | "running" | "completed" | "failed" | "unknown";
   source?: string;

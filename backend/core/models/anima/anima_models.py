@@ -1328,9 +1328,13 @@ class Anima(nn.Module):
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None,
-                                return_refiner_inputs=False):
+                                return_refiner_inputs=False, return_clean_prediction=False):
         from contextlib import nullcontext
         refiner = getattr(self, "latent_detail_refiner", None)
+        if return_clean_prediction:
+            from core.models.components.target_channel_io import predicts_clean
+            if not predicts_clean(self) or refiner is not None:
+                raise ValueError('Native clean training requires a clean head without a velocity refiner')
         if refiner is not None:
             from .local_refiner import supports_outer_grid
             topology = getattr(self, '_residual_unet_spec', None)
@@ -1346,7 +1350,8 @@ class Anima(nn.Module):
         with torch.no_grad() if frozen else nullcontext():
             result = self._forward_mini_train_dit_base(
                 x_B_C_T_H_W, timesteps_B_T, crossattn_emb, fps, padding_mask, source_attention_mask,
-                t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise)
+                t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise,
+                return_clean_prediction)
         if refiner is None or return_refiner_inputs:
             return result
         from .local_refiner import refine
@@ -1356,7 +1361,8 @@ class Anima(nn.Module):
     def _forward_mini_train_dit_base(self, x_B_C_T_H_W, timesteps_B_T, crossattn_emb,
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
-                                partition_box=None, partition_full_latents=None, partition_full_noise=None):
+                                partition_box=None, partition_full_latents=None, partition_full_noise=None,
+                                return_clean_prediction=False):
         from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
         tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
@@ -1646,7 +1652,8 @@ class Anima(nn.Module):
             from core.rewiring.parent_grid import project_spatial_head
             native_output = direct_pair.readout(self.unpatchify(x_B_T_H_W_O), head_features,
                 self.unpatchify, x_t=external_x_t, sigma=timesteps_B_T, estimate=tile_estimate,
-                project=lambda weight:project_spatial_head(self,head_features,weight,self.unpatchify))
+                project=lambda weight:project_spatial_head(self,head_features,weight,self.unpatchify),
+                return_clean=return_clean_prediction)
         else:
             native_output = self.unpatchify(x_B_T_H_W_O)
         prediction = map_image(self,native_output,output=True,noise=alignment_noise,

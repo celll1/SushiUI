@@ -385,11 +385,11 @@ def train_step(
     repa_pixels: Optional[torch.Tensor] = None,
     cfg_drop_mask: Optional[torch.Tensor] = None,
 ) -> Tuple[torch.Tensor, float, float]:
-    """Single Anima training step (rectified flow / velocity prediction).
+    """Single Anima step in the checkpoint's velocity or native-clean coordinates.
 
     Args:
-        latents:   Normalised Qwen-Image latents [B, 16, H/8, W/8] (the
-                   Anima DiT requires a singleton temporal dim, added below).
+        latents: Normalised active-codec latents [B, C, H, W]; the DiT's
+                 singleton temporal dim is added below.
         prompt_embeds: Qwen3 hidden states [B, L_qwen, 1024], zero-masked.
         anima_aux: dict with {source_mask, t5_input_ids, t5_attn_mask}
                    as produced by encode_prompt_anima.
@@ -430,7 +430,11 @@ def train_step(
     # Anima DiT requires a singleton temporal dim: [B, C, H, W] -> [B, C, 1, H, W].
     noisy_latents_5d = noisy_latents.unsqueeze(2)
     from core.models.anima.vae_alignment import noise_kwargs
+    from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
+    clean_head = predicts_clean(trainer.transformer_original)
     alignment_kwargs=noise_kwargs(trainer.transformer_original,noise)
+    if clean_head:
+        alignment_kwargs['return_clean_prediction'] = True
 
     # Padding mask matches latent spatial resolution; all-valid (zeros).
     latent_h = noisy_latents.shape[-2]
@@ -455,6 +459,7 @@ def train_step(
             with precision:
                 prediction = trainer.transformer(
                     **noise_kwargs(trainer.transformer_original, noise[indices]),
+                    **({'return_clean_prediction':True} if clean_head else {}),
                     x=noisy_latents_5d[indices],
                     timesteps=timesteps[indices],
                     context=context,
@@ -506,7 +511,7 @@ def train_step(
             "on_residual": _on_residual,
         }
 
-    # The DiT forward returns velocity in 5D ([B, 16, 1, H, W]).
+    # Clean heads regress native samples directly; generation still returns velocity.
     try:
         if trainer.mixed_precision:
             with torch.autocast(device_type=trainer.device.type, dtype=trainer.training_dtype):
@@ -539,7 +544,7 @@ def train_step(
         if blockskip_cfg is not None:
             inner._blockskip_config = None
 
-    # Drop the temporal dim back: [B, 16, 1, H, W] -> [B, 16, H, W].
+    # Drop the singleton frame axis.
     if model_pred.dim() == 5:
         model_pred = model_pred.squeeze(2)
 
@@ -550,12 +555,13 @@ def train_step(
     # matches our inference scheduler which integrates `latents + dt * v`
     # with dt = sigma_next - sigma < 0).
     target = noise - latents
+    prediction_target = latents if clean_head else target
 
-    loss_per_element = F.mse_loss(model_pred.float(), target.float(), reduction="none")
+    loss_per_element = F.mse_loss(model_pred.float(), prediction_target.float(), reduction="none")
     loss_per_sample = loss_per_element.mean([1, 2, 3])
     mse_loss = loss_per_sample.mean()
     if guidance_plan is not None:
-        guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, target, uncond_prediction, timesteps)
+        guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)
         if guided_loss is not None:
             mse_loss = guided_loss
 
@@ -563,12 +569,19 @@ def train_step(
 
     # Report reconstruction even when it contributes nothing to backward.
     with torch.set_grad_enabled(trainer.reconstruction_loss_weight > 0):
-        pred_x0 = noisy_latents - sigma_view * model_pred
+        if clean_head:
+            pred_x0 = model_pred if trainer.reconstruction_loss_weight>0 else model_pred.detach()
+        else:
+            pred_x0 = noisy_latents - sigma_view * model_pred
         recon_loss = F.mse_loss(pred_x0.float(), latents.float())
     recon_loss_value = recon_loss.detach()
     if trainer.reconstruction_loss_weight > 0:
         recon_weight = trainer.reconstruction_loss_weight
         loss = (1.0 - recon_weight) * loss + recon_weight * recon_loss
+
+    clean_prediction = model_pred if clean_head else None
+    if clean_head:
+        model_pred = velocity_from_clean(clean_prediction,noisy_latents,timesteps,diagnostic=True)
 
     # Crop decode auxiliary loss (Phase 3: pixel-space reconstruction on context-padded
     # crop). One gate with the diagnostics' single-step x0, which the shared op captures.
@@ -576,7 +589,7 @@ def train_step(
         compute_crop_decode_loss, crop_decode_or_x0_capture_needed)
     if crop_decode_or_x0_capture_needed(trainer):
         from core.training.arch.anima import AnimaArchHandler
-        pred_x0_val = noisy_latents - sigma_view * model_pred
+        pred_x0_val = clean_prediction if clean_head else noisy_latents - sigma_view * model_pred
         aux_loss, _ = compute_crop_decode_loss(
             trainer=trainer,
             model_pred=model_pred,
@@ -644,6 +657,7 @@ def train_step(
                 'batch_size': batch_size,
                 'scheduler_type': 'FlowMatching',
                 'model_type': 'anima',
+                'prediction_target': 'sample' if clean_head else 'velocity',
             }
 
             if debug_captions is not None and len(debug_captions) > 0:

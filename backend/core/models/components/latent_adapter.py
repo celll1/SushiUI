@@ -126,6 +126,10 @@ def validate_declaration(value):
     if 'output_noise_disabled' in value and (value['output_noise_disabled'] is not True
             or value.get('channel_io') != 'target_channels_v1' or value.get('noise_policy') is None):
         raise ValueError('Disabled output noise requires target-channel Gaussian IO')
+    if 'output_prediction' in value and (value['output_prediction'] != 'sample_v1'
+            or value.get('channel_io') != 'target_channels_v1'
+            or value.get('noise_policy') is not None and not value.get('output_noise_disabled')):
+        raise ValueError('Clean prediction requires target-channel IO without output R')
     if value.get('channel_io') is not None and (value.get('grid_transport') is not None or value.get('patch_noise') is not None):
         raise ValueError('Target-channel projections require native image codec grids')
     if value.get('channel_io') is not None and value.get('passthrough') is not None:

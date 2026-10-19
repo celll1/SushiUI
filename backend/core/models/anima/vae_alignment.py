@@ -22,6 +22,9 @@ def initialize_swap(trainer,resolved,*,handler):
     from core.rewiring.spec import rebase_spec
     from .residual_unet import native_config,restore_topology
     model=trainer.transformer
+    from core.models.components.target_channel_io import predicts_clean
+    if predicts_clean(model):
+        raise ValueError('Changing the VAE of a clean-prediction checkpoint requires explicit clean-head recalibration')
     if model.patch_temporal!=1 or model.patch_spatial!=2 or not model.concat_padding_mask:
         raise ValueError("Anima VAE swap requires native image patches and padding-mask input")
     reject_quantized_base(model,model_label="Anima VAE swap")

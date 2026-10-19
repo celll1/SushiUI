@@ -129,6 +129,11 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     noisy, target = (1 - sigma_view) * clean + sigma_view * noise, noise - clean
     model = getattr(trainer.transformer, "module", trainer.transformer)
     from .vae_alignment import noise_kwargs
+    from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
+    clean_head = predicts_clean(model)
+    prediction_kwargs = {'return_clean_prediction':True} if clean_head else {}
+    if clean_head:
+        target = clean
     from .checkpointing import partition_scope
     crop = lambda value, box: value[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right]
     shared_graph = any(value.grad_fn is not None for value in (clean, prompt_embeds, noise))
@@ -178,6 +183,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                             source_attention_mask=null_aux["source_mask"], partition_box=region.input,
                             partition_full_latents=row_noisy.unsqueeze(2),
                             partition_full_noise=row_noise.unsqueeze(2),
+                            **prediction_kwargs,
                             **noise_kwargs(model, crop(row_noise, region.input)))
                     box = region.core
                     uncond[rows, :, 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
@@ -195,6 +201,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                     target_input_ids=aux["t5_input_ids"], target_attention_mask=aux["t5_attn_mask"],
                     source_attention_mask=aux["source_mask"], partition_box=region.input,
                     partition_full_latents=noisy.unsqueeze(2), partition_full_noise=noise.unsqueeze(2),
+                    **prediction_kwargs,
                     **noise_kwargs(model, crop(noise, region.input)))
             if prediction.ndim != 5 or prediction.shape[2] != 1:
                 raise ValueError("Anima partition prediction must be a singleton image frame")
@@ -214,7 +221,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                     mix=guidance_plan.mix, guide_scale_override=effective, reduction="none")
                 guidance_totals += region.core.tokens / plan.full_tokens * torch.stack((normal, guided))
             with torch.set_grad_enabled(weight > 0):
-                recovered = crop(noisy, region.core).float() - sigma_view.float() * prediction.float()
+                recovered = prediction.float() if clean_head else crop(noisy, region.core).float() - sigma_view.float() * prediction.float()
                 recon_items = (recovered - crop(clean, region.core).float()).square().mean((1, 2, 3))
                 debug_recon += region.core.tokens / plan.full_tokens * recon_items.mean().detach()
                 del recovered
@@ -225,10 +232,11 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             if region is selected_region:
                 box = region.core_in_input
                 aux_loss, _ = compute_crop_decode_loss(
-                    trainer, local_prediction, local, sigma, crop(clean, region.input),
+                    trainer, velocity_from_clean(local_prediction,local,sigma,diagnostic=True) if clean_head else local_prediction,
+                    local, sigma, crop(clean, region.input),
                     noise_process="flow", prediction_target="velocity",
                     noise_scheduler=getattr(trainer, "noise_scheduler", None), velocity_sign="eps_minus_x0",
-                    predicted_latent=local.float() - sigma_view.float() * local_prediction.float(),
+                    predicted_latent=local_prediction.float() if clean_head else local.float() - sigma_view.float() * local_prediction.float(),
                     main_loss=combined.mean(),
                     crop_bounds=(2*box.top, 2*box.bottom, 2*box.left, 2*box.right))
                 if aux_loss is not None:
@@ -256,7 +264,9 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         trainer._pending_concept_sample_loss = loss_items
     if stitched is not None:
         first_noisy = noisy[:1].detach().float().cpu()
-        recovered = first_noisy - float(sigma[0]) * stitched
+        recovered = stitched if clean_head else first_noisy - float(sigma[0]) * stitched
+        if clean_head:
+            stitched = velocity_from_clean(recovered,first_noisy,sigma[:1].float().cpu(),diagnostic=True)
         if capture:
             from core.training.ops.crop_decode_loss import _capture_predicted_latent
             _capture_predicted_latent(trainer, recovered.to(clean), model_pred=stitched,
@@ -269,11 +279,12 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             path.mkdir(parents=True, exist_ok=True)
             first_clean = clean[:1].detach().float().cpu()
             data = dict(latents=first_clean, noisy_latents=first_noisy,
-                predicted_velocity=stitched, actual_velocity=target[:1].detach().float().cpu(),
+                predicted_velocity=stitched, actual_velocity=(noise-clean)[:1].detach().float().cpu(),
                 predicted_latent=recovered, timestep=float(sigma[0]), loss=float(pred_items[0]),
                 loss_batch_mean=float(totals[0]), recon_loss=float((recovered-first_clean).square().mean()),
                 recon_loss_batch_mean=float(debug_recon), batch_size=int(clean.shape[0]),
                 scheduler_type="FlowMatching", model_type="anima", partition_count=len(plan.regions),
+                prediction_target='sample' if clean_head else 'velocity',
                 partition_grid_size=[clean.shape[-1], clean.shape[-2]],
                 partition_regions=[dict(top=2*r.core.top, left=2*r.core.left,
                     bottom=2*r.core.bottom, right=2*r.core.right) for r in plan.regions])

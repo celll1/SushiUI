@@ -172,6 +172,19 @@ records initialization, matched previews, optimizer restoration and acceptance.
 The completed1000-update copied133852 continuation fails generation acceptance;
 R-free checkpoint correctness must not be confused with preserved image quality.
 
+### Default saved-model migration: native clean prediction
+
+For the supported flat legacy80-to-native64 migration, use
+`anima/clean_io_conversion.py` and `examples/anima_native_clean_migration.py`.
+The versioned `output_prediction: sample_v1` contract removes output R and
+initializes a native clean readout from `[h, sigma*h]`. Generation converts q
+to physical velocity; training regresses q directly against target x_clean,
+without a sigma denominator. Normal loading and training samples share this
+contract. Saved velocity artifacts keep their explicit previous behavior.
+See the [clean migration audit](../audits/ANIMA_NATIVE_CLEAN_IO_20261019.md)
+for scope, controls and deployment status; the earlier velocity-readout failures
+must not be counted as clean-head experiments.
+
 ## Port requirements
 
 An additional architecture port must specify patch/phase ordering, biases,

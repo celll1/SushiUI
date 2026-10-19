@@ -1433,6 +1433,11 @@ multiplies complete native IO and spatial halos, while `vae_swap_bridge_lr_facto
 multiplies bias/noise corrections. For legacy full passthrough only fresh IO
 coordinates receive the IO factor. See the
 [target-channel contract](../../../docs/decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
+Saved native clean heads (`output_prediction: sample_v1`) train on target
+`x_clean` MSE directly. Their normal model/sampling interface still returns
+physical velocity via `(x_t-q)/sigma`; training samples restore the same saved
+contract. Prediction behavior is intrinsic to the checkpoint and does not
+require a separate request parameter.
 Differences in what it writes:
 
 - `learning_rate` default `1e-6` (vs `1e-4` for LoRA)

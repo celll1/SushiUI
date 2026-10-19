@@ -320,7 +320,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
             if name.startswith("latent_detail_refiner."):
                 refiner_params.append(p)
             elif (direct or native_direct) and (name in ('x_embedder.proj.1.weight', 'final_layer.linear.weight',
-                    'vae_latent_bridge.input_halo', 'vae_latent_bridge.output_halo')):
+                    'vae_latent_bridge.input_halo', 'vae_latent_bridge.output_halo', 'vae_latent_bridge.output_time')):
                 io_params.append(p)
             elif passthrough and name.endswith(".weight_fresh"):
                 io_params.append(p)

@@ -145,6 +145,52 @@ def validate_config(config,method):
     if config.get('optimizer_schedule_free',D['optimizer_schedule_free']):raise ValueError('MOSS optimizer warmstart requires an ordinary optimizer')
 
 
+
+def compatible_contract(trainer,saved):
+    current=contract(trainer.transformer)
+    if saved==current:return False
+    module=getattr(trainer.transformer,'latent_detail_refiner',None)
+    fresh=(isinstance(saved,dict) and set(saved)==set(current) and saved.get('refiner') is None
+        and current['refiner'] is not None and trainer.config.get('latent_refiner',D['latent_refiner'])=='attach'
+        and getattr(trainer,'local_refiner_newly_attached',False) and not getattr(trainer,'_optimizer_update_step',0))
+    if (not fresh or dict(saved,refiner=current['refiner'])!=current
+            or any(p.grad is not None for p in module.parameters())
+            or any(torch.count_nonzero(p).item() for p in module.out.parameters())):
+        raise ValueError('Optimizer seed codec/topology/refiner contract differs')
+    return True
+
+
+def parked_plan(trainer,seed,optimizers,mapping):
+    from copy import deepcopy
+    model=trainer.transformer
+    if getattr(model,'latent_detail_refiner',None) is None:return None,0
+    groups=[group for optimizer in optimizers for group in optimizer.param_groups]
+    active={id(p) for group in groups for p in group['params']}
+    current=getattr(trainer,'_local_refiner_parked',None)
+    if current is not None and (not isinstance(current,dict) or current.get('version')!=1 or not isinstance(current.get('entries'),dict)):
+        raise ValueError('Invalid inactive optimizer ownership')
+    records=dict((current or {}).get('entries',{}));kept=0
+    for group in getattr(trainer,'local_refiner_parameter_recipe',()):
+        for path in group['names']:
+            parameter=model.get_parameter(path)
+            if id(parameter) in active:continue
+            label=mapping[id(parameter)];entry=seed['entries'].get(name(label));state=None
+            settings=options(seed['algorithm'],groups[0])
+            if entry is not None:
+                if (entry['options']!=settings or tuple(entry['shape'])!=tuple(parameter.shape)
+                        or entry['hashes'].get(str(parameter.dtype))!=tensor_digest(parameter)):
+                    raise ValueError('Inactive optimizer seed parameter/options differ: '+label)
+                validate_state(seed['algorithm'],entry['state'],tuple(parameter.shape),settings)
+                state={key:value.detach().cpu().clone() if torch.is_tensor(value) else deepcopy(value)
+                    for key,value in entry['state'].items()};kept+=1
+            settings=dict(settings)
+            for key in ('betas','eps'):
+                if isinstance(settings.get(key),list):settings[key]=tuple(settings[key])
+            records[label]=dict(shape=list(parameter.shape),optimizer_class=seed['algorithm'],
+                group=dict(settings,component=group['component']),state=state)
+    return dict(version=1,entries=records),kept
+
+
 def apply(trainer,*,resuming=False):
     path=trainer.config.get('moss_optimizer_warmstart_path',D['moss_optimizer_warmstart_path'])
     if not path or resuming:return
@@ -163,7 +209,9 @@ def apply(trainer,*,resuming=False):
     if not isinstance(origin,dict) or origin.get('sha256')!=seed_hash:raise ValueError('Optimizer seed is not bound to this converted checkpoint')
     seed=torch.load(path,map_location='cpu',weights_only=True,mmap=True)
     validate_seed(seed)
-    if not isinstance(seed,dict) or seed.get('format')!=FORMAT or seed.get('contract')!=contract(trainer.transformer):raise ValueError('Optimizer seed codec/topology/refiner contract differs')
+    new_refiner=compatible_contract(trainer,seed.get('contract'))
+    if new_refiner and any('latent_detail_refiner.' in label for label in seed['entries']):
+        raise ValueError('New local refiner cannot receive source moments')
     from core.training.base_trainer import all_optimizers
     optimizers=all_optimizers(trainer);mapping=trainer._build_ema_param_name_map();plans=[];kept=fresh=0
     for optimizer in optimizers:
@@ -185,7 +233,8 @@ def apply(trainer,*,resuming=False):
                 validate_state(kind,entry['state'],tuple(parameter.shape),settings)
                 mapped[key]=entry['state'];kept+=1
         plans.append((optimizer,dict(live,state=mapped),live))
-    if not kept:raise ValueError('Optimizer seed has no matching owned parameters')
+    parked,parked_count=parked_plan(trainer,seed,optimizers,mapping)
+    if not kept and not parked_count:raise ValueError('Optimizer seed has no matching owned parameters')
     loaded=[]
     try:
         for optimizer,state,old in plans:
@@ -193,11 +242,13 @@ def apply(trainer,*,resuming=False):
     except BaseException:
         for optimizer,old in loaded:optimizer.load_state_dict(old)
         raise
+    if parked is not None:trainer._local_refiner_parked=parked
     receipt=dict(format=FORMAT,seed_sha256=seed_hash,source_optimizer_sha256=seed['source_optimizer_sha256'],
         algorithm=seed['algorithm'],kept_records=kept,fresh_records=fresh,
         discarded_pending_gradients=seed['discarded_pending_gradients'],run_state='fresh')
+    if new_refiner or parked_count:receipt.update(new_refiner=new_refiner,parked_records=parked_count)
     setattr(trainer.transformer,ATTR,receipt)
-    print(f'{trainer.log_prefix} Optimizer warmstart: {kept} shared states, {fresh} fresh parameters; new run state')
+    print(f'{trainer.log_prefix} Optimizer warmstart: {kept} active and {parked_count} parked states, {fresh} fresh parameters; new run state')
 
 
 def metadata(model):
@@ -208,11 +259,15 @@ def metadata(model):
 def restore(model,metadata):
     if KEY not in metadata:return
     record=json.loads(metadata[KEY])
-    if (not isinstance(record,dict) or set(record)!={'format','seed_sha256','source_optimizer_sha256','algorithm','kept_records','fresh_records','discarded_pending_gradients','run_state'} or record.get('format')!=FORMAT or record.get('run_state')!='fresh'
+    fields={'format','seed_sha256','source_optimizer_sha256','algorithm','kept_records','fresh_records','discarded_pending_gradients','run_state'}
+    if (not isinstance(record,dict) or set(record) not in (fields,fields|{'new_refiner','parked_records'}) or record.get('format')!=FORMAT or record.get('run_state')!='fresh'
             or record.get('algorithm') not in OPTIONS
             or any(type(record.get(key)) is not int or record[key]<0 for key in ('kept_records','fresh_records','discarded_pending_gradients'))
             or any(not isinstance(record.get(key),str) or len(record[key])!=64 or any(c not in '0123456789abcdef' for c in record[key])
                 for key in ('seed_sha256','source_optimizer_sha256'))):raise ValueError('Invalid MOSS optimizer warmstart receipt')
+    if 'new_refiner' in record and (type(record['new_refiner']) is not bool
+            or type(record['parked_records']) is not int or record['parked_records']<0):
+        raise ValueError('Invalid fresh-refiner optimizer receipt')
     setattr(model,ATTR,record)
 
 

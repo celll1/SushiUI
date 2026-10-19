@@ -327,3 +327,5 @@ and must not be referenced as current contracts.
 - [MOSS native clean adapters and Parent structure](../audits/MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md): inherited training, codec-bound hidden grids, main identity contract and CPU acceptance.
 
 - [MOSS clean-head selective optimizer warmstart](../audits/MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md): native/spatial/target/plain shared moments, strict seed binding and fresh run state.
+
+- [MOSS warmstart with a fresh local refiner](../audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md): active/parked ownership, neutral first attach and later mode activation.

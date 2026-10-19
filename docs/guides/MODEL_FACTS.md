@@ -3953,3 +3953,13 @@ state reset. Ordinary checkpoint continuation does not reread the seed. This
 is a new-objective warmstart, not exact source-run continuation or a quality
 claim. See `docs/audits/MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md` for CPU,
 public worker, frontend and remaining GPU/quality boundaries.
+
+
+MOSS warmstart/refiner follow-up (2026-10-20): a seed without a refiner can
+initialize a newly attached zero-output branch under the existing Full request.
+Matching active moments transfer; refiner_only parks declared inactive base
+moments/ages on CPU for later joint-boundary activation. New refiner/IO owners
+start fresh, and loaded/trained refiners cannot claim fresh attachment. Codec,
+topology, initial weights and SHA binding remain strict. See
+`docs/audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md` for CPU, resume, transport
+and remaining GPU/quality boundaries.

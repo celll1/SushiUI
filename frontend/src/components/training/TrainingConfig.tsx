@@ -4958,7 +4958,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input type="text" value={params.moss_optimizer_warmstart_path ?? DEFAULT_PARAMS.moss_optimizer_warmstart_path}
                   onChange={e => updateParam("moss_optimizer_warmstart_path",e.target.value)}
                   className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
-                <span className="mt-1 block">New resident Full run with explicit AdamW or Adafactor. The converted codec, structure, optimizer settings and unchanged initial weights must match. Shared moments transfer; IO moments, scheduler, EMA, dataset position and pending gradients start fresh. Normal resume uses its saved optimizer and does not need this file.</span>
+                <span className="mt-1 block">New resident Full run with explicit AdamW or Adafactor. The converted codec, structure, optimizer settings and unchanged initial weights must match. An explicit first refiner attach starts fresh; compatible inactive base moments remain parked for later mode changes. Shared moments transfer; IO moments, scheduler, EMA, dataset position and pending gradients start fresh. Normal resume uses its saved optimizer and does not need this file.</span>
               </label>
             )}
 

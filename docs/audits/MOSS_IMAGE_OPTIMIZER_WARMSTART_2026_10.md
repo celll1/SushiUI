@@ -104,3 +104,12 @@ The same public shared-moment option also supports calibrated clean-head
 conversion, with a clean-alignment contract and clean migration receipt binding.
 The existing conservative IO reset set and new-run state rules remain unchanged.
 See [clean acceptance](MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md).
+
+
+## Fresh refiner ownership, 2026-10-20
+
+An explicit first zero-output refiner attach can accompany a seed whose refiner
+contract is empty. Compatible inactive base moments use the common parked schema
+and can activate at a later joint-mode boundary; new refiner/IO owners stay fresh.
+Existing codec/topology/inherited-refiner contracts remain strict. See
+[ownership acceptance](MOSS_IMAGE_WARMSTART_REFINER_2026_10.md).

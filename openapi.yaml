@@ -28162,7 +28162,7 @@ components:
         moss_optimizer_warmstart_path:
           type: string
           default: ''
-          description: Optional local optimizer seed produced by MOSS plain-velocity or clean-head conversion with optimizer_state=shared. New resident full_finetune runs only, with explicit optimizer=adamw or adafactor. The optimizer class, semantic options, codec/topology/refiner and unchanged initial parameter hashes must match. Shared moments and per-parameter ages transfer; IO, run position, scheduler, RNG, EMA and pending gradients start fresh. Normal resume uses its checkpoint and does not reapply or require the seed file.
+          description: Optional local optimizer seed produced by MOSS plain-velocity or clean-head conversion with optimizer_state=shared. New resident full_finetune runs only, with explicit optimizer=adamw or adafactor. The optimizer class, semantic options, codec/topology and unchanged initial parameter hashes must match. An existing refiner must match; an explicit first attach from a seed without a refiner may start a fresh zero-output branch. Compatible inactive base moments are parked for later refiner mode changes. Shared moments and per-parameter ages transfer; IO, run position, scheduler, RNG, EMA and pending gradients start fresh. Normal resume uses its checkpoint and does not reapply or require the seed file.
         moss_image_max_sequence_length:
           type: integer
           minimum: 1

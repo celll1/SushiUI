@@ -19,7 +19,8 @@ final readout, all bridge/time-head leaves, global-summary K/V/Q projections
 and Parent fine-input/phase owners start fresh, even where their shapes happen
 to match. Missing owners and unrelated components start fresh as before.
 Velocity-refiner transfer remains refused by clean conversion. A different
-codec, topology or refiner cannot be attached while applying this seed.
+codec or topology cannot be selected while applying this seed. A first fresh
+refiner attach is now supported by the [ownership follow-up](MOSS_IMAGE_WARMSTART_REFINER_2026_10.md); inherited refiner changes remain refused.
 
 Clean seeds bind their clean alignment declaration, including prediction and
 codec identity, alongside topology/refiner state. Per-owner initial weight
@@ -79,7 +80,7 @@ records exact scopes and remaining acceptance.
 ## Remaining acceptance
 
 Source velocity-refiner transfer, Schedule-Free/fused optimizer state migration,
-other algorithms, Block Swap warmstart, new codec/topology/refiner changes during
+other algorithms, Block Swap warmstart, codec/topology or inherited-refiner changes during
 application and complete cross-products remain unsupported. Plain/clean moment
 seeds carry statistics from the previous objective; convergence and image quality
 require their own evaluation. Low-precision training, official-weight/GPU behavior

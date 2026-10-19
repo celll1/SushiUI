@@ -127,6 +127,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
 export default function ControlNetSelector({ value, onChange, disabled, storageKey, inputImagePreview, hideImageInput, imageInputOverride }: ControlNetSelectorPropsWithStorage) {
   const { isBackendReady, modelLoaded, modelInfo, generationDefaults } = useStartup();
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
+  const mossNativeConditioning = modelInfo?.type === "moss_image";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
@@ -834,7 +835,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
                 <Slider
                   label={cn.is_style_transfer ? "Style Strength" : "Strength"}
-                  min={cn.is_reference_guide && !mingNativeConditioning ? -2 : 0}
+                  min={cn.is_reference_guide && !mingNativeConditioning && !mossNativeConditioning ? -2 : 0}
                   max={2}
                   step={0.05}
                   value={cn.strength}
@@ -1123,6 +1124,11 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           </p>
         )}
 
+        {mossNativeConditioning && <p className="text-xs text-amber-300">
+          MOSS Reference Guide blends RGB reference latents after each step. The
+          range applies to the remaining trajectory; protected pixels stay fixed.
+          Style Transfer and learned reference-image tokens are unavailable.
+        </p>}
         {mingNativeConditioning && <p className="text-xs text-amber-300">
           Ming Reference Guide blends native RGBA target latents. Style Transfer
           captures target K/V with normal attention; Layer frame zero is excluded
@@ -1150,7 +1156,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           </Button>
           <Button
             onClick={addStyleTransfer}
-            disabled={disabled || !generationDefaults?.style_transfer}
+            disabled={disabled || mossNativeConditioning || !generationDefaults?.style_transfer}
             variant="secondary"
             className="flex-1"
           >

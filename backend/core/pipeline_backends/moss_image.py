@@ -35,6 +35,11 @@ class MossImageMixin:
         from core.models.moss_image.runtime import sample_latents
         defaults=image_defaults_for_arch('moss_image')
         values={**defaults,**params}
+        if values.get('style_transfer') or values.get('style_transfers'):
+            raise ValidationError('MOSS Style Transfer K/V injection is not implemented')
+        from core.models.moss_image.reference_guide import partition_entries,describe as describe_guide
+        try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'))
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         model=self.moss_image_components['transformer']
         from core.models.moss_image.attention import install_attention
         try:backend=install_attention(model,values['attention_type'],training=False)
@@ -54,7 +59,7 @@ class MossImageMixin:
         try:nag=normalize_nag(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         if values.get('ref_images'):
-            raise ValidationError('MOSS reference generation integration is pending')
+            raise ValidationError('MOSS native reference-image tokens are not implemented; Reference Guide entries support latent blending')
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         from core.models.moss_image.vae_alignment import latent_geometry
         _,stride=latent_geometry(model)
@@ -87,7 +92,7 @@ class MossImageMixin:
             vae_channels=pair.declaration['new_channels'],backbone_channels=model.config.latent_channels//4,
             packed_channels=model.config.latent_channels,vae_scale_factor=pair.declaration['new_scale'],
             dit_pixel_stride=pair.declaration['new_scale']*2)
-        params['moss_image_actual']=dict(options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
+        params['moss_image_actual']=dict(reference_guides=[describe_guide(config) for config in guide_configs],options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
@@ -127,7 +132,7 @@ class MossImageMixin:
             from core.models.moss_image.topology_adapter import load_session
             from core.models.moss_image.text_adapters import component as text_component
             from core.models.moss_image.control_text import generation_configs
-            try:loras,automatic=generation_configs(values.get('controlnet_images'),values.get('loras'),lora_manager._resolve_lora_path)
+            try:loras,automatic=generation_configs(control_records,values.get('loras'),lora_manager._resolve_lora_path)
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['control_text_adapters']=automatic
             adapter_files=load_session(session,loras,model,component(model),[text_component(te)])
@@ -141,7 +146,7 @@ class MossImageMixin:
             else:params.pop('dit_rewiring_actual',None)
             from core.models.moss_image.control_generation import prepare
             try:
-                control,control_images,control_metadata=prepare(model,values.get('controlnet_images') or [],values.get('controlnets') or [],
+                control,control_images,control_metadata=prepare(model,control_records,control_configs,
                     height=height,width=width,batch=batch)
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             if control is not None:
@@ -168,6 +173,16 @@ class MossImageMixin:
             negative,negative_mask=rows.get('negative'),rows.get('negative_mask')
             nag_negative,nag_negative_mask=rows.get('nag_negative'),rows.get('nag_negative_mask')
             source,mask=None,None
+            guides=()
+            if guide_configs:
+                from core.models.moss_image.reference_guide import prepare as prepare_guides
+                from core.models.moss_image.vae_alignment import latent_geometry
+                guide_channels,guide_stride=latent_geometry(model)
+                if any(config.strength for config in guide_configs):vae.to(device)
+                guides,guide_metadata=prepare_guides(vae,guide_configs,width=width,height=height,batch=batch,seed=seed,
+                    channels=guide_channels,stride=guide_stride,device=device,cancel=cancel)
+                params['moss_image_actual']['reference_guides']=guide_metadata
+                vae.to('cpu')
             if init_image is not None:
                 cancel()
                 vae.to(device)
@@ -201,7 +216,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,
+                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,reference_guides=guides,
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_swap()
             model.to('cpu')

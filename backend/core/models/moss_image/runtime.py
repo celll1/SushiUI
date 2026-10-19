@@ -14,7 +14,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
-                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None):
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .inference_cache import normalize as normalize_caches,TrajectoryCache
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
@@ -57,6 +57,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     control_kwargs={} if control is None and control_images is None else dict(
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
+    guides=tuple(reference_guides or ())
+    if guides:
+        from .reference_guide import validate_prepared
+        validate_prepared(guides,shape,device)
     if use_negative and negative is None:
         raise ValueError('MOSS CFG requires negative conditioning')
     if cancel_check is None:
@@ -89,6 +93,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     solver=make_solver(scheduler,sampler,start)
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0
+    guide_revision=0
     caches=TrajectoryCache(model,len(times),cache_options)
     if receipt is not None:
         names={'heun':'MOSS Heun','euler_a':'MOSS stochastic Euler','dpm2':'MOSS DPM2','dpm2_a':'MOSS DPM2 ancestral','ddim':'MOSS DDIM','ddpm':'MOSS DDPM'}
@@ -96,6 +101,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),
             model_evaluations=0,guidance=guidance,guidance_trace=[])
         receipt.pop('dpm2',None)
+        receipt.pop('reference_guides',None)
+        if guides:receipt['reference_guides']=dict(format='moss-reference-guide-v1',window='inclusive_local_0_1000',history_resets=0,steps=[])
         receipt.pop('vp_sampling',None);receipt.pop('pndm',None)
         if sampler in ('ddim','ddpm'):
             receipt['vp_sampling']=dict(format='moss-vp-flow-v1',coordinate='native_flow_sigma',
@@ -154,7 +161,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 positive,positive_mask=rows["positive"],rows["positive_mask"]
                 negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
-            caches.step(index,revision)
+            caches.step(index,revision if not guides else (revision,guide_revision))
             fraction=(start+index)/len(scheduler.timesteps)
             active=slg_start<=fraction<slg_stop
             prediction=predict(latents,time,active,sigmas[index],"predictor")
@@ -234,6 +241,17 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 if sampler=='unipc' and start+index==0 and sigmas[index]==1:solver.lower_order_nums=0
             else:latents=scheduler.step(prediction,time,latents,return_dict=False)[0].float()
             if not torch.isfinite(latents).all():raise ValueError('MOSS solver produced nonfinite latents')
+            if guides:
+                from .reference_guide import blend
+                latents,clean,applied=blend(latents,clean,guides,index=index,total=len(times),sigma=sigmas[index+1])
+                reset=bool(applied) and solver is not None and bool(sigmas[index+1]>0)
+                if applied:guide_revision+=1
+                if reset:solver=make_solver(scheduler,sampler,start+index+1)
+                if not torch.isfinite(latents).all() or not torch.isfinite(clean).all():raise ValueError('MOSS Reference Guide produced nonfinite latents')
+                if receipt is not None:
+                    record=receipt['reference_guides'];record['history_resets']+=int(reset)
+                    record['steps'].append(dict(index=index,full_index=start+index,next_sigma=float(sigmas[index+1]),
+                        progress=1000*index/max(len(times)-1,1),applied=applied,history_reset=reset,cache_revision=guide_revision))
             if source is not None and mask is not None:
                 original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
                 latents=latents*mask+original*(1-mask)

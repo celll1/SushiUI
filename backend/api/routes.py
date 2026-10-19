@@ -2625,6 +2625,7 @@ async def generate_img2img(
             "resize_mode": resize_mode,
             "resampling_method": resampling_method,
             "loras": lora_configs,  # FLUX.2 needs this in params
+            "controlnets": controlnet_configs,
             "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
@@ -8164,6 +8165,7 @@ async def generate_inpaint(
             "boundary_relax_end": boundary_relax_end,
             "boundary_relax_paste": boundary_relax_paste,
             "loras": lora_configs,  # FLUX.2 needs this in params
+            "controlnets": controlnet_configs,
             "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
@@ -8905,6 +8907,7 @@ async def generate_outpaint(
             "outpaint_pin_corner_relax_radius_px": outpaint_pin_corner_relax_radius_px,
             "outpaint_pin_corner_relax_min": outpaint_pin_corner_relax_min,
             "loras": lora_configs,  # FLUX.2 needs this in params
+            "controlnets": controlnet_configs,
             "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,

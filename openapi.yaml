@@ -16385,6 +16385,8 @@ components:
             (boolean, default false), is_reference_guide (boolean, default false —
             blend latent toward the reference image instead of using a ControlNet
             model), preprocessor (string), enable_preprocessor (boolean, default false).
+            MOSS Reference Guide uses the same ordered transport and reference_guide defaults. It blends active-VAE RGB packed flow latents after outer steps, uses inclusive 0-1000 local remaining-trajectory windows and strength 0-2, and preserves inpaint/outpaint pins. Active blends reset multistep solver history and invalidate trajectory caches. This is independent of learned reference-image tokens and can compose with native MOSS Control/LoRA. Missing images and incompatible Control/style flags refuse.
+            MOSS minimal example: [{"model_path":"__reference_guide__","is_reference_guide":true,"image_base64":"<base64 PNG>"}].
             Ming Reference Guide follows the MingReferenceGuide schema; omitted
             native-guide strength/range use reference_guide schema defaults.
 

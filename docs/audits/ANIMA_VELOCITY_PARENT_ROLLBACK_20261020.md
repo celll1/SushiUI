@@ -154,6 +154,30 @@ The final related CPU run passes36 cases with CUDA uninitialized. Changed probe
 syntax and real module imports pass. Runtime experiments which were withdrawn
 are absent from the product diff. There are no API/default/frontend changes.
 
+### Actual production continuation confirmed
+
+At15:35 UTC on2026-10-19 (00:35 JST on2026-10-20), the training status reports
+step134005, phase `training`, finite velocity loss.275531590 and body LR7.5e-7.
+The new child log confirms resume from133852 / next batch45960, all691 named
+optimizer states restored,65 starting fresh, and the unchanged dataset's RNG
+restored. There is no traceback in the inspected log. Activation dispatch uses
+CPU offload for larger buckets; this is not an initialization failure.
+
+The process-manager auxiliary fields remain `current_step:0/current_loss:null`
+even after these updates, so that proxy cannot establish completion. Independent
+evidence resolves the ambiguity: a newly written134000 checkpoint, optimizer and
+state family is timestamped00:34 JST; its state records epoch0 / next batch46108,
+optimizer step134000 and scheduler step134000. This is148 updates after133852.
+The status now reports a new loss and a step above133852 rather than the prior
+branch's stale146001 value. No process-counter fix is made in this follow-up.
+
+CPU inspection of that new checkpoint's metadata confirms velocity prediction,
+internal80 channels, Qwen2.1 native64/W,H16 latents, zero refiner tensors and the
+saved hybrid topology. The live run configuration still selects `preserve_nd`,
+legacy channels and middle blocks[6,22) with factor2x2/parent-average positions.
+The bounded startup follow-up is stopped after this confirmation. The run and
+server remain untouched by the confirmation task.
+
 No images, reconstructions, matrices, decodable latents, fitted coefficients,
 checkpoints, optimizer payloads or probe ledger entries belong in Git. Only the
 probe source and this method/aggregate audit are committed.

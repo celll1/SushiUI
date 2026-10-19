@@ -19,10 +19,10 @@ def base_digest(model,*,exclude_prefixes=()):
     return result.hexdigest()
 
 
-def parent_source_digest(model):
+def parent_source_digest(model,*,exclude_prefixes=()):
     from .partition_global import NAME
     excluded=(NAME+'.',) if getattr(model,'_moss_global_source_identity',None)=='none' else ()
-    return base_digest(model,exclude_prefixes=excluded)
+    return base_digest(model,exclude_prefixes=(*excluded,*exclude_prefixes))
 
 
 def initialize(trainer):
@@ -30,9 +30,14 @@ def initialize(trainer):
     from .relora_materialization import materialize_owned
     converted=materialize_owned(trainer)
     if converted is not None:trainer._moss_relora_materialization=converted
-    parent=(getattr(trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid')
+    spec=getattr(trainer.transformer,'_residual_unet_spec',None)
+    parent=(spec or {}).get('parent_grid')
     aligned=getattr(trainer.transformer,'vae_latent_bridge',None) is not None
-    identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
+    from .training_options import artifact_topology
+    if spec is not None and getattr(trainer,'model_path',None) and artifact_topology(trainer.model_path) is None:
+        # New structural payloads are checkpoint-owned, so initialization RNG cannot identify the source.
+        identity=parent_source_digest(trainer.transformer,exclude_prefixes=('rewiring_modules.','rewiring_preservation.'))
+    else:identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
     if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']) or getattr(trainer,'_moss_lora_frozen_text',False):
         import hashlib

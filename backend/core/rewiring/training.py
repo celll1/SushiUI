@@ -3,6 +3,10 @@ from .capability import RUNTIME_ARCHITECTURES
 from .spec import validate_spec
 
 
+def supports_configured_training(architecture,method):
+    return method in ('lora','full_finetune') or architecture=='moss_image' and method=='relora'
+
+
 def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=False):
     from .transition import validate
     validate(config, architecture)
@@ -25,35 +29,37 @@ def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=F
 
 def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
+    method=config.get('_rewiring_training_method',config.get('training_method'))
     frozen_moss=(architecture=='moss_image' and config.get('block_swap_h2d_only') is True
-        and config.get('training_method',config.get('_rewiring_training_method')) in ('lora','controlnet'))
+        and method in ('lora','controlnet'))
     if architecture=='moss_image':
         from core.models.moss_image.partition_offload import policy,depth_streaming
         frozen_moss=frozen_moss or policy(config) is not None
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     if requested is not None and requested.get('parent_grid'):
-        if config.get('training_method') not in (None, 'full', 'full_finetune') and not (
-                architecture=='moss_image' and config.get('training_method') in {'lora','relora','controlnet'}
+        if method not in (None, 'full', 'full_finetune') and not (
+                architecture=='moss_image' and method in {'lora','relora','controlnet'}
                 and config.get('dit_rewiring_mode')=='inherit'):
             raise ValueError('Native parent-token IO requires full-parameter training or equipped MOSS LoRA/ReLoRA/Control inheritance')
-    inherited_moss_relora = (architecture == 'moss_image' and config.get('training_method') == 'relora'
-        and config.get('dit_rewiring_mode') == 'inherit'
+    moss_relora = (architecture == 'moss_image' and method == 'relora'
+        and config.get('dit_rewiring_mode') in ('inherit','configure')
         and (config.get('train_unet', TRAINING_DEFAULTS['train_unet'])
             or config.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
             or config.get('train_adapter') is True))
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))
+    if moss_relora and config.get('dit_rewiring_mode')=='configure' and (protected or hybrid) and not config.get('train_unet',TRAINING_DEFAULTS['train_unet']):
+        raise ValueError('MOSS configured structural ReLoRA requires train_unet=true to retain its payload')
     if protected:
-        method = config.get('_rewiring_training_method', config.get('training_method'))
         if method not in (None, 'full', 'full_finetune') and not (architecture=='moss_image' and
-                (method=='lora' or inherited_moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
+                (method=='lora' or moss_relora or (method=='controlnet' and config.get('dit_rewiring_mode')=='inherit'))):
             raise ValueError('Output-preserving U-Net requires full_finetune (full-parameter training)')
         if not frozen_moss and int(config.get('blocks_to_swap', TRAINING_DEFAULTS['blocks_to_swap'])) > 0:
             raise ValueError('Output-preserving teacher replay requires blocks_to_swap=0')
     if requested is not None and requested.get('token_lift'):
-        if config.get('training_method') not in (None, 'full', 'full_finetune'):
+        if method not in (None, 'full', 'full_finetune'):
             raise ValueError('Anima token-lift U-Net currently requires full-parameter training')
     if hybrid:
         from .hybrid_spec import skip_storage
@@ -62,8 +68,8 @@ def validate_training_features(config, architecture=None):
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
                 and not frozen_moss and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
-        inherited_control=architecture=="moss_image" and config.get("training_method")=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
-        if config.get("training_method") not in (None, "full", "full_finetune", "lora") and not (inherited_control or inherited_moss_relora):
+        inherited_control=architecture=="moss_image" and method=="controlnet" and config.get("dit_rewiring_mode")=="inherit"
+        if method not in (None, "full", "full_finetune", "lora") and not (inherited_control or moss_relora):
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
         if architecture not in {"anima","moss_image"} and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
             raise ValueError("Hybrid U-Net training Block Swap currently supports Anima and MOSS only; use blocks_to_swap=0 and activation offload for other architectures")
@@ -71,7 +77,7 @@ def validate_training_features(config, architecture=None):
         from core.models.moss_image.training_depth import validate as validate_depth
         depth_active=validate_depth(config)
         if depth_active and (
-                config.get('_rewiring_training_method',config.get('training_method'))=='controlnet'
+                method=='controlnet'
                 or config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']) and not depth_streaming(config)):
             raise ValueError('MOSS U-Net training depth requires resident or conventional streaming without Control')
     elif float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:

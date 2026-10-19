@@ -1,5 +1,7 @@
 "use client";
 
+import { showsTrainingRewiring, supportsHybridTraining } from '@/utils/trainingRewiring';
+
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
 import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithmsForRun, trainingAdapterBlockSwapSupported, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
@@ -892,7 +894,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     setValidatedRewiring(value ? { modelPath: rewiringModelPath, input: params.dit_rewiring_spec } : null);
   }, [rewiringModelPath, params.dit_rewiring_spec]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
-  const hybridSaveBlocked = hybridValidationNeeded && (trainingMethod !== "full_finetune"
+  const hybridSaveBlocked = hybridValidationNeeded && (!supportsHybridTraining(baseModelArch, trainingMethod)
     || validatedRewiring?.modelPath !== rewiringModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
@@ -2216,7 +2218,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
     if (hybridSaveBlocked) {
-      alert("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+      alert("Validate and apply the hybrid U-Net draft before saving; use Full training or supported MOSS LoRA/ReLoRA.");
       return;
     }
     if (!presetName.trim()) {
@@ -2290,7 +2292,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
 
     if (hybridSaveBlocked) {
-      setError("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+      setError("Validate and apply the hybrid U-Net draft before saving; use Full training or supported MOSS LoRA/ReLoRA.");
       return;
     }
 
@@ -4943,7 +4945,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             {isMossImageModel && trainingMethod === "relora" && (
               <p className="mb-3 text-xs text-gray-400">
                 MOSS ReLoRA trains FP32 owned targets; packed targets require explicit materialization. Keep the merged-base resume companion and optimizer/state files to continue after a merge.
-                Inherited U-Net bodies support ReLoRA updates. Body-trained gate/hybrid adapters require generation strength 1 and no step range. Caption/Qwen-only training can inherit an equipped U-Net with structural weights and gates frozen.
+                Native bases can configure residual, gated or hybrid U-Net structure; new gate/hybrid payloads require U-Net training. Equipped U-Net and Parent sources inherit their saved structure without edits. Body-trained gate/hybrid adapters require generation strength 1 and no step range. Caption/Qwen-only training can inherit an equipped U-Net with structural weights and gates frozen.
                 Accumulated gradients merge at the first successful optimizer update after the interval is due; pending step intervals coalesce.
                 Cumulative adapter rank and storage grow with each merge cycle.
               </p>
@@ -6784,7 +6786,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && (trainingMethod === "lora" || trainingMethod === "full_finetune") && (
+            {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && showsTrainingRewiring(baseModelArch, trainingMethod) && (
               <DiTRewiringEditor modelPath={rewiringModelPath} resolution={Math.max(...baseResolutions)}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 transition={params.dit_structure_transition}

@@ -75,6 +75,13 @@ def prepare_resume(trainer,path,*,initializing=False):
         if metadata.get('moss_parent_lora_base_sha256')!=original:
             raise ValueError('MOSS parent LoRA continuation requires the same equipped frozen base')
     validate_retired(metadata,spec)
+    from api.param_defaults import TRAINING_DEFAULTS
+    if hasattr(trainer,'relora_merge_every') and spec is not None and trainer.config.get('dit_rewiring_mode',TRAINING_DEFAULTS['dit_rewiring_mode'])=='inherit':
+        from .training_options import artifact_topology
+        if artifact_topology(trainer.model_path) is None:
+            if trainer.config.get('dit_rewiring_spec') not in (None,spec):
+                raise ValueError('MOSS resume requires the checkpoint topology without edits')
+            trainer.config.update(dit_rewiring_mode='configure',dit_rewiring_spec=spec)
     configure_training_topology(trainer.transformer,trainer.config,resuming=True,resume_spec=spec)
     module=getattr(trainer.transformer,'rewiring_preservation',None)
     if module is not None:

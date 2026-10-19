@@ -4066,3 +4066,20 @@ Selected FP32 logical stream/AOT cases retain the same partition reference;
 physical CUDA, other products and official quality remain pending. Parent
 adapters still require equipped bases; ReLoRA contracts are unchanged.
 See [audit](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md).
+
+
+### MOSS configured native ReLoRA (2026-10-20)
+
+Ordinary native bases support FP32 ReLoRA with configured residual/gated/hybrid
+native grids, including the 42-layer default gated preset. New gate/hybrid
+payloads require DiT ownership; Parent and equipped bases inherit without edits.
+Structural weights/moments stay outside Linear merges/resets. Selected floating/
+materialized, live/fixed Qwen, MNT/GAS/EMA, stream/AOT, native-base generation and
+automatic topology resume are CPU verified. New native structural initialization
+is excluded from frozen-source identity so default automatic-seed continuation
+remains bit-exact; topology/payload/frozen weights remain bound, and equipped
+source fingerprints are unchanged. API/YAML resolve actual methods
+consistently; the form exposes MOSS ReLoRA editing and accepts validated MOSS
+LoRA/ReLoRA hybrid saves. FP32/materialization/strength contracts are unchanged;
+physical CUDA, official quality, browser and unlisted products remain pending.
+See [audit](../audits/MOSS_IMAGE_NATIVE_RELORA_2026_10.md).

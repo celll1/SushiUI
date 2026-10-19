@@ -1737,8 +1737,9 @@ def _prepare_training_process_config(
         train_config, ModelLoader.detect_model_type(base_model_path))
     train_config["dit_rewiring_mode"] = mode
     train_config["dit_rewiring_spec"] = topology
-    if (mode == "configure" or topology is not None) and network_type not in {"lora", "full_finetune"}:
-        raise ValueError("Residual rewiring currently supports lora and full_finetune training")
+    from core.rewiring.training import supports_configured_training
+    if (mode == "configure" or topology is not None) and not supports_configured_training(ModelLoader.detect_model_type(base_model_path),network_type):
+        raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
     _apply_dit_checkpoint_contract(base_model_path, train_config)
     _apply_yue2_training_contract(base_model_path, network_type, train_config)
     is_chimera = _apply_chimera_training_contract(

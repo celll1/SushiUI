@@ -20,6 +20,31 @@ def artifact_topology(path):
     return read_checkpoint_metadata(metadata)
 
 
+def resolve_relora_topology(config,source,shape=None):
+    mode=config.get('dit_rewiring_mode',D['dit_rewiring_mode'])
+    requested=config.get('dit_rewiring_spec',D['dit_rewiring_spec'])
+    if mode=='inherit':
+        if requested not in (None,source):
+            raise ValueError('MOSS ReLoRA inheritance requires the checkpoint topology without edits')
+        return source
+    if mode!='configure' or source is not None:
+        raise ValueError('MOSS ReLoRA configures native bases only; equipped checkpoints require inherit without edits')
+    from .residual_unet import default_topology,validate_topology_identity
+    if requested is None and shape is not None:
+        requested=default_topology(shape)
+        if requested is None:raise ValueError('No rewiring preset for this MOSS block count; supply an explicit spec')
+    if requested is not None:
+        from core.rewiring.spec import validate_spec
+        requested=validate_topology_identity(requested,shape) if shape is not None else validate_spec(requested)
+        if requested.get('parent_grid') or requested.get('token_lift'):
+            raise ValueError('MOSS parent ReLoRA requires equipped checkpoint inheritance')
+        if requested['regions'] and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
+            raise ValueError('MOSS configured ReLoRA topology requires DiT or caption adapter ownership')
+        if (requested['method']=='hybrid_unet_ssdit' or requested.get('preserve_output')) and not config.get('train_unet',D['train_unet']):
+            raise ValueError('MOSS configured structural ReLoRA requires train_unet=true to retain its payload')
+    return requested
+
+
 def artifact_prediction(path):
     import json
     from pathlib import Path
@@ -164,14 +189,13 @@ def preflight_training(config,*,method):
         from .control_conditions import validate
         validate(config)
     if method=='relora':
+        source=resolve_relora_topology(config,source,shape if path else None)
         if not stream_policy and not groups and config.get('blocks_to_swap',D['blocks_to_swap']) and source is not None and (source['method']=='hybrid_unet_ssdit' or source.get('preserve_output')):
             raise ValueError('MOSS structural ReLoRA requires resident blocks or conventional merge-refresh block swap (block_swap_h2d_only=false)')
         if config.get('training_dtype') not in (None,'fp32'):
             raise ValueError('MOSS ReLoRA acceptance requires training_dtype=fp32')
         if config.get('weight_dtype',D['weight_dtype'])!='fp32' or config.get('lora_dtype',D['lora_dtype'])!='fp32' or config.get('mixed_precision',D['mixed_precision']):
             raise ValueError('MOSS ReLoRA acceptance requires FP32 base/LoRA and mixed_precision=false')
-        if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
-            raise ValueError('MOSS ReLoRA requires the equipped checkpoint topology without edits')
         count=config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])
         if type(count) is not int or count<1:
             raise ValueError('MOSS ReLoRA gradient_accumulation_steps must be a positive integer')

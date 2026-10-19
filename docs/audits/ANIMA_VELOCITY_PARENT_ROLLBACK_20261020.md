@@ -181,3 +181,200 @@ server remain untouched by the confirmation task.
 No images, reconstructions, matrices, decodable latents, fitted coefficients,
 checkpoints, optimizer payloads or probe ledger entries belong in Git. Only the
 probe source and this method/aggregate audit are committed.
+
+## Added-path learning audit after3148 production updates
+
+The owner requested a read-only check while run184 continues. The API reported
+step137167 / finite loss.427143693 / phase `training` at the initial check.
+The completed137000 family was compared with the pristine converted133852
+artifact. No run, server, checkpoint, optimizer, target or configuration was
+changed, and no additional GPU context was created. The two weight observations
+are initialization and3148 updates; intervening saved weights had already been
+pruned by the run's configured retention. This is not a reconstructed growth
+curve.
+
+`examples/anima_parent_path_audit.py` reads only the60 added parameter tensors
+and mmap-loads the named optimizer file on CPU. All60 tensors changed, all60
+are owned by `base.fresh` at LR7.5e-7, and all60 have3148 optimizer steps and
+nonzero first and second moments. The new paths use the body LR, whereas the
+existing target IO has its separate10x multiplier. Zero-initialized weights
+becoming nonzero, together with nonzero optimizer moments, establish that
+training gradients reach the paths; AdamW decay alone cannot explain this.
+This does not measure a live instantaneous gradient.
+
+| Parameter | Weight RMS at137000 | Gradient EMA RMS |
+|---|---:|---:|
+| child input64-to2048 |2.11269e-4|6.11267e-4|
+| four child phase embeddings |9.90515e-5|7.39212e-4|
+| position mix, scalar absolute value |6.93912e-5|1.04608e-2|
+| local correction after block0, output projection |8.26263e-5|1.18688e-4|
+| local correction after block0, reduction projection |1.27660e-2|3.27936e-7|
+| skip0-to27, restore projection |1.86613e-5|3.20668e-7|
+
+Here gradient EMA RMS means `sqrt(mean(v)/(1-beta2**step))`, decoded from
+bitsandbytes' saved256-element blockwise moments. It is an approximate,
+bias-corrected RMS of the gradients received by the optimizer, after the run's
+clipping, rather than an unclipped gradient or its maximum. The scalar position
+mix is positive. Its small value leaves the RoPE close to duplicated parent
+coordinates; it is not forced to1. The six pairwise phase-vector RMS differences
+are3.31e-5--1.67e-4, so the four phase vectors are no longer identical.
+
+### Child features and functional contribution
+
+`examples/anima_parent_feature_probe.py` reconstructs the saved native modules
+and executes the existing bridge, patch, token lift,28 DiT blocks and hybrid
+runtime. It streams one block's FP32 weights at a time on CPU, with two threads
+and below-normal process priority, rather than placing another model on the
+training GPU. It does not decode or save an image. The input is a saved general
+training example, native `[1,64,1,76,52]`, from step136700. Conditioning uses the
+previously saved general character-B full-body prompt through this checkpoint's LLM
+adapter. That is deliberately a fixed feature diagnostic, not the image's
+matching caption, a training-loss estimate or a sample-quality comparison.
+
+For each2x2 group, let `h_bar` be the average of the four children. The child
+deviation is `RMS(h_child-h_bar)`, reported relative to the whole hidden RMS.
+The FP32 trace at its recorded sigma.796875 gives:
+
+| Stage | Child deviation RMS | Fraction of hidden RMS |
+|---|---:|---:|
+| after lift |.00117629|.72535%|
+| after block0 |.00219068|.18004%|
+| after block5 |.270968|.13661%|
+| after block22, after coarse-to-fine restoration |.270470|.07970%|
+| after block27 |.289765|.02554%|
+
+Resetting only the60 added tensors to their saved initialization, with the
+137000 common DiT/bridge/head weights unchanged, makes child deviation exactly0
+at every listed stage. The full native velocity prediction changes by relative
+RMS.21278%, MSE1.24289e-5. This establishes a nonzero functional contribution of
+the added paths collectively, not a perceptual benefit or the isolated value
+of the larger N.
+
+The lift-only sweep uses three saved general training images and sigma
+0/.03/.1/.25/.5/.8/1, with fresh `x_t=x_clean+sigma*actual_velocity` constructed
+from the saved training record. Only `x_t` and sigma enter the bridge/lift.
+At sigma0, the child deviation is.1563--.1862% of hidden RMS; at.25 it is
+.1968--.2305%; at1 it is.8290--.8327%. Thus differentiation is present on clean
+images as well as noise. These21 states are input-feature checks, not21
+complete denoising trajectories. At initialization the corresponding deviation
+is0 by construction and by the full reset trace.
+
+The result supports "gradients flow and child features have begun to diverge."
+It does not establish that the children have developed four independently
+useful semantic representations or that block artifacts have improved. Large
+common hidden components also make a raw RMS fraction an incomplete measure
+of usefulness.
+
+At sigma.25, reconstructed from the same saved clean/velocity record, the full
+CPU native forward was repeated with both FP32 compute and actual mixed BF16
+compute/FP32 weights, SDPA throughout. This is not merely rounding the FP32
+trace. The child deviation fractions are:
+
+| Stage | FP32 | Mixed BF16 |
+|---|---:|---:|
+| after lift |.19682%|.21158%|
+| after block0 |.04812%|.08497%|
+| after block5 |.10750%|.16607%|
+| after block22 |.07351%|.12674%|
+| after block27 |.03365%|.15274%|
+
+In FP32 the final child deviation is.12261% when normalized to spatial
+variation rather than the full hidden RMS. Resetting the three parent-lift
+tensors alone, keeping the learned SDXL-like paths, changes the velocity by
+relative RMS.51782% / MSE6.26585e-5; resetting all60 gives.53987% /6.81090e-5.
+The lift-only reset in mixed BF16 gives.84227% /1.65418e-4. These are differences
+between predictions at the same checkpoint/state, not errors against the
+target or evidence of image improvement.
+
+Some child variation also arises from the learned SDXL-like convolutions:
+with the lift reset, final fractions are.00216% in FP32 and.14307% in BF16.
+The much larger BF16 fraction includes numerical amplification of small
+perturbations and must not be read as greater semantic specialization.
+Neither whole-hidden RMS nor these CPU BF16 traces establish live GPU/Flash
+parity or the quality of a full generation trajectory.
+
+The final block-streaming replay reproduces every learned BF16 feature metric
+and its prediction RMS exactly. Its sampled working set is3.246GiB; Windows
+private committed memory is13.558GiB, so CPU streaming is not a guarantee of
+small host commitment. The probe processes have exited and all recorded CUDA
+initialization flags are false. At the final read-only API check, run184 is
+still training at137268 with finite loss.169999659. No GPU job, sample request,
+run interruption or production promotion was used for this audit. Syntax and
+real imports of the two probe modules pass without initializing CUDA.
+
+### Analytical initialization candidates
+
+Simply copying the existing patch input weights is a weak approximation to
+what this run learned. Define `B` as the average of the four existing patch
+phase matrices for the64 native passthrough channels. The best scalar multiple
+of `B` explains2.323% of the learned child-input matrix's squared Frobenius norm
+(cosine.15242; relative residual.988315). Allowing arbitrary channel mixing
+within that64-dimensional basis explains13.594%; the concatenated four-phase
+rank256 basis explains26.470%. These are weight-space projections onto specific
+bases, not calibration-image reconstruction scores or a proof against other
+analytical methods. The passthrough bridge is itself5.974% away from identity in
+relative weight norm, so assuming an exact identity there is also unjustified.
+
+Two methods are worth distinguishing:
+
+1. **Keep exact zero-output initialization, improve the internal basis.**
+   Use calibration hidden features to choose the reduction/capture directions
+   by PCA or whitening, and an identity-centered depthwise kernel as a candidate
+   for the local convolutions. Leave every final expand/restore matrix zero.
+   Those residual paths still contribute exactly zero initially, regardless of
+   the chosen internal basis. This can avoid starting from arbitrary random
+   features, but does not itself make the child input nonzero. Compare against
+   the current random bases before claiming faster learning. High-pass/spatial
+   variation should inform the basis rather than just large common components.
+
+2. **Fit a small nonzero update using the complete prediction Jacobian.**
+   For matching training images/captions, sample several noise realizations and
+   sigma values. Keep the existing velocity convention and construct the usual
+   `x_t=(1-sigma)*x_clean+sigma*epsilon`, `v=epsilon-x_clean`. Let `f0` be the
+   converted model with zero residual outputs and let only added parameters
+   vary in a bounded basis `delta_theta=P*a`. For each calibration state set
+   `A=J_added*P`, `r=v-f0`, and use a separate preservation set with Jacobian
+   `C`. A regularized linear estimate is
+   `a=(A.T*A+lambda*I+mu*C.T*C)^(-1)*A.T*r`.
+   Solve it with a stable least-squares factorization, not an explicit inverse.
+   The prediction Jacobian must include the intervening DiT blocks, final
+   normalization/head and retained output bridge/R. A head-only inverse applied
+   to the initial child hidden would omit these transformations.
+
+This second method is analytical for the linearized problem, not an exact
+closed-form solution of the nonlinear model. Start with a small basis/block of
+the child input/phase and final residual projections, normalize features, bound
+the update, and line-search its scale. The zero-output product structure gives
+zero first-order sensitivity to the internal reduction/capture weights at
+initialization; fit the final projections first or set the internal basis from
+data as in method1. A later small calibration step can refine the approximation.
+
+Calibration may use training images as targets without supplying them to the
+model as extra inference inputs. The frozen teacher's original output, clean
+target and sampled noise must never become additional forward inputs. With
+only a "match f0" objective, the zero solution is already optimal; useful new
+detail requires an independent target such as the ordinary velocity target.
+Training images and noise seeds must be held out separately for validation,
+and pure-T2I full-body samples on held-out prompts must gate acceptance.
+Feature fit or one-step MSE alone did not suffice in earlier head migrations.
+
+Do not fit an arbitrary sampled velocity at exactly sigma0: epsilon is
+unobservable there. Use positive clocks for the supervised fit, with finite
+endpoint checks separately; no inverse-sigma weighting or head/target change
+is needed. Choose regularization from held-out behavior and conditioning,
+including a gain bound, rather than copying a fixed ridge constant from the
+old bridge calibration. Preserve the parent mean where feasible to limit the
+coarse disturbance, but zero-mean child updates do not prove full-network
+equivalence through nonlinear attention/MLPs and phase-dependent readout.
+
+PyTorch2.10 supplies the relevant [least-squares solver](https://docs.pytorch.org/docs/2.10/generated/torch.linalg.lstsq.html)
+and [Jacobian-vector products](https://docs.pytorch.org/docs/2.10/generated/torch.func.jvp.html).
+The above is a proposed calibration design, not an implemented production
+initializer or an accepted image-quality improvement. A learned137000 path
+used as a feature teacher would be checkpoint transfer; it would not prove
+initialization from the original base model alone.
+
+All reports, the two small added-path snapshots and calibration diagnostics
+remain ignored under `outputs/audits/run184_child_paths_20261020/`. No training
+image, reconstruction, caption corpus, decodable latent or learned coefficient
+is added to Git.

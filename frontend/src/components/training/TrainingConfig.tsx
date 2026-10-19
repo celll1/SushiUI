@@ -527,6 +527,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
+  useEffect(() => {
+    if (isMossImageModel && trainingMethod !== "full_finetune" && params.train_image_encoder) {
+      setParams(previous => ({ ...previous, train_image_encoder: false }));
+    }
+  }, [isMossImageModel, trainingMethod, params.train_image_encoder]);
   const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
   const outpaintGeometryAligned = mossOrdinaryCropFit
@@ -4870,6 +4875,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             </div>
 
+            {isMossImageModel && trainingMethod === "full_finetune" && <div className="rounded border border-gray-700 p-3 space-y-2">
+              <label className="flex gap-2 text-sm text-gray-300"><input type="checkbox" id="train-native-vision"
+                checked={trainImageEncoder} onChange={event => {
+                  const enabled = event.target.checked;
+                  setParams(prev => ({ ...prev, train_image_encoder: enabled,
+                    ...(enabled ? { use_reference_images: true, text_encoding_mode: "onthefly_gpu" } : {}) }));
+                }} />Train native Qwen vision</label>
+              <p className="text-xs text-gray-500">Requires explicit reference images and live encoding. Language and DiT updates remain independent. Saves a complete Qwen component; vision adapter training is not available yet.</p>
+              {trainImageEncoder && <label className="block text-xs text-gray-400">Vision LR (empty = base LR)
+                <input type="text" value={imageEncoderLr} onChange={event => setLocalImageEncoderLrText(event.target.value)}
+                  onBlur={event => { const value = parseComponentLearningRate(event.target.value); if (value !== undefined) updateParam("image_encoder_lr", value); }}
+                  className="w-full rounded bg-gray-900 px-2 py-1.5 mt-1" />
+              </label>}
+            </div>}
+
             {isMingImageModel && trainingMethod === "full_finetune" && (
               <MingConditionerTraining groups={params.ming_conditioner_groups} rates={params.ming_conditioner_lrs}
                 trainTextEncoder={trainTextEncoder}
@@ -7868,10 +7888,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   title={isMossImageModel && useReferenceImages ? "MOSS references support live encoding; frozen Qwen also supports swap, disk cache and CPU prefetch." : requiredValue("text_encoding_mode")?.reason}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500 disabled:opacity-60"
                 >
-                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && effectiveTrainTextEncoder}>Swap On-the-Fly (default)</option>
-                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && effectiveTrainTextEncoder}>Pre-Encoded Cache (Disk)</option>
+                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Swap On-the-Fly (default)</option>
+                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Pre-Encoded Cache (Disk)</option>
                   <option value="onthefly_gpu">On-the-Fly GPU Encoding</option>
-                  <option value="cpu_prefetch" disabled={(isMingImageModel && effectiveTrainTextEncoder) || (isMossImageModel && useReferenceImages && effectiveTrainTextEncoder)}>{isMingImageModel ? "CPU Prefetch (background thread; frozen conditioner only)" : "CPU Prefetch (background thread; TE pinned to CPU)"}</option>
+                  <option value="cpu_prefetch" disabled={(isMingImageModel && effectiveTrainTextEncoder) || (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder))}>{isMingImageModel ? "CPU Prefetch (background thread; frozen conditioner only)" : "CPU Prefetch (background thread; TE pinned to CPU)"}</option>
                 </select>
                 <RequiredValueNote entry={requiredValue("text_encoding_mode")} />
               </div>
@@ -7941,8 +7961,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   title={requiredValue("latent_encoding_mode")?.reason}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500 disabled:opacity-60"
                 >
-                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && effectiveTrainTextEncoder}>Swap On-the-Fly (default)</option>
-                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && effectiveTrainTextEncoder}>Pre-Encoded Cache (Disk)</option>
+                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Swap On-the-Fly (default)</option>
+                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Pre-Encoded Cache (Disk)</option>
                   <option value="onthefly_gpu">On-the-Fly GPU Encoding</option>
                 </select>
                 <RequiredValueNote entry={requiredValue("latent_encoding_mode")} />
@@ -8025,7 +8045,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               onChange={(e) => {
                 const enabled = e.target.checked;
                 setParams(prev => ({ ...prev, use_reference_images: enabled,
-                  ...(isMossImageModel && enabled ? { text_encoding_mode: prev.train_text_encoder ? "onthefly_gpu" : prev.text_encoding_mode } : {}) }));
+                  ...(isMossImageModel && !enabled ? { train_image_encoder: false } : {}),
+                  ...(isMossImageModel && enabled ? { text_encoding_mode: (prev.train_text_encoder || prev.train_image_encoder) ? "onthefly_gpu" : prev.text_encoding_mode } : {}) }));
               }}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8036,7 +8057,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p>
               {isMossImageModel
-                ? "Native Qwen image tokens condition the positive branch. Use live encoding, or swap/disk cache/CPU prefetch with frozen Qwen, on static paired datasets; the vision tower stays frozen. CFG dropout removes both caption and references."
+                ? "Native Qwen image tokens condition the positive branch. Use live encoding, or swap/disk cache/CPU prefetch with frozen Qwen, on static paired datasets; Full can independently update vision with the native vision option. CFG dropout removes both caption and references."
                 : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}

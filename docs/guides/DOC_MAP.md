@@ -368,3 +368,5 @@ and must not be referenced as current contracts.
 - [MOSS native reference disk caches](../audits/MOSS_IMAGE_REFERENCE_CACHE_2026_10.md): frozen-Qwen cache identities, corrupt-entry rebuild and CPU/live parity acceptance.
 
 - [MOSS reference swap and CPU prefetch](../audits/MOSS_IMAGE_REFERENCE_BUFFER_2026_10.md): occurrence identity, serialized native-Qwen ownership, worker failures and joined cleanup.
+
+- [MOSS native Full vision training](../audits/MOSS_IMAGE_VISION_FULL_2026_10.md): independent visual ownership/LR, live references, v2 Qwen bundles, frozen INT8 language transport and CPU acceptance.

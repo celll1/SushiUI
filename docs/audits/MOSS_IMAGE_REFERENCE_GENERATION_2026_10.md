@@ -1,5 +1,7 @@
 # MOSS native Qwen reference-image generation
 
+Follow-up: [native Full vision training](MOSS_IMAGE_VISION_FULL_2026_10.md) now implements visual ownership through live references. Any visual-update refusal below records this audit's original scope; visual adapters and external VE routing remain open.
+
 This wires the [internal native image encoder](MOSS_IMAGE_VISION_CONDITIONING_2026_10.md)
 into standalone txt2img, img2img, inpaint and outpaint. It uses the existing
 `ref_images` multipart input and adds no request field or API default. Reference

@@ -1,5 +1,7 @@
 # MOSS reference swap and CPU prefetch
 
+Follow-up: [native Full vision training](MOSS_IMAGE_VISION_FULL_2026_10.md) now implements visual ownership through live references. Any visual-update refusal below records this audit's original scope; visual adapters and external VE routing remain open.
+
 2026-10-20, `codex/moss-image`, base `456214030`. Main remains read-only.
 No GPU context/query, server lifecycle action or dependency installation was used.
 

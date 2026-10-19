@@ -7,10 +7,15 @@ const ts = require(process.env.SUSHIUI_TEST_TYPESCRIPT_PATH);
 const source = ts.createSourceFile('TrainingConfig.tsx', fs.readFileSync(path.join(__dirname, '../src/components/training/TrainingConfig.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let handler;
 let languageHandler;
+let visionHandler;
 function walk(node) {
   if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'input') {
     const attributes = node.attributes.properties;
     const id = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'id');
+    if (id?.initializer?.text === 'train-native-vision') {
+      const event = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'onChange');
+      visionHandler = event.initializer.expression.getText(source);
+    }
     if (id?.initializer?.text === 'train-text-encoder') {
       const event = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'onChange');
       languageHandler = event.initializer.expression.getText(source);
@@ -60,7 +65,8 @@ function findEncoding(node) {
   ts.forEachChild(node, findEncoding);
 }
 findEncoding(source);
-for (const [name, moss, references, text, expected] of [
+for (const [name, moss, references, text, expected, vision = false] of [
+  ['Vision updates require live encoding', true, true, false, [true, true, false, true], true],
   ['Frozen MOSS references can select disk cache', true, true, false, [false, false, false, false]],
   ['Trainable MOSS Qwen requires live encoding', true, true, true, [true, true, false, true]],
   ['MOSS without references retains all encoding modes', true, false, false, [false, false, false, false]],
@@ -68,7 +74,7 @@ for (const [name, moss, references, text, expected] of [
 ]) {
   test(name, () => {
     assert.ok(select);
-    const context = { isMossImageModel: moss, useReferenceImages: references, effectiveTrainTextEncoder: text, isMingImageModel: false, requiredValue: () => undefined };
+    const context = { isMossImageModel: moss, useReferenceImages: references, effectiveTrainTextEncoder: text, trainImageEncoder: vision, isMingImageModel: false, requiredValue: () => undefined };
     assert.equal(vm.runInNewContext(disabledExpression(select.openingElement), context), false);
     const options = select.children.filter(node => ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === 'option');
     assert.deepEqual(options.map(node => vm.runInNewContext(disabledExpression(node.openingElement), context)), expected);
@@ -93,3 +99,32 @@ for (const [name, moss, references, enabled, expected] of [
     assert.equal(state.learning_rate, 0.0003);
   });
 }
+
+
+for (const enabled of [true, false]) {
+  test(`Native vision toggle ${enabled ? 'arms explicit live references' : 'preserves reference settings'}`, () => {
+    assert.ok(visionHandler);
+    let state = { use_reference_images: false, text_encoding_mode: 'cpu_prefetch', learning_rate: .0003 };
+    const context = { setParams(update) { state = update(state); } };
+    const code = ts.transpileModule(`const onChange = ${visionHandler}; onChange({ target: { checked: ${enabled} } });`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+    vm.runInNewContext(code, context);
+    assert.equal(state.train_image_encoder, enabled);
+    assert.equal(state.use_reference_images, enabled);
+    assert.equal(state.text_encoding_mode, enabled ? 'onthefly_gpu' : 'cpu_prefetch');
+    assert.equal(state.learning_rate, .0003);
+  });
+}
+
+test('Leaving Full training clears native visual ownership', () => {
+  let effect;
+  function find(node) {
+    if (ts.isCallExpression(node) && node.expression.getText(source) === 'useEffect' && node.arguments[0]?.getText(source).includes('trainingMethod !== "full_finetune" && params.train_image_encoder')) effect = node.arguments[0].getText(source);
+    ts.forEachChild(node, find);
+  }
+  find(source); assert.ok(effect);
+  let state = { train_image_encoder: true, use_reference_images: true };
+  const context = { isMossImageModel: true, trainingMethod: 'lora', params: state, setParams(update) { state = update(state); } };
+  vm.runInNewContext(`(${effect})();`, context);
+  assert.equal(state.train_image_encoder, false);
+  assert.equal(state.use_reference_images, true);
+});

@@ -184,9 +184,16 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             groups.append(dict(params=refiner_params,lr=lr*float(self.trainer.config.get(
                 'latent_refiner_lr_factor',defaults['latent_refiner_lr_factor'])),name='latent_detail_refiner',component='unet'))
         if self.trainer.train_text_encoder:
-            groups.append(dict(params=[p for p in self.trainer.text_encoder.parameters() if p.requires_grad],
+            groups.append(dict(params=[p for p in self.trainer.text_encoder.language_model.parameters() if p.requires_grad],
                 lr=resolve_component_lr(self.trainer,'text_encoder_lr',label='MOSS Qwen'),name='text_encoder',component='text_encoder'))
+        from core.models.moss_image.vision_training import active
+        if active(self.trainer):
+            groups.append(dict(params=[p for p in self.trainer.text_encoder.visual.parameters() if p.requires_grad],
+                lr=resolve_component_lr(self.trainer,'image_encoder_lr',label='MOSS Qwen vision'),name='image_encoder',component='vision_encoder'))
         return groups
+
+    def grad_norm_components(self):
+        return {id(parameter):group['component'] for group in self.arch_param_groups() for parameter in group['params']}
 
     def write_checkpoint(self,step,epoch,output_path):
         import json
@@ -253,7 +260,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():
-                    writer.add('text_encoder.'+key,value.detach().to(device='cpu',dtype=self.trainer.output_dtype if value.is_floating_point() else value.dtype,copy=True).contiguous())
+                    writer.add('text_encoder.'+key,value.detach().to(device='cpu',dtype=self.trainer.output_dtype if value.is_floating_point() and not key.endswith('.weight_scale') else value.dtype,copy=True).contiguous())
             if bundled:
                 vae=getattr(self.trainer.vae,'inner',self.trainer.vae)
                 for key,value in vae.state_dict().items():

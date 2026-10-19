@@ -3,7 +3,7 @@ import math
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
-UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder')
+UNCONNECTED_FLAGS=('train_vision_encoder','gradient_routing_ve')
 
 
 def artifact_topology(path):
@@ -78,6 +78,8 @@ def preflight_training(config,*,method):
     method='full_finetune' if method=='full' else method
     from .reference_training import validate_config as validate_references
     validate_references(config)
+    from .vision_training import validate as validate_vision
+    validate_vision(config,method)
     from .optimizer_warmstart import validate_config as validate_warmstart
     validate_warmstart(config,method)
     from .vae_alignment import validate_lr_factors
@@ -356,8 +358,8 @@ def preflight_training(config,*,method):
         if method=='lora' and (any(config.get(key,D[key])!='fp32' for key in ('weight_dtype','training_dtype','lora_dtype'))
                 or config.get('mixed_precision',D['mixed_precision'])):
             raise ValueError('MOSS inherited LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
-    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']):
-        raise ValueError('MOSS training requires DiT, caption bridge or Qwen LoRA ownership')
+    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']) and not config.get('train_image_encoder',D['train_image_encoder']):
+        raise ValueError('MOSS training requires DiT, caption bridge or native Qwen ownership')
     choice=config.get('train_adapter')
     if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
     for key in ('adapter_lr','unet_lr'):
@@ -387,7 +389,10 @@ def preflight_trainer(trainer,**overrides):
     groups=getattr(trainer,'num_optimizer_groups',trainer.config.get('num_optimizer_groups',D['num_optimizer_groups']))
     if 'num_optimizer_groups' in trainer.config and trainer.config['num_optimizer_groups']!=groups:
         raise ValueError('MOSS num_optimizer_groups differs between constructor and train_config')
+    if hasattr(trainer,'train_image_encoder') and 'train_image_encoder' in trainer.config and trainer.config['train_image_encoder']!=trainer.train_image_encoder:
+        raise ValueError('MOSS train_image_encoder differs between constructor and train_config')
     values=dict(trainer.config,train_unet=trainer.train_unet,train_text_encoder=trainer.train_text_encoder,
+        train_image_encoder=getattr(trainer,'train_image_encoder',trainer.config.get('train_image_encoder',D['train_image_encoder'])),
         adapter_algorithm=getattr(trainer,'adapter_algorithm',trainer.config.get('adapter_algorithm',D['adapter_algorithm'])),
         adapter_config=getattr(trainer,'adapter_config',trainer.config.get('adapter_config',D['adapter_config'])),
         weight_decompose=getattr(trainer,'weight_decompose',trainer.config.get('weight_decompose',D['weight_decompose'])),
@@ -404,6 +409,7 @@ def preflight_trainer(trainer,**overrides):
         values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in D if key.startswith('outpaint_')})
     preflight_training(dict(values,**overrides),method=method)
     trainer.config['num_optimizer_groups']=groups
+    trainer.config['train_image_encoder']=values['train_image_encoder']
     from .partition_offload import policy
     if policy(values,method):trainer.config['_moss_partition_streaming_method']=method
     else:trainer.config.pop('_moss_partition_streaming_method',None)

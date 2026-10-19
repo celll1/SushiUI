@@ -22,7 +22,7 @@ def validate_config(config):
     mode=config.get('text_encoding_mode',D['text_encoding_mode'])
     if mode not in ('onthefly_gpu','pre_encoded_cache','swap_onthefly','cpu_prefetch'):
         raise ValueError('Invalid MOSS native reference encoding mode')
-    if mode!='onthefly_gpu' and config.get('train_text_encoder',D['train_text_encoder']):
+    if mode!='onthefly_gpu' and (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder'])):
         raise ValueError('MOSS reference buffers and caches require a frozen Qwen encoder')
     if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
         raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
@@ -147,6 +147,9 @@ def configure(trainer,datasets,enabled):
                     raise ValueError('MOSS reference image changed while binding the dataset')
                 trainer._moss_reference_sources[path]=row
             manifest.append([*key,list(zip(references,rows))])
+    from .vision_training import active as vision_active
+    if vision_active(trainer) and not trainer._moss_reference_sources:
+        raise ValueError('MOSS visual updates require at least one explicitly paired reference')
     trainer._moss_reference_dataset_sha256=hashlib.sha256(json.dumps(sorted(manifest),sort_keys=True).encode()).hexdigest()
 
 
@@ -182,7 +185,16 @@ def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     device=next(trainer.text_encoder.parameters()).device
     extra={} if cfg_null or not images else dict(reference_images=[images],processor=processor)
-    embeds,mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,['' if cfg_null else caption],device=device,
-        max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),
-        requires_grad=requires_grad,**extra)
+    from .vision_training import active as vision_active
+    from contextlib import nullcontext
+    import torch
+    precision=(torch.autocast(device_type=device.type,dtype=trainer.training_dtype)
+        if requires_grad and vision_active(trainer) and trainer.mixed_precision else nullcontext())
+    with precision:
+        embeds,mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,['' if cfg_null else caption],device=device,
+            max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),
+            requires_grad=requires_grad,**extra)
+    if requires_grad and vision_active(trainer) and not embeds.requires_grad:
+        # Image-less/null exposures have no visual parameter path.
+        embeds.requires_grad_(True)
     return embeds,mask[0]

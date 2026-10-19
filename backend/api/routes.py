@@ -15582,7 +15582,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Component-specific training
     train_unet: bool = True
     train_text_encoder: bool = False
-    train_image_encoder: bool = False  # Reserved for future image encoder training
+    train_image_encoder: bool = TRAINING_DEFAULTS["train_image_encoder"]
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as
     # configured, zero included); only a negative rate -- which would ascend

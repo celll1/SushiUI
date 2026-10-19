@@ -70,7 +70,8 @@ def train_step(trainer,ctx):
     null_prediction=None
     if plan is not None:
         def forward_null(indices):
-            if getattr(trainer,'train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
+            from core.models.moss_image.vision_training import active as vision_active
+            if getattr(trainer,'train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']) or vision_active(trainer):
                 from core.models.moss_image.text_adapters import null_rows
                 null,null_mask=null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
             else:null,null_mask=guidance.null_rows(trainer,len(indices),trainer.device,trainer.training_dtype)
@@ -186,7 +187,8 @@ def load_components(trainer):
     trainer.moss_image_provenance=components['provenance']
     trainer.moss_full_text_record=components.get('full_text_record')
     trainer._moss_reference_inherited_recipe=components.get('reference_training_recipe')
-    if not trainer.train_text_encoder:
+    from core.models.moss_image.vision_training import active as vision_active
+    if not trainer.train_text_encoder and not vision_active(trainer):
         from core.models.moss_image.full_text import bind_frozen_conditioner
         bind_frozen_conditioner(trainer)
     trainer.vae_dtype=torch.float32

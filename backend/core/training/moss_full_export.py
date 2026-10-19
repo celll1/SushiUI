@@ -63,7 +63,8 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
     from core.models.moss_image.full_text import read_record
     from core.models.moss_image.execution import KEY,FORMAT,validate_record
     config=validate_config(json.loads(metadata['moss_image_config']))
-    headers,locations,packed=inventory(checkpoint)
+    headers,locations,all_packed=inventory(checkpoint)
+    packed={name:value for name,value in all_packed.items() if not name.startswith(('text_encoder.','vae.'))}
     if not is_moss_signature(headers):raise ValueError('MOSS export transformer signature missing')
     text_record=read_record(checkpoint)
     from core.models.moss_image.model import MOSSImageTransformer
@@ -98,7 +99,8 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
         from core.models.moss_image.text import build_text_encoder
         text=build_text_encoder(text_record['config'])
         expected={'text_encoder.'+key:tuple(value.shape) for key,value in text.state_dict().items()}
-        actual={key:tuple(value['shape']) for key,value in headers.items() if key.startswith('text_encoder.')}
+        actual={key:tuple(value['shape']) for key,value in headers.items()
+            if key.startswith('text_encoder.') and not key.endswith(('.weight_scale','.comfy_quant'))}
         if actual!=expected:raise ValueError('MOSS export text encoder tensors are incomplete or have invalid shapes')
     from core.models.moss_image.loader import component_paths
     from core.models.moss_image.full_text import validate_tokenizer
@@ -157,7 +159,7 @@ def export_moss_full_checkpoint(checkpoint,output_dir,*,overwrite=False):
             writer.abort();raise
         actual,_,quant=inventory(entry)
         wanted=set(headers)|{name+suffix for name in selected for suffix in ('.weight_scale','.comfy_quant')}
-        if set(actual)!=wanted or set(quant)!=set(packed)|selected:raise ValueError('MOSS export readback inventory differs')
+        if set(actual)!=wanted or set(quant)!=set(all_packed)|selected:raise ValueError('MOSS export readback inventory differs')
         entry.with_name(entry.name+'.components.json').write_text(json.dumps(locators,indent=2)+'\n',encoding='utf-8')
         relative=entry.name
         if published.exists():os.replace(published,backup)

@@ -35,6 +35,9 @@ class MossImageArchHandler(ArchHandler):
         value=recipe(config)
         from core.models.moss_image.reference_training import recipe as reference_recipe
         references=reference_recipe(trainer)
+        from core.models.moss_image.vision_training import runtime_recipe as vision_recipe
+        vision=vision_recipe(trainer)
+        if vision is not None:value=dict(value or {},qwen_vision_training=vision)
         if references is not None:value=dict(value or {},native_references=references)
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(trainer.transformer):value=dict(value or {},prediction_contract=dict(format='moss-clean-io-v1',training='sample',generation='eps_minus_x0',sigma_zero='clean_only'))

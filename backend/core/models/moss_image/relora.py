@@ -53,7 +53,9 @@ def require_floating_text_artifact(path,*,label='ReLoRA'):
     from core.models.common.convrot_export import read_safetensors_header
     from .full_text import read_record
     record=read_record(path)
-    if record is not None:return
+    if record is not None:
+        if record.get('execution') is not None:raise ValueError(f'MOSS Qwen {label} requires explicit materialization of owned packed language weights')
+        return
     root=component_paths(path,require_native_vae=False)['text_encoder']
     index=root/'model.safetensors.index.json'
     keys=json.loads(index.read_text(encoding='utf-8-sig'))['weight_map'] if index.is_file() else read_safetensors_header(str(root/'model.safetensors'))[0]

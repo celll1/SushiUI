@@ -343,3 +343,5 @@ and must not be referenced as current contracts.
 - [MOSS inherited FP32 materialization for ordinary LoRA](../audits/MOSS_IMAGE_MATERIALIZED_LORA_2026_10.md): reconstructing declared ConvRot bases, durable generation execution metadata, explicit API/UI opt-in and seed-independent continuation.
 
 - [MOSS inherited FP32 execution combinations](../audits/MOSS_IMAGE_MATERIALIZED_EXECUTION_2026_10.md): resident-reference optimizer/EMA oracles, checkpoint-input offload, frozen transfer simulation, Parent partitions and actual AOT continuation.
+
+- [MOSS decoder CPU-job recovery](../audits/MOSS_IMAGE_OFFLINE_JOB_RECOVERY_2026_10.md): atomic latest-job journals, terminal restoration, verified interruption, unknown ownership guards and cross-manager start protection.

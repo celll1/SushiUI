@@ -71,7 +71,7 @@ paths:
       summary: Read the current CPU decoder adapter rebind job
       responses:
         '200':
-          description: Idle or current job with progress and verified output
+          description: Idle, current or durably recovered job. Unverifiable ownership or unreadable state returns unknown and blocks new work.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
@@ -102,8 +102,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
-        '409': { description: Another adapter rebind is active or destination exists }
-        '422': { description: Invalid local paths or request }
+        '409': { description: Another adapter rebind is active, worker ownership is unresolved, or destination exists }
+        '422': { description: Invalid local paths, request or CPU journal }
   /models/moss-image/vae-decoder/rebind-adapter/{job_id}:
     delete:
       tags: [models]
@@ -116,14 +116,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossDecoderAdapterRebindJob' }
-        '409': { description: Job identity changed; refresh status }
+        '409': { description: Job identity changed, ownership is unknown or the CPU journal is unreadable; refresh status }
   /models/moss-image/vae-decoder/rebind:
     get:
       tags: [models]
       summary: Read the current offline MOSS decoder rebind job
       responses:
         '200':
-          description: Idle or current job, including progress and verified output
+          description: Idle, current or durably recovered job. Interrupted daemon workers fail only after their identity is confirmed absent; unknown ownership blocks new work.
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossVaeDecoderRebindJob' }
@@ -155,8 +155,8 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossVaeDecoderRebindJob' }
-        '409': { description: Another rebind is active or output already exists }
-        '422': { description: Invalid paths or request; codec proof failures are reported by the job }
+        '409': { description: Another rebind is active, worker ownership is unresolved, or output already exists }
+        '422': { description: Invalid paths, request or CPU journal; codec proof failures are reported by the job }
   /models/moss-image/vae-decoder/rebind/{job_id}:
     delete:
       tags: [models]
@@ -169,7 +169,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/MossVaeDecoderRebindJob' }
-        '409': { description: Job identity changed; refresh status before cancellation }
+        '409': { description: Job identity changed, ownership is unknown or the CPU journal is unreadable; refresh status before cancellation }
   /schema/captioner-batch-defaults:
     get:
       tags: [captioner]
@@ -13345,11 +13345,12 @@ components:
       type: object
       required: [state]
       properties:
-        state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed] }
+        state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed, unknown] }
         job_id: { type: string }
+        recovered: { type: boolean, description: Status recovered from the durable CPU-job journal. Interrupted workers are failed only after their recorded identity is confirmed absent; unverifiable ownership returns unknown and blocks new work. }
         request:
           allOf: [{ $ref: '#/components/schemas/MossDecoderAdapterRebindRequest' }]
-          description: Canonical paths of the observed global job; present for every non-idle job
+          description: Canonical paths from the verified job journal; unavailable when the journal cannot be read or validated
         phase: { type: string }
         current: { type: integer }
         total: { type: integer }
@@ -13368,11 +13369,12 @@ components:
       type: object
       required: [state]
       properties:
-        state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed] }
+        state: { type: string, enum: [idle, queued, running, cancelling, completed, cancelled, failed, unknown] }
         job_id: { type: string }
+        recovered: { type: boolean, description: Status recovered from the durable CPU-job journal. Interrupted workers are failed only after their recorded identity is confirmed absent; unverifiable ownership returns unknown and blocks new work. }
         request:
           allOf: [{ $ref: '#/components/schemas/MossVaeDecoderRebindRequest' }]
-          description: Canonical paths of the observed global job; present for every non-idle job
+          description: Canonical paths from the verified job journal; unavailable when the journal cannot be read or validated
         phase: { type: string }
         current: { type: integer }
         total: { type: integer }

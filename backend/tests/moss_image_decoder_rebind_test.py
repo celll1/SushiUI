@@ -5,6 +5,9 @@ from pathlib import Path
 import threading
 
 import pytest
+from moss_offline_job_test_support import isolated_moss_jobs
+
+pytestmark=pytest.mark.usefixtures("isolated_moss_jobs")
 import torch
 
 from core.models.moss_image.decoder_rebind import export_checkpoint,Cancelled
@@ -373,7 +376,7 @@ def test_cancelled_readback_leaves_no_published_artifact(tmp_path):
 
 
 
-def test_cancel_between_initial_check_and_running_status_stays_cancelling(monkeypatch):
+def test_cancel_between_initial_check_and_running_status_stays_cancelling(monkeypatch,tmp_path):
     from api import moss_decoder_rebind_job as job
     import core.models.moss_image.decoder_rebind as core
     class CancelAfterCheck(threading.Event):
@@ -383,12 +386,15 @@ def test_cancel_between_initial_check_and_running_status_stays_cancelling(monkey
                 self.first=False;self.set();return False
             return super().is_set()
     monkeypatch.setattr(job,'_cancel',CancelAfterCheck())
-    monkeypatch.setattr(job,'_job',dict(state='queued',job_id='a'*32))
+    monkeypatch.setattr(job,'_job',dict(state='queued',job_id='a'*32,request={key:str(tmp_path/key) for key in ('source_path','vae_path','output_directory')}))
     observed=[]
     def export(**kwargs):
         observed.append(job.status()['state'])
         kwargs['cancel_check']()
         raise AssertionError('cancelled worker continued')
     monkeypatch.setattr(core,'export_checkpoint',export)
-    job._run({})
+    from types import SimpleNamespace
+    with monkeypatch.context() as live:
+        live.setattr(job,'_thread',SimpleNamespace(is_alive=lambda:True))
+        job._run({})
     assert observed==['cancelling'] and job.status()['state']=='cancelled'

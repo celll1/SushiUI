@@ -4,6 +4,9 @@ from types import SimpleNamespace
 import json
 
 import pytest
+from moss_offline_job_test_support import isolated_moss_jobs
+
+pytestmark=pytest.mark.usefixtures("isolated_moss_jobs")
 import torch
 from safetensors import safe_open
 

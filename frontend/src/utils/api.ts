@@ -10287,8 +10287,9 @@ export interface MossDecoderRebindRequest {
   output_directory: string;
 }
 export interface MossDecoderRebindJob {
-  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed";
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed" | "unknown";
   job_id?: string;
+  recovered?: boolean;
   request?: MossDecoderRebindRequest;
   phase?: string;
   current?: number;

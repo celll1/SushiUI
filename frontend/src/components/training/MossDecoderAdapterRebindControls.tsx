@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelMossDecoderAdapterRebind, getMossDecoderAdapterRebindStatus, getMossDecoderRebindStatus, listTrainingCheckpoints, startMossDecoderAdapterRebind } from "@/utils/api";
 import type { MossDecoderAdapterRebindJob, MossDecoderAdapterRebindRequest, MossDecoderRebindJob, TrainingCheckpointEntry } from "@/utils/api";
 
-const running = (job: MossDecoderAdapterRebindJob | null) => !!job && ["queued", "running", "cancelling"].includes(job.state);
+const running = (job: MossDecoderAdapterRebindJob | null) => !!job && ["queued", "running", "cancelling", "unknown"].includes(job.state);
 function message(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === "string") return detail;
@@ -92,7 +92,7 @@ export default function MossDecoderAdapterRebindControls({ runId, runDirectory, 
     } finally { finish(current); }
   };
   const cancel = async () => {
-    if (!status?.job_id || !running(status) || status.state === "cancelling" || pending || statusError || action.current) return;
+    if (!status?.job_id || !running(status) || status.state === "cancelling" || status.state === "unknown" || pending || statusError || action.current) return;
     const current = epoch.current, id = status.job_id; begin();
     try { const value = await cancelMossDecoderAdapterRebind(id); if (active(current)) { sequence.current++; setStatus(value); } }
     catch (error) { if (active(current)) setActionError(message(error)); }
@@ -111,7 +111,7 @@ export default function MossDecoderAdapterRebindControls({ runId, runDirectory, 
     validating_source_adapter: "元のadapterを確認中", validating_target_adapter: "変換結果を確認中",
     completed: "完了", cancelled: "取消済み",
   };
-  const phase = phases[status?.phase ?? ""] ?? "処理中";
+  const phase = status?.state === "unknown" ? "状態を確認できません" : phases[status?.phase ?? ""] ?? "処理中";
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300" aria-label="MOSS decoder adapter transfer">
     <h3 className="font-medium">decoder更新後のLoRA／Control · CPU</h3>
     <p>元のMOSSモデルとdecoder反映済みモデルを照合し、LoRA／Controlの重みを保持した別ファイルを作成します。生成用の変換です。学習の再開状態やReLoRAの継続用ファイルは移行しません。</p>
@@ -149,11 +149,12 @@ export default function MossDecoderAdapterRebindControls({ runId, runDirectory, 
       <button type="button" disabled={pending} onClick={() => { void loadCandidates(); }} className="rounded bg-gray-700 px-3 py-1.5">候補を更新</button>
     </div>
     {status && status.state !== "idle" && <div className="space-y-1 rounded bg-gray-800 p-2" role="status">
+      {status.recovered && <p>保存されたジョブ状態を復元しました。</p>}
       <p>CPUジョブ（アプリ全体で共有）: {status.state} · {phase} · {status.job_id}</p>
       {status.request && <dl className="break-all"><dt>元のモデル</dt><dd>{status.request.source_path}</dd><dt>decoder反映済みモデル</dt><dd>{status.request.target_path}</dd><dt>元のadapter</dt><dd>{status.request.adapter_path}</dd><dt>出力フォルダー</dt><dd>{status.request.output_directory}</dd></dl>}
       {typeof status.current === "number" && typeof status.total === "number" && <p>{status.current} / {status.total}</p>}
       {status.error && <p role={status.state === "failed" ? "alert" : undefined}>{status.error}</p>}
-      {running(status) && <button type="button" disabled={pending || !!statusError || status.state === "cancelling"} onClick={() => { void cancel(); }} className="rounded bg-red-800 px-3 py-1.5 disabled:opacity-40">このジョブを中止</button>}
+      {running(status) && <button type="button" disabled={pending || !!statusError || status.state === "cancelling" || status.state === "unknown"} onClick={() => { void cancel(); }} className="rounded bg-red-800 px-3 py-1.5 disabled:opacity-40">このジョブを中止</button>}
     </div>}
     {complete && <label className="block">表示中ジョブの出力adapter（選択してコピーできます）<input aria-label="Rebound MOSS adapter path" readOnly value={status?.path ?? ""} onFocus={event => event.target.select()} className="mt-1 w-full rounded bg-gray-800 p-1.5" /></label>}
     {statusError && <p role="alert">状態取得: {statusError}</p>}

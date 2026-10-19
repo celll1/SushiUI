@@ -31,7 +31,7 @@ def start(request:DecoderRebindRequest):
 def cancel(job_id:str):
     from .moss_decoder_rebind_job import cancel
     try:return cancel(job_id)
-    except RuntimeError as error:raise HTTPException(status_code=409,detail=str(error)) from error
+    except (RuntimeError,OSError,ValueError) as error:raise HTTPException(status_code=409,detail=str(error)) from error
 
 
 class DecoderAdapterRebindRequest(BaseModel):
@@ -60,4 +60,4 @@ def adapter_start(request:DecoderAdapterRebindRequest):
 def adapter_cancel(job_id:str):
     from .moss_decoder_adapter_rebind_job import cancel
     try:return cancel(job_id)
-    except RuntimeError as error:raise HTTPException(status_code=409,detail=str(error)) from error
+    except (RuntimeError,OSError,ValueError) as error:raise HTTPException(status_code=409,detail=str(error)) from error

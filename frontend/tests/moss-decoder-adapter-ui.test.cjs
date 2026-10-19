@@ -236,3 +236,32 @@ test('a failed status refresh hides stale completion and protects the run',async
   assert.equal(h.field('Rebound MOSS adapter path').props.value,complete.path);
   offline=true;h.tick();await h.flush();assert.throws(()=>h.field('Rebound MOSS adapter path'));assert.equal(h.busy.at(-1),true);h.unmount();
 });
+
+
+test('recovered unknown ownership blocks a new export and cancellation while protecting related runs',async()=>{
+  const unknown={...queued,state:'unknown',recovered:true,error:'worker identity cannot be verified',request:{...request,source_path:'C:/training/run1/base.safetensors'}};
+  const h=harness({getMossDecoderAdapterRebindStatus:async()=>unknown});await h.flush();h.fill();
+  assert.match(h.text(),/保存されたジョブ状態/);assert.match(h.text(),/worker identity cannot be verified/);assert.match(h.text(),/状態を確認できません/);
+  assert.equal(h.button('新しいadapterを作成').props.disabled,true);assert.equal(h.busy.at(-1),true);
+  assert.equal(h.button('このジョブを中止').props.disabled,true);
+  h.button('このジョブを中止').props.onClick();await h.flush();assert.equal(h.cancels.length,0);h.unmount();
+});
+
+test('a missing or unreadable journal cannot release run operation guards',async()=>{
+  const h=harness({getMossDecoderAdapterRebindStatus:async()=>({state:'unknown',error:'journal cannot be read'})});await h.flush();h.fill();
+  assert.equal(h.button('新しいadapterを作成').props.disabled,true);assert.equal(h.busy.at(-1),true);h.unmount();
+});
+
+test('recovered completion keeps the published result and allows explicit new work',async()=>{
+  const recovered={...queued,state:'completed',recovered:true,path:'C:/published/adapter.safetensors'};
+  const h=harness({getMossDecoderAdapterRebindStatus:async()=>recovered});await h.flush();h.fill();
+  assert.match(h.text(),/保存されたジョブ状態/);assert.equal(h.field('Rebound MOSS adapter path').props.value,recovered.path);
+  assert.equal(h.button('新しいadapterを作成').props.disabled,false);assert.equal(h.starts.length,0);h.unmount();
+});
+
+test('a verified interrupted job shows failure without automatically restarting its conversion',async()=>{
+  const recovered={...queued,state:'failed',recovered:true,error:'CPU worker stopped before recording a terminal result'};
+  const h=harness({getMossDecoderAdapterRebindStatus:async()=>recovered});await h.flush();h.fill();
+  assert.match(h.text(),/CPU worker stopped/);assert.equal(h.button('新しいadapterを作成').props.disabled,false);
+  assert.equal(h.starts.length,0);assert.throws(()=>h.field('Rebound MOSS adapter path'));h.unmount();
+});

@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { cancelMossDecoderRebind, fetchVaes, getMossDecoderRebindStatus, listTrainingCheckpoints, startMossDecoderRebind } from "@/utils/api";
 import type { MossDecoderRebindJob, MossDecoderRebindRequest, TrainingCheckpointEntry, VaeEntry } from "@/utils/api";
 
-const running = (job: MossDecoderRebindJob | null) => !!job && ["queued", "running", "cancelling"].includes(job.state);
+const running = (job: MossDecoderRebindJob | null) => !!job && ["queued", "running", "cancelling", "unknown"].includes(job.state);
 function message(error: unknown): string {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   if (typeof detail === "string") return detail;
@@ -87,7 +87,7 @@ export default function MossDecoderRebindControls({ runId, runDirectory, fullRun
     } finally { finish(current); }
   };
   const cancel = async () => {
-    if (!status?.job_id || !running(status) || status.state === "cancelling" || pending || statusError || action.current) return;
+    if (!status?.job_id || !running(status) || status.state === "cancelling" || status.state === "unknown" || pending || statusError || action.current) return;
     const current = epoch.current, id = status.job_id; begin();
     try { const value = await cancelMossDecoderRebind(id); if (active(current)) { sequence.current++; setStatus(value); } }
     catch (error) { if (active(current)) setActionError(message(error)); }
@@ -95,7 +95,7 @@ export default function MossDecoderRebindControls({ runId, runDirectory, fullRun
   };
   const complete = !pending && !uncertain && !statusError && status?.state === "completed" && !!status.path;
   const phases: Record<string, string> = { codec_proof: "VAEを比較中", verifying_codec_pair: "VAEを再確認中", verifying_shared_pair: "共有モデルを照合中", copying_shared: "共有モデルをコピー中", verifying: "出力を確認中", completed: "完了", cancelled: "取消済み", queued: "待機中" };
-  const phase = phases[status?.phase ?? ""] ?? status?.phase;
+  const phase = status?.state === "unknown" ? "状態を確認できません" : phases[status?.phase ?? ""] ?? status?.phase;
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300" aria-label="MOSS decoder replacement">
     <h3 className="font-medium">MOSS decoder反映 · CPU</h3>
     <p>学習済みdecoderを反映した新しいMOSS Fullを作成します。encoder・BNが一致するdecoder-only exportが必要です。結果は生成や新規学習の入力に使えます。optimizer/RNGの継続は引き継ぎません。</p>
@@ -126,11 +126,12 @@ export default function MossDecoderRebindControls({ runId, runDirectory, fullRun
       <button type="button" disabled={pending} onClick={() => { void loadCandidates(); }} className="rounded bg-gray-700 px-3 py-1.5">候補を更新</button>
     </div>
     {status && status.state !== "idle" && <div className="space-y-1 rounded bg-gray-800 p-2" role="status">
+      {status.recovered && <p>保存されたジョブ状態を復元しました。</p>}
       <p>CPUジョブ（アプリ全体で共有）: {status.state} · {phase} · {status.job_id}</p>
       {status.request && <dl className="break-all"><dt>入力Full</dt><dd>{status.request.source_path}</dd><dt>decoder</dt><dd>{status.request.vae_path}</dd><dt>出力directory</dt><dd>{status.request.output_directory}</dd></dl>}
       {typeof status.current === "number" && typeof status.total === "number" && <p>{status.current} / {status.total}</p>}
       {status.error && <p role={status.state === "failed" ? "alert" : undefined}>{status.error}</p>}
-      {running(status) && <button type="button" disabled={pending || !!statusError || status.state === "cancelling"} onClick={() => { void cancel(); }} className="rounded bg-red-800 px-3 py-1.5 disabled:opacity-40">このジョブを中止</button>}
+      {running(status) && <button type="button" disabled={pending || !!statusError || status.state === "cancelling" || status.state === "unknown"} onClick={() => { void cancel(); }} className="rounded bg-red-800 px-3 py-1.5 disabled:opacity-40">このジョブを中止</button>}
     </div>}
     {complete && <label className="block">表示中ジョブの出力Full（選択してコピーできます）<input aria-label="Rebound MOSS model path" readOnly value={status?.path ?? ""} onFocus={event => event.target.select()} className="mt-1 w-full rounded bg-gray-800 p-1.5" /></label>}
     {statusError && <p role="alert">状態取得: {statusError}</p>}

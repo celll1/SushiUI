@@ -61,6 +61,8 @@ def build_branch(request):
 
 
 def prepare_file(file):
+    from .reference_training import read_conditioning as read_references
+    read_references(file.metadata)
     from core.adapters import AdapterIncompatible
     from .convrot_training import read_record
     read_record(file.metadata)

@@ -7,6 +7,8 @@ quality is experimental: the released MOSS checkpoint is text-to-image, and this
 is a local extension using its Qwen visual/language stack, not an upstream
 reference-quality claim. Public vision/reference training remains outstanding.
 
+Follow-up: [live native reference training](MOSS_IMAGE_REFERENCE_TRAINING_2026_10.md) now connects frozen-vision dataset conditioning; vision updates and reference caches remain pending.
+
 ## Conditioning and lifecycle
 
 All uploaded references are snapshotted as RGB and applied in order to each

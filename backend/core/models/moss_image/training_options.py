@@ -3,7 +3,7 @@ import math
 from api.param_defaults import TRAINING_DEFAULTS as D
 
 # These controls have no consumer in the native MOSS loss or component stack.
-UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder','use_reference_images')
+UNCONNECTED_FLAGS=('train_image_encoder','train_vision_encoder')
 
 
 def artifact_topology(path):
@@ -76,6 +76,8 @@ def preflight_training(config,*,method):
     from .online_collection import validate as validate_online_collection
     validate_online_collection(config)
     method='full_finetune' if method=='full' else method
+    from .reference_training import validate_config as validate_references
+    validate_references(config)
     from .optimizer_warmstart import validate_config as validate_warmstart
     validate_warmstart(config,method)
     from .vae_alignment import validate_lr_factors

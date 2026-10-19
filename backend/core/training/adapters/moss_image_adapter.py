@@ -108,6 +108,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
                 **({'moss_relora_merges':str(len(self.trainer._moss_relora_history)),
                     'moss_relora_export':'cumulative_fp32_v1'} if hasattr(self.trainer,'_moss_relora_history') else {})}
 
+        from core.models.moss_image.reference_training import metadata as reference_metadata
+        values.update(reference_metadata(self.trainer))
         from core.models.moss_image.lora_frozen_text import metadata as frozen_metadata
         return frozen_metadata(self,lora_layers,values)
 
@@ -207,6 +209,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             moss_full_dequantized_from_int8=str(bool(getattr(self.trainer,'moss_full_dequantized_from_int8',False))).lower())
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         metadata.update(sf_metadata(self.trainer))
+        from core.models.moss_image.reference_training import metadata as reference_metadata
+        metadata.update(reference_metadata(self.trainer))
         from core.models.moss_image.fp8_full import metadata as fp8_full_metadata
         metadata.update(fp8_full_metadata(self.trainer))
         from core.models.moss_image.residual_unet import model_topology_metadata

@@ -33,6 +33,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.reference_training import recipe as reference_recipe
+        references=reference_recipe(trainer)
+        if references is not None:value=dict(value or {},native_references=references)
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(trainer.transformer):value=dict(value or {},prediction_contract=dict(format='moss-clean-io-v1',training='sample',generation='eps_minus_x0',sigma_zero='clean_only'))
         from core.models.moss_image.depth_resume import contract as depth_contract
@@ -206,6 +209,8 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        if (saved.get('native_references') if isinstance(saved,dict) else None)!=(current.get('native_references') if isinstance(current,dict) else None):
+            raise ValueError('MOSS reference conditioning or source manifest differs from the saved run')
         previous=saved.get('schedule_free') if isinstance(saved,dict) else None
         active=current.get('schedule_free') if isinstance(current,dict) else None
         if previous!=active:raise ValueError('MOSS Schedule-Free policy differs or is missing; start a fresh run')

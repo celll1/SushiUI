@@ -175,6 +175,13 @@ class MossImageMixin:
                 try:install_generation(session,adapter_files,model,control,component(model),control_metadata)
                 except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
                 params['moss_image_actual']['controls']=control_metadata
+            if references:
+                from core.models.moss_image.reference_training import read_conditioning as read_references,validate_generation
+                recipes=[self.moss_image_components.get('reference_training_recipe')]
+                recipes.extend(read_references(file.metadata) for file in adapter_files)
+                recipes.extend(row.get('reference_training') for row in control_metadata)
+                try:validate_generation(recipes,processor_receipt)
+                except ValueError as exc:raise ValidationError(str(exc)) from exc
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             te_device='cpu' if values['cpu_text_encoding'] else device

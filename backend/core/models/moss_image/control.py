@@ -141,6 +141,8 @@ class MossImageControl(nn.Module):
         control=cls(config,**options)
         from .fp8_base import read_record
         control._moss_fp8_record=read_record(metadata)
+        from .reference_training import read_conditioning as read_references
+        control._moss_reference_training=read_references(metadata)
         values=load_file(str(path))
         from .control_text import split
         values,_=split(values,metadata)

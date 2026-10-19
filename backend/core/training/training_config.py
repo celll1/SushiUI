@@ -1449,7 +1449,7 @@ class TrainingConfigGenerator:
                             include_block_swap=arch == "moss_image",
                             include_vision_encoder=False,
                             include_param_tracking=arch=="moss_image",
-                            include_reference_images=False,
+                            include_reference_images=arch=="moss_image",
                             include_priority_training=arch=="moss_image",
                             include_concept_order=arch=="moss_image",
                             include_image_encoder_lr=False,

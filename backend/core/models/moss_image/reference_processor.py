@@ -55,6 +55,18 @@ def load(components):
     return build(components['text_encoder'].config,components['tokenizer'],folder)
 
 
+def inspect(model_path,*,text_encoder_path=None):
+    from transformers import AutoTokenizer
+    from .text import text_config
+    from .component_locators import component_paths
+    from .full_text import read_record
+    paths=component_paths(model_path,text_encoder_path=text_encoder_path,require_native_vae=False)
+    bundled=read_record(model_path)
+    config=bundled['config'] if bundled is not None else json.loads((paths['text_encoder']/'config.json').read_text(encoding='utf-8-sig'))
+    tokenizer=AutoTokenizer.from_pretrained(str(paths['tokenizer']),local_files_only=True,trust_remote_code=False)
+    return build(text_config(config),tokenizer,bundle_path(paths))[1]
+
+
 def install(model_path,source,*,destination=None,source_info=None):
     from transformers import AutoTokenizer,Qwen3_5Config,Qwen2VLImageProcessor
     from .component_locators import component_paths

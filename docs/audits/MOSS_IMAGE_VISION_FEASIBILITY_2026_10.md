@@ -1,7 +1,9 @@
 # MOSS learned vision/reference conditioning feasibility
 
-Public training integration remains outstanding. Standalone [native reference generation](MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md) is now wired. A first internal image-packet and
-gradient path is implemented and CPU verified in the [foundation audit](MOSS_IMAGE_VISION_CONDITIONING_2026_10.md); training dataset/API/job wiring is not yet complete.
+Update 2026-10-20: [live frozen-vision reference training](MOSS_IMAGE_REFERENCE_TRAINING_2026_10.md) is now integrated. Vision parameter updates and reference-aware cached modes remain outstanding. The initial feasibility findings below describe the earlier boundary.
+
+Public training integration was outstanding at the initial audit.  Standalone [native reference generation](MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md) is now wired. A first internal image-packet and
+gradient path is implemented and CPU verified in the [foundation audit](MOSS_IMAGE_VISION_CONDITIONING_2026_10.md); training dataset/API/job wiring is now covered by the linked follow-up; vision update ownership remains incomplete.
 It must not be confused with the existing generation-time Reference Guide or
 native paired Control. The [official repository](https://github.com/OpenMOSS/MOSS-Image)
 identifies Base as text-to-image. The pinned
@@ -46,5 +48,7 @@ removing those refusals, the following must be implemented together:
    a new visual-token distribution successfully without adaptation.
 
 No new conditioning format or pretrained capability is claimed by this note.
-The seven related census entries remain `pending_or_refused`. This preserves
-scope while recording why a checked training flag is not sufficient.
+The initial seven related entries were pending. The live reference flag now has
+a conditional implementation; six vision-update/LR/routing entries remain
+`pending_or_refused`. Reference-aware caches and online journals are additional
+remaining work.

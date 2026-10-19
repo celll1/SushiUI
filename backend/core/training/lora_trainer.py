@@ -351,6 +351,8 @@ class LoRATrainer(BaseTrainer):
             else:
                 from core.models.moss_image.schedule_free_export import refuse_resume
                 refuse_resume(metadata)
+            from core.models.moss_image.reference_training import validate_resume as validate_references
+            validate_references(self,metadata,initializing=_moss_initialization)
             from core.models.moss_image.convrot_training import validate_resume
             validate_resume(self,metadata)
             from core.models.moss_image.fp8_base import validate_resume as validate_fp8_resume

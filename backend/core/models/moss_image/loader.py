@@ -22,6 +22,8 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     from core.models.common.vae_source import read_vae_declaration
     from .codec_artifact import is_native_bundle,load_native_bundle
     metadata=read_metadata(str(path)) if Path(path).is_file() else {}
+    from .reference_training import read_conditioning as read_references
+    reference_recipe=read_references(metadata)
     codec=read_vae_declaration(metadata)
     from core.models.components import native_codec_io
     native_io=native_codec_io.read(metadata)
@@ -84,4 +86,4 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     if warmstart is not None:provenance=dict(provenance or {},optimizer_warmstart=warmstart)
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
-                full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})
+                reference_training_recipe=reference_recipe,full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})

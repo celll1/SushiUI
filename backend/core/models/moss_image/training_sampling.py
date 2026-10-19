@@ -22,8 +22,17 @@ def preview_ancestral_seed(seed,sampler):
 def generate_sample(trainer, ctx):
     from .residual_unet import spatial_alignment
     control=getattr(trainer,'controlnet',None)
-    if ctx.reference_image_path or (ctx.condition_image_path and control is None):
-        raise ValueError('MOSS training previews do not accept reference/control images')
+    from .reference_training import active,load_images,_processor
+    if ctx.reference_image_path and not active(trainer):
+        raise ValueError('MOSS reference previews require use_reference_images=true')
+    if ctx.condition_image_path and control is None:
+        raise ValueError('MOSS condition previews require a Control module')
+    reference_extra={};reference_receipt=None
+    if ctx.reference_image_path:
+        images,rows=load_images([ctx.reference_image_path])
+        processor,receipt=_processor(trainer)
+        reference_extra=dict(reference_images=[images],processor=processor)
+        reference_receipt=dict(format='qwen-native-images-v1',branches=['positive'],encoded=True,images=rows,processor=receipt)
     from .sampling import validate_sampling,training_schedule
     schedule=training_schedule(ctx.schedule_type)
     validate_sampling(ctx.sampler,schedule)
@@ -54,7 +63,7 @@ def generate_sample(trainer, ctx):
             te_device='cpu' if getattr(trainer,'_text_encoding_mode','')=='cpu_prefetch' else device
             trainer.text_encoder.to(te_device)
             positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
-                device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']))
+                device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),**reference_extra)
             negative,negative_mask=None,None
             if needs_negative(ctx.guidance_scale,guidance):
                 negative,negative_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.negative_prompt],
@@ -91,6 +100,7 @@ def generate_sample(trainer, ctx):
             ancestral_seed=preview_ancestral_seed(ctx.seed,ctx.sampler)
             actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ancestral_seed,
                 ancestral_seed_policy='moss-preview-ancestral-v1',width=width,height=height)
+            if reference_receipt is not None:actual['native_references']=reference_receipt
             if control is not None:actual['control_condition']=control_receipt
             with precision:
                 latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),

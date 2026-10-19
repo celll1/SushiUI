@@ -1,0 +1,168 @@
+"""Live native image conditioning with checkpoint-bound reference sources."""
+import hashlib
+import json
+from pathlib import Path
+from PIL import Image
+from api.param_defaults import TRAINING_DEFAULTS as D
+
+KEY='moss_reference_training'
+CONDITIONING_KEY='moss_reference_conditioning'
+FORMAT='moss-native-reference-training-v1'
+FIELDS={'format','processor_sha256','effective_sha256','null_policy','reference_policy'}
+
+
+def active(trainer):return bool(trainer.config.get('use_reference_images',D['use_reference_images']))
+
+
+def validate_config(config):
+    value=config.get('use_reference_images',D['use_reference_images'])
+    if type(value) is not bool:raise ValueError('MOSS use_reference_images must be boolean')
+    if not value:return
+    if config.get('text_encoding_mode',D['text_encoding_mode'])!='onthefly_gpu':
+        raise ValueError('MOSS native reference training requires text_encoding_mode=onthefly_gpu; reference caches are not connected yet')
+    if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
+        raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
+    if config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
+        raise ValueError('MOSS native reference continuation requires the same item/reference manifest')
+    path=config.get('base_model_path') or config.get('model_path')
+    if path:
+        from .reference_processor import inspect
+        try:inspect(path,text_encoder_path=config.get('text_encoder_path'))
+        except OSError as exc:
+            raise ValueError('MOSS native references require a valid local reference_processor bundle') from exc
+
+
+def _processor(trainer):
+    processor=getattr(trainer,'_moss_reference_processor',None)
+    if processor is None:
+        from .reference_processor import load
+        processor,receipt=load(dict(component_paths=trainer.moss_image_component_paths,
+            text_encoder=trainer.text_encoder,tokenizer=trainer.tokenizer))
+        trainer._moss_reference_processor=processor;trainer._moss_reference_processor_receipt=receipt
+    from .reference_processor import _read,bundle_path
+    _,record=_read(bundle_path(trainer.moss_image_component_paths))
+    receipt=trainer._moss_reference_processor_receipt
+    if record['processor_sha256']!=receipt['processor_sha256']:
+        raise ValueError('MOSS reference processor changed during training')
+    return processor,receipt
+
+
+def stable_recipe(trainer):
+    if not active(trainer):return None
+    _,receipt=_processor(trainer)
+    return dict(format=FORMAT,processor_sha256=receipt['processor_sha256'],effective_sha256=receipt['effective_sha256'],
+        null_policy='drop-caption-and-references-v1',reference_policy='native-full-image-v1')
+
+
+def read(metadata,*,key=KEY):
+    raw=metadata.get(key)
+    if raw is None:return None
+    try:value=json.loads(raw)
+    except (ValueError,TypeError) as exc:raise ValueError('Invalid MOSS reference training metadata') from exc
+    if (not isinstance(value,dict) or set(value)!=FIELDS or value.get('format')!=FORMAT
+            or value.get('null_policy')!='drop-caption-and-references-v1' or value.get('reference_policy')!='native-full-image-v1'):
+        raise ValueError('Invalid MOSS reference training metadata')
+    for key in ('processor_sha256','effective_sha256'):
+        digest=value[key]
+        if not isinstance(digest,str) or len(digest)!=64 or any(char not in '0123456789abcdef' for char in digest):
+            raise ValueError('Invalid MOSS reference processor digest')
+    return value
+
+
+def read_conditioning(metadata):
+    current=read(metadata);inherited=read(metadata,key=CONDITIONING_KEY)
+    if current is not None and inherited not in (None,current):
+        raise ValueError('Conflicting MOSS reference conditioning metadata')
+    return current if current is not None else inherited
+
+
+def metadata(trainer):
+    current=stable_recipe(trainer)
+    if current is not None:return {KEY:json.dumps(current,sort_keys=True)}
+    inherited=getattr(trainer,'_moss_reference_inherited_recipe',None)
+    return {} if inherited is None else {CONDITIONING_KEY:json.dumps(inherited,sort_keys=True)}
+
+
+def validate_resume(trainer,values,*,initializing=False):
+    saved=read(values);current=stable_recipe(trainer)
+    if saved!=current and not (initializing and (saved is None or current is None)):
+        raise ValueError('MOSS continuation requires the same reference mode and processor')
+    inherited=read_conditioning(values)
+    if inherited is not None:trainer._moss_reference_inherited_recipe=inherited
+
+
+def validate_generation(recipes,receipt):
+    for recipe in recipes:
+        if recipe is None:continue
+        if any(recipe[key]!=receipt[key] for key in ('processor_sha256','effective_sha256')):
+            raise ValueError('MOSS reference generation requires the processor used by its trained artifact')
+
+
+def paths(item):
+    values=item.get('reference_images')
+    if values is None:values=[]
+    if not isinstance(values,(list,tuple)) or any(not isinstance(value,(str,Path)) for value in values):
+        raise ValueError('MOSS reference_images must be an ordered list of local paths')
+    parent=Path(item['image_path']).resolve().parent
+    return tuple(str((Path(value) if Path(value).is_absolute() else parent/Path(value)).resolve()) for value in values)
+
+
+def load_images(values):
+    from .reference_processor import snapshot_images
+    images=[]
+    try:
+        for path in values:
+            with Image.open(path) as image:images.append(image.convert('RGB'))
+        return snapshot_images(images)
+    except (OSError,ValueError) as exc:raise ValueError('MOSS reference image is unavailable or invalid') from exc
+
+
+def configure(trainer,datasets,enabled):
+    trainer.config['use_reference_images']=bool(enabled)
+    trainer._moss_reference_bindings={};trainer._moss_reference_sources={}
+    trainer._moss_reference_dataset_sha256=None
+    if not enabled:return
+    _processor(trainer)
+    from .full_text import align_cpu_storage
+    align_cpu_storage(trainer.text_encoder.visual)
+    manifest=[]
+    for dataset in datasets:
+        for item in dataset.items:
+            if item.get('_ve_reconstruction_mode'):
+                raise ValueError('MOSS native references require explicit pairing, not target-image fallback')
+            references=paths(item)
+            key=(str(dataset.unique_id),str(Path(item['image_path']).resolve()))
+            if key in trainer._moss_reference_bindings and trainer._moss_reference_bindings[key]!=references:
+                raise ValueError('MOSS target has ambiguous reference pairing')
+            trainer._moss_reference_bindings[key]=references
+            _,rows=load_images(references)
+            for path,row in zip(references,rows):
+                if path in trainer._moss_reference_sources and trainer._moss_reference_sources[path]!=row:
+                    raise ValueError('MOSS reference image changed while binding the dataset')
+                trainer._moss_reference_sources[path]=row
+            manifest.append([*key,list(zip(references,rows))])
+    trainer._moss_reference_dataset_sha256=hashlib.sha256(json.dumps(sorted(manifest),sort_keys=True).encode()).hexdigest()
+
+
+def recipe(trainer):
+    value=stable_recipe(trainer)
+    if value is not None:return dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None))
+    inherited=getattr(trainer,'_moss_reference_inherited_recipe',None)
+    return None if inherited is None else dict(format='moss-inherited-reference-v1',conditioning=inherited)
+
+
+def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
+    processor,_=_processor(trainer)
+    key=(str(dataset_id),str(Path(item['image_path']).resolve()));references=paths(item)
+    if trainer._moss_reference_bindings.get(key)!=references:raise ValueError('MOSS reference pairing changed during training')
+    images,rows=load_images(references)
+    if any(trainer._moss_reference_sources.get(path)!=row for path,row in zip(references,rows)):
+        raise ValueError('MOSS reference image content changed during training')
+    from .conditioning import encode_prompts
+    from api.param_defaults import MOSS_IMAGE_OPTIONS
+    device=next(trainer.text_encoder.parameters()).device
+    extra={} if cfg_null or not images else dict(reference_images=[images],processor=processor)
+    embeds,mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,['' if cfg_null else caption],device=device,
+        max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),
+        requires_grad=requires_grad,**extra)
+    return embeds,mask[0]

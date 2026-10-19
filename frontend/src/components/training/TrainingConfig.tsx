@@ -721,7 +721,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const referenceImagesUnsupported = unsupportedTrainingFeature("reference_images");
   const referenceConditioningEnabled = (
     (isSDOrSDXLModel(baseModelPath) && !!visionEncoderPath) ||
-    ((isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath)) && useReferenceImages)
+    ((isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath) || isMossImageModel) && useReferenceImages)
   );
   const textEncoderTrainingUnsupported = unsupportedTrainingFeature("text_encoder_training");
   const guidanceLossUnsupported = unsupportedTrainingFeature("guidance_loss");
@@ -1975,14 +1975,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       // Auto-populate reference/condition image if the item has reference images
       if (response.reference_images && response.reference_images.length > 0) {
         const refPath = response.reference_images[0];
-        const showRefUI = trainingMethod !== "controlnet" && referenceConditioningEnabled;
+        const showRefUI = (trainingMethod !== "controlnet" || isMossImageModel) && referenceConditioningEnabled;
         if (trainingMethod === "controlnet") {
           updated[promptIndex].condition_image_path = refPath;
           setConditionImagePreviews(prev => ({
             ...prev,
             [promptIndex]: `/api/serve-image?path=${encodeURIComponent(refPath)}`
           }));
-        } else if (showRefUI) {
+        }
+        if (showRefUI) {
           updated[promptIndex].reference_image_path = refPath;
           setReferenceImagePreviews(prev => ({
             ...prev,
@@ -2213,6 +2214,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
+    if (isMossImageModel && useReferenceImages && textEncodingMode !== "onthefly_gpu") {
+      setError("MOSS native references require On-the-Fly GPU Encoding. Disable and re-enable reference conditioning to select it.");
+      return;
+    }
+
     if (lrInputError) {
       alert(lrInputError);
       return;
@@ -7854,8 +7860,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <select
                   value={textEncodingMode}
                   onChange={(e) => updateParam("text_encoding_mode", e.target.value)}
-                  disabled={!!requiredValue("text_encoding_mode")}
-                  title={requiredValue("text_encoding_mode")?.reason}
+                  disabled={!!requiredValue("text_encoding_mode") || (isMossImageModel && useReferenceImages)}
+                  title={isMossImageModel && useReferenceImages ? "MOSS native references require live text encoding." : requiredValue("text_encoding_mode")?.reason}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500 disabled:opacity-60"
                 >
                   <option value="swap_onthefly">Swap On-the-Fly (default)</option>
@@ -8004,7 +8010,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
         {/* Reference Image Conditioning (hidden where the trainer has no such path) */}
         {!referenceImagesUnsupported &&
-          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath)) && (
+          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath) || isMossImageModel) && (
         <div className="border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Reference Image Conditioning</h3>
           <div className="flex items-center space-x-3">
@@ -8012,16 +8018,22 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               type="checkbox"
               id="use-reference-images"
               checked={useReferenceImages}
-              onChange={(e) => updateParam("use_reference_images", e.target.checked)}
+              onChange={(e) => {
+                const enabled = e.target.checked;
+                setParams(prev => ({ ...prev, use_reference_images: enabled,
+                  ...(isMossImageModel && enabled ? { text_encoding_mode: "onthefly_gpu" } : {}) }));
+              }}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
             <label htmlFor="use-reference-images" className="text-sm text-gray-400">
-              Enable reference image conditioning ({isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
+              Enable reference image conditioning ({isMossImageModel ? "MOSS-Image" : isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
             </label>
           </div>
           <div className="text-xs text-gray-500 space-y-1">
             <p>
-              {isSenseNovaModel(baseModelPath)
+              {isMossImageModel
+                ? "Native Qwen image tokens condition the positive branch. Live encoding and static paired datasets are required; the vision tower stays frozen. CFG dropout removes both caption and references."
+                : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}
             </p>
@@ -8779,7 +8791,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </p>
                     </div>
                   )}
-                  {trainingMethod !== "controlnet" &&
+                  {(trainingMethod !== "controlnet" || isMossImageModel) &&
                     referenceConditioningEnabled && (
                     <div>
                       <label className="block text-xs text-gray-500 mb-1">
@@ -8789,7 +8801,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                             ? "Latent concat"
                             : isSenseNovaModel(baseModelPath)
                               ? "Understanding prompt prefix"
-                              : "Vision Encoder"})
+                              : isMossImageModel ? "Native Qwen image tokens" : "Vision Encoder"})
                         </span>
                       </label>
                       <div

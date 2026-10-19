@@ -48,6 +48,8 @@ def prepare(model,records,configs,*,height,width,batch):
         metadata.append(dict(path=str(path.resolve()),sha256=file_digest(path),format=control.artifact_format,strength=strength,
             start_step=start,end_step=end,layer_weights=weights,topology=control.topology,codec_geometry=control.codec_geometry,
             conditioning_mode=control.conditioning_mode,input_channels=control.input_channels))
+        references=getattr(control,'_moss_reference_training',None)
+        if references is not None:metadata[-1]['reference_training']=references
         fp8=getattr(control,'_moss_fp8_record',None)
         if fp8 is not None:metadata[-1]['fp8_base']=dict(dtype=fp8['dtype'],material_dtype=fp8['material_dtype'],function_sha256=fp8['function_sha256'])
     return MossControlStack(entries),images,metadata

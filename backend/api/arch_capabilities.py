@@ -404,7 +404,6 @@ for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image"}),
 for _arch in ('anima','ltx2'):
     _add_training_feature_unsupported(_arch,'dit_blockskip','DiT-BlockSkip ReLoRA is supported only for MOSS',methods=['relora'])
 
-_add_training_feature_unsupported('moss_image','reference_images','MOSS native training does not implement this feature')
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
@@ -1275,10 +1274,8 @@ _add_training_feature_unsupported(
     methods=["full_finetune"])
 
 # --- Reference-image conditioning -------------------------------------------
-# Three unrelated mechanisms, one run-global arm. FLUX.2 concatenates reference
-# latents; SenseNova splices understanding-tower tokens into its prompt prefix;
-# SD1.5/SDXL append SigLIP2 VE tokens when a vision_encoder_path is selected.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl"}):
+# Native image contexts, latent concatenation and external SigLIP2 are separate paths.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "moss_image", "sd15", "sdxl"}):
     _add_training_feature_unsupported(
         _a, "reference_images",
         "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder")
@@ -1286,6 +1283,9 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01
 _add_training_feature_unsupported(
     "sensenova_sdxl_chimera", "text_encoder_training",
     "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge")
+
+_add_training_feature_advisory('moss_image','reference_images','experimental',
+    'Native Qwen image references support LoRA/Full/FP32 ReLoRA/Control with live onthefly_gpu encoding and static paired datasets. The vision tower stays frozen; optional language training remains available. CFG null removes caption and image references together. Processor identity and decoded RGB contents bind exact continuation. Cached text modes, online collection, dataset rebasing and vision updates remain refused. Tiny CPU training/continuation is verified; official GPU quality is pending.')
 
 # --- Text-encoder training --------------------------------------------------
 # Declared where the text encoder is frozen by the adapter regardless of the

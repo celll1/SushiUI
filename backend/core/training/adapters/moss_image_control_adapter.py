@@ -55,6 +55,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata.update(initialization_metadata(self))
         from core.models.moss_image.control_depth import metadata as depth_metadata
         metadata.update(depth_metadata(self.trainer))
+        from core.models.moss_image.reference_training import metadata as reference_metadata
+        metadata.update(reference_metadata(self.trainer))
         controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
             'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
@@ -70,6 +72,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         from core.models.moss_image.control_initialization import prepare,install
         initialization=prepare(metadata,checkpoint_path,resuming=resuming)
+        from core.models.moss_image.reference_training import validate_resume as validate_references
+        validate_references(self.trainer,metadata,initializing=not resuming)
         if resuming:
             from core.models.moss_image.control_depth import validate_resume as validate_depth
             validate_depth(self.trainer,metadata)

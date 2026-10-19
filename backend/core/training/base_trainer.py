@@ -13788,6 +13788,18 @@ class BaseTrainer(ABC):
         Returns:
             PIL Image
         """
+        if self.is_moss_image:
+            from .arch.base_arch import SampleContext
+            return self.arch.sample(self,SampleContext(prompt=prompt,height=height,width=width,
+                num_inference_steps=num_inference_steps,guidance_scale=guidance_scale,seed=seed,
+                negative_prompt=negative_prompt,current_step=current_step,sampler=sampler,schedule_type=schedule_type,
+                cfg_schedule_type=cfg_schedule_type,cfg_schedule_min=cfg_schedule_min,cfg_schedule_max=cfg_schedule_max,
+                cfg_schedule_power=cfg_schedule_power,cfg_rescale_snr_alpha=cfg_rescale_snr_alpha,
+                dynamic_threshold_percentile=dynamic_threshold_percentile,dynamic_threshold_mimic_scale=dynamic_threshold_mimic_scale,
+                nag_enable=nag_enable,nag_scale=nag_scale,nag_tau=nag_tau,nag_alpha=nag_alpha,
+                nag_sigma_end=nag_sigma_end,nag_negative_prompt=nag_negative_prompt,
+                condition_image_path=condition_image_path,reference_image_path=reference_image_path,
+                step_progress_callback=step_progress_callback))
         from core.training.ops import sd_sdxl_ops
         return sd_sdxl_ops.generate_sample(
             self,
@@ -16068,7 +16080,7 @@ class BaseTrainer(ABC):
             from core.models.moss_image.training_options import preflight_trainer
             preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
                 param_tracking=param_tracking,param_tracking_interval=param_tracking_interval,
-                latent_encoding_mode=latent_encoding_mode,
+                latent_encoding_mode=latent_encoding_mode,text_encoding_mode=text_encoding_mode,
                 debug_latents=debug_latents,debug_latents_every=debug_latents_every,
                 convergence_diagnostics_interval=convergence_diagnostics_interval,sample_steps=sample_steps,crop_decode_loss_enable=crop_decode_loss_enable,
                 crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_metric=crop_decode_loss_metric,
@@ -16128,6 +16140,9 @@ class BaseTrainer(ABC):
             self.bucket_strategy = bucket_strategy
 
         self._training_datasets = datasets
+        if self.is_moss_image:
+            from core.models.moss_image.reference_training import configure as configure_references
+            configure_references(self,datasets,use_reference_images)
         self._annotate_ming_items(datasets, progress_callback=progress_callback)
         sample_rpc.sample_filename(0, 0, image_format=sample_image_format)
         self._sample_image_format = sample_image_format
@@ -16275,7 +16290,7 @@ class BaseTrainer(ABC):
                     "SD1.5/SDXL use_reference_images=True requires "
                     "vision_encoder_path"
                 )
-            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch):
+            elif not (self.is_flux2 or self.is_sensenova or self.is_moss_image or _sd_ve_arch):
                 print(
                     f"{self.log_prefix} WARNING: use_reference_images is supported "
                     "only for FLUX.2, SenseNova, and SD1.5/SDXL with a SigLIP2 "
@@ -19930,9 +19945,14 @@ class BaseTrainer(ABC):
                                 auxiliary_data_list.append(None)
                             else:
                                 # Encode on GPU without cache
-                                embeddings, auxiliary = self.encode_caption(
-                                    caption, requires_grad=True, lyrics=item.get("lyrics", "")
-                                )
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_training import encode_item
+                                    embeddings,auxiliary=encode_item(self,item,dataset.unique_id,caption,
+                                        requires_grad=True,cfg_null=caption_is_cfg_null)
+                                else:
+                                    embeddings, auxiliary = self.encode_caption(
+                                        caption, requires_grad=True, lyrics=item.get("lyrics", "")
+                                    )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
 
@@ -20562,7 +20582,13 @@ class BaseTrainer(ABC):
                                         and mnt_cfg_drop_mask is not None
                                         and bool(mnt_cfg_drop_mask[item_index])):
                                     caption = ""
-                                embeddings, auxiliary = self.encode_caption(caption, requires_grad=True)
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_training import encode_item
+                                    current_item,current_dataset=batch[item_index]
+                                    embeddings,auxiliary=encode_item(self,current_item,current_dataset.unique_id,caption,
+                                        requires_grad=True,cfg_null=mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index]))
+                                else:
+                                    embeddings, auxiliary = self.encode_caption(caption, requires_grad=True)
                                 mnt_text_embeddings_list.append(embeddings)
                                 mnt_auxiliary_data_list.append(auxiliary)
 

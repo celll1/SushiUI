@@ -1257,9 +1257,9 @@ def _apply_reference_training_contract(
         raise ValueError(
             "SD1.5/SDXL use_reference_images=true requires vision_encoder_path"
         )
-    elif use_references and model_type not in ("flux2", "sensenova", "ming_image_01"):
+    elif use_references and model_type not in ("flux2", "sensenova", "ming_image_01", "moss_image"):
         raise ValueError(
-            "use_reference_images is supported only for FLUX.2, SenseNova, Ming, "
+            "use_reference_images is supported only for FLUX.2, SenseNova, Ming, MOSS, "
             "and SD1.5/SDXL with a SigLIP2 vision encoder"
         )
 
@@ -5071,7 +5071,8 @@ def main():
                 trajectory_blend_alpha=trajectory_blend_alpha,
                 timestep_sampling_config=timestep_sampling_config,
                 **_training_order_kwargs(trainer,train_config,control=True),
-                **(dict(param_tracking=train_config.get('param_tracking',TRAINING_DEFAULTS['param_tracking']),
+                **(dict(use_reference_images=train_config.get('use_reference_images',TRAINING_DEFAULTS['use_reference_images']),
+                    param_tracking=train_config.get('param_tracking',TRAINING_DEFAULTS['param_tracking']),
                     param_tracking_interval=train_config.get('param_tracking_interval',TRAINING_DEFAULTS['param_tracking_interval']))
                     if getattr(trainer,'is_moss_image',False) else {}),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),

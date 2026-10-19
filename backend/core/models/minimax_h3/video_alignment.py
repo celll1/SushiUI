@@ -161,7 +161,11 @@ def install_video_alignment(model, alignment, contract, *, defer_calibration=Fal
     spec = LatentIOSpec("proj_in","proj_out",extra_in_channels=0,in_repeat=1,out_bias=True,
                         in_kind="packed_linear",out_kind="packed_linear",pack_elems=prod(source["patch_size"]),
                         in_channel_order="outer",out_channel_order="outer")
+    from core.models.components.native_channel_basis import ProjectionSeed,bind_seed,POLICY
+    seed=(ProjectionSeed.capture(inner,spec,d['old_channels'])
+          if d.get('channel_io')==POLICY and defer_calibration else None)
     inner._video_resize_report = resize_latent_io(inner,spec,alignment_backbone_width(d))
+    if seed is not None:bind_seed(alignment,seed)
     from core.models.components.latent_io import seed_passthrough_input
     seed_passthrough_input(inner.proj_in,spec,d)
     inner.register_to_config(**{VIDEO_CODEC_KEY:asdict(contract),VIDEO_POSITION_POLICY_KEY:VIDEO_POSITION_POLICY})

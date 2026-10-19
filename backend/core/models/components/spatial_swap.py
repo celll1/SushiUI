@@ -119,8 +119,16 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     channel_policy = trainer.config.get('vae_swap_channel_policy', TRAINING_DEFAULTS['vae_swap_channel_policy'])
     if channel_policy not in ('auto', 'target', 'legacy'):
         raise ValueError('Unknown VAE swap channel policy')
-    if channel_policy == 'target' and handler.name != 'anima':
-        raise ValueError('Explicit target-channel initialization currently requires the Anima image execution port')
+    from .native_channel_basis import select_declaration, ProjectionSeed, bind_seed, projection_spec
+    declaration=select_declaration(declaration,trainer.config,architecture=handler.name)
+    seed = None
+    if declaration.get('channel_io') == 'native_channel_basis_v1':
+        spec=projection_spec(model,source_wiring,handler.name)
+        seed=ProjectionSeed.capture(model,spec,old_channels)
+    refiner_seed=None
+    if seed is not None and handler.name=='sensenova' and 'fm_refiner' in model.fm_modules:
+        refiner_spec=spec.replace(in_module='fm_modules.fm_refiner.stem',out_module='fm_modules.fm_refiner.out',in_repeat=2)
+        refiner_seed=ProjectionSeed.capture(model,refiner_spec,old_channels)
     direct = handler.name == 'anima' and channel_policy != 'legacy'
     source_weights = None
     if direct:
@@ -148,6 +156,9 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         finish_topology(topology_config())
     install(model, declaration)
     getattr(model, NAME).to(dtype=trainer.weight_dtype)
+    if seed is not None:
+        bind_seed(getattr(model,NAME),seed,trainer=trainer)
+        if refiner_seed is not None:bind_seed(getattr(model,NAME),refiner_seed)
     if direct:
         import weakref
         pair = getattr(model, NAME)

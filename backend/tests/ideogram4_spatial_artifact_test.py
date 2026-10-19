@@ -56,7 +56,14 @@ def test_shared_calibration_and_public_native_codec_round_trip(tmp_path,monkeypa
         path=tmp_path/f"synthetic{index}.png"
         Image.fromarray(np.random.default_rng(index).integers(0,256,(128,128,3),dtype=np.uint8)).save(path)
         paths.append({"image_path":str(path)})
+    trainer.use_ema=True
+    trainer._ema_step_counter=0
+    trainer._ema_param_order=[(f'{branch}.{name}',parameter) for branch,owner in (
+        ('cond',trainer.transformer),('uncond',trainer.transformer_uncond)) for name,parameter in owner.named_parameters()]
+    trainer.ema_shadow={name:parameter.detach().clone() for name,parameter in trainer._ema_param_order}
     handler.calibrate_before_training(trainer,[SimpleNamespace(items=paths)],None)
+    for name,parameter in trainer._ema_param_order:
+        torch.testing.assert_close(trainer.ema_shadow[name],parameter,rtol=0,atol=0)
     assert trainer.transformer.vae_latent_bridge.ready and trainer.transformer_uncond.vae_latent_bridge.ready
     assert not hasattr(trainer,"_ideogram_vae_calibration_source")
     companion=tmp_path/"companion"

@@ -42,12 +42,16 @@ def read_record(metadata, owner_config):
         fields.add("position_policy")
     if isinstance(record, dict) and record.get("version") == 3:
         fields.update(("position_policy", "grid_transport"))
+    if isinstance(record,dict) and record.get('version')==4:
+        fields.update(('position_policy','channel_io'))
     if not isinstance(record, dict) or set(record) != fields:
         raise ValueError("Invalid ACE audio alignment record fields")
-    if type(record["version"]) is not int or record["version"] not in (1, 2, 3) or (
+    if type(record["version"]) is not int or record["version"] not in (1, 2, 3, 4) or (
             record["method"], record["token_policy"], record["normalization"]) != (
                 "paired_temporal", "source_grid_v1" if record['version'] == 3 else "target_native", "identity"):
         raise ValueError("Unsupported ACE audio alignment contract")
+    if record['version']==4 and record['channel_io']!='native_channel_basis_v1':
+        raise ValueError('Unsupported native ACE channel initialization')
     policy = record.get("position_policy", "target_index_v1")
     if policy not in ("source_hop_v1", "target_index_v1"):
         raise ValueError("Unsupported ACE audio position policy")
@@ -77,8 +81,9 @@ def read_record(metadata, owner_config):
     decoder = json.loads(metadata.get(DECODER_KEY, "null"))
     if not isinstance(decoder, dict):
         raise ValueError("ACE aligned decoder config is missing")
-    expected = dict(source_native, audio_acoustic_hidden_dim=max(source.latent_channels, target.latent_channels),
-                    in_channels=3*max(source.latent_channels, target.latent_channels),
+    width=target.latent_channels if record['version']==4 else max(source.latent_channels,target.latent_channels)
+    expected = dict(source_native, audio_acoustic_hidden_dim=width,
+                    in_channels=3*width,
                     **{AUDIO_CODEC_KEY: asdict(target)})
     if policy == "source_hop_v1":
         expected[AUDIO_TIME_KEY] = dict(policy=policy, source_hop=source.hop_length)
@@ -117,6 +122,9 @@ def export_bundle(model, codec, source_codec=None):
         target_config=dict(codec.config), source_hash=source_identity["hash"], target_hash=content_hash_for_state_dict(state),
         source_dtype=source_identity["dtype"])
     grid = getattr(pair, "grid_transport", None)
+    if pair.native_channels:
+        if grid is not None:raise ValueError('Native ACE channels require native codec time grids')
+        record.update(version=4,channel_io='native_channel_basis_v1')
     if grid is not None:
         record.update(version=3, token_policy='source_grid_v1', grid_transport=grid.declaration())
     metadata = {KEY: json.dumps(record, sort_keys=True, allow_nan=False),
@@ -128,7 +136,8 @@ def export_bundle(model, codec, source_codec=None):
 
 def preflight_headers(handle, record):
     old, new = record["source"]["latent_channels"], record["target"]["latent_channels"]
-    width = max(old, new)
+    native=record['version']==4
+    width = new if native else max(old,new)
     keys = set(handle.keys())
     prefix = "net." if any(key.startswith("net.") for key in keys) else ""
     bridge = prefix+"decoder._audio_latent_alignment."
@@ -136,10 +145,11 @@ def preflight_headers(handle, record):
               "output.projection.weight": [new,width,3], "output.projection.bias": [new],
               "codec_spec": [9], "input.bridge_spec": [3], "output.bridge_spec": [3],
               "input.calibrated": [], "output.calibrated": []}
+    if native:shapes['conditioning_basis']=[old,new]
     for key, shape in shapes.items():
         if bridge+key not in keys or list(handle.get_slice(bridge+key).get_shape()) != shape:
             raise ValueError("ACE audio bridge headers disagree: "+key)
-    specs = {"codec_spec": [1,old,record["source"]["sample_rate"],record["source"]["waveform_channels"],
+    specs = {"codec_spec": [2 if native else 1,old,record["source"]["sample_rate"],record["source"]["waveform_channels"],
         record["source"]["hop_length"],new,record["target"]["sample_rate"],record["target"]["waveform_channels"],record["target"]["hop_length"]],
         "input.bridge_spec": [1,new,width], "output.bridge_spec": [1,width,new]}
     for key, expected in specs.items():
@@ -166,7 +176,8 @@ def prepare_restore(model, record):
     if record.get('grid_transport') is not None:
         raise ValueError('Source-grid audio artifacts require conversion to native codec latents')
     from .vae_boundary import install_decoder_alignment
-    pair = AudioAlignmentPair(AudioCodecContract(**record["source"]), AudioCodecContract(**record["target"]))
+    pair = AudioAlignmentPair(AudioCodecContract(**record["source"]), AudioCodecContract(**record["target"]),
+                              native_channels=record['version']==4)
     if record.get("grid_transport") is not None:
         from core.models.components.grid_transport import TemporalGridTransport
         pair.grid_transport = TemporalGridTransport.from_declaration(record["grid_transport"])

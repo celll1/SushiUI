@@ -6,6 +6,7 @@ import torch
 def convert(model, coefficient):
     from core.models.components.latent_adapter import validate_declaration
     from core.models.components.target_channel_io import TargetChannelIO
+    from core.models.components.native_io_calibration import NativeImageReadout
     from .target_channel_io import fuse
     pair = getattr(model, 'vae_latent_bridge', None)
     if pair is None or not pair.ready:
@@ -13,10 +14,12 @@ def convert(model, coefficient):
     if getattr(model, 'latent_detail_refiner', None) is not None:
         raise ValueError('Remove the velocity refiner before clean IO migration')
     width = model.in_channels
-    channels, hidden, patch = pair.declaration['new_channels'], model.model_channels, model.patch_spatial
+    layout = NativeImageReadout.from_alignment(pair.declaration,patch=model.patch_spatial,channel_order='inner')
+    channels, hidden, patch = layout.channels, model.model_channels, layout.patch
     if (patch,model.patch_temporal)!=(2,1) or getattr(model,'_residual_unet_spec',None):
         raise ValueError('Clean IO migration currently requires flat Anima image patch2')
-    if coefficient.shape != (patch*patch*channels,2*hidden) or not torch.isfinite(coefficient).all():
+    if (not isinstance(coefficient,torch.Tensor) or coefficient.shape != (layout.features,2*hidden)
+            or not coefficient.is_floating_point() or not torch.isfinite(coefficient).all()):
         raise ValueError('Clean IO fit must contain finite native output weights for [h, sigma*h]')
     if not isinstance(pair,TargetChannelIO):
         pair = fuse(model,pair)
@@ -41,4 +44,6 @@ def convert(model, coefficient):
     model.final_layer.linear.weight.copy_(coefficient[:,:hidden].to(model.final_layer.linear.weight))
     model.vae_latent_bridge = replacement
     return dict(from_channels=width,to_channels=channels,
-                output_prediction='sample_v1',loss_target='sample',output_R_removed=True)
+                output_prediction='sample_v1',loss_target='sample',output_R_removed=True,
+                native_scale=layout.scale,norm=declaration['norm'],norm_pack=layout.norm_pack,
+                source_codec_channels=declaration['old_channels'])

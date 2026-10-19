@@ -340,6 +340,14 @@ will not catch the gap.
 
 ## Verification
 
+- Declare codec-swap support or refusal in `core/training/vae_swap.py`. A paired
+  port must provide a `LatentIOSpec` and bind its source projection snapshot
+  before resizing; the shared native channel initializer handles calibration,
+  channel basis and fresh EMA. Declare every extra latent consumer (reference,
+  twin or global adapter) as well. Saved loaders must honor `backbone_width`
+  rather than infer width with `max(C_before,C_after)`. See the
+  [target-channel contract](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
+
 - Declare concept ordering support or a factual refusal in
   `backend/core/training/concept_support.py`; registry and API imports check
   complete coverage. Shared image training inherits occurrence captions,

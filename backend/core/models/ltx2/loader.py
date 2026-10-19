@@ -473,6 +473,8 @@ def load_ltx2_from_diffusers(
     overrides = {"transformer": quantized_transformer} if quantized_transformer is not None else {}
     if video_codec is not None:
         # from_pretrained type-checks ModelMixin; the normalized facade is installed after assembly.
+        video_codec.inner.spatial_compression_ratio = video_codec.spatial_compression_ratio
+        video_codec.inner.temporal_compression_ratio = video_codec.temporal_compression_ratio
         overrides["vae"] = video_codec.inner
 
     from .mapped_text_encoder import load_matching_mapped_encoder

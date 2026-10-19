@@ -90,7 +90,7 @@ class ImageCodecContract:
 def backbone_width(declaration):
     """Resolve target-channel IO or the retained legacy boundary width."""
     old, new = declaration["old_channels"], declaration["new_channels"]
-    if declaration.get('channel_io') == 'target_channels_v1':
+    if declaration.get('channel_io') in ('target_channels_v1','native_channel_basis_v1'):
         return new
     return old + new if declaration.get("passthrough") == "full" else max(old, new)
 
@@ -121,7 +121,7 @@ def validate_declaration(value):
     expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
     if value.get("token_policy") != expected_policy:
         raise ValueError("VAE alignment token policy disagrees with its version")
-    if value.get('channel_io') not in (None, 'target_channels_v1'):
+    if value.get('channel_io') not in (None, 'target_channels_v1', 'native_channel_basis_v1'):
         raise ValueError('Unknown target-channel projection format')
     if 'output_noise_disabled' in value and (value['output_noise_disabled'] is not True
             or value.get('channel_io') != 'target_channels_v1' or value.get('noise_policy') is None):
@@ -130,7 +130,8 @@ def validate_declaration(value):
             or value.get('channel_io') != 'target_channels_v1'
             or value.get('noise_policy') is not None and not value.get('output_noise_disabled')):
         raise ValueError('Clean prediction requires target-channel IO without output R')
-    if value.get('channel_io') is not None and (value.get('grid_transport') is not None or value.get('patch_noise') is not None):
+    if value.get('channel_io') is not None and (value.get('grid_transport') is not None or
+            value.get('channel_io')=='target_channels_v1' and value.get('patch_noise') is not None):
         raise ValueError('Target-channel projections require native image codec grids')
     if value.get('channel_io') is not None and value.get('passthrough') is not None:
         raise ValueError('Target-channel projections cannot append legacy latent channels')
@@ -189,8 +190,10 @@ def validate_declaration(value):
         validate_patch_noise(patch_noise)
         if value.get("noise_policy") is not None:
             raise ValueError("Patch and grid noise policies cannot be combined")
+        width=(value.get('new_channels') if value.get('channel_io')=='native_channel_basis_v1'
+               else max(value.get('old_channels',0),value.get('new_channels',0)))
         if (patch_noise.get("channels") != value.get("new_channels") or
-                patch_noise.get("bridge_channels") != max(value.get("old_channels", 0), value.get("new_channels", 0))):
+                patch_noise.get("bridge_channels") != width):
             raise ValueError("Patch noise geometry disagrees with the codec declaration")
     passthrough = value.get("passthrough")
     if passthrough not in (None, "full"):
@@ -284,7 +287,7 @@ class SpatialAlignmentPair(nn.Module):
         self._check_noise(value, noise)
         delta = correction.input_delta(noise)
         padded = torch.zeros_like(mapped, dtype=torch.float32)
-        padded[:, :self.declaration["old_channels"]] = delta
+        padded[:, :correction.old_channels] = delta
         fraction = self.input._sigma(sigma, mapped).float()
         return (mapped.float() + fraction * padded).to(mapped.dtype)
 
@@ -350,7 +353,8 @@ class SpatialAlignmentPair(nn.Module):
         if convention not in ("eps_minus_x0", "x0_minus_eps"):
             raise ValueError("Noise residual requires an explicit flow velocity convention")
         incoming = self.input.epsilon(noise.to(self.input.projection.weight.dtype))
-        incoming[:, self.declaration["old_channels"]:] = 0
+        if self.declaration.get('channel_io') != 'native_channel_basis_v1':
+            incoming[:, self.declaration["old_channels"]:] = 0
         projected = self.output.epsilon(incoming.to(self.output.projection.weight.dtype))
         residual = noise.float() - projected.float()
         if convention == "x0_minus_eps":
@@ -361,6 +365,9 @@ class SpatialAlignmentPair(nn.Module):
     def initialize_from_pair(self, incoming, outgoing):
         if not incoming._ready or not outgoing._ready:
             raise ValueError("Both calibration directions must be fitted before installation")
+        if self.declaration.get('channel_io') == 'native_channel_basis_v1':
+            from .native_channel_basis import initialize_pair
+            return initialize_pair(self,incoming,outgoing)
         old, new = self.declaration["old_channels"], self.declaration["new_channels"]
         if (incoming.source_channels, incoming.target_channels, outgoing.source_channels, outgoing.target_channels) != (new, old, old, new):
             raise ValueError("Calibration directions disagree with the alignment declaration")
@@ -393,6 +400,7 @@ class SpatialFlowNoiseSnapshot(nn.Module):
         super().__init__()
         self.declaration = dict(validate_declaration(declaration))
         old, new = self.declaration["old_channels"], self.declaration["new_channels"]
+        if self.declaration.get('channel_io')=='native_channel_basis_v1':old=new
         self.register_buffer("input_weight", torch.zeros(old,new,3,3))
         self.register_buffer("output_weight", torch.zeros(new,old,3,3))
         digest = hashlib.sha256(json.dumps(self.declaration,sort_keys=True,
@@ -413,7 +421,7 @@ class SpatialFlowNoiseSnapshot(nn.Module):
     def capture(cls, pair):
         if not pair.ready:
             raise ValueError("Flow noise snapshot requires paired calibration")
-        old = pair.declaration["old_channels"]
+        old = pair.declaration['new_channels'] if pair.declaration.get('channel_io')=='native_channel_basis_v1' else pair.declaration["old_channels"]
         result = cls(pair.declaration).to(pair.input.projection.weight)
         result.input_weight.copy_(pair.input.projection.weight[:old])
         result.output_weight.copy_(pair.output.projection.weight[:,:old])

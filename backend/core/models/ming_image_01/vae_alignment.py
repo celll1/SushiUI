@@ -219,6 +219,13 @@ def configure_swap(trainer):
         declaration["noise_policy"] = POLICY
     from core.models.components.grid_transport import align_declaration
     declaration = align_declaration(declaration, trainer.config, source_patch=2, target_patch=2)
+    from core.models.components.native_channel_basis import select_declaration,ProjectionSeed,AuxiliaryInputSeed,bind_seed,POLICY
+    from core.models.components.wiring import MING_IMAGE_01_LATENT_IO
+    declaration=select_declaration(declaration,trainer.config,architecture='ming_image_01')
+    seed=(ProjectionSeed.capture(model,MING_IMAGE_01_LATENT_IO,declaration['old_channels'])
+          if declaration.get('channel_io')==POLICY else None)
+    side_seed=(AuxiliaryInputSeed.capture(model,'ming_partition_global_adapter','_ming_partition_global_payload',
+        declaration['old_channels'],phases=4,order='inner',coordinates=3) if seed is not None else None)
     plan = SpatialSwapPlan.build(declaration, patch_size=2)
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
@@ -231,6 +238,8 @@ def configure_swap(trainer):
     if finish_topology is not None:
         finish_topology(native_config(model))
     model.add_module(NAME, alignment)
+    if seed is not None:bind_seed(alignment,seed,trainer=trainer)
+    if side_seed is not None:bind_seed(alignment,side_seed)
     model.register_to_config(vae_alignment=declaration)
     trainer._ming_vae_calibration_source = old.to("cpu").requires_grad_(False).eval()
     trainer.vae = trainer.ming_image_01_components.vae = NormalizedFrameVAE(target, declaration)

@@ -79,6 +79,9 @@ def test_calibration_optimizer_ownership_and_saved_continuation(tmp_path, channe
     assert rebound.pixel_align == trainer.arch.pixel_align
     assert rebound.temporal.frame_multiple == 1 and rebound.temporal.latent_frames(5) == 5
     pair = trainer.transformer_original._video_latent_alignment
+    assert pair.declaration['channel_io']=='native_channel_basis_v1'
+    assert trainer.transformer_original.config.in_channels==channels
+    assert pair.input.target_channels==pair.output.source_channels==channels
     assert not pair.ready
     adapter = MiniMaxH3AlignedFullParameterAdapter(trainer)
     adapter.prepare_models_for_training()

@@ -1,9 +1,10 @@
 # Native target-channel VAE-swap initialization
 
-Implemented 2026-10-19. The shared coefficient module is architecture neutral;
-the execution port currently supports Anima image patch2. It supports increasing,
-decreasing and equal codec channel counts. Explicit use on other architectures
-is rejected before loading, rather than silently running an unimplemented port.
+Implemented 2026-10-19. Fresh paired swaps use the replacement codec's channel
+count on every declared training codec port: 13 image architectures, LTX-2.3,
+MiniMax-H3 and ACE-Step. Increasing, decreasing and equal channel counts are
+supported. YuE2 planner training has no codec swap port; generation-only models
+do not acquire a training port through this policy.
 
 ## Contract
 
@@ -20,11 +21,59 @@ but it leaves a separately parameterized pretrained output route. Merely
 replacing the additional 64 coordinates with 48 complementary coordinates
 would retain that factorization and does not guarantee improved optimization.
 
-The new initialization composes the calibrated maps with the patch projections.
+Anima's folded initialization composes calibrated maps with patch projections.
 No old-channel activation or independent old-channel output branch remains.
 Every output row is a freely trainable target-channel coefficient. Initialization
 preserves the existing function in real arithmetic; it does not guarantee that
 the function already contains accurate fine detail.
+
+### Common native channel basis
+
+Other architectures use `channel_io: native_channel_basis_v1`. Given calibrated
+target-to-source A and source-to-target B, compute the polar factor M of A's
+center matrix. M has shape `[C_before,C_after]`. Fold native input/output weights
+as `E_native=E_source M` and `L_native=M.T L_source`, independently for every
+patch phase and repeated latent input. Padding and coordinate columns remain
+separate. Convolutional, packed linear and transposed temporal heads share
+this coefficient implementation in `components/native_channel_basis.py`.
+
+For increasing/equal channels, `M M.T=I`; let `P=M.T M`, `Q=I-P`. Allocate **only
+C_after** latent coordinates, with trainable same-width spatial corrections
+`A_native=M.T A + Q delta_center`, `B_native=B M + Q delta_center` and
+`a_native=M.T a`. At initialization the native IO cancels Q, preserving the
+calibrated input/body/readout function in real arithmetic, including padded
+spatial edges. The output Q identity is essential: it supplies gradients to
+new output directions on the first update. Omitting it traps two aligned
+factors in the original readout subspace. Shared block Parameters retain their
+identities; the operation allocates neither C_before+C_after activations nor
+additional hidden width.
+
+This preserves each architecture's existing prediction and noise definitions.
+For Gaussian alignment the frozen noise snapshot uses `B M` without Q and a
+native identity whitening map. In particular **this policy does not remove R**
+on these ports. Anima's separately verified R-free clean head remains a saved,
+explicit conversion described below; it is not silently applied to other
+prediction conventions.
+
+Decreasing channels projects the old subspace and is approximate. Pixel-to-latent
+ports that change patch kernels/phases also approximate the spatial IO.
+Chimera's source latent means are rotated into the new basis; its scalar moment
+is retained. Nonlinear polar/preconditioned prediction contracts require their
+own end-to-end quality check: linear projection parity alone is not a claim of
+whole-sampler parity for those contracts. Video retains its native frame clock,
+and ACE retains its original conditioning/RVQ codec while mapping reference
+channels through the saved basis. ACE's uniform mask group is initialized by
+summing old mask coefficients and distributing them over C_after channels.
+
+Qwen/Ming global K/V/Q inputs and Ideogram's unconditional twin receive the same
+basis. Existing saved common parent-token IO must be attached after fresh
+initialization; attempting to initialize through it is rejected before IO
+replacement. Fresh parent lifting/U-Net topology and its zero-initialized local
+features can still be installed after allocation. Saved artifacts restore their
+declared formats, including legacy layouts, without recalibration.
+
+The [generalization audit](../audits/NATIVE_CHANNEL_GENERALIZATION_20261019.md)
+records CPU, frontend and deferred GPU acceptance separately.
 
 ## Spatial composition
 
@@ -112,9 +161,8 @@ partition, not a claim of equality between tiled and full-canvas attention.
 ## Selection and migration
 
 `vae_swap_channel_policy` is `auto`, `target` or `legacy`, with its default owned
-by `backend/api/param_defaults.py`. For a fresh paired Anima swap, auto and
-target select this format. Other architectures keep their established auto
-initialization until an execution port is implemented. Legacy zero initialization
+by `backend/api/param_defaults.py`. Fresh paired swaps select the architecture's
+native target-channel format under auto or target. Legacy zero initialization
 is a separate choice and cannot be combined with explicit target mode.
 
 Saved checkpoints restore their declared layout regardless of the setting.

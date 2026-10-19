@@ -18,6 +18,12 @@ def test_registry_has_no_implicit_zero_alignment():
             assert initialization_mode({}, arch) == alignment
 
 
+def test_target_channels_are_selectable_for_every_declared_codec_port():
+    for arch,alignment in VAE_SWAP_ALIGNMENT.items():
+        if alignment is not None:
+            assert initialization_mode({'vae_swap_channel_policy':'target'},arch)==alignment
+
+
 @pytest.mark.parametrize("mode", ["auto", "zero", "paired_spatial"])
 def test_undeclared_architecture_cannot_silently_initialize(mode):
     with pytest.raises(ValueError, match="no declared VAE swap alignment"):

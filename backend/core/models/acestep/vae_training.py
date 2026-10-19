@@ -89,12 +89,15 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     from api.param_defaults import TRAINING_DEFAULTS
     transport = None
     with torch.random.fork_rng(devices=[]):
-        pair = AudioAlignmentPair(source, target_contract)
+        channel_mode=trainer.config.get('vae_swap_channel_policy',TRAINING_DEFAULTS['vae_swap_channel_policy'])
+        pair = AudioAlignmentPair(source, target_contract,native_channels=channel_mode!='legacy')
     pair.grid_transport = transport
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"acestep",native_config(model.decoder.config))
-    install_decoder_alignment(model, pair)
+    install_decoder_alignment(model, pair,initialize_native=True)
+    from core.models.components.native_channel_basis import bind_seed
+    bind_seed(pair,None,trainer=trainer)
     bind_encoding_contract(target, pair)
     trainer.vae = target
     trainer.vae_latent_channels = target_contract.latent_channels

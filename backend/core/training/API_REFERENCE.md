@@ -1424,10 +1424,13 @@ existing artifacts restore their saved policy. Parent U-Net presets use their
 coarse path immediately; pooling independent tokens is approximate.
 See the [shared contract](../../../docs/guides/VAE_SWAP_SOURCE_GRID.md).
 `vae_swap_channel_policy` independently selects `auto`, `target` or `legacy`.
-Fresh paired Anima swaps use exactly the replacement codec's channels under auto
-or target, with calibrated spatial coefficients folded into trainable input and
-output projections. Explicit target is currently Anima-only; other architectures
-keep their established auto initialization. Existing saved layouts are restored
+Fresh paired swaps use exactly the replacement codec's channels under auto or
+target on every declared image/video/audio codec port. Anima folds spatial
+coefficients into its native readout; other ports rotate native IO into a shared
+channel basis with same-width spatial/temporal corrections. Existing prediction
+and noise contracts remain; this setting alone does not remove output R.
+Decreasing channels or changing patch geometry permits approximate initialization.
+Existing saved layouts are restored
 without implicit conversion. For target-channel Anima, `vae_swap_io_lr_factor`
 multiplies complete native IO and spatial halos, while `vae_swap_bridge_lr_factor`
 multiplies bias/noise corrections. For legacy full passthrough only fresh IO

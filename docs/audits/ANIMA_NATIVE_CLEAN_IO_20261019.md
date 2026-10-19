@@ -147,8 +147,20 @@ original SHA256 values before replacement. All three installed files were also
 verified against the migration receipt. The backend was restarted through
 `POST /api/v1/system/restart-backend`; no model was auto-loaded at startup.
 `POST /api/v1/training/runs/184/start` accepted continuation from 133852 at
-05:24 UTC on 2026-10-19. Run parameters are unchanged. Actual resumed updates
-remain to be confirmed separately from this GPU canary.
+05:24 UTC on 2026-10-19. Run parameters are unchanged. Production restored
+epoch 0 / batch 45960 / step 133852 and 683 named optimizer states, with 16
+fresh parameters. Only the three groups containing fresh moments received the
+configured 200-update warmup; common body and conditioner rates retained their
+schedule position. The API subsequently confirms running step 134134, finite
+clean loss .0957758 and body LR 7.5e-7. This exceeds the fresh-group warmup.
+The resumed production model is the pre-canary candidate, not the 100-update
+validation model. Subsequent generalization work does not stop this child.
+
+Startup reports the existing total-step remapping warnings while it calculates
+plans using a newly drawn seed and then restores the checkpoint seed. The final
+total is 3,886,887 versus the previous 3,886,888; the configured constant LR
+remains continuous. These planning warnings do not indicate a model-load or
+optimizer-restore failure.
 
 All teacher images, reconstructions, generated reproductions, matrices,
 decodable latents, fits and model/optimizer payloads stay private and ignored.

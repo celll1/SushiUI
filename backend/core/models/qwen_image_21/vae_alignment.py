@@ -138,6 +138,12 @@ def configure_swap(trainer, components):
         declaration["noise_policy"] = POLICY
     from core.models.components.grid_transport import align_declaration
     declaration = align_declaration(declaration, trainer.config, source_patch=1, target_patch=1)
+    from core.models.components.native_channel_basis import select_declaration,ProjectionSeed,AuxiliaryInputSeed,bind_seed,POLICY
+    declaration=select_declaration(declaration,trainer.config,architecture='qwen_image_21')
+    seed=(ProjectionSeed.capture(model,QWEN_IMAGE_21_LATENT_IO,declaration['old_channels'])
+          if declaration.get('channel_io')==POLICY else None)
+    side_seed=(AuxiliaryInputSeed.capture(model,'qwen_partition_global_adapter','_qwen_partition_global_payload',
+        declaration['old_channels'],phases=1,order='outer',coordinates=2) if seed is not None else None)
     plan = SpatialSwapPlan.build(declaration,patch_size=2)
     from core.rewiring.training import prepare_topology_io_rebase
     finish_topology = prepare_topology_io_rebase(trainer.config,"qwen_image_21",native_config(dict(model.config)),declaration=declaration)
@@ -153,6 +159,8 @@ def configure_swap(trainer, components):
         restore_topology(model,rebase_spec(topology,native_config(dict(model.config))))
     install(model,declaration)
     getattr(model,NAME).to(dtype=trainer.weight_dtype)
+    if seed is not None:bind_seed(getattr(model,NAME),seed,trainer=trainer)
+    if side_seed is not None:bind_seed(getattr(model,NAME),side_seed)
     trainer._qwen_vae_calibration_source = old.to("cpu").requires_grad_(False).eval()
     trainer.vae = components["vae"] = NormalizedFrameVAE(target,declaration)
     from dataclasses import replace

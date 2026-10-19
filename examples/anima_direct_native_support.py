@@ -87,16 +87,23 @@ def evaluate(model, vae, fixtures, contexts, output, label, *, save_single=True,
 def generate(model, vae, cases, contexts, output, label, *, production_bf16=False):
     from core.models.anima import anima_pipeline_ops as ops
     from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
+    from core.models.anima.vae_alignment import latent_geometry
+    from core.models.components.native_io_calibration import NativeImageReadout
     model.eval()
+    scale, channels = latent_geometry(model)
+    declaration = getattr(getattr(model,'vae_latent_bridge',None),'declaration',{})
+    layout = NativeImageReadout(channels,scale,model.patch_spatial,'inner',declaration.get('norm_pack',1))
     dtype = torch.bfloat16 if production_bf16 else torch.float32
     rows = {}
     for case in cases:
+        height, width = case.get('height',1024), case.get('width',1024)
+        shape = layout.state_shape(height,width)
         c, u = context_on_device(contexts[case['label']], dtype), context_on_device(contexts[''], dtype)
         precision = torch.autocast('cuda', dtype=torch.bfloat16) if production_bf16 else nullcontext()
         with precision, patch.object(ops, 'calculate_shift_anima', return_value=3.):
-            value = ops.sample_txt2img(model, AnimaFlowMatchScheduler(), c, u, 1024, 1024, 40, case['cfg'],
+            value = ops.sample_txt2img(model, AnimaFlowMatchScheduler(), c, u, height, width, 40, case['cfg'],
                 torch.Generator(device='cuda').manual_seed(case['seed']), 'cuda', dtype, spectrum_params={})
-        if value.shape != (1, 64, 1, 64, 64) or not torch.isfinite(value).all():
+        if value.shape != shape or not torch.isfinite(value).all():
             raise ValueError('Migration generation broke the native codec geometry or produced nonfinite latents')
         stem = f'{label}_{case["label"]}'
         torch.save(value.cpu(), output/(stem+'.pt'))
@@ -104,7 +111,10 @@ def generate(model, vae, cases, contexts, output, label, *, production_bf16=Fals
         vae.cpu(); torch.cuda.empty_cache()
         rows[case['label']] = dict(seed=case['seed'], cfg=case['cfg'], steps=40, shift=3,
             dtype=str(dtype), model_input_dtype=str(dtype), integration_dtype=str(value.dtype),
-            initial_noise_dtype='torch.float32', cfg_dtype='torch.float32',latent_shape=list(value.shape))
+            initial_noise_dtype='torch.float32', cfg_dtype='torch.float32',latent_shape=list(value.shape),
+            width=width,height=height,channels=channels,spatial_scale=scale,
+            native_tokens=(shape[-2]//layout.patch)*(shape[-1]//layout.patch),
+            hidden_width=model.model_channels,patch=layout.patch)
         print('GENERATED', stem, flush=True)
     return rows
 

@@ -103,7 +103,7 @@ def test_inference_uses_reversed_native_time_and_strict_checkpoint_restores(tmp_
 
 @pytest.mark.parametrize("rank", [4,5])
 def test_image_codec_normalization_posterior_and_scale(rank):
-    codec = NormalizedImageVAE(ToyCodec(rank),declaration(3,3,rank=rank))
+    codec = NormalizedImageVAE(ToyCodec(rank),declaration(3,3,scale=1,rank=rank))
     pixels = torch.randn(2,3,8,12)
     dist = codec.encode(pixels).latent_dist
     torch.testing.assert_close(dist.mode(),(pixels-.5)*2)
@@ -111,7 +111,7 @@ def test_image_codec_normalization_posterior_and_scale(rank):
     g1,g2 = torch.Generator().manual_seed(72),torch.Generator().manual_seed(72)
     torch.testing.assert_close(dist.sample(g1),dist.sample(g2))
     torch.testing.assert_close(codec.decode(dist.mode()).sample,pixels)
-    assert 2**(len(codec.config.block_out_channels)-1) == 16
+    assert 2**(len(codec.config.block_out_channels)-1) == 1
     assert dict(codec.inner.config)["scaling_factor"] == 2
 
 

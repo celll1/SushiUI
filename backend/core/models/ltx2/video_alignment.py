@@ -37,7 +37,7 @@ class AlignedLtx2BlockLoopWrapper(Ltx2BlockLoopWrapper):
         return result
 
 
-def install_video_alignment(model, alignment, contract):
+def install_video_alignment(model, alignment, contract, *, initialize_native=False):
     """Install before optimizer/controllers; serialization is a separate acceptance gate."""
     from core.models.components.latent_io import resize_latent_io
     from core.models.components.wiring import LTX2_WIRING
@@ -69,8 +69,12 @@ def install_video_alignment(model, alignment, contract):
             contract.image.pixel_channels != declaration["input_channels"]):
         raise ValueError("LTX target codec disagrees with the paired alignment")
     graph = getattr(inner, "_residual_unet_spec", None)
+    from core.models.components.native_channel_basis import ProjectionSeed,bind_seed,POLICY
+    seed=(ProjectionSeed.capture(inner,LTX2_WIRING.latent_io,declaration['old_channels'])
+          if declaration.get('channel_io')==POLICY and initialize_native else None)
     inner._video_resize_report = resize_latent_io(inner, LTX2_WIRING.latent_io,
         alignment_backbone_width(declaration))
+    if seed is not None:bind_seed(alignment,seed)
     from core.models.components.latent_io import seed_passthrough_input
     seed_passthrough_input(inner.proj_in,LTX2_WIRING.latent_io,declaration)
     scales = [contract.temporal_scale, contract.image.spatial_scale, contract.image.spatial_scale]

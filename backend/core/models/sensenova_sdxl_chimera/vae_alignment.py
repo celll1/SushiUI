@@ -97,6 +97,11 @@ def calibrate(trainer, datasets):
 
     def complete():
         source = trainer.unet._chimera_source_prediction
+        if pair.declaration.get('channel_io')=='native_channel_basis_v1' and 'latent_mean' in source:
+            import torch
+            basis=torch.tensor(pair._native_basis_receipt['source_basis'],dtype=torch.float64)
+            mean=torch.tensor(source['latent_mean'],dtype=torch.float64)
+            source['latent_mean']=(mean[:basis.shape[0]]@basis).tolist()
         target = deepcopy(source)
         mean, moment = moments.finish()
         if target["type"] != FLOW_V1_PREDICTION:

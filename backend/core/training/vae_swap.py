@@ -48,8 +48,6 @@ def initialization_mode(config, arch):
     channels = config.get('vae_swap_channel_policy', TRAINING_DEFAULTS['vae_swap_channel_policy'])
     if channels not in ('auto', 'target', 'legacy'):
         raise ValueError('Unknown VAE swap channel policy')
-    if channels == 'target' and arch != 'anima':
-        raise ValueError('Explicit target-channel initialization currently requires the Anima image execution port')
     if arch not in VAE_SWAP_ALIGNMENT:
         raise ValueError(f"Architecture {arch!r} has no declared VAE swap alignment")
     alignment = VAE_SWAP_ALIGNMENT[arch]

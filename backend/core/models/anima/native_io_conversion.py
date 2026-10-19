@@ -2,6 +2,7 @@
 import torch
 
 from core.models.components import native_codec_io
+from core.models.components.native_io_calibration import RidgeProjection, output_features
 
 CHANGED = ('x_embedder.proj.1.', 'final_layer.linear.', 'vae_latent_bridge.',
            'anima_partition_global_adapter.key.', 'anima_partition_global_adapter.value.',
@@ -113,45 +114,6 @@ def migrate_optimizer(payload, *, owner='transformer.'):
         raise ValueError('Native IO migration retained no shared optimizer states')
     parked = result.pop('_sushi_local_refiner_parked', None)
     return result, dict(kept=kept, reset=dropped, removed_parked_refiner=parked is not None)
-
-
-class RidgeProjection:
-    """Accumulate a plain linear readout; ridge is relative to mean feature energy."""
-    def __init__(self):
-        self.gram = self.rhs = None
-        self.samples = 0
-
-    @torch.no_grad()
-    def add(self, features, target):
-        x, y = features.reshape(-1, features.shape[-1]).double(), target.reshape(-1, target.shape[-1]).double()
-        if x.shape[0] != y.shape[0] or not torch.isfinite(x).all() or not torch.isfinite(y).all():
-            raise ValueError('Invalid native IO calibration sample')
-        gram, rhs = x.T @ x, x.T @ y
-        if self.gram is None:
-            self.gram, self.rhs = gram, rhs
-        else:
-            self.gram.add_(gram); self.rhs.add_(rhs)
-        self.samples += x.shape[0]
-
-    @torch.no_grad()
-    def finish(self, ridge):
-        if self.gram is None or not 0 < ridge <= 1:
-            raise ValueError('Native IO calibration requires samples and a positive bounded ridge')
-        scale = self.gram.diag().mean()
-        if not torch.isfinite(scale) or scale <= 0:
-            raise ValueError('Native IO calibration has no feature energy')
-        regularized = self.gram + torch.eye(self.gram.shape[0], device=self.gram.device, dtype=self.gram.dtype)*(scale*ridge)
-        result = torch.linalg.solve(regularized, self.rhs).T
-        if not torch.isfinite(result).all():
-            raise ValueError('Native IO calibration produced nonfinite coefficients')
-        return result
-
-
-def output_features(value, patch=2):
-    b, c, t, h, w = value.shape
-    if t != 1 or h % patch or w % patch:
-        raise ValueError('Native output calibration requires patch-aligned image latents')
-    return value[:, :, 0].reshape(b, c, h//patch, patch, w//patch, patch).permute(0, 2, 4, 3, 5, 1).reshape(-1, patch*patch*c)
 
 
 @torch.no_grad()

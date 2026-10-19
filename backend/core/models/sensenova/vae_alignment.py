@@ -166,7 +166,7 @@ def _expanded_refiner_io(refiner, channels):
         return None
     old = refiner.in_channels
     stem, output = refiner.stem, refiner.out
-    if (channels < old or type(stem) is not nn.Conv2d or type(output) is not nn.Conv2d or
+    if (channels < 1 or type(stem) is not nn.Conv2d or type(output) is not nn.Conv2d or
             stem.in_channels != 2 * old or output.out_channels != old or
             any(layer.groups != 1 or layer.kernel_size != (3, 3) or
                 layer.stride != (1, 1) or layer.padding != (1, 1) or layer.dilation != (1, 1)
@@ -177,16 +177,17 @@ def _expanded_refiner_io(refiner, channels):
     new_output = nn.Conv2d(output.in_channels, channels, 3, padding=1,
         bias=output.bias is not None).to(device=output.weight.device, dtype=output.weight.dtype)
     with torch.no_grad():
+        count=min(old,channels)
         new_stem.weight.zero_()
-        new_stem.weight[:, :old].copy_(stem.weight[:, :old])
-        new_stem.weight[:, channels:channels + old].copy_(stem.weight[:, old:])
+        new_stem.weight[:, :count].copy_(stem.weight[:, :count])
+        new_stem.weight[:, channels:channels + count].copy_(stem.weight[:, old:old+count])
         if new_stem.bias is not None:
             new_stem.bias.copy_(stem.bias)
         new_output.weight.zero_()
-        new_output.weight[:old].copy_(output.weight)
+        new_output.weight[:count].copy_(output.weight[:count])
         if new_output.bias is not None:
             new_output.bias.zero_()
-            new_output.bias[:old].copy_(output.bias)
+            new_output.bias[:count].copy_(output.bias[:count])
     for new, source in ((new_stem, stem), (new_output, output)):
         new.weight.requires_grad_(source.weight.requires_grad)
         if new.bias is not None:
@@ -203,9 +204,9 @@ def migrate_generation_io(model, *, channels, patch, scale):
     geometry = gen_geometry(model)
     patch = validate_gen_patch(patch)
     merge = int(1 / model.downsample_ratio)
-    if (type(channels) is not int or channels < geometry.channels or
+    if (type(channels) is not int or channels < 1 or
             type(scale) is not int or scale < 1 or patch % merge):
-        raise ValueError("SenseNova migration must retain every native channel and complete merged patches")
+        raise ValueError("SenseNova migration requires positive channels and complete merged patches")
     if not model.use_pixel_head or model.use_deep_fm_head:
         raise ValueError("SenseNova spatial alignment requires the native ConvDecoder head")
     refiner = model.fm_modules["fm_refiner"] if "fm_refiner" in model.fm_modules else None
@@ -240,18 +241,19 @@ def migrate_generation_io(model, *, channels, patch, scale):
     new_out = nn.Conv2d(outgoing.in_channels, channels * shuffle ** 2, 3, padding=1,
         bias=outgoing.bias is not None).to(device=outgoing.weight.device, dtype=outgoing.weight.dtype)
     with torch.no_grad():
+        count=min(geometry.channels,channels)
         new_in.weight.zero_()
-        new_in.weight[:, :geometry.channels].copy_(weight_in)
+        new_in.weight[:, :count].copy_(weight_in[:,:count])
         if new_in.bias is not None:
             new_in.bias.copy_(incoming.bias)
         new_out.weight.zero_()
-        new_out.weight[:geometry.channels * shuffle ** 2].copy_(
-            weight_out.reshape(geometry.channels * shuffle ** 2, *outgoing.weight.shape[1:]))
+        new_out.weight[:count * shuffle ** 2].copy_(
+            weight_out[:count].reshape(count * shuffle ** 2, *outgoing.weight.shape[1:]))
         if new_out.bias is not None:
             bias = outgoing.bias.reshape(geometry.channels, old_shuffle, old_shuffle)[None]
             bias = _spatial_weights(bias, shuffle).flatten()
             new_out.bias.zero_()
-            new_out.bias[:bias.numel()].copy_(bias)
+            new_out.bias[:count*shuffle**2].copy_(bias[:count*shuffle**2])
     for new, old in ((new_in, incoming), (new_out, outgoing)):
         new.weight.requires_grad_(old.weight.requires_grad)
         if new.bias is not None:

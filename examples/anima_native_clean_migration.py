@@ -1,4 +1,4 @@
-"""Default copied legacy80-to-native64 migration: clean prediction, no output R."""
+"""Migrate copied Anima IO to the declared replacement codec's native channels."""
 import argparse
 import gc
 import json
@@ -10,9 +10,11 @@ import time
 
 def fit_head(model, captures, contexts):
     import torch
-    from core.models.anima.native_io_conversion import RidgeProjection,output_features
+    from core.models.components.native_io_calibration import CleanReadoutCalibration,NativeImageReadout
     from examples.anima_direct_native_support import forward
-    latest={};fit=RidgeProjection()
+    layout=NativeImageReadout.from_alignment(model.vae_latent_bridge.declaration,
+        patch=model.patch_spatial,channel_order='inner')
+    latest={};fit=CleanReadoutCalibration(layout)
     hook=model.final_layer.linear.register_forward_pre_hook(lambda m,a:latest.update(hidden=a[0].detach()))
     try:
         with torch.no_grad():
@@ -21,7 +23,7 @@ def fit_head(model, captures, contexts):
                 for key in record['predictions']:
                     velocity=forward(model,state,record['sigma'],contexts[key])
                     h=latest.pop('hidden')
-                    fit.add(torch.cat((h,record['sigma']*h),-1),output_features(state-record['sigma']*velocity))
+                    fit.add(h,state,velocity,record['sigma'],kind='eps_minus_x0')
         return fit.finish(.01).float().cpu()
     finally:
         hook.remove()
@@ -51,6 +53,7 @@ def main():
     from core.models.anima.native_io_conversion import migrate_optimizer
     from core.models.anima.checkpointing import configure
     from core.models.components.target_channel_io import predicts_clean
+    from core.models.components.native_io_calibration import NativeImageReadout
     from core.training.adapters.anima_adapter import AnimaFullParameterAdapter
     from core.training.base_trainer import BaseTrainer
     from core.training.ops.anima_ops import train_step
@@ -76,6 +79,12 @@ def main():
     c=load_anima_components(source['source'],companion_path=str(args.companion),
         dit_dtype=torch.float32,te_dtype=torch.bfloat16,vae_dtype=torch.float32)
     model,vae=c['transformer'],c['vae'];del c['text_encoder'];gc.collect()
+    layout=NativeImageReadout.from_alignment(model.vae_latent_bridge.declaration,
+        patch=model.patch_spatial,channel_order='inner')
+    for case in cases['generations']:
+        layout.state_shape(case.get('height',1024),case.get('width',1024))
+    for fixture in fixtures:
+        layout.pack(fixture['clean'])
     model.float().eval().requires_grad_(False).cuda();vae.float().eval().requires_grad_(False)
     set_attention_backend(model,'sdpa',AttentionMode.INFERENCE)
     captures=torch.load(args.migration.parent/'distillation.pt',map_location='cpu',weights_only=True)
@@ -95,8 +104,10 @@ def main():
     assert shared_digest(model,extra_exclude=excluded)==shared
     assert predicts_clean(model) and not hasattr(model.vae_latent_bridge,'output_noise')
     report=dict(source_sha256=source['source_sha256'],source_step=step,conversion=receipt,
-        architecture='Anima flat ssDiT28 patch2 / native IO64 / N1024 D2048 at1024x1024 / Qwen2.1 VAE64ch16x',
-        state='normalized native [B,64,1,H/16,W/16]',shared_sha256=shared,teacher_replay=replay,
+        architecture=(f'Anima flat ssDiT{len(model.blocks)} patch{layout.patch} / native IO{layout.channels} / '
+                      f'D{model.model_channels} / {c["declared_vae"].vae_class} {layout.channels}ch{layout.scale}x'),
+        state=f'normalized native [B,{layout.channels},1,H/{layout.scale},W/{layout.scale}]',
+        shared_sha256=shared,teacher_replay=replay,
         loss='native target x_clean MSE; no sigma^-2 weighting',runtime='v=(x_t-q(h,sigma))/sigma',
         input_spatial_gaussian_alignment_retained=True,output_R_removed=True,refiner=False,
         generations={},evaluations={},training_updates=[],production_promoted=False,complete=False)
@@ -117,17 +128,17 @@ def main():
     trainer=fixture_trainer(model,vae,config);trainer.vae_identity=c['declared_vae'];trainer.bundle_vae=True
     del c;gc.collect()
     adapter=AnimaFullParameterAdapter(trainer)
-    checkpoint=args.artifact_dir/f'native64_clean_step_{step}.safetensors'
+    checkpoint=args.artifact_dir/f'native{layout.channels}_clean_step_{step}.safetensors'
     if checkpoint.exists():raise ValueError('Keep prior converted checkpoint')
     checkpoint=adapter.write_checkpoint(step,int(source_state.get('epoch',0)),checkpoint)
     source_optimizer=Path(source['source']).with_name(Path(source['source']).name.replace('.safetensors','_optimizer.pt'))
     assert digest(source_optimizer)==source['source_optimizer_sha256']
     saved,optimizer_receipt=migrate_optimizer(torch.load(source_optimizer,map_location='cpu',weights_only=False))
-    optimizer_path=args.artifact_dir/f'native64_clean_step_{step}_optimizer.pt';torch.save(saved,optimizer_path)
-    state=args.artifact_dir/f'native64_clean_step_{step}_state.json';shutil.copy2(source['state'],state)
+    optimizer_path=args.artifact_dir/f'native{layout.channels}_clean_step_{step}_optimizer.pt';torch.save(saved,optimizer_path)
+    state=args.artifact_dir/f'native{layout.channels}_clean_step_{step}_state.json';shutil.copy2(source['state'],state)
     report.update(checkpoint=str(checkpoint),checkpoint_sha256=digest(checkpoint),optimizer=str(optimizer_path),
         optimizer_sha256=digest(optimizer_path),state=str(state),state_sha256=digest(state),optimizer_migration=optimizer_receipt)
-    restored=load_anima_dit(str(checkpoint),dtype=torch.float32,latent_channels=64).float().eval().requires_grad_(False).cuda()
+    restored=load_anima_dit(str(checkpoint),dtype=torch.float32,latent_channels=layout.channels).float().eval().requires_grad_(False).cuda()
     set_attention_backend(restored,'sdpa',AttentionMode.INFERENCE)
     assert predicts_clean(restored) and not hasattr(restored.vae_latent_bridge,'output_noise')
     model=restored;del restored;trainer.transformer=trainer.transformer_original=model;gc.collect()

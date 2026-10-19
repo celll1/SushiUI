@@ -4503,19 +4503,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       {!params.dit_structure_transition && <VaeSwapTokenPolicySelector
                         value={params.vae_swap_token_policy}
                         onChange={value => updateParam("vae_swap_token_policy", value)} />}
-                      {(baseModelArch === "anima" || params.vae_swap_channel_policy === "target") && <label className="block text-xs text-gray-400">
+                      <label className="block text-xs text-gray-400">
                         Swap channel layout
                         <select value={params.vae_swap_channel_policy ?? ""}
                           onChange={e => updateParam("vae_swap_channel_policy", e.target.value === "" ? undefined : e.target.value as "auto" | "target" | "legacy")}
                           className="ml-2 bg-gray-800 border border-gray-600 rounded px-2 py-1">
                           <option value="">Default (from server)</option>
-                          <option value="auto">Auto</option>
-                          <option value="target" disabled={baseModelArch !== "anima"}>Target VAE channels (Anima)</option>
+                          <option value="auto">Auto (target VAE channels)</option>
+                          <option value="target">Target VAE channels</option>
                           <option value="legacy">Legacy layout</option>
                         </select>
                         <span className="block mt-1">Applies to a fresh paired swap. Saved checkpoints retain their channel layout.</span>
-                        {baseModelArch !== "anima" && <span className="block text-amber-300">Choose Auto or Legacy for this architecture.</span>}
-                      </label>}
+                        <span className="block mt-1">A smaller channel count can change the initial output.</span>
+                      </label>
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (
                         <p className="text-xs text-gray-400">
                           Fresh paired swaps to a stronger compression with at least as many latent channels

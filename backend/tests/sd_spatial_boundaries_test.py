@@ -191,7 +191,7 @@ def test_native_codec_calibration_coarse_grid_and_training(tmp_path,arch,old,new
     trainer.arch.apply_vae_swap(trainer,resolved)
     from core.models.components.gaussian_alignment import POLICY
     assert model.vae_latent_bridge.declaration.get("noise_policy")== (POLICY if scale>8 and new>=old else None)
-    assert model.config.in_channels==model.config.out_channels==max(old,new)
+    assert model.config.in_channels==model.config.out_channels==new
     assert trainer.wiring.latent_channels==new and trainer.wiring.vae_scale_factor==scale
     assert BaseTrainer._arch_pixel_align(trainer)==scale
     trainer.arch=get_arch_handler(trainer)
@@ -297,7 +297,7 @@ def test_native_codec_calibration_coarse_grid_and_training(tmp_path,arch,old,new
     from core.training.vae_swap import apply_latent_space
     with patch("core.training.vae_swap.apply_configured_vae_swap",side_effect=AssertionError("must not recalibrate")):
         apply_latent_space(trainer,declared)
-    assert trainer.unet.config.in_channels==max(old,new)
+    assert trainer.unet.config.in_channels==new
     assert trainer.wiring.latent_channels==new and trainer.wiring.vae_scale_factor==scale
     from core.training.ops.sd_sdxl_ops import load_components
     trainer.model_path=str(sharded)

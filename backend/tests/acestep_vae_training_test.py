@@ -67,6 +67,8 @@ def test_new_swap_calibration_export_restore(new, rewired, tmp_path):
         configure_training_topology(trainer.transformer, trainer.config)
         configure_training_topology(trainer.transformer, deepcopy(original_config), resuming=True)
     pair = trainer.transformer.decoder._audio_latent_alignment
+    assert pair.native_channels and pair.backbone_channels==new
+    assert trainer.transformer.decoder.proj_out[1].out_channels==new
     assert report.changed and not pair.ready
     assert trainer.wiring.latent_channels == new
     assert trainer.wiring.vae_scale_temporal == 8
@@ -87,6 +89,8 @@ def test_new_swap_calibration_export_restore(new, rewired, tmp_path):
     AceStepFullParameterAdapter(trainer).write_checkpoint(7, 1, path)
     restored, _ = _build_dit(str(path), torch.float32)
     assert restored.decoder._audio_latent_alignment.ready
+    assert restored.decoder._audio_latent_alignment.native_channels
+    torch.testing.assert_close(restored.decoder._audio_latent_alignment.conditioning_basis,pair.conditioning_basis)
     assert getattr(restored, "_residual_unet_spec", None) == getattr(trainer.transformer, "_residual_unet_spec", None)
     if rewired:
         configure_training_topology(restored, original_config, resuming=True)

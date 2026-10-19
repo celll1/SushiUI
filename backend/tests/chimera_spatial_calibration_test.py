@@ -63,8 +63,9 @@ def test_calibration_preserves_source_contract_and_trains_target_grid(tmp_path, 
     assert trainer.wiring.latent_channels == channels
     assert trainer.wiring.vae_scale_factor == 16 and trainer.wiring.vae_norm == "identity"
     assert trainer.arch.pixel_align == 32
-    assert unet.config.in_channels == unet.config.out_channels == max(4, channels)
-    torch.testing.assert_close(unet.conv_in.weight[:, :4], original_input)
+    assert unet.config.in_channels == unet.config.out_channels == channels
+    count=min(4,channels)
+    torch.testing.assert_close(unet.conv_in.weight[:,:count],original_input[:,:count])
     images = []
     for i in range(2):
         path = tmp_path/f"synthetic{i}.png"
@@ -87,9 +88,11 @@ def test_calibration_preserves_source_contract_and_trains_target_grid(tmp_path, 
     assert validate_latent_io(trainer) == []
     source = unet._chimera_source_prediction
     if kind != "flow_velocity":
-        assert source["latent_mean"][:4] == native_prediction["latent_mean"]
+        basis=torch.tensor(unet.vae_latent_bridge._native_basis_receipt['source_basis'],dtype=torch.float64)
+        torch.testing.assert_close(torch.tensor(source['latent_mean'],dtype=torch.float64),
+            torch.tensor(native_prediction['latent_mean'],dtype=torch.float64)@basis)
         assert source["latent_centered_second_moment"] == .6
-        assert len(source["latent_mean"]) == max(4, channels)
+        assert len(source["latent_mean"]) == channels
         assert len(trainer.chimera_prediction["latent_mean"]) == channels
         assert trainer.chimera_prediction["latent_centered_second_moment"] > 0
     assert trainer.chimera_vae_calibration["images"] == 2

@@ -61,12 +61,15 @@ def apply_swap(trainer, resolved, *, handler, module=None):
         source.vae_norm, source.vae_norm_pack, 3), source.vae_scale_temporal, "causal_first_frame_v1")
     declaration, contract = align_video_declaration(declaration, trainer.config,
         source=source_contract, native=contract, patch=1)
+    from core.models.components.native_channel_basis import select_declaration,bind_seed
+    declaration=select_declaration(declaration,trainer.config,architecture='ltx2')
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
     finish_topology = prepare_topology_io_rebase(trainer.config,"ltx2",native_config(inner.config))
     with torch.random.fork_rng(devices=[]):
         alignment = SpatialAlignmentPair(declaration)
-    wrapper = install_video_alignment(model, alignment, contract)
+    wrapper = install_video_alignment(model, alignment, contract,initialize_native=True)
+    bind_seed(alignment,None,trainer=trainer)
     trainer.transformer = wrapper
     trainer.transformer_original = wrapper.transformer
     trainer.ltx2_block_loop_wrapper = wrapper

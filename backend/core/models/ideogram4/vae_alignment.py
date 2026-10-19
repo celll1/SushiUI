@@ -53,11 +53,16 @@ def initialize_swap(trainer,resolved,*,handler):
     if not is_full_finetune(trainer) or not getattr(trainer,"ideogram4_train_uncond",False):
         raise ValueError("Ideogram spatial swaps require full_finetune with both DiTs trained")
     model, twin = trainer.transformer, trainer.transformer_uncond
+    from core.models.components.native_channel_basis import ProjectionSeed,bind_seed,POLICY
+    from core.models.components.wiring import IDEOGRAM4_LATENT_IO
+    twin_seed=ProjectionSeed.capture(twin,IDEOGRAM4_LATENT_IO,model.in_channels//4)
     report = initialize_image_swap(trainer,resolved,handler=handler,model=model,
         old_channels=model.in_channels//4,source_wiring=handler.resolve_wiring(trainer),patch_size=2,
         resize=lambda channels:resize_pair(model,twin,channels),pending_key="_ideogram_vae_calibration_source",
         topology_config=lambda:native_config(dict(model.config)))
     if hasattr(model,"vae_latent_bridge"):
+        if model.vae_latent_bridge.declaration.get('channel_io')==POLICY:
+            bind_seed(model.vae_latent_bridge,twin_seed)
         twin.add_module("vae_latent_bridge",deepcopy(model.vae_latent_bridge))
         from .residual_unet import restore_topology
         restore_topology(twin, getattr(model, '_residual_unet_spec', None))
@@ -80,6 +85,13 @@ def calibrate(trainer,datasets):
             twin.to("cpu")
             calibrate_images(trainer,datasets,model=trainer.transformer,pending_key="_ideogram_vae_calibration_source")
             twin.vae_latent_bridge.load_state_dict(trainer.transformer.vae_latent_bridge.state_dict(),strict=True)
+            if getattr(trainer,'use_ema',False):
+                changed={id(parameter) for parameter in twin.vae_latent_bridge.parameters()}
+                for name,parameter in trainer._ema_param_order:
+                    if id(parameter) in changed:
+                        trainer.ema_shadow[name].copy_(parameter.detach().to(trainer.ema_shadow[name]))
+            for name in ('_native_projection_seeds','_native_ema_owner'):
+                if hasattr(twin.vae_latent_bridge,name):delattr(twin.vae_latent_bridge,name)
         finally:
             current = dict((*twin.named_parameters(),*twin.named_buffers()))
             for name,device in devices.items():

@@ -73,6 +73,8 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     from core.models.components.grid_transport import align_video_declaration
     declaration, contract = align_video_declaration(declaration, trainer.config,
         source=source_contract, native=contract, patch=2)
+    from core.models.components.native_channel_basis import select_declaration,bind_seed
+    declaration=select_declaration(declaration,trainer.config,architecture='minimax_h3')
     image = contract.image
     from core.rewiring.training import prepare_topology_io_rebase
     from .residual_unet import native_config
@@ -80,6 +82,7 @@ def apply_swap(trainer, resolved, *, handler, module=None):
     with torch.random.fork_rng(devices=[]):
         alignment = SpatialAlignmentPair(declaration)
     wrapper = install_video_alignment(model, alignment, contract, defer_calibration=True)
+    bind_seed(alignment,None,trainer=trainer)
     trainer.transformer = wrapper
     trainer.transformer_original = inner
     trainer.vae = NormalizedVideoVAE(target, contract, declaration=declaration)

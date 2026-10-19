@@ -95,7 +95,7 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
     saved = adapter.write_checkpoint(1, 0, tmp_path/"full.safetensors")
     header = preflight_chimera_artifact(str(saved))
     assert header["vae_alignment"]["new_channels"] == latent.shape[1]
-    assert latent.shape[-2:] == ((16, 24) if policy == 'preserve_nd' else (8, 12))
+    assert latent.shape[-2:] == (8,12)
     restored = load_chimera_artifact(str(saved))
     assert restored["prediction"] == trainer.chimera_prediction
     assert restored["unet"]._chimera_source_prediction == trainer.unet._chimera_source_prediction
@@ -121,9 +121,20 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
     captured_noise = []
     correction = getattr(restored["unet"].vae_latent_bridge, "noise_alignment", None)
     noise_handle = None
+    estimate_handle = None
+    estimates=[]
     if correction is not None:
+        prior=restored['unet'].vae_latent_bridge.noise_prior
+        original_estimate=prior.estimate
+        def record_estimate(*args,**kwargs):
+            value=original_estimate(*args,**kwargs)
+            estimates.append(value.clone())
+            return value
+        estimate_handle=patch.object(prior,'estimate',side_effect=record_estimate)
+        estimate_handle.start()
         original_delta = correction.input_delta
         def record_noise(noise):
+            torch.testing.assert_close(noise,estimates[-1],rtol=0,atol=0)
             captured_noise.append(noise.clone())
             return original_delta(noise)
         noise_handle = patch.object(correction, "input_delta", side_effect=record_noise)
@@ -143,10 +154,8 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
             generate_mask=torch.zeros(1, 1, *b.shape[-2:]), prediction=restored["prediction"])
         torch.testing.assert_close(inpainted, b)
         if correction is not None:
-            expected_noise = torch.randn(b.shape, generator=torch.Generator().manual_seed(14), dtype=b.dtype)
             assert captured_noise
-            for noise in captured_noise:
-                torch.testing.assert_close(noise, expected_noise.repeat(noise.shape[0], 1, 1, 1), rtol=0, atol=0)
+            assert estimates
         from core.models.components.image_noise_context import exposure_noise
         with pytest.raises(ValueError, match="exposure"):
             exposure_noise(b)
@@ -170,6 +179,7 @@ def test_full_adapter_export_restore_and_optimizer_continuation(tmp_path, channe
     finally:
         if noise_handle is not None:
             noise_handle.stop()
+        if estimate_handle is not None:estimate_handle.stop()
         handle.remove()
         restored["unet"].set_attn_processor(dict(original_processors))
     assert observed

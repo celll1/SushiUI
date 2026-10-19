@@ -164,18 +164,21 @@ def calibration_audio_grid(teacher, target_frames):
 
 
 class AudioAlignmentPair(nn.Module):
-    def __init__(self, source, target):
+    def __init__(self, source, target, *, native_channels=False):
         super().__init__()
         source.check_pair(target)
         self.source, self.target = source, target
-        self.backbone_channels = max(source.latent_channels, target.latent_channels)
+        self.native_channels=bool(native_channels)
+        self.backbone_channels = target.latent_channels if self.native_channels else max(source.latent_channels, target.latent_channels)
+        if self.native_channels:
+            self.register_buffer('conditioning_basis',torch.zeros(source.latent_channels,target.latent_channels))
         self.input = TemporalLatentBridge(target.latent_channels, self.backbone_channels)
         self.output = TemporalLatentBridge(self.backbone_channels, target.latent_channels)
         self.register_buffer("codec_spec", torch.tensor(self._codec_spec(), dtype=torch.int64))
         self.register_load_state_dict_post_hook(self._restore_geometry)
 
     def _codec_spec(self):
-        return [1, self.source.latent_channels, self.source.sample_rate,
+        return [2 if self.native_channels else 1, self.source.latent_channels, self.source.sample_rate,
                 self.source.waveform_channels, self.source.hop_length,
                 self.target.latent_channels, self.target.sample_rate,
                 self.target.waveform_channels, self.target.hop_length]
@@ -183,6 +186,12 @@ class AudioAlignmentPair(nn.Module):
     def _restore_geometry(self, module, incompatible_keys):
         if self.codec_spec.tolist() != self._codec_spec():
             raise ValueError("Audio alignment checkpoint codec geometry/version differs")
+        if self.native_channels:
+            basis=self.conditioning_basis.float()
+            gram=basis@basis.T if basis.shape[0]<=basis.shape[1] else basis.T@basis
+            if not torch.isfinite(basis).all() or not torch.allclose(gram,
+                    torch.eye(len(gram),device=gram.device),atol=.02,rtol=.02):
+                raise ValueError('Native audio conditioning basis is not an isometry')
 
     @property
     def ready(self):
@@ -195,6 +204,9 @@ class AudioAlignmentPair(nn.Module):
                 incoming.source_channels, incoming.target_channels,
                 outgoing.source_channels, outgoing.target_channels) != (new, old, old, new):
             raise ValueError("Audio calibration directions disagree with codec channels")
+        if self.native_channels:
+            from .native_channel_basis import initialize_pair
+            return initialize_pair(self,incoming,outgoing)
         iw = incoming.projection.weight.new_zeros(self.backbone_channels, new, 3)
         ow = outgoing.projection.weight.new_zeros(new, self.backbone_channels, 3)
         ib = incoming.projection.bias.new_zeros(self.backbone_channels)

@@ -127,6 +127,9 @@ def test_setup_calibration_and_real_training_step(tmp_path,new):
     assert trainer.arch.temporal.latent_frames(9) == 9
     assert Ltx2ArchHandler(trainer).temporal.frame_multiple == 1
     pair = trainer.transformer_original._video_latent_alignment
+    assert pair.declaration['channel_io']=='native_channel_basis_v1'
+    assert trainer.transformer_original.config.in_channels==new
+    assert pair.input.target_channels==pair.output.source_channels==new
     assert not pair.ready
     progress = []
     trainer._vae_alignment_progress_callback = lambda **kw:progress.append(kw)

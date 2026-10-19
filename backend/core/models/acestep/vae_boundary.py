@@ -49,7 +49,8 @@ def native_context_to_target(alignment, context, *, target_frames=None):
             raise ValueError("ACE native conditioning duration differs from the target grid")
     source, mask = context.split(old, dim=-1)
     source = calibration_audio_grid(source.transpose(1, 2), frames)
-    source = torch.nn.functional.pad(source, (0, 0, 0, alignment.backbone_channels-old))
+    source = (torch.einsum('bct,cn->bnt',source,alignment.conditioning_basis.to(source)) if alignment.native_channels
+              else torch.nn.functional.pad(source, (0, 0, 0, alignment.backbone_channels-old)))
     target = alignment.output(source).transpose(1, 2)
     mask = _uniform_mask(mask, new).transpose(1, 2)
     # Masks describe intervals, not an affine latent variable.
@@ -81,7 +82,8 @@ def sampler_target_inputs(alignment, source, attention, clean, mask, crossfade):
         if value.shape != source.shape:
             raise ValueError("ACE sampler clean source geometry differs")
         teacher = calibration_audio_grid(value.transpose(1, 2), frames)
-        teacher = torch.nn.functional.pad(teacher, (0, 0, 0, alignment.backbone_channels-alignment.source.latent_channels))
+        teacher = (torch.einsum('bct,cn->bnt',teacher,alignment.conditioning_basis.to(teacher)) if alignment.native_channels
+                   else torch.nn.functional.pad(teacher, (0, 0, 0, alignment.backbone_channels-alignment.source.latent_channels)))
         return alignment.output(teacher).transpose(1, 2)
     def interval(value):
         if value.shape != source.shape[:2]:
@@ -96,7 +98,7 @@ def sampler_target_inputs(alignment, source, attention, clean, mask, crossfade):
                 crossfade=(crossfade*alignment.source.hop_length+alignment.target.hop_length-1)//alignment.target.hop_length)
 
 
-def install_decoder_alignment(model, alignment, *, position_policy="source_hop_v1"):
+def install_decoder_alignment(model, alignment, *, position_policy="source_hop_v1",initialize_native=False):
     """Install before optimizer creation; outer RVQ config is not rewritten."""
     from .residual_unet import native_config, restore_topology, model_topology_metadata, decoder_identity_config, AUDIO_CODEC_KEY, AUDIO_TIME_KEY
     from dataclasses import asdict
@@ -126,6 +128,11 @@ def install_decoder_alignment(model, alignment, *, position_policy="source_hop_v
         raise ValueError("ACE decoder patch geometry differs")
     if not inp.weight.is_floating_point() or not out.weight.is_floating_point():
         raise ValueError("ACE audio swap requires floating-point decoder IO")
+    from core.models.components.native_channel_basis import ProjectionSeed,bind_seed
+    from core.models.components.wiring import LatentIOSpec
+    spec=LatentIOSpec('proj_in.1','proj_out.1','conv','conv_transpose','','',1,0,3,True)
+    seed=(ProjectionSeed.capture(decoder,spec,source,uniform_groups=(1,))
+          if alignment.native_channels and initialize_native else None)
     width = alignment.backbone_channels
     target_config = deepcopy(decoder.config)
     target_config.in_channels, target_config.audio_acoustic_hidden_dim = 3*width, width
@@ -144,20 +151,22 @@ def install_decoder_alignment(model, alignment, *, position_policy="source_hop_v
                 bias=out.bias is not None)
         new_in, new_out = new_in.to(inp.weight), new_out.to(out.weight)
         with torch.no_grad():
+            count=min(width,source)
             new_in.weight.zero_()
             for group in range(3):
-                new_in.weight[:, group*width:group*width+source].copy_(inp.weight[:, group*source:(group+1)*source])
+                new_in.weight[:, group*width:group*width+count].copy_(inp.weight[:, group*source:group*source+count])
             if inp.bias is not None:
                 new_in.bias.copy_(inp.bias)
             new_out.weight.zero_()
-            new_out.weight[:, :source].copy_(out.weight)
+            new_out.weight[:, :count].copy_(out.weight[:,:count])
             if out.bias is not None:
                 new_out.bias.zero_()
-                new_out.bias[:source].copy_(out.bias)
+                new_out.bias[:count].copy_(out.bias[:count])
         decoder.proj_in[1], decoder.proj_out[1] = new_in, new_out
     decoder.config = target_config
     alignment.position_policy = position_policy
     decoder._audio_latent_alignment = alignment.to(inp.weight)
+    if seed is not None:bind_seed(alignment,seed)
     if position_policy == "source_hop_v1":
         for layer in decoder.layers:
             if layer.self_attn.sliding_window is not None:

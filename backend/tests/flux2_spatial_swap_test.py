@@ -105,7 +105,7 @@ def test_native_calibration_public_loader_and_resume(tmp_path,sharded,old_c,new_
             assert torch.equal(buffer, dict(restored_noise.named_buffers())[name])
             if name in ("incoming", "outgoing", "white"):
                 assert dict(restored_noise.named_buffers())[name].dtype==torch.float32
-    assert restored.x_embedder.in_features==max(old_c,new_c)*4
+    assert restored.x_embedder.in_features==new_c*4
     from core.models.common.single_file_format import read_state_dict
     from safetensors.torch import save_file
     state,metadata=read_state_dict(str(path))

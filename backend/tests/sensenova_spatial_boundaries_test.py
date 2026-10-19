@@ -232,7 +232,7 @@ def test_shared_calibration_and_native_codec_full_export_round_trip(tmp_path):
     trainer.move_main_model_to_gpu = lambda: model.to("cpu")
     trainer.move_vae_to_cpu = lambda: trainer.vae.to("cpu")
     initialize_swap(trainer, resolved, handler=handler)
-    assert model.gen_in_channels == 3 and trainer.wiring.latent_channels == 2
+    assert model.gen_in_channels == 2 and trainer.wiring.latent_channels == 2
     assert trainer.wiring.vae_scale_factor == 16 and trainer.wiring.vae_norm == "identity"
     assert model.vae_latent_bridge.declaration["old_scale"] == 1
     assert not model.vae_latent_bridge.ready
@@ -272,10 +272,10 @@ def test_shared_calibration_and_native_codec_full_export_round_trip(tmp_path):
     facade, saved_vae = restored_image_codec(saved_vae.load_module(torch_dtype=torch.float32), saved_vae, declaration)
     for name, value in target.state_dict().items():
         assert torch.equal(value, facade.inner.state_dict()[name]), name
-    config = SimpleNamespace(gen_in_channels=3, gen_patch_size=4)
+    config = SimpleNamespace(gen_in_channels=2, gen_patch_size=4)
     _assert_declared_latent_geometry(config, saved_vae, path=path, alignment=declaration)
     with pytest.raises(ValueError, match="generation grid"):
-        _assert_declared_latent_geometry(SimpleNamespace(gen_in_channels=2, gen_patch_size=4),
+        _assert_declared_latent_geometry(SimpleNamespace(gen_in_channels=3, gen_patch_size=4),
             saved_vae, path=path, alignment=declaration)
     with pytest.raises(ValueError, match="declared VAE"):
         _assert_declared_latent_geometry(config, None, path=path, alignment=declaration)
@@ -381,7 +381,7 @@ def test_actual_composite_model_public_loader_training_and_sampling(tmp_path, mo
     monkeypatch.setattr("core.models.sensenova.loader._load_sensenova_tokenizer", lambda directory: object())
     components = load_sensenova_from_path(path, torch_dtype=torch.float32)
     inspected, topology, stride = inspect_artifact(path)
-    assert inspected["gen_in_channels"] == max(3,channels) and stride == patch * 16
+    assert inspected["gen_in_channels"] == channels and stride == patch * 16
     assert topology == getattr(model, "_residual_unet_spec", None)
     restored = components["transformer"]
     assert restored.vae_latent_bridge.ready

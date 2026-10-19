@@ -14,6 +14,8 @@ class GaussianNoiseAlignment(nn.Module):
     def __init__(self, declaration):
         super().__init__()
         old, new = declaration["old_channels"], declaration["new_channels"]
+        if declaration.get('channel_io') == 'native_channel_basis_v1':
+            old = new
         if old > new:
             raise ValueError("Row-orthogonal codec noise requires target channels >= source channels")
         self.old_channels, self.new_channels = old, new

@@ -41,6 +41,12 @@ class DepthConversionRequest(DepthPreviewRequest):
     local_updates: int = Field(default=DEFAULTS['local_updates'],ge=0,le=10000)
     global_updates: int = Field(default=DEFAULTS['global_updates'],ge=0,le=10000)
     global_scope: Literal['local','all'] = DEFAULTS['global_scope']
+    compensation: Literal['neighbor','linear_fold','none'] = DEFAULTS['compensation']
+    linear_rank: int = Field(default=DEFAULTS['linear_rank'],ge=1,le=1024)
+    linear_ridge: float = Field(default=DEFAULTS['linear_ridge'],gt=0,le=100)
+    linear_max_delta_norm: float = Field(default=DEFAULTS['linear_max_delta_norm'],gt=0,le=100)
+    linear_tokens_per_example: int = Field(default=DEFAULTS['linear_tokens_per_example'],ge=16,le=8192)
+    linear_following: bool = DEFAULTS['linear_following']
     learning_rate: float = Field(default=DEFAULTS['learning_rate'],gt=0,le=1)
     weight_decay: float = Field(default=DEFAULTS['weight_decay'],ge=0,le=1)
     clip_norm: float = Field(default=DEFAULTS['clip_norm'],gt=0,le=100)
@@ -62,7 +68,7 @@ class DepthConversionRequest(DepthPreviewRequest):
             raise ValueError('Depth fitting requires distinct nonempty fit and holdout prompts')
         if self.width%64 or self.height%64:
             raise ValueError('Depth calibration dimensions must be divisible by 64')
-        if self.remove and self.global_updates<1:
+        if self.remove and self.compensation=='neighbor' and self.global_updates<1:
             raise ValueError('Layer removal requires end-to-end native prediction fitting')
         if not self.resume_state and (self.resume_optimizer or self.resume_ema):
             raise ValueError('Depth optimizer/EMA continuation requires training state JSON')

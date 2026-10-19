@@ -68,6 +68,58 @@ before further learning.
 
 ## Removal and compensation
 
+`compensation` selects `neighbor` (the existing local/end-to-end distillation),
+`linear_fold` (analytical calibration), or `none` (uncompensated deletion).
+The latter two do not use update counts, learning rate, or an optimizer. All
+three still require disjoint held-out prompts and both prediction/rollout gates.
+
+### Analytical folding
+
+`linear_fold` supports Anima, Qwen-Image 2.1, Krea2 and MOSS-Image. Each contiguous removed
+interval selects an immediately adjacent surviving block in the same stage,
+preferring the preceding block. Hybrid refiner/skip boundaries and insertions
+inside that interval are refused. Ming and Z-Image have nonlinear normalization
+after their FFN output projections; this folding contract explicitly refuses
+them rather than applying an invalid matrix merge.
+
+By default `linear_following` also folds a compatible following surviving MLP.
+This second solve consumes the already corrected student interval and matches
+the teacher exit after that following block. It is another closed-form solve,
+not iterative training. Disable it to retain only the first folded projection.
+
+For the retained block's terminal projection output `z`, its channel gate `g`,
+and the teacher interval exit `y`, the local corrected exit is
+`student_exit + g * (z Q C)`. `Q` is an uncentered PCA basis of calibration projection
+outputs; separate gated ridge systems solve columns of `C` in FP64 without
+backpropagation. The target is the interval residual gap, normalized per example
+by teacher hidden energy. No division by `g` occurs, including at zero gates.
+The existing projection is rewritten as `W + (Q C)^T W`, and its existing bias
+as `b + (Q C)^T b`. No new bias, module, hook or inference-side matrix is retained.
+Only these folded tensors are marked fitted for optimizer/EMA continuity.
+
+`linear_rank` controls the maximum PCA rank, `linear_ridge` is relative to each
+gated Gram matrix's mean diagonal, and `linear_max_delta_norm` caps the spectral
+norm of the additive transformation. `linear_tokens_per_example` bounds
+deterministic token sampling. Calibration tensors and solver workspace are
+bounded by `max_cache_bytes`. BF16 storage uses stochastic writeback by default.
+These controls reduce numerical amplification; they do not guarantee generation
+equality or make a conditional attention block globally linear. Teacher outputs
+are offline targets, never inputs to the published model. Hidden matching,
+held-out native predictions and complete student trajectories have distinct roles.
+
+This is a gate-aware, rank-limited adaptation of linear block replacement,
+not a claim to reproduce another paper's recipe. Background:
+[ReplaceMe](https://arxiv.org/abs/2505.02819) and
+[Ghosted Layers](https://arxiv.org/abs/2605.15491).
+
+For example, set `"compensation": "linear_fold"`, `"local_updates": 0`,
+`"global_updates": 0` in the conversion panel's JSON. `linear_following: true`
+uses both compatible neighbors; `false` uses the first projection alone. The
+default compensation method remains `neighbor`. Analytical calibration is a
+data-based parameter estimate even though it uses no optimizer updates.
+
+### Neighbor distillation
+
 The converter reloads exact checkpoint tensors rather than fitting a copy of
 inference-rounded weights. It freezes teacher, codec, TE, IO and spatial module
 weights. Native forward inputs are collected from seeded pure-noise generations;
@@ -188,3 +240,8 @@ separate process without CUDA stubs. Tests and limits are recorded in the
 ## MOSS extension
 
 MOSS accepts native directories and single-file/sharded Full sources, preserving absolute TE/VAE/tokenizer locators and embedded components. Reindexed block IDs, clean/Parent initialization history and compatible refiner feature contracts restore through normal generation/training. Jobs use the loaded manager device, including CPU. Calibration disables MOSS skip guidance so shallow candidates execute all retained native blocks. New runs from candidates support normal checkpoint continuation; Full source-run optimizer-boundary migration accepts matching optimizer/state sidecars and requires the source EMA sidecar when present. Retained named moments, scheduler/step/RNG and EMA cadence survive; fresh and optionally fitted owners start fresh. Source settings must match the rebound runtime recipe, and the output filename must include the saved _step_<global_step>. Schedule-Free migration is refused. CPU FP32 AdamW and grouped AdamW/Adafactor acceptance is bounded by the [state migration audit](../audits/MOSS_IMAGE_NATIVE_DEPTH_RESUME_2026_10.md); CPU-emulated transfer slots do not establish GPU acceptance. See also [MOSS depth audit](../audits/MOSS_IMAGE_NATIVE_DEPTH_2026_10.md).
+
+Analytical folding smoke tests use `SUSHI_DEPTH_LINEAR_GPU=1` and
+`backend/tests/depth_linear_test.py -k cuda` in a separate unstubbed process.
+
+MOSS folds its existing `proj.ffn_down` through the native `gate_f`; no normalization follows that projection. Selected FP32/BF16, Parent/refiner, source-state carry, adapters and CPU INT8 export are documented in [MOSS analytical folding](../audits/MOSS_IMAGE_DEPTH_LINEAR_2026_10.md). Main Anima GPU measurements do not establish MOSS quality.

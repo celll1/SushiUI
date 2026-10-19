@@ -4,6 +4,8 @@ Date: 2026-10-19. Baseline: `7168a35a3`. Branch: `codex/moss-image`.
 All verification in this extension is CPU-only with small synthetic production
 models and real trainer/API code. Official weights and GPU quality are separate.
 
+> Follow-up: main analytical compensation and the MOSS affine/gate port are now integrated; see [analytical folding acceptance](MOSS_IMAGE_DEPTH_LINEAR_2026_10.md). The main-integration item below records this document's baseline.
+
 ## Implemented boundary
 
 Full source-run continuation now crosses native layer insertion/removal. Supply

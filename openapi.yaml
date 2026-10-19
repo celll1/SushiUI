@@ -4085,6 +4085,29 @@ paths:
         content:
           application/json:
             schema: {$ref: '#/components/schemas/DepthConversionRequest'}
+            examples:
+              mossAnalytical:
+                summary: Calibrate a floating MOSS Full checkpoint without optimizer updates
+                value:
+                  model_path: '<PRIVATE_PATH>'
+                  output_name: moss-pruned.safetensors
+                  remove: [1]
+                  insert: []
+                  compensation: linear_fold
+                  local_updates: 0
+                  global_updates: 0
+                  linear_rank: 64
+                  linear_ridge: 0.02
+                  linear_max_delta_norm: 1
+                  linear_tokens_per_example: 64
+                  linear_following: true
+                  width: 512
+                  height: 512
+                  teacher_steps: 8
+                  examples_per_prompt: 3
+                  max_cache_bytes: 1073741824
+                  prompts: ['a cat in a garden', 'a landscape at dusk']
+                  holdout_prompts: 1
       responses:
         '202':
           description: Exclusive cancellable job accepted
@@ -13337,6 +13360,12 @@ components:
         local_updates: {type: integer, minimum: 0, maximum: 10000, default: 256}
         global_updates: {type: integer, minimum: 0, maximum: 10000, default: 256}
         global_scope: {type: string, enum: [local, all], default: local, description: End-to-end fitting updates compatible neighboring blocks by default; all permits the full retained body}
+        compensation: {type: string, enum: [neighbor, linear_fold, none], default: neighbor, description: Neighbor distillation, analytical gated least squares folded into an existing terminal MLP projection, or uncompensated deletion. All retain held-out acceptance gates. Analytical folding supports Anima, Qwen-Image 2.1, Krea2 and MOSS-Image and uses no optimizer updates or learning rate.}
+        linear_rank: {type: integer, minimum: 1, maximum: 1024, default: 128, description: Maximum PCA rank of the existing MLP output used for analytical compensation}
+        linear_ridge: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 100, default: 0.01, description: Ridge relative to the mean diagonal of each gated normal matrix}
+        linear_max_delta_norm: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 100, default: 2, description: Spectral norm cap on the additive folded output transformation}
+        linear_tokens_per_example: {type: integer, minimum: 16, maximum: 8192, default: 256, description: Deterministic token subsampling per native interval call}
+        linear_following: {type: boolean, default: true, description: Also fold a compatible following retained MLP against the teacher interval exit after the first fold}
         learning_rate: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 1, default: 0.000001}
         weight_decay: {type: number, minimum: 0, maximum: 1, default: 0}
         clip_norm: {type: number, exclusiveMinimum: true, minimum: 0, maximum: 100, default: 1}

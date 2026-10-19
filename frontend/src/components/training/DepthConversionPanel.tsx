@@ -79,7 +79,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
   return <details className="my-3 rounded border border-gray-700 p-3 text-xs">
     <summary className="cursor-pointer">層の追加・削除（別モデルへ変換）</summary>
     <p className="my-2 text-gray-400">変換元を生成用モデルとしてロードし、学習を停止してから実行します。
-      層番号は変換前の0始まりです。追加は恒等初期化、削除は残存層への蒸留と未使用promptでの誤差検査を行います。
+      層番号は変換前の0始まりです。追加は恒等初期化、削除は補償方式を選び、未使用promptで誤差を検査します。
       削除は近似変換で、誤差基準を満たした候補だけ保存します。VAE・N/Dは保持します。</p>
     {architecture==="moss_image" && <p className="my-2 text-gray-400">MOSSは新規runのほか、Full学習のoptimizer更新境界からの継続に対応します。resume_optimizerとresume_stateに同じcheckpointのsidecarを指定し、EMAがある場合はresume_emaも指定してください。保存名には元の_step_番号が必要です。継続時の学習設定・所有権は照合されます。Schedule-Freeの状態移行は未対応です。</p>}
     <label className="block">保存名（単一ファイルは .safetensors、Qwen/Ming packageは新しいフォルダ名）
@@ -92,6 +92,8 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     </label>
     <p className="text-gray-400">remove: 削除番号。insert: before（挿入境界）、donor（同一stageの元層）、count。
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
+    <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
+      linear_foldはAnima・Qwen2.1・Krea2・MOSSに対応し、更新回数・LRの設定を使用しません。</p>
     <div className="my-2 flex flex-wrap gap-3">
       <button type="button" disabled={pending || active(job)} onClick={()=>void perform("preview")}>構造を検証</button>
       <button type="button" disabled={pending || active(job) || !name.trim()} onClick={()=>void perform("start")}>変換を開始</button>

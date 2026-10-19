@@ -10150,6 +10150,9 @@ export interface DepthSettings {
   cfg_scale: number; examples_per_prompt: number; max_cache_bytes: number;
   local_updates: number; global_updates: number; learning_rate: number; weight_decay: number;
   global_scope: "local" | "all";
+  compensation: "neighbor" | "linear_fold" | "none";
+  linear_rank: number; linear_ridge: number; linear_max_delta_norm: number; linear_tokens_per_example: number;
+  linear_following: boolean;
   clip_norm: number; stochastic_rounding: boolean; precision: "fp32" | "bf16";
   max_relative_rms: number; student_rollouts: boolean; resume_prefix: string;
   resume_optimizer: string | null; resume_ema: string | null; resume_state: string | null; resume_reset_fitted: boolean;

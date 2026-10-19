@@ -89,4 +89,6 @@ def describe(model):
     return dict(format='native-depth-v1',measurement_stage='conversion_initialization',quality_acceptance='not-established',
         source_count=record['source_count'],target_count=record['target_count'],
         removed=record['removed'],inserted=sum(e['source'] is None for e in record['entries']),
+        compensation='linear_fold' if record.get('linear_folds') else (record.get('recipe') or {}).get('compensation'),
+        linear_fold_count=len(record.get('linear_folds') or []),
         metrics=deepcopy(record.get('metrics')),source_sha256=record.get('source_sha256'))

@@ -40,6 +40,13 @@ def test_defaults_openapi_contract():
         if 'default' in definition:assert definition['default']==DEPTH_CONVERSION_DEFAULTS[key]
 
 
+@pytest.mark.parametrize('method',['linear_fold','none'])
+def test_analytical_and_uncompensated_deletion_do_not_require_sgd(method):
+    value=DepthConversionRequest(model_path='source',output_name='candidate.safetensors',
+        remove=[2],compensation=method,local_updates=0,global_updates=0)
+    assert value.compensation==method
+
+
 @pytest.mark.parametrize('extra',[dict(prompts=['x','x']),dict(prompts=['x','y'],holdout_prompts=2),
     dict(width=513),dict(remove=[2],global_updates=0),dict(precision='fp16'),
     dict(remove=[True]),dict(resume_optimizer='unpaired.pt'),dict(unknown=True)])
@@ -101,3 +108,12 @@ def test_backend_restart_refuses_active_depth_cleanup():
     with patch('api.hybrid_initialization_job.job_is_running',return_value=False),patch.object(depth_job,'status',return_value=dict(state='cancelling')):
         with pytest.raises(HTTPException) as caught:asyncio.run(restart_backend(BackgroundTasks()))
     assert caught.value.status_code==409 and 'depth' in caught.value.detail
+
+
+@pytest.mark.parametrize('extra',[dict(compensation='unknown'),dict(linear_rank=0),dict(linear_rank=True),
+    dict(linear_ridge=0),dict(linear_ridge=-1.),dict(linear_max_delta_norm=0),
+    dict(linear_tokens_per_example=15),dict(linear_following='true')])
+def test_invalid_analytical_controls_fail_before_worker(extra):
+    before=depth_job._thread
+    response=request('POST','/models/depth/convert',json=dict(model_path='synthetic',output_name='new.safetensors',remove=[1],**extra))
+    assert response.status_code==422 and depth_job._thread is before

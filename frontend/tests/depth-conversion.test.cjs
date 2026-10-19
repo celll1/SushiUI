@@ -97,3 +97,15 @@ test('MOSS source-run continuation submits all sidecars and preserves form after
   assert.deepEqual(JSON.parse(h.field('Depth conversion settings').props.value),options);
   assert.match(h.text(),/source EMA shadow/);assert.equal(h.button('変換を開始').props.disabled,false);h.unmount();
 });
+
+
+test('analytical controls survive JSON submission without optimizer update settings',async()=>{
+  const h=harness();await h.flush();
+  const settings={...defaults,remove:[1],insert:[],compensation:'linear_fold',local_updates:0,global_updates:0,
+    linear_rank:16,linear_ridge:.02,linear_max_delta_norm:1.,linear_tokens_per_example:32,linear_following:false};
+  h.field('Depth conversion settings').props.onChange({target:{value:JSON.stringify(settings)}});h.render();
+  h.field('Depth conversion output name').props.onChange({target:{value:'folded.safetensors'}});h.render();
+  h.button('変換を開始').props.onClick();await h.flush();
+  assert.equal(h.starts.length,1);for(const key of Object.keys(settings))assert.deepEqual(h.starts[0][key],settings[key]);
+  assert.match(h.text(),/linear_foldはAnima・Qwen2.1・Krea2・MOSS/);h.unmount();
+});

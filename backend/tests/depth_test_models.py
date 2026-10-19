@@ -41,6 +41,11 @@ def case(architecture, device='cpu', dtype=torch.float32):
         torch.nn.init.normal_(model.cap_pad_token,std=.02)
         x,text=[random(4,1,8,8)],[random(3,12)]
         return model,lambda m:m(x,time,text)
+    if architecture=='moss_image':
+        from core.models.moss_image.model import MOSSImageTransformer
+        model=MOSSImageTransformer(dim=32,ffn_dim=64,freq_dim=8,latent_channels=8,num_heads=2,num_layers=6,text_dim=16).to(device=device,dtype=dtype)
+        image,text=random(1,8,4,4),random(1,3,16)
+        return model,lambda m:m(image,time*1000,text)
     if architecture=='krea2':
         from core.models.krea2.vendor.transformer import Krea2Transformer2DModel
         model=Krea2Transformer2DModel(in_channels=4,num_layers=6,attention_head_dim=12,num_attention_heads=2,

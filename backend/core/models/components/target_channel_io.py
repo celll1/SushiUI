@@ -41,7 +41,8 @@ class TargetChannelIO(nn.Module):
         self.output_bias = nn.Parameter(torch.zeros(c))
         if declaration.get('noise_policy') is not None:
             self.input_noise = nn.Parameter(torch.zeros(d, c, p+2, p+2))
-            self.output_noise = nn.Parameter(torch.zeros(c, c, 3, 3))
+            if not declaration.get('output_noise_disabled'):
+                self.output_noise = nn.Parameter(torch.zeros(c, c, 3, 3))
             from .noise_prior import RadialNoisePrior
             self.noise_prior = RadialNoisePrior(c)
         digest = hashlib.sha256(json.dumps(declaration, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).digest()
@@ -74,6 +75,21 @@ class TargetChannelIO(nn.Module):
     def ready(self):
         return (self._ready and not any(p.device.type=='meta' for p in self.parameters())
                 and (not hasattr(self, 'noise_prior') or self.noise_prior._ready))
+
+    @torch.no_grad()
+    def remove_output_noise(self):
+        """Commit an offline anneal at zero; saved inference has no output R tensor."""
+        from .latent_adapter import validate_declaration
+        if not hasattr(self, 'output_noise') or not self.ready:
+            raise ValueError('Output R removal requires calibrated target-channel noise coefficients')
+        if self.output_noise.requires_grad or self.output_noise.grad is not None or torch.count_nonzero(self.output_noise):
+            raise ValueError('Output R must be zero and frozen with no pending gradient before removal')
+        declaration = dict(validate_declaration(dict(self.declaration, output_noise_disabled=True)))
+        digest = hashlib.sha256(json.dumps(declaration,sort_keys=True,separators=(',', ':'),allow_nan=False).encode()).digest()
+        del self.output_noise
+        self.declaration = declaration
+        self._identity = list(digest)
+        self.identity.copy_(self.identity.new_tensor(self._identity))
 
     def estimate(self, value, sigma, estimate=None):
         if not hasattr(self, 'noise_prior'):

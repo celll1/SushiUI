@@ -155,6 +155,23 @@ controls. The helper is experimental and opt-in; these results do not authorize
 silently replacing a learned legacy run. Output-channel pruning and removal of
 the inherited R function are separate interventions.
 
+### Retiring output R while retaining spatial coefficients
+
+An offline continuation can keep native target-channel spatial/input
+coefficients while annealing the output R contribution to zero. After its
+coefficient is frozen and exactly zero, `remove_output_noise()` physically
+removes that parameter and writes `output_noise_disabled: true` into the
+versioned declaration. Normal readers restore this format without an output
+R tensor. Input-side Gaussian alignment and its noisy-state prior remain;
+this is different from the plain patch-only conversion above.
+
+The flag is an artifact contract, not an API default or automatic conversion.
+It does not by itself establish successful transfer. The
+[output-R continuation audit](../audits/ANIMA_OUTPUT_R_ANNEAL_20261019.md)
+records initialization, matched previews, optimizer restoration and acceptance.
+The completed1000-update copied133852 continuation fails generation acceptance;
+R-free checkpoint correctness must not be confused with preserved image quality.
+
 ## Port requirements
 
 An additional architecture port must specify patch/phase ordering, biases,

@@ -37,6 +37,7 @@ machine-local working material.
 | [docs/audits/ANIMA_TARGET_CHANNEL_IO_20261019.md](../audits/ANIMA_TARGET_CHANNEL_IO_20261019.md) | Anima IO80-to-64 preservation and matched one-image learning control. |
 | [docs/audits/ANIMA_RANDOM_NATIVE_20261019.md](../audits/ANIMA_RANDOM_NATIVE_20261019.md) | Random native64 Anima, legacy 1/4N geometry, frozen text conditioning and a one-image scratch-learning control. |
 | [docs/audits/ANIMA_DIRECT_NATIVE_MIGRATION_20261019.md](../audits/ANIMA_DIRECT_NATIVE_MIGRATION_20261019.md) | Copied Anima133852 bridge/R removal, plain native64 IO, carried optimizer state and generation acceptance. |
+| [docs/audits/ANIMA_OUTPUT_R_ANNEAL_20261019.md](../audits/ANIMA_OUTPUT_R_ANNEAL_20261019.md) | Native64 output-R transfer and retirement while retaining spatial/input coefficients. |
 | [docs/decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md](../decisions/VAE_SWAP_ORIGINAL_GRID_INITIALIZATION.md) | Experimental original-grid VAE initialization, codec-map limitations and function-preserving Anima token lifting before U-Net optimization. |
 | [docs/audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md](../audits/VAE_SWAP_CODEC_REFINEMENT_20261017.md) | Same-grid codec failure analysis, clean conversion vs generation controls, and GPU prediction/image parity for token lifting. |
 | [docs/audits/VAE_SWAP_LIFT_UNET_20261017.md](../audits/VAE_SWAP_LIFT_UNET_20261017.md) | Bilinear/position/depth ablations and prediction/image preservation with a parent-aligned, nearest-delta Anima U-Net probe. |

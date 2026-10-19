@@ -43,6 +43,82 @@ def make_model(old, new, gaussian=False):
     return model.eval(), incoming, outgoing
 
 
+def test_output_noise_removal_preserves_zero_R_forward_and_survives_real_load(tmp_path):
+    import json
+    from safetensors.torch import save_file
+    from core.models.anima.anima_loader import load_anima_dit
+    from core.models.anima.residual_unet import native_config
+    from core.models.components.spatial_swap import artifact_metadata
+    model,_,_ = make_model(3,7,True)
+    fuse(model,model.vae_latent_bridge)
+    pair = model.vae_latent_bridge
+    with pytest.raises(ValueError,match='must be zero'):
+        pair.remove_output_noise()
+    with torch.no_grad():pair.output_noise.zero_()
+    pair.output_noise.requires_grad_(False)
+    x,t,c,mask = torch.randn(1,7,1,8,12),torch.tensor([.25]),torch.randn(1,5,32),torch.zeros(1,1,8,12)
+    with torch.no_grad():expected=model(x,t,c,padding_mask=mask)
+    pair.remove_output_noise()
+    assert not hasattr(pair,'output_noise') and pair.declaration['output_noise_disabled']
+    assert hasattr(pair,'input_noise') and hasattr(pair,'input_halo')
+    with torch.no_grad():assert torch.equal(model(x,t,c,padding_mask=mask),expected)
+    md = dict(artifact_metadata(model),transformer_config=json.dumps(native_config(model)))
+    sd = {'net.'+name:value.contiguous() for name,value in model.state_dict().items()}
+    path = tmp_path/'without_output_R.safetensors'
+    save_file(sd,str(path),metadata=md)
+    restored = load_anima_dit(str(path),dtype=torch.float32,latent_channels=7)
+    assert not hasattr(restored.vae_latent_bridge,'output_noise')
+    with torch.no_grad():assert torch.equal(restored(x,t,c,padding_mask=mask),expected)
+    sd['net.vae_latent_bridge.output_noise']=torch.zeros(7,7,3,3)
+    save_file(sd,str(path),metadata=md)
+    with pytest.raises(ValueError,match='Codec-bound'):
+        load_anima_dit(str(path),dtype=torch.float32,latent_channels=7)
+
+
+@pytest.mark.parametrize('channel,flag',[(None,True),(POLICY,False),(POLICY,'true')])
+def test_output_noise_removal_declaration_is_explicit_and_target_only(channel,flag):
+    from core.models.components.latent_adapter import validate_declaration
+    model,_,_=make_model(3,7,True)
+    value=dict(model.vae_latent_bridge.declaration,output_noise_disabled=flag)
+    if channel is not None:
+        value['channel_io']=channel
+        value.pop('passthrough')
+    with pytest.raises(ValueError,match='Disabled output noise'):
+        validate_declaration(value)
+
+
+def test_spatial_R_fit_scatter_matches_phase_neighbor_features():
+    from examples.anima_output_R_spatial_fit import spatial_features,scatter_coefficient,predict
+    hidden=torch.randn(2,1,3,5,8)
+    center=torch.zeros(12,8);halo=torch.zeros(8,12,8)
+    expected=torch.empty(2,3,6,10)
+    for y in range(2):
+        for x in range(2):
+            coefficient=torch.randn(3,32)
+            scatter_coefficient(center,halo,(y,x),coefficient)
+            values=spatial_features(hidden,(y,x))@coefficient.T
+            expected[:,:,y::2,x::2]=values.reshape(2,3,5,3).permute(0,3,1,2)
+    torch.testing.assert_close(predict(hidden,center,halo),expected,atol=3e-6,rtol=3e-6)
+
+
+def test_removed_output_R_uses_native_geometry_in_partitioned_generation():
+    from core.models.anima import anima_pipeline_ops as ops
+    from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
+    model,_,_=make_model(3,7,True)
+    fuse(model,model.vae_latent_bridge)
+    with torch.no_grad():model.vae_latent_bridge.output_noise.zero_()
+    model.vae_latent_bridge.output_noise.requires_grad_(False)
+    model.vae_latent_bridge.remove_output_noise()
+    context=dict(prompt_embeds=torch.randn(1,5,32),t5_input_ids=None,t5_attn_mask=None,source_mask=None)
+    options=dict(anima_partition=dict(mode='manual',halo_tokens=2,
+        layout=dict(axis='x',ratio=.5,first=None,second=None)))
+    with torch.no_grad():
+        result=ops.sample_txt2img(model,AnimaFlowMatchScheduler(),context,context,128,192,2,3.,
+            torch.Generator().manual_seed(7),'cpu',torch.float32,spectrum_params=options)
+    assert result.shape==(1,7,1,8,12) and torch.isfinite(result).all()
+    assert options['anima_partition_actual']['regions']
+
+
 @pytest.mark.parametrize('old,new,gaussian', [(3,7,False),(7,3,False),(4,4,False),(3,7,True)])
 def test_full_forward_boundaries_and_native_channels(old,new,gaussian):
     torch.manual_seed(72)

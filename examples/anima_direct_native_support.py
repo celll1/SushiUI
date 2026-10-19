@@ -14,11 +14,11 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def shared_digest(model):
+def shared_digest(model, *, extra_exclude=()):
     from core.models.anima.native_io_conversion import changed_parameter
     result = hashlib.sha256()
     for name, value in sorted(model.state_dict().items()):
-        if changed_parameter(name):
+        if changed_parameter(name) or any(name.startswith(prefix) for prefix in extra_exclude):
             continue
         result.update(name.encode())
         result.update(str((tuple(value.shape), value.dtype)).encode())

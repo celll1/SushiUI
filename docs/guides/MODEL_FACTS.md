@@ -4007,6 +4007,20 @@ remain in self-contained paths-v2 exports, outside optimizer groups. Text cache
 and runtime recipes bind their payload, original base/tokenizer, scope, sequence
 length and precision. Normal resume cannot switch text ownership; a new initializer
 can re-enable Qwen training. Selected floating/ConvRot, Parent/materialized ReLoRA
-source and decoder-rebound cases have CPU acceptance. New ReLoRA runs with frozen
-inherited Qwen remain refused. GPU and live-browser acceptance remain pending.
+source and decoder-rebound cases have CPU acceptance. Frozen inherited Qwen now also supports ReLoRA with independent text rank/alpha;
+see the follow-up below. GPU and live-browser acceptance remain pending.
 See [audit](../audits/MOSS_IMAGE_LORA_FROZEN_TEXT_2026_10.md).
+
+
+### MOSS frozen Qwen through ReLoRA merges (2026-10-20)
+
+Fixed inherited Qwen factors are excluded from ReLoRA merge, reinitialization
+and optimizer reset targets. Paths-v2 artifacts retain their original text factors
+with `moss_text_rank` / `moss_text_alpha`; body factors alone grow cumulatively.
+Text payload/cache identity stays constant across merges. The merged-base
+companion binds the frozen conditioner recipe, and all fixed text tensors are
+validated with body/structural state before restoration. Selected packed Qwen,
+materialized joint/Parent sources, generation cleanup, fresh cumulative seeds
+and seed-independent AdamW/Adafactor optimizer/EMA/MNT2/GAS3 continuation are
+CPU verified. GPU and unlisted precision/offload combinations remain pending.
+See [audit](../audits/MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md).

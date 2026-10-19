@@ -2,6 +2,9 @@
 
 2026-10-20, `codex/moss-image`, after `1ab643e1b`.
 
+The historical ReLoRA refusal below is superseded by the
+[ReLoRA follow-up](MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md).
+
 ## Delivered behavior
 
 A new MOSS LoRA run can use `moss_adapter_initialization_path` with

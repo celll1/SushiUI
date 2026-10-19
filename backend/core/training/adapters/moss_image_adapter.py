@@ -107,7 +107,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         if getattr(self.trainer,'_moss_relora_history',None):
             from core.models.moss_image.relora import export_cumulative
             return export_cumulative(self,lora_layers)
-        return super().export_state_dict(lora_layers)
+        from core.models.moss_image.lora_frozen_text import split,export
+        mutable,_=split(lora_layers)
+        return {**super().export_state_dict(mutable),**export(self,lora_layers)}
 
     def after_checkpoint_saved(self,lora_layers,step,epoch,output_path):
         if getattr(self.trainer,'_moss_relora_history',None):

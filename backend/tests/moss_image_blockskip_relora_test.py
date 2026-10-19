@@ -183,7 +183,10 @@ def test_other_relora_architectures_still_refuse_before_load(tmp_path,monkeypatc
 def test_served_blockskip_method_capabilities_agree_with_preload_contract():
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason('moss_image','dit_blockskip','relora') is None
-    assert training_feature_unsupported_reason('moss_image','dit_blockskip','controlnet')
+    assert training_feature_unsupported_reason('moss_image','dit_blockskip','controlnet') is None
+    from core.models.moss_image.training_options import preflight_training
+    preflight_training(dict(blockskip_enable=True,blockskip_front=1,blockskip_back=1,
+        controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4,bucket_strategy='resize'),method='controlnet')
     for architecture in ('anima','ltx2'):
         assert training_feature_unsupported_reason(architecture,'dit_blockskip','relora')
         assert training_feature_unsupported_reason(architecture,'dit_blockskip','lora') is None

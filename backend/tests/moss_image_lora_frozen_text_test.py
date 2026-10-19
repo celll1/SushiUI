@@ -118,7 +118,11 @@ def test_text_ownership_changes_only_in_new_run(tmp_path):
     frozen=owner(model,tmp_path/'frozen',path=path)
     saved=tmp_path/'frozen.safetensors';frozen.adapter.save_checkpoint(frozen.lora_layers,0,0,saved)
     with pytest.raises(ValueError,match='ownership'):owner(model,tmp_path/'bad_active',resume=str(saved),text=True)
-    with pytest.raises(ValueError,match='ordinary LoRA'):owner(model,tmp_path/'bad_relora',path=path,method='relora')
+    relora=owner(model,tmp_path/'relora',path=path,method='relora')
+    relora_text=deepcopy(relora.text_encoder.state_dict())
+    train(relora,dataset(tmp_path),total_steps=3)
+    assert len(relora._moss_relora_history)==1
+    assert all(torch.equal(value,relora.text_encoder.state_dict()[key]) for key,value in relora_text.items())
     active=owner(model,tmp_path/'active',path=saved,text=True)
     before=deepcopy(active.text_encoder.state_dict())
     train(active,dataset(tmp_path),total_steps=1,text_encoding_mode='onthefly_gpu')

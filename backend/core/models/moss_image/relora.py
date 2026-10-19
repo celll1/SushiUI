@@ -34,7 +34,7 @@ def initialize(trainer):
     aligned=getattr(trainer.transformer,'vae_latent_bridge',None) is not None
     identity=parent_source_digest(trainer.transformer) if parent or aligned else base_digest(trainer.transformer)
     from api.param_defaults import TRAINING_DEFAULTS as D
-    if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']):
+    if converted is not None or getattr(trainer,'train_text_encoder',D['train_text_encoder']) or getattr(trainer,'_moss_lora_frozen_text',False):
         import hashlib
         from .text_adapters import bind_frozen_identity
         identity=hashlib.sha256((identity+bind_frozen_identity(trainer)).encode()).hexdigest()
@@ -71,6 +71,7 @@ def resume_recipe(trainer):
     import json
     recipe={key:getattr(trainer,key) for key in ('relora_merge_every','relora_merge_unit',
         'restart_warmup_steps','optimizer_reset_strategy','optimizer_pruning_ratio')}
+    if getattr(trainer,'_moss_lora_frozen_text',False):recipe['frozen_qwen']=trainer._moss_frozen_text_recipe
     converted=getattr(trainer,'_moss_relora_materialization',None)
     if converted is not None:recipe['materialization']=converted
     from .relora_accumulation import recipe as accumulation_recipe
@@ -135,8 +136,11 @@ def restore_resume(trainer,path,metadata):
     if set(values)!=keys:raise ValueError('MOSS ReLoRA resume companion tensor keys mismatch')
     expected_keys={name+'.'+key for name in names for key in ('lora_down.weight','lora_up.weight','alpha')}
     expected_keys.update(name+'.'+key for name,layer in payloads.items() for key in layer.branch_tensors())
+    from .lora_frozen_text import prepare_restore as prepare_frozen_restore
+    frozen,frozen_keys=prepare_frozen_restore(trainer,cumulative,metadata)
+    expected_keys.update(frozen_keys)
     if set(cumulative)!=expected_keys:raise ValueError('MOSS ReLoRA cumulative target ownership mismatch')
-    if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in cumulative.values()):
+    if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for key,value in cumulative.items() if key not in frozen_keys):
         raise ValueError('MOSS ReLoRA cumulative tensors require finite FP32 values')
     if any(float(cumulative[name+'.alpha'])!=rank*(merges+1) for name in names):
         raise ValueError('MOSS ReLoRA cumulative alpha mismatch')
@@ -157,7 +161,7 @@ def restore_resume(trainer,path,metadata):
             for key,value in (('base',layer.original_module.weight),('down',layer.lora_down.weight),('up',layer.lora_up.weight)):
                 value.copy_(values[name+'.'+key])
     with torch.no_grad():
-        for target,saved in structural:target.copy_(saved)
+        for target,saved in [*structural,*frozen]:target.copy_(saved)
     if payloads:
         from core.rewiring.provenance import restore_record
         restore_record(trainer.transformer,initialization)
@@ -204,8 +208,10 @@ def export_cumulative(adapter,layers):
     if getattr(adapter.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete ReLoRA merge')
     history=adapter.trainer._moss_relora_history
     from .relora_structural import split_layers
+    from .lora_frozen_text import export as frozen_export
+    frozen=frozen_export(adapter,layers)
     layers,payloads=split_layers(layers)
-    output={name+'.'+key:value for name,layer in payloads.items() for key,value in layer.export_tensors().items()}
+    output={**frozen,**{name+'.'+key:value for name,layer in payloads.items() for key,value in layer.export_tensors().items()}}
     for name,layer in layers.items():
         down=[cycle[name][0] for cycle in history]+[layer.lora_down.weight.detach().float().cpu()]
         up=[cycle[name][1] for cycle in history]+[layer.lora_up.weight.detach().float().cpu()*layer.scale]

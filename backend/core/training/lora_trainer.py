@@ -362,6 +362,8 @@ class LoRATrainer(BaseTrainer):
                 raise ValueError('Merged MOSS ReLoRA checkpoints require the ReLoRA trainer for continuation')
             from core.models.moss_image.relora import restore_resume
             step=restore_resume(self,checkpoint_path,metadata)
+            from core.models.moss_image.lora_frozen_text import bind as bind_frozen_text
+            bind_frozen_text(self)
             self.arch.restore_repa_checkpoint(self,checkpoint_path)
             from core.models.moss_image.adapter_initialization import install
             install(self.adapter,initialization_record)
@@ -482,6 +484,9 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.lora_frozen_text import validate as validate_frozen_text,mode as text_update_mode
             validate_frozen_text(checkpoint,metadata)
+            if _moss_initialization:
+                from core.models.moss_image.lora_frozen_text import initialize_trainable
+                checkpoint=initialize_trainable(self,checkpoint,metadata)
             if not _moss_initialization and (text_update_mode(metadata)=='frozen')!=bool(getattr(self,'_moss_lora_frozen_text',False)):
                 raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
         from core.rewiring.training_adapters import validate_hybrid_payload_resume
@@ -554,7 +559,8 @@ class LoRATrainer(BaseTrainer):
                 for name,layer in self.lora_layers.items():
                     if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True):
                         alpha=checkpoint.get(f'{name}.alpha')
-                        if alpha is None or alpha.numel()!=1 or float(alpha)!=float(self.lora_alpha):
+                        expected_alpha=self._moss_frozen_text_alpha if getattr(layer,'_moss_frozen_qwen',False) else self.lora_alpha
+                        if alpha is None or alpha.numel()!=1 or float(alpha)!=float(expected_alpha):
                             raise ValueError('MOSS initializer alpha tensor differs')
             expected_keys={f'{name}.{key}' for name,layer in self.lora_layers.items() for key in layer.branch_tensors()}
             expected_keys.update(f'{name}.alpha' for name,layer in self.lora_layers.items() if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True))

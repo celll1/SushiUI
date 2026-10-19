@@ -6,6 +6,7 @@ from core.adapters.full_module import FullModulePayload
 def split_layers(layers):
     linear={};payloads={}
     for name,layer in layers.items():
+        if getattr(layer,'_moss_frozen_qwen',False):continue
         if isinstance(layer,FullModulePayload):
             if name not in {'rewiring_modules','moss_unet_gates','moss_partition_global_adapter'}:
                 raise ValueError('Unknown MOSS ReLoRA structural payload')

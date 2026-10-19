@@ -49,6 +49,9 @@ def build_branch(request):
         if factor_dtype is not None:dtype=factor_dtype
     branch=build_adapter_branch(request.base,group,layer_cls=MiniMaxH3LoRALinearLayer if group.algorithm=="lora" else None,
         lora_dtype=dtype,lora_name=request.module_path)
+    if branch is not SHAPE_MISMATCH and request.module_path.startswith('text_encoder.') and request.file.metadata.get('moss_text_update')=='frozen':
+        from .full_text import align_cpu_storage
+        align_cpu_storage(nn.ParameterList(branch.trainable_parameters()))
     weights=request.file.unet_layer_weights
     multiplier=weights.get(request.module_path,weights.get(block_name(request.module_path),1.))
     return branch if branch is SHAPE_MISMATCH else PreparedBranch(branch,request.file.strength*multiplier)

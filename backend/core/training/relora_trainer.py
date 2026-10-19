@@ -121,6 +121,7 @@ class ReLoRATrainer(LoRATrainer):
         quantized_targets = sum(
             count_quantized_linears(getattr(layer, "original_module", None))
             for layer in self.lora_layers.values()
+            if not (getattr(self,'is_moss_image',False) and getattr(layer,'_moss_frozen_qwen',False))
         )
         if quantized_targets:
             raise ValueError(

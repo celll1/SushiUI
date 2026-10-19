@@ -30,7 +30,7 @@ def install_training(adapter,layers):
     from core.models.common.quantized_frozen_training import enable_frozen_training_fused
     trainer=adapter.trainer
     bind_frozen_identity(trainer)
-    if hasattr(trainer,'relora_merge_every') and count_quantized_linears(trainer.text_encoder):
+    if hasattr(trainer,'relora_merge_every') and not getattr(trainer,'_moss_lora_frozen_text',False) and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS Qwen ReLoRA requires floating text weights')
     if trainer.weight_decompose and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS DoRA text training requires a floating Qwen encoder')

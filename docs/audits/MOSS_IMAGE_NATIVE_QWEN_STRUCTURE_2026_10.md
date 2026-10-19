@@ -1,5 +1,8 @@
 # MOSS Qwen-only adapters on native U-Net structures
 
+> The BF16 DoRA and materialized packed-seed boundaries below are superseded
+> by the [packed/precision follow-up](MOSS_IMAGE_NATIVE_QWEN_PACKED_2026_10.md).
+
 Ordinary LoRA/LoHa/LoKr and floating-base DoRA now retain a configured native
 residual, gated, hybrid or gated-hybrid structure while training only Qwen
 language adapters (`train_unet=false`, `train_adapter=false`). This follows

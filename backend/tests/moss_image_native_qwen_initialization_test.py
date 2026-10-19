@@ -13,9 +13,9 @@ from moss_image_native_structural_adapter_test import assert_generation
 
 @pytest.mark.parametrize('profile',['residual','gated','hybrid','gated_hybrid'])
 @pytest.mark.parametrize('source_method,target_method',[('relora','lora'),('relora','relora'),('lora','relora')])
-def test_frozen_native_weights_initialize_fresh_learning_and_resume(tmp_path,profile,source_method,target_method):
-    spec=native(tmp_path,profile)
-    config=dict(dit_rewiring_mode='configure',dit_rewiring_spec=spec,train_adapter=False,
+def test_frozen_native_weights_initialize_fresh_learning_and_resume(tmp_path,profile,source_method,target_method,*,packed=False):
+    spec=native(tmp_path,profile,packed)
+    config=dict(dit_rewiring_mode='configure',dit_rewiring_spec=spec,train_adapter=False,full_finetune_dequantize_int8_base=packed,
         use_ema=True,ema_decay=.9,ema_update_every=1)
     common=dict(text=True,dit=False,options=config)
     old=owner(tmp_path/'base',tmp_path/'old',method=source_method,**common)
@@ -50,3 +50,9 @@ def test_frozen_native_weights_initialize_fresh_learning_and_resume(tmp_path,pro
     for key,value in fresh.ema_shadow.items():torch.testing.assert_close(value,resumed.ema_shadow[key],atol=0,rtol=0)
     assert_generation(tmp_path,fresh,fresh.output_dir/'run_step_000004.safetensors')
     assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize('profile',['residual','gated','hybrid','gated_hybrid'])
+@pytest.mark.parametrize('target_method',['lora','relora'])
+def test_packed_frozen_native_cumulative_initializer(tmp_path,profile,target_method):
+    test_frozen_native_weights_initialize_fresh_learning_and_resume(tmp_path,profile,'relora',target_method,packed=True)

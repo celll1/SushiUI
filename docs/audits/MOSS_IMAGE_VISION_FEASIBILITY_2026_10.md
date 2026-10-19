@@ -1,0 +1,51 @@
+# MOSS learned vision/reference conditioning feasibility
+
+This is an outstanding integration item, not an implemented training feature.
+It must not be confused with the existing generation-time Reference Guide or
+native paired Control. The [official repository](https://github.com/OpenMOSS/MOSS-Image)
+identifies Base as text-to-image. The pinned
+[official pipeline](https://huggingface.co/OpenMOSS-Team/MOSS-Image-Base/blob/1ceede80badddd6a7812069619edaa5633587192/pipeline_moss_image.py)
+is recorded in `backend/core/models/moss_image/vendor/SOURCE.md`.
+
+## Current source evidence
+
+- `text.build_text_encoder` constructs a complete `Qwen3_5Model`, including the
+  visual tower. Loading that tower does not imply it receives training input.
+- `conditioning.encode_prompts` formats string-only user messages, calls the
+  tokenizer, and passes those text tensors to Qwen. It passes no `pixel_values`
+  or image-grid inputs. The joint DiT receives the resulting language features.
+- `reference_guide.py` is an ordered post-step latent blend using the active
+  codec. It does not train a visual conditioner. Native Control has its own
+  image-residual pathway and separate artifact/ownership contract.
+- `training_options.preflight_training` refuses active image/vision/reference
+  flags and external vision paths. Inactive LR options can be serialized.
+
+## Implementation requirements
+
+The mechanism is feasible as a new conditioning integration. Merely unfreezing
+vision parameters would leave them outside the executed loss graph. Before
+removing those refusals, the following must be implemented together:
+
+1. Define reference inputs independently of target pixels and Control maps,
+   including per-item source identity, crop/augmentation, optional/multiple
+   references, dropout and unconditional semantics. Target images must not be
+   silently substituted for missing inference-time references.
+2. Add a matching inference and training encoder. Native Qwen visual features
+   through its multimodal processor, or a separately trained visual-token
+   projector, are candidate designs; no equivalence or quality is established.
+   Text budgets, image-grid/rotary positions, masks and cached/live modes need
+   an explicit contract. Changing conditioning must invalidate affected caches.
+3. Declare optimizer ownership, adapter algebra, materialization and gradients
+   for visual/projector targets separately from language targets. Extend exact
+   checkpoint/runtime recipes and self-contained generation artifacts.
+4. Wire API defaults/spec, UI controls, dataset transport, scheduled previews,
+   metadata replay and cancellation, with missing-input refusal before loading.
+5. Verify input gradients and optimizer updates, held-out reference swapping,
+   reference/target separation, cache invalidation, exact continuation and
+   generation cleanup on CPU. Official-weight GPU quality remains a separate
+   acceptance gate; the text-only pretrained DiT cannot be assumed to interpret
+   a new visual-token distribution successfully without adaptation.
+
+No new conditioning format or pretrained capability is claimed by this note.
+The seven related census entries remain `pending_or_refused`. This preserves
+scope while recording why a checked training flag is not sufficient.

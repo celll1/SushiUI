@@ -357,3 +357,5 @@ and must not be referenced as current contracts.
 
 - [MOSS native frozen-structure ReLoRA](../audits/MOSS_IMAGE_NATIVE_FROZEN_STRUCTURE_2026_10.md): fixed residual/gate/hybrid payloads during caption/Qwen-only training, CPU continuation and generation acceptance.
 - [MOSS Qwen-only native structures](../audits/MOSS_IMAGE_NATIVE_QWEN_STRUCTURE_2026_10.md): ordinary adapter payload retention, packed/BF16 continuation and fresh LoRA/ReLoRA initialization.
+- [MOSS native packed seeds and BF16 DoRA](../audits/MOSS_IMAGE_NATIVE_QWEN_PACKED_2026_10.md): fixed-structure Qwen-only materialization/initialization and exact CPU continuation.
+- [MOSS vision/reference feasibility](../audits/MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md): current text-only encoder inputs and requirements for a learned visual-conditioning route.

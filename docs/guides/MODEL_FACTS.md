@@ -3846,3 +3846,12 @@ may initialize a new run. Actual codec restore, selected Full/LoRA/ReLoRA/Contro
 LyCORIS continuation, retired-R/refiner history and INT8 ConvRot artifact/CPU
 runtime are verified. Quality and other products remain bounded. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_TARGET_CHANNEL_2026_10.md`.
+
+
+MOSS CPU plain-IO calibration retains one expanded pixel image at a time after
+full split/hash preflight, revalidates bytes before encoding, and checks
+cancellation between sigma cases. The 32-image/1024px isolated pixel-stage probe
+preserves case hashes and reduces measured peak working-set growth; full model,
+latent and regression memory remains separate. Expanded readout directions have
+independent CPU gradient/update evidence against main's native-basis requirement.
+See `docs/audits/MOSS_IMAGE_NATIVE_IO_PIXEL_RESIDENCY_2026_10.md`.

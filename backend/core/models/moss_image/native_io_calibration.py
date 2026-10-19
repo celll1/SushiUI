@@ -235,12 +235,22 @@ def calibrate(model, training, validation, *, ridge, cancel_check=None, progress
         raise
 
 
-@torch.no_grad()
-def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
-    import hashlib,json,io
-    from pathlib import Path
+def _manifest_pixels(path, width, height):
+    import hashlib,io
     import numpy as np
     from PIL import Image
+    source=path.read_bytes()
+    with Image.open(io.BytesIO(source)) as opened:
+        rgb=opened.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
+    pixels=np.asarray(rgb,dtype=np.float32).copy()/127.5-1
+    return (torch.from_numpy(pixels).permute(2,0,1)[None],
+        hashlib.sha256(source).hexdigest(),hashlib.sha256(pixels.tobytes()).hexdigest())
+
+
+@torch.no_grad()
+def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
+    import hashlib,json
+    from pathlib import Path
     from .conditioning import encode_images,encode_prompts,codec_stride
     manifest_path=Path(manifest_path).resolve()
     raw=manifest_path.read_bytes();manifest=json.loads(raw)
@@ -264,25 +274,28 @@ def prepare_cases(parts, manifest_path, *, cancel_check=None, progress=None):
                 or item['split'] not in ('train','validation')):
             raise ValueError('Native IO manifest cases require image, prompt and explicit split')
         image=(manifest_path.parent/item['image']).resolve()
-        image_bytes=image.read_bytes();digest=hashlib.sha256(image_bytes).hexdigest()
-        with Image.open(io.BytesIO(image_bytes)) as opened:
-            rgb=opened.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
-        pixels=np.asarray(rgb,dtype=np.float32).copy()/127.5-1
-        identity=hashlib.sha256(pixels.tobytes()).hexdigest()
+        pixels,digest,identity=_manifest_pixels(image,width,height)
+        del pixels
         if identity in splits and splits[identity]!=item['split']:
             raise ValueError('Native IO train and validation images overlap after pixel fitting')
-        splits[identity]=item['split'];prepared.append((item,torch.from_numpy(pixels).permute(2,0,1)[None],identity))
+        splits[identity]=item['split'];prepared.append((item,image,digest,identity))
         records.append(dict(image=str(image),source_sha256=digest,pixel_sha256=identity,
             prompt_sha256=hashlib.sha256(item['prompt'].encode()).hexdigest(),split=item['split']))
     if set(splits.values())!={'train','validation'}:raise ValueError('Native IO requires separate train and validation images')
     progress=(lambda value:None) if progress is None else progress
     training=[];validation=[]
-    for index,(item,pixels,identity) in enumerate(prepared):
+    for index,(item,image,digest,identity) in enumerate(prepared):
         progress(dict(phase='encoding',current=index,total=len(prepared)))
-        cancel_check();clean=encode_images(parts['vae'],pixels,sample=False).float()
+        cancel_check()
+        pixels,current_digest,current_identity=_manifest_pixels(image,width,height)
+        if (current_digest,current_identity)!=(digest,identity):
+            raise ValueError('Native IO calibration image changed after validation')
+        clean=encode_images(parts['vae'],pixels,sample=False).float()
+        del pixels
         text,mask=encode_prompts(parts['text_encoder'],parts['tokenizer'],[item['prompt']],
             device='cpu',max_sequence_length=length)
         for sigma in sigmas:
+            cancel_check()
             domain=f'moss-plain-io-calibration-v1:{seed}:{identity}:{float(sigma).hex()}'
             noise_seed=int.from_bytes(hashlib.sha256(domain.encode()).digest()[:8],'big')%(2**63)
             noise=torch.randn(clean.shape,generator=torch.Generator('cpu').manual_seed(noise_seed),dtype=torch.float32)

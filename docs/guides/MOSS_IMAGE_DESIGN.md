@@ -401,3 +401,12 @@ requested mode options with CUDA graphs and weight freezing disabled, retaining
 live reused-slot and merged weights; resident v1 recipes remain unchanged.
 CPU AOT and physical CPU Inductor evidence, failure handling and remaining
 GPU acceptance are recorded in [the audit](../audits/MOSS_IMAGE_COMPILE_SWAP_2026_10.md).
+
+
+CPU offline calibration pixel preparation now preflights all source/split hashes,
+then rereads and verifies one image at a time before encoding. Expanded RGB pixels
+are released before processing sigma cases; a changed source fails instead of
+silently changing the receipt. Cancellation is checked between sigma allocations.
+This bounds pixel residency only: model weights, normalized states, teacher outputs
+and regression workspaces still require memory proportional to their own shapes.
+See [CPU pixel residency audit](../audits/MOSS_IMAGE_NATIVE_IO_PIXEL_RESIDENCY_2026_10.md).

@@ -6,7 +6,8 @@ from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
 
 CHANGED = ('video_embedder.', 'final_linear_video.', 'vae_latent_bridge.',
            'moss_partition_global_adapter.key.', 'moss_partition_global_adapter.value.',
-           'moss_partition_global_adapter.query.')
+           'moss_partition_global_adapter.query.',
+           'parent_token_io.features.fine_input.', 'parent_token_io.features.phase')
 
 
 def changed_parameter(name):

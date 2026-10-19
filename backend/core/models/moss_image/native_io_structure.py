@@ -13,8 +13,8 @@ def prepare(model,record):
     from .local_refiner import make_spec
     source=native_config(model);target=dict(source,latent_channels=record['channels']*4)
     old=getattr(model,'_residual_unet_spec',None)
-    if getattr(model,'parent_token_io',None) is not None or old is not None and old.get('parent_grid'):
-        raise ValueError('Native MOSS IO migration requires a separate parent-grid conversion')
+    from .native_io_parent import prepare as prepare_parent
+    parent=prepare_parent(model,record)
     new=None
     if old is not None:
         old=validate_topology_identity(old,source)
@@ -40,14 +40,21 @@ def prepare(model,record):
         next_manifest=make_manifest([manifest_entry(next_spec,prefix=entry['prefix'],seed=entry['seed'],stream=entry['stream'],owner=entry['owner'])])
     receipt=None if old is None and module is None else dict(format=FORMAT,source_config=source,target_config=target,
         source_topology=old,target_topology=new,source_refiner=manifest,target_refiner=next_manifest,weights='unchanged')
+    if parent is not None:
+        receipt.update(parent_io=parent['receipt'],weights='hidden-unchanged-parent-folded')
     if receipt is not None:read(receipt)
-    return dict(topology=new,refiner=next_spec,manifest=next_manifest,receipt=receipt)
+    return dict(topology=new,refiner=next_spec,manifest=next_manifest,parent=parent,receipt=receipt)
 
 
 def apply(model,plan):
+    from .native_io_parent import apply as apply_parent
+    apply_parent(model,plan['parent'])
     if plan['topology'] is not None:
         model._residual_unet_spec=plan['topology']
         if hasattr(model,'rewiring_modules'):model.rewiring_modules.declaration=plan['topology']
+    if plan['parent'] is not None:
+        from .residual_unet import restore_topology
+        restore_topology(model,plan['topology'])
     if plan['refiner'] is not None:
         model.latent_detail_refiner.spec=plan['refiner']
         model.local_refiner_manifest=plan['manifest']
@@ -57,22 +64,28 @@ def snapshot(model):
     names=('_residual_unet_spec','local_refiner_manifest')
     attrs={name:model.__dict__[name] for name in names if name in model.__dict__}
     hybrid=getattr(model,'rewiring_modules',None);refiner=getattr(model,'latent_detail_refiner',None)
-    return attrs,None if hybrid is None else hybrid.declaration,None if refiner is None else refiner.spec
+    parent=getattr(model,'parent_token_io',None)
+    return attrs,None if hybrid is None else hybrid.declaration,None if refiner is None else refiner.spec,\
+        None if parent is None else (parent.features.fine_input,parent.features.phase)
 
 
 def restore(model,state):
-    attrs,hybrid,refiner=state
+    attrs,hybrid,refiner,parent=state
     for name in ('_residual_unet_spec','local_refiner_manifest'):
         if name in attrs:model.__dict__[name]=attrs[name]
         else:model.__dict__.pop(name,None)
     if hybrid is not None:model.rewiring_modules.declaration=hybrid
     if refiner is not None:model.latent_detail_refiner.spec=refiner
+    if parent is not None:
+        model.parent_token_io.features.fine_input,model.parent_token_io.features.phase=parent
+        from core.rewiring.parent_grid import install as install_parent
+        install_parent(model,attrs.get('_residual_unet_spec'),'moss_image')
 
 
 def read(record):
     from core.models.components.local_refiner import METADATA_KEY,read_manifest,RefinerSpec,expected_shapes,make_manifest,manifest_entry,canonical_digest
     keys={'format','source_config','target_config','source_topology','target_topology','source_refiner','target_refiner','weights'}
-    if not isinstance(record,dict) or set(record)!=keys or record['format']!=FORMAT or record['weights']!='unchanged':
+    if not isinstance(record,dict) or set(record) not in (keys,keys|{'parent_io'}) or record['format']!=FORMAT or record['weights']!=('hidden-unchanged-parent-folded' if 'parent_io' in record else 'unchanged'):
         raise ValueError('Invalid native IO structure receipt')
     if any(not isinstance(record[key],dict) for key in ('source_config','target_config')):
         raise ValueError('Invalid native IO structure config')
@@ -80,12 +93,15 @@ def read(record):
     if dict(source,latent_channels=target['latent_channels'])!=target:raise ValueError('Native IO changed hidden-space model geometry')
     old,new=record['source_topology'],record['target_topology']
     if (old is None)!=(new is None):raise ValueError('Native IO discarded its U-Net topology')
-    result=dict(format=FORMAT,weights='unchanged')
+    result=dict(format=FORMAT,weights=record['weights'])
     if old is not None:
         old=validate_topology_identity(old,source);new=validate_topology_identity(new,target)
-        if old.get('parent_grid') or dict(old,base_config_sha256=new['base_config_sha256'])!=new:
+        if bool(old.get('parent_grid'))!=('parent_io' in record) or dict(old,base_config_sha256=new['base_config_sha256'])!=new:
             raise ValueError('Native IO changed the learned U-Net structure')
         result['topology']=dict(method=new['method'],source_sha256=digest(old),target_sha256=digest(new))
+    if 'parent_io' in record:
+        from .native_io_parent import read as read_parent
+        result['parent_io']=read_parent(record['parent_io'],source,target,new)
     before,after=record['source_refiner'],record['target_refiner']
     if (before is None)!=(after is None):raise ValueError('Native IO discarded its local refiner')
     if before is not None:

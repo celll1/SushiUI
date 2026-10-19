@@ -1,0 +1,84 @@
+"""Fold legacy codec input into the learned parent fine-feature path."""
+from contextlib import contextmanager
+import torch
+from torch import nn
+from core.models.components.parent_grid import phase_gain
+from core.rewiring.parent_grid import ParentTokenIO
+
+FORMAT='moss-native-parent-fold-v1'
+
+
+@torch.no_grad()
+def prepare(model,record):
+    module=getattr(model,'parent_token_io',None)
+    spec=getattr(model,'_residual_unet_spec',None) or {}
+    if module is None and not spec.get('parent_grid'):return None
+    if not isinstance(module,ParentTokenIO) or module.grid.declaration()!=spec.get('parent_grid'):
+        raise ValueError('Native IO requires a declared spatial parent port')
+    fine=module.features.fine_input;phase=module.features.phase
+    bridge=model.vae_latent_bridge.input.projection
+    old,new=bridge.weight.shape[:2];hidden=model.config.dim
+    if (new!=record['channels'] or type(fine) is not nn.Linear or fine.bias is not None or fine.weight.shape!=(hidden,old)
+            or phase.shape!=(module.features.factor**2,hidden) or module.patch!=2
+            or module.layout.in_channel_order!='outer' or module.layout.out_channel_order!='outer'):
+        raise ValueError('Native IO parent feature geometry differs from its codec')
+    weight=fine.weight.detach().double()@bridge.weight[:,:,1,1].to(dtype=torch.float64,device=fine.weight.device)
+    offset=fine.weight.detach().double()@bridge.bias.to(dtype=torch.float64,device=fine.weight.device)
+    gains=phase_gain(torch.arange(len(phase),device=phase.device),hidden).double()
+    folded=phase.detach().double()+gains*offset.to(phase.device)
+    weight=weight.to(fine.weight);folded=folded.to(phase)
+    if not torch.isfinite(weight).all() or not torch.isfinite(folded).all():raise ValueError('Native IO parent folding overflowed')
+    with torch.device('meta'):replacement=nn.Linear(new,hidden,bias=False)
+    replacement.weight=nn.Parameter(weight.clone(),requires_grad=fine.weight.requires_grad)
+    replacement.train(fine.training)
+    return dict(fine=replacement,phase=nn.Parameter(folded.clone(),requires_grad=phase.requires_grad),
+        receipt=dict(format=FORMAT,from_channels=old,to_channels=new,width=hidden,factor=module.features.factor,
+            bias='phase-carrier',spatial_halos='discarded'))
+
+
+def apply(model,plan):
+    if plan is None:return
+    model.parent_token_io.features.fine_input=plan['fine']
+    model.parent_token_io.features.phase=plan['phase']
+
+
+def read(record,source,target,topology):
+    from core.models.components.parent_grid import ParentGrid
+    fields={'format','from_channels','to_channels','width','factor','bias','spatial_halos'}
+    if (not isinstance(record,dict) or set(record)!=fields or record.get('format')!=FORMAT
+            or record.get('bias')!='phase-carrier' or record.get('spatial_halos')!='discarded'
+            or any(type(record.get(k)) is not int or record[k]<1 for k in ('from_channels','to_channels','width','factor'))
+            or record['from_channels']*4!=source['latent_channels'] or record['to_channels']*4!=target['latent_channels']
+            or record['width']!=source['dim'] or not topology or not topology.get('parent_grid')
+            or record['factor']!=ParentGrid.read(topology['parent_grid']).ratio[0]):
+        raise ValueError('Invalid native IO parent folding receipt')
+    return dict(record)
+
+
+@torch.no_grad()
+def regression_rows(module,features,head,target):
+    """Linearize phase selection/averaging before fitting channel-independent heads."""
+    b,n,width=features.shape
+    if width<1 or target.ndim!=4 or target.shape[0]!=b or target.shape[1]%4:
+        raise ValueError('Parent regression requires packed native targets')
+    basis=features.new_zeros(b,n,4,width,4)
+    for phase in range(4):basis[:,:,phase,:,phase]=features
+    mapped=module.readout(basis.flatten(2),head)
+    count=target.shape[-2]*target.shape[-1]
+    if mapped.shape!=(b,count,width*16):raise ValueError('Parent regression readout geometry differs')
+    design=mapped.reshape(b,count,4,width,4).permute(0,1,4,2,3).flatten(-2)
+    expected=target.flatten(2).transpose(1,2).reshape(b,count,-1,4).transpose(2,3)
+    return design,expected
+
+
+@contextmanager
+def base_forward_context(model):
+    # Direct base calls bypass root hooks but still execute the Parent head hooks.
+    module=getattr(model,'parent_token_io',None)
+    if module is None:
+        yield
+        return
+    from core.rewiring.parent_grid import _calls
+    token=_calls.set(_calls.get()+((module,dict(packets=[],head=None)),))
+    try:yield
+    finally:_calls.reset(token)

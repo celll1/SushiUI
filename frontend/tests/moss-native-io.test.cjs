@@ -166,7 +166,9 @@ test('an inference export disables migration; monitor keys runs and locks destru
 test('structured migration explains preserved weights and fresh optimizer boundary',()=>{
  const source=fs.readFileSync(path.join(root,'src/components/training/MossNativeIOControls.tsx'),'utf8');
  assert.ok(source.includes('Saved residual/hybrid U-Net and compatible local refiner weights are preserved'));
- assert.ok(source.includes('parent-grid conversion remains unavailable'));
+ assert.ok(source.includes('Native-grid Parent IO is folded'));
+ assert.ok(source.includes('hidden-grid swaps remain unavailable'));
+ assert.ok(source.includes('phase-aware output'));
  assert.ok(source.includes('fresh optimizer'));
  assert.equal(source.includes('Convert a flat legacy'),false);
 });

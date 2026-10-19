@@ -91,7 +91,7 @@ export default function MossNativeIOControls({ runId, exportBusy, onBusyChange }
   };
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300">
     <div className="font-medium">MOSS plain native IO · CPU</div>
-    <p>Convert a legacy spatial-swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved; parent-grid conversion remains unavailable. Approximate conversion; start a new training run from the result with fresh optimizer state by default. Shared moments can be exported separately and selected explicitly; IO and run state stay fresh.</p>
+    <p>Convert a legacy spatial-swap checkpoint into a separate model. Saved residual/hybrid U-Net and compatible local refiner weights are preserved. Native-grid Parent IO is folded, including its learned fine input and phase bias; hidden-grid swaps remain unavailable. Parent calibration fits the phase-aware output and requires more CPU memory. Approximate conversion; start a new training run from the result with fresh optimizer state by default. Shared moments can be exported separately and selected explicitly; IO and run state stay fresh.</p>
     {draft && defaults ? <fieldset disabled={disabled} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         <label>Optimizer initialization
           <select className="mt-1 w-full rounded bg-gray-800 p-1.5" value={draft.optimizerState} onChange={e => change("optimizerState",e.target.value)}>

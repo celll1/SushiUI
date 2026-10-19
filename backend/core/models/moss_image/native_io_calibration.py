@@ -40,9 +40,17 @@ class RidgeProjection:
 
 @contextmanager
 def capture(model):
-    records={'embedding':[],'readout':[],'summary':{}}
+    records={'embedding':[],'readout':[],'summary':{},'parent_head':[]}
     handles=[model.video_embedder.register_forward_hook(lambda m,args,out:records['embedding'].append(out.detach())),
         model.final_linear_video.register_forward_pre_hook(lambda m,args:records['readout'].append(args[0].detach()))]
+    parent=getattr(model,'parent_token_io',None)
+    if parent is not None:
+        def parent_head(layer,args,out):
+            from core.rewiring.parent_grid import _state
+            head=_state(parent).get('readout')
+            if head is None:raise ValueError('Parent calibration lost its completed head')
+            records['parent_head'].append(dict(head))
+        handles.append(model.final_linear_video.register_forward_hook(parent_head))
     summary=getattr(model,'moss_partition_global_adapter',None)
     if summary is not None:
         def hook(name):
@@ -84,7 +92,10 @@ def validate_cases(cases,model,channels):
 
 def prediction(model,item,*,base_only=False):
     forward=model._forward_training_base if base_only and hasattr(model,'latent_detail_refiner') else model
-    result=forward(item['state'],item['timestep'],item['text'],item['mask']).sample.float()
+    from contextlib import nullcontext
+    from .native_io_parent import base_forward_context
+    with base_forward_context(model) if base_only and hasattr(model,'latent_detail_refiner') else nullcontext():
+        result=forward(item['state'],item['timestep'],item['text'],item['mask']).sample.float()
     if result.shape!=item['state'].shape or not torch.isfinite(result).all():
         raise ValueError('Native IO calibration prediction has invalid shape or nonfinite values')
     return result
@@ -153,11 +164,21 @@ def _calibrate(model, training, validation, *, ridge, cancel_check=None, progres
     with capture(model) as tapped:
         for index,(item,target) in enumerate(zip(training,base_targets)):
             progress(dict(phase='readout_capture',current=index,total=len(training)))
-            cancel_check();tapped['readout'].clear();tapped['embedding'].clear()
+            cancel_check();tapped['readout'].clear();tapped['embedding'].clear();tapped['parent_head'].clear()
             prediction(model,item,base_only=True)
-            outgoing.add(torch.cat(tapped['readout'],0),rows(target))
+            parent=getattr(model,'parent_token_io',None)
+            if parent is None:outgoing.add(torch.cat(tapped['readout'],0),rows(target))
+            else:
+                from .native_io_parent import regression_rows
+                if len(tapped['readout'])!=len(target) or len(tapped['parent_head'])!=len(target):
+                    raise ValueError('Parent calibration requires one readout per image')
+                for features,head,expected in zip(tapped['readout'],tapped['parent_head'],target.split(1)):
+                    design,values=regression_rows(parent,features,head,expected)
+                    outgoing.add(design,values)
     progress(dict(phase='readout_fit'))
-    weight=outgoing.finish(ridge).to(model.final_linear_video.weight)
+    weight=outgoing.finish(ridge)
+    if getattr(model,'parent_token_io',None) is not None:weight=weight.reshape(-1,4,model.config.dim).flatten(0,1)
+    weight=weight.to(model.final_linear_video.weight)
     if not torch.isfinite(weight).all():raise ValueError('Native IO regression overflowed readout precision')
     model.final_linear_video.weight.copy_(weight)
     progress(dict(phase='validation_fitted'))

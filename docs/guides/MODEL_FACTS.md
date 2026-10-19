@@ -3800,7 +3800,7 @@ can now pass through legacy-to-plain IO conversion. Native config/topology and
 refiner codec/feature signatures are rebased; historical refiner resize hashes
 are archived in the migration receipt. Calibration targets the base prediction
 before the retained refiner. The existing public CPU migration job accepts these
-structures. A new run is required, with optional shared-moment warmstart below; parent/hidden-grid conversion,
+structures. A new run is required, with optional shared-moment warmstart below; hidden-grid conversion, with native-grid Parent now covered below,
 exact cross-codec continuation and official-weight GPU quality remain pending. See
 `docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.
 
@@ -3814,3 +3814,12 @@ the seed file. CPU state initialization covers FP32/FP16/BF16; end-to-end seeded
 training/continuation is FP32. Exact cross-codec continuation, streamed warmstart,
 other algorithms and official GPU/quality remain pending. See
 `docs/audits/MOSS_IMAGE_OPTIMIZER_WARMSTART_2026_10.md`.
+
+
+MOSS native-grid Parent legacy-to-plain conversion is now available offline and
+through the existing CPU job, with saved residual/hybrid structure and compatible
+local refiners. Learned fine input and clean phase bias are folded; those moments
+reset in shared AdamW/Adafactor seeds. Parent output calibration fits native phase
+selection/averaging with a 4*hidden-width FP64 design. It remains approximate and
+uses more host memory. Hidden-grid swaps and complete cross-codec continuation
+remain pending. See `docs/audits/MOSS_IMAGE_NATIVE_IO_PARENT_2026_10.md`.

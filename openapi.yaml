@@ -7446,13 +7446,18 @@ paths:
       description: |
         Experimental approximate conversion in an isolated CPU venv subprocess.
         Requires a completed calibrated legacy bridge on the native target
-        grid. Source files and optimizer remain intact; the output requires a
-        fresh optimizer. Optional manifest and ridge must be supplied together.
+        grid. Source files and optimizer remain intact; the output starts a new run
+        with fresh optimizer state by default. Explicit shared AdamW/Adafactor
+        moment export is available through optimizer_state. Optional manifest
+        and ridge must be supplied together.
         Output is placed in a fresh exports/native_io job directory. Training,
         deletion, configuration changes and inference export for this run are
         blocked until worker exit. Saved residual/gated/hybrid U-Net and compatible
-        local refiner weights are preserved with rebased declarations. Parent-grid,
-        hidden-grid and folded target IO sources are refused. Refiner resize history
+        local refiner weights are preserved with rebased declarations. Native-grid
+        Parent topology is supported: learned fine input and phase bias are
+        folded and reset their optimizer states. Parent calibration fits the
+        phase-aware readout with a larger CPU regression matrix. Hidden-grid
+        swaps and folded target IO sources are refused. Refiner resize history
         is retained in the migration receipt; calibration fits the base prediction
         before the preserved refiner to avoid applying its correction twice. Quality acceptance is not established by fitting.
       parameters:

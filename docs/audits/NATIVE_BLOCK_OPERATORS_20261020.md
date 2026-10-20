@@ -168,8 +168,17 @@ unchanged run/sample configuration and source-family hashes, and requested one
 resume from the regular 142043/latest family at 2026-10-20 05:37:15 UTC.
 Candidate and benchmark updates are excluded from production.
 
-The first read-only check found normal caption initialization, source step
-142043 and no parameter changes. This is not completed recovery: a new finite
-update beyond 142043 and named optimizer restore still require confirmation.
-The bounded startup follow-up owns that check; no additional start, stop or
-configuration change is authorized by the comparison result itself.
+Recovery is complete. A read-only check at 2026-10-20 06:02:44 UTC found active
+training at step 142138, 95 updates beyond the source, with finite loss
+0.2987765074 and no reported error. The latest production log confirms 757 named
+optimizer tensors restored and zero fresh entries, with the token-grid 24 mask
+0-17/22-27. The full live parameter map and sample configuration exactly equal
+their pre-stop snapshots.
+
+Production therefore retains N-preserved 6F16C6F, SDXL-like modules,
+`adaptive_parent_v1`, the 80-channel bridge/R velocity path, no latent refiner,
+and the original learning rates, data and dispatch settings. No candidate or
+benchmark update is included. The startup confirmation performed no additional
+GPU work, start, stop, backend restart or run-setting mutation. Its bounded
+follow-up is stopped after this successful confirmation. This startup check
+establishes recovery, not a new end-to-end speed or long-term quality result.

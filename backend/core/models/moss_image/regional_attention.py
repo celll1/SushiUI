@@ -98,7 +98,7 @@ class Frame:
 class JointRegional:
     def __init__(self,frame,data,base,prefix):self.frame,self.data,self.base,self.prefix=frame,data,base,prefix
     def __getattr__(self,name):
-        if name=='style' and self.base is not None:return getattr(self.base,name)
+        if name in ('style','reference') and self.base is not None:return getattr(self.base,name)
         raise AttributeError(name)
     def mask(self,value):return None if self.base is None else self.base.mask(value)
     def guide(self,value):return value if self.base is None else self.base.guide(value)

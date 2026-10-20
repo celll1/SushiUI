@@ -21255,7 +21255,7 @@ components:
               minimum: 0.0
               maximum: 1.0
               description: |
-                SD/SDXL only. Masked self-attention Key/Value injection: a
+                SD/SDXL/MOSS. Masked self-attention Key/Value injection: a
                 noise-matched reference built from the preserved rectangle's
                 own clean latents (restricted to the preserved region only,
                 via spatial token masking) is captured and its Key/Value are
@@ -21267,6 +21267,16 @@ components:
                 `outpaint_resample_count` alone. Active only mid-schedule and
                 on a subset of self-attention layers. 0 disables the
                 mechanism entirely.
+                MOSS captures post-RoPE image K/V only from exactly-known cells,
+                excluding captions and generated cells, and scales reference keys
+                by this strength. Only generated image queries on positive branches
+                receive those keys. Native 20%-85% full-grid logical progress and
+                the latter half of joint blocks are active; B2 revisits recapture.
+                Selected K/V are held on CPU; active target/capture evaluations bypass
+                reuse caches. CFG/NAG, regional prompts, Control and compatible Style
+                paths compose. Packed operators restrict reference keys to the same
+                global phase; CNN image-attention receives known reference keys.
+                Actual captures, injection grids and per-image status are saved.
               example: 0.35
             outpaint_commit_strength:
               type: number

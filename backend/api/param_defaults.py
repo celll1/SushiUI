@@ -1201,17 +1201,8 @@ OUTPAINT_DEFAULTS: Dict[str, Any] = {
     "outpaint_resample_count": 1,
     # B2 jump-back length ("u", in step indices) for each resample cycle.
     "outpaint_jump_length": 4,
-    # B3 continuity fix (SD/SDXL only; core.inference.custom_sampling's
-    # outpaint_noise_init-gated masked self-attention KV injection): reuses the
-    # existing StyleAligned/VSP-style reference-KV-injection machinery
-    # (core.inference.reference_style) with a noise-matched reference composite
-    # built from the preserved rect's own clean latents (not a user-supplied
-    # style image), restricted to KNOWN-region tokens via spatial masking, so
-    # the generate region's self-attention queries directly attend to the
-    # input's own clean features instead of only following the prompt --
-    # addressing content/style/palette divergence that persists even with B1+B2.
-    # Strength ("gamma") scales the injected reference Key/Value; 0 disables
-    # the mechanism entirely (default, until tuned).
+    # SD/SDXL/MOSS known-image attention references; zero skips capture/injection.
+    # Native joint/phase and host K/V contract: docs/audits/MOSS_IMAGE_OUTPAINT_B3_2026_10.md.
     "outpaint_reference_strength": 0.0,
     # SD/SDXL/MOSS low-frequency commitment; zero preserves the base sampler.
     # EMA/revisit contract: docs/audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md.

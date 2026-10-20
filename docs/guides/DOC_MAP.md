@@ -411,4 +411,5 @@ and must not be referenced as current contracts.
 
 - [MOSS B2/RePaint](../audits/MOSS_IMAGE_OUTPAINT_B2_2026_10.md): native-flow time travel, logical conditioning replay, solver/cache resets, per-visit progress and CPU acceptance.
 
+- [MOSS outpaint B3](../audits/MOSS_IMAGE_OUTPAINT_B3_2026_10.md): known-image host K/V capture, positive generated-query attention, operator/regional/NAG composition and CPU AOT acceptance.
 - [MOSS commitment front](../audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md): low-frequency native-flow EMA front, B2/stage clock, schema-backed UI and CPU/official-VAE acceptance.

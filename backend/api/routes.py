@@ -8544,7 +8544,7 @@ async def generate_outpaint(
     outpaint_boundary_color_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_boundary_color_strength"]),  # SD/SDXL/MOSS boundary color correction; 0 disables color only.
     outpaint_resample_count: int = Form(OUTPAINT_DEFAULTS["outpaint_resample_count"]),  # SD/SDXL/MOSS RePaint traversals; 1 disables revisits.
     outpaint_jump_length: int = Form(OUTPAINT_DEFAULTS["outpaint_jump_length"]),  # B2 continuity fix: time-travel jump-back length in step indices
-    outpaint_reference_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_reference_strength"]),  # B3 continuity fix: masked self-attention KV injection strength (SD/SDXL only, 0=off)
+    outpaint_reference_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_reference_strength"]),  # SD/SDXL/MOSS known-image attention reference; 0 disables capture.
     outpaint_commit_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_strength"]),  # SD/SDXL/MOSS experimental commitment; 0 disables the proximal.
     outpaint_commit_near: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_near"]),  # commit-front: schedule progress at which boundary-touching cells commit
     outpaint_commit_far: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_far"]),  # commit-front: schedule progress at which the farthest generate cells commit

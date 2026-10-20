@@ -1136,7 +1136,7 @@ export interface OutpaintParams extends GenerationParams {
   outpaint_commit_near?: number;
   outpaint_commit_far?: number;
   outpaint_commit_distance?: number;
-  // B3 continuity fix (SD/SDXL only): masked self-attention KV injection --
+  // B3 continuity fix (SD/SDXL/MOSS): masked self-attention KV injection --
   // a noise-matched reference composite built from the preserved rect's own
   // clean latents, restricted to known-region tokens via spatial masking,
   // so generate-region self-attention queries can attend to the input's own
@@ -4550,14 +4550,13 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   if (paramsWithImages.outpaint_seam_tone_band !== undefined) formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band));
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
   if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
-  // In-loop continuity; MOSS supports B1/B2.
   for (const key of ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"] as const) {
     if (paramsWithImages[key] !== undefined) formData.append(key,String(paramsWithImages[key]));
   }
   if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
   if (paramsWithImages.outpaint_resample_count !== undefined) formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count));
   if (paramsWithImages.outpaint_jump_length !== undefined) formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length));
-  formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength ?? 0.0));
+  if (paramsWithImages.outpaint_reference_strength !== undefined) formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength));
   // Paste-band reconciliation feather ("Option E"); 0 = off (byte-identical)
   if (paramsWithImages.outpaint_paste_feather_px !== undefined) formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px));
   // Preserved-region compositing mode; "exact" = off (byte-identical)

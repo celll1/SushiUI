@@ -674,3 +674,19 @@ test('outpaint commitment controls preserve schema defaults and explicit zero', 
     assert.equal(outpaintCommitFrontWasApplied({moss_image_actual:actual}),applied);
   assert.equal(outpaintCommitFrontWasApplied({}),undefined);
 });
+
+test('outpaint B3 honors schema defaults, explicit zero and actual capture receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_reference_strength:0},image);await api.generateOutpaint({outpaint_reference_strength:.6},image);
+  assert.equal(sent[0].get('outpaint_reference_strength'),null);assert.equal(sent[1].get('outpaint_reference_strength'),'0');assert.equal(sent[2].get('outpaint_reference_strength'),'0.6');
+  const {outpaintReferenceWasApplied,outpaintReferenceCaptureCount}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{outpaint_reference:{applied,capture_evaluations:4}},JSON.stringify({outpaint_reference:{applied,capture_evaluations:4}})]){
+    assert.equal(outpaintReferenceWasApplied({moss_image_actual:actual}),applied);assert.equal(outpaintReferenceCaptureCount({moss_image_actual:actual}),4);
+  }
+  assert.equal(outpaintReferenceCaptureCount({moss_image_actual:{outpaint_reference:{capture_evaluations:-1}}}),undefined);
+  assert.equal(outpaintReferenceWasApplied({}),undefined);
+});

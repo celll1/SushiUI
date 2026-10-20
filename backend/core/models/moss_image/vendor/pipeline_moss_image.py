@@ -94,6 +94,7 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
     if operator is not None and context is not None and hasattr(context,'style'):raise ValueError('MOSS spatial operators do not support reference-style injection')
     if context is not None and hasattr(context,'style'):
         q,k,v,kwargs['attn_mask']=context.style(block_index,q,k,v,kwargs['attn_mask'])
+    reference=None if context is None or not hasattr(context,'reference') else context.reference(block_index,q,k,v,operator_grid)
     if operator is not None:
         if operator_grid is None:raise ValueError('MOSS spatial operators require an explicit image grid')
         h,w,prefix,origin=operator_grid;images=h*w
@@ -107,8 +108,24 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
         mask=kwargs.get('attn_mask')
         if mask is not None:mask=mask.index_select(-1,order)
         output=operator(text_first(q.to(v.dtype)),text_first(k.to(v.dtype)),text_first(v),operator_grid,mask,
-            backend=backend or 'native',mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,caption_copies=caption_copies,query_chunk_tokens=query_chunk_tokens,regional=region_data)
+            backend=backend or 'native',mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,caption_copies=caption_copies,query_chunk_tokens=query_chunk_tokens,regional=region_data,references=reference)
         output=torch.cat((output[:,prefix:],output[:,:prefix]),1)
+    elif reference is not None:
+        from core.models.moss_image.outpaint_reference import attend as reference_attention
+        images=operator_grid[0]*operator_grid[1]
+        groups=[reference.dense()]
+        if regional_kv is not None:
+            rk,rv=regional_kv;weights=context.image_weights(operator_grid,q.shape[0])
+            groups.append((rk.expand(q.shape[0],-1,-1,-1),rv.expand(q.shape[0],-1,-1,-1),weights,
+                torch.ones(q.shape[0],rk.shape[-2],device=q.device,dtype=torch.bool)))
+        image_mask=kwargs.get('attn_mask');caption_mask=image_mask
+        if image_mask is not None and image_mask.shape[-2]!=1:
+            caption_mask=image_mask[...,images:,:];image_mask=image_mask[...,:images,:]
+        image=reference_attention(q[...,:images,:].to(v.dtype),k.to(v.dtype),v,groups,image_mask,
+            backend=backend,mode=AttentionMode.INFERENCE,query_chunk_tokens=query_chunk_tokens)
+        caption=full_kv_attention(q[...,images:,:].to(v.dtype),k.to(v.dtype),v,attn_mask=caption_mask,
+            backend=backend,mode=AttentionMode.INFERENCE,query_chunk_tokens=query_chunk_tokens)
+        output=torch.cat((image,caption),-2).transpose(1,2).flatten(2)
     elif regional_kv is not None:
         output=context.apply(q.to(v.dtype),k.to(v.dtype),v,kwargs.get('attn_mask'),operator_grid,regional_kv,
             backend=backend,mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,query_chunk_tokens=query_chunk_tokens)
@@ -418,6 +435,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if not self.training:
                 from core.models.moss_image.style_transfer import attach
                 attention_context=attach(self,index,attention_context,x.shape[1]-height*width)
+            if not self.training:
+                from core.models.moss_image.outpaint_reference import attach as attach_reference
+                attention_context=attach_reference(self,index,attention_context,x.shape[1]-height*width,height,width,partition)
             if not self.training:
                 from core.models.moss_image.regional_attention import attach as attach_regional
                 attention_context=attach_regional(self,index,attention_context,x.shape[1]-height*width,height,width,partition)

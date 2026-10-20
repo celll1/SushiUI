@@ -85,3 +85,12 @@ export function outpaintResamplingVisits(parameters: unknown): string | undefine
 export function outpaintCommitFrontWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters,["commit_front"]);
 }
+
+export function outpaintReferenceWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters,["outpaint_reference"]);
+}
+
+export function outpaintReferenceCaptureCount(parameters: unknown): number | undefined {
+  const count=operationRecord(parameters,["outpaint_reference"])?.capture_evaluations;
+  return typeof count==="number" && Number.isSafeInteger(count) && count>=0 ? count : undefined;
+}

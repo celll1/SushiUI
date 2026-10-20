@@ -249,7 +249,6 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   outpaint_boundary_color_strength: 0.25,
   outpaint_resample_count: 1,
   outpaint_jump_length: 4,
-  outpaint_reference_strength: 0.0,
   outpaint_paste_feather_px: 24,
   outpaint_preserve_mode: "exact",
   outpaint_preview_unpinned_x0: false,
@@ -2791,7 +2790,6 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           )}
         </div>
 
-        {/* B3 remains SD/SDXL-only. */}
         <div className="space-y-4 lg:col-span-2">
           <div className="text-sm font-medium text-gray-300">In-loop Continuity（境界連続性）</div>
           <div className="space-y-2">
@@ -2846,14 +2844,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B3: masked self-attention KV injection -- a noise-matched reference composite built from the preserved rectangle&apos;s own clean latents, restricted to known-region tokens via spatial masking, so generate-region self-attention queries can attend to the input&apos;s own clean features. 0 = off.
+              B3 (SD/SDXL/MOSS): masked self-attention KV injection -- a noise-matched reference composite built from the preserved rectangle&apos;s own clean latents, restricted to known-region tokens via spatial masking, so generate-region self-attention queries can attend to the input&apos;s own clean features. 0 = off.
             </p>
             <Slider
-              label="Reference Strength (0 = off)"
+              label="Reference Key Strength (0 = off)"
               min={0}
               max={1.0}
               step={0.05}
-              value={params.outpaint_reference_strength ?? 0.0}
+              value={params.outpaint_reference_strength ?? generationDefaults?.outpaint?.outpaint_reference_strength}
+              disabled={isGenerating || !archSupportsFeature(archCapabilities,loadedArchType,"outpaint_reference") || !generationDefaults?.outpaint}
               onChange={(e) => setParams({ ...params, outpaint_reference_strength: parseFloat(e.target.value) })}
             />
           </div>

@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, commit=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, commit=None, outpaint_reference=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -75,6 +75,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         from core.inference.cancellation import raise_if_cancelled
         cancel_check=raise_if_cancelled
     if resampling is not None and outpaint is None:raise ValueError('MOSS RePaint requires outpaint clean constraints')
+    if outpaint_reference is not None and (outpaint is None or outpaint_reference.shape!=shape):raise ValueError('MOSS B3 requires matching outpaint source latents')
     cancel_check()
     if source is not None:
         if tuple(source.shape)!=shape or not torch.isfinite(source).all():
@@ -106,6 +107,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     sigmas=scheduler.sigmas[start:]
     if boundary is not None:boundary.prepare(scheduler,noise,mask)
     if outpaint is not None:outpaint.prepare(mask)
+    if outpaint_reference is not None:outpaint_reference.prepare(noise)
     visits=[(i,False) for i in range(len(times))] if resampling is None else resampling.prepare(len(times))
     if start:
         scheduler.set_begin_index(start)
@@ -148,14 +150,23 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         nonlocal evaluations
         nag_active=use_nag and float(sigma)>=cutoff
         nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
-        def evaluate(role,skips,forward,paired=False,reference=None,prefixes=None,exact=False):
+        def evaluate(role,skips,forward,paired=False,reference=None,prefixes=None,exact=False,b3_reference=None):
             nonlocal evaluations
             captures=0
+            capture_reference=b3_reference or reference
+            reference_active=outpaint_reference is not None and capture_reference is not None and outpaint_reference.active(start+index,len(scheduler.timesteps),skips)
+            captured_before=0 if outpaint_reference is None else outpaint_reference.record['capture_evaluations']
+            if reference_active:
+                original_forward=forward
+                def forward():
+                    return outpaint_reference.predict(original_forward,capture_reference,latents,sigma,index=index,total=len(times),
+                        full_index=start+index,full_total=len(scheduler.timesteps),stage=stage,role=role)
             if styler is not None and reference is not None and styler.active(index,len(times)):
                 value,captures=styler.predict(forward,reference,index=index,total=len(times),sigma=sigma,role=role,stage=stage,prefixes=prefixes)
                 actual=True
-            elif exact or flatten is not None and flatten.active(index,len(times)):value,actual=forward(),True
+            elif reference_active or exact or flatten is not None and flatten.active(index,len(times)):value,actual=forward(),True
             else:value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
+            if outpaint_reference is not None:captures+=outpaint_reference.record['capture_evaluations']-captured_before
             targets=(1 if prefixes is None else len(prefixes)) if actual else 0
             evaluations+=targets+captures
             if receipt is not None and actual:
@@ -172,7 +183,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         def positive_forward():return regional_forward('positive',latents,positive,positive_mask,**control_kwargs,**nag_kwargs)
         def positive_reference(state):return model(state,time,positive,positive_mask,**nag_kwargs).sample.float()
         if independent:
-            conditional=evaluate('positive_base',(),positive_forward,nag_active,exact=True)
+            conditional=evaluate('positive_base',(),positive_forward,nag_active,exact=True,b3_reference=positive_reference)
             styled=evaluate('positive',(),positive_forward,nag_active,reference=positive_reference,prefixes=cuts)
         else:conditional=evaluate('positive',(),positive_forward,nag_active,reference=positive_reference)
         scales,ratios=scales_at(cfg,sigma,guidance,shape[0])
@@ -193,7 +204,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             def skip_forward():return regional_forward('positive',latents,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs)
             def skip_reference(state):return model(state,time,positive,positive_mask,skip_layers=slg_layers,**nag_kwargs).sample.float()
             if independent:
-                skipped=evaluate('slg_base',slg_layers,skip_forward,nag_active,exact=True)
+                skipped=evaluate('slg_base',slg_layers,skip_forward,nag_active,exact=True,b3_reference=skip_reference)
                 styled_skipped=evaluate('slg',slg_layers,skip_forward,nag_active,reference=skip_reference,prefixes=cuts)
             else:skipped=evaluate('slg',slg_layers,skip_forward,nag_active,reference=skip_reference)
             if all(value==1 for value in scales):prediction=skipped
@@ -221,7 +232,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                         return model(latents,time,rp,rpm,**control_kwargs,**nag_kwargs).sample.float()
                     def region_reference(state):return model(state,time,rp,rpm,**nag_kwargs).sample.float()
                     if independent:
-                        rc=evaluate('region_positive_base',(),region_forward,nag_active,exact=True)
+                        rc=evaluate('region_positive_base',(),region_forward,nag_active,exact=True,b3_reference=region_reference)
                         rst=evaluate('region_positive',(),region_forward,nag_active,reference=region_reference,prefixes=cuts)
                     else:rc=evaluate('region_positive',(),region_forward,nag_active,reference=region_reference)
                     if skipped is not None:
@@ -230,7 +241,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                             return model(latents,time,rp,rpm,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float()
                         def region_skip_reference(state):return model(state,time,rp,rpm,skip_layers=slg_layers,**nag_kwargs).sample.float()
                         if independent:
-                            rs=evaluate('region_slg_base',slg_layers,region_skip,nag_active,exact=True)
+                            rs=evaluate('region_slg_base',slg_layers,region_skip,nag_active,exact=True,b3_reference=region_skip_reference)
                             rss=evaluate('region_slg',slg_layers,region_skip,nag_active,reference=region_skip_reference,prefixes=cuts)
                         else:rs=evaluate('region_slg',slg_layers,region_skip,nag_active,reference=region_skip_reference)
                 if n_context is not None and null is not None:
@@ -283,6 +294,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
                 if regional is not None:regional.bind(rows)
             if styler is not None:revision=(revision,tuple(style.index for style in styler.active(index,len(times))))
+            if outpaint_reference is not None:revision=(revision,outpaint_reference.active(start+index,len(scheduler.timesteps)))
             cache_revision=revision if not guides else (revision,guide_revision)
             caches.step(index,cache_revision if flatten is None else (cache_revision,flatten_revision))
             fraction=(start+index)/len(scheduler.timesteps)

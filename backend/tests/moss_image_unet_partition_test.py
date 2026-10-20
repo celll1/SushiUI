@@ -121,7 +121,7 @@ def test_replay_and_all_gradients_match_independent_tile_graph(profile,summary,d
 METHODS=['full','lora','relora','controlnet']
 
 
-def training_owner(root,folder,method,*,packed=False,text=False,resume=None,summary=True,extra=None,model_path=None):
+def training_owner(root,folder,method,*,packed=False,text=False,resume=None,summary=True,extra=None,model_path=None,optimizer_options=None):
     from moss_image_partition_global_test import OPTIONS as GLOBAL
     config=dict(GLOBAL,seed=17,gradient_checkpointing=True,dit_partition_halo_tokens=0,
         dit_partition_global_adapter_enabled=summary,full_finetune_dequantize_int8_base=packed if method in ('full','relora') else False,
@@ -139,7 +139,7 @@ def training_owner(root,folder,method,*,packed=False,text=False,resume=None,summ
     cls=FullParameterTrainer if method=='full' else LoRATrainer
     return cls(model_path=str(model_path or root/'base'),output_dir=str(folder),device='cpu',weight_dtype='fp32',training_dtype='fp32',
         vae_dtype='fp32',mixed_precision=False,train_text_encoder=text,resume_from_checkpoint=resume,train_config=config,
-        **({} if method=='full' else dict(lora_rank=2,lora_alpha=2,lora_dtype='fp32')))
+        **(optimizer_options or {}),**({} if method=='full' else dict(lora_rank=2,lora_alpha=2,lora_dtype='fp32')))
 
 
 def data(root):

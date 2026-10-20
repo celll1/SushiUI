@@ -64,8 +64,8 @@ def retained_refiner(model, topology, config, *, alignment=None):
     validate_execution(model)
     source=read_manifest(metadata_for(model),model.state_dict())
     _,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=module.spec)
-    if width!=module.spec.width:
-        raise ValueError('MOSS retained refiner topology transition requires unchanged width')
+    if width<module.spec.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
+        raise ValueError('MOSS retained refiner width reduction requires truncate policy')
     current=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None)
     alignment=current if alignment is None else alignment
     if current is not None:

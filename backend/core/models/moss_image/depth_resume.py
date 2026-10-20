@@ -291,6 +291,10 @@ def prepare_runtime(trainer,runtime,payload):
             from .depth_schedule_free import prepare_transition
             shapes={'transformer.'+name:shape for name,shape in transition['source_structural_shapes'].items()}
             prepare_transition(trainer,payload,getattr(trainer,'_resume_optimizer_update_step',None),shapes)
+        elif (runtime.get('recipe') or {}).get('schedule_free'):
+            from .depth_schedule_free import prepare
+            updates=getattr(trainer,'_resume_optimizer_update_step',None)
+            prepare(trainer,payload,updates if type(updates) is int else payload.get('k'))
         return
     if (receipt is None or not isinstance(marker,dict) or marker.get('format')!=FORMAT or digest(marker)!=receipt['marker_sha256'] or marker.get('plan_sha256')!=plan_digest(plan)
             or marker.get('step')!=receipt['source_step']):raise ValueError('MOSS depth resume marker differs from its model')

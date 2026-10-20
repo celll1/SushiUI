@@ -89,3 +89,9 @@ After every probe job exited, the shared ignored ledger was refreshed. A dry run
 proposes 3,456 synthetic payload files /2,106,321,167 logical bytes, protecting
 5,020 configuration/source/input/log files. No deletion occurred; the measured
 proposal remains under local/moss-refiner-grid-20261021.
+
+## Combined width follow-up
+
+Explicit simultaneous Full topology/refiner-width migration is now implemented;
+see [the follow-up audit](MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md). The
+physical codec contract and optimizer-boundary continuation checks remain strict.

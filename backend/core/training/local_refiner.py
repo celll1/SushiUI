@@ -184,14 +184,16 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")
         parameter = all_parameters.get(name)
-        if source_shapes and branch_name(name):
+        fresh=bool(transition) and any(name==key or name.endswith('.'+key) for key in transition.get('fresh_parameters',()))
+        rebuilt=(fresh and name in active and record.get('state') is None and parameter is not None
+            and record.get('shape')==list(parameter.shape))
+        if source_shapes and branch_name(name) and not rebuilt:
             original=source_shapes.get(name.removeprefix('transformer.'))
             if original is None or record.get('shape')!=original:
                 raise ValueError(f'Parked MOSS structural source shape differs: {name}')
             state=record.get('state')
             if state is not None and not trainer._optimizer_state_entry_fits_param(state,torch.empty(original,device='meta')):
                 raise ValueError(f'Parked MOSS structural source moments differ: {name}')
-            fresh=any(name==key or name.endswith('.'+key) for key in transition['fresh_parameters'])
             if parameter is None or list(parameter.shape)!=original or fresh:
                 records.pop(name)
                 transition.setdefault('retired_parked_structural_owners',[]).append(name)

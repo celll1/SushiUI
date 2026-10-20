@@ -56,10 +56,10 @@ def test_retained_refiner_refuses_unverifiable_boundary_or_width(damage):
     from core.training.local_refiner import guard_resume_state
     model=tiny();decl=read_vae_declaration(native_metadata(codec()));attach(model,decl);model._moss_refiner_codec=decl
     original=deepcopy(model.local_refiner_manifest)
-    options=config(spec=spec_for(model,hybrid=True),**({'latent_refiner_width':8} if damage=='width' else {}))
+    options=config(spec=spec_for(model,hybrid=True),**({'latent_refiner_width':4} if damage=='width' else {}))
     if damage=='width':
         before=deepcopy(model.state_dict())
-        with pytest.raises(ValueError,match='unchanged width'):configure_training_topology(model,options,resuming=True)
+        with pytest.raises(ValueError,match='truncate'):configure_training_topology(model,options,resuming=True)
         for key,value in before.items():assert torch.equal(value,model.state_dict()[key])
         return
     configure_training_topology(model,options,resuming=True);model.local_refiner_training_mode='joint'

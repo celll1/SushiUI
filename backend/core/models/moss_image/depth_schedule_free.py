@@ -82,14 +82,18 @@ def prepare_transition(trainer,payload,updates,shapes):
             raise ValueError('MOSS Schedule-Free transition global average is invalid')
     names=trainer._build_ema_param_name_map()
     live={names[id(p)]:p for group in optimizer.param_groups for p in group['params']}
+    from core.training.local_refiner import _resize_names
+    resized=_resize_names(trainer,names)
     for index,group in enumerate(payload['param_groups']):
         _validated_average(group.get(GROUP_STATE))
         if type(group.get('use_8bit')) is not bool:raise ValueError('Invalid MOSS Schedule-Free source state precision')
         for name,number in zip(payload['_sushi_param_names'][index],group['params']):
             row=payload['state'].get(number);parameter=live.get(name)
-            shape=shapes.get(name) if branch_name(name) else None
+            shape=resized.get(name)
+            if shape is None:shape=shapes.get(name) if branch_name(name) else None
             if shape is None and parameter is not None:shape=list(parameter.shape)
             if shape is None:raise ValueError('MOSS Schedule-Free transition is missing source tensor geometry')
+            shape=list(shape)
             validate_parameter_state(row,None,use_8bit=group['use_8bit'])
             if row and (row['z'].numel()!=math.prod(shape) or not row['is_8bit'] and list(row['z'].shape)!=shape):
                 raise ValueError('MOSS Schedule-Free transition source tensor shape differs')

@@ -268,6 +268,8 @@ def prepare_optimizer(trainer, optimizers, states):
     live = {name_map[id(p)]: p for p in parameters}
     if len(live)!=len(parameters):
         raise ValueError('DiT structure transition requires unique live optimizer names')
+    from core.training.local_refiner import _resize_names
+    resized_refiner=_resize_names(trainer,name_map)
     saved = {}
     result = []
     reset_moments=[]
@@ -311,7 +313,11 @@ def prepare_optimizer(trainer, optimizers, states):
                     continue
                 initialized = branch_name(name) and any(name==fresh or name.endswith('.'+fresh)
                     for fresh in receipt.get('fresh_parameters',()))
-                if entry is not None and (initialized or not trainer._optimizer_state_entry_fits_param(entry, live[name])):
+                if name in resized_refiner and entry is not None:
+                    if not trainer._optimizer_state_entry_fits_param(entry,torch.empty(resized_refiner[name],device='meta')):
+                        raise ValueError(f'Transition refiner source moments do not fit: {name}')
+                    state['state'].pop(key,None);saved[name]=None;reset_moments.append(name)
+                elif entry is not None and (initialized or not trainer._optimizer_state_entry_fits_param(entry, live[name])):
                     if not branch_name(name):
                         raise ValueError(f'Transition changed shared optimizer tensor shape: {name}')
                     state['state'].pop(key, None)
@@ -336,6 +342,8 @@ def restore_ema(trainer, shadow):
     if receipt is None:
         return
     live = trainer.ema_shadow
+    from core.training.local_refiner import _resize_names
+    resized_refiner=_resize_names(trainer,trainer._build_ema_param_name_map())
     for name in list(shadow):
         mapped=_live_name(name,live,receipt)
         if mapped!=name:
@@ -343,6 +351,7 @@ def restore_ema(trainer, shadow):
                 raise ValueError('Duplicate EMA wrapper aliases')
             shadow[mapped]=shadow.pop(name)
     for name in list(shadow):
+        if name in resized_refiner:continue
         if name not in live or shadow[name].shape != live[name].shape:
             detached = getattr(trainer,'local_refiner_detached',None) and 'latent_detail_refiner.' in name
             if not branch_name(name) and not detached:

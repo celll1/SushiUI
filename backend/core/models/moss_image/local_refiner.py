@@ -252,6 +252,11 @@ def configure_training(trainer):
                 resizes=[*source_manifest.get("resizes", []), record])
             print(f"[LocalRefiner] Width {module.spec.width} -> {requested_width} ({policy}); "
                   "preserving mapped weights/EMA and resetting branch optimizer moments only")
+            from core.rewiring.transition import model_receipt
+            retained=(model_receipt(trainer) or {}).get('moss_refiner')
+            if retained is not None:
+                retained['topology_manifest']=deepcopy(source_manifest)
+                retained['target_manifest']=deepcopy(model.local_refiner_manifest)
             module = resized
     mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
     if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):

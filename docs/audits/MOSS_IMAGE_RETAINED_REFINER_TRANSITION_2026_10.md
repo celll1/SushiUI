@@ -64,3 +64,9 @@ source, input and log files. This is a dry-run proposal; no deletion occurred.
 Physical-codec-preserving external hidden-grid changes now retain the branch
 through explicit declaration rebinding; see the [follow-up audit](MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md).
 Physical codec replacement and simultaneous refiner width migration remain separate.
+
+## Combined width follow-up
+
+Explicit simultaneous Full topology/refiner-width migration is now implemented;
+see [the follow-up audit](MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md). The
+physical codec contract and optimizer-boundary continuation checks remain strict.

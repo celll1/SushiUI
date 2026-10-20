@@ -1213,17 +1213,8 @@ OUTPAINT_DEFAULTS: Dict[str, Any] = {
     # Strength ("gamma") scales the injected reference Key/Value; 0 disables
     # the mechanism entirely (default, until tuned).
     "outpaint_reference_strength": 0.0,
-    # Boundary-outward commitment front (SD/SDXL only; EXPERIMENTAL; AUGMENTS
-    # B1's x0-space projection -- core.inference.custom_sampling's
-    # outpaint_noise_init-gated commit proximal): a distance-graded,
-    # low-frequency, EMA-anchored proximal that makes near-boundary generate
-    # cells commit their COARSE structure earlier in the schedule (following
-    # the preserved rect outward) than far-interior cells, approximating an
-    # autoregressive-in-space factorization of the generate region conditioned
-    # on the known content. Only the low-frequency band is committed (high-
-    # frequency detail keeps refining every step); this is a biased continuity
-    # regularizer, not an exact sampler change. 0 disables the proximal
-    # entirely (default; byte-identical to B1 alone).
+    # SD/SDXL/MOSS low-frequency commitment; zero preserves the base sampler.
+    # EMA/revisit contract: docs/audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md.
     "outpaint_commit_strength": 0.0,
     # Schedule progress (0-1) fraction at which boundary-touching generate
     # cells (distance 0) start committing.

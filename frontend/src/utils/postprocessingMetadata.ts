@@ -81,3 +81,7 @@ export function outpaintResamplingVisits(parameters: unknown): string | undefine
   if(typeof completed!=="number" || typeof planned!=="number" || !Number.isSafeInteger(completed) || !Number.isSafeInteger(planned) || completed<0 || planned<completed) return undefined;
   return `${completed}/${planned}`;
 }
+
+export function outpaintCommitFrontWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters,["commit_front"]);
+}

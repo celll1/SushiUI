@@ -1131,6 +1131,11 @@ export interface OutpaintParams extends GenerationParams {
   outpaint_resample_count?: number;
   // B2 jump-back length ("u", in step indices) for each resample cycle.
   outpaint_jump_length?: number;
+  // Distance-graded low-frequency EMA commitment.
+  outpaint_commit_strength?: number;
+  outpaint_commit_near?: number;
+  outpaint_commit_far?: number;
+  outpaint_commit_distance?: number;
   // B3 continuity fix (SD/SDXL only): masked self-attention KV injection --
   // a noise-matched reference composite built from the preserved rect's own
   // clean latents, restricted to known-region tokens via spatial masking,
@@ -4546,6 +4551,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
   if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
   // In-loop continuity; MOSS supports B1/B2.
+  for (const key of ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"] as const) {
+    if (paramsWithImages[key] !== undefined) formData.append(key,String(paramsWithImages[key]));
+  }
   if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
   if (paramsWithImages.outpaint_resample_count !== undefined) formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count));
   if (paramsWithImages.outpaint_jump_length !== undefined) formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length));

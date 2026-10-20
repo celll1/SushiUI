@@ -38,6 +38,7 @@ import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
+import OutpaintCommitControls from "../common/OutpaintCommitControls";
 import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
@@ -443,6 +444,10 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "outpaint_resample_count",
     "outpaint_jump_length",
     "outpaint_reference_strength",
+    "outpaint_commit_strength",
+    "outpaint_commit_near",
+    "outpaint_commit_far",
+    "outpaint_commit_distance",
   ],
   acceleration: [
     "spectrum_enable",
@@ -500,7 +505,8 @@ function isOutpaintOptionsTabActive(tabId: OutpaintOptionsTabId, params: Outpain
         Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0 ||
         (params.outpaint_boundary_color_strength ?? 0.25) !== 0 ||
         (params.outpaint_resample_count ?? 1) > 1 ||
-        (params.outpaint_reference_strength ?? 0) > 0
+        (params.outpaint_reference_strength ?? 0) > 0 ||
+        Number(params.outpaint_commit_strength) > 0
       );
     case "acceleration":
       return !!params.spectrum_enable || !!params.fbcache_enable;
@@ -2785,13 +2791,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           )}
         </div>
 
-        {/* In-loop continuity fixes B1/B2/B3 (SD/SDXL only; core.inference.
-            custom_sampling's outpaint_noise_init-gated mechanisms). Unlike
-            the post-decode seam mechanisms above, these run inside the
-            denoise loop itself. See backend/api/param_defaults.py
-            OUTPAINT_DEFAULTS outpaint_boundary_color_strength /
-            outpaint_resample_count / outpaint_jump_length /
-            outpaint_reference_strength. */}
+        {/* B3 remains SD/SDXL-only. */}
         <div className="space-y-4 lg:col-span-2">
           <div className="text-sm font-medium text-gray-300">In-loop Continuity（境界連続性）</div>
           <div className="space-y-2">
@@ -2857,6 +2857,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               onChange={(e) => setParams({ ...params, outpaint_reference_strength: parseFloat(e.target.value) })}
             />
           </div>
+          <OutpaintCommitControls value={params} defaults={generationDefaults?.outpaint}
+            supported={archSupportsFeature(archCapabilities,loadedArchType,"outpaint_commit_front")} disabled={isGenerating}
+            onChange={patch=>setParams(previous=>({...previous,...patch}))} />
         </div>
       </div>
     ),

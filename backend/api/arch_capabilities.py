@@ -5,7 +5,7 @@ ARCH_SUPPORTED_VALUES. Generation routes and the schema endpoint share this tabl
 """
 from typing import Any, Dict, List, Optional, Tuple
 
-from api.param_defaults import GENERATION_DEFAULTS, TRAINING_DEFAULTS
+from api.param_defaults import GENERATION_DEFAULTS, TRAINING_DEFAULTS, OUTPAINT_DEFAULTS
 from core.training.concept_support import CONCEPT_ORDER_SUPPORT
 
 # Text-result generation is a positive capability axis. It cannot live in
@@ -68,6 +68,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     ],
     "vae_drift_correction": ["vae_drift_correction"],
     "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
+    "outpaint_commit_front": ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"],
     "outpaint_resampling": ["outpaint_resample_count","outpaint_jump_length"],
     "outpaint_continuity": ["outpaint_boundary_color_strength","outpaint_preview_unpinned_x0"],
     "outpaint_reconciliation": ["outpaint_seam_fix","outpaint_seam_membrane","outpaint_seam_membrane_band","outpaint_seam_tone_strength","outpaint_seam_tone_band","outpaint_seam_offset_prop","outpaint_paste_feather_px","outpaint_preserve_mode"],
@@ -178,6 +179,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "outpaint_reconciliation": "outpaint pixel reconciliation",
     "outpaint_continuity": "outpaint B1 and raw clean preview",
     "outpaint_resampling": "outpaint B2 RePaint",
+    "outpaint_commit_front": "outpaint commitment front",
     "boundary_relax": "boundary determinism relaxation",
     "seam_structure": "seam structure continuity",
     "regional_prompt": "generated-region additional prompts (region_*)",
@@ -937,7 +939,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1057,6 +1059,7 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 for _a in [a for a in _ALL_ARCHS if a not in ('sd15','sdxl','moss_image')]:
     _add(_a, 'outpaint_continuity', 'B1 and raw clean preview are not wired for this architecture')
     _add(_a, 'outpaint_resampling', 'B2 RePaint is not wired for this architecture')
+    _add(_a, 'outpaint_commit_front', 'commit-front is not wired for this architecture')
 
 for _a in ('ltx2','minimax_h3','acestep','minimax_music3','yue2'):
     _add(_a, 'outpaint_reconciliation', 'image outpaint reconciliation is not wired for this architecture')
@@ -2442,6 +2445,10 @@ def check_arch_capabilities(params: Dict[str, Any], arch: str,
             if (fill["inpaint_fill_mode"] == "original" or fill["inpaint_fill_strength"] == 0
                     or fill["inpaint_fill_mode"] == "blur" and fill["inpaint_blur_strength"] == 0
                     or not any(_is_user_set(params, k, defaults) for k in trigger_keys)):
+                continue
+        elif feature == "outpaint_commit_front":
+            key="outpaint_commit_strength"
+            if params.get(key,(defaults or {}).get(key,OUTPAINT_DEFAULTS[key]))==0:
                 continue
         elif feature == "ming_image_01_partition":
             from core.models.ming_image_01.partition_generation import normalize_partition_config

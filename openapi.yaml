@@ -21274,7 +21274,7 @@ components:
               minimum: 0.0
               maximum: 1.0
               description: |
-                SD/SDXL only. EXPERIMENTAL, off by default. Boundary-outward
+                SD/SDXL/MOSS. EXPERIMENTAL, off by default. Boundary-outward
                 commitment front: augments the in-loop x0-space projection
                 with a distance-graded, low-frequency, EMA-anchored proximal
                 that makes generate cells near the preserved rectangle commit
@@ -21285,7 +21285,12 @@ components:
                 artifacts (razor cuts, haze, doubled features) at the cost of
                 a mild bias toward the preserved region's layout near the
                 boundary. 0 disables the proximal entirely (byte-identical to
-                the boundary-color/resample/reference mechanisms alone).
+                the boundary-color/resample/reference mechanisms alone). MOSS applies this
+                to native flow clean predictions before SSC/BDR/B1 in every solver stage.
+                Anchor EMA advances once at each new logical step after 10% progress;
+                B2 revisits and extra solver stages reuse the current anchor.
+                Distance and blur are measured on the active packed codec grid.
+                Per-image application and anchor-update receipts are persisted.
               example: 0.35
             outpaint_commit_near:
               type: number
@@ -21293,7 +21298,7 @@ components:
               minimum: 0.0
               maximum: 1.0
               description: |
-                SD/SDXL only. Schedule progress fraction (0-1) at which
+                SD/SDXL/MOSS. Schedule progress fraction (0-1) at which
                 generate cells directly touching the preserved rectangle's
                 boundary begin committing under `outpaint_commit_strength`.
               example: 0.35
@@ -21303,7 +21308,7 @@ components:
               minimum: 0.0
               maximum: 1.0
               description: |
-                SD/SDXL only. Schedule progress fraction (0-1) at which the
+                SD/SDXL/MOSS. Schedule progress fraction (0-1) at which the
                 farthest generate cells (at or beyond
                 `outpaint_commit_distance` from the boundary) begin
                 committing under `outpaint_commit_strength`.
@@ -21313,7 +21318,7 @@ components:
               default: 32.0
               minimum: 1.0
               description: |
-                SD/SDXL only. Distance, in latent cells, from the preserved
+                SD/SDXL/MOSS. Distance, in latent cells, from the preserved
                 rectangle's boundary at which the per-cell commit-progress
                 schedule saturates to `outpaint_commit_far`. Cells farther
                 than this all commit at `outpaint_commit_far`.

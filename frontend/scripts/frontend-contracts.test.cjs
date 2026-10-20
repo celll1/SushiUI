@@ -659,3 +659,18 @@ test('outpaint B2 uses server defaults, explicit counts and persisted visit rece
   assert.equal(outpaintResamplingVisits({moss_image_actual:{outpaint_resampling:{completed_visits:2,planned_visits:1}}}),undefined);
   assert.equal(outpaintResamplingVisits({}),undefined);
 });
+
+test('outpaint commitment controls preserve schema defaults and explicit zero', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  const options={outpaint_commit_strength:0,outpaint_commit_near:0,outpaint_commit_far:1,outpaint_commit_distance:16};
+  await api.generateOutpaint({},image);await api.generateOutpaint(options,image);
+  for(const [key,value] of Object.entries(options)){assert.equal(sent[0].get(key),null);assert.equal(sent[1].get(key),String(value));}
+  const {outpaintCommitFrontWasApplied}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{commit_front:{applied}},JSON.stringify({commit_front:{applied}})])
+    assert.equal(outpaintCommitFrontWasApplied({moss_image_actual:actual}),applied);
+  assert.equal(outpaintCommitFrontWasApplied({}),undefined);
+});

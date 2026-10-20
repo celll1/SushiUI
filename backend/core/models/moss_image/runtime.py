@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, commit=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -59,6 +59,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
     guides=tuple(reference_guides or ())
+    if commit is not None and (source is None or mask is None or commit.shape!=shape):raise ValueError('MOSS commit-front requires matching source latents and repaint mask')
     if outpaint is not None and (source is None or mask is None or outpaint.shape!=shape):raise ValueError('MOSS outpaint continuity requires matching source latents and repaint mask')
     if boundary is not None and (source is None or mask is None or boundary.shape!=shape):raise ValueError('MOSS BDR requires matching source latents and repaint mask')
     if seam is not None and (source is None or mask is None or seam.shape!=shape):raise ValueError('MOSS seam correction requires matching source latents and repaint mask')
@@ -248,6 +249,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 style_guidance=groups if independent else [],style=[] if styler is None else styler.state(index,len(times))))
         if regional is not None and regional.options['region_prompt_method']=='attention' and not regional.record['applied']:
             regional.record['reason']='no_effective_conditioning'
+        if commit is not None:prediction=commit.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
         if seam is not None:
             prediction=seam.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
         if outpaint is not None and progress is not None:outpaint.capture(latents,prediction,sigma)

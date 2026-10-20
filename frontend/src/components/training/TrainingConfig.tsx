@@ -8052,7 +8052,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p>
               {isMossImageModel
-                ? "Native Qwen image tokens condition the positive branch. Use live encoding, or swap/disk cache/CPU prefetch with frozen Qwen, on static paired datasets; Full can independently update vision with the native vision option. CFG dropout removes both caption and references."
+                ? "Native Qwen image tokens condition the positive branch. Static items keep explicit references; journaled online targets remain unpaired. Use live encoding for Qwen updates, or swap/disk cache/CPU prefetch with frozen Qwen. The native vision option is independent of language training. CFG dropout removes both caption and references."
                 : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}

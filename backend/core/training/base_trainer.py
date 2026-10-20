@@ -18496,9 +18496,12 @@ class BaseTrainer(ABC):
                 if _moss_online_journal:
                     if not _moss_online_concept:
                         from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
-                        batches=prepare_online_epoch(self,batches,datasets,epoch)
+                        batches=prepare_online_epoch(self,batches,datasets,epoch,manager=bucket_manager)
                     if total_steps is None:
-                        planned_total=self._crop_step_offsets[-1]+self._moss_online_ref['prefix_injected_batches']*multi_noise_timesteps
+                        if self._crop_step_offsets is None:
+                            from core.models.moss_image.online_reference import planned_total as reference_total
+                            planned_total=reference_total(self._moss_online_ref,epoch,num_epochs,multi_noise_timesteps)
+                        else:planned_total=self._crop_step_offsets[-1]+self._moss_online_ref['prefix_injected_batches']*multi_noise_timesteps
                         if planned_total!=actual_total_steps:
                             actual_total_steps=planned_total
                             self._reanchor_lr_schedule_total(actual_total_steps,global_step)
@@ -18979,7 +18982,7 @@ class BaseTrainer(ABC):
                 # bound and let training run to an epoch-derived count instead of stopping at
                 # total_steps (the loop stop condition at global_step >= actual_total_steps).
                 if (epoch == start_epoch and self._crop_step_offsets is None
-                        and self._moss_concept_resolution is None
+                        and not _moss_online_journal and self._moss_concept_resolution is None
                         and total_steps is None
                         and not self._concept_multiplier_active
                         and not (_ledger_resume and self._resume_plan_rebased)):

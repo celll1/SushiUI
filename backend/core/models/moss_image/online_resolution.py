@@ -119,8 +119,9 @@ def _source(trainer,row):
     with Image.open(path) as image:
         if list(image.size)!=row['size']:raise ValueError('MOSS online source dimensions changed')
     if row['identity']!=f"danbooru://{row['post_id']}/{row['sha256']}":raise ValueError('MOSS online source identity differs')
-    return dict(image_path=str(path),width=row['size'][0],height=row['size'][1],caption=row['caption'],
-        _sample_identity=row['identity'],_moss_online_identity=row['identity'],_moss_online=True,_danbooru=True)
+    from .reference_training import bind_online
+    return bind_online(trainer,dict(image_path=str(path),width=row['size'][0],height=row['size'][1],caption=row['caption'],
+        _sample_identity=row['identity'],_moss_online_identity=row['identity'],_moss_online=True,_danbooru=True))
 
 
 def item(trainer,row,epoch,dataset):

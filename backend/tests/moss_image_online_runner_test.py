@@ -14,7 +14,7 @@ from moss_image_training_public_test import test_public_http_create_edit_and_yam
 @pytest.mark.parametrize('plan_mode',['concept','priority'])
 @pytest.mark.parametrize('method',['lora','relora','full_finetune','controlnet'])
 @pytest.mark.parametrize('moss_marker',[True,False])
-def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode,*,pixel_strategy=None,latent_mode=None,extra_options=None):
+def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,moss_marker,plan_mode,*,pixel_strategy=None,latent_mode=None,extra_options=None,reference_images=None,return_instances=False):
     from core.training import train_runner as runner
     from database.models import TrainingRun
     options=dict(concept_batch_order=dict(D['concept_batch_order'],**dict(concept(),batch_multiplier=1)),danbooru_aug_enable=True,
@@ -41,7 +41,7 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
     monkeypatch.setattr(runner,'get_training_db',database)
     monkeypatch.setattr(runner,'get_datasets_db',database)
     monkeypatch.setattr(runner,'ensure_training_schema',lambda:None)
-    monkeypatch.setattr(runner,'get_dataset_items_cached',lambda **kwargs:[dict(image_path=str(image),caption='cat',raw_caption='cat',width=128,height=128,is_tags_format=True,tag_data=[dict(tag='cat',category='Character')])])
+    monkeypatch.setattr(runner,'get_dataset_items_cached',lambda **kwargs:[dict(image_path=str(image),caption='cat',raw_caption='cat',width=128,height=128,is_tags_format=True,tag_data=[dict(tag='cat',category='Character')],**(dict(reference_images=list(reference_images)) if reference_images is not None else {}))])
     monkeypatch.setattr(runner,'_validate_latent_io',lambda *args:None)
     monkeypatch.setattr(runner,'TrainingProgressReporter',lambda *args:SimpleNamespace(publish=lambda *a,**k:None,close=lambda:None))
     monkeypatch.setattr(runner.signal,'signal',lambda *args:None)
@@ -100,3 +100,4 @@ def test_public_geometry_reaches_worker_dispatch(tmp_path,monkeypatch,method,mos
         else:assert instances[0]._moss_concept_resolution is None
     with factory() as db:assert db.get(TrainingRun,run_id).status=='completed'
     engine.dispose();assert not torch.cuda.is_initialized()
+    if return_instances:return instances

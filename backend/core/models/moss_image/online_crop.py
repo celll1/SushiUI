@@ -34,7 +34,8 @@ def policy(config):
     if not config.get('danbooru_aug_enable',D['danbooru_aug_enable']):return None
     from .online_concept import contract
     concept=contract(config)
-    if not config.get('crop_augment_enable',D['crop_augment_enable']) and concept is None:return None
+    references=config.get('use_reference_images',D['use_reference_images'])
+    if not config.get('crop_augment_enable',D['crop_augment_enable']) and concept is None and not references:return None
     for key in ('danbooru_aug_enable','crop_augment_enable'):
         if type(config.get(key,D[key])) is not bool:raise ValueError('MOSS '+key+' must be boolean')
     interval=config.get('danbooru_aug_injection_interval',D['danbooru_aug_injection_interval'])
@@ -52,8 +53,11 @@ def policy(config):
     curriculum=settings(config)
     if curriculum is not None:value['resolution_curriculum']=dict(format='moss-online-crop-curriculum-v1',options=curriculum)
     if concept is not None:value['concept']=concept
+    if references:value['native_references']='moss-native-online-unpaired-v1'
     if not config.get('crop_augment_enable',D['crop_augment_enable']):
         value['geometry']=dict(format='moss-online-concept-resolution-v1',transform=config.get('bucket_strategy',D['bucket_strategy']))
+    if references and concept is None and not config.get('crop_augment_enable',D['crop_augment_enable']):
+        value['geometry']['format']='moss-online-reference-resolution-v1'
     if value.get('geometry') and value['geometry']['transform']=='random_crop':
         value['geometry']['dynamic_pixel_fit']='moss-random-pixel-fit-v1'
     return value
@@ -140,9 +144,10 @@ def _item(trainer,row,epoch):
     if spec!=expected:raise ValueError('MOSS online crop differs from the active deterministic plan')
     if spec.bucket_w%trainer._arch_pixel_align() or spec.bucket_h%trainer._arch_pixel_align():
         raise ValueError('MOSS online crop violates the active codec/U-Net alignment')
-    return dict(image_path=str(path),caption=row['caption'],width=spec.bucket_w,height=spec.bucket_h,
+    from .reference_training import bind_online
+    return bind_online(trainer,dict(image_path=str(path),caption=row['caption'],width=spec.bucket_w,height=spec.bucket_h,
         bucket_width=spec.bucket_w,bucket_height=spec.bucket_h,_crop_spec=spec,_moss_online_identity=row['identity'],
-        _moss_online=True,_danbooru=True)
+        _moss_online=True,_danbooru=True))
 
 
 def _read(trainer,ref,epoch):
@@ -172,9 +177,11 @@ def recorded_epoch(trainer,epoch):
     return ref,_read(trainer,ref,epoch) if ref is not None else None
 
 
-def prepare_epoch(trainer,batches,datasets,epoch):
+def prepare_epoch(trainer,batches,datasets,epoch,*,manager=None):
     active=policy(trainer.config)
     if active is None:return batches
+    from .online_reference import regular,record as regular_record,item as regular_item,progress
+    ordinary=regular(active)
     base=_base_records(batches);base_sha=digest(encoded(base))
     folder=root(trainer)
     ref,value=recorded_epoch(trainer,epoch)
@@ -192,14 +199,15 @@ def prepare_epoch(trainer,batches,datasets,epoch):
             groups=defaultdict(list)
             for item in ready or []:
                 trainer._check_stop_requested()
-                row=_record(trainer,item,epoch);spec=row['crop']
-                if (spec['bucket_w'],spec['bucket_h']) not in trainer._unfittable_buckets:
-                    groups[spec['bucket_w'],spec['bucket_h']].append(row)
+                row=regular_record(trainer,item,epoch,manager) if ordinary else _record(trainer,item,epoch)
+                geometry=tuple(row['geometry']) if ordinary else (row['crop']['bucket_w'],row['crop']['bucket_h'])
+                if geometry not in trainer._unfittable_buckets:groups[geometry].append(row)
             schedule.extend(groups.values());injected+=len(groups)
         previous=getattr(trainer,'_moss_online_ref',None) or getattr(trainer,'_moss_online_resume_ref',None) or {}
         prior=previous.get('prefix_injected_batches',0) if previous.get('epoch',-1)<epoch else 0
         value=dict(format=FORMAT,epoch=epoch,policy=active,base_sha256=base_sha,base_batches=len(base),prior_injected_batches=prior,
             injected_batches=injected,batches=schedule)
+        if ordinary:progress(value,previous)
         state=getattr(trainer.crop_planner,'online_state',None)
         if callable(state):value['curriculum']=state(epoch,len(base))
         data=encoded(value);sha=digest(data);name=f'epoch-{epoch:06d}-{sha}.json';atomic(folder/name,data)
@@ -212,13 +220,14 @@ def prepare_epoch(trainer,batches,datasets,epoch):
             if row['kind']=='base':
                 pair=lookup.get((row['dataset'],row['image_path']))
                 if pair is None:raise ValueError('MOSS online journal base item is missing')
-            elif row['kind']=='online':pair=(_item(trainer,row,epoch),datasets[0])
+            elif row['kind']=='online':pair=((regular_item(trainer,row,epoch,manager) if ordinary else _item(trainer,row,epoch)),datasets[0])
             else:raise ValueError('Invalid MOSS online journal row kind')
             members.append(pair)
-        if not members or len({(i['width'],i['height']) for i,_ in members})!=1:
+        if not members or len({(i.get('bucket_width',i.get('width')),i.get('bucket_height',i.get('height'))) for i,_ in members})!=1:
             raise ValueError('MOSS online batches must contain one physical crop geometry')
         result.append(members)
     trainer._moss_online_ref=dict(ref,base_batches=value['base_batches'],total_batches=len(result),injected_batches=value['injected_batches'],prefix_injected_batches=value['prior_injected_batches']+value['injected_batches'])
+    if ordinary:trainer._moss_online_ref['reference_progress']=value['reference_progress']
     finish=getattr(trainer.crop_planner,'finish_online_epoch',None)
     if callable(finish):
         finish(trainer,value);trainer._moss_online_ref['curriculum']=value['curriculum']
@@ -270,6 +279,8 @@ def queue(trainer,value):
         planner=trainer.crop_planner or getattr(trainer,'_moss_concept_resolution',None)
         validate=getattr(planner,'validate_online_journal',None)
         if callable(validate):validate(data)
+        from .online_reference import regular,validate_progress
+        if regular(policy(trainer.config)):validate_progress(data,ref,step=value['step'],mnt=trainer._grad_mnt_online)
         expected=data['prior_injected_batches']+data['injected_batches']
         if ref.get('prefix_injected_batches')!=expected:raise ValueError('MOSS online runtime batch count differs')
     from .dynamic_crop import queue as pixel_queue

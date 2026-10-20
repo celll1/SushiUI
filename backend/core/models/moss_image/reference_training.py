@@ -25,8 +25,8 @@ def validate_config(config):
         raise ValueError('Invalid MOSS native reference encoding mode')
     if mode!='onthefly_gpu' and (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder'])):
         raise ValueError('MOSS reference buffers and caches require a frozen Qwen encoder')
-    if config.get('danbooru_aug_enable',D['danbooru_aug_enable']):
-        raise ValueError('MOSS native reference training requires static datasets; online reference journals are not connected')
+    if config.get('danbooru_aug_enable',D['danbooru_aug_enable']) and config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
+        raise ValueError('MOSS online native references require a fixed dataset selection')
     path=config.get('base_model_path') or config.get('model_path')
     if path:
         from .reference_processor import inspect
@@ -125,6 +125,7 @@ def configure(trainer,datasets,enabled,*,resume_policy=None):
     policy=resume_policy if resume_policy is not None else trainer.config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])
     trainer._moss_reference_ledger=policy=='rebase_remaining'
     trainer._moss_reference_bindings={};trainer._moss_reference_sources={}
+    trainer._moss_online_reference_bindings=set()
     trainer._moss_reference_dataset_sha256=None
     for dataset in datasets:
         for item in dataset.items:item.pop(REFERENCE_IDENTITY,None)
@@ -162,6 +163,7 @@ def recipe(trainer):
     if value is not None:
         result=(dict(value,source_manifest='moss-native-reference-ledger-v1') if getattr(trainer,'_moss_reference_ledger',False)
             else dict(value,dataset_sha256=getattr(trainer,'_moss_reference_dataset_sha256',None)))
+        if trainer.config.get('danbooru_aug_enable',D['danbooru_aug_enable']):result['online_items']='moss-native-online-unpaired-v1'
         if trainer.config.get('text_encoding_mode',D['text_encoding_mode'])=='pre_encoded_cache':
             from .reference_cache import FORMAT as cache_format
             result['cache_format']=cache_format
@@ -175,11 +177,36 @@ def recipe(trainer):
 
 def checked_images(trainer,item,dataset_id):
     key=(str(dataset_id),str(Path(item['image_path']).resolve()));references=paths(item)
+    if item.get('_moss_online'):
+        _online_source(trainer,item)
+        if (key[1],item['_moss_online_identity']) not in getattr(trainer,'_moss_online_reference_bindings',set()):
+            raise ValueError('MOSS online reference item is not bound to an owned journal')
+        return [],[]
     if trainer._moss_reference_bindings.get(key)!=references:raise ValueError('MOSS reference pairing changed during training')
     images,rows=load_images(references)
     if any(trainer._moss_reference_sources.get(path)!=row for path,row in zip(references,rows)):
         raise ValueError('MOSS reference image content changed during training')
     return images,rows
+
+
+def _online_source(trainer,item):
+    if (not trainer.config.get('danbooru_aug_enable',D['danbooru_aug_enable']) or not item.get('_moss_online')
+            or paths(item) or item.get('_ve_reconstruction_mode')):
+        raise ValueError('MOSS online items must have no implicit or supplied references')
+    identity=item.get('_moss_online_identity')
+    if not isinstance(identity,str) or not identity.startswith('danbooru://'):raise ValueError('Invalid MOSS online reference identity')
+    from .online_crop import _path
+    expected=_path(trainer,identity.rsplit('/',1)[-1])
+    if expected.resolve()!=Path(item['image_path']).resolve():raise ValueError('MOSS online reference item differs from its owned media')
+
+
+def bind_online(trainer,item):
+    if active(trainer):
+        _online_source(trainer,item)
+        bindings=getattr(trainer,'_moss_online_reference_bindings',None)
+        if bindings is None:raise ValueError('MOSS native references are not configured for online items')
+        bindings.add((str(Path(item['image_path']).resolve()),item['_moss_online_identity']))
+    return item
 
 
 def source_identity(references,rows):

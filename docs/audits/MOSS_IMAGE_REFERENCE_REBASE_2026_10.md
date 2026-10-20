@@ -35,7 +35,7 @@ live browser interaction has not been performed.
 
 ## Remaining goal work
 
-Native-reference online collection/journals remain refused separately. Downloaded
+Native-reference online collection is now covered by the [online audit](MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md); online dataset rebase remains refused. Downloaded
 items must not implicitly become their own reference images. External VE routing,
 teacher initialization, broader feature combinations and official-weight GPU
 quality/performance remain work toward the full MOSS goal.

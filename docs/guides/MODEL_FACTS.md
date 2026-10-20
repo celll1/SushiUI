@@ -4125,3 +4125,11 @@ old checkpoints do not silently acquire a rebase ledger. Four methods/encoding
 modes, selected pending MNT/GAS/EMA and mutable visual continuation are CPU covered.
 Native-reference online collection and broader/GPU/browser acceptance remain open.
 See `docs/audits/MOSS_IMAGE_REFERENCE_REBASE_2026_10.md`.
+
+MOSS native-reference online follow-up (2026-10-20): static explicit references
+compose with owned, unpaired collected targets. Ordinary bucket/no-bucket geometry
+now uses immutable epoch journals alongside existing crop/concept schedules.
+Stable post/content sample identities preserve buffered latent continuation after
+moving output folders. Runtime recipes bind this policy; online dataset rebase
+remains refused. Recorded epochs replay; future unrecorded inputs are fresh.
+See `docs/audits/MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md` for acceptance and limits.

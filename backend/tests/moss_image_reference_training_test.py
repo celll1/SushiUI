@@ -112,7 +112,7 @@ def test_reference_content_pairing_null_and_processor_contract(tmp_path):
 
 
 @pytest.mark.parametrize('change',[dict(text_encoding_mode='swap_onthefly',train_text_encoder=True),dict(text_encoding_mode='cpu_prefetch',train_text_encoder=True),
-    dict(text_encoding_mode='pre_encoded_cache',train_text_encoder=True),dict(danbooru_aug_enable=True)])
+    dict(text_encoding_mode='pre_encoded_cache',train_text_encoder=True),dict(danbooru_aug_enable=True,resume_dataset_change_policy='rebase_remaining')])
 def test_reference_modes_refuse_before_model_load(change):
     with pytest.raises(ValueError):refs.validate_config({**dict(use_reference_images=True,text_encoding_mode='onthefly_gpu'),**change})
 

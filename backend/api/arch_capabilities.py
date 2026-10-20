@@ -649,7 +649,7 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
 # MOSS compiles block math; other DiTs do not consult the generation flag.
 for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "use_torch_compile",
-         "torch.compile is only applied to the SD1.5/SDXL U-Net; this DiT architecture ignores it")
+         "generation torch.compile is not wired for this architecture")
 
 # Dynamic thresholding and CFG rescale remain U-Net-only. CFG scheduling is a
 # separate capability because classic cond/uncond guidance is also used by
@@ -925,7 +925,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1033,13 +1033,10 @@ for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "inpaint_fill", "Masked latent initialization is only wired for SD1.5/SDXL and MOSS image editing")
 
-# In-loop hard-flatten: the decode -> flat-region hard-replace -> encode -> latent
-# injection is implemented in the SD1.5/SDXL custom sampling loops (Euler-validated
-# x0 injection). The DiT archs use bespoke flow-matching samplers and PIL-returning
-# decode funnels, so the flag is accepted but not applied there.
-for _a in _DIT_ARCHS:
+# MOSS applies the shared pixel correction in its native flow coordinates.
+for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "flatten_in_loop",
-         "in-loop hard background flatten is only implemented for the SD1.5/SDXL sampling loops")
+         "in-loop hard background flatten is not wired for this architecture")
 
 # TE override: only sound on SD1.5/SDXL, where either a custom-TE checkpoint's
 # trained bridge adapters absorb the swap, or a stock CLIP encoder is substituted

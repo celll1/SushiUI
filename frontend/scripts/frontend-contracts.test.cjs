@@ -404,3 +404,55 @@ test('generation compile status reads effective execution without changing reque
   const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
   assert(viewer.includes('generationCompileWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });
+
+test('in-loop flatten transport omits unspecified options and preserves explicit settings', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const enabled of [true, false, undefined]) {
+    const params = enabled === undefined ? { prompt: 'a cat' } :
+      { prompt: 'a cat', flatten_in_loop: enabled, flatten_in_loop_last_steps: 1, flatten_in_loop_min_region: .005 };
+    for (const [name, args] of [['generateTxt2Img', [params]], ['generateImg2Img', [params, image]],
+      ['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).get('flatten_in_loop'), enabled === undefined ? null : String(enabled));
+      assert.equal(sent.at(-1).get('flatten_in_loop_last_steps'), enabled === undefined ? null : '1');
+      assert.equal(sent.at(-1).get('flatten_in_loop_min_region'), enabled === undefined ? null : '0.005');
+    }
+  }
+});
+
+test('in-loop flatten reads image-specific actual status and retains unknown historical receipts', () => {
+  const { inLoopFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { flatten_in_loop: { applied, batch_applied: true } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { flatten_in_loop: true, moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(inLoopFlattenWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{bad' },
+    { moss_image_actual: { postprocessing: { color_flatten: { applied: true } } } },
+    { moss_image_actual: { postprocessing: { flatten_in_loop: { applied: 'false' } } } }]) {
+    assert.equal(inLoopFlattenWasApplied(parameters), undefined);
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('inLoopFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('all four panels describe MOSS flatten support and render schema-derived settings', () => {
+  for (const name of ['Txt2ImgPanel', 'Img2ImgPanel', 'InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+    assert(source.includes('Supported by SD/SDXL and MOSS.'));
+    assert(source.includes('params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps'));
+    assert(source.includes('params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region'));
+  }
+});

@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -104,6 +104,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0
     guide_revision=0
+    flatten_revision=0
     caches=TrajectoryCache(model,len(times),cache_options)
     styler=None
     if styles:
@@ -142,7 +143,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             if styler is not None and reference is not None and styler.active(index,len(times)):
                 value,captures=styler.predict(forward,reference,index=index,total=len(times),sigma=sigma,role=role,stage=stage,prefixes=prefixes)
                 actual=True
-            elif exact:value,actual=forward(),True
+            elif exact or flatten is not None and flatten.active(index,len(times)):value,actual=forward(),True
             else:value,actual=caches.predict((role,stage,tuple(skips),paired),sigma,forward)
             targets=(1 if prefixes is None else len(prefixes)) if actual else 0
             evaluations+=targets+captures
@@ -206,7 +207,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
             if styler is not None:revision=(revision,tuple(style.index for style in styler.active(index,len(times))))
-            caches.step(index,revision if not guides else (revision,guide_revision))
+            cache_revision=revision if not guides else (revision,guide_revision)
+            caches.step(index,cache_revision if flatten is None else (cache_revision,flatten_revision))
             fraction=(start+index)/len(scheduler.timesteps)
             active=slg_start<=fraction<slg_stop
             prediction=predict(latents,time,active,sigmas[index],"predictor")
@@ -297,6 +299,20 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                     record=receipt['reference_guides'];record['history_resets']+=int(reset)
                     record['steps'].append(dict(index=index,full_index=start+index,next_sigma=float(sigmas[index+1]),
                         progress=1000*index/max(len(times)-1,1),applied=applied,history_reset=reset,cache_revision=guide_revision))
+            if flatten is not None and flatten.active(index,len(times)):
+                corrected,record=flatten.correct(clean,index,len(times))
+                applied=any(item['applied'] for item in record['items'])
+                reset=applied and solver is not None and bool(sigmas[index+1]>0)
+                if applied:
+                    latents=latents+(1-sigmas[index+1])*(corrected-clean)
+                    clean=corrected
+                    flatten_revision+=1
+                if reset:solver=make_solver(scheduler,sampler,start+index+1)
+                flatten.record['history_resets']+=int(reset)
+                record.update(next_sigma=float(sigmas[index+1]),source_weight=float(1-sigmas[index+1]),
+                    history_reset=reset,cache_revision=flatten_revision)
+                if not torch.isfinite(latents).all() or not torch.isfinite(clean).all():
+                    raise ValueError('MOSS in-loop flatten produced nonfinite latents')
             if source is not None and mask is not None:
                 original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
                 latents=latents*mask+original*(1-mask)

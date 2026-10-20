@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1479,9 +1479,9 @@ export default function ImageGrid() {
                       <span className="text-gray-400">VAE Drift Correction:</span> enabled{vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
-                  {selectedImage.flatten_in_loop === 'True' && (
+                  {(selectedImage.parameters?.flatten_in_loop === true || selectedImage.flatten_in_loop?.toLowerCase() === 'true') && (
                     <div>
-                      <span className="text-gray-400">In-loop Background Flatten:</span> last {selectedImage.flatten_in_loop_last_steps || 3} steps, min region {selectedImage.flatten_in_loop_min_region || 0.02}
+                      <span className="text-gray-400">In-loop Background Flatten:</span> last {selectedImage.parameters?.flatten_in_loop_last_steps ?? selectedImage.flatten_in_loop_last_steps ?? "?"} steps, min region {selectedImage.parameters?.flatten_in_loop_min_region ?? selectedImage.flatten_in_loop_min_region ?? "?"}{inLoopFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
                   {Array.isArray(selectedImage.parameters?.loras) && selectedImage.parameters.loras.length > 0 ? (

@@ -17408,15 +17408,22 @@ components:
           type: boolean
           default: false
           description: |
-            In-loop hard-flatten of the flat background (SD1.5/SDXL only). On the
+            In-loop hard-flatten of the flat background (SD1.5/SDXL and MOSS). On the
             last N actual denoise steps the x0 prediction is decoded, the flat
             background region (largest connected low-gradient component touching the
             border) is detected and replaced with its dominant colour (feathered),
             re-encoded, and the correction injected back into the latents. Gated: if
             no confident flat region is found (area < flatten_in_loop_min_region) the
-            step is a no-op, so textured backgrounds are protected. DiT architectures
-            accept the flag and emit an unsupported_param warning. Default false =
-            byte-identical loop behaviour.
+            step injects no correction, so textured backgrounds are protected.
+            MOSS runs exact predictions on these steps, checks each batch image,
+            and adds (1-next_sigma)*(corrected_x0-x0) in native flow coordinates.
+            Applied corrections reset multistep history and invalidate trajectory
+            caches before the next step; source pins and final paste remain protected.
+            Active-codec decode/encode failures warn and skip that image; cancellation
+            propagates. Requested/effective receipts, counts and skips are in
+            moss_image_actual.postprocessing.flatten_in_loop. Saved batch images
+            have image-specific applied status and retain batch_applied. Other DiT paths
+            emit unsupported_param. Default false preserves the existing loop.
           example: false
         flatten_in_loop_last_steps:
           type: integer
@@ -17427,7 +17434,8 @@ components:
             Number of trailing ACTUAL denoise steps to inject on (relative to the real
             step sequence the loop executes, not a fixed fraction, so it is stable
             across step counts and accelerators). Larger N = flatter background but
-            more subject-detail cost (~6-7% wall-time per injection).
+            more subject-detail cost. MOSS adds one decode per batch image/selected step
+            and one encode per detected region; no MOSS timing estimate is established.
           example: 3
         flatten_in_loop_min_region:
           type: number
@@ -22105,7 +22113,7 @@ components:
           description: Requested VAE drift-correction flag, stringified on DB records. MOSS effective application is in parameters.moss_image_actual.postprocessing.vae_drift_correction.applied. MOSS passthrough PNGs omit the flat compatibility chunk while JSON retains the request and actual status.
         flatten_in_loop:
           type: string
-          description: Whether in-loop background flattening was enabled. Stringified boolean; emitted only when enabled.
+          description: Whether in-loop background flattening was enabled. Stringified boolean; MOSS omits the flat chunk when explicitly unapplied, retaining request and actual status in JSON.
         flatten_in_loop_last_steps:
           type: string
           description: Number of trailing steps over which in-loop flattening ran. Stringified integer; present only alongside `flatten_in_loop`.

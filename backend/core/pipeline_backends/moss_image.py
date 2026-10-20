@@ -41,6 +41,9 @@ class MossImageMixin:
             flatten=validate_strength(values['color_flatten_strength'])
             drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.inloop_flatten import settings as flatten_settings,describe as describe_inloop,InLoopFlatten
+        try:inloop=flatten_settings(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.generation_compile import enabled as compile_enabled,describe as describe_compile,GenerationCompile
         try:use_compile=compile_enabled(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -143,6 +146,7 @@ class MossImageMixin:
         if init_image is not None:params['moss_image_actual']['sampling']['edit_schedule']=dict(fix_steps=fix_steps,
             applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough')
         params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
+        params['moss_image_actual']['postprocessing']['flatten_in_loop']=describe_inloop(inloop)
         params['moss_image_actual']['inpaint_fill']=describe_fill(fill_options,mask_image is not None)
         params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
@@ -328,13 +332,14 @@ class MossImageMixin:
                 if control is not None:control.set_step(index,total)
                 return (session.execution_signature(),() if control is None else control.execution_signature())
             extra={} if control is None else dict(control=control,control_images=control_images)
+            flattener=InLoopFlatten(vae,device,cancel,warn,params['moss_image_actual']['postprocessing']['flatten_in_loop']) if inloop['enabled'] else None
             latent=sample_latents(model,scheduler,positive,positive_mask,negative=negative,negative_mask=negative_mask,
                 cache_params=cache_options,sampler=values['sampler'],schedule_type=values['schedule_type'],guidance=guidance,nag=nag,nag_negative=nag_negative,nag_negative_mask=nag_negative_mask,
                 ancestral_generator=[torch.Generator('cpu').manual_seed(ancestral+i) for i in range(batch)],receipt=params['moss_image_actual']['sampling'],
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,initial_source=initial_source,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,initial_source=initial_source,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_compile()
             finish_swap()

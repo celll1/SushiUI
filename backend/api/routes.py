@@ -631,7 +631,7 @@ class GenerationParams(BaseModel):
     vae_tile_mode: str = GENERATION_DEFAULTS["vae_tile_mode"]  # "blend" | "context"
     vae_tile_global_norm: bool = GENERATION_DEFAULTS["vae_tile_global_norm"]  # two-pass whole-image GroupNorm stats
     color_flatten_strength: int = GENERATION_DEFAULTS["color_flatten_strength"]  # 0-100 chroma smoothing; 0=off
-    flatten_in_loop: bool = GENERATION_DEFAULTS["flatten_in_loop"]  # in-loop hard-flatten of flat bg (SD1.5/SDXL)
+    flatten_in_loop: bool = GENERATION_DEFAULTS["flatten_in_loop"]  # in-loop hard-flatten of flat background
     flatten_in_loop_last_steps: int = GENERATION_DEFAULTS["flatten_in_loop_last_steps"]  # inject on last N actual steps
     flatten_in_loop_min_region: float = GENERATION_DEFAULTS["flatten_in_loop_min_region"]  # flat-region area gate
     # Spectrum (Adaptive Spectral Feature Forecasting) acceleration

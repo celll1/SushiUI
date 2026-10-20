@@ -3610,7 +3610,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             onChange={(e) => setParams({ ...params, flatten_in_loop: e.target.checked })}
             className="rounded"
           />
-          <label htmlFor="flatten_in_loop_i2i" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; SD/SDXL only for now.">
+          <label htmlFor="flatten_in_loop_i2i" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; Supported by SD/SDXL and MOSS.">
             In-loop background flatten（背景ベタ塗り化）
           </label>
         </div>
@@ -3619,7 +3619,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Number of final denoise steps to apply the correction on; more = flatter background but more subject-detail change and +decode/encode cost per step.">
               Flatten last N steps
               <NumberInput min={1} max={16} step={1}
-                value={params.flatten_in_loop_last_steps ?? 3}
+                value={params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps}
                 defaultValue={3}
                 placeholder="3"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_last_steps: v })}
@@ -3628,7 +3628,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Minimum fraction of the image the detected flat region must cover; below it the feature is a no-op (protects textured backgrounds).">
               Min region fraction
               <NumberInput min={0.005} max={0.5} step="any" parse="float"
-                value={params.flatten_in_loop_min_region ?? 0.02}
+                value={params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region}
                 defaultValue={0.02}
                 placeholder="0.02"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_min_region: v })}

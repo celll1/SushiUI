@@ -391,6 +391,7 @@ and must not be referenced as current contracts.
 - [MOSS initializer scope](../audits/MOSS_IMAGE_INITIALIZER_SCOPE_2026_10.md): API/YAML architecture guards, required-value enforcement and reproducible training census.
 - [MOSS host-state CPU acceptance](../audits/MOSS_IMAGE_HOST_STATE_CPU_2026_10.md): symbolic placement, strict unpinned negatives, unchanged production guards and Control disk-cache table correction.
 - [MOSS stochastic seed metadata](../audits/MOSS_IMAGE_SEED_METADATA_2026_10.md): flat PNG/JSON/DB seed parity, zero display, isolated replay and supplied-DB privacy checks.
+- [MOSS in-loop background Flatten](../audits/MOSS_IMAGE_INLOOP_FLATTEN_2026_10.md): active-codec pixel correction, native-flow coefficients, exact tail predictions, history invalidation and per-image effective receipts.
 - [MOSS generation block compilation](../audits/MOSS_IMAGE_GENERATION_COMPILE_2026_10.md): request-owned native block compilation, live adapter/offload state, fallback, restored forwards and CPU AOT/Inductor acceptance.
 - [MOSS masked content initialization](../audits/MOSS_IMAGE_INPAINT_FILL_2026_10.md): original/blur/noise/erase starting states, immutable source pins, effective metadata and CPU/official-VAE acceptance.
 - [MOSS measured VAE DC correction](../audits/MOSS_IMAGE_DRIFT_CORRECTION_2026_10.md): active-codec RGB bias, protected compositing, requested/effective metadata and CPU/official-VAE acceptance.

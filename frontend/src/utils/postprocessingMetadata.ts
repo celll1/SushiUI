@@ -28,3 +28,7 @@ export function inpaintFillWasApplied(parameters: unknown): boolean | undefined 
 export function generationCompileWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["torch_compile"]);
 }
+
+export function inLoopFlattenWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["postprocessing", "flatten_in_loop"]);
+}

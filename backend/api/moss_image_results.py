@@ -49,6 +49,12 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 "batch_size": 1, "width": image.width, "height": image.height,
                 "moss_image_actual": {**deepcopy(actual), "batch_index": index,
                     "requested_batch_size": len(images)}}
+            inloop = item_params["moss_image_actual"].get("postprocessing", {}).get("flatten_in_loop")
+            if isinstance(inloop, dict):
+                inloop["batch_applied"] = inloop["applied"]
+                inloop["applied"] = any(item.get("applied") and item.get("batch_index") == index
+                    for step in inloop.get("steps", []) for item in step.get("items", []))
+                inloop["image_index"] = index
             if warnings:
                 item_params["effective_warnings"] = warnings
             path = Path(settings.outputs_dir) / filename

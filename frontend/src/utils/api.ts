@@ -2986,9 +2986,9 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -3385,9 +3385,9 @@ export const generateImg2Img = async (
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -4355,9 +4355,9 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -4604,9 +4604,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));

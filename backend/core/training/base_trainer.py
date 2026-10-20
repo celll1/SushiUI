@@ -6433,10 +6433,12 @@ class BaseTrainer(ABC):
             # state (key remap + absmax copy; the quantization scheme is identical)
             # so momentum/variance carry over instead of crashing or resetting.
             _carry_step = 0
+            _needs_conversion = False
             try:
                 from core.training.optimizers.optimizer_state_convert import (
                     incompatible_optimizer_algorithm,
                     maybe_convert_optimizer_state,
+                    requires_optimizer_state_conversion,
                 )
                 _algorithm_change = incompatible_optimizer_algorithm(
                     optimizer_state, optimizer
@@ -6450,11 +6452,17 @@ class BaseTrainer(ABC):
                         "optimizer moments start fresh and warmup is re-armed"
                     )
                     return False
+                _needs_conversion = requires_optimizer_state_conversion(optimizer_state, optimizer)
                 _converted, _carry_step = maybe_convert_optimizer_state(
                     optimizer_state, optimizer, log_prefix=self.log_prefix
                 )
                 if _converted is not None:
                     optimizer_state = _converted
+                elif _needs_conversion:
+                    if transitioning:
+                        raise ValueError('DiT structure transition requires a valid optimizer format conversion')
+                    print(f"{self.log_prefix} [OptConvert] refusing unconverted foreign optimizer state")
+                    return False
                 elif type(optimizer).__name__ in {"AdamW8bit", "PagedAdamW8bit"} and any(
                     isinstance(entry, dict) and "exp_avg" in entry and "state1" not in entry
                     for entry in optimizer_state.get("state", {}).values()
@@ -6466,6 +6474,8 @@ class BaseTrainer(ABC):
                 if transitioning:
                     raise
                 print(f"{self.log_prefix} [OptConvert] conversion skipped: {_conv_err}")
+                if _needs_conversion:
+                    return False
 
             host_resident = optimizer_state_is_host_resident(optimizer)
 
@@ -6511,8 +6521,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Moved {moved_count} optimizer state tensors to {self.device}")
 
                 # Carry the step counter across a cross-implementation conversion
-                # so AdamW bias correction continues from the right step (bnb keeps
-                # step per-param; Ring Buffer uses a global step_count).
+                # Keep RingBuffer's global fallback beside the converted owner ages.
                 if _carry_step > 0 and hasattr(optimizer, "step_count"):
                     optimizer.step_count = _carry_step
                     print(f"{self.log_prefix} [OptConvert] carried step_count={_carry_step}")

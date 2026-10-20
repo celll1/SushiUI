@@ -177,10 +177,25 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                     state=saved.get("state", {}).get(parameter_id))
     active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
     optimizer_classes = {type(optimizer).__name__ for optimizer in optimizers}
-    for name, record in records.items():
+    from core.rewiring.transition import model_receipt,branch_name
+    transition=model_receipt(trainer)
+    source_shapes=(transition or {}).get("source_structural_shapes",{})
+    for name, record in list(records.items()):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")
         parameter = all_parameters.get(name)
+        if source_shapes and branch_name(name):
+            original=source_shapes.get(name.removeprefix('transformer.'))
+            if original is None or record.get('shape')!=original:
+                raise ValueError(f'Parked MOSS structural source shape differs: {name}')
+            state=record.get('state')
+            if state is not None and not trainer._optimizer_state_entry_fits_param(state,torch.empty(original,device='meta')):
+                raise ValueError(f'Parked MOSS structural source moments differ: {name}')
+            fresh=any(name==key or name.endswith('.'+key) for key in transition['fresh_parameters'])
+            if parameter is None or list(parameter.shape)!=original or fresh:
+                records.pop(name)
+                transition.setdefault('retired_parked_structural_owners',[]).append(name)
+                continue
         shape = resize_names.get(name, parameter.shape if parameter is not None else ())
         if parameter is None or list(shape) != record.get("shape"):
             raise ValueError(f"Parked optimizer parameter shape changed: {name}")
@@ -254,13 +269,19 @@ def guard_resume_state(trainer, state):
         return
     old = state.get("local_refiner_state")
     migration = getattr(trainer, "local_refiner_resize", None)
-    expected_manifest = migration["source_manifest"] if migration else model.local_refiner_manifest
+    from core.rewiring.transition import model_receipt
+    transition=(model_receipt(trainer) or {}).get("moss_refiner")
+    if transition and model.local_refiner_manifest!=transition["target_manifest"]:
+        raise ValueError("MOSS retained refiner target changed before restoration")
+    expected_manifest = transition["source_manifest"] if transition else migration["source_manifest"] if migration else model.local_refiner_manifest
+    if transition and old is None:
+        raise ValueError("Retained MOSS refiner transition requires its saved training state")
     if old is not None and old.get("manifest") != expected_manifest:
         raise ValueError("Local refiner structure changed on resume")
     if migration and old is None:
         raise ValueError("Local refiner width change requires its saved training state")
     changing = (getattr(trainer, "local_refiner_newly_attached", False) or migration is not None
-                or old is None or old.get("mode") != model.local_refiner_training_mode)
+                or transition is not None or old is None or old.get("mode") != model.local_refiner_training_mode)
     if changing:
         gas = state.get("gradient_accumulation_steps", 1)
         if state.get("occurrence_gradients") or state.get("global_step", 0) % max(1, gas):

@@ -27,6 +27,15 @@ def source_view(trainer):
         if (pair is None)!=(alignment is None):raise ValueError('MOSS transition changed the external codec owner')
         pair=None if pair is None else _SourceModel(pair,declaration=alignment)
         overrides.update(_residual_unet_spec=receipt['source'],vae_latent_bridge=pair)
+    retained=(receipt or {}).get('moss_refiner')
+    if retained:
+        from core.models.components.local_refiner import RefinerSpec
+        module=model.latent_detail_refiner
+        if (model.local_refiner_manifest!=retained['target_manifest']
+                or module.spec!=RefinerSpec.from_dict(retained['target_manifest']['entries'][0]['spec'])):
+            raise ValueError('MOSS retained refiner target changed before restoration')
+        overrides.update(latent_detail_refiner=_SourceModel(module,spec=RefinerSpec.from_dict(retained['source_manifest']['entries'][0]['spec'])),
+            local_refiner_manifest=retained['source_manifest'])
     if detached:
         from types import SimpleNamespace
         from core.models.components.local_refiner import RefinerSpec
@@ -42,3 +51,28 @@ def validate_runtime_recipe(trainer,saved,current):
     source=source_view(trainer)
     if source is None or saved!=trainer.arch.training_runtime_recipe(source):
         raise ValueError('Training runtime recipe differs from the saved source checkpoint')
+
+
+def retained_refiner(model, topology, config):
+    from copy import deepcopy
+    from dataclasses import replace,asdict
+    from core.models.components.local_refiner import read_manifest, expected_shapes, make_manifest, manifest_entry, metadata_for,canonical_digest
+    from .local_refiner import validate_execution, feature_tap, resolve_profile
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    module=getattr(model,'latent_detail_refiner',None)
+    if module is None or config.get('latent_refiner',defaults['latent_refiner']) in ('off','detach'):return None
+    validate_execution(model)
+    source=read_manifest(metadata_for(model),model.state_dict())
+    _,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=module.spec)
+    if width!=module.spec.width:
+        raise ValueError('MOSS retained refiner topology transition requires unchanged width')
+    target=replace(module.spec,feature_tap=feature_tap(topology))
+    if expected_shapes(target)!=expected_shapes(module.spec):raise ValueError('MOSS topology transition changes refiner tensor shapes')
+    entry=source['entries'][0]
+    history=source.get('resizes',[])
+    event=dict(stream=entry['stream'],from_width=module.spec.width,to_width=target.width,policy='preserve',
+        seed=entry['seed'],step=max([record['step'] for record in history]+[0]),parent='moss-topology-transition',
+        source_spec=canonical_digest(asdict(module.spec)),target_spec=canonical_digest(asdict(target)))
+    manifest=make_manifest([manifest_entry(target,prefix=entry['prefix'],seed=entry['seed'],stream=entry['stream'],owner=entry['owner'])],
+        resizes=[*history,event])
+    return dict(source_manifest=deepcopy(source),target_manifest=manifest),target

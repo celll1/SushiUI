@@ -150,6 +150,7 @@ def _rebind_alignment(model, declaration):
 
 def convert(model, config, architecture, spec, *, install=True, native=None):
     from importlib import import_module
+    from api.param_defaults import TRAINING_DEFAULTS
     port = import_module('core.models.zimage_residual_unet' if architecture == 'zimage'
                          else f'core.models.{architecture}.residual_unet')
     validate(config, architecture)
@@ -159,8 +160,12 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
     resolved, declaration = target(model, config, architecture, port, spec, native)
     pair = getattr(model, 'vae_latent_bridge', None)
     if (pair is not None and declaration != pair.declaration and getattr(model, 'latent_detail_refiner', None) is not None
-            and config.get('latent_refiner') not in ('off', 'detach')):
+            and config.get('latent_refiner',TRAINING_DEFAULTS['latent_refiner']) not in ('off', 'detach')):
         raise ValueError('Changing the hidden grid of an equipped refiner requires explicit latent_refiner=off')
+    retained=None
+    if architecture=='moss_image':
+        from core.models.moss_image.structure_transition import retained_refiner
+        retained=retained_refiner(model,resolved,config)
     if not install:
         return resolved
     if any(parameter.grad is not None for parameter in model.parameters()):
@@ -199,6 +204,9 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
                    source_alignment=source_alignment,target_alignment=deepcopy(declaration),
                    token_policy=config.get('vae_swap_token_policy'), shared_parameters=sum(not branch_name(n) for n in after),
                    kept_branches=kept, fresh_parameters=reset, removed_parameters=removed)
+    if retained is not None:
+        receipt['moss_refiner'],model.latent_detail_refiner.spec=retained
+        model.local_refiner_manifest=deepcopy(receipt['moss_refiner']['target_manifest'])
     if architecture=='moss_image':
         receipt['source_structural_shapes']={name:list(p.shape) for name,p in before.items() if branch_name(name)}
         from core.models.moss_image.depth_conversion import rebind_transition

@@ -87,7 +87,7 @@
         "backend/core/models/moss_image/reference_cache.py:50",
         "backend/core/models/moss_image/reference_training.py:243",
         "backend/core/models/moss_image/text_adapters.py:76",
-        "backend/core/models/moss_image/training_options.py:371",
+        "backend/core/models/moss_image/training_options.py:374",
         "backend/core/models/moss_image/training_sampling.py:78",
         "backend/core/models/moss_image/training_sampling.py:82",
         "backend/core/models/moss_image/training_sampling.py:86",
@@ -104,7 +104,7 @@
         "backend/core/models/moss_image/initialization_scope.py:4",
         "backend/core/models/moss_image/optimizer_warmstart.py:139",
         "backend/core/models/moss_image/optimizer_warmstart.py:195",
-        "backend/core/models/moss_image/training_options.py:156",
+        "backend/core/models/moss_image/training_options.py:159",
         "backend/core/training/base_trainer.py:2957",
         "backend/core/training/training_config.py:225"
       ]
@@ -161,8 +161,8 @@
         "backend/core/models/moss_image/external_reference.py:19",
         "backend/core/models/moss_image/reference_training.py:28",
         "backend/core/models/moss_image/training_options.py:148",
-        "backend/core/models/moss_image/training_options.py:206",
-        "backend/core/models/moss_image/training_options.py:215"
+        "backend/core/models/moss_image/training_options.py:209",
+        "backend/core/models/moss_image/training_options.py:218"
       ]
     },
     {
@@ -240,17 +240,17 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/depth_resume.py:105",
-        "backend/core/models/moss_image/depth_resume.py:115",
-        "backend/core/models/moss_image/depth_resume.py:116",
+        "backend/core/models/moss_image/depth_resume.py:109",
+        "backend/core/models/moss_image/depth_resume.py:119",
+        "backend/core/models/moss_image/depth_resume.py:120",
         "backend/core/models/moss_image/optimizer_groups.py:13",
         "backend/core/models/moss_image/partition_offload.py:15",
         "backend/core/models/moss_image/relora_accumulation.py:35",
         "backend/core/models/moss_image/relora_accumulation.py:36",
         "backend/core/models/moss_image/relora_accumulation.py:7",
-        "backend/core/models/moss_image/training_options.py:203",
-        "backend/core/models/moss_image/training_options.py:255",
-        "backend/core/models/moss_image/training_options.py:261",
+        "backend/core/models/moss_image/training_options.py:206",
+        "backend/core/models/moss_image/training_options.py:258",
+        "backend/core/models/moss_image/training_options.py:264",
         "backend/core/training/base_trainer.py:17479",
         "backend/core/training/base_trainer.py:17508",
         "backend/core/training/base_trainer.py:5547",
@@ -286,8 +286,10 @@
         "backend/core/models/moss_image/online_caption.py:38",
         "backend/core/models/moss_image/online_concept.py:36",
         "backend/core/models/moss_image/partition.py:12",
-        "backend/core/models/moss_image/partition.py:123",
-        "backend/core/models/moss_image/partition.py:190",
+        "backend/core/models/moss_image/partition.py:126",
+        "backend/core/models/moss_image/partition.py:193",
+        "backend/core/models/moss_image/structure_transition.py:74",
+        "backend/core/models/moss_image/structure_transition.py:76",
         "backend/core/models/moss_image/target_channel_io.py:175",
         "backend/core/models/moss_image/target_channel_io.py:177",
         "backend/core/training/base_trainer.py:14266",
@@ -862,7 +864,7 @@
         "backend/core/models/moss_image/depth_resume.py:270",
         "backend/core/models/moss_image/optimizer_groups.py:13",
         "backend/core/models/moss_image/partition_offload.py:16",
-        "backend/core/models/moss_image/training_options.py:254",
+        "backend/core/models/moss_image/training_options.py:257",
         "backend/core/models/moss_image/training_options.py:93",
         "backend/core/models/moss_image/vae_alignment.py:147",
         "backend/core/models/moss_image/vae_alignment.py:151",
@@ -922,6 +924,8 @@
         "backend/core/models/moss_image/control_initialization.py:58",
         "backend/core/models/moss_image/decoder_rebind.py:238",
         "backend/core/models/moss_image/decoder_rebind.py:240",
+        "backend/core/models/moss_image/depth_schedule_free.py:113",
+        "backend/core/models/moss_image/depth_schedule_free.py:114",
         "backend/core/models/moss_image/native_io_conversion.py:287",
         "backend/core/models/moss_image/native_io_conversion.py:292",
         "backend/core/models/moss_image/optimizer_groups.py:11",
@@ -930,8 +934,8 @@
         "backend/core/models/moss_image/partition_offload.py:14",
         "backend/core/models/moss_image/relora_optimizer_reset.py:46",
         "backend/core/models/moss_image/relora_optimizer_reset.py:60",
-        "backend/core/models/moss_image/training_options.py:256",
-        "backend/core/models/moss_image/training_options.py:258",
+        "backend/core/models/moss_image/training_options.py:259",
+        "backend/core/models/moss_image/training_options.py:261",
         "backend/core/training/base_trainer.py:1776",
         "backend/core/training/base_trainer.py:1784",
         "backend/core/training/base_trainer.py:22292",
@@ -1227,9 +1231,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_text.py:13",
         "backend/core/models/moss_image/control_text.py:52",
-        "backend/core/models/moss_image/training_options.py:201",
-        "backend/core/models/moss_image/training_options.py:360",
-        "backend/core/models/moss_image/training_options.py:404",
+        "backend/core/models/moss_image/training_options.py:204",
+        "backend/core/models/moss_image/training_options.py:363",
+        "backend/core/models/moss_image/training_options.py:407",
         "backend/core/training/base_trainer.py:3078",
         "backend/core/training/train_runner.py:1737",
         "backend/core/training/train_runner.py:3508",
@@ -1253,7 +1257,7 @@
         "backend/core/models/moss_image/control_text.py:14",
         "backend/core/models/moss_image/control_text.py:48",
         "backend/core/models/moss_image/training_options.py:135",
-        "backend/core/models/moss_image/training_options.py:398",
+        "backend/core/models/moss_image/training_options.py:401",
         "backend/core/training/train_runner.py:1196",
         "backend/core/training/train_runner.py:1740",
         "backend/core/training/train_runner.py:3509",
@@ -1271,7 +1275,7 @@
         "backend/core/models/moss_image/fp8_base.py:22",
         "backend/core/models/moss_image/fp8_full.py:138",
         "backend/core/models/moss_image/training_options.py:136",
-        "backend/core/models/moss_image/training_options.py:400",
+        "backend/core/models/moss_image/training_options.py:403",
         "backend/core/training/train_runner.py:1201",
         "backend/core/training/train_runner.py:1742",
         "backend/core/training/train_runner.py:3510",
@@ -1287,7 +1291,7 @@
         "backend/core/models/moss_image/control_text.py:14",
         "backend/core/models/moss_image/control_text.py:49",
         "backend/core/models/moss_image/training_options.py:140",
-        "backend/core/models/moss_image/training_options.py:399",
+        "backend/core/models/moss_image/training_options.py:402",
         "backend/core/training/train_runner.py:1206",
         "backend/core/training/train_runner.py:1741",
         "backend/core/training/train_runner.py:3511",
@@ -1445,7 +1449,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:373",
+        "backend/core/models/moss_image/training_options.py:376",
         "backend/core/training/base_trainer.py:15986",
         "backend/core/training/base_trainer.py:21646",
         "backend/core/training/train_runner.py:1733",
@@ -1592,7 +1596,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:286",
+        "backend/core/models/moss_image/training_options.py:289",
         "backend/core/training/base_trainer.py:13769",
         "backend/core/training/base_trainer.py:15989",
         "backend/core/training/base_trainer.py:21650",
@@ -1622,7 +1626,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:375",
+        "backend/core/models/moss_image/training_options.py:378",
         "backend/core/training/base_trainer.py:13773",
         "backend/core/training/base_trainer.py:13862",
         "backend/core/training/base_trainer.py:15993",
@@ -1635,7 +1639,7 @@
       "status": "conditional_sampling",
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:375",
+        "backend/core/models/moss_image/training_options.py:378",
         "backend/core/training/base_trainer.py:13774",
         "backend/core/training/base_trainer.py:13863",
         "backend/core/training/base_trainer.py:15994",
@@ -1849,9 +1853,9 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:279",
-        "backend/core/models/moss_image/training_options.py:281",
-        "backend/core/models/moss_image/training_options.py:283",
+        "backend/core/models/moss_image/training_options.py:282",
+        "backend/core/models/moss_image/training_options.py:284",
+        "backend/core/models/moss_image/training_options.py:286",
         "backend/core/training/base_trainer.py:16023",
         "backend/core/training/train_runner.py:3700",
         "backend/core/training/train_runner.py:4121",
@@ -1866,7 +1870,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:281",
+        "backend/core/models/moss_image/training_options.py:284",
         "backend/core/training/base_trainer.py:16024",
         "backend/core/training/train_runner.py:3701",
         "backend/core/training/train_runner.py:4122",
@@ -1882,7 +1886,7 @@
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:95",
-        "backend/core/models/moss_image/training_options.py:283",
+        "backend/core/models/moss_image/training_options.py:286",
         "backend/core/training/training_config.py:838",
         "backend/core/training/training_config.py:839"
       ]
@@ -1895,9 +1899,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:12",
         "backend/core/models/moss_image/training_debug.py:148",
-        "backend/core/models/moss_image/training_options.py:279",
-        "backend/core/models/moss_image/training_options.py:281",
-        "backend/core/models/moss_image/training_options.py:285",
+        "backend/core/models/moss_image/training_options.py:282",
+        "backend/core/models/moss_image/training_options.py:284",
+        "backend/core/models/moss_image/training_options.py:288",
         "backend/core/training/base_trainer.py:13941",
         "backend/core/training/base_trainer.py:14445",
         "backend/core/training/base_trainer.py:16025",
@@ -1916,7 +1920,7 @@
       "status": "conditional_diagnostics",
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:281",
+        "backend/core/models/moss_image/training_options.py:284",
         "backend/core/training/base_trainer.py:16026",
         "backend/core/training/train_runner.py:3703",
         "backend/core/training/train_runner.py:4124",
@@ -1933,7 +1937,7 @@
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
         "backend/core/models/moss_image/execution_memory.py:28",
-        "backend/core/models/moss_image/training_options.py:425",
+        "backend/core/models/moss_image/training_options.py:428",
         "backend/core/training/base_trainer.py:5384",
         "backend/core/training/train_runner.py:3704",
         "backend/core/training/train_runner.py:4125",
@@ -1949,7 +1953,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:428",
+        "backend/core/models/moss_image/training_options.py:431",
         "backend/core/training/base_trainer.py:5383",
         "backend/core/training/train_runner.py:3705",
         "backend/core/training/train_runner.py:4126",
@@ -1965,7 +1969,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:431",
+        "backend/core/models/moss_image/training_options.py:434",
         "backend/core/training/train_runner.py:3706",
         "backend/core/training/train_runner.py:4127",
         "backend/core/training/train_runner.py:4604",
@@ -1980,7 +1984,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:431",
+        "backend/core/models/moss_image/training_options.py:434",
         "backend/core/training/train_runner.py:3707",
         "backend/core/training/train_runner.py:4128",
         "backend/core/training/train_runner.py:4605",
@@ -1995,7 +1999,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:434",
+        "backend/core/models/moss_image/training_options.py:437",
         "backend/core/training/train_runner.py:3708",
         "backend/core/training/train_runner.py:4129",
         "backend/core/training/train_runner.py:4606",
@@ -2010,7 +2014,7 @@
       "status": "conditional_crop_decode",
       "assessment": "All six existing controls: MSE/L1/LPIPS/YCbCr-DC, raw codec-cell crop/halo, open ordered SNR bounds; unpack native outer2x2 before target normalization. Frozen FP32 decoder with model gradients; LoRA/Full/ReLoRA/native Control and inherited parent/hybrid/swapped codecs. Independent CPU/CUDA objective and gradient oracles, API/YAML, strict continuation and eight mutable CUDA paths; official packed SFT 512px two LoRA updates. Selected calibrated-codec epoch-crop/curriculum/REPA/MSE combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Decoder may remain device-resident; quality/convergence and diagnostics are separate.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:438",
+        "backend/core/models/moss_image/training_options.py:441",
         "backend/core/training/train_runner.py:3709",
         "backend/core/training/train_runner.py:4130",
         "backend/core/training/train_runner.py:4607",
@@ -2070,7 +2074,7 @@
         "backend/core/models/moss_image/online_crop.py:239",
         "backend/core/models/moss_image/online_crop.py:58",
         "backend/core/models/moss_image/online_resolution.py:32",
-        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:185",
         "backend/core/training/base_trainer.py:16273",
         "backend/core/training/train_runner.py:3029",
         "backend/core/training/train_runner.py:3714",
@@ -2112,7 +2116,7 @@
         "backend/core/models/moss_image/online_crop.py:39",
         "backend/core/models/moss_image/online_crop.py:57",
         "backend/core/models/moss_image/online_crop.py:59",
-        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:185",
         "backend/core/training/base_trainer.py:16530",
         "backend/core/training/training_config.py:436",
         "backend/core/training/training_config.py:437"
@@ -2263,9 +2267,9 @@
         "backend/core/models/moss_image/owned_weights.py:8",
         "backend/core/models/moss_image/partition_global.py:25",
         "backend/core/models/moss_image/relora_materialization.py:63",
-        "backend/core/models/moss_image/training_options.py:163",
-        "backend/core/models/moss_image/training_options.py:295",
-        "backend/core/models/moss_image/training_options.py:363",
+        "backend/core/models/moss_image/training_options.py:166",
+        "backend/core/models/moss_image/training_options.py:298",
+        "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:40",
         "backend/core/models/moss_image/vae_alignment.py:234",
         "backend/core/training/base_trainer.py:7399",
@@ -2304,9 +2308,9 @@
         "backend/core/models/moss_image/relora_materialization.py:71",
         "backend/core/models/moss_image/topology_adapter.py:62",
         "backend/core/models/moss_image/training_options.py:141",
-        "backend/core/models/moss_image/training_options.py:212",
-        "backend/core/models/moss_image/training_options.py:229",
-        "backend/core/models/moss_image/training_options.py:363",
+        "backend/core/models/moss_image/training_options.py:215",
+        "backend/core/models/moss_image/training_options.py:232",
+        "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:41",
         "backend/core/training/base_trainer.py:11020",
         "backend/core/training/base_trainer.py:11072",
@@ -2341,7 +2345,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:367",
+        "backend/core/models/moss_image/training_options.py:370",
         "backend/core/training/base_trainer.py:7400",
         "backend/core/training/base_trainer.py:7410",
         "backend/core/training/base_trainer.py:7416",
@@ -2393,10 +2397,10 @@
         "backend/core/models/moss_image/text_adapters.py:128",
         "backend/core/models/moss_image/topology_adapter.py:73",
         "backend/core/models/moss_image/topology_adapter.py:82",
-        "backend/core/models/moss_image/training_options.py:163",
-        "backend/core/models/moss_image/training_options.py:186",
-        "backend/core/models/moss_image/training_options.py:363",
-        "backend/core/models/moss_image/training_options.py:365",
+        "backend/core/models/moss_image/training_options.py:166",
+        "backend/core/models/moss_image/training_options.py:189",
+        "backend/core/models/moss_image/training_options.py:366",
+        "backend/core/models/moss_image/training_options.py:368",
         "backend/core/models/moss_image/training_options.py:40",
         "backend/core/training/train_runner.py:1159",
         "backend/core/training/train_runner.py:1163",
@@ -2410,7 +2414,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:367",
+        "backend/core/models/moss_image/training_options.py:370",
         "backend/core/training/training_config.py:385"
       ]
     },
@@ -2424,9 +2428,9 @@
         "backend/core/models/moss_image/owned_weights.py:48",
         "backend/core/models/moss_image/relora_materialization.py:37",
         "backend/core/models/moss_image/relora_materialization.py:58",
-        "backend/core/models/moss_image/training_options.py:209",
-        "backend/core/models/moss_image/training_options.py:226",
-        "backend/core/models/moss_image/training_options.py:357",
+        "backend/core/models/moss_image/training_options.py:212",
+        "backend/core/models/moss_image/training_options.py:229",
+        "backend/core/models/moss_image/training_options.py:360",
         "backend/core/training/ops/moss_image_ops.py:173",
         "backend/core/training/training_config.py:386",
         "backend/core/training/training_config.py:387"
@@ -2438,7 +2442,7 @@
       "status": "conditional_training_export",
       "assessment": "Full-only CPU inference export after normal completion or manual stopped/completed-run API; source checkpoint/optimizer state retained. Eligible DiT/caption Linears become ConvRot; packed frozen layers, bundled Qwen/VAE, U-Net/provenance/codec metadata and component locators preserved. Single/sharded input/output, strict marker/shape/completeness checks and atomic replacement rollback verified. Refiner exports use declared decoded-weight inference; packed refiner training still requires explicit Full materialization. Official-size throughput/quality and owner UI acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:309",
+        "backend/core/models/moss_image/training_options.py:312",
         "backend/core/training/train_runner.py:4751",
         "backend/core/training/training_config.py:388",
         "backend/core/training/training_config.py:389"
@@ -2703,11 +2707,11 @@
         "backend/core/models/moss_image/reference_training.py:32",
         "backend/core/models/moss_image/topology_adapter.py:62",
         "backend/core/models/moss_image/training_options.py:141",
-        "backend/core/models/moss_image/training_options.py:363",
-        "backend/core/models/moss_image/training_options.py:394",
+        "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:397",
+        "backend/core/models/moss_image/training_options.py:400",
         "backend/core/models/moss_image/training_options.py:41",
-        "backend/core/models/moss_image/training_options.py:417",
+        "backend/core/models/moss_image/training_options.py:420",
         "backend/core/models/moss_image/vision_training.py:11",
         "backend/core/models/moss_image/vision_training.py:7",
         "backend/core/training/train_runner.py:1109",
@@ -2759,8 +2763,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/convrot_training.py:24",
-        "backend/core/models/moss_image/training_options.py:201",
-        "backend/core/models/moss_image/training_options.py:360",
+        "backend/core/models/moss_image/training_options.py:204",
+        "backend/core/models/moss_image/training_options.py:363",
         "backend/core/training/base_trainer.py:10385",
         "backend/core/training/train_runner.py:1735",
         "backend/core/training/training_config.py:1171",
@@ -2776,8 +2780,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/convrot_training.py:24",
         "backend/core/models/moss_image/execution_memory.py:20",
-        "backend/core/models/moss_image/training_options.py:199",
-        "backend/core/models/moss_image/training_options.py:360",
+        "backend/core/models/moss_image/training_options.py:202",
+        "backend/core/models/moss_image/training_options.py:363",
         "backend/core/training/base_trainer.py:14548",
         "backend/core/training/base_trainer.py:14574",
         "backend/core/training/base_trainer.py:3581",
@@ -2818,7 +2822,7 @@
       "assessment": "Full native and swapped codecs support embedded payloads or external locators. Native FLUX.2 bundles preserve FP32/BN identity and restore single/sharded artifacts without the original VAE directory; TE remains external. LoRA/ReLoRA/Control do not embed codecs.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:289",
-        "backend/core/models/moss_image/training_options.py:224",
+        "backend/core/models/moss_image/training_options.py:227",
         "backend/core/training/base_trainer.py:3118",
         "backend/core/training/train_runner.py:1973",
         "backend/core/training/train_runner.py:1980",
@@ -2831,8 +2835,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:201",
-        "backend/core/models/moss_image/training_options.py:361",
+        "backend/core/models/moss_image/training_options.py:204",
+        "backend/core/models/moss_image/training_options.py:364",
         "backend/core/training/train_runner.py:3456",
         "backend/core/training/train_runner.py:3897",
         "backend/core/training/train_runner.py:4333",
@@ -2847,7 +2851,7 @@
       "assessment": "Common dense conduit: native/Flash/TQ backward; Sage training and structural SLA refused. Actual CUDA FP16/BF16 native/gated/parent checkpoint off/on tested; quantized output/gradient differences are measured, not quality acceptance.",
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:9",
-        "backend/core/models/moss_image/training_options.py:308",
+        "backend/core/models/moss_image/training_options.py:311",
         "backend/core/training/train_runner.py:3461",
         "backend/core/training/train_runner.py:3902",
         "backend/core/training/train_runner.py:4338",
@@ -2970,7 +2974,7 @@
         "backend/core/models/moss_image/disk_latents.py:13",
         "backend/core/models/moss_image/online_collection.py:31",
         "backend/core/models/moss_image/online_crop.py:247",
-        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:185",
         "backend/core/training/train_runner.py:3754",
         "backend/core/training/train_runner.py:4171",
         "backend/core/training/train_runner.py:4652",
@@ -3004,14 +3008,14 @@
         "backend/core/models/moss_image/local_refiner.py:299",
         "backend/core/models/moss_image/optimizer_groups.py:9",
         "backend/core/models/moss_image/optimizer_warmstart.py:144",
-        "backend/core/models/moss_image/partition.py:127",
-        "backend/core/models/moss_image/partition.py:242",
+        "backend/core/models/moss_image/partition.py:130",
+        "backend/core/models/moss_image/partition.py:245",
         "backend/core/models/moss_image/partition_offload.py:12",
         "backend/core/models/moss_image/training_compile.py:20",
-        "backend/core/models/moss_image/training_depth.py:60",
-        "backend/core/models/moss_image/training_options.py:197",
-        "backend/core/models/moss_image/training_options.py:240",
-        "backend/core/models/moss_image/training_options.py:246",
+        "backend/core/models/moss_image/training_depth.py:62",
+        "backend/core/models/moss_image/training_options.py:200",
+        "backend/core/models/moss_image/training_options.py:243",
+        "backend/core/models/moss_image/training_options.py:249",
         "backend/core/training/base_trainer.py:1493",
         "backend/core/training/base_trainer.py:15919",
         "backend/core/training/base_trainer.py:472",
@@ -3208,11 +3212,11 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:66",
         "backend/core/models/moss_image/optimizer_groups.py:9",
-        "backend/core/models/moss_image/partition.py:127",
+        "backend/core/models/moss_image/partition.py:130",
         "backend/core/models/moss_image/partition_offload.py:12",
         "backend/core/models/moss_image/partition_offload.py:27",
         "backend/core/models/moss_image/partition_offload.py:42",
-        "backend/core/models/moss_image/training_options.py:250",
+        "backend/core/models/moss_image/training_options.py:253",
         "backend/core/training/base_trainer.py:2746",
         "backend/core/training/train_runner.py:433",
         "backend/core/training/train_runner.py:503",
@@ -3226,7 +3230,7 @@
       "assessment": "Legacy fused CUDA mutable joint-block transfers; checkpointing, fused-backward optimizer and GAS1 required. Native, parent, plain residual and learned hybrid grids; Full/LoRA/Control and native/parent FP32 ReLoRA. Hybrid corrections stay resident with GPU/CPU saved skips. Swapped tails always checkpoint. Pinned/ring1/2, packed LoRA, previews and continuation tested on tiny CUDA. EMA, gated teacher replay, compressed-skip replay and optimizer groups refused on the mutable path. A separate LoRA/Control H2D-only path keeps trainable leaves resident and permits conventional partition backward, accumulation and EMA; Full partitions additionally use CPU parameter/gradient masters and CPU-compatible AdamW/Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. Both use conventional accumulation, support gated/encoder replay and strict continuation; Full supports EMA. Full-frame Full/ReLoRA select these modes with AdamW, accumulation, EMA, depth transforms or a refiner; no new defaults. Host RAM and per-use gradient transfers increase. CPU simulation verifies numerical semantics but real CUDA transfer/throughput acceptance is pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/block_offload.py:117",
-        "backend/core/models/moss_image/training_options.py:263",
+        "backend/core/models/moss_image/training_options.py:266",
         "backend/core/training/base_trainer.py:2747",
         "backend/core/training/train_runner.py:495",
         "backend/core/training/train_runner.py:496",
@@ -3242,11 +3246,11 @@
         "backend/core/models/moss_image/block_offload.py:96",
         "backend/core/models/moss_image/optimizer_groups.py:6",
         "backend/core/models/moss_image/optimizer_groups.py:73",
-        "backend/core/models/moss_image/partition.py:125",
+        "backend/core/models/moss_image/partition.py:128",
         "backend/core/models/moss_image/partition_offload.py:13",
-        "backend/core/models/moss_image/training_options.py:391",
-        "backend/core/models/moss_image/training_options.py:392",
-        "backend/core/models/moss_image/training_options.py:416",
+        "backend/core/models/moss_image/training_options.py:394",
+        "backend/core/models/moss_image/training_options.py:395",
+        "backend/core/models/moss_image/training_options.py:419",
         "backend/core/training/base_trainer.py:1494",
         "backend/core/training/base_trainer.py:1589",
         "backend/core/training/base_trainer.py:473",
@@ -3377,8 +3381,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:144",
-        "backend/core/models/moss_image/training_options.py:315",
+        "backend/core/models/moss_image/partition.py:147",
+        "backend/core/models/moss_image/training_options.py:318",
         "backend/core/models/moss_image/training_options.py:63",
         "backend/core/training/train_runner.py:1615",
         "backend/core/training/train_runner.py:1625",
@@ -3393,7 +3397,7 @@
       "status": "conditional_partition",
       "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Equipped spatial parent grids support integer and rational hidden ratios, root-transported full-canvas RoPE, token-local condition-copy resampling and physical REPA assembly. Their partition recipes bind parent geometry and halo policy. Original equipped parent IO remains frozen for LoRA/ReLoRA/Control. Calibrated target-native codecs support full-canvas input/noise estimation, aligned full-canvas summaries, codec-phase/parent/U-Net aligned tiles and finite output halo. Control crops use the actual external pixel stride. All four methods, native/ConvRot source, original summaries, exact continuation, BF16 and API/YAML are CPU verified. Full refiners support complete-canvas core assembly before one refiner call, retaining native/paired codecs, FP32 masters, all update modes, Qwen/EMA/REPA and strict continuation. Native flat TREAD/stochastic-depth/folded-BlockSkip use per-tile batch-shared plans decided outside checkpoint execution, preserving dropout RNG during replay. Full/LoRA/ReLoRA, calibrated flat codecs, global summaries, live Qwen, REPA and exact continuation are CPU verified. Full local refiners also compose with native flat depth plans in all three update modes; live Qwen/EMA, calibrated codecs, REPA and pending continuation are CPU verified. U-Net TREAD shares per-grid token plans, restores complete grids before structural operators and preserves current rotary rows; stochastic depth supports shared per-block masks across resolutions and teacher replay, including Full/LoRA/ReLoRA, global summaries, paired codecs and Full refiners. U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; Full partitions support CPU parameter/gradient masters with AdamW/Adafactor; ReLoRA supports merge-refreshed streamed bases. Both use conventional backward; LoRA/Control can select frozen H2D-only streaming with resident trainable leaves. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:321",
+        "backend/core/models/moss_image/training_options.py:324",
         "backend/core/training/train_runner.py:1602",
         "backend/core/training/train_runner.py:1613",
         "backend/core/training/train_runner.py:1680",
@@ -3407,13 +3411,13 @@
       "status": "conditional_native_depth",
       "assessment": "Native residual/gated/Hybrid and equipped Parent topologies support independent DiT/caption/Qwen ownership, complete structural adapter payloads, fixed-body updates and strict continuation. New presets include adaptive_parent_v1 boundary gains: four FP32 coefficients per region, exact zero correction initially, parent-mean conservation, complete native LoRA/LoHa/LoKr/floating DoRA and FP32 ReLoRA payloads, fixed Control gates, explicit Full named-state migration and legacy hash preservation. Structural owners require strength one without step/layer modulation; Parent/equipped-source rules remain. Selected CPU FP32/BF16/packed updates, EMA/MNT/GAS resume, generation, public jobs and source cleanup are verified. Native Hybrid teacher initialization now supports native floating/ConvRot single/sharded sources, shared two-kind fitting, multi-resolution, skip/detail variants, BF16 rounding and CPU job/export/inspection/generation acceptance (MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md); GPU/quality remains pending. The separate depth API retains its existing identity/addition/removal and source-state migration contracts. See MOSS_IMAGE_DESIGN.md for the complete implementation table, MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md, MOSS_IMAGE_NATIVE_RELORA_2026_10.md and MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md. Physical GPU quality/VRAM/speed and remaining option cross-products are unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:129",
+        "backend/core/models/moss_image/partition.py:132",
         "backend/core/models/moss_image/topology_adapter.py:94",
-        "backend/core/models/moss_image/training_options.py:172",
-        "backend/core/models/moss_image/training_options.py:184",
+        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:187",
         "backend/core/models/moss_image/training_options.py:23",
-        "backend/core/models/moss_image/training_options.py:269",
-        "backend/core/models/moss_image/training_options.py:328",
+        "backend/core/models/moss_image/training_options.py:272",
+        "backend/core/models/moss_image/training_options.py:331",
         "backend/core/models/moss_image/vae_alignment.py:178",
         "backend/core/training/train_runner.py:1748",
         "backend/core/training/training_config.py:527"
@@ -3423,11 +3427,11 @@
       "parameter": "dit_structure_transition",
       "default": false,
       "status": "conditional_structure_transition",
-      "assessment": "Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending.",
+      "assessment": "Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/partition.py:132",
-        "backend/core/models/moss_image/training_options.py:274",
-        "backend/core/models/moss_image/training_options.py:328",
+        "backend/core/models/moss_image/partition.py:135",
+        "backend/core/models/moss_image/training_options.py:277",
+        "backend/core/models/moss_image/training_options.py:331",
         "backend/core/training/base_trainer.py:5588",
         "backend/core/training/ops/moss_image_ops.py:171",
         "backend/core/training/training_config.py:528"
@@ -3439,15 +3443,15 @@
       "status": "conditional_native_depth",
       "assessment": "Native residual/gated/Hybrid and equipped Parent topologies support independent DiT/caption/Qwen ownership, complete structural adapter payloads, fixed-body updates and strict continuation. New presets include adaptive_parent_v1 boundary gains: four FP32 coefficients per region, exact zero correction initially, parent-mean conservation, complete native LoRA/LoHa/LoKr/floating DoRA and FP32 ReLoRA payloads, fixed Control gates, explicit Full named-state migration and legacy hash preservation. Structural owners require strength one without step/layer modulation; Parent/equipped-source rules remain. Selected CPU FP32/BF16/packed updates, EMA/MNT/GAS resume, generation, public jobs and source cleanup are verified. Native Hybrid teacher initialization now supports native floating/ConvRot single/sharded sources, shared two-kind fitting, multi-resolution, skip/detail variants, BF16 rounding and CPU job/export/inspection/generation acceptance (MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md); GPU/quality remains pending. The separate depth API retains its existing identity/addition/removal and source-state migration contracts. See MOSS_IMAGE_DESIGN.md for the complete implementation table, MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md, MOSS_IMAGE_NATIVE_RELORA_2026_10.md and MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md. Physical GPU quality/VRAM/speed and remaining option cross-products are unaccepted.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/depth_resume.py:221",
-        "backend/core/models/moss_image/partition.py:131",
+        "backend/core/models/moss_image/depth_resume.py:242",
+        "backend/core/models/moss_image/partition.py:134",
         "backend/core/models/moss_image/topology_adapter.py:97",
-        "backend/core/models/moss_image/training_options.py:172",
-        "backend/core/models/moss_image/training_options.py:184",
+        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:187",
         "backend/core/models/moss_image/training_options.py:24",
-        "backend/core/models/moss_image/training_options.py:270",
-        "backend/core/models/moss_image/training_options.py:272",
-        "backend/core/models/moss_image/training_options.py:328",
+        "backend/core/models/moss_image/training_options.py:273",
+        "backend/core/models/moss_image/training_options.py:275",
+        "backend/core/models/moss_image/training_options.py:331",
         "backend/core/models/moss_image/vae_alignment.py:172",
         "backend/core/models/moss_image/vae_alignment.py:181",
         "backend/core/training/ops/moss_image_ops.py:172",
@@ -3647,7 +3651,7 @@
       "status": "conditional_partition",
       "assessment": "Native MOSS packed-grid complete coverage with deterministic fixed 2/4 or token-threshold plans, odd/even halo, centered full-canvas four-axis RoPE and independent block checkpoint limits. Non-reentrant RNG-preserving tile replay replaces saved body activations with input checkpoints while retaining ordinary autograd and parameter-hook semantics. Stitched predictions and REPA cores preserve whole-image guidance, reconstruction, physical-grid SNR/Energy, crop-decode and outpaint objectives. LoRA/Full/ReLoRA, caption/Qwen, native paired/outpaint Control, FP32/BF16, packed sources, GAS/MNT/concept exposure, strict continuation, API/YAML and previews are CPU verified. Canonical/legacy conflicts refuse; MOSS alone accepts odd halo. Native full-frame previews/generation remain unchanged. Fixed four regions require at least 2 packed tokens per axis; threshold mode respects minimum geometry. Native-grid residual/gated/hybrid U-Net partitions align cores, cover the shared hybrid convolution/interpolation context radius and outward-round halo to cumulative downsampling; coarse RoPE retains full-canvas coordinates and REPA cores stitch at the tapped physical scale. Independent all-parameter/input-gradient oracles, floating/packed all-method continuation, live Qwen and summary generation are CPU verified. Equipped spatial parent grids support integer and rational hidden ratios, root-transported full-canvas RoPE, token-local condition-copy resampling and physical REPA assembly. Their partition recipes bind parent geometry and halo policy. Original equipped parent IO remains frozen for LoRA/ReLoRA/Control. Calibrated target-native codecs support full-canvas input/noise estimation, aligned full-canvas summaries, codec-phase/parent/U-Net aligned tiles and finite output halo. Control crops use the actual external pixel stride. All four methods, native/ConvRot source, original summaries, exact continuation, BF16 and API/YAML are CPU verified. Full refiners support complete-canvas core assembly before one refiner call, retaining native/paired codecs, FP32 masters, all update modes, Qwen/EMA/REPA and strict continuation. Native flat TREAD/stochastic-depth/folded-BlockSkip use per-tile batch-shared plans decided outside checkpoint execution, preserving dropout RNG during replay. Full/LoRA/ReLoRA, calibrated flat codecs, global summaries, live Qwen, REPA and exact continuation are CPU verified. Full local refiners also compose with native flat depth plans in all three update modes; live Qwen/EMA, calibrated codecs, REPA and pending continuation are CPU verified. U-Net TREAD shares per-grid token plans, restores complete grids before structural operators and preserves current rotary rows; stochastic depth supports shared per-block masks across resolutions and teacher replay, including Full/LoRA/ReLoRA, global summaries, paired codecs and Full refiners. U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; Full partitions support CPU parameter/gradient masters with AdamW/Adafactor; ReLoRA supports merge-refreshed streamed bases. Both use conventional backward; LoRA/Control can select frozen H2D-only streaming with resident trainable leaves. Global summaries are supported by native Full/LoRA/FP32 ReLoRA/Control, with source-bound adapter/Control payloads and reversible generation. GPU peak memory, speed and image-quality acceptance remain pending.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:321",
+        "backend/core/models/moss_image/training_options.py:324",
         "backend/core/training/train_runner.py:1604",
         "backend/core/training/training_config.py:542"
       ]
@@ -3669,7 +3673,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/attention.py:31",
         "backend/core/models/moss_image/attention.py:37",
-        "backend/core/models/moss_image/training_options.py:307",
+        "backend/core/models/moss_image/training_options.py:310",
         "backend/core/training/ops/moss_image_ops.py:231",
         "backend/core/training/training_config.py:590"
       ]
@@ -3897,9 +3901,11 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/partition_offload.py:17",
         "backend/core/models/moss_image/training_depth.py:15",
-        "backend/core/models/moss_image/training_depth.py:156",
-        "backend/core/models/moss_image/training_depth.py:266",
-        "backend/core/models/moss_image/training_depth.py:66",
+        "backend/core/models/moss_image/training_depth.py:158",
+        "backend/core/models/moss_image/training_depth.py:269",
+        "backend/core/models/moss_image/training_depth.py:55",
+        "backend/core/models/moss_image/training_depth.py:68",
+        "backend/core/models/moss_image/training_options.py:157",
         "backend/core/training/base_trainer.py:2751",
         "backend/core/training/training_config.py:664"
       ]
@@ -3910,9 +3916,11 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Native flat partitions support independent tile plans shared across each batch, computed before checkpoint execution and reused during replay without redrawing RNG. Global summaries, live Qwen, packed sources, REPA, calibrated flat codecs and actual Full/LoRA/ReLoRA continuation are CPU verified. Full local refiners support native flat depth plans in all three update modes, full-frame or partitioned; restored features and predictions feed the refiner once on the full canvas. Refiner-only retains depth transforms with an evaluated frozen DiT. Resident U-Net stochastic depth shares one mask per native block index across fine/coarse and gated-teacher replay; encoder replay captures its mask and checkpoint policy. Residual/gated/parent/hybrid, integer/rational parent grids, FP32/BF16 gradient/RNG oracles, Full/LoRA/ReLoRA pending continuation, Qwen/EMA, paired codecs and Full refiners are CPU verified. U-Net TREAD restores dense grids after each routed joint block, keeping pooling/upsampling/learned structural operators dense. Batch-shared masks for every declared physical grid are drawn in first topology order before body checkpoints, reused across teacher/encoder replay, and gather the current rotary rows plus every caption copy. FP32/BF16 all-gradient/RNG oracles, rational parents, Full/LoRA/ReLoRA pending continuation, packed sources, Qwen/EMA, Full refiner modes, paired codecs and REPA are CPU verified. Runtime recipes refuse setting changes. Control injects dense spatial residuals before each routed DiT block and shares stochastic masks/combined residual scaling. Conventional full-frame and partition streaming support Full host gradients, ReLoRA merge refresh and frozen H2D-only LoRA/Control. See MOSS_IMAGE_CONTROL_DEPTH_2026_10.md. CPU streamed/resident numerical and actual continuation/refiner acceptance is separate from pending GPU quality/speed acceptance.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_depth.py:266",
+        "backend/core/models/moss_image/training_depth.py:269",
         "backend/core/models/moss_image/training_depth.py:31",
-        "backend/core/models/moss_image/training_depth.py:67",
+        "backend/core/models/moss_image/training_depth.py:55",
+        "backend/core/models/moss_image/training_depth.py:69",
+        "backend/core/models/moss_image/training_options.py:157",
         "backend/core/training/base_trainer.py:2753",
         "backend/core/training/training_config.py:665"
       ]
@@ -3923,10 +3931,10 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Native flat partitions support independent tile plans shared across each batch, computed before checkpoint execution and reused during replay without redrawing RNG. Global summaries, live Qwen, packed sources, REPA, calibrated flat codecs and actual Full/LoRA/ReLoRA continuation are CPU verified. Full local refiners support native flat depth plans in all three update modes, full-frame or partitioned; restored features and predictions feed the refiner once on the full canvas. Refiner-only retains depth transforms with an evaluated frozen DiT. Resident U-Net stochastic depth shares one mask per native block index across fine/coarse and gated-teacher replay; encoder replay captures its mask and checkpoint policy. Residual/gated/parent/hybrid, integer/rational parent grids, FP32/BF16 gradient/RNG oracles, Full/LoRA/ReLoRA pending continuation, Qwen/EMA, paired codecs and Full refiners are CPU verified. U-Net TREAD restores dense grids after each routed joint block, keeping pooling/upsampling/learned structural operators dense. Batch-shared masks for every declared physical grid are drawn in first topology order before body checkpoints, reused across teacher/encoder replay, and gather the current rotary rows plus every caption copy. FP32/BF16 all-gradient/RNG oracles, rational parents, Full/LoRA/ReLoRA pending continuation, packed sources, Qwen/EMA, Full refiner modes, paired codecs and REPA are CPU verified. Runtime recipes refuse setting changes. Control injects dense spatial residuals before each routed DiT block and shares stochastic masks/combined residual scaling. Conventional full-frame and partition streaming support Full host gradients, ReLoRA merge refresh and frozen H2D-only LoRA/Control. See MOSS_IMAGE_CONTROL_DEPTH_2026_10.md. CPU streamed/resident numerical and actual continuation/refiner acceptance is separate from pending GPU quality/speed acceptance.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_depth.py:266",
+        "backend/core/models/moss_image/training_depth.py:269",
         "backend/core/models/moss_image/training_depth.py:34",
         "backend/core/models/moss_image/training_depth.py:39",
-        "backend/core/models/moss_image/training_depth.py:68",
+        "backend/core/models/moss_image/training_depth.py:70",
         "backend/core/training/base_trainer.py:2754",
         "backend/core/training/training_config.py:666"
       ]
@@ -3937,9 +3945,9 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Native flat partitions support independent tile plans shared across each batch, computed before checkpoint execution and reused during replay without redrawing RNG. Global summaries, live Qwen, packed sources, REPA, calibrated flat codecs and actual Full/LoRA/ReLoRA continuation are CPU verified. Full local refiners support native flat depth plans in all three update modes, full-frame or partitioned; restored features and predictions feed the refiner once on the full canvas. Refiner-only retains depth transforms with an evaluated frozen DiT. Resident U-Net stochastic depth shares one mask per native block index across fine/coarse and gated-teacher replay; encoder replay captures its mask and checkpoint policy. Residual/gated/parent/hybrid, integer/rational parent grids, FP32/BF16 gradient/RNG oracles, Full/LoRA/ReLoRA pending continuation, Qwen/EMA, paired codecs and Full refiners are CPU verified. U-Net TREAD restores dense grids after each routed joint block, keeping pooling/upsampling/learned structural operators dense. Batch-shared masks for every declared physical grid are drawn in first topology order before body checkpoints, reused across teacher/encoder replay, and gather the current rotary rows plus every caption copy. FP32/BF16 all-gradient/RNG oracles, rational parents, Full/LoRA/ReLoRA pending continuation, packed sources, Qwen/EMA, Full refiner modes, paired codecs and REPA are CPU verified. Runtime recipes refuse setting changes. Control injects dense spatial residuals before each routed DiT block and shares stochastic masks/combined residual scaling. Conventional full-frame and partition streaming support Full host gradients, ReLoRA merge refresh and frozen H2D-only LoRA/Control. See MOSS_IMAGE_CONTROL_DEPTH_2026_10.md. CPU streamed/resident numerical and actual continuation/refiner acceptance is separate from pending GPU quality/speed acceptance.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_depth.py:266",
+        "backend/core/models/moss_image/training_depth.py:269",
         "backend/core/models/moss_image/training_depth.py:34",
-        "backend/core/models/moss_image/training_depth.py:69",
+        "backend/core/models/moss_image/training_depth.py:71",
         "backend/core/training/base_trainer.py:2755",
         "backend/core/training/training_config.py:667"
       ]
@@ -3952,9 +3960,9 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/partition_offload.py:17",
         "backend/core/models/moss_image/training_depth.py:21",
-        "backend/core/models/moss_image/training_depth.py:214",
-        "backend/core/models/moss_image/training_depth.py:267",
-        "backend/core/models/moss_image/training_depth.py:70",
+        "backend/core/models/moss_image/training_depth.py:216",
+        "backend/core/models/moss_image/training_depth.py:270",
+        "backend/core/models/moss_image/training_depth.py:72",
         "backend/core/training/base_trainer.py:2773",
         "backend/core/training/training_config.py:671"
       ]
@@ -3965,10 +3973,10 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Native flat partitions support independent tile plans shared across each batch, computed before checkpoint execution and reused during replay without redrawing RNG. Global summaries, live Qwen, packed sources, REPA, calibrated flat codecs and actual Full/LoRA/ReLoRA continuation are CPU verified. Full local refiners support native flat depth plans in all three update modes, full-frame or partitioned; restored features and predictions feed the refiner once on the full canvas. Refiner-only retains depth transforms with an evaluated frozen DiT. Resident U-Net stochastic depth shares one mask per native block index across fine/coarse and gated-teacher replay; encoder replay captures its mask and checkpoint policy. Residual/gated/parent/hybrid, integer/rational parent grids, FP32/BF16 gradient/RNG oracles, Full/LoRA/ReLoRA pending continuation, Qwen/EMA, paired codecs and Full refiners are CPU verified. U-Net TREAD restores dense grids after each routed joint block, keeping pooling/upsampling/learned structural operators dense. Batch-shared masks for every declared physical grid are drawn in first topology order before body checkpoints, reused across teacher/encoder replay, and gather the current rotary rows plus every caption copy. FP32/BF16 all-gradient/RNG oracles, rational parents, Full/LoRA/ReLoRA pending continuation, packed sources, Qwen/EMA, Full refiner modes, paired codecs and REPA are CPU verified. Runtime recipes refuse setting changes. Control injects dense spatial residuals before each routed DiT block and shares stochastic masks/combined residual scaling. Conventional full-frame and partition streaming support Full host gradients, ReLoRA merge refresh and frozen H2D-only LoRA/Control. See MOSS_IMAGE_CONTROL_DEPTH_2026_10.md. CPU streamed/resident numerical and actual continuation/refiner acceptance is separate from pending GPU quality/speed acceptance.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_depth.py:267",
+        "backend/core/models/moss_image/training_depth.py:270",
         "backend/core/models/moss_image/training_depth.py:35",
         "backend/core/models/moss_image/training_depth.py:45",
-        "backend/core/models/moss_image/training_depth.py:73",
+        "backend/core/models/moss_image/training_depth.py:75",
         "backend/core/training/base_trainer.py:2783",
         "backend/core/training/training_config.py:672"
       ]
@@ -3979,10 +3987,10 @@
       "status": "conditional_training_depth",
       "assessment": "Native resident LoRA/Full/ReLoRA: image-only TREAD gather/scatter retains all text rows and their true rotary coordinates; stochastic-depth mask is batch-shared and excludes routed/protected blocks, with inverted residual scaling. Ordinary/MNT2/GAS4 and post-merge ReLoRA continuation, packed LoRA gradients, FP32/BF16 checkpointed gradient oracles, API/YAML/UI transport and full-network previews verified on CPU. Native flat partitions support independent tile plans shared across each batch, computed before checkpoint execution and reused during replay without redrawing RNG. Global summaries, live Qwen, packed sources, REPA, calibrated flat codecs and actual Full/LoRA/ReLoRA continuation are CPU verified. Full local refiners support native flat depth plans in all three update modes, full-frame or partitioned; restored features and predictions feed the refiner once on the full canvas. Refiner-only retains depth transforms with an evaluated frozen DiT. Resident U-Net stochastic depth shares one mask per native block index across fine/coarse and gated-teacher replay; encoder replay captures its mask and checkpoint policy. Residual/gated/parent/hybrid, integer/rational parent grids, FP32/BF16 gradient/RNG oracles, Full/LoRA/ReLoRA pending continuation, Qwen/EMA, paired codecs and Full refiners are CPU verified. U-Net TREAD restores dense grids after each routed joint block, keeping pooling/upsampling/learned structural operators dense. Batch-shared masks for every declared physical grid are drawn in first topology order before body checkpoints, reused across teacher/encoder replay, and gather the current rotary rows plus every caption copy. FP32/BF16 all-gradient/RNG oracles, rational parents, Full/LoRA/ReLoRA pending continuation, packed sources, Qwen/EMA, Full refiner modes, paired codecs and REPA are CPU verified. Runtime recipes refuse setting changes. Control injects dense spatial residuals before each routed DiT block and shares stochastic masks/combined residual scaling. Conventional full-frame and partition streaming support Full host gradients, ReLoRA merge refresh and frozen H2D-only LoRA/Control. See MOSS_IMAGE_CONTROL_DEPTH_2026_10.md. CPU streamed/resident numerical and actual continuation/refiner acceptance is separate from pending GPU quality/speed acceptance.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_depth.py:267",
+        "backend/core/models/moss_image/training_depth.py:270",
         "backend/core/models/moss_image/training_depth.py:35",
         "backend/core/models/moss_image/training_depth.py:46",
-        "backend/core/models/moss_image/training_depth.py:74",
+        "backend/core/models/moss_image/training_depth.py:76",
         "backend/core/training/base_trainer.py:2784",
         "backend/core/training/training_config.py:673"
       ]
@@ -3996,13 +4004,13 @@
         "backend/core/models/moss_image/fp8_base.py:25",
         "backend/core/models/moss_image/owned_weights.py:15",
         "backend/core/models/moss_image/partition_offload.py:18",
-        "backend/core/models/moss_image/training_depth.py:178",
         "backend/core/models/moss_image/training_depth.py:18",
-        "backend/core/models/moss_image/training_depth.py:268",
-        "backend/core/models/moss_image/training_depth.py:269",
-        "backend/core/models/moss_image/training_depth.py:306",
-        "backend/core/models/moss_image/training_depth.py:72",
-        "backend/core/models/moss_image/training_options.py:236",
+        "backend/core/models/moss_image/training_depth.py:180",
+        "backend/core/models/moss_image/training_depth.py:271",
+        "backend/core/models/moss_image/training_depth.py:272",
+        "backend/core/models/moss_image/training_depth.py:310",
+        "backend/core/models/moss_image/training_depth.py:74",
+        "backend/core/models/moss_image/training_options.py:239",
         "backend/core/training/base_trainer.py:2796",
         "backend/core/training/training_config.py:677"
       ]
@@ -4016,9 +4024,9 @@
         "backend/core/models/moss_image/fp8_base.py:25",
         "backend/core/models/moss_image/owned_weights.py:16",
         "backend/core/models/moss_image/training_depth.py:25",
-        "backend/core/models/moss_image/training_depth.py:269",
-        "backend/core/models/moss_image/training_depth.py:309",
-        "backend/core/models/moss_image/training_depth.py:72",
+        "backend/core/models/moss_image/training_depth.py:272",
+        "backend/core/models/moss_image/training_depth.py:313",
+        "backend/core/models/moss_image/training_depth.py:74",
         "backend/core/training/base_trainer.py:2808",
         "backend/core/training/training_config.py:678"
       ]
@@ -4032,9 +4040,9 @@
         "backend/core/models/moss_image/fp8_base.py:25",
         "backend/core/models/moss_image/owned_weights.py:16",
         "backend/core/models/moss_image/training_depth.py:25",
-        "backend/core/models/moss_image/training_depth.py:269",
-        "backend/core/models/moss_image/training_depth.py:309",
-        "backend/core/models/moss_image/training_depth.py:72",
+        "backend/core/models/moss_image/training_depth.py:272",
+        "backend/core/models/moss_image/training_depth.py:313",
+        "backend/core/models/moss_image/training_depth.py:74",
         "backend/core/training/base_trainer.py:2809",
         "backend/core/training/training_config.py:679"
       ]
@@ -4732,7 +4740,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:312",
+        "backend/core/models/moss_image/training_options.py:315",
         "backend/core/training/base_trainer.py:13262",
         "backend/core/training/base_trainer.py:4876",
         "backend/core/training/train_runner.py:3579",
@@ -4769,7 +4777,7 @@
         "backend/core/models/moss_image/training_debug.py:17",
         "backend/core/models/moss_image/training_debug.py:180",
         "backend/core/models/moss_image/training_debug.py:74",
-        "backend/core/models/moss_image/training_options.py:312",
+        "backend/core/models/moss_image/training_options.py:315",
         "backend/core/training/base_trainer.py:13449",
         "backend/core/training/base_trainer.py:4874",
         "backend/core/training/base_trainer.py:4876",
@@ -4858,7 +4866,7 @@
       "status": "conditional_vae_swap",
       "assessment": "Fresh paired Full swaps use target-width native IO under auto/target, with calibrated spatial/noise coefficients, parent phase readout and existing full-canvas summary projection folding. IO/bridge LR factors reach actual optimizer/scheduler groups and bind strict continuation; old optimizer layouts require fresh runs, while saved legacy model layouts still restore. Channels grow/shrink/equal; packed Full needs materialization opt-in. Native/equipped Full and inherited LoRA/ReLoRA/Control artifact generation, pending continuation and selected crop/REPA objectives are CPU verified. Calibration-control cross-products and official GPU quality/memory/throughput remain unaccepted. Optional offline exactly-zero/frozen output-R retirement is saved explicitly; input noise/halos remain, strict reload and fresh-run continuation/refiner/EMA/sharded/INT8 export are CPU verified. No exact source-run optimizer/scheduler/RNG migration or nonzero anneal quality claim. Offline and public legacy-to-plain conversion supports saved native-grid Parent structure and compatible local refiners, with phase-aware output calibration and folded Parent moment reset. Preserve-N/D hidden-grid conversion is supported when the saved Parent lattice matches codec strides; reversible source-grid transport and complete cross-codec continuation remain pending. Target_channels_v1 sources now support central input-halo/clean-bias folding, retained Parent coordinates and plain FP32 biased summaries, with corrected teacher calibration and rollback. Offline CPU manifest preparation retains one expanded image at a time, revalidates source bytes before encoding and checks cancellation between sigma cases. Public and CLI calibrated exports also stage normalized clean/text packets and teacher tensors in owned temporary disk storage, regenerate native noise deterministically, and remove that storage on normal completion, exceptions and cooperative cancellation. Case overlap checks use canonical content hashes rather than quadratic pairwise tensor comparisons. Resident/disk fit parity includes corrected global summaries and independently loaded residual/hybrid refiners; see MOSS_IMAGE_NATIVE_IO_STORAGE_2026_10.md. Host model weights and regression workspaces remain resident; temporary disk capacity and force-kill leftovers are separate operational limits. Its 32-image 1024px pixel-stage memory probe and unchanged case hashes are recorded in MOSS_IMAGE_NATIVE_IO_PIXEL_RESIDENCY_2026_10.md; total model/latent memory and official-weight GPU acceptance remain separate. Expanded target-channel output complement gradients and updates are CPU verified against main channel-basis requirements. CPU actual codecs, inherited methods, seeded continuation, retired-R/refiner history and INT8 ConvRot re-export are covered in MOSS_IMAGE_NATIVE_IO_TARGET_CHANNEL_2026_10.md. Explicit clean output conversion is separately exposed through output_prediction=sample; it retains input/global boundaries and trains q directly, requires a new run/no source velocity refiner and supports explicit shared-moment initialization, and supports target-channel Parent/U-Net structure and legacy spatial flat/residual/gated/hybrid input folding. Legacy Parent fine-input corrections are now preserved by the declared spatial_v1 port; see MOSS_IMAGE_CLEAN_IO_PARENT_SPATIAL_2026_10.md. Selected CPU methods, x0 refiners, strict continuation and ConvRot export are recorded in MOSS_IMAGE_CLEAN_IO_2026_10.md. See MOSS_IMAGE_NATIVE_IO_HIDDEN_GRID_2026_10.md, MOSS_IMAGE_NATIVE_IO_PARENT_2026_10.md, MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md, MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md and MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:276",
+        "backend/core/models/moss_image/training_options.py:279",
         "backend/core/training/training_config.py:250"
       ]
     },
@@ -4920,13 +4928,14 @@
       "parameter": "latent_refiner",
       "default": "off",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/fp8_ownership.py:6",
         "backend/core/models/moss_image/local_refiner.py:186",
         "backend/core/models/moss_image/optimizer_warmstart.py:154",
         "backend/core/models/moss_image/partition_offload.py:16",
-        "backend/core/models/moss_image/training_options.py:299",
+        "backend/core/models/moss_image/structure_transition.py:63",
+        "backend/core/models/moss_image/training_options.py:302",
         "backend/core/training/ops/moss_image_ops.py:167",
         "backend/core/training/training_config.py:260"
       ]
@@ -4935,10 +4944,11 @@
       "parameter": "latent_refiner_profile",
       "default": "",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:187",
         "backend/core/models/moss_image/local_refiner.py:326",
+        "backend/core/models/moss_image/structure_transition.py:66",
         "backend/core/training/training_config.py:261"
       ]
     },
@@ -4946,11 +4956,12 @@
       "parameter": "latent_refiner_width",
       "default": 0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:188",
         "backend/core/models/moss_image/local_refiner.py:304",
         "backend/core/models/moss_image/local_refiner.py:327",
+        "backend/core/models/moss_image/structure_transition.py:66",
         "backend/core/training/training_config.py:262"
       ]
     },
@@ -4958,7 +4969,7 @@
       "parameter": "latent_refiner_resize_policy",
       "default": "preserve",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:233",
         "backend/core/models/moss_image/local_refiner.py:309",
@@ -4970,7 +4981,7 @@
       "parameter": "latent_refiner_training_mode",
       "default": "joint",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/fp8_ownership.py:7",
         "backend/core/models/moss_image/local_refiner.py:202",
@@ -4991,7 +5002,7 @@
       "parameter": "latent_refiner_lr_factor",
       "default": 1.0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed codec/alignment Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Changed alignment and simultaneous refiner width migration remain separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:305",
         "backend/core/training/training_config.py:267"
@@ -5180,7 +5191,7 @@
         "backend/core/models/moss_image/reference_training.py:120",
         "backend/core/models/moss_image/reference_training.py:13",
         "backend/core/models/moss_image/reference_training.py:17",
-        "backend/core/models/moss_image/training_options.py:407",
+        "backend/core/models/moss_image/training_options.py:410",
         "backend/core/models/moss_image/vision_training.py:15",
         "backend/core/training/base_trainer.py:15589",
         "backend/core/training/base_trainer.py:16275",
@@ -5232,7 +5243,7 @@
         "backend/core/models/moss_image/external_training.py:31",
         "backend/core/models/moss_image/external_training.py:34",
         "backend/core/models/moss_image/external_training.py:9",
-        "backend/core/models/moss_image/training_options.py:363",
+        "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:41",
         "backend/core/training/base_trainer.py:16046",
         "backend/core/training/train_runner.py:1166",
@@ -5320,8 +5331,8 @@
       "status": "conditional_control",
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
-        "backend/core/models/moss_image/training_options.py:178",
-        "backend/core/models/moss_image/training_options.py:412",
+        "backend/core/models/moss_image/training_options.py:181",
+        "backend/core/models/moss_image/training_options.py:415",
         "backend/core/training/base_trainer.py:13322",
         "backend/core/training/train_runner.py:1730",
         "backend/core/training/train_runner.py:1734",
@@ -5356,7 +5367,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:32",
-        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:178",
         "backend/core/training/train_runner.py:4787",
         "backend/core/training/training_config.py:1401"
       ]
@@ -5368,7 +5379,7 @@
       "assessment": "Native image-token Control artifact only; prepared paired RGB, aligned resize or ordinary center/random crops (including offline priority training), offline resize/center disk caches use an isolated source/transform-seeded posterior and versioned VAE namespace (MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md); encode-time random crops and their buffered geometry resume on CPU with online or standalone runtime contracts (MOSS_IMAGE_DYNAMIC_CROP_2026_10.md; MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md) (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md). Equipped residual U-Net topology is inherited and bound in artifacts; parent-token Control also inherits its equipped frozen IO. Shared dataset/resume/preview and official packed GPU updates exercised.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control.py:31",
-        "backend/core/models/moss_image/training_options.py:175",
+        "backend/core/models/moss_image/training_options.py:178",
         "backend/core/training/train_runner.py:4788",
         "backend/core/training/training_config.py:1402"
       ]
@@ -5383,7 +5394,7 @@
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:53",
         "backend/core/models/moss_image/online_crop.py:249",
-        "backend/core/models/moss_image/training_options.py:413",
+        "backend/core/models/moss_image/training_options.py:416",
         "backend/core/training/train_runner.py:4791",
         "backend/core/training/training_config.py:1403",
         "backend/core/training/training_config.py:1404"
@@ -5398,7 +5409,7 @@
         "backend/core/models/moss_image/control_conditions.py:22",
         "backend/core/models/moss_image/control_conditions.py:51",
         "backend/core/models/moss_image/control_conditions.py:54",
-        "backend/core/models/moss_image/training_options.py:413",
+        "backend/core/models/moss_image/training_options.py:416",
         "backend/core/training/train_runner.py:4792",
         "backend/core/training/training_config.py:1405"
       ]
@@ -5414,9 +5425,9 @@
         "backend/core/models/moss_image/control.py:24",
         "backend/core/models/moss_image/control_outpaint.py:169",
         "backend/core/models/moss_image/online_crop.py:249",
-        "backend/core/models/moss_image/training_options.py:188",
-        "backend/core/models/moss_image/training_options.py:190",
-        "backend/core/models/moss_image/training_options.py:412",
+        "backend/core/models/moss_image/training_options.py:191",
+        "backend/core/models/moss_image/training_options.py:193",
+        "backend/core/models/moss_image/training_options.py:415",
         "backend/core/training/train_runner.py:4795",
         "backend/core/training/training_config.py:1407"
       ]
@@ -6003,7 +6014,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/checkpointing.py:17",
-        "backend/core/models/moss_image/training_options.py:249",
+        "backend/core/models/moss_image/training_options.py:252",
         "backend/core/training/base_trainer.py:3135",
         "backend/core/training/train_runner.py:1325",
         "backend/core/training/train_runner.py:489",
@@ -6101,7 +6112,7 @@
         "backend/core/models/moss_image/reference_training.py:192",
         "backend/core/models/moss_image/reference_training.py:25",
         "backend/core/models/moss_image/training_options.py:125",
-        "backend/core/models/moss_image/training_options.py:182",
+        "backend/core/models/moss_image/training_options.py:185",
         "backend/core/training/base_trainer.py:16238",
         "backend/core/training/base_trainer.py:16253",
         "backend/core/training/base_trainer.py:16290",

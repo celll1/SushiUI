@@ -21,6 +21,7 @@ class QwenImage21ArchHandler(ArchHandler):
     pixel_align = 32
     dit_checkpoint_block_count = 32
     supports_dit_partition_training = True
+    supports_grid_checkpointing = True
     wires_sample_step_progress = True
     timestep_convention = "t0"
     velocity_sign = "eps_minus_x0"

@@ -20,16 +20,18 @@ def model(profile):
     return result
 
 
+@pytest.mark.parametrize('policy',['prefix','token_grid'])
 @pytest.mark.parametrize('profile',['native','residual','parent'])
 @pytest.mark.parametrize('limit',[None,0,2,4])
 @pytest.mark.parametrize('enabled',[False,True])
-def test_selective_checkpoint_gradients_and_replay(profile,limit,enabled,monkeypatch):
+def test_selective_checkpoint_gradients_and_replay(profile,limit,enabled,policy,monkeypatch):
     import torch.utils.checkpoint as checkpoint
     torch.manual_seed(47)
     actual=model(profile);expected=model(profile)
     expected.load_state_dict(actual.state_dict())
     if enabled:actual.enable_gradient_checkpointing()
     actual._training_gradient_checkpointing_blocks=4 if limit is None else limit
+    actual._training_gradient_checkpointing_policy=policy
     calls=[];original=checkpoint.checkpoint
     indices={id(layer):index for index,layer in enumerate(actual.layers)}
     def record(function,*args,**kwargs):
@@ -43,8 +45,10 @@ def test_selective_checkpoint_gradients_and_replay(profile,limit,enabled,monkeyp
     output=actual(x,time,text,mask).sample
     torch.testing.assert_close(output,baseline,atol=0,rtol=0)
     count=4 if limit is None else limit
-    wanted=([index for index in range(4) if index<count]+
-        [index for index in (1,2) if index<count] if profile=='residual' else list(range(count))) if enabled else []
+    from core.rewiring.checkpoint_policy import checkpoint_indices
+    selected=checkpoint_indices(4,count,getattr(actual,'_residual_unet_spec',None),policy=policy)
+    if profile=='residual' and count==2 and policy=='token_grid':assert selected==(0,3)
+    wanted=(list(selected)+[index for index in (1,2) if index in selected] if profile=='residual' else list(selected)) if enabled else []
     assert sorted(calls)==sorted(wanted*2)
     baseline.square().mean().backward();output.square().mean().backward()
     for (name,a),(other,b) in zip(actual.named_parameters(),expected.named_parameters()):

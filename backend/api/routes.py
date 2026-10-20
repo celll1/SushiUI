@@ -15921,6 +15921,8 @@ class TrainingRunCreateRequest(BaseModel):
         ge=64,
         le=16384,
     )
+    dit_gradient_checkpointing_policy: Literal["prefix", "token_grid"] = TRAINING_DEFAULTS[
+        "dit_gradient_checkpointing_policy"]
     dit_gradient_checkpointing_blocks: Optional[int] = Field(
         default=TRAINING_DEFAULTS["dit_gradient_checkpointing_blocks"], ge=0
     )

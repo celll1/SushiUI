@@ -11907,14 +11907,15 @@ class BaseTrainer(ABC):
         lh, lw, lt, bs = BaseTrainer._actdispatch_latent_key(mnt_latents)
         return ("video" if len(shape) >= 5 else "image"), lh, lw, lt, bs
 
-    def _activation_dispatcher_for_family(self, family: str, total_gb: float):
+    def _activation_dispatcher_for_family(self, family: str, total_gb: float, workload=None):
         dispatchers = getattr(self, "_activation_dispatchers", None)
         if dispatchers is None:
             dispatchers = {}
             self._activation_dispatchers = dispatchers
         if not hasattr(self, "_actdispatch_logged"):
             self._actdispatch_logged = set()
-        disp = dispatchers.get(family)
+        key = workload.registry_key(family) if workload is not None else family
+        disp = dispatchers.get(key)
         if disp is None:
             from core.memory_management import ActivationDispatcher
             seed_coef = self.activation_dispatch_seed_coef
@@ -11930,9 +11931,10 @@ class BaseTrainer(ABC):
                 seed_coef=max(seed_coef, seed_floor),
                 residual_frac=self.activation_dispatch_residual_frac,
                 threshold_bytes=self.activation_dispatch_threshold_mb * 1024 * 1024,
-                use_cross_bucket_fit=(family != "qwen_image_21"),
+                use_cross_bucket_fit=(family != "qwen_image_21" and not
+                                      (workload is not None and workload.sequential)),
             )
-            dispatchers[family] = disp
+            dispatchers[key] = disp
         # Preserve the historical public/internal handle for callers which inspect
         # the dispatcher active on the most recent step.
         self.activation_dispatcher = disp
@@ -11956,6 +11958,10 @@ class BaseTrainer(ABC):
             return None, None
         if not torch.cuda.is_available():
             return None, None
+        workload = None
+        hook = getattr(getattr(self, 'arch', None), 'activation_dispatch_workload', None)
+        if sensenova_text_batch is None and callable(hook):
+            workload = hook(self, mnt_latents)
         try:
             family, lh, lw, lt, bs = self._actdispatch_workload_key(
                 mnt_latents,
@@ -11964,6 +11970,8 @@ class BaseTrainer(ABC):
             )
         except Exception:
             return None, None
+        if workload is not None:
+            lh, lw, lt, bs = workload.height, workload.width, workload.frames, workload.batch
 
         # Live VRAM state. Headroom = how much THIS process can still allocate now
         # = driver-free + its own reusable reserved cache (reserved - allocated).
@@ -11980,7 +11988,7 @@ class BaseTrainer(ABC):
             from core.models.ming_image_01.training_memory import pending_gradient_bytes
             headroom_gb -= pending_gradient_bytes(self) / GB
 
-        disp = self._activation_dispatcher_for_family(family, total_gb)
+        disp = self._activation_dispatcher_for_family(family, total_gb, workload)
         if not getattr(self, "_actdispatch_allocator_capped", False):
             # Cap the caching allocator near the FULL dedicated VRAM (not a startup
             # snapshot) so an over-budget allocation RAISES OutOfMemoryError instead
@@ -12024,6 +12032,8 @@ class BaseTrainer(ABC):
         # Throttle decision logging to once per (bucket, decision) so aspect
         # bucketing (hundreds of distinct shapes) doesn't flood the log.
         def _log_once(key, msg):
+            if workload is not None:
+                key = (workload.scope, key)
             if key not in self._actdispatch_logged:
                 self._actdispatch_logged.add(key)
                 print(msg)
@@ -12104,7 +12114,10 @@ class BaseTrainer(ABC):
         # Workload metadata is appended so the OOM ladder's mutable indices remain
         # stable (3=mode, 6=stats, 7=threshold).
         return cm, [lh, lw, bs, mode, micro_bs, resident_gb, stats,
-                    step_threshold, lt, family]
+                    step_threshold, lt, family,
+                    workload.registry_key(family) if workload is not None else family,
+                    family != 'qwen_image_21' and not (workload is not None and workload.sequential),
+                    _act_pred_gb]
 
     def _activation_dispatch_end(self, cm, info) -> None:
         """Exit the offload context and self-calibrate from the measured peak."""
@@ -12117,8 +12130,9 @@ class BaseTrainer(ABC):
         stats = info[6] if len(info) > 6 else None
         lt = info[8] if len(info) > 8 else 1
         family = info[9] if len(info) > 9 else "image"
+        from .activation_workload import dispatcher_key
         disp = getattr(self, "_activation_dispatchers", {}).get(
-            family, self.activation_dispatcher)
+            dispatcher_key(info), self.activation_dispatcher)
         if disp is None:
             return
         try:
@@ -12145,9 +12159,20 @@ class BaseTrainer(ABC):
                     offloaded_gb=offloaded_gb,
                     measured_threshold_bytes=(info[7] if len(info) > 7 else None),
                     lt=lt,
-                    recover_base_from_offload=(family != "qwen_image_21"))
+                    recover_base_from_offload=(info[11] if len(info) > 11 else family != 'qwen_image_21'))
+                emit = getattr(self, 'log_extra_metric', None)
+                if callable(emit):
+                    measurements = dict(peak_gib=peak_gb,
+                        predicted_gib=info[12] if len(info) > 12 else disp.base_act(lh, lw, bs, lt=lt),
+                        offload=float(record_mode == 'offload'))
+                    for source, target in (('bytes', 'd2h_gib'), ('h2d_bytes', 'h2d_gib'),
+                                           ('pack_wait_seconds', 'pack_wait_s'), ('restore_wait_seconds', 'restore_wait_s')):
+                        value = (stats or {}).get(source, 0)
+                        measurements[target] = value/1024**3 if target.endswith('_gib') else value
+                    for name, value in measurements.items():
+                        emit('activation_dispatch_'+name, float(value))
                 if record_mode == "offload" and stats is not None:
-                    key = (family, lh, lw, lt, bs, "offload_measured")
+                    key = (dispatcher_key(info), lh, lw, lt, bs, "offload_measured")
                     if key not in self._actdispatch_logged:
                         self._actdispatch_logged.add(key)
                         print(f"{self.log_prefix} [ActDispatch] offload measured "
@@ -12193,8 +12218,9 @@ class BaseTrainer(ABC):
         an already-minimal offload set).
         """
         family = info[9] if info is not None and len(info) > 9 else "image"
+        from .activation_workload import dispatcher_key
         disp = getattr(self, "_activation_dispatchers", {}).get(
-            family, self.activation_dispatcher)
+            dispatcher_key(info) if info is not None else family, self.activation_dispatcher)
         if disp is None or info is None:
             return None
         prev_mode = info[3]

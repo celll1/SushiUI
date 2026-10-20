@@ -526,6 +526,12 @@ def _build_train_section(
     train["dit_structure_transition"] = p.get("dit_structure_transition", _TD["dit_structure_transition"])
     train["dit_rewiring_spec"] = topology
 
+    train["dit_gradient_checkpointing_policy"] = p.get(
+        "dit_gradient_checkpointing_policy", _TD["dit_gradient_checkpointing_policy"])
+    if train['dit_gradient_checkpointing_policy'] != 'prefix':
+        from core.training.arch import ARCH_REGISTRY
+        if not getattr(ARCH_REGISTRY.get(arch), 'supports_grid_checkpointing', False):
+            raise ValueError(f'Token-grid checkpoint selection is unsupported for {arch}')
     train["dit_gradient_checkpointing_blocks"] = p.get(
         "dit_gradient_checkpointing_blocks", _TD["dit_gradient_checkpointing_blocks"])
     canonical_partition_checkpoint = p.get(

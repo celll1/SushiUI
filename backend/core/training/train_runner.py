@@ -1629,10 +1629,14 @@ def _apply_dit_checkpoint_contract(
         "dit_partition_training_enabled",
         train_config.get("qwen_partition_training_enabled", False),
     ))
-    if canonical_base is None and canonical_partition is None and not partition_enabled:
+    from core.rewiring.checkpoint_policy import policy_value
+    checkpoint_policy = policy_value(train_config)
+    if canonical_base is None and canonical_partition is None and not partition_enabled and checkpoint_policy == 'prefix':
         return
     architecture = ModelLoader.detect_model_type(base_model_path)
     handler = ARCH_REGISTRY.get(architecture)
+    if checkpoint_policy != 'prefix' and not getattr(handler, 'supports_grid_checkpointing', False):
+        raise ValueError(f'Token-grid checkpoint selection is unsupported for {architecture}')
     depth = getattr(handler, "dit_checkpoint_block_count", None) if handler else None
     if architecture == "ming_image_01":
         from core.models.ming_image_01.artifact import inspect_artifact

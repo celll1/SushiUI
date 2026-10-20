@@ -374,6 +374,8 @@ def load_components(trainer) -> None:
             f"{checkpoint_blocks}/{len(trainer.transformer.transformer_blocks)} blocks"
             f" ({'explicit' if configured_checkpoint_blocks is not None else 'automatic'})"
         )
+    from core.rewiring.checkpoint_policy import policy_value
+    trainer.transformer._training_gradient_checkpointing_policy = policy_value(trainer.config)
     defer_full_dequant = bool(
         getattr(trainer, "trains_base_weights", False)
         and trainer.config.get("full_finetune_dequantize_int8_base", False)

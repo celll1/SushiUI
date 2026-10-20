@@ -1,6 +1,7 @@
 """Main-stream checkpoint limits resolved against native checkpoint depth."""
 from contextlib import contextmanager
 from api.param_defaults import TRAINING_DEFAULTS
+from core.rewiring.checkpoint_policy import policy_value
 
 
 def block_limit(config,depth,*,partition=False):
@@ -16,6 +17,7 @@ def block_limit(config,depth,*,partition=False):
 
 
 def configure(model,config):
+    model._training_gradient_checkpointing_policy=policy_value(config)
     limit=block_limit(config,len(model.layers))
     if limit is not None:model._training_gradient_checkpointing_blocks=limit
     elif hasattr(model,"_training_gradient_checkpointing_blocks"):del model._training_gradient_checkpointing_blocks

@@ -3036,6 +3036,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "activation_offload_pinned_budget_mb": 2048,
     # Architecture-neutral partial DiT checkpoint controls. Null delegates to
     # the architecture policy; unsupported architectures reject explicit values.
+    "dit_gradient_checkpointing_policy": "prefix",
     "dit_gradient_checkpointing_blocks": None,
     "dit_partition_gradient_checkpointing_blocks": None,
     "dit_rewiring_mode": "inherit",

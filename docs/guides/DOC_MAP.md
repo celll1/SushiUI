@@ -31,6 +31,8 @@ machine-local working material.
 | [docs/guides/GENERATION_QUEUE_PROCESSOR.md](GENERATION_QUEUE_PROCESSOR.md) | Frontend queue ownership and dispatch invariants. |
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
 | [docs/guides/DIT_ADAPTIVE_DETAIL_SKIP.md](DIT_ADAPTIVE_DETAIL_SKIP.md) | Parent-mean-preserving adaptive boundary gains, structural weights and native MOSS adapter ownership. |
+| [docs/guides/DIT_EXECUTION_MEMORY.md](DIT_EXECUTION_MEMORY.md) | Token-grid checkpoint placement, execution-scoped memory calibration and transfer metrics. |
+| [docs/audits/ANIMA_PARENT_UNET_TRAINING_EFFICIENCY_20261020.md](../audits/ANIMA_PARENT_UNET_TRAINING_EFFICIENCY_20261020.md) | Read-only6F16C6F timing/transfer evidence, sequential-region dispatch mismatch and checkpoint placement. |
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/guides/NATIVE_DEPTH_CONVERSION.md](NATIVE_DEPTH_CONVERSION.md) | Native layer addition/removal, local/global repair, independent candidates and named optimizer/EMA continuity. |
 | [docs/audits/NATIVE_DEPTH_CONVERSION_20261019.md](../audits/NATIVE_DEPTH_CONVERSION_20261019.md) | Native depth identity tests, full-weight compensation, overfitting findings and output-preservation limits. |
@@ -382,3 +384,4 @@ and must not be referenced as current contracts.
 - [MOSS native reference online collection](../audits/MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md): static paired references, owned unpaired collected targets, geometry journals and continuation.
 
 - [MOSS Hybrid teacher initialization](../audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md): native/ConvRot shard ownership, fitting, CPU job lifecycle, publication and inspection.
+- [MOSS execution memory](../audits/MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md): token-grid checkpoint placement, execution-scoped calibration, main port and CPU acceptance.

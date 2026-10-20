@@ -34,6 +34,8 @@ def configure(trainer):
     config=dict(trainer.config,gradient_checkpointing=trainer.gradient_checkpointing)
     config['activation_offload_pinned_budget_mb']=getattr(trainer,'activation_offload_pinned_budget_mb',
         config.get('activation_offload_pinned_budget_mb',D['activation_offload_pinned_budget_mb']))
+    from core.rewiring.checkpoint_policy import policy_value
+    trainer.transformer._training_gradient_checkpointing_policy=policy_value(config)
     mode=settings(config)
     if mode=='pinned':trainer.config['activation_offload_pinned_budget_mb']=config['activation_offload_pinned_budget_mb']
     trainer.transformer._moss_checkpoint_input_offload=mode

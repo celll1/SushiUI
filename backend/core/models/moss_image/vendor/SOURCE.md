@@ -63,3 +63,5 @@ The same block checkpoint contexts support Full CPU-gradient masters and merge-r
 Model `_apply` evicts the external ConvRot prefetch cache before residency/dtype changes; the next differentiable forward rebuilds it. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md`.
 
 Native joint checkpoint calls now delegate to the MOSS checkpoint-input storage wrapper, retaining non-reentrant replay and existing conductor contexts. See `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md`.
+
+Training checkpoint selection uses the shared prefix/token-grid policy and retains mandatory swapped-tail replay; see docs/guides/DIT_EXECUTION_MEMORY.md.

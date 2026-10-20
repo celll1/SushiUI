@@ -143,7 +143,16 @@ def test_actual_packed_unet_qwen_pending_continuation(tmp_path,monkeypatch,metho
     assert records[0][1][4]==(1 if scenario=='split' else None)
     assert engines and all(not engine._active and engine.events.count('begin')==engine.events.count('end') for engine in engines)
     assert all(value._activation_async_offloader is None for value in values)
-    assert all(value.activation_dispatcher._act_cache for value in values)
+    for value in values:
+        dispatcher=value.activation_dispatcher
+        assert not dispatcher.use_cross_bucket_fit
+        if scenario=='fast':assert dispatcher._act_cache and dispatcher._measured_base
+        elif scenario=='fixed':
+            assert not dispatcher._offloaded_act_cache and not dispatcher._measured_base
+            assert any(info[7]!=dispatcher.threshold_bytes for owner,info in records if owner is value)
+        else:
+            assert dispatcher._offloaded_act_cache
+            assert not dispatcher._measured_base
     if scenario in ('offload','split'):assert any(info[6]['bytes']>0 for _,info in records)
     assert not torch.cuda.is_initialized()
 

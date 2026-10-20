@@ -92,3 +92,7 @@ current source SHA-256 values are in the
 CPU receipt（非公開証跡）. This receipt states
 the one-line delta between the broad and focused suites; source hashes describe
 the final collection, not a retroactive snapshot of the earlier run.
+
+Follow-up: main's token-grid checkpoint policy and execution-memory calibration
+are ported in [MOSS execution memory](MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md).
+The 409/449 census above remains the historical VE-only milestone.

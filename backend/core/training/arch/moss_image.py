@@ -9,6 +9,11 @@ class MossImageArchHandler(ArchHandler):
     caption_null_per_mnt=True
     guidance_loss_live_text_encoder=True
     supports_dit_partition_training=True
+    supports_grid_checkpointing=True
+
+    def activation_dispatch_workload(self,trainer,latents):
+        from core.models.moss_image.execution_memory import activation_workload
+        return activation_workload(trainer,latents)
 
     def forward_backward_context(self,trainer):
         from core.models.moss_image.checkpointing import execution
@@ -33,6 +38,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.rewiring.checkpoint_policy import policy_value
+        policy=policy_value(config)
+        if policy!='prefix':value=dict(value or {},checkpoint_placement=dict(format='dit-token-grid-v1',policy=policy))
         from core.models.moss_image.reference_training import recipe as reference_recipe
         references=reference_recipe(trainer)
         from core.models.moss_image.external_artifact import contract as external_contract

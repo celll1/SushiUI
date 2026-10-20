@@ -532,6 +532,12 @@ class ArchHandler(ABC):
     def validate_runtime_latent(self, trainer, value) -> None:
         raise ValueError('This architecture has no checkpoint encoding-buffer geometry contract')
 
+    def activation_dispatch_workload(self, trainer: Any, latents: torch.Tensor):
+        """Override memory geometry when backward visits regions sequentially."""
+        return None
+
+    supports_grid_checkpointing = False
+
     def guidance_loss_refusal(self, trainer: Any) -> Optional[str]:
         """Why the loaded checkpoint cannot take the guidance-target loss, else None.
 

@@ -1,7 +1,7 @@
 {
   "scope": "TRAINING_DEFAULTS top-level and nested default members; dataset DB-only controls and dynamic mapping keys are separate surfaces",
-  "top_level_count": 409,
-  "entry_count": 449,
+  "top_level_count": 410,
+  "entry_count": 450,
   "counts": {
     "verified_path": 33,
     "conditional_optimizer_warmstart": 1,
@@ -40,6 +40,7 @@
     "conditional_optimizer_groups": 1,
     "conditional_activation_dispatch": 7,
     "conditional_checkpoint_budget": 1,
+    "conditional_checkpoint_placement": 1,
     "conditional_partition": 19,
     "conditional_native_depth": 2,
     "conditional_structure_transition": 1,
@@ -3336,6 +3337,21 @@
         "backend/core/training/base_trainer.py:2578",
         "backend/core/training/train_runner.py:4413",
         "backend/core/training/training_config.py:516"
+      ]
+    },
+    {
+      "parameter": "dit_gradient_checkpointing_policy",
+      "default": "prefix",
+      "status": "conditional_checkpoint_placement",
+      "assessment": "Shared prefix/token_grid selection prioritizes larger declared nested U-Net grids with stable index ties and preserves mandatory swapped-tail replay. MOSS native/residual/parent checkpoint outputs and gradients, partition masks and public four-method configuration are CPU checked. Execution-scoped full/partition calibration does not reconstruct live peaks from cumulative transfer traffic. Physical GPU memory/performance acceptance remains pending. See MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md.",
+      "consumer_candidates": [
+        "backend/core/rewiring/checkpoint_policy.py:10",
+        "backend/core/rewiring/checkpoint_policy.py:19",
+        "backend/core/rewiring/checkpoint_policy.py:44",
+        "backend/core/rewiring/checkpoint_policy.py:9",
+        "backend/core/training/training_config.py:529",
+        "backend/core/training/training_config.py:530",
+        "backend/core/training/training_config.py:531"
       ]
     },
     {

@@ -250,8 +250,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def _should_checkpoint_block(self,index):
         conductor=getattr(self,'_layer_offload_conductor',None)
         swapped=() if getattr(conductor,'_closed',False) else getattr(conductor,'swappable',())
+        from core.rewiring.checkpoint_policy import should_checkpoint
         return ((self.training or getattr(self,'_moss_refiner_conditioning_grad',False)) and self.gradient_checkpointing and torch.is_grad_enabled()
-            and (index<getattr(self,'_training_gradient_checkpointing_blocks',len(self.layers))
+            and (should_checkpoint(self,index,len(self.layers))
                 or index in swapped))
 
     def disable_gradient_checkpointing(self):

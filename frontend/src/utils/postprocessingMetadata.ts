@@ -1,5 +1,5 @@
 /** Read effective image-operation status without changing saved request parameters. */
-function appliedStatus(parameters: unknown, path: readonly string[]): boolean | undefined {
+function operationRecord(parameters: unknown, path: readonly string[]): Record<string, unknown> | undefined {
   const record = (value: unknown): Record<string, unknown> | undefined =>
     value !== null && typeof value === "object" && !Array.isArray(value)
       ? value as Record<string, unknown> : undefined;
@@ -9,7 +9,11 @@ function appliedStatus(parameters: unknown, path: readonly string[]): boolean | 
   }
   let operation: unknown = actual;
   for (const key of path) operation = record(operation)?.[key];
-  const applied = record(operation)?.applied;
+  return record(operation);
+}
+
+function appliedStatus(parameters: unknown, path: readonly string[]): boolean | undefined {
+  const applied = operationRecord(parameters, path)?.applied;
   return typeof applied === "boolean" ? applied : undefined;
 }
 
@@ -31,4 +35,13 @@ export function generationCompileWasApplied(parameters: unknown): boolean | unde
 
 export function inLoopFlattenWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["postprocessing", "flatten_in_loop"]);
+}
+
+export function regionalPromptWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["regional_prompt"]);
+}
+
+export function regionalEffectiveMethod(parameters: unknown): string | undefined {
+  const value = operationRecord(parameters, ["regional_prompt"])?.effective_method;
+  return value === "cfg" || value === "attention" ? value : undefined;
 }

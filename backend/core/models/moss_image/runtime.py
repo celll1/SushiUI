@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -59,6 +59,9 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
     guides=tuple(reference_guides or ())
+    if regional is not None and (source is None or mask is None):raise ValueError('MOSS regional prompts require source latents and a repaint mask')
+    if regional is not None and (regional.mask.shape!=(shape[0],1,shape[2],shape[3]) or regional.mask.device!=device):
+        raise ValueError('MOSS regional mask must match the active packed trajectory')
     if guides:
         from .reference_guide import validate_prepared
         validate_prepared(guides,shape,device)
@@ -190,6 +193,45 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             prediction=style_marginals(prediction,conditional,skipped,styled,styled_skipped,groups,scales,slg_scale)
         if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
         prediction=clip_prediction(prediction,guidance)
+        if regional is not None:
+            from .regional_prompt import compose
+            p_context,n_context=regional.contexts(positive,positive_mask,negative,negative_mask)
+            if p_context is not None or n_context is not None and null is not None:
+                cancel_check()
+                previous=evaluations
+                rc,rn,rs=conditional,null,skipped
+                rst=styled if independent else None
+                rss=styled_skipped
+                if p_context is not None:
+                    rp,rpm=p_context
+                    def region_forward():
+                        cancel_check()
+                        return model(latents,time,rp,rpm,**control_kwargs,**nag_kwargs).sample.float()
+                    def region_reference(state):return model(state,time,rp,rpm,**nag_kwargs).sample.float()
+                    if independent:
+                        rc=evaluate('region_positive_base',(),region_forward,nag_active,exact=True)
+                        rst=evaluate('region_positive',(),region_forward,nag_active,reference=region_reference,prefixes=cuts)
+                    else:rc=evaluate('region_positive',(),region_forward,nag_active,reference=region_reference)
+                    if skipped is not None:
+                        def region_skip():
+                            cancel_check()
+                            return model(latents,time,rp,rpm,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float()
+                        def region_skip_reference(state):return model(state,time,rp,rpm,skip_layers=slg_layers,**nag_kwargs).sample.float()
+                        if independent:
+                            rs=evaluate('region_slg_base',slg_layers,region_skip,nag_active,exact=True)
+                            rss=evaluate('region_slg',slg_layers,region_skip,nag_active,reference=region_skip_reference,prefixes=cuts)
+                        else:rs=evaluate('region_slg',slg_layers,region_skip,nag_active,reference=region_skip_reference)
+                if n_context is not None and null is not None:
+                    rn_text,rn_mask=n_context
+                    uncond_skips=uncond_skip_layers if active else ()
+                    def region_null_forward():
+                        cancel_check()
+                        return model(latents,time,rn_text,rn_mask,skip_layers=uncond_skips,**control_kwargs).sample.float()
+                    rn=evaluate('region_null',uncond_skips,region_null_forward)
+                region_prediction=compose(rc,rn,rs,scales,slg_scale,styled=rst,styled_skipped=rss,groups=groups)
+                prediction=regional.blend(prediction,clip_prediction(region_prediction,guidance),index=index,stage=stage,
+                    sigma=sigma,scales=scales,evaluations=evaluations-previous)
+            elif not regional.record['applied']:regional.record['reason']='no_effective_conditioning'
         if receipt is not None:
             receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active,
                 style_guidance=groups if independent else [],style=[] if styler is None else styler.state(index,len(times))))
@@ -206,6 +248,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 positive,positive_mask=rows["positive"],rows["positive_mask"]
                 negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
+                if regional is not None:regional.bind(rows)
             if styler is not None:revision=(revision,tuple(style.index for style in styler.active(index,len(times))))
             cache_revision=revision if not guides else (revision,guide_revision)
             caches.step(index,cache_revision if flatten is None else (cache_revision,flatten_revision))

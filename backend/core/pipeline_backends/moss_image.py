@@ -41,6 +41,9 @@ class MossImageMixin:
             flatten=validate_strength(values['color_flatten_strength'])
             drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.regional_prompt import settings as region_settings,requested as region_requested,describe as describe_region,RegionalPrompt
+        try:region_options=region_settings(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.inloop_flatten import settings as flatten_settings,describe as describe_inloop,InLoopFlatten
         try:inloop=flatten_settings(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -149,6 +152,8 @@ class MossImageMixin:
         params['moss_image_actual']['postprocessing']['flatten_in_loop']=describe_inloop(inloop)
         params['moss_image_actual']['inpaint_fill']=describe_fill(fill_options,mask_image is not None)
         params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
+        params['moss_image_actual']['regional_prompt']=describe_region(region_options,mask_image is not None)
+        region_active=mask_image is not None and region_requested(region_options)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
             input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
         params['moss_image_actual']['postprocessing']['vae_drift_correction']=drift_record
@@ -180,6 +185,8 @@ class MossImageMixin:
         def warn(message,code):
             from api.generation_status import add_warning
             add_warning(message,code=code)
+        if region_active and region_options['region_prompt_method']=='attention':
+            warn('MOSS regional Attention currently uses Spatial CFG; see the effective regional_prompt receipt','region_prompt_method_fallback')
         session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
         conductor=None
@@ -255,6 +262,10 @@ class MossImageMixin:
             prompts={'positive':[values['prompt']]*batch}
             if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
             if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
+            if region_active:
+                if region_options['region_prompt'].strip():prompts['region_positive']=[region_options['region_prompt']]*batch
+                if region_options['region_negative_prompt'].strip() and needs_negative(cfg,guidance):
+                    prompts['region_negative']=[region_options['region_negative_prompt']]*batch
             reference_args={} if not references else dict(references={'positive':[references for _ in range(batch)]},
                 **(dict(vision_encoder=external_vision) if external_vision is not None else dict(processor=reference_processor)))
             try:
@@ -271,6 +282,7 @@ class MossImageMixin:
             negative,negative_mask=rows.get('negative'),rows.get('negative_mask')
             nag_negative,nag_negative_mask=rows.get('nag_negative'),rows.get('nag_negative_mask')
             source,mask,initial_source=None,None,None
+            regional=None
             guides=()
             if guide_configs:
                 from core.models.moss_image.reference_guide import prepare as prepare_guides
@@ -308,6 +320,9 @@ class MossImageMixin:
                 if mask_image is not None:
                     mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
                     mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
+                    if region_active:
+                        regional=RegionalPrompt(region_options,mask.clone(),params['moss_image_actual']['regional_prompt'])
+                        regional.bind(rows)
                     if values.get('_moss_outpaint_pin_relax') is not None:
                         from core.models.moss_image.control_outpaint import relax_pin_mask
                         mask=relax_pin_mask(mask,source,values['_moss_outpaint_pin_relax'],(width,height))
@@ -339,7 +354,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,initial_source=initial_source,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_compile()
             finish_swap()

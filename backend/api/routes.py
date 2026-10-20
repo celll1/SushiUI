@@ -7861,10 +7861,10 @@ async def generate_inpaint(
     inpaint_fill_mode: str = Form(INPAINT_DEFAULTS["inpaint_fill_mode"]),
     inpaint_fill_strength: float = Form(INPAINT_DEFAULTS["inpaint_fill_strength"]),
     inpaint_blur_strength: float = Form(INPAINT_DEFAULTS["inpaint_blur_strength"]),
-    region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional additional prompt (SD/SDXL): conditions ONLY the generated/repaint region
+    region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional prompt for the generated/repaint region
     region_negative_prompt: str = Form(GENERATION_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(GENERATION_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
-    region_prompt_method: str = Form(GENERATION_DEFAULTS["region_prompt_method"]),  # "cfg" | "attention" (not yet implemented)
+    region_prompt_method: str = Form(GENERATION_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(GENERATION_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
     seam_structure_strength: float = Form(GENERATION_DEFAULTS["seam_structure_strength"]),  # SSC: continue structures across the mask boundary (SD/SDXL); 0 = off
     seam_structure_depth: float = Form(GENERATION_DEFAULTS["seam_structure_depth"]),  # SSC repaint-side collar depth (latent cells)
@@ -8516,10 +8516,10 @@ async def generate_outpaint(
     inpaint_fill_mode: str = Form(OUTPAINT_DEFAULTS["inpaint_fill_mode"]),
     inpaint_fill_strength: float = Form(OUTPAINT_DEFAULTS["inpaint_fill_strength"]),
     inpaint_blur_strength: float = Form(OUTPAINT_DEFAULTS["inpaint_blur_strength"]),
-    region_prompt: str = Form(OUTPAINT_DEFAULTS["region_prompt"]),  # Regional additional prompt (SD/SDXL): conditions ONLY the generated region
+    region_prompt: str = Form(OUTPAINT_DEFAULTS["region_prompt"]),  # Regional prompt for the generated region
     region_negative_prompt: str = Form(OUTPAINT_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(OUTPAINT_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
-    region_prompt_method: str = Form(OUTPAINT_DEFAULTS["region_prompt_method"]),  # "cfg" | "attention" (not yet implemented)
+    region_prompt_method: str = Form(OUTPAINT_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(OUTPAINT_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
     seam_structure_strength: float = Form(OUTPAINT_DEFAULTS["seam_structure_strength"]),  # SSC: continue thin structures across the boundary (SD/SDXL); 0 = off
     seam_structure_depth: float = Form(OUTPAINT_DEFAULTS["seam_structure_depth"]),  # SSC generate-side collar depth (latent cells)

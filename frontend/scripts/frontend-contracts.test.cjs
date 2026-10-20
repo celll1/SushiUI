@@ -456,3 +456,52 @@ test('all four panels describe MOSS flatten support and render schema-derived se
     assert(source.includes('params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region'));
   }
 });
+
+test('regional prompt transports preserve empty text and zero strength and omit unspecified defaults', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? { prompt: 'a cat', region_prompt: '', region_negative_prompt: 'bad',
+      region_prompt_strength: 0, region_prompt_method: 'attention', region_mask_feather: 0 } : { prompt: 'a cat' };
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      const expected = supplied ? ['', 'bad', '0', 'attention', '0'] : [null, null, null, null, null];
+      assert.deepEqual(['region_prompt', 'region_negative_prompt', 'region_prompt_strength', 'region_prompt_method', 'region_mask_feather'].map(key => sent.at(-1).get(key)), expected);
+    }
+  }
+});
+
+test('regional requested versus effective method remains visible without mutating saved parameters', () => {
+  const { regionalPromptWasApplied, regionalEffectiveMethod } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { regional_prompt: { applied, requested_method: 'attention', effective_method: 'cfg' } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { region_prompt_method: 'attention', moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(regionalPromptWasApplied(parameters), applied);assert.equal(regionalEffectiveMethod(parameters), 'cfg');
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: { regional_prompt: { applied: 'false', effective_method: 'invalid' } } }]) {
+    assert.equal(regionalPromptWasApplied(parameters), undefined);assert.equal(regionalEffectiveMethod(parameters), undefined);
+  }
+});
+
+test('regional controls explain MOSS fallback and render schema-owned numeric defaults', () => {
+  for (const name of ['InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+    assert(source.includes('Attention selection also uses CFG and reports a warning.'));
+    assert(source.includes('params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength'));
+    assert(source.includes('params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather'));
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('regionalPromptWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+  assert(viewer.includes('regionalEffectiveMethod(selectedImage.parameters)'));
+});

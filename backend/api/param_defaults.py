@@ -839,18 +839,11 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "inpaint_fill_mode": "original",
     "inpaint_fill_strength": 1.0,
     "inpaint_blur_strength": 1.0,
-    # Regional additional prompt (SD/SDXL only, inpaint/outpaint): an
-    # additional positive/negative prompt that conditions ONLY the generated
-    # region (outpaint = mask_latent==1; inpaint = the repaint mask), leaving
-    # the main whole-image prompt and the preserved region untouched. Active
-    # iff region_prompt_strength > 0 AND (region_prompt or
-    # region_negative_prompt) is non-empty. See
-    # core.inference.custom_sampling.custom_inpaint_sampling_loop's REGIONAL
-    # ADDITIONAL PROMPT block.
+    # Regional prompts target the repaint area; inactive inputs add no conditioning work.
     "region_prompt": "",
     "region_negative_prompt": "",
     "region_prompt_strength": 1.0,   # 0-2; 0 = feature inactive
-    "region_prompt_method": "cfg",   # "cfg" (spatial/masked CFG) | "attention" (not yet implemented -- falls back to "cfg" with a warning)
+    "region_prompt_method": "cfg",   # SD attention uses cross-attention; MOSS currently warns and falls back to cfg
     "region_mask_feather": 0.0,      # Gaussian sigma (latent cells) for the region mask edge; 0 = hard mask
     # Seam Structure Continuity (SD/SDXL only, inpaint/outpaint): make thin
     # structures that cross the region boundary (a held rod/staff, a limb,

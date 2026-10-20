@@ -4262,12 +4262,12 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("mask_blur", String(paramsWithImages.mask_blur || 4));
-  // Regional additional prompt (SD/SDXL only): conditions ONLY the repaint mask region
-  formData.append("region_prompt", paramsWithImages.region_prompt || "");
-  formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt || "");
-  formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength ?? 1.0));
-  formData.append("region_prompt_method", paramsWithImages.region_prompt_method || "cfg");
-  formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather ?? 0.0));
+  // Additional conditioning for the repaint mask.
+  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
+  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
+  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
+  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
+  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
   // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
   formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
   formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));
@@ -4500,12 +4500,12 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
   if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
   if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
-  // Regional additional prompt (SD/SDXL only): conditions ONLY the generated region
-  formData.append("region_prompt", paramsWithImages.region_prompt || "");
-  formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt || "");
-  formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength ?? 1.0));
-  formData.append("region_prompt_method", paramsWithImages.region_prompt_method || "cfg");
-  formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather ?? 0.0));
+  // Additional conditioning for the generated region.
+  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
+  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
+  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
+  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
+  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
   // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
   formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
   formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));

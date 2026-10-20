@@ -20670,7 +20670,7 @@ components:
               type: string
               default: ""
               description: |
-                SD/SDXL only. An additional POSITIVE prompt that conditions
+                SD/SDXL and MOSS image editing. An additional POSITIVE prompt that conditions
                 ONLY the repaint mask region, leaving the main prompt and the
                 preserved (unmasked) region untouched. Encoded and combined
                 with the main prompt the same way region_negative_prompt is
@@ -20682,7 +20682,7 @@ components:
               type: string
               default: ""
               description: |
-                SD/SDXL only. An additional NEGATIVE prompt that suppresses
+                SD/SDXL and MOSS image editing. An additional NEGATIVE prompt that suppresses
                 content ONLY in the repaint mask region (e.g. suppressing
                 invented UI/HUD chrome that a whole-image negative prompt
                 cannot target without affecting the preserved region).
@@ -20693,7 +20693,7 @@ components:
               minimum: 0.0
               maximum: 2.0
               description: |
-                SD/SDXL only. Blend strength for the regional additional
+                SD/SDXL and MOSS image editing. Blend strength for the regional additional
                 prompt. 0 disables the feature entirely (regardless of
                 region_prompt/region_negative_prompt content). 1.0 is the
                 canonical spatial blend; values above 1.0 extrapolate a
@@ -20704,22 +20704,27 @@ components:
               enum: [cfg, attention]
               default: cfg
               description: |
-                SD/SDXL only. Mechanism used to apply the regional additional
-                prompt. "cfg" (default): an extra masked/spatial classifier-
-                free-guidance denoise branch, blended into the main branch's
-                result via the (feathered) region mask -- costs roughly
-                1.5x-2x the base U-Net forward count (higher under outpaint
-                time-travel resampling). "attention" is not yet available in
-                this build and falls back to "cfg" with a warning.
+                SD/SDXL support Spatial CFG and regional cross-attention. MOSS
+                currently uses Spatial CFG for either selection, with a warning
+                when attention is requested. MOSS appends separately encoded
+                regional captions, reuses unchanged prediction sides and shares
+                main CFG scales, SLG, NAG, Control and style policy. Thresholding
+                precedes spatial blending. Requested/effective methods and actual
+                application are in moss_image_actual.regional_prompt. Additional
+                model calls and longer caption contexts can increase runtime.
               example: cfg
             region_mask_feather:
               type: number
               default: 0.0
               minimum: 0.0
               description: |
-                SD/SDXL only. Gaussian sigma, in latent cells, for feathering
+                SD/SDXL and MOSS image editing. Gaussian sigma, in latent cells, for feathering
                 the region mask's edge before the spatial blend (method
-                "cfg"). 0 (default) uses a hard mask (no feathering).
+                "cfg"). 0 uses the prepared repaint mask. MOSS uses mask*Gaussian(mask),
+                preserving exact zero outside the repaint region. For bounded work,
+                MOSS caps sigma to the longest active latent-grid dimension and
+                records requested/effective sigma and application status. The mask
+                is captured before outpaint pin relaxation.
               example: 0.0
             seam_structure_strength:
               type: number
@@ -20989,7 +20994,7 @@ components:
               type: string
               default: ""
               description: |
-                SD/SDXL only. An additional POSITIVE prompt that conditions
+                SD/SDXL and MOSS image editing. An additional POSITIVE prompt that conditions
                 ONLY the generated (outside-the-preserved-rect) region,
                 leaving the main prompt and the preserved input rectangle
                 untouched. Active only when region_prompt_strength > 0 and at
@@ -21000,7 +21005,7 @@ components:
               type: string
               default: ""
               description: |
-                SD/SDXL only. An additional NEGATIVE prompt that suppresses
+                SD/SDXL and MOSS image editing. An additional NEGATIVE prompt that suppresses
                 content ONLY in the generated region (e.g. suppressing
                 invented UI/HUD chrome that a whole-image negative prompt
                 cannot target without affecting the preserved rectangle).
@@ -21011,7 +21016,7 @@ components:
               minimum: 0.0
               maximum: 2.0
               description: |
-                SD/SDXL only. Blend strength for the regional additional
+                SD/SDXL and MOSS image editing. Blend strength for the regional additional
                 prompt. 0 disables the feature entirely. 1.0 is the canonical
                 spatial blend; values above 1.0 extrapolate a stronger
                 regional effect.
@@ -21021,23 +21026,27 @@ components:
               enum: [cfg, attention]
               default: cfg
               description: |
-                SD/SDXL only. Mechanism used to apply the regional additional
-                prompt. "cfg" (default): an extra masked/spatial classifier-
-                free-guidance denoise branch, blended into the main branch's
-                result via the (feathered) region mask -- costs roughly
-                1.5x-2x the base U-Net forward count, multiplied further by
-                outpaint time-travel resampling's own NFE multiplier when
-                outpaint_resample_count > 1. "attention" is not yet available
-                in this build and falls back to "cfg" with a warning.
+                SD/SDXL support Spatial CFG and regional cross-attention. MOSS
+                currently uses Spatial CFG for either selection, with a warning
+                when attention is requested. MOSS appends separately encoded
+                regional captions, reuses unchanged prediction sides and shares
+                main CFG scales, SLG, NAG, Control and style policy. Thresholding
+                precedes spatial blending. Requested/effective methods and actual
+                application are in moss_image_actual.regional_prompt. Additional
+                model calls and longer caption contexts can increase runtime.
               example: cfg
             region_mask_feather:
               type: number
               default: 0.0
               minimum: 0.0
               description: |
-                SD/SDXL only. Gaussian sigma, in latent cells, for feathering
+                SD/SDXL and MOSS image editing. Gaussian sigma, in latent cells, for feathering
                 the region mask's edge before the spatial blend (method
-                "cfg"). 0 (default) uses a hard mask (no feathering).
+                "cfg"). 0 uses the prepared repaint mask. MOSS uses mask*Gaussian(mask),
+                preserving exact zero outside the repaint region. For bounded work,
+                MOSS caps sigma to the longest active latent-grid dimension and
+                records requested/effective sigma and application status. The mask
+                is captured before outpaint pin relaxation.
               example: 0.0
             seam_structure_strength:
               type: number

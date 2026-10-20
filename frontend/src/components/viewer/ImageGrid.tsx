@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -2053,12 +2053,12 @@ export default function ImageGrid() {
                                 )}
                                 {selectedImage.parameters?.region_prompt_strength !== undefined && (
                                   <div>
-                                    <span className="text-gray-500">Region Prompt Strength:</span> {selectedImage.parameters.region_prompt_strength}
+                                    <span className="text-gray-500">Region Prompt Strength:</span> {selectedImage.parameters.region_prompt_strength}{regionalPromptWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                   </div>
                                 )}
                                 {selectedImage.parameters?.region_prompt_method !== undefined && (
                                   <div>
-                                    <span className="text-gray-500">Region Prompt Method:</span> {selectedImage.parameters.region_prompt_method}
+                                    <span className="text-gray-500">Region Prompt Method:</span> {selectedImage.parameters.region_prompt_method}{regionalEffectiveMethod(selectedImage.parameters) && regionalEffectiveMethod(selectedImage.parameters) !== selectedImage.parameters.region_prompt_method ? ` → ${regionalEffectiveMethod(selectedImage.parameters)}` : ""}
                                   </div>
                                 )}
                                 {(selectedImage.parameters?.region_mask_feather ?? 0) > 0 && (

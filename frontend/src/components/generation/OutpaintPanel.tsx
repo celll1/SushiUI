@@ -2425,7 +2425,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             generate_outpaint region_* Form params. */}
         <p className="text-xs text-gray-500">
           Conditions only the generated region — the main prompt above and the placed (preserved) input pixels are unaffected.
-          Cost: &quot;cfg&quot; runs an extra regional denoise branch (up to ~2x U-Net forwards, more with outpaint&apos;s resampling passes). &quot;attention&quot; adds no extra forward pass.
+          {loadedArchType === "moss_image"
+            ? "MOSS uses Spatial CFG with additional prediction calls and caption tokens. Attention selection also uses CFG and reports a warning."
+            : 'Spatial CFG adds regional prediction calls. SD/SDXL Attention appends cross-attention tokens.'}
         </p>
         <TextareaWithTagSuggestions
           label="Generated-region positive prompt"
@@ -2461,16 +2463,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2}
             step={0.05}
-            value={params.region_prompt_strength ?? 1.0}
+            value={params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength}
             onChange={(e) => setParams({ ...params, region_prompt_strength: parseFloat(e.target.value) })}
           />
           <Select
             label="Regional Prompt Method"
             options={[
               { value: "cfg", label: "Spatial CFG (stronger, ~2x slower)" },
-              { value: "attention", label: "Attention (free, softer)" },
+              { value: "attention", label: loadedArchType === "moss_image" ? "Attention (uses Spatial CFG)" : "Attention (no extra forward)" },
             ]}
-            value={params.region_prompt_method || "cfg"}
+            value={params.region_prompt_method ?? DEFAULT_PARAMS.region_prompt_method}
             onChange={(e) => setParams({ ...params, region_prompt_method: e.target.value })}
           />
           <Slider
@@ -2478,7 +2480,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={8}
             step={0.5}
-            value={params.region_mask_feather ?? 0.0}
+            value={params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather}
             onChange={(e) => setParams({ ...params, region_mask_feather: parseFloat(e.target.value) })}
           />
         </div>

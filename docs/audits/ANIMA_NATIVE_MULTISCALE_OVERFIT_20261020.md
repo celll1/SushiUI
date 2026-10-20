@@ -1,8 +1,8 @@
 # Original Anima: native-grid and narrow-fine-path overfit controls
 
-Status: original28F completed1000 updates and passed fine-detail memorization
-review; the remaining five arms are authorized through the local review gate.
-Production source148408 remains protected; production recovery is pending.
+Status: all six1000-update arms and the matched-input comparison completed
+successfully. Every CFG1 arm passed one-image fine-detail memorization review.
+Pristine run184 resume was accepted; new production progress is still pending.
 
 Owner requested28F/6F16C6F/2F24C2F and corresponding low-N DiT plus high-N CNN
 controls, with stronger learning rates and the original28F memorization checked
@@ -277,17 +277,99 @@ varying learned residuals. These are evidence of an active trained path, not
 an ablation demonstrating that this path causes the reproduced fine detail.
 Only2F24C2F plus CNN24 and pristine production recovery remain pending.
 
+## 2F24C2F plus fine CNN24 result
+
+The last arm completed1000 raw updates with exit0 before the17:11UTC review.
+Its native grid matches the CNN-free2F24C2F arm, plus high-N width256 CNN on
+blocks2-25. Added image parameters67,151,872 produce total2,023,557,124
+trainable parameters,3.43% above the CNN-free control. Source/noise/conditioner
+hash checks, frozen VAE pixel difference0 and ordinary native reload difference0
+all passed, as for the other five arms.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|34.885dB /0.98980|31.256dB /0.97850|38.240dB /0.98682|
+|918273645|36.008dB /0.99066|33.304dB /0.98258|38.504dB /0.98761|
+
+Actual full/face/clothing matrices were viewed. Fine clothing patterns remain
+legible and facial detail is recovered without the broad block artifacts of
+concern in the selected regions. Both CFG1 seeds pass provisional criteria,
+although face/full-image agreement is generally worse than the CNN-free
+2F24C2F arm. Clothing PSNR changes have mixed signs; SSIM is lower for all six
+CFG1 region/seed comparisons. This is not evidence of a CNN quality benefit.
+Supplementary CFG3.5 scores full29.894dB, face27.090dB, clothing31.257dB and
+is outside the primary CFG1 acceptance condition. Sigma.25 held-out-noise
+velocity MSE is0.005988, versus the CNN-free0.006183.
+
+Mean update0.8184s, median0.7514s, peak allocated20.1291GiB and
+reserved20.3652GiB. Mean update time increases25.34% against the same-grid
+CNN-free control and remains45.86% below28F. Recorded time dispersion is not
+eliminated by this single sequential run. All fine-path role aggregates have
+nonzero gradients at1000; L2 changes are encoder0.47395, output projection
+0.98122, normalization0.92884, conv1=0.19533, condition0.12060, coarse projection
+4.78026, conv2=3.65115, feedback6.02560. The fine-to-hidden output at sigma.25
+has RMS0.27219 and within2x2-cell difference RMS0.19062, from zero output at
+initialization. First/last selected conv2 difference RMS is0.02942/0.03183.
+This proves an active spatially varying learned path, not its causal quality
+benefit. Conversion-initial generation remains degraded, as in other pooled arms.
+
+## Completed comparison and limits
+
+The supervisor reports eight child stages with exit0: GPU preflight, six arms,
+and consolidated comparison. The comparison independently asserts bit-identical
+stored training clean/encoded latent tensors and conditional/unconditional
+text tensors, matched full training noise streams and unchanged conditioner.
+All three consolidated matrices were actually viewed. Raw1000 final states
+are used throughout; no initial or best-state replacement occurred.
+
+| Architecture | Trainable image params | Mean update | Peak allocated/reserved GiB |
+|---|---:|---:|---:|
+|28F|1,956,405,248|1.512s|19.4785 /19.5820|
+|6F16C6F|1,956,405,252|0.941s|19.4785 /19.5938|
+|2F24C2F|1,956,405,252|0.653s|19.4785 /19.6523|
+|10F8C10F +CNN8|1,979,488,260|1.271s|19.7014 /19.8516|
+|6F16C6F +CNN16|2,001,522,692|1.024s|19.9179 /20.1074|
+|2F24C2F +CNN24|2,023,557,124|0.818s|20.1291 /20.3652|
+
+All six can memorize this image under the stated1000-update protocol. The
+front/back fine paths and high-resolution skip remain available in pooled
+arms, so these results do not establish adequacy of all-low-N architectures.
+No consistent CNN quality advantage appears in the two matched-grid pairs;
+CNN increases compute and memory and demonstrably learns spatial residuals.
+This is one image and one training seed, with two primary generation seeds,
+not a generalization or VAE-swap diagnosis. No swapped VAE was used here.
+The pooled initialization failed original generation preservation and must not
+be promoted as a successful output-preserving conversion. BS1/nativeSDPA
+training costs exclude evaluation/snapshot I/O; inference speed, forward MACs
+and production batch4 throughput were not measured by this study.
+
+## Production recovery boundary
+
+All GPU children exited before the supervisor checked original/copy source
+hashes and exact run params/sample invariants and requested original148408/latest
+once at2026-10-20T17:09:28UTC. Probe weights were excluded. At17:13UTC API status
+was running/initializing, still148408 with old loss0.5607244372; captions were
+116606/116606. Live params and sample configuration exactly match pre-stop
+snapshots. The latest log names the original148408 checkpoint and token_grid24
+indices0-17/22-27. No error was seen, but757 named optimizer restore and a new
+finite update are not yet verified. Therefore production recovery is pending.
+The follow-up must only confirm startup; no further GPU experiment, setting
+change, duplicate start/stop or server restart is authorized by this handoff.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical
 storage by hardlink. Capacity budget is approximately170GiB including controls,
 preflight and production backup. Do not sum parent and child ledger entries.
 All artifacts are retained pending review/recovery; nothing is approved for
-deletion merely because a trial finishes.
+deletion merely because a trial finishes. The post-suite inventory refresh
+measured164.6585GiB physical for the root, including its protected production
+source13.0417GiB; these overlapping ledger entries must not be added together.
 
 The bounded follow-up `original-anima-multiscale-overfit-and-resume` is active
-and app-view verified. The first28F review gate has passed; the follow-up now
-inspects each completed arm and records its evidence before the final recovery. Normal
-unchanged training is quiet. After children exit, restore the original latest
-production state once, verify new finite progress and named optimizer restore,
-and stop the follow-up. Owner changes override all automatic continuation.
+and app-view verified, narrowed to startup confirmation only after all six
+arms and pristine resume request. It checks near expected completion and stays
+quiet for unchanged initialization. Verify new finite progress and named
+optimizer restore, record acceptance and stop the follow-up. No new GPU work,
+run/server lifecycle action or settings change is part of that confirmation.
+Owner changes override all automatic continuation.

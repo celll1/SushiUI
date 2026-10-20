@@ -2,7 +2,8 @@
 
 Status: all six1000-update arms and the matched-input comparison completed
 successfully. Every CFG1 arm passed one-image fine-detail memorization review.
-Pristine run184 resume was accepted; new production progress is still pending.
+Pristine run184 recovery passed new finite progress and full named-optimizer
+restoration; the startup follow-up is stopped.
 
 Owner requested28F/6F16C6F/2F24C2F and corresponding low-N DiT plus high-N CNN
 controls, with stronger learning rates and the original28F memorization checked
@@ -351,25 +352,44 @@ once at2026-10-20T17:09:28UTC. Probe weights were excluded. At17:13UTC API statu
 was running/initializing, still148408 with old loss0.5607244372; captions were
 116606/116606. Live params and sample configuration exactly match pre-stop
 snapshots. The latest log names the original148408 checkpoint and token_grid24
-indices0-17/22-27. No error was seen, but757 named optimizer restore and a new
-finite update are not yet verified. Therefore production recovery is pending.
-The follow-up must only confirm startup; no further GPU experiment, setting
-change, duplicate start/stop or server restart is authorized by this handoff.
+indices0-17/22-27. At that snapshot, optimizer restore and a new finite update
+were not yet verified, so the study did not claim production recovery complete.
+
+At2026-10-20T17:38UTC, API top-level status was training at148585 with new
+finite loss0.5644621849 and LR7.5e-7. The latest log confirms the original
+148408 training state and **757 optimizer tensors restored,0 start fresh**.
+Live params and sample remain exactly equal to their pre-stop snapshots.
+The original token_grid24 mask0-17/22-27 is unchanged. CPU source-header checks
+confirm80ch native DiT IO, the64ch/stride16 Qwen2.1 target, paired spatial
+bridge weights and estimated_residual_v1 output R. The original N-preserved
+6F16C6F+SDXL-like+adaptive_parent_v1 remains installed; latent_refiner is off.
+Production adapter training is unchanged from before; only the private six-arm
+study froze that conditioner. Recovery acceptance is complete and no candidate
+or probe update was promoted.
+
+Scheduler warnings reported a temporary3799625 target during restoration,
+then final3886881 total steps versus prior3886882. The scheduler reports
+continuous remapping; observed LR remains7.5e-7 and no run parameter changed.
+This record does not claim a bit-identical future batch/scheduler trajectory.
+No further GPU validation, setting change or duplicate lifecycle action occurred.
 
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical
 storage by hardlink. Capacity budget is approximately170GiB including controls,
 preflight and production backup. Do not sum parent and child ledger entries.
-All artifacts are retained pending review/recovery; nothing is approved for
-deletion merely because a trial finishes. The post-suite inventory refresh
+Raw1000 final model/optimizer states and the protected production148408 source
+remain available for owner review and rollback. The post-suite inventory refresh
 measured164.6585GiB physical for the root, including its protected production
 source13.0417GiB; these overlapping ledger entries must not be added together.
+After production acceptance,15 preflight/intermediate500 filenames were marked
+cleanup_proposed, with87,201,787,904 unique allocated bytes (81.2130GiB).
+The two preflight model hardlink names count once. Every final1000 model alias,
+its snapshot and resumable optimizer state, source/config/report and production
+backup is excluded. No deletion occurred; owner authorization and a fresh
+dependency/path dry run remain mandatory. The absolute-path proposal and
+hardlink-aware measurement are retained only in the ignored local inventory.
 
-The bounded follow-up `original-anima-multiscale-overfit-and-resume` is active
-and app-view verified, narrowed to startup confirmation only after all six
-arms and pristine resume request. It checks near expected completion and stays
-quiet for unchanged initialization. Verify new finite progress and named
-optimizer restore, record acceptance and stop the follow-up. No new GPU work,
-run/server lifecycle action or settings change is part of that confirmation.
-Owner changes override all automatic continuation.
+The bounded follow-up `original-anima-multiscale-overfit-and-resume` was paused
+after accepted new progress and full optimizer restoration. No older monitor
+was reactivated. All requested experiment and production recovery work is complete.

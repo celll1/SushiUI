@@ -113,7 +113,7 @@ def fuse(model, source, *, input_weight=None, output_weight=None):
         pair.input_noise.copy_(fold_input(ein[:, :source.declaration['old_channels']], delta, p))
         white = noise.white[:, :, 0, 0].double().cpu()
         residual = -torch.einsum('ocij,cn->onij', noise.outgoing.double().cpu(), white)
-        residual[:, :, 1, 1] += torch.eye(c, dtype=torch.float64)
+        residual[:, :, 1, 1] += torch.eye(c, dtype=torch.float64, device=residual.device)
         pair.output_noise.copy_(residual)
         pair.noise_prior.load_state_dict(source.noise_prior.state_dict())
     resize_latent_io(model, ANIMA_LATENT_IO, c)

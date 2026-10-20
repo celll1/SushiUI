@@ -66,3 +66,15 @@ restoration. A start receipt alone is not accepted recovery.
 Private evidence is under `outputs/audits/native_unet_clean_defaults_20261021`.
 The probe root was registered before artifact creation. No image, reconstruction,
 matrix, decodable latent, model/optimizer tensor or ledger belongs in Git.
+
+## First CUDA pass and retry
+
+Production153785 was normally stopped and its model/optimizer/state hash-checked.
+The first two fresh-clean CUDA cases passed. Gaussian folding then exposed a
+default-device bug: `torch.eye` inherited CUDA while composed coefficients were
+explicitly CPU. The identity now uses the residual coefficient's actual device.
+The first supervisor requested pristine153785 resume at23:25:11UTC; only normal
+caption initialization occurred, with no new update at the retry decision.
+The owned retry under `attempt2/` repeats the CUDA stage before native U-Net
+generation. Identical protected snapshots share only private hardlinks. GPU
+quality and final training recovery acceptance remain pending.

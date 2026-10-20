@@ -185,11 +185,12 @@ _A_DIFFERENT_VALUE = {
     # Required True for a swapping run; False is the value the run would discard.
     "sensenova_train_fm_modules": False,
     "sensenova_latent_refiner": "attach",
+    "moss_optimizer_warmstart_path": "seed.pt",
 }
 
 
 @pytest.mark.parametrize("method", ["lora", "full_finetune"])
-def test_every_declared_entry_is_enforced_the_way_its_reason_says(method):
+def test_every_declared_entry_is_enforced_the_way_its_reason_says(method, tmp_path):
     """The axis carries both enforcement shapes, so the `reason` has to name
     which one applies -- an OVERWRITE that reads as a refusal would tell a user
     their value was rejected when it was silently replaced, and vice versa."""
@@ -208,8 +209,16 @@ def test_every_declared_entry_is_enforced_the_way_its_reason_says(method):
         config[param] = _A_DIFFERENT_VALUE[param]
         try:
             with _sensenova():
-                _apply_sensenova_training_contract(
-                    "model", method, config, {"sample": {}})
+                if param == "moss_optimizer_warmstart_path":
+                    from core.training.lora_trainer import LoRATrainer
+                    from core.training.full_parameter_trainer import FullParameterTrainer
+                    trainer = LoRATrainer if method == "lora" else FullParameterTrainer
+                    with patch.object(trainer, "_load_model_components", side_effect=AssertionError("model loaded")):
+                        trainer(model_path="non-moss.safetensors", output_dir=str(tmp_path / method),
+                                device="cpu", train_config=config)
+                else:
+                    _apply_sensenova_training_contract(
+                        "model", method, config, {"sample": {}})
         except ValueError:
             refused = True
         else:
@@ -270,7 +279,8 @@ def test_method_scoping_narrows_and_an_unknown_arch_is_unconstrained():
     assert "train_unet" in lora and "train_unet" not in full
     assert "batch_size" in lora and "batch_size" in full   # unscoped
     # Absent means unconstrained, in both directions.
-    assert training_required_values("sdxl", "lora") == {}
+    assert set(training_required_values("sdxl", "lora")) == {"moss_optimizer_warmstart_path"}
+    assert training_required_values("sdxl", "lora")["moss_optimizer_warmstart_path"]["value"] == TRAINING_DEFAULTS["moss_optimizer_warmstart_path"]
     assert training_required_values(None, "lora") == {}
     assert training_required_values("brand_new_arch", "full_finetune") == {}
     # No method given -> the whole entry, so a caller cannot silently drop a
@@ -353,7 +363,11 @@ def test_the_form_pins_every_declared_parameter_from_the_table():
         encoding="utf-8")
     assert "trainingRequiredValues(" in tsx
     for param in TRAINING_REQUIRED_VALUES["sensenova"]:
-        assert f'requiredValue("{param}")' in tsx, param
+        if param == "moss_optimizer_warmstart_path":
+            assert '{isMossImageModel && trainingMethod === "full_finetune" && (' in tsx
+            assert 'moss_optimizer_warmstart_path: isMossImageModel && trainingMethod === "full_finetune" ? params.moss_optimizer_warmstart_path : trainingDefaults?.moss_optimizer_warmstart_path' in tsx
+        else:
+            assert f'requiredValue("{param}")' in tsx, param
     # The adjustment is announced, and names what it replaced.
     assert "contractAdjusted" in tsx
     assert "(changed from {contractAdjusted[param]})" in tsx

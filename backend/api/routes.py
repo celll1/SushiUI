@@ -15349,6 +15349,8 @@ class TrainingRunCreateRequest(BaseModel):
     def validate_moss_optimizer_warmstart_method(self):
         if self.moss_optimizer_warmstart_path and self.training_method!="full_finetune":
             raise ValueError("MOSS optimizer warmstart requires full_finetune")
+        from core.models.moss_image.initialization_scope import validate
+        validate(self.model_dump(),model_path=self.base_model_path)
         return self
 
     moss_image_max_sequence_length: int = Field(default=TRAINING_DEFAULTS["moss_image_max_sequence_length"],ge=1,le=4096,strict=True)

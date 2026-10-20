@@ -21,6 +21,7 @@ import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRat
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
 import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
+import { trainingRequestError } from "./trainingRequestError";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
 import DanbooruAugmentationSection from "./DanbooruAugmentationSection";
@@ -2431,8 +2432,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       console.error("[TrainingConfig] Error details:", err);
       console.error("[TrainingConfig] Error response:", err.response);
       console.error("[TrainingConfig] Error data:", err.response?.data);
-      const errorMessage = err.response?.data?.detail || err.response?.data?.message || err.message || (editRunId ? "Failed to update training run" : "Failed to create training run");
-      setError(errorMessage);
+      setError(trainingRequestError(err, editRunId ? "Failed to update training run" : "Failed to create training run"));
+
     } finally {
       setLoading(false);
     }

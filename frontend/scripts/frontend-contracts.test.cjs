@@ -201,3 +201,34 @@ test('progress SSE remains dynamic, forwards events and closes its socket on can
   await reader.cancel();
   assert.equal(sockets[0].closed, true);
 });
+
+test('training create/edit errors render FastAPI validation arrays as text without raw input', () => {
+  const { trainingRequestError } = load('components/training/trainingRequestError.ts');
+  const error = { response: { data: { detail: [
+    { loc: ['body'], msg: 'MOSS initializer requires a MOSS-Image base artifact', input: { private: 'raw-prompt' } },
+    { loc: ['body', 'dataset_configs', 0, 'weight'], msg: 'Input should be positive', ctx: { private: 'raw-context' } },
+    { loc: ['body'], msg: 'MOSS initializer requires a MOSS-Image base artifact' },
+  ] } } };
+  const message = trainingRequestError(error, 'Failed to create training run');
+  assert.equal(message, 'MOSS initializer requires a MOSS-Image base artifact; dataset_configs.0.weight: Input should be positive');
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const html = renderToStaticMarkup(React.createElement('p', null, message));
+  assert(html.includes('requires a MOSS-Image base artifact'));
+  assert(!html.includes('raw-prompt') && !html.includes('raw-context'));
+});
+
+test('training errors preserve string details and fall back through malformed validation payloads', () => {
+  const { trainingRequestError: message } = load('components/training/trainingRequestError.ts');
+  assert.equal(message({ response: { data: { detail: '  worker busy  ' } } }, 'fallback'), 'worker busy');
+  assert.equal(message({ response: { data: { detail: [{ input: 'private' }], message: 'server failed' } } }, 'fallback'), 'server failed');
+  assert.equal(message(new Error('network failed'), 'fallback'), 'network failed');
+  for (const error of [null, undefined, {}, { response: { data: { detail: [null, {}, false] } } }]) {
+    assert.equal(message(error, 'fallback'), 'fallback');
+  }
+});
+
+test('training create/edit catch uses the validation error formatter', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/TrainingConfig.tsx'), 'utf8');
+  assert(source.includes('setError(trainingRequestError(err, editRunId ? "Failed to update training run" : "Failed to create training run"))'));
+});

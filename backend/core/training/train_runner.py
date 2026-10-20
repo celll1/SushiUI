@@ -1693,6 +1693,8 @@ def _prepare_training_process_config(
     train_config = process_config['train']
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
+    from core.models.moss_image.initialization_scope import validate
+    validate(train_config,model_path=base_model_path)
     train_config['_rewiring_training_method'] = network_type
     from core.training.concept_batch_order import ConceptOrderConfig
     concept_order = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))

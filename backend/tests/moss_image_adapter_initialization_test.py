@@ -119,14 +119,17 @@ def test_raw_converted_seed_cannot_resume_even_with_step_name(tmp_path):
         owner(target,tmp_path/'new',resume=str(renamed))
 
 
-def test_public_defaults_method_and_yaml_contract():
+def test_public_defaults_method_and_yaml_contract(tmp_path):
     from api.routes import TrainingRunCreateRequest
     from api.param_defaults import TRAINING_DEFAULTS
     from core.training.training_config import _build_train_section
     assert TRAINING_DEFAULTS['moss_adapter_initialization_path']==''
-    request=TrainingRunCreateRequest(training_method='lora',base_model_path='base',moss_adapter_initialization_path='seed')
+    from moss_image_loader_test import saved_components
+    saved_components(tmp_path)
+    base=str(tmp_path/'base')
+    request=TrainingRunCreateRequest(training_method='lora',base_model_path=base,moss_adapter_initialization_path='seed')
     assert request.moss_adapter_initialization_path=='seed'
-    with pytest.raises(ValueError):TrainingRunCreateRequest(training_method='full_finetune',base_model_path='base',moss_adapter_initialization_path='seed')
+    with pytest.raises(ValueError):TrainingRunCreateRequest(training_method='full_finetune',base_model_path=base,moss_adapter_initialization_path='seed')
     with pytest.raises(ValueError,match='MOSS'):
         _build_train_section(dict(training_method='lora',moss_adapter_initialization_path='seed'),arch='sdxl',epochs=1,total_steps=1,train_unet=True,train_text_encoder=False)
 

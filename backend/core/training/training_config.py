@@ -210,6 +210,8 @@ def _build_train_section(
     """
     from api.param_defaults import TRAINING_DEFAULTS as _TD
 
+    from core.models.moss_image.initialization_scope import validate
+    validate(p,arch=arch)
     if p.get('moss_adapter_initialization_path',_TD['moss_adapter_initialization_path']):
         if arch!='moss_image' or p.get('training_method','lora') not in ('lora','relora'):
             raise ValueError('MOSS adapter initialization requires MOSS LoRA or ReLoRA')

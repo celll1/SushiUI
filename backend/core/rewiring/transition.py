@@ -258,7 +258,7 @@ def _live_name(name, live, receipt):
     return name
 
 
-def prepare_optimizer(trainer, optimizers, states):
+def prepare_optimizer(trainer, optimizers, states, *, parked=None):
     """Validate all shared entries before the existing named-state loader touches them."""
     receipt = model_receipt(trainer)
     if receipt is None:
@@ -270,6 +270,15 @@ def prepare_optimizer(trainer, optimizers, states):
         raise ValueError('DiT structure transition requires unique live optimizer names')
     from core.training.local_refiner import _resize_names
     resized_refiner=_resize_names(trainer,name_map)
+    retained=receipt.get('moss_refiner') is not None
+    known=dict(live);parked_names=set()
+    if retained:
+        from core.training.local_refiner import active_model
+        known.update({name_map[id(p)]:p for p in active_model(trainer).parameters() if id(p) in name_map})
+        if parked is not None:
+            if not isinstance(parked,dict) or parked.get('version')!=1 or not isinstance(parked.get('entries'),dict):
+                raise ValueError('Unsupported parked local-refiner optimizer state')
+            parked_names=set(parked['entries'])
     saved = {}
     result = []
     reset_moments=[]
@@ -307,6 +316,9 @@ def prepare_optimizer(trainer, optimizers, states):
                 entry = state['state'].get(key)
                 saved[name] = entry
                 if name not in live:
+                    if retained and name in known:
+                        kept_names.append(name);kept_ids.append(key)
+                        continue
                     if not branch_name(name):
                         raise ValueError(f'Transition removed a non-structural optimizer parameter: {name}')
                     state['state'].pop(key, None)
@@ -328,12 +340,13 @@ def prepare_optimizer(trainer, optimizers, states):
             group['params'] = kept_ids
             state['_sushi_param_names'].append(kept_names)
         result.append(state)
-    missing = [name for name in live if name not in saved and not branch_name(name)]
+    missing = [name for name in live if name not in saved and name not in parked_names and not branch_name(name)]
     if missing:
         raise ValueError(f'Transition is missing shared optimizer parameters: {missing[:3]}')
     receipt['optimizer'] = dict(saved_records=len(saved), kept_moments=sum(saved.get(n) is not None for n in live),
-        removed_records=sum(n not in live for n in saved), fresh_records=sum(n not in saved for n in live),
+        removed_records=sum(n not in known for n in saved), fresh_records=sum(n not in saved for n in live),
         reset_moments=reset_moments)
+    if retained:receipt['optimizer']['parked_source_records']=sum(n in known and n not in live for n in saved)
     return result
 
 

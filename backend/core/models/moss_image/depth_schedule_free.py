@@ -73,6 +73,11 @@ def prepare(trainer,payload,updates):
 def prepare_transition(trainer,payload,updates,shapes):
     from core.rewiring.transition import branch_name,model_receipt,prepare_optimizer
     from .depth_resume import _owners
+    model=getattr(trainer.transformer,'module',trainer.transformer)
+    previous=getattr(model,'local_refiner_saved_mode',None)
+    if (model_receipt(trainer).get('moss_refiner') is not None and previous is not None
+            and previous!=getattr(model,'local_refiner_training_mode',previous)):
+        raise ValueError('MOSS Schedule-Free structure transitions cannot change refiner ownership mode')
     _owners(payload);optimizer=trainer.optimizer
     if (type(updates) is not int or updates<0 or payload.get('k')!=updates
             or payload.get('step_count')!=updates or payload.get('train_mode') is not True):

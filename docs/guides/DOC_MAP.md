@@ -416,6 +416,7 @@ and must not be referenced as current contracts.
 - [MOSS retained refiner topology transitions](../audits/MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md): unchanged codec/grid refiner weights and moments, bound source/target manifests, Full training and ordinary continuation.
 - [MOSS retained refiner external hidden grid](../audits/MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md): physical-codec-preserving parent/flat transitions, source recipe binding, independent gradient and Full/API acceptance.
 - [MOSS combined refiner width/topology](../audits/MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md): source/intermediate/target declarations, moment resets, mapped EMA, SF averaging and normal continuation.
+- [MOSS refiner ownership transitions](../audits/MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md): AdamW mode/width/topology continuation, trained parked moments, independent LR, EMA and explicit SF refusal.
 - [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.

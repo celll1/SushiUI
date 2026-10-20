@@ -65,3 +65,5 @@ All probe jobs exited before inventory refresh. A measured dry run proposes
 source, input and log files are protected. No deletion occurred. The ignored
 shared ledger and local/moss-refiner-resize-20261021/cleanup-proposal.json retain
 the proposal.
+
+Follow-up: [refiner ownership transitions](MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md) extends AdamW CPU acceptance to all six directed mode changes with width growth and topology conversion; SF ownership changes remain refused.

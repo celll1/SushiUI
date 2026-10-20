@@ -5973,8 +5973,8 @@ class BaseTrainer(ABC):
 
         saved_states, fused_save = self._split_saved_optimizer_states(payload)
         from core.rewiring.transition import prepare_optimizer
-        saved_states = prepare_optimizer(self, optimizers, saved_states)
         from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
+        saved_states = prepare_optimizer(self, optimizers, saved_states, parked=payload.get(PARKED_KEY))
         saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
 
         if getattr(self,"is_moss_image",False):

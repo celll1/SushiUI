@@ -157,6 +157,10 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             for parameter in module.parameters():
                 if id(parameter) in names:
                     all_parameters[names[id(parameter)]] = parameter
+    from core.rewiring.transition import model_receipt,branch_name
+    transition=model_receipt(trainer)
+    source_shapes=(transition or {}).get("source_structural_shapes",{})
+    active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
     records = dict((parked or {}).get("entries", {}))
     for saved in states:
         saved_names = saved.get("_sushi_param_names")
@@ -172,14 +176,13 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                 parameter = all_parameters.get(name)
                 if parameter is None:
                     raise ValueError(f"Saved local-refiner optimizer parameter disappeared: {name}")
-                records[name] = dict(shape=list(resize_names.get(name, parameter.shape)), optimizer_class=saved.get("_sushi_opt_class"),
+                source_shape=resize_names.get(name,parameter.shape)
+                if name not in active and branch_name(name):
+                    source_shape=source_shapes.get(name.removeprefix('transformer.'),source_shape)
+                records[name] = dict(shape=list(source_shape), optimizer_class=saved.get("_sushi_opt_class"),
                     group={k: v for k, v in group.items() if k != "params"},
                     state=saved.get("state", {}).get(parameter_id))
-    active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
     optimizer_classes = {type(optimizer).__name__ for optimizer in optimizers}
-    from core.rewiring.transition import model_receipt,branch_name
-    transition=model_receipt(trainer)
-    source_shapes=(transition or {}).get("source_structural_shapes",{})
     for name, record in list(records.items()):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")

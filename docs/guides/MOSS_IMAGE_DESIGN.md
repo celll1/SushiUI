@@ -6,6 +6,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
+| VAE tiling details | Existing threshold, Blend/Context and global GroupNorm controls now configure the actual native or normalized codec through shared kernels. Native encoder tiling remains active in Context; small-budget fallback, output-safe square grids, exact method/flag restoration, decode/decoder counts and real PNG/DB effective warnings are CPU verified | GroupNorm-free Qwen codecs stay single-pass. Square budgets require four native latent cells and round down without exceeding the requested budget. Codec/precision/adapter products have bounded CPU acceptance; official-weight GPU memory/speed/quality and browser remain pending. See [audit](../audits/MOSS_IMAGE_TILING_2026_10.md) |
 | Queue model residency | Existing keep_models_hot reuses eligible DiT/Qwen/VAE placements under the shared combined VRAM guard; queue end, failures, Control/adapter rollback, CPU encoding, streaming, VAE/Qwen swaps and force-release snapshots are handled; per-image effective retention/reuse metadata is saved. MOSS outpaint queues now pass the next-item flag using the live model type | CPU policy, real generation and transfer simulations are distinct from physical GPU acceptance. Adapted DiT/Qwen use normal offload; active block swap retains no components. VRAM/speed, browser and remaining combinations pending. See [audit](../audits/MOSS_IMAGE_KEEP_HOT_2026_10.md) |
 | Generation Qwen override | Existing TE selector/API loads local Qwen3.5 directories or exact standalone safetensors/shard indexes, including INT8 ConvRot; hidden/vocabulary/visual/special-token gates, retained tokenizer, RNG-preserving load, transactional restore and actual PNG/DB selection are CPU verified. UI preserves missing/filtered selections and distinguishes failed scans | Matching geometry does not establish conditioning quality. Original tokenizer/processor geometry stays fixed; arbitrary tokenizer changes need a separate trained conditioning migration. GPU/quality/browser and additional combinations remain pending. See [audit](../audits/MOSS_IMAGE_TEXT_OVERRIDE_2026_10.md) |
 | Generation VAE override | Existing VAE selector/API loads native AutoencoderKLFlux2 directories or the exact selected standalone safetensors plus adjacent config; channel/stride/RGB/normalization gates, original-codec restoration, warning fallback and effective PNG/DB receipts are CPU verified | Unbound native codec only. Saved codec identities, bridges, native IO and refiners require explicit decoder-only rebind exports. Official-weight GPU/quality and browser acceptance remain pending. See [audit](../audits/MOSS_IMAGE_VAE_OVERRIDE_2026_10.md) |
@@ -564,3 +565,19 @@ Full updates and equipped adapter inheritance are covered by the
 [MOSS compact audit](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md).
 Main `1d98abfa4` records Anima fidelity/performance measurements; MOSS official
 GPU quality, memory/speed and browser acceptance remain pending.
+
+
+### Native initialization contract review
+
+Main 97108ad9e was inspected read-only on 2026-10-21. Its only change is the
+native-initialization follow-up in
+`docs/audits/ANIMA_NATIVE_MULTISCALE_OVERFIT_20261020.md`; executable U-Net code
+is unchanged from f88332a61. The new audit distinguishes repeated-parent lift
+from pooling distinct native children. Zero residual additions preserve the
+already-pooled function; this does not preserve the original native model's
+fine-dependent updates. MOSS native coarsening remains approximate, with its
+existing prediction-fitting path; CPU structural/tile tests do not establish
+output preservation for an official coarsened MOSS checkpoint. Offline matching
+and held-out generation remain acceptance work. The proposed next calibration
+direction in main has no implemented fix to port yet, and Anima measurements
+are not MOSS quality evidence.

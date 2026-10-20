@@ -3797,6 +3797,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </div>
         {params.vae_tiling && (
           <>
+          {modelInfo?.type === "moss_image" && <p className="text-xs text-gray-500 ml-6">MOSS rounds budgets down to its tile grid; context uses Blend when the budget is too small. Actual settings are saved with the image.</p>}
           <div className="flex items-center gap-2 mt-1 ml-6">
             <label htmlFor="vae_tile_threshold" className="text-xs text-gray-400">Tile threshold (px)</label>
             <NumberInput

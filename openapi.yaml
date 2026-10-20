@@ -17381,9 +17381,16 @@ components:
             size). 0 = auto, which uses each VAE's own default (sample_size * 1.5,
             ~1536px, for SDXL-family autoencoders; 256px for the Qwen-family ones
             used by Anima and Krea2). Below the threshold the decode runs whole;
-            above it, split into threshold-sized tiles. Values are rounded down to
-            a whole latent cell and floored at 2 cells. Raise it if mid-size
-            images decode fine un-tiled.
+            above it, split into threshold-sized tiles. Decoder budgets use whole
+            latent cells. Square-API codecs retain the pixel threshold for encode
+            and floor the latent budget at one cell; height/width-API codecs floor
+            at two cells to retain a blend band. Raise it if mid-size
+            images decode fine un-tiled. MOSS applies this to the actual native or
+            saved codec, restores codec settings after each request, and records
+            effective targets and invocation counts in moss_image_actual.vae_tiling.
+            MOSS square-codec budgets round down to groups of four native latent
+            cells so the native 25% blend grid preserves output dimensions; positive
+            budgets smaller than four cells return 400 instead of exceeding the budget.
 
             In `vae_tile_mode: context` this value is the decode-area budget —
             the size of the latent block actually pushed through the decoder —
@@ -17403,7 +17410,9 @@ components:
             - `context`: each output tile is decoded together with a margin of
               real neighbouring latent cells (16 latent cells) around it, and
               that margin is cropped off after the decode. Tiles then join
-              without a cross-fade. The margin is clamped at the latent edge,
+              without a cross-fade. MOSS keeps native encoder tiling active while
+              context tiling handles decode. Small-budget or unsupported context
+              paths fall back to native blend with warnings. The margin is clamped at the latent edge,
               where a whole-image decode also has no neighbour.
 
             Measured differences at a 1536px image, one image per architecture:
@@ -17426,6 +17435,8 @@ components:
             this enabled the decode runs twice: the first pass records every
             decoder GroupNorm's per-group statistics across all tiles, and the
             second pass re-decodes with the accumulated whole-image statistics.
+            MOSS shares this bounded two-pass implementation; decoders without
+            GroupNorm remain single-pass and report that the option is inapplicable.
 
             Measured cost and effect (SDXL autoencoder, `blend` join, 512px tile
             budget, one 1536px image): the per-tile offset falls from 1.32 to

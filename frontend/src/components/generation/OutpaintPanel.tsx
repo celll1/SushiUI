@@ -4223,6 +4223,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 </div>
                 {params.vae_tiling && (
                   <>
+                  {modelInfo?.type === "moss_image" && <p className="text-xs text-gray-500 ml-6">MOSS rounds budgets down to its tile grid; context uses Blend when the budget is too small. Actual settings are saved with the image.</p>}
                   <div className="flex items-center gap-2 ml-6">
                     <label htmlFor="outpaint_vae_tile_threshold" className="text-xs text-gray-400">Tile threshold (px)</label>
                     <NumberInput

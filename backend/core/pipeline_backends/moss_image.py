@@ -57,6 +57,9 @@ class MossImageMixin:
         defaults=image_defaults_for_arch('moss_image')
         for key in ('vision_encoder_name','vision_encoder_hash'):params.pop(key,None)
         values={**defaults,**params}
+        from core.models.moss_image.generation_tiling import normalize as tiling_settings,describe as describe_tiling,GenerationTiling
+        try:tile_options=tiling_settings(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.postprocessing import validate_strength,validate_drift,measure_dc_bias,to_uint8
         try:
             flatten=validate_strength(values['color_flatten_strength'])
@@ -183,6 +186,7 @@ class MossImageMixin:
         from core.models.moss_image.vae_override import receipt as vae_override_receipt
         params['moss_image_actual']['vae_override']=vae_override_receipt(self,params)
         params['moss_image_actual']['keep_hot']=residency.record
+        params['moss_image_actual']['vae_tiling']=describe_tiling(tile_options)
         from core.models.moss_image.text_override import receipt as text_override_receipt
         params['moss_image_actual']['text_encoder_override']=text_override_receipt(self,params)
         if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation
@@ -260,6 +264,7 @@ class MossImageMixin:
         control=None
         conductor=None
         compiler=None
+        tiling=None
         from core.models.moss_image.block_offload import generation_swap_settings,setup_generation_block_swap
         try:swap_settings=generation_swap_settings(model,values,device)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -321,8 +326,8 @@ class MossImageMixin:
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
             residency.admit(streaming=swap_settings is not None,control=control is not None,
                 adapted=any(file.strength and (file.apply_to_unet or file.apply_to_text_encoder) for file in adapter_files))
-            if values['vae_tiling']:vae.enable_tiling()
-            else:vae.disable_tiling()
+            try:tiling=GenerationTiling(self,vae,tile_options,params['moss_image_actual']['vae_tiling'])
+            except ValueError as exc:raise ValidationError(str(exc)) from exc
             if init_image is not None and values['resize_mode']=='latent':
                 cancel()
                 residency.stage('vae',device)
@@ -484,6 +489,7 @@ class MossImageMixin:
             return images,seed,ancestral
         finally:
             cleanup=[finish_compile,finish_swap,session.release]
+            if tiling is not None:cleanup.append(tiling.close)
             if control is not None:cleanup.append(lambda:control.to('cpu'))
             if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))
             cleanup.append(restore_modes)

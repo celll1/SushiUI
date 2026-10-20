@@ -436,6 +436,7 @@ and must not be referenced as current contracts.
 
 - [MOSS packed refiner-only acceptance](../audits/MOSS_IMAGE_PACKED_REFINER_2026_10.md) — retained INT8 DiT, decoded function, owned Qwen and CPU continuation.
 
+- [MOSS VAE tiling details](../audits/MOSS_IMAGE_TILING_2026_10.md) — native/normalized codecs, Context/Blend budgets, global GroupNorm, encoder tiling, exact restoration and effective metadata.
 - [MOSS queue model residency](../audits/MOSS_IMAGE_KEEP_HOT_2026_10.md) — combined budget, phase reuse, override snapshots, failures and queue-end release.
 - [MOSS generation Qwen override](../audits/MOSS_IMAGE_TEXT_OVERRIDE_2026_10.md) — local directory/exact-file/index/ConvRot selection, retained tokenizer, RNG/restore and actual metadata.
 - [MOSS generation VAE override](../audits/MOSS_IMAGE_VAE_OVERRIDE_2026_10.md) — native codec selection, exact standalone-file loading, original restoration and bound-codec refusals.

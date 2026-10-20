@@ -344,6 +344,82 @@ be promoted as a successful output-preserving conversion. BS1/nativeSDPA
 training costs exclude evaluation/snapshot I/O; inference speed, forward MACs
 and production batch4 throughput were not measured by this study.
 
+## Native initialization contract follow-up,2026-10-21
+
+The owner's concern about failed original-Anima output preservation prompted a
+CPU-only source/artifact audit. Production was neither stopped nor changed;
+no new GPU generation or training was started. This experiment deliberately
+tested capacity from an uncalibrated pooled structure, not a calibrated
+output-preserving conversion. Learning recovery is not acceptance of that
+initialization, and severe initial collapse is not excused by permitting an
+approximation.
+
+`examples/anima_multiscale_overfit_support.py:configure` installs independent
+native-token pooling, parent-average RoPE and a residual detail skip. It does
+not install token_lift, parent_grid or preserve_output, and performs no teacher
+fitting or analytic compensation before update0 evaluation. Added CNN residuals
+start zero, which preserves the already-pooled function, not the original28F
+function. Zero-initialized SDXL-like additions have that same conditional scope.
+
+Earlier successful Anima-Qwen parent-lift examples first duplicated native
+low-N features and positions. Pooling complete groups of identical children
+recovers their actual parent states. For the original model, the four native
+children instead contain distinct features and positions. They cannot be
+discarded and reconstructed by applying the same nonlinear DiT to their mean.
+The current restoration is `h + R*(F_low(P*h)-P*h)`, whereP averages andR
+broadcasts. The high-resolution input skip retains existing fine features;
+it does not recover the missing fine-dependent updates of the original blocks.
+The parent-lift equality only holds for the repeated-parent subspace with
+matching copied position context. Pooling below that parent resolution also
+loses that guarantee. See `VAE_SWAP_NATIVE_PARENT_20261017.md` and
+`../guides/VAE_SWAP_SOURCE_GRID.md` for the already-scoped contract.
+
+RoPE inspection shows that Anima stores raw rotary angles and pools those
+angles. It is not averaging cosine/sine values and attenuating their amplitude.
+That check does not make nonlinear attention commute with pooling. The prior
+native-VAE control already failed zero-shot U-Net preservation, as documented
+in `ANIMA_FRESH_SWAP_BLUR_20261017.md`; this limitation was not repaired by the
+one-image experiment.
+
+Saved update0 outputs permit direct measurement without occupying the GPU.
+For the same stored clean latent, first held-out noise seed911001, sigma and
+caption, velocity is reconstructed from the saved FP32 clean estimate. Its
+per-noise MSE matches the original saved evaluator within FP32 roundoff.
+Relative RMS below is `RMS(v_pooled-v_28F)/RMS(v_28F)`; these are single forwards
+on normally noised teacher states, not a full pure-noise generation trajectory.
+
+| Layout | Relative velocity RMS difference,sigma.25 | At sigma.0625 |
+|---|---:|---:|
+|6F16C6F|23.90%|35.46%|
+|2F24C2F|47.47%|107.82%|
+
+The saved initial pure-T2I images, compared to the original model's generation
+at the same prompt/seed, score14.578/12.939dB for6F16C6F and14.558/12.613dB
+for2F24C2F across the two CFG1 seeds. This is a material function change before
+any optimizer update. It cannot be called output preservation because later
+one-image training succeeds. These figures do not isolate the contribution of
+each layer or prove the exact cause of the final trajectory collapse.
+
+Five CPU regressions passed with no CUDA initialization: four real small-Anima
+parent-lift dtype/refiner cases and one native gated-replay case. They recheck
+the conditions under which equality is expected, not full pretrained-model
+calibration quality. `gated_teacher_v1` can preserve native output by replaying
+the original full-N region, but its extra compute does not meet the goal of
+immediate compute reduction. It is not enabled here or in production.
+
+The next output-preserving native conversion needs offline matching of the
+pooled interval/boundaries and, where needed, fine corrections or surrounding
+weights against the frozen original function on identical `(x_t,t,text)`.
+Teacher outputs may be calibration targets only; no teacher replay or clean
+reference should remain as a runtime input. A possible analytic initializer
+must be judged with held-out prompts, timestep ranges and full generated
+trajectories, not only hidden-state MSE. If that check fails, reject the
+conversion instead of calling later recovery preserved output. This is a
+proposed calibration direction, not an implemented or GPU-verified repair.
+Private evidence is `initialization_audit/report.json` and `cpu_contracts.log`
+under the existing registered experiment root; it contains scalar comparisons
+only and no new image/latent/weight artifact.
+
 ## Production recovery boundary
 
 All GPU children exited before the supervisor checked original/copy source

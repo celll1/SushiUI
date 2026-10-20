@@ -375,3 +375,5 @@ and must not be referenced as current contracts.
 - [MOSS native reference rebase](../audits/MOSS_IMAGE_REFERENCE_REBASE_2026_10.md): ordered RGB reference identities in shared batch/history ledgers, selection changes, epoch reload and CPU acceptance.
 
 - [MOSS native reference online collection](../audits/MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md): static paired references, owned unpaired collected targets, geometry journals and continuation.
+
+- [MOSS Hybrid teacher initialization](../audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md): native/ConvRot shard ownership, fitting, CPU job lifecycle, publication and inspection.

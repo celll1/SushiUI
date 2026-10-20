@@ -431,8 +431,10 @@ def _inspect_moss(path):
         if initial is not None:initial=parent_template(initial)
         if default is not None:default=parent_template(default)
     from .hybrid_spec import default_hybrid_spec
+    from .provenance import read_checkpoint_metadata as read_initialization
     hybrid=default_hybrid_spec(spec or default or initial,{'main':config['dim']}) if spec or default or initial else None
     return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
         default_spec=default,initial_spec=initial,hybrid_default_spec=hybrid,latent_scale_factor=16,pixel_alignment=16,
+        initialization=read_initialization(metadata,spec),
         parameter_counts=adapter.parameter_counts(config,spec))

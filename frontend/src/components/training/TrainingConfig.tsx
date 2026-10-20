@@ -2214,7 +2214,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
-    if (isMossImageModel && useReferenceImages && textEncodingMode !== "onthefly_gpu") {
+    if (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder) && textEncodingMode !== "onthefly_gpu") {
       setError("MOSS native references require On-the-Fly GPU Encoding. Disable and re-enable reference conditioning to select it.");
       return;
     }

@@ -161,6 +161,22 @@ test('an invalid LR draft cannot be persisted as a preset',async()=>{
  function walk(node){if(ts.isVariableDeclaration(node)&&node.name.getText(tree)==='handleSavePreset')save=node.initializer.getText(tree);ts.forEachChild(node,walk);}walk(tree);
  const mod={exports:{}};const alerts=[];
  vm.runInNewContext(ts.transpileModule('module.exports='+save,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText,
-  {module:mod,lrInputError:'Qwen rate incomplete',alert:value=>alerts.push(value)});
+  {module:mod,isMossImageModel:false,lrInputError:'Qwen rate incomplete',alert:value=>alerts.push(value)});
  await mod.exports();assert.deepEqual(alerts,['Qwen rate incomplete']);
+});
+
+test('MOSS presets accept frozen reference encoders and guard mutable Qwen',async()=>{
+ let save;
+ function walk(node){if(ts.isVariableDeclaration(node)&&node.name.getText(tree)==='handleSavePreset')save=node.initializer.getText(tree);ts.forEachChild(node,walk);}walk(tree);
+ const code=ts.transpileModule('module.exports='+save,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
+ for(const mode of ['swap_onthefly','pre_encoded_cache','cpu_prefetch']){
+  for(const mutable of [false,true]){
+   const mod={exports:{}},alerts=[],errors=[];
+   vm.runInNewContext(code,{module:mod,isMossImageModel:true,useReferenceImages:true,textEncodingMode:mode,
+    effectiveTrainTextEncoder:mutable,trainImageEncoder:false,lrInputError:'rate incomplete',
+    alert:value=>alerts.push(value),setError:value=>errors.push(value)});
+   await mod.exports();
+   assert.equal(errors.length,mutable?1:0);assert.equal(alerts.length,mutable?0:1);
+  }
+ }
 });

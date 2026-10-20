@@ -33,7 +33,7 @@ condition processors; installed model weights and the live service are not exerc
 See CPU receipts（非公開証跡） and the updated
 [training option table](data/moss_training_options_2026-10.md).
 No official-weight GPU, live online service or browser quality acceptance is claimed.
-External VE routing, native Hybrid teacher initialization and remaining feature combinations
+Native Hybrid teacher initialization is now covered by [its audit](MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md). External VE routing and remaining feature combinations
 continue toward the full MOSS integration goal.
 The initial broad regression exhausted C-drive temporary storage and failed before
 an accepted report could be written. Its own completed-run temporary directory

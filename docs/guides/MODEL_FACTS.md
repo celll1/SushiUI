@@ -4133,3 +4133,12 @@ Stable post/content sample identities preserve buffered latent continuation afte
 moving output folders. Runtime recipes bind this policy; online dataset rebase
 remains refused. Recorded epochs replay; future unrecorded inputs are fresh.
 See `docs/audits/MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md` for acceptance and limits.
+MOSS native Hybrid teacher initialization (2026-10-20): the existing public job
+accepts native floating/ConvRot directory, single and indexed sources and uses the
+manager device, including CPU with AdamW/native attention. Shared fitting owns only
+new Hybrid parameters; source tensors and component locators survive publication.
+Stochastic BF16 AdamW uses native per-tensor updates and the shared rounding context.
+Initialization lineage reaches inspection; strict reload, prediction equivalence,
+sampling/decode, skip/detail/multi-resolution and failure/cancel cleanup have CPU
+acceptance. Parent/FP8 fitting and official GPU/browser/quality remain unaccepted.
+See `docs/audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md`.

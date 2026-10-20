@@ -1,5 +1,7 @@
 # MOSS external SigLIP2 reference generation
 
+Update: primary-artifact retention and automatic selection are now implemented in the [frozen asset follow-up](MOSS_IMAGE_EXTERNAL_ASSETS_2026_10.md). The table below records the earlier resident-selection milestone.
+
 The existing generation `vision_encoder_path` and resident component selector
 now select an external SigLIP2 conditioner for MOSS. Selecting None restores
 native Qwen reference conditioning. External VE training remains refused until

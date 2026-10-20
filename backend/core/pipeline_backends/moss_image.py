@@ -69,17 +69,10 @@ class MossImageMixin:
             from core.models.moss_image.reference_processor import load as load_reference_processor,snapshot_images
             try:
                 references,reference_metadata=snapshot_images(values['ref_images'])
-                if values.get('vision_encoder_path'):self.load_vision_encoder(values['vision_encoder_path'])
-                external_vision=getattr(self,'vision_encoder',None)
+                from core.models.moss_image.external_selection import select
+                external_vision,processor_receipt,external_selection=select(self,values,control_records)
                 if external_vision is None:
                     reference_processor,processor_receipt=load_reference_processor(self.moss_image_components)
-                else:
-                    path=getattr(self,'_vision_encoder_path',None)
-                    if not path:raise ValueError('MOSS external reference encoder has no source identity')
-                    self.load_vision_encoder(path)
-                    external_vision=self.vision_encoder
-                    from core.models.moss_image.external_generation import receipt
-                    processor_receipt=receipt(external_vision,target_dim=model.config.text_dim,path=path)
             except (ValueError,OSError,TypeError) as exc:raise ValidationError(str(exc)) from exc
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         from core.models.moss_image.vae_alignment import latent_geometry
@@ -129,6 +122,7 @@ class MossImageMixin:
         if references:
             params['moss_image_actual'][reference_key]=dict(format=processor_receipt['format'] if external_vision is not None else 'qwen-native-images-v1',
                 branches=['positive'],encoded=False,images=reference_metadata,processor=processor_receipt)
+            if external_vision is not None:params['moss_image_actual'][reference_key]['selection']=external_selection
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()

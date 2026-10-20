@@ -4649,7 +4649,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             }
           >
             <div className="space-y-3">
-              {isMossImageModel && <p className="text-xs text-gray-400">References condition the positive branch through native Qwen, or the selected resident SigLIP2 encoder. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>}
+              {isMossImageModel && <p className="text-xs text-gray-400">References condition the positive branch through a saved or resident SigLIP2 asset, otherwise native Qwen. Resident selections must match saved assets. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

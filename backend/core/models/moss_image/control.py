@@ -72,6 +72,12 @@ class MossImageControl(nn.Module):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
         from .fp8_base import metadata as fp8_metadata,read_record
         if read_record(extra_metadata or {}) not in (None,self._moss_fp8_record):raise ValueError('MOSS Control FP8 metadata differs from its frozen base')
+        from .external_vision import KEY as EXTERNAL_KEY
+        if getattr(self,'_moss_external_record',None) is not None and EXTERNAL_KEY not in (extra_metadata or {}):
+            from .external_artifact import copy_payload
+            external,external_metadata=copy_payload(self._moss_external_source,target_dim=self.native_config['text_dim'],expected_record=self._moss_external_record)
+            extra_tensors={**(extra_tensors or {}),**external}
+            extra_metadata={**(extra_metadata or {}),**external_metadata}
         metadata=dict(fp8_metadata(self),**(extra_metadata or {}))
         read_record(metadata)
         from .control_depth import read as read_depth
@@ -88,13 +94,18 @@ class MossImageControl(nn.Module):
             tensors=dict(self.state_dict())
             if set(tensors)&set(extra_tensors or {}):raise ValueError('MOSS Control text tensors collide with Control parameters')
             tensors.update(extra_tensors or {})
+            from .external_artifact import split_payload
+            body,_,_=split_payload(tensors,metadata,target_dim=self.native_config['text_dim'])
             from .control_text import split
-            split(tensors,metadata)
+            split(body,metadata)
             from .control_global import read
             read(metadata,tensors,self.native_config)
             if any(not value.is_floating_point() or not torch.isfinite(value).all() for value in tensors.values()):raise ValueError('MOSS Control tensors must be finite')
             save_file({key:value.detach().cpu().contiguous() for key,value in tensors.items()},str(temporary),metadata=metadata)
             os.replace(temporary,path)
+            from .external_vision import read_record as external_record
+            self._moss_external_record=external_record(metadata)
+            if self._moss_external_record is not None:self._moss_external_source=str(path.resolve())
         finally:temporary.unlink(missing_ok=True)
 
     @classmethod
@@ -144,6 +155,9 @@ class MossImageControl(nn.Module):
         from .reference_training import read_conditioning as read_references
         control._moss_reference_training=read_references(metadata)
         values=load_file(str(path))
+        from .external_artifact import split_payload
+        values,_,control._moss_external_record=split_payload(values,metadata,target_dim=config['text_dim'])
+        if control._moss_external_record is not None:control._moss_external_source=str(Path(path).resolve())
         from .control_text import split
         values,_=split(values,metadata)
         from .control_global import read

@@ -57,6 +57,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata.update(depth_metadata(self.trainer))
         from core.models.moss_image.reference_training import metadata as reference_metadata
         metadata.update(reference_metadata(self.trainer))
+        from core.models.moss_image.external_artifact import payload as external_payload
+        external,external_metadata=external_payload(self.trainer)
+        tensors={**tensors,**external};metadata.update(external_metadata)
         controlnet.save(output_path,step=step,epoch=epoch,extra_tensors=tensors,extra_metadata={**metadata,
             'moss_training_base_sha256':self.base_digest, 'moss_condition_recipe':checkpoint_recipe(self.trainer)})
         from core.training.repa import save_projector_sidecar
@@ -66,12 +69,18 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         return self._load(controlnet,checkpoint_path,resuming=True)
 
     def _load(self,controlnet,checkpoint_path,*,resuming):
+        from core.models.moss_image.external_artifact import checkpoint_scope
+        with checkpoint_scope(self.trainer):return self._load_owned(controlnet,checkpoint_path,resuming=resuming)
+
+    def _load_owned(self,controlnet,checkpoint_path,*,resuming):
         from safetensors import safe_open
         source_path=Path(checkpoint_path)
         stamp=(source_path.stat().st_size,source_path.stat().st_mtime_ns)
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         from core.models.moss_image.control_initialization import prepare,install
         initialization=prepare(metadata,checkpoint_path,resuming=resuming)
+        from core.models.moss_image.external_artifact import adopt
+        adopt(self.trainer,checkpoint_path,initializing=not resuming)
         from core.models.moss_image.reference_training import validate_resume as validate_references
         validate_references(self.trainer,metadata,initializing=not resuming)
         if resuming:

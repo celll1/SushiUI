@@ -306,9 +306,9 @@ class AuthStatusResponse(BaseModel):
     authenticated: bool = False
 class LoRAConfig(BaseModel):
     path: str
-    strength: float = 1.0
-    apply_to_text_encoder: bool = True
-    apply_to_unet: bool = True
+    strength: float = LORA_ITEM_DEFAULTS["strength"]
+    apply_to_text_encoder: bool = LORA_ITEM_DEFAULTS["apply_to_text_encoder"]
+    apply_to_unet: bool = LORA_ITEM_DEFAULTS["apply_to_unet"]
     unet_layer_weights: Optional[dict] = None  # Per-layer weights
     step_range: Optional[List[int]] = [0, 1000]
     # An ASSERTION about the file's adapter algebra, checked by

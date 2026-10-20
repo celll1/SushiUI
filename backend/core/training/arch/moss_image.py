@@ -35,6 +35,9 @@ class MossImageArchHandler(ArchHandler):
         value=recipe(config)
         from core.models.moss_image.reference_training import recipe as reference_recipe
         references=reference_recipe(trainer)
+        from core.models.moss_image.external_artifact import contract as external_contract
+        external=external_contract(trainer)
+        if external is not None:value=dict(value or {},external_vision=external)
         from core.models.moss_image.vision_training import runtime_recipe as vision_recipe
         vision=vision_recipe(trainer)
         if vision is not None:value=dict(value or {},qwen_vision_training=vision)

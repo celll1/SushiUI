@@ -26,6 +26,16 @@ import torch.nn as nn
 from .base_trainer import BaseTrainer
 
 
+def _with_moss_asset_transaction(function):
+    from functools import wraps
+    @wraps(function)
+    def wrapped(trainer,*args,**kwargs):
+        if not getattr(trainer,'is_moss_image',False):return function(trainer,*args,**kwargs)
+        from core.models.moss_image.external_artifact import checkpoint_scope
+        with checkpoint_scope(trainer):return function(trainer,*args,**kwargs)
+    return wrapped
+
+
 def require_trainable_algebra(trainer, arch) -> None:
     """The backstop for ``_create_adapter``: ``train_runner`` refuses the same
     thing from the config, before the model loads. A function, not a method, so
@@ -314,6 +324,7 @@ class LoRATrainer(BaseTrainer):
         self.adapter.save_checkpoint(self.lora_layers, step, epoch, checkpoint_path)
         self._save_vision_encoder_checkpoint(step, epoch)
 
+    @_with_moss_asset_transaction
     def load_checkpoint(self, checkpoint_path: str, *, _moss_initialization=False) -> int:
         """
         Load LoRA checkpoint for resuming training.
@@ -340,6 +351,8 @@ class LoRATrainer(BaseTrainer):
         if _moss_initialization and not getattr(self,'is_moss_image',False):
             raise ValueError('Weights-only adapter initialization requires MOSS')
         if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.external_artifact import adopt
+            adopt(self,checkpoint_path,initializing=_moss_initialization)
             from core.models.moss_image.adapter_initialization import prepare,effective_metadata,validate_source,snapshot
             initialization_record=prepare(metadata,checkpoint_path,resuming=not _moss_initialization)
             if _moss_initialization:
@@ -483,6 +496,9 @@ class LoRATrainer(BaseTrainer):
                 )
 
         checkpoint = load_file(checkpoint_path)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.external_artifact import split_payload
+            checkpoint,_,_=split_payload(checkpoint,metadata,target_dim=self.transformer.config.text_dim)
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.lora_frozen_text import validate as validate_frozen_text,mode as text_update_mode
             validate_frozen_text(checkpoint,metadata)

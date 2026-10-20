@@ -570,25 +570,14 @@ def test_openapi_weight_decompose_is_not_described_as_refused():
 #: Mapped to the METHOD GATE getRequestData() puts on each, because that gate
 #: decides whether a preset saved under that method carries the field at all.
 _ADAPTER_ALGEBRA_PARAMS = {
-    "adapter_algorithm": 'trainingMethod === "lora" ?',
-    "weight_decompose": '(trainingMethod === "lora" || trainingMethod === "relora")',
-    "adapter_config": '(trainingMethod === "lora" || trainingMethod === "relora")',
+    "adapter_algorithm": '(adapterTraining || controlTextRecipe) ?',
+    "weight_decompose": 'lowRankRequest',
+    "adapter_config": 'lowRankRequest',
 }
 
 
 def test_the_training_preset_round_trips_every_adapter_algebra_field():
-    """A missing field here is invisible: it restores to the form default and
-    the run trains an ordinary LoRA that looks exactly like the DoRA the user
-    saved. `weight_decompose` really did fall through that hole.
-
-    The preset payload is derived (getRequestData() minus PRESET_EXCLUDED_KEYS)
-    and gated for every parameter by the frontend request builder; this pins
-    the one group where a gap is a wrong-adapter bug rather than a lost
-    preference. It asserts the EXACT method gate rather than the mere presence
-    of the key, because the gate decides whether the value reaches the preset:
-    `adapter_algorithm` is gated on `lora` alone, so a ReLoRA preset does not
-    carry it, and only a gate-level assertion says that out loud.
-    """
+    """Adapter algebra survives preset/YAML transport with its method scope."""
     source = (_read_frontend("components", "training", "trainingParams.ts")
               + _read_frontend("components", "training", "TrainingConfig.tsx"))
     param_keys = source.split(
@@ -598,6 +587,8 @@ def test_the_training_preset_round_trips_every_adapter_algebra_field():
         "const applyParamsToState", 1)[0]
     excluded = source.split("const PRESET_EXCLUDED_KEYS", 1)[1].split("];", 1)[0]
 
+    assert 'const lowRankRequest = lowRankTraining || controlTextRecipe;' in source
+    assert 'const lowRankTraining = adapterTraining || trainingMethod === "relora";' in source
     for snake, gate in _ADAPTER_ALGEBRA_PARAMS.items():
         assert f'"{snake}"' in param_keys, f"{snake} is not restored from YAML"
         assert f"{snake}: {gate}" in request, (

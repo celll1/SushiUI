@@ -143,6 +143,8 @@ def restore_resume(trainer,path,metadata):
     layers,payloads=split_layers(trainer.lora_layers);names=sorted(layers)
     if json.loads(record.get('targets','[]'))!=names:raise ValueError('MOSS ReLoRA resume target ownership mismatch')
     values=load_file(str(target));cumulative=load_file(str(path));rank=trainer.lora_rank
+    from .external_artifact import split_payload
+    cumulative,_,_=split_payload(cumulative,metadata,target_dim=trainer.transformer.config.text_dim)
     keys={name+'.'+key for name in names for key in ('base','down','up')}
     if set(values)!=keys:raise ValueError('MOSS ReLoRA resume companion tensor keys mismatch')
     expected_keys={name+'.'+key for name in names for key in ('lora_down.weight','lora_up.weight','alpha')}

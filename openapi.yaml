@@ -1030,6 +1030,9 @@ paths:
                     additionalProperties: true
                     example:
                       adapter_type: auto
+                      strength: 1.0
+                      apply_to_unet: true
+                      apply_to_text_encoder: true
                   param_bounds:
                     type: object
                     description: >-
@@ -17582,7 +17585,7 @@ components:
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings. MOSS supports an optional resident SigLIP2 encoder selected here or through the component selector; clear that component to restore native Qwen references. MOSS requires portable processor metadata or its matching locally cached processor, refuses feature truncation, and records external reference identities in moss_image_actual.external_references. Embedded MOSS VE payloads may also be selected explicitly; automatic artifact selection and VE training remain pending."
+          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings. MOSS supports an optional resident SigLIP2 encoder selected here or through the component selector; clear that component to use the model/active-artifact VE asset, otherwise native Qwen references. MOSS requires portable processor metadata or its matching locally cached processor, refuses feature truncation, and records external reference identities in moss_image_actual.external_references. Embedded MOSS VE payloads may also be selected explicitly. MOSS Full, active adapter and Control payloads automatically select one consistent full VE asset; conflicting active assets or an incompatible resident selection refuse. Adapter strengths and step windows scale factors or Control residuals, while the accompanying full VE remains fixed for the generation. External VE training remains pending."
           example: "models/siglip2_base_vision_encoder.safetensors"
         vae_path:
           type: string

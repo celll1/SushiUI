@@ -29,6 +29,9 @@ def validate_config(config):
         raise ValueError('MOSS online native references require a fixed dataset selection')
     path=config.get('base_model_path') or config.get('model_path')
     if path:
+        from .external_artifact import inspect_source
+        if inspect_source(path) is not None:
+            raise ValueError('MOSS inherited external vision reference training is not connected')
         from .reference_processor import inspect
         try:inspect(path,text_encoder_path=config.get('text_encoder_path'))
         except OSError as exc:

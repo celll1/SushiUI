@@ -155,6 +155,8 @@ class TopologyTransaction:
 
 def load_session(session,configs,model,component,extra_components=()):
     files=session.parse(configs)
+    from .external_artifact import prepare_file
+    for file in files:prepare_file(file)
     from .control_text import KEY,split
     for file in files:
         if KEY in file.metadata:

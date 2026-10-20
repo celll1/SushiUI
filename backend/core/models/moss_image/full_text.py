@@ -20,7 +20,10 @@ def read_record(path):
         if not entry.is_file():return None
     metadata=read_metadata(str(entry))
     keys=json.loads(entry.read_text(encoding='utf-8-sig'))['weight_map'] if entry.name.endswith('.index.json') else read_safetensors_header(str(entry))[0]
-    bundled=any(key.startswith(PREFIX) for key in keys)
+    from .external_artifact import inspect_source
+    from .external_vision import PREFIX as VISION_PREFIX
+    inspect_source(entry)
+    bundled=any(key.startswith(PREFIX) and not key.startswith(VISION_PREFIX) for key in keys)
     marker=metadata.get('moss_full_text')
     if bundled != bool(marker):raise ValueError('MOSS full text declaration/tensor mismatch')
     if not bundled:
@@ -81,7 +84,8 @@ def align_cpu_storage(model):
 def load_encoder(record,dtype):
     from .text import build_text_encoder
     from .model import read_weight_state
-    state,quant=read_weight_state(record['entry'],dtype=dtype,key_filter=lambda key:key.startswith(PREFIX))
+    from .external_vision import PREFIX as VISION_PREFIX
+    state,quant=read_weight_state(record['entry'],dtype=dtype,key_filter=lambda key:key.startswith(PREFIX) and not key.startswith(VISION_PREFIX))
     local={key.removeprefix(PREFIX):value for key,value in state.items()}
     model=build_text_encoder(record['config'])
     if quant:

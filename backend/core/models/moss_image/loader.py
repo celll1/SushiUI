@@ -32,6 +32,10 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     if (declared is not None or native_bundle) and vae_path is not None:raise ValueError('A saved MOSS codec cannot be overridden')
     paths=component_paths(path,text_encoder_path=text_encoder_path,vae_path=vae_path,require_native_vae=declared is None and not native_bundle)
     transformer=load_transformer(paths['transformer'],dtype=torch_dtype)
+    from .external_artifact import inspect_source,entry
+    external_record=inspect_source(paths['transformer'])
+    if external_record is not None and external_record['target_dim']!=transformer.config.text_dim:
+        raise ValueError('MOSS external vision target width differs from the model')
     from .full_text import read_record,load_encoder,validate_tokenizer
     full_text=read_record(path)
     validate_tokenizer(full_text,paths['tokenizer'])
@@ -86,4 +90,5 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     if warmstart is not None:provenance=dict(provenance or {},optimizer_warmstart=warmstart)
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
+                external_vision_source=str(entry(paths['transformer'])) if external_record is not None else None,external_vision_record=external_record,
                 reference_training_recipe=reference_recipe,full_text_record=full_text,component_paths={key:str(value) for key,value in paths.items()})

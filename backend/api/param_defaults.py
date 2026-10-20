@@ -954,6 +954,9 @@ CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
 
 LORA_ITEM_DEFAULTS: Dict[str, Any] = {
     "adapter_type": "auto",
+    "strength": 1.0,
+    "apply_to_unet": True,
+    "apply_to_text_encoder": True,
 }
 
 # ---------------------------------------------------------------------------

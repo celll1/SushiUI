@@ -63,6 +63,8 @@ def build_branch(request):
 
 
 def prepare_file(file):
+    from .external_artifact import prepare_file as prepare_external
+    prepare_external(file)
     from .reference_training import read_conditioning as read_references
     read_references(file.metadata)
     from .vision_adapters import read as read_visual
@@ -122,6 +124,10 @@ def component(model):
 
 
 class MossAdapterSession(AdapterSession):
+    def _parse(self,index,config):
+        from api.param_defaults import LORA_ITEM_DEFAULTS
+        return super()._parse(index,dict(LORA_ITEM_DEFAULTS,**config))
+
     def __init__(self,**kwargs):
         super().__init__(**kwargs);self._moss_global_owned=[];self._moss_step=None
 

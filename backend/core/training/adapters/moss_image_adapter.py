@@ -120,16 +120,23 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.detail_adapters import metadata as detail_metadata
         values.update(detail_metadata(self,lora_layers))
         from core.models.moss_image.lora_frozen_text import metadata as frozen_metadata
+        from core.models.moss_image.external_artifact import payload as external_payload
+        _,external_metadata=external_payload(self.trainer)
+        values.update(external_metadata)
         return frozen_metadata(self,lora_layers,values)
 
     def export_state_dict(self,lora_layers):
         if getattr(self.trainer,'_moss_relora_failed',False):raise ValueError('Cannot export an incomplete MOSS ReLoRA merge')
         if getattr(self.trainer,'_moss_relora_history',None):
             from core.models.moss_image.relora import export_cumulative
-            return export_cumulative(self,lora_layers)
-        from core.models.moss_image.lora_frozen_text import split,export
-        mutable,_=split(lora_layers)
-        return {**super().export_state_dict(mutable),**export(self,lora_layers)}
+            state=export_cumulative(self,lora_layers)
+        else:
+            from core.models.moss_image.lora_frozen_text import split,export
+            mutable,_=split(lora_layers)
+            state={**super().export_state_dict(mutable),**export(self,lora_layers)}
+        from core.models.moss_image.external_artifact import payload
+        external,_=payload(self.trainer)
+        return {**state,**external}
 
     def after_checkpoint_saved(self,lora_layers,step,epoch,output_path):
         if getattr(self.trainer,'_moss_relora_history',None):
@@ -258,6 +265,9 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(execution_metadata(model))
         from core.models.moss_image.partition_global import metadata_for as global_metadata
         metadata.update(global_metadata(model))
+        from core.models.moss_image.external_artifact import payload as external_payload
+        external,external_metadata=external_payload(self.trainer)
+        metadata.update(external_metadata)
         writer=ShardWriter(str(output_path),metadata,DEFAULT_EXPORT_SHARD_BYTES)
         try:
             from core.models.moss_image.target_channel_io import precise_tensor
@@ -268,6 +278,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():
                     writer.add('text_encoder.'+key,value.detach().to(device='cpu',dtype=self.trainer.output_dtype if value.is_floating_point() and not key.endswith('.weight_scale') else value.dtype,copy=True).contiguous())
+            for key,value in external.items():writer.add(key,value)
             if bundled:
                 vae=getattr(self.trainer.vae,'inner',self.trainer.vae)
                 for key,value in vae.state_dict().items():

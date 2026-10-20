@@ -22,7 +22,7 @@ def test_public_create_edit_yaml_frozen_swap(tmp_path,monkeypatch,method,profile
 @pytest.mark.parametrize('method',['full_finetune','relora'])
 def test_mutable_methods_cannot_request_frozen_mode(method):
     config=dict(OPTIONS,weight_dtype='fp32',training_dtype='fp32',lora_dtype='fp32',mixed_precision=False)
-    with pytest.raises(ValueError,match='frozen block swap requires LoRA or Control'):
+    with pytest.raises(ValueError,match='frozen block swap requires LoRA, Control or Full refiner-only'):
         preflight_training(config,method=method)
 
 

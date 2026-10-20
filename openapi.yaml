@@ -31625,7 +31625,10 @@ components:
             MOSS LoRA and Control can select true to stream frozen joint weights
             while trainable adapters remain resident. This uses conventional
             backward and supports complete-coverage partitions, accumulation and
-            EMA. Full/ReLoRA require false. With complete-coverage partitions,
+            EMA. MOSS Full also accepts true for an attached/inherited local refiner
+            in refiner_only mode, with all DiT parameters frozen and refiner/Qwen
+            leaves resident; its runtime recipe binds this ownership. Joint/base_only
+            Full and ReLoRA require false. With complete-coverage partitions,
             Full uses CPU weight/gradient masters and a CPU-compatible AdamW or
             Adafactor optimizer; ReLoRA keeps factors resident and refreshes
             streamed base values after CPU merges. These routes use conventional

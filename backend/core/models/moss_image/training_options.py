@@ -108,7 +108,7 @@ def preflight_training(config,*,method):
     convrot_mode,_,_=settings(config,method)
     from .optimizer_groups import validate as validate_groups
     groups=validate_groups(config)
-    from .partition_offload import policy as partition_policy
+    from .partition_offload import policy as partition_policy,frozen_training_scope
     stream_policy=partition_policy(config,method)
     from core.rewiring.transition import validate as validate_transition
     validate_transition(dict(config,_rewiring_training_method=method),'moss_image')
@@ -252,8 +252,8 @@ def preflight_training(config,*,method):
         if not config.get('gradient_checkpointing',D['gradient_checkpointing']):raise ValueError('MOSS block swap requires gradient checkpointing')
         frozen=config.get('block_swap_h2d_only',D['block_swap_h2d_only'])
         if type(frozen) is not bool:raise ValueError('MOSS block_swap_h2d_only must be boolean')
-        if frozen and method not in ('lora','controlnet'):
-            raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
+        if frozen and not frozen_training_scope(config,method):
+            raise ValueError('MOSS frozen block swap requires LoRA, Control or Full refiner-only ownership')
         if not frozen and not stream_policy and config.get('use_ema',D['use_ema']):raise ValueError('MOSS mutable block swap does not support EMA')
         if not frozen and not stream_policy and config.get('gradient_accumulation_steps',D['gradient_accumulation_steps'])!=1:raise ValueError('MOSS mutable block swap requires GAS1')
         if not frozen and not stream_policy and not groups and config.get('optimizer',D['optimizer']) not in ('adafactor','adamw8bit','adamw8bit_ringbuffer','lion8bit_ringbuffer'):

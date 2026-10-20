@@ -528,6 +528,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
   const isMossImageModel = getModelArchitecture(baseModelPath) === "moss_image";
+  const mossRefinerChoice = params.latent_refiner ?? trainingDefaults?.latent_refiner;
+  const mossFrozenRefiner = trainingMethod === "full_finetune" && trainUnet
+    && (mossRefinerChoice === "attach" || mossRefinerChoice === "inherit")
+    && (params.latent_refiner_training_mode ?? trainingDefaults?.latent_refiner_training_mode) === "refiner_only";
+  const mossFrozenBlockSwapAllowed = isMossImageModel
+    && (trainingMethod === "lora" || trainingMethod === "controlnet" || mossFrozenRefiner);
   const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
   const outpaintGeometryAligned = mossOrdinaryCropFit
@@ -1697,7 +1703,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       if (params.use_pinned_memory) updateParam("use_pinned_memory", false);
       if (params.block_swap_h2d_only) updateParam("block_swap_h2d_only", false);
     }
-    if ((senseNovaBlockSwap || (isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet")) && params.block_swap_h2d_only) {
+    if ((senseNovaBlockSwap || (isMossImageModel && !mossFrozenBlockSwapAllowed)) && params.block_swap_h2d_only) {
       updateParam("block_swap_h2d_only", false);
     }
     if (fusedGroupsUnsupported && params.num_optimizer_groups) {
@@ -1764,7 +1770,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.sensenova_four_phase_eviction, params.sensenova_mot_phase_eviction,
       params.sensenova_four_phase_shared_prefix, params.sensenova_mot_pageable_staging,
       params.sensenova_mot_overlap_transfer,
-      params.train_unet, params.train_text_encoder, senseNovaBlockSwap, isMossImageModel,
+      params.train_unet, params.train_text_encoder, senseNovaBlockSwap, isMossImageModel, mossFrozenBlockSwapAllowed,
       params.block_swap_h2d_only, params.tread_enable, params.block_skip_rate,
       params.blockskip_enable, trainingDefaults]);
 
@@ -5012,7 +5018,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input type="text" value={params.moss_optimizer_warmstart_path ?? DEFAULT_PARAMS.moss_optimizer_warmstart_path}
                   onChange={e => updateParam("moss_optimizer_warmstart_path",e.target.value)}
                   className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />
-                <span className="mt-1 block">New Full run with resident parameters or conventional host-gradient Block Swap, using explicit AdamW or Adafactor. The converted codec, structure, optimizer settings and unchanged initial weights must match. An explicit first refiner attach starts fresh; compatible inactive base moments remain parked for later mode changes. Newly parked state retains the target optimizer policy. MOSS Full can stage a fresh frozen refiner in base_only mode for later activation. Shared moments transfer; IO moments, scheduler, EMA, dataset position and pending gradients start fresh. Normal resume uses its saved optimizer and does not need this file.</span>
+                <span className="mt-1 block">New Full run with resident parameters or conventional host-gradient Block Swap, using explicit AdamW or Adafactor. The converted codec, structure, optimizer settings and unchanged initial weights must match. An explicit first refiner attach starts fresh; compatible inactive base moments remain parked for later mode changes. Newly parked state retains the target optimizer policy. MOSS Full can stage a fresh frozen refiner in base_only mode for later activation. Full refiner_only can stream its frozen DiT with H2D-only Block Swap; optimizer warmstart still requires resident or host-gradient execution. Shared moments transfer; IO moments, scheduler, EMA, dataset position and pending gradients start fresh. Normal resume uses its saved optimizer and does not need this file.</span>
               </label>
             )}
 
@@ -6783,7 +6789,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* H2D-only block swap (selectable on non-SenseNova paths) */}
-            {!blockSwapUnsupported && blocksToSwap > 0 && ((baseModelArch === "flux2" && trainingMethod === "lora") || (isMossImageModel && (trainingMethod === "lora" || trainingMethod === "controlnet"))) && (
+            {!blockSwapUnsupported && blocksToSwap > 0 && ((baseModelArch === "flux2" && trainingMethod === "lora") || mossFrozenBlockSwapAllowed) && (
               <div className="flex items-center space-x-2">
                 <input
                   type="checkbox"
@@ -6793,7 +6799,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-4 h-4"
                 />
                 <label htmlFor="block-swap-h2d-only" className="text-xs text-gray-300 cursor-pointer">
-                  {isMossImageModel ? "H2D-only (MOSS LoRA/Control: frozen base streams, adapters remain resident; supports partitions, GAS and EMA)" : "H2D-only (FLUX.2 LoRA: no device-to-host of frozen base; requires gradient checkpointing)"}
+                  {isMossImageModel ? "H2D-only (MOSS LoRA/Control or Full refiner_only: frozen DiT streams; trainable leaves remain resident; supports partitions, GAS and EMA)" : "H2D-only (FLUX.2 LoRA: no device-to-host of frozen base; requires gradient checkpointing)"}
                 </label>
               </div>
             )}

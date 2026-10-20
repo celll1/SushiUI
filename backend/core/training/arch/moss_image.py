@@ -118,6 +118,9 @@ class MossImageArchHandler(ArchHandler):
         if getattr(trainer,'blocks_to_swap',0) and config.get('block_swap_h2d_only',defaults['block_swap_h2d_only']):
             value=dict(value or {},frozen_block_swap=dict(format='moss-frozen-training-swap-v1',
                 ownership='resident-trainable-leaves',backward='conventional',blocks=trainer.blocks_to_swap))
+            from core.models.moss_image.partition_offload import frozen_refiner_scope,trainer_method
+            if frozen_refiner_scope(config,trainer_method(trainer)):
+                value['frozen_block_swap'].update(ownership='resident-refiner-and-conditioners',refiner_mode='refiner_only')
         from core.models.moss_image.partition_offload import policy
         streaming=policy(dict(config,blocks_to_swap=getattr(trainer,'blocks_to_swap',0)))
         if streaming:

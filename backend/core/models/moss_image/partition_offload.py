@@ -21,10 +21,21 @@ def policy(config,method=None):
     return 'host-gradients' if method in ('full','full_finetune') else 'merge-refresh' if method=='relora' else None
 
 
+def frozen_refiner_scope(config,method):
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    return (method in ('full','full_finetune') and config.get('train_unet',D['train_unet']) is True
+        and config.get('latent_refiner',D['latent_refiner']) in ('attach','inherit')
+        and config.get('latent_refiner_training_mode',D['latent_refiner_training_mode'])=='refiner_only')
+
+
+def frozen_training_scope(config,method):
+    return method in ('lora','controlnet') or frozen_refiner_scope(config,method)
+
+
 def depth_streaming(config,method=None):
     from api.param_defaults import TRAINING_DEFAULTS as D
     method=method or config.get('_moss_partition_streaming_method') or config.get('training_method') or config.get('_rewiring_training_method')
-    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method in ('lora','controlnet'))
+    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and frozen_training_scope(config,method))
 
 
 def trainer_method(trainer):
@@ -39,7 +50,7 @@ def preload_conventional_swap(trainer):
     from api.param_defaults import TRAINING_DEFAULTS as D
     config=dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=trainer.num_optimizer_groups)
     method=trainer_method(trainer)
-    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and method in ('lora','controlnet'))
+    return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and frozen_training_scope(config,method))
 
 
 class _HostWeight(torch.autograd.Function):

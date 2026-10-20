@@ -30,11 +30,10 @@ def validate_training_rewiring(config, architecture, *, checkpoint_inheritance=F
 def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS
     method=config.get('_rewiring_training_method',config.get('training_method'))
-    frozen_moss=(architecture=='moss_image' and config.get('block_swap_h2d_only') is True
-        and method in ('lora','controlnet'))
+    frozen_moss=False
     if architecture=='moss_image':
-        from core.models.moss_image.partition_offload import policy,depth_streaming
-        frozen_moss=frozen_moss or policy(config) is not None
+        from core.models.moss_image.partition_offload import depth_streaming
+        frozen_moss=depth_streaming(config,method)
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
     if requested is not None and requested.get('multiscale_regions') and method not in (None,'full','full_finetune'):

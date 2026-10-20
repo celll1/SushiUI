@@ -118,16 +118,20 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     capture=repa_capture.get()
     if capture is not None and capture.model is model:
         validate_repa_mode(dict(repa_enable=True),getattr(model,'local_refiner_training_mode',getattr(model,'local_refiner_saved_mode',None)))
+    from .block_offload import RefinerFrozenConductor,check_refiner_ownership
+    conductor=getattr(model,'_layer_offload_conductor',None)
+    frozen_refiner=isinstance(conductor,RefinerFrozenConductor) and not getattr(conductor,'_closed',True)
+    if frozen_refiner:check_refiner_ownership(model)
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
             or control is not None
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
-            or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False)
+            or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model
             or count_quantized_linears(model) and (torch.is_grad_enabled() or model.training
                 or getattr(model,'_moss_dit_execution',None) is None)
             or any(is_adapter_covered(layer) for layer in model.modules())):
-        raise ValueError("MOSS local refiner requires floating execution with resident or host-gradient masters, without adapters or reuse")
+        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without adapters or reuse")
 
 
 @contextmanager
@@ -298,10 +302,11 @@ def validate_options(config):
     validate_depth(config)
     for key in ('fbcache_enable','spectrum_enable'):
         if config.get(key):raise ValueError(f'MOSS local refiner does not support {key}')
-    from .partition_offload import policy
+    from .partition_offload import policy,frozen_refiner_scope
     if (config.get('blocks_to_swap',defaults['blocks_to_swap']) > 0 and policy(config)!='host-gradients'
+            and not (config.get('block_swap_h2d_only',defaults['block_swap_h2d_only']) and frozen_refiner_scope(config,'full_finetune'))
             or config.get('loras') or config.get('controlnets')):
-        raise ValueError('MOSS local refiner requires resident or host-gradient base execution')
+        raise ValueError('MOSS local refiner requires resident, host-gradient or frozen refiner-only H2D base execution')
     from .fp8_base import settings as fp8_settings
     fp8_settings(config,'full_finetune')
     width=config.get('latent_refiner_width',defaults['latent_refiner_width'])

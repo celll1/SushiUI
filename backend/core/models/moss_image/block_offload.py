@@ -50,6 +50,18 @@ class FrozenTrainingConductor(LayerOffloadConductor):
         super()._acquire(index)
 
 
+def check_refiner_ownership(model):
+    if (getattr(model,'latent_detail_refiner',None) is None
+            or getattr(model,'local_refiner_training_mode',None)!='refiner_only'
+            or any(p.requires_grad for name,p in model.named_parameters() if not name.startswith('latent_detail_refiner.'))):
+        raise ValueError('MOSS refiner-only H2D streaming requires a frozen DiT and active refiner-only mode')
+
+
+class RefinerFrozenConductor(FrozenTrainingConductor):
+    def attach_root(self,model):
+        self.hook_handles.append(model.register_forward_pre_hook(lambda *_:check_refiner_ownership(model)))
+
+
 def validate_mutable_topology(spec):
     spec=spec or {}
     if spec.get('preserve_output'):
@@ -64,23 +76,25 @@ def setup_training_block_swap(trainer):
     if trainer.blocks_to_swap<=0 or getattr(trainer,'layer_offload_conductor',None) is not None:return
     if not trainer.gradient_checkpointing:raise ValueError('MOSS block swap requires gradient checkpointing')
     frozen=bool(getattr(trainer,'block_swap_h2d_only',False))
-    from .partition_offload import policy,trainer_method,HostGradientConductor,RefreshableFrozenConductor
+    from .partition_offload import policy,trainer_method,HostGradientConductor,RefreshableFrozenConductor,frozen_training_scope,frozen_refiner_scope
     method=trainer_method(trainer)
     stream_policy=policy(dict(getattr(trainer,'config',{}),blocks_to_swap=trainer.blocks_to_swap),method)
     if frozen:
-        if method not in ('lora','controlnet'):
-            raise ValueError('MOSS frozen block swap requires LoRA or Control ownership')
+        if not frozen_training_scope(trainer.config,method):
+            raise ValueError('MOSS frozen block swap requires LoRA, Control or Full refiner-only ownership')
     elif not stream_policy:validate_mutable_topology(getattr(trainer.transformer,'_residual_unet_spec',None))
+    refiner_frozen=frozen and frozen_refiner_scope(trainer.config,method)
+    if refiner_frozen:check_refiner_ownership(trainer.transformer)
     trainer.transformer.enable_gradient_checkpointing()
     from core.memory_management import LayerOffloadConductor
     conductor_class=(HostGradientConductor if stream_policy=='host-gradients' else RefreshableFrozenConductor
-        if stream_policy=='merge-refresh' else FrozenTrainingConductor if frozen else LayerOffloadConductor)
+        if stream_policy=='merge-refresh' else RefinerFrozenConductor if refiner_frozen else FrozenTrainingConductor if frozen else LayerOffloadConductor)
     conductor=conductor_class(layers=trainer.transformer.layers,
         blocks_to_swap=trainer.blocks_to_swap,device=trainer.device,
         use_pinned_memory=trainer.use_pinned_memory,enable_prefetch=True,
         enable_activation_offload=False,ring_size=trainer.block_swap_ring_size)
     conductor.register_hooks()
-    if stream_policy:conductor.attach_root(trainer.transformer)
+    if stream_policy or refiner_frozen:conductor.attach_root(trainer.transformer)
     trainer.layer_offload_conductor=conductor
     trainer.transformer._layer_offload_conductor=conductor
 

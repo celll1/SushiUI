@@ -436,4 +436,5 @@ and must not be referenced as current contracts.
 
 - [MOSS packed refiner-only acceptance](../audits/MOSS_IMAGE_PACKED_REFINER_2026_10.md) — retained INT8 DiT, decoded function, owned Qwen and CPU continuation.
 
+- [MOSS generation VAE override](../audits/MOSS_IMAGE_VAE_OVERRIDE_2026_10.md) — native codec selection, exact standalone-file loading, original restoration and bound-codec refusals.
 - [MOSS refiner mode/Parent inheritance](../audits/MOSS_IMAGE_REFINER_INHERITANCE_2026_10.md) — source-mode provenance, header admission, edit/YAML parity and unchanged packed structures.

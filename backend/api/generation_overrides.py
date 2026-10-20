@@ -617,13 +617,16 @@ def check_override_compat(pipeline_manager, apply_vae_path: Optional[str],
     loaded_st = info.get("source_type")
 
     if apply_vae_path:
-        loaded_vae = describe_vae(loaded_path, loaded_st) if loaded_path else describe_vae("")
-        # The loader's resolved channel count wins over the file scan's: the VAE
-        # a swapped checkpoint runs with is decided at load time.
-        resolved_lc = info.get("latent_channels")
-        if resolved_lc is not None:
-            loaded_vae["latent_channels"] = int(resolved_lc)
-        cand_vae = describe_vae(apply_vae_path)
+        if info.get('type')=='moss_image':
+            from core.models.moss_image.vae_override import compatibility
+            try:loaded_vae,cand_vae=compatibility(pipeline_manager,apply_vae_path)
+            except (ValueError,OSError) as exc:raise ValidationError(str(exc)) from exc
+        else:
+            loaded_vae = describe_vae(loaded_path, loaded_st) if loaded_path else describe_vae("")
+            resolved_lc = info.get("latent_channels")
+            if resolved_lc is not None:
+                loaded_vae["latent_channels"] = int(resolved_lc)
+            cand_vae = describe_vae(apply_vae_path)
         _check_vae_compat(loaded_vae, cand_vae)
         _warn_vae_training_provenance(apply_vae_path)
 

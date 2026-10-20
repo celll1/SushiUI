@@ -198,6 +198,7 @@ export default function VaeOverrideSelector({
         options={options}
         disabled={loading}
       />
+      {loadedArch === "moss_image" && <p className="text-xs text-gray-400">MOSS supports standalone AutoencoderKLFlux2 overrides on native models. Saved codec/refiner contracts require clearing this selection or exporting a decoder-only rebind.</p>}
       {loading && (
         <p className="text-xs text-gray-500">Scanning model and training directories...</p>
       )}

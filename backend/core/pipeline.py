@@ -1900,7 +1900,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                 targets.append(("attr", pipe, "vae"))
         for comps in (self.zimage_components, self.flux2_components,
                       self.anima_components, self.lens_components,
-                      self.ideogram4_components, self.krea2_components):
+                      self.ideogram4_components, self.krea2_components,
+                      getattr(self,"moss_image_components",None)):
             if isinstance(comps, dict) and comps.get("vae") is not None:
                 targets.append(("item", comps, "vae"))
         return targets
@@ -2039,6 +2040,9 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         (tiled decode is the default large-output path; ``pid_fast_large_decode``
         opts back into the original whole-latent cap+bicubic path).
         """
+        if getattr(self,"is_moss_image_model",False):
+            from core.models.moss_image.vae_override import apply
+            return apply(self,vae_path)
         from core.models.pid.pid_vae_wrapper import PidVaeWrapper
 
         if not vae_path:

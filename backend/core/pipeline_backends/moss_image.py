@@ -159,6 +159,8 @@ class MossImageMixin:
             provenance=self.moss_image_components.get('provenance'),block_operators=getattr(model,'_block_operators',[]),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
+        from core.models.moss_image.vae_override import receipt as vae_override_receipt
+        params['moss_image_actual']['vae_override']=vae_override_receipt(self,params)
         if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation
         if init_image is not None:params['moss_image_actual']['sampling']['edit_schedule']=dict(fix_steps=fix_steps,
             applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough')

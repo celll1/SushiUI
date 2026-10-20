@@ -17675,7 +17675,12 @@ components:
             VAE class family, scale factor) against the loaded model; a HARD
             mismatch returns 400. Supported on every image architecture except
             ltx2 and minit2i (accepted-but-ignored with a warning there). None uses
-            the loaded model's own VAE.
+            the loaded model's own VAE. MOSS native unbound models accept standalone
+            AutoencoderKLFlux2 directories or safetensors with config.json, RGB input/output,
+            matching packed channels and 8x spatial compression. Bound MOSS codec/refiner
+            artifacts refuse overrides before generation; use decoder-only rebind export.
+            Candidate load/normalization failures restore the original MOSS VAE and warn;
+            moss_image_actual.vae_override records the requested and effective component.
           example: "models/vae/sdxl"
         text_encoder_path:
           type: string
@@ -18179,7 +18184,7 @@ components:
         vae_path:
           type: string
           nullable: true
-          description: "Per-generation VAE override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
+          description: "Per-generation VAE override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning. MOSS accepts native AutoencoderKLFlux2 codecs only; saved codec/refiner contracts require decoder-only rebind exports. Effective selection is recorded in moss_image_actual.vae_override."
         text_encoder_path:
           type: string
           nullable: true
@@ -19039,7 +19044,7 @@ components:
         vae_path:
           type: string
           nullable: true
-          description: "Per-generation VAE override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
+          description: "Per-generation VAE override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning. MOSS accepts native AutoencoderKLFlux2 codecs only; saved codec/refiner contracts require decoder-only rebind exports. Effective selection is recorded in moss_image_actual.vae_override."
         text_encoder_path:
           type: string
           nullable: true
@@ -19585,7 +19590,7 @@ components:
         vae_path:
           type: string
           nullable: true
-          description: "Per-generation VAE override."
+          description: "Per-generation VAE override. MOSS accepts native AutoencoderKLFlux2 codecs only; saved codec/refiner contracts require decoder-only rebind exports. Effective selection is recorded in moss_image_actual.vae_override."
         text_encoder_path:
           type: string
           nullable: true

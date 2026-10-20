@@ -1,5 +1,8 @@
 # Native U-Net and fresh clean swap defaults
 
+Owner update2026-10-21: keep run184 stopped for upcoming validation. This
+supersedes the recovery instructions below; no candidate is promoted.
+
 ## Changes
 
 The owner requested removal of fresh old-plus-new-channel construction and
@@ -101,3 +104,14 @@ CPU regressions, syntax and real import pass. Attempt3 requested pristine resume
 at23:36:34UTC; no native generation comparison ran. Recovery remains unconfirmed.
 The native probe also enables checkpoint execution on individual Anima block
 flags during fitting while keeping child dropout and source evaluation in eval.
+
+## Fair inference measurement
+
+Attempt4 passed all four fresh-clean CUDA cases. Its native fit was cooperatively
+cancelled before updates to improve measurement isolation. The shared fitter now
+clears final calibration gradients before evaluation/generation callbacks, and
+the probe releases unused allocator cache before measuring each generation.
+Original timing is measured in a separate pass without CPU capture hooks; its
+repeat latent MSE is reported. Both allocated and reserved CUDA peaks are saved.
+Seven transaction tests, changed-file syntax and real import pass. Attempt5 owns
+the final comparison only, with no production start/stop/resume operations.

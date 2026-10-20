@@ -98,9 +98,10 @@ def test_fast_native_candidate_needs_no_runtime_teacher_or_exact_rms_bound():
         [FitExample((torch.ones(1)*2,), {})], lambda n,a,k:n(*a), parameters=[model.weight],
         updates=2, learning_rate=.001, max_relative_rms=None,
         prediction_transform=lambda x:x*.5, accept_rollout=lambda _:True,
-        review_candidate=lambda _,report:seen.append(report))
+        review_candidate=lambda network,report:seen.append((report,all(p.grad is None for p in network.parameters()))))
     assert receipt['accepted'] and receipt['approximate_output'] and seen
     assert not receipt['runtime_teacher'] and not receipt['source_weights_restored']
+    assert seen[0][1]
     assert float(model.weight) > .5
     assert not hasattr(model, 'rewiring_preservation')
 

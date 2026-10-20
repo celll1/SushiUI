@@ -150,6 +150,7 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
                     optimizer.step()
                     if progress is not None:
                         progress(dict(update=index+1, updates=updates, loss=float(loss.detach())))
+                optimizer.zero_grad(set_to_none=True)
                 del optimizer, actual, loss
                 after = evaluate(validation)
                 prediction_accepted = max_relative_rms is None or max(after) <= max_relative_rms

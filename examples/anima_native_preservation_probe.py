@@ -78,6 +78,8 @@ def main():
     def run(label):
         for case in PROMPTS:
             name = case['name']
+            assert all(p.grad is None for p in model.parameters()), 'Generation must exclude calibration gradients'
+            torch.cuda.empty_cache()
             torch.cuda.reset_peak_memory_stats()
             value, timing = generate(model,noises[name],contexts[name],contexts['uncond'],args,label+'_'+name)
             latents[label,name] = value
@@ -85,6 +87,7 @@ def main():
             baseline = latents['original',name]
             timing['latent_mse_vs_original'] = float((value-baseline).square().mean())
             timing['peak_allocated_GiB'] = torch.cuda.max_memory_allocated()/2**30
+            timing['peak_reserved_GiB'] = torch.cuda.max_memory_reserved()/2**30
             report['generations'][label+'_'+name] = timing
             save()
 
@@ -129,6 +132,16 @@ def main():
                 peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30)
     finally:
         handle.remove()
+    # Capture-hook CPU copies are excluded from the baseline performance comparison.
+    for case in PROMPTS:
+        name=case['name'];torch.cuda.empty_cache();torch.cuda.reset_peak_memory_stats()
+        value,timing=generate(model,noises[name],contexts[name],contexts['uncond'],args,'timed_original_'+name)
+        report['generations']['original_'+name].update(timing,
+            peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30,
+            peak_reserved_GiB=torch.cuda.max_memory_reserved()/2**30,
+            timed_repeat_latent_mse=float((value-latents['original',name]).square().mean()),
+            timing_excludes_capture=True)
+    save()
     review_images('original')
     # Use conditional captures only: CFG inference alternates conditional/unconditional calls.
     examples = {}
@@ -184,7 +197,7 @@ def main():
     canvas = Image.new('RGB',(len(columns)*(cell+gap)+gap,header+2*(cell+60+gap)),'#181c22')
     draw=ImageDraw.Draw(canvas); font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',16)
     for i,line in enumerate(('Original Anima base / original16ch stride8 VAE / no swap, no R, D2048',
-        'Original28F(N4096) | 6F16C6F(N1024) | nested6F6C4D6C6F(N256 center)',
+        '28F | 6F16C6F | nested6F6C4CC6C6F: F4096 / C1024 / CC256 tokens',
         f'Euler{args.steps} CFG3.5 shift3 / same seed+noise / fit:portrait; held-out:landscape',
         'Fast coarse path only / original weights, then100 offline fit updates / no runtime teacher replay')):
         draw.text((gap,6+28*i),line,font=font,fill='white')

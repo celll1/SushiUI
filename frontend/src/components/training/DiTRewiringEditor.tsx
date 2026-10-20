@@ -266,9 +266,21 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
       {" "}Existing checkpoints require an explicit structure transition. Quality improvement requires training.
     </p>}
     <MingGlobalSummary info={info?.ming_partition_global} />
+    {current && !current.token_lift && !current.parent_grid && <label className="block">
+      <input type="checkbox" checked={Boolean(current.preserve_output)}
+        disabled={!configuring || pending || hybridEditing}
+        onChange={event => {
+          const next = { ...current };
+          if (event.target.checked) next.preserve_output = "gated_teacher_v1";
+          else delete next.preserve_output;
+          onValidated?.(null);
+          onChange("configure", next);
+        }} /> Preserve native output during initialization (extra compute)
+    </label>}
     {current?.preserve_output && <p className="text-gray-400">
       Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
-      Both grids run until teacher retirement, so this mode initially adds computation. Full-parameter training requires Block Swap off.
+      Both grids run until held-out prediction and generation checks allow teacher retirement, so this mode initially adds computation.
+      This also applies to nested pooling. Full-parameter training requires Block Swap off.
     </p>}
     {current?.token_lift && <p className="text-gray-400">
       Parent-token lift: fine blocks keep the original Anima token density; the middle region processes parent tokens.

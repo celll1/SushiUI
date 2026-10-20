@@ -93,7 +93,9 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
 
     def execute(index, value, context):
         current_rotary, h, w = context
-        if partition_box is not None and (partition_box.top*h % height or partition_box.left*w % width):
+        operator = getattr(model.blocks[index].self_attn, 'spatial_operator', None)
+        if (partition_box is not None and operator is not None
+                and (partition_box.top*h % height or partition_box.left*w % width)):
             raise ValueError('Anima operator grid must align with full-canvas coordinates')
         if offloader is not None:
             offloader.wait_for_block(index)

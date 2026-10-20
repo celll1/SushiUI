@@ -291,7 +291,8 @@ def inspect_model(model_path):
         id="r0", stream=streams[0]["name"], parent=None,
         start_block=edges, end_block=block_count-edges,
         down_factor=DIT_REWIRING_REGION_DEFAULTS["temporal_down_factor" if architecture == "acestep" else "down_factor"], **OPERATORS)], config,
-        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip']) if block_count>=3 else None
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip'],
+        preserve_output=DIT_REWIRING_REGION_DEFAULTS['native_preserve_output']) if block_count>=3 else None
     from .parameters import parameter_counts
     info = dict(parameter_counts=parameter_counts(architecture, config),
                 architecture=architecture, streams=streams,
@@ -314,6 +315,7 @@ def inspect_model(model_path):
         for key in ('default_spec', 'initial_spec'):
             if info.get(key) is not None:
                 info[key] = dict(info[key], parent_grid=parent)
+                info[key].pop('preserve_output', None)
     if architecture in ("ltx2", "minimax_h3"):
         info["video_geometry"] = adapter.video_geometry(config)
     if architecture == "acestep":
@@ -386,7 +388,8 @@ def _inspect_ming(path):
     initial = build_spec("ming_image_01", streams, [dict(id="r0", stream="main", parent=None,
         start_block=edges, end_block=count-edges,
         down_factor=DIT_REWIRING_REGION_DEFAULTS["down_factor"], **OPERATORS)], config,
-        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip']) if count>=3 else None
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip'],
+        preserve_output=DIT_REWIRING_REGION_DEFAULTS['native_preserve_output']) if count>=3 else None
     from .hybrid_spec import default_hybrid_spec
     info = dict(architecture="ming_image_01", streams=streams, base_config_sha256=digest(config),
         initialization=initialization,
@@ -401,4 +404,5 @@ def _inspect_ming(path):
         for key in ('default_spec', 'initial_spec'):
             if info[key] is not None:
                 info[key] = dict(info[key], parent_grid=topology['parent_grid'])
+                info[key].pop('preserve_output', None)
     return info

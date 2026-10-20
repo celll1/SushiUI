@@ -10,6 +10,8 @@ class AnimaTargetChannelIO(TargetChannelIO):
         from core.models.components.latent_adapter import SpatialAlignmentPair, backbone_width
         declaration = dict(self.declaration)
         declaration.pop('channel_io')
+        declaration.pop('output_prediction', None)
+        declaration.pop('output_noise_disabled', None)
         with torch.random.fork_rng(devices=[]):
             source = SpatialAlignmentPair(declaration)
         source.initialize_from_pair(incoming, outgoing)
@@ -122,6 +124,20 @@ def fuse(model, source, *, input_weight=None, output_weight=None):
     reference = model.x_embedder.proj[1].weight
     existing = getattr(model, 'vae_latent_bridge', None)
     if isinstance(existing, TargetChannelIO):
+        if getattr(existing, '_pending_clean_initialization', False):
+            before = {k:v for k,v in existing.declaration.items()
+                      if k not in ('output_prediction', 'output_noise_disabled')}
+            if before != pair.declaration:
+                raise ValueError('Fresh clean calibration changed the codec declaration')
+            with torch.no_grad():
+                destination = existing.state_dict()
+                for name, value in pair.state_dict().items():
+                    if name not in ('identity', 'output_noise'):
+                        destination[name].copy_(value)
+                if hasattr(pair, 'output_noise'):
+                    existing._clean_source_residual = pair.output_noise.detach().float().cpu().clone()
+            existing._ready = True
+            return existing
         if existing.declaration != pair.declaration:
             raise ValueError('Preallocated target-channel declaration differs from calibration')
         existing.load_state_dict(pair.state_dict(), strict=True)

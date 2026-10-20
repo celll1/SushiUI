@@ -69,7 +69,8 @@ from core.models.minimax_h3.hybrid_spec import (
 
 # The initial preset is resolved only for the matching native block layout.
 DIT_REWIRING_REGION_DEFAULTS: Dict[str, Any] = {"edge_blocks": 1, "down_factor": [2, 2],
-    "temporal_down_factor": [2, 1], "detail_skip": "adaptive_parent_v1"}
+    "temporal_down_factor": [2, 1], "detail_skip": "adaptive_parent_v1",
+    "native_preserve_output": "gated_teacher_v1"}
 
 DIT_HYBRID_DEFAULTS: Dict[str, Any] = {
     "rank": 64, "kernel": 3, "refiner_interval": 4, "skip_interval": 2,
@@ -258,10 +259,11 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
 VAE_SWAP_ALIGNMENT_DEFAULTS = {"passthrough_input_gain": 0.01}
 
 # ---------------------------------------------------------------------------
-# New pooled presets execute their coarse stream immediately.
+# Independent native tokens retain their original stream until calibration passes.
 for _arch, _preset in DIT_REWIRING_PRESETS.items():
     if _arch not in ("yue2", "minimax_music3"):
         _preset["operators"] = dict(_preset.get("operators", {}), up="nearest")
+        _preset['preserve_output'] = DIT_REWIRING_REGION_DEFAULTS['native_preserve_output']
 del _arch, _preset
 
 # MiniMax-H3 prompt assistant
@@ -3177,7 +3179,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "vae_swap_source": "",
     # Auto selects the architecture's paired codec calibration.
     "vae_swap_new_channel_init": "auto",
-    "vae_swap_channel_policy": "auto",
+    "vae_swap_channel_policy": "target",
     "vae_swap_token_policy": "preserve_nd",
     "vae_swap_calibration_samples": 32,
     "vae_swap_calibration_resolution": 256,

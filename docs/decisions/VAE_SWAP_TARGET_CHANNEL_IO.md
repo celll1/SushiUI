@@ -1,5 +1,11 @@
 # Native target-channel VAE-swap initialization
 
+2026-10-21 update: fresh Anima auto/target swaps now additionally fit an R-free
+clean head before training. Legacy channel creation is disabled; saved artifacts
+retain their declaration. The folded velocity boundary described below remains
+an offline initializer and historical compatibility path. See
+[native U-Net and clean initialization](NATIVE_UNET_OUTPUT_INITIALIZATION.md).
+
 Implemented 2026-10-19. Fresh paired swaps use the replacement codec's channel
 count on every declared training codec port: 13 image architectures, LTX-2.3,
 MiniMax-H3 and ACE-Step. Increasing, decreasing and equal channel counts are

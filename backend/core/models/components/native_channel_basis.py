@@ -14,7 +14,9 @@ def select_declaration(declaration, config, *, architecture):
     mode = config.get('vae_swap_channel_policy',TRAINING_DEFAULTS['vae_swap_channel_policy'])
     if mode not in ('auto','target','legacy'):
         raise ValueError('Unknown VAE swap channel policy')
-    if architecture == 'anima' or mode == 'legacy':
+    if mode == 'legacy':
+        raise ValueError('Legacy VAE-swap channel layouts are restore-only; use target for a fresh swap')
+    if architecture == 'anima':
         return declaration
     if declaration.get('grid_transport') is not None:
         raise ValueError('Native channel initialization requires native diffusion grids')

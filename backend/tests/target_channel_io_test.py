@@ -302,7 +302,7 @@ def test_mixed_precision_keeps_native_output_and_noise_definition(state_dtype):
 
 @pytest.mark.parametrize('policy,expected',[('auto',7),('target',7),('legacy',10)])
 @pytest.mark.parametrize('source_scale',[4,8])
-def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,expected,source_scale):
+def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,expected,source_scale,monkeypatch):
     from dataclasses import dataclass
     from types import SimpleNamespace
     from PIL import Image
@@ -340,7 +340,7 @@ def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,exp
     model=Anima(max_img_h=64,max_img_w=64,max_frames=1,in_channels=3,out_channels=3,
         model_channels=64,num_blocks=3,num_heads=4,crossattn_emb_channels=32,use_llm_adapter=False)
     trainer=SimpleNamespace(transformer=model,vae=Codec(3,source_scale),device='cpu',vae_dtype=torch.float32,
-        weight_dtype=torch.float32,text_encoder=None,optimizer=None,
+        weight_dtype=torch.float32,training_dtype=torch.float32,text_encoder=None,optimizer=None,
         config=dict(vae_swap_channel_policy=policy,vae_swap_token_policy='preserve_nd' if source_scale==4 else 'target_native',
                     vae_swap_calibration_samples=2,vae_swap_calibration_resolution=128),
         wiring=ANIMA_WIRING.replace(latent_channels=3,latent_ndim=4,vae_scale_factor=source_scale,vae_norm='identity',vae_norm_pack=1))
@@ -350,6 +350,10 @@ def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,exp
     trainer.move_main_model_to_gpu=lambda:model.cpu()
     trainer.move_vae_to_cpu=lambda:trainer.vae.cpu()
     handler=AnimaArchHandler()
+    if policy == 'legacy':
+        with pytest.raises(ValueError, match='restore-only'):
+            initialize_swap(trainer,Resolved(),handler=handler)
+        return
     initialize_swap(trainer,Resolved(),handler=handler)
     assert model.in_channels==expected
     if source_scale==4:
@@ -365,8 +369,16 @@ def test_fresh_common_initialization_and_dataset_calibration(tmp_path,policy,exp
     for i in range(2):
         path=tmp_path/f'{i}.png'
         Image.fromarray(np.random.default_rng(i).integers(0,256,(128,128,3),dtype=np.uint8)).save(path)
-        items.append(dict(image_path=str(path)))
+        items.append(dict(image_path=str(path),raw_caption=f'calibration image {i}'))
+    from core.training.ops import anima_ops
+    prompts=[]
+    def encode(trainer,prompt):
+        prompts.append(prompt)
+        return dict(prompt_embeds=torch.zeros(3,32), source_mask=torch.ones(3,dtype=torch.bool),
+            t5_input_ids=torch.zeros(3,dtype=torch.long), t5_attn_mask=torch.ones(3,dtype=torch.bool))
+    monkeypatch.setattr(anima_ops, 'encode_prompt', encode)
     calibrate(trainer,[SimpleNamespace(items=items)])
+    assert prompts==['calibration image 0','calibration image 1']
     assert model.vae_latent_bridge.ready
     assert before=={id(p) for p in model.parameters()}
     for name,p in trainer._ema_param_order:

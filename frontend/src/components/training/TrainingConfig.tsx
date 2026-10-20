@@ -4511,9 +4511,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           <option value="">Default (from server)</option>
                           <option value="auto">Auto (target VAE channels)</option>
                           <option value="target">Target VAE channels</option>
-                          <option value="legacy">Legacy layout</option>
+                          {params.vae_swap_channel_policy === "legacy" && <option value="legacy" disabled>Legacy layout (restore only)</option>}
                         </select>
-                        <span className="block mt-1">Applies to a fresh paired swap. Saved checkpoints retain their channel layout.</span>
+                        <span className="block mt-1">Fresh swaps use the target VAE channel count. Saved checkpoints retain their declared layout.</span>
+                        {baseModelArch === "anima" && <span className="block mt-1">Fresh Anima swaps calibrate a clean prediction head with no output R. Calibration can soften the initial output.</span>}
                         <span className="block mt-1">A smaller channel count can change the initial output.</span>
                       </label>
                       {params.vae_swap_token_policy === "target_native" && ["zimage", "krea2", "anima", "qwen_image_21", "sd15", "sdxl", "lens", "flux2", "ming_image_01", "sensenova_sdxl_chimera"].includes(baseModelArch || "") && (

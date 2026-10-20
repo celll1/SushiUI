@@ -12,10 +12,11 @@ they need an explicit conversion before training or generation. Saved native v1/
 artifacts keep their declared behavior. No run or checkpoint is silently migrated.
 
 An independent channel-layout option now selects native target-channel IO for
-fresh paired Anima swaps. It folds spatial projections without changing this
+fresh paired swaps. Fresh Anima additionally fits an R-free clean readout; saved
+artifacts keep their declared prediction behavior. This does not change the
 diffusion-state or hidden-grid contract; see
 [VAE_SWAP_TARGET_CHANNEL_IO.md](../decisions/VAE_SWAP_TARGET_CHANNEL_IO.md).
-Other execution ports retain their established channel initialization under auto.
+Legacy channel layouts are restore-only for new paired swaps.
 
 ## Geometry and initialization
 
@@ -47,11 +48,13 @@ This breaks the training symmetry of identical children without changing their
 initial values; a backward/update test verifies that their features diverge.
 
 When tokens are independent (equal strides, contraction, fractional ratios, or
-pooling below the parent resolution), initialization is **approximate**. Pooling
-and a nonlinear attention block do not commute in general. This is the approved
-policy: run the coarse path immediately and train the approximation. There is no
-general promise of exact initial output, or of original-VAE zero-shot equivalence
-after approximating two different nonlinear codecs.
+pooling below the parent resolution), coarse execution is **approximate**. Pooling
+and a nonlinear attention block do not commute in general. New native presets
+retain the original stream until offline calibration passes held-out prediction
+and generation checks; this initially adds computation. Explicit approximate
+and saved parent topologies retain their selected behavior. See
+[native initialization](../decisions/NATIVE_UNET_OUTPUT_INITIALIZATION.md).
+Codec calibration does not establish original-VAE zero-shot equivalence.
 
 ## Execution ports
 

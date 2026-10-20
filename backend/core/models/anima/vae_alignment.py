@@ -82,7 +82,8 @@ def calibrate(trainer,datasets):
     import torch
     from core.models.components.spatial_swap import calibrate_images
     pending=hasattr(trainer,'_anima_vae_calibration_source')
-    if pending and getattr(trainer,'use_ema',False) and getattr(trainer,'_ema_step_counter',0)!=0:
+    fresh_clean = getattr(getattr(trainer.transformer, 'vae_latent_bridge', None), '_pending_clean_initialization', False)
+    if (pending or fresh_clean) and getattr(trainer,'use_ema',False) and getattr(trainer,'_ema_step_counter',0)!=0:
         raise ValueError('Fresh Anima codec calibration requires an unstarted EMA initializer')
     @torch.no_grad()
     def complete():
@@ -95,7 +96,11 @@ def calibrate(trainer,datasets):
             if id(param) in changed:
                 shadow=trainer.ema_shadow[name]
                 shadow.copy_(param.detach().to(shadow))
-    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key="_anima_vae_calibration_source",on_complete=complete)
+    calibrate_images(trainer,datasets,model=trainer.transformer,pending_key="_anima_vae_calibration_source")
+    if pending or fresh_clean:
+        from .fresh_clean_io import calibrate_clean_readout
+        calibrate_clean_readout(trainer, datasets)
+        complete()
 
 
 def noise_kwargs(model, noise):

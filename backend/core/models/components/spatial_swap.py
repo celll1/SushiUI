@@ -119,6 +119,8 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     channel_policy = trainer.config.get('vae_swap_channel_policy', TRAINING_DEFAULTS['vae_swap_channel_policy'])
     if channel_policy not in ('auto', 'target', 'legacy'):
         raise ValueError('Unknown VAE swap channel policy')
+    if channel_policy == 'legacy':
+        raise ValueError('Legacy VAE-swap channel layouts are restore-only; use target for a fresh swap')
     from .native_channel_basis import select_declaration, ProjectionSeed, bind_seed, projection_spec
     declaration=select_declaration(declaration,trainer.config,architecture=handler.name)
     seed = None
@@ -129,10 +131,12 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     if seed is not None and handler.name=='sensenova' and 'fm_refiner' in model.fm_modules:
         refiner_spec=spec.replace(in_module='fm_modules.fm_refiner.stem',out_module='fm_modules.fm_refiner.out',in_repeat=2)
         refiner_seed=ProjectionSeed.capture(model,refiner_spec,old_channels)
-    direct = handler.name == 'anima' and channel_policy != 'legacy'
+    direct = handler.name == 'anima'
     source_weights = None
     if direct:
-        declaration = dict(declaration, channel_io='target_channels_v1')
+        declaration = dict(declaration, channel_io='target_channels_v1', output_prediction='sample_v1')
+        if declaration.get('noise_policy') is not None:
+            declaration['output_noise_disabled'] = True
         declaration.pop('passthrough', None)
         source_weights = (model.x_embedder.proj[1].weight.detach().float().cpu().clone(),
                           model.final_layer.linear.weight.detach().float().cpu().clone())
@@ -162,6 +166,7 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     if direct:
         import weakref
         pair = getattr(model, NAME)
+        pair._pending_clean_initialization = True
         pair._source_weights, pair._model_ref = source_weights, weakref.ref(model)
     setattr(trainer, pending_key, (old.to("cpu").requires_grad_(False).eval(), source_wiring))
     trainer.vae = NormalizedImageVAE(target, declaration)
@@ -289,13 +294,15 @@ def calibrate_images(trainer, datasets, *, model, pending_key,
                     trainer._check_stop_requested()
                     target = encode(trainer.vae, path)
                     fit.add(legacy, target)
-                    if prior is not None:
+                    if prior is not None or getattr(pair, '_pending_clean_initialization', False):
                         targets.append(target)
                     if callback:
                         callback(phase="latent_cache", step=len(paths)+i+1, total=2*len(paths))
             fit.finish()
             if prior is not None:
                 prior.capture(targets)
+            if getattr(pair, '_pending_clean_initialization', False):
+                pair._clean_calibration_images = list(zip(paths, targets))
             if on_complete is not None:
                 on_complete()
             delattr(trainer, pending_key)

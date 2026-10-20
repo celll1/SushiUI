@@ -93,6 +93,8 @@ class TargetChannelIO(nn.Module):
     @property
     def ready(self):
         return (self._ready and not any(p.device.type=='meta' for p in self.parameters())
+                and (not getattr(self, '_pending_clean_initialization', False)
+                     or getattr(self, '_calibrating_velocity', False))
                 and (not hasattr(self, 'noise_prior') or self.noise_prior._ready))
 
     @torch.no_grad()
@@ -155,7 +157,7 @@ class TargetChannelIO(nn.Module):
             pixels = project(weight) if project is not None else unpack(F.linear(hidden.to(weight), weight))
             result = result + shifted(pixels[:, :, 0].float(), y, x)[:, :, None]
         result = result - self.output_bias.float()[None, :, None, None, None]
-        if hasattr(self, 'output_time'):
+        if hasattr(self, 'output_time') and not getattr(self, '_calibrating_velocity', False):
             fraction = torch.as_tensor(sigma,device=result.device,dtype=torch.float32).reshape(-1,1,1,1,1)
             pixels = project(self.output_time) if project is not None else unpack(F.linear(hidden.to(self.output_time),self.output_time))
             result = result + fraction*pixels.float()
@@ -169,4 +171,9 @@ class TargetChannelIO(nn.Module):
             with torch.autocast(device_type=noise.device.type,enabled=False):
                 residual = F.conv2d(noise.float(), self.output_noise.float(), padding=1)
             result = result + residual.float()[:, :, None]
+        elif getattr(self, '_calibrating_velocity', False) and hasattr(self, '_clean_source_residual'):
+            noise = self.estimate(x_t[:, :, 0], sigma, estimate)
+            with torch.autocast(device_type=noise.device.type,enabled=False):
+                residual = F.conv2d(noise.float(), self._clean_source_residual.to(noise.device), padding=1)
+            result = result + residual[:, :, None]
         return result.to(self.output_bias.dtype)

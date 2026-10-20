@@ -89,9 +89,7 @@ class AnimaArchHandler(ArchHandler):
             if module is None and initialization_mode(trainer.config,"anima")=="paired_spatial":
                 from core.models.anima.vae_alignment import initialize_swap
                 return initialize_swap(trainer,resolved,handler=self)
-            if module is None and (resolved.ndim!=5 or resolved.scale_factor!=8):
-                raise ValueError("Legacy zero Anima swaps require a 5-D 8x VAE; use paired_spatial")
-            return super().apply_vae_swap(trainer,resolved,module=module)
+            raise ValueError('Legacy zero Anima swaps are restore-only; use paired_spatial for fresh clean-head initialization')
         if module is None and resolved.source!=pair.declaration["source"]:
             raise ValueError("Changing an aligned Anima VAE requires a fresh base checkpoint")
         from dataclasses import replace

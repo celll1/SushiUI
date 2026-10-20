@@ -10135,7 +10135,7 @@ export interface DiTRewiringModelInfo {
 }
 export const getDiTRewiringSchema = async (): Promise<{
   hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank"; use_default_modules: boolean };
-  region_defaults: { edge_blocks: number; down_factor: [number, number]; temporal_down_factor: [number, number]; detail_skip: "identity" | "adaptive_parent_v1" };
+  region_defaults: { edge_blocks: number; down_factor: [number, number]; temporal_down_factor: [number, number]; detail_skip: "identity" | "adaptive_parent_v1"; native_preserve_output: "gated_teacher_v1" };
   presets: Record<string, unknown>; runtime_architectures: string[];
   initialization_defaults: HybridInitializationSettings & {
     phases: HybridInitializationRecord["phases"]; spec: null; item_ids: null;

@@ -7866,7 +7866,7 @@ async def generate_inpaint(
     region_prompt_strength: float = Form(GENERATION_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
     region_prompt_method: str = Form(GENERATION_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(GENERATION_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
-    seam_structure_strength: float = Form(GENERATION_DEFAULTS["seam_structure_strength"]),  # SSC: continue structures across the mask boundary (SD/SDXL); 0 = off
+    seam_structure_strength: float = Form(GENERATION_DEFAULTS["seam_structure_strength"]),  # SSC: continue structures across the mask boundary (SD/SDXL/MOSS); 0 = off
     seam_structure_depth: float = Form(GENERATION_DEFAULTS["seam_structure_depth"]),  # SSC repaint-side collar depth (latent cells)
     seam_structure_end: float = Form(GENERATION_DEFAULTS["seam_structure_end"]),  # SSC schedule progress at which the effect decays to 0
     seam_structure_saliency: float = Form(GENERATION_DEFAULTS["seam_structure_saliency"]),  # SSC saliency-gate midpoint (x boundary-ribbon median)
@@ -8521,7 +8521,7 @@ async def generate_outpaint(
     region_prompt_strength: float = Form(OUTPAINT_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
     region_prompt_method: str = Form(OUTPAINT_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(OUTPAINT_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
-    seam_structure_strength: float = Form(OUTPAINT_DEFAULTS["seam_structure_strength"]),  # SSC: continue thin structures across the boundary (SD/SDXL); 0 = off
+    seam_structure_strength: float = Form(OUTPAINT_DEFAULTS["seam_structure_strength"]),  # SSC: continue thin structures across the boundary (SD/SDXL/MOSS); 0 = off
     seam_structure_depth: float = Form(OUTPAINT_DEFAULTS["seam_structure_depth"]),  # SSC generate-side collar depth (latent cells)
     seam_structure_end: float = Form(OUTPAINT_DEFAULTS["seam_structure_end"]),  # SSC schedule progress at which the effect decays to 0
     seam_structure_saliency: float = Form(OUTPAINT_DEFAULTS["seam_structure_saliency"]),  # SSC saliency-gate midpoint (x boundary-ribbon median)

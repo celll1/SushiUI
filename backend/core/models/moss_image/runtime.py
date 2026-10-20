@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -59,6 +59,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
     guides=tuple(reference_guides or ())
+    if seam is not None and (source is None or mask is None or seam.shape!=shape):raise ValueError('MOSS seam correction requires matching source latents and repaint mask')
     if regional is not None and (source is None or mask is None):raise ValueError('MOSS regional prompts require source latents and a repaint mask')
     if regional is not None and (regional.mask.shape!=(shape[0],1,shape[2],shape[3]) or regional.mask.device!=device):
         raise ValueError('MOSS regional mask must match the active packed trajectory')
@@ -235,6 +236,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if receipt is not None:
             receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active,
                 style_guidance=groups if independent else [],style=[] if styler is None else styler.state(index,len(times))))
+        if seam is not None:
+            prediction=seam.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations

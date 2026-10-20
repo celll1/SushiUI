@@ -1001,7 +1001,7 @@ export interface InpaintParams extends GenerationParams {
   region_prompt_strength?: number;
   region_prompt_method?: string;
   region_mask_feather?: number;
-  // Seam Structure Continuity (SSC, SD/SDXL only): continues thin structures
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS): continues thin structures
   // that cross the region boundary (a held rod/staff, limb, torso, lines)
   // into the generated/repainted region. x0-space, no extra U-Net forwards.
   // 0 = off.
@@ -1051,7 +1051,7 @@ export interface OutpaintParams extends GenerationParams {
   region_prompt_strength?: number;
   region_prompt_method?: string;
   region_mask_feather?: number;
-  // Seam Structure Continuity (SSC, SD/SDXL only): continues thin structures
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS): continues thin structures
   // that cross the region boundary (a held rod/staff, limb, torso, lines)
   // into the generated region. x0-space, no extra U-Net forwards. 0 = off.
   seam_structure_strength?: number;
@@ -4268,12 +4268,12 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
   if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
   if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
-  // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
-  formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
-  formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));
-  formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end ?? 0.70));
-  formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency ?? 2.0));
-  formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area ?? 0.25));
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
+  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
+  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
+  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
+  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
   // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
   formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
   formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));
@@ -4506,12 +4506,12 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
   if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
   if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
-  // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
-  formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
-  formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));
-  formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end ?? 0.70));
-  formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency ?? 2.0));
-  formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area ?? 0.25));
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
+  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
+  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
+  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
+  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
   // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
   formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
   formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));

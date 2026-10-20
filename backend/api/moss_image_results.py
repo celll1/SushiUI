@@ -55,6 +55,11 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 inloop["applied"] = any(item.get("applied") and item.get("batch_index") == index
                     for step in inloop.get("steps", []) for item in step.get("items", []))
                 inloop["image_index"] = index
+            seam = item_params["moss_image_actual"].get("seam_structure")
+            if isinstance(seam, dict):
+                seam["batch_applied"] = seam["applied"]
+                seam["applied"] = any(item.get("applied") and item.get("batch_index") == index for item in seam.get("items", []))
+                seam["image_index"] = index
             if warnings:
                 item_params["effective_warnings"] = warnings
             path = Path(settings.outputs_dir) / filename

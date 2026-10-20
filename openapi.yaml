@@ -20732,7 +20732,7 @@ components:
               minimum: 0.0
               maximum: 2.0
               description: |
-                SD/SDXL only. Seam Structure Continuity: make thin structures
+                SD/SDXL and MOSS. Seam Structure Continuity: make thin structures
                 that cross the repaint mask boundary (a limb, torso, held object,
                 architectural lines) continue coherently into the repainted
                 region. Detects oriented structures crossing the boundary in the
@@ -20741,7 +20741,12 @@ components:
                 pulls the model's per-step x0 prediction toward that target --
                 gated per boundary position by a structure-saliency map so it
                 fires only where a real crossing structure touches the boundary.
-                x0-space, no extra U-Net forwards, known region bit-exact.
+                x0-space, no extra model forwards, known region bit-exact.
+                MOSS applies the shared proximal to clean predictions at each solver
+                stage using native flow velocity. Depth counts active packed latent
+                cells (normally 16 pixels); the mask precedes pin relaxation and
+                the source precedes masked filling. Actual per-image status is
+                recorded in moss_image_actual.seam_structure. Quality remains experimental.
                 0 (default) disables the feature (byte-identical). Active
                 range ~0.25-0.6.
               example: 0.0
@@ -21054,7 +21059,7 @@ components:
               minimum: 0.0
               maximum: 2.0
               description: |
-                SD/SDXL only. Seam Structure Continuity: make thin structures
+                SD/SDXL and MOSS. Seam Structure Continuity: make thin structures
                 that cross the region boundary (a held rod/staff, a limb, torso,
                 architectural lines) continue coherently into the generated
                 region. Detects oriented structures crossing the boundary in the
@@ -21063,7 +21068,12 @@ components:
                 pulls the model's per-step x0 prediction toward that target --
                 gated per boundary position by a structure-saliency map so it
                 fires only where a real crossing structure touches the boundary.
-                x0-space, no extra U-Net forwards, known region bit-exact.
+                x0-space, no extra model forwards, known region bit-exact.
+                MOSS applies the shared proximal to clean predictions at each solver
+                stage using native flow velocity. Depth counts active packed latent
+                cells (normally 16 pixels); the mask precedes pin relaxation and
+                the source precedes masked filling. Actual per-image status is
+                recorded in moss_image_actual.seam_structure. Quality remains experimental.
                 0 (default) disables the feature (byte-identical). Active
                 range ~0.25-0.6.
               example: 0.0

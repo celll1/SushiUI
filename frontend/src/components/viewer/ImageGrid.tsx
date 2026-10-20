@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -2070,7 +2070,7 @@ export default function ImageGrid() {
                             )}
                             {(selectedImage.parameters?.seam_structure_strength ?? 0) > 0 && (
                               <div>
-                                <span className="text-gray-500">Seam Structure Strength:</span> {selectedImage.parameters.seam_structure_strength}
+                                <span className="text-gray-500">Seam Structure Strength:</span> {selectedImage.parameters.seam_structure_strength}{seamStructureWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                 {' '}(depth: {selectedImage.parameters?.seam_structure_depth ?? 6.0}, end: {selectedImage.parameters?.seam_structure_end ?? 0.70}, saliency: {selectedImage.parameters?.seam_structure_saliency ?? 2.0}, max area: {selectedImage.parameters?.seam_structure_max_area ?? 0.25})
                               </div>
                             )}

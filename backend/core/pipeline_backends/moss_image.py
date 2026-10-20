@@ -41,6 +41,9 @@ class MossImageMixin:
             flatten=validate_strength(values['color_flatten_strength'])
             drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.seam_structure import settings as seam_settings,describe as describe_seam,SeamStructure
+        try:seam_options=seam_settings(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.regional_prompt import settings as region_settings,requested as region_requested,describe as describe_region,RegionalPrompt
         try:region_options=region_settings(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -153,6 +156,7 @@ class MossImageMixin:
         params['moss_image_actual']['inpaint_fill']=describe_fill(fill_options,mask_image is not None)
         params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
         params['moss_image_actual']['regional_prompt']=describe_region(region_options,mask_image is not None)
+        params['moss_image_actual']['seam_structure']=describe_seam(seam_options,mask_image is not None)
         region_active=mask_image is not None and region_requested(region_options)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
             input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
@@ -283,6 +287,7 @@ class MossImageMixin:
             nag_negative,nag_negative_mask=rows.get('nag_negative'),rows.get('nag_negative_mask')
             source,mask,initial_source=None,None,None
             regional=None
+            seam=None
             guides=()
             if guide_configs:
                 from core.models.moss_image.reference_guide import prepare as prepare_guides
@@ -320,6 +325,8 @@ class MossImageMixin:
                 if mask_image is not None:
                     mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
                     mask=torch.nn.functional.interpolate(mask,size=source.shape[-2:],mode='bilinear',align_corners=False).to(device).repeat(batch,1,1,1)
+                    if seam_options['seam_structure_strength']>0 and not passthrough:
+                        seam=SeamStructure(seam_options,source,mask.clone(),params['moss_image_actual']['seam_structure'],cancel=cancel)
                     if region_active:
                         regional=RegionalPrompt(region_options,mask.clone(),params['moss_image_actual']['regional_prompt'])
                         regional.bind(rows)
@@ -354,7 +361,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_compile()
             finish_swap()

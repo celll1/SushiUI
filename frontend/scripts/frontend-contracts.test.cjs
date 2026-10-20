@@ -505,3 +505,42 @@ test('regional controls explain MOSS fallback and render schema-owned numeric de
   assert(viewer.includes('regionalPromptWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
   assert(viewer.includes('regionalEffectiveMethod(selectedImage.parameters)'));
 });
+
+test('seam controls omit unspecified transport values and preserve explicit zeros', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const keys = ['strength', 'depth', 'end', 'saliency', 'max_area'].map(key => `seam_structure_${key}`);
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? Object.fromEntries(keys.map(key => [key, 0])) : {};
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.deepEqual(keys.map(key => sent.at(-1).get(key)), keys.map(() => supplied ? '0' : null));
+    }
+  }
+});
+
+test('MOSS seam metadata reports actual per-image application and controls use loaded defaults', () => {
+  const { seamStructureWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { seam_structure: { applied } };
+    for (const value of [actual, JSON.stringify(actual)]) assert.equal(seamStructureWasApplied({ moss_image_actual: value }), applied);
+  }
+  for (const value of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: { seam_structure: { applied: 'false' } } }]) {
+    assert.equal(seamStructureWasApplied(value), undefined);
+  }
+  for (const panel of ['InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${panel}.tsx`), 'utf8');
+    for (const key of ['strength', 'depth', 'end', 'saliency', 'max_area']) {
+      assert(source.includes(`params.seam_structure_${key} ?? DEFAULT_PARAMS.seam_structure_${key}`));
+    }
+    assert(source.includes('MOSS depth counts packed latent cells'));
+  }
+});

@@ -37,6 +37,10 @@ export function inLoopFlattenWasApplied(parameters: unknown): boolean | undefine
   return appliedStatus(parameters, ["postprocessing", "flatten_in_loop"]);
 }
 
+export function seamStructureWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["seam_structure"]);
+}
+
 export function regionalPromptWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["regional_prompt"]);
 }

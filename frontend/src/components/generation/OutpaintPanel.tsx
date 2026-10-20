@@ -2656,15 +2656,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Seam Structure Continuity</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated region.
-            x0-space, no extra U-Net forwards. 0 = off.
+            SD/SDXL and MOSS. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated region.
+            Clean prediction space, no extra model forwards. MOSS depth counts packed latent cells (normally 16 pixels). Experimental; 0 = off.
           </p>
           <Slider
             label="Seam Structure Strength"
             min={0}
             max={1.5}
             step={0.05}
-            value={params.seam_structure_strength ?? 0.0}
+            value={params.seam_structure_strength ?? DEFAULT_PARAMS.seam_structure_strength}
             onChange={(e) => setParams({ ...params, seam_structure_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -2674,7 +2674,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={1}
                 max={24}
                 step={1}
-                value={params.seam_structure_depth ?? 6.0}
+                value={params.seam_structure_depth ?? DEFAULT_PARAMS.seam_structure_depth}
                 onChange={(e) => setParams({ ...params, seam_structure_depth: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2682,7 +2682,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0.45}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_end ?? 0.70}
+                value={params.seam_structure_end ?? DEFAULT_PARAMS.seam_structure_end}
                 onChange={(e) => setParams({ ...params, seam_structure_end: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2690,7 +2690,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0}
                 max={6}
                 step={0.5}
-                value={params.seam_structure_saliency ?? 2.0}
+                value={params.seam_structure_saliency ?? DEFAULT_PARAMS.seam_structure_saliency}
                 onChange={(e) => setParams({ ...params, seam_structure_saliency: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2698,7 +2698,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0.05}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_max_area ?? 0.25}
+                value={params.seam_structure_max_area ?? DEFAULT_PARAMS.seam_structure_max_area}
                 onChange={(e) => setParams({ ...params, seam_structure_max_area: parseFloat(e.target.value) })}
               />
             </>

@@ -68,6 +68,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     ],
     "vae_drift_correction": ["vae_drift_correction"],
     "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
+    "seam_structure": ["seam_structure_strength"],
     "regional_prompt": ["region_prompt", "region_negative_prompt", "region_prompt_strength", "region_prompt_method", "region_mask_feather"],
     "flatten_in_loop": ["flatten_in_loop"],
     "te_override": ["text_encoder_path"],
@@ -170,6 +171,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "attention_method": "attention_method (semantic connectivity)",
     "vae_drift_correction": "vae_drift_correction (VAE DC-drift correction)",
     "inpaint_fill": "masked latent initialization (inpaint_fill_*)",
+    "seam_structure": "seam structure continuity",
     "regional_prompt": "generated-region additional prompts (region_*)",
     "flatten_in_loop": "flatten_in_loop (in-loop hard background flatten)",
     "te_override": "text_encoder_path (text-encoder override)",
@@ -927,7 +929,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1037,6 +1039,9 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "regional_prompt", "generated-region additional prompts are not wired for this architecture")
+
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "seam_structure", "seam structure continuity is not wired for this architecture")
 
 # MOSS applies the shared pixel correction in its native flow coordinates.
 for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:

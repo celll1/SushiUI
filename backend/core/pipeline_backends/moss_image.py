@@ -93,14 +93,21 @@ class MossImageMixin:
         if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
             raise ValidationError('MOSS guidance must be finite and nonnegative')
         strength=values.get('denoising_strength') if init_image is not None else None
+        input_preparation=None
+        from core.models.moss_image.edit_input import validate as validate_resize,FILTERS,latent_resize
         if init_image is not None:
             if not isinstance(init_image,Image.Image):raise ValidationError('MOSS editing requires a decoded image')
             if not isinstance(strength,(int,float)) or isinstance(strength,bool) or not 0<=strength<=1:
                 raise ValidationError('MOSS editing strength must be in [0,1]')
-            init_image=init_image.convert('RGB').resize((width,height),Image.Resampling.LANCZOS)
+            try:validate_resize(values['resize_mode'],values['resampling_method'])
+            except ValueError as exc:raise ValidationError(str(exc)) from exc
+            input_preparation=dict(resize_mode=values['resize_mode'],resampling_method=values['resampling_method'],
+                source_size=list(init_image.size),target_size=[width,height],encoder_size=None,vae_roundtrip=False)
+            init_image=init_image.convert('RGB')
+            if values['resize_mode']=='image':init_image=init_image.resize((width,height),FILTERS[values['resampling_method']])
         if mask_image is not None:
             if init_image is None or not isinstance(mask_image,Image.Image):raise ValidationError('MOSS inpaint requires an image/mask pair')
-            mask_image=mask_image.convert('L').resize((width,height),Image.Resampling.LANCZOS)
+            mask_image=mask_image.convert('L').resize((width,height),FILTERS[values['resampling_method']])
             if values['mask_blur']>0:mask_image=mask_image.filter(ImageFilter.GaussianBlur(values['mask_blur']))
         from core.models.moss_image.execution import receipt as execution_receipt
         codec=self.moss_image_components.get('codec_identity') or self.moss_image_components.get('declared_vae')
@@ -121,6 +128,7 @@ class MossImageMixin:
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
+        if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation
         params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
         reference_key='external_references' if external_vision is not None else 'native_references'
         if references:
@@ -130,7 +138,8 @@ class MossImageMixin:
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         cancel()
-        if init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None)):
+        passthrough=init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None))
+        if passthrough and values['resize_mode']=='image':
             return [init_image.copy() for _ in range(batch)],seed,ancestral
         device=torch.device(self.device)
         components=self.moss_image_components
@@ -195,6 +204,15 @@ class MossImageMixin:
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
+            if init_image is not None and values['resize_mode']=='latent':
+                cancel()
+                vae.to(device)
+                try:init_image,encoder_size=latent_resize(init_image,vae,(width,height),values['resampling_method'],device)
+                except ValueError as exc:raise ValidationError(str(exc)) from exc
+                input_preparation.update(encoder_size=encoder_size,vae_roundtrip=True,interpolation_domain='raw_codec')
+                vae.to('cpu')
+                cancel()
+                if passthrough:return [init_image.copy() for _ in range(batch)],seed,ancestral
             te_device='cpu' if values['cpu_text_encoding'] else device
             from core.models.moss_image.conditioning_timeline import ConditioningTimeline
             from core.models.moss_image.sampling import prepare_schedule,schedule_start

@@ -3322,8 +3322,8 @@ export const generateImg2Img = async (
   formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
   formData.append("width", String(paramsWithImages.width || 1024));
   formData.append("height", String(paramsWithImages.height || 1024));
-  formData.append("resize_mode", paramsWithImages.resize_mode || "image");
-  formData.append("resampling_method", paramsWithImages.resampling_method || "lanczos");
+  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
+  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
   formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
@@ -4292,8 +4292,8 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode || "original");
   formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength ?? 1.0));
   formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength ?? 1.0));
-  formData.append("resize_mode", paramsWithImages.resize_mode || "image");
-  formData.append("resampling_method", paramsWithImages.resampling_method || "lanczos");
+  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
+  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
   formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");

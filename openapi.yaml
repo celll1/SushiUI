@@ -20469,12 +20469,25 @@ components:
               description: "When true, run the full step count scaled by denoising_strength (fixed number of steps) rather than skipping initial steps."
             resize_mode:
               type: string
+              enum: [image, latent]
               default: image
-              description: "How the input image is resized/cropped to the target width/height."
+              example: latent
+              description: |
+                Resize pixels directly (image), or encode, resize latents and decode
+                before denoising (latent). MOSS uses deterministic posterior mode.
+                MOSS latent mode aligns source dimensions down to the active codec
+                boundary (at least one cell), and performs this VAE round-trip even
+                at zero denoising strength or with an empty repaint mask.
             resampling_method:
               type: string
+              enum: [lanczos, bicubic, bilinear, nearest]
               default: lanczos
-              description: "Resampling filter used when resizing the input image."
+              example: bicubic
+              description: |
+                Pixel and mask resize filter. MOSS latent mode uses the selected
+                filter on unpacked, denormalized codec latents; Lanczos is a
+                separable radius-three kernel with antialiasing when downsampling.
+                Protected inpaint pixels come from the prepared target image.
             cpu_text_encoding:
               type: boolean
               default: false
@@ -20524,6 +20537,27 @@ components:
               type: boolean
               default: true
               description: "When true, run the full step count scaled by denoising_strength (fixed number of steps) rather than skipping initial steps."
+            resize_mode:
+              type: string
+              enum: [image, latent]
+              default: image
+              example: latent
+              description: |
+                Resize pixels directly (image), or encode, resize latents and decode
+                before denoising (latent). MOSS uses deterministic posterior mode.
+                MOSS latent mode aligns source dimensions down to the active codec
+                boundary (at least one cell), and performs this VAE round-trip even
+                at zero denoising strength or with an empty repaint mask.
+            resampling_method:
+              type: string
+              enum: [lanczos, bicubic, bilinear, nearest]
+              default: lanczos
+              example: bicubic
+              description: |
+                Pixel and mask resize filter. MOSS latent mode uses the selected
+                filter on unpacked, denormalized codec latents; Lanczos is a
+                separable radius-three kernel with antialiasing when downsampling.
+                Protected inpaint pixels come from the prepared target image.
             cpu_text_encoding:
               type: boolean
               default: false

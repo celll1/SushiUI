@@ -356,7 +356,8 @@ def restore_ema(trainer, shadow):
         return
     live = trainer.ema_shadow
     from core.training.local_refiner import _resize_names
-    resized_refiner=_resize_names(trainer,trainer._build_ema_param_name_map())
+    resized_refiner=(_resize_names(trainer,trainer._build_ema_param_name_map())
+                     if getattr(trainer,'local_refiner_resize',None) else {})
     for name in list(shadow):
         mapped=_live_name(name,live,receipt)
         if mapped!=name:

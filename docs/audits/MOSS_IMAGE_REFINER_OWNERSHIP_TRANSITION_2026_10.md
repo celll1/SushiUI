@@ -59,3 +59,5 @@ protected. No deletion is performed for these newly generated probes. The
 ignored proposal is `local/moss-refiner-modes-20261021/cleanup-proposal.json`
 in the main checkout; it requires owner authorization and a fresh dry run before
 deletion. All probe processes exited before this final inventory refresh.
+
+Follow-up: [Adafactor and truncated refiner transitions](MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md) extends the AdamW growth-only matrix to explicit shrink and Transformers Adafactor, with stronger malformed-state and dynamics-policy refusal.

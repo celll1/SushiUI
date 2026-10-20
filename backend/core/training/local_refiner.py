@@ -183,6 +183,8 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                     group={k: v for k, v in group.items() if k != "params"},
                     state=saved.get("state", {}).get(parameter_id))
     optimizer_classes = {type(optimizer).__name__ for optimizer in optimizers}
+    unowned = {name for name, record in records.items()
+               if record.get("state") is None and set(record.get("group", {})) <= {"component"}}
     for name, record in list(records.items()):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")
@@ -214,6 +216,7 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             if migration.get("source_mode") != "base_only" or len(optimizer_classes) != 1:
                 raise ValueError(f"Resized optimizer parameter is missing its source record: {name}")
             records[name] = dict(optimizer_class=next(iter(optimizer_classes)), group={}, state=None)
+            unowned.add(name)
         records[name] = dict(records[name], shape=list(all_parameters[name].shape), state=None)
     trainer._local_refiner_parked = dict(version=1,
         entries={name: _cpu(record) for name, record in records.items() if name not in active})
@@ -240,7 +243,14 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                     continue
                 if record["optimizer_class"] != type(optimizer).__name__:
                     raise ValueError("Local refiner mode transitions cannot change optimizer algorithm")
-                for key in ("component", "betas", "eps", "weight_decay"):
+                group_keys = ("component", "betas", "eps", "weight_decay")
+                if type(optimizer).__name__ == "Adafactor" and name not in unowned:
+                    factored_keys = ("beta1", "clip_threshold", "decay_rate", "scale_parameter",
+                                     "relative_step", "warmup_init", "beta2_decay", "d")
+                    if any((key in record["group"]) != (key in live_group) for key in factored_keys):
+                        raise ValueError("Local refiner continuation changed optimizer group setting keys")
+                    group_keys += factored_keys
+                for key in group_keys:
                     if key in record["group"] and key in live_group and record["group"][key] != live_group[key]:
                         raise ValueError(f"Local refiner continuation changed optimizer group setting: {key}")
                 if record["state"] is not None:

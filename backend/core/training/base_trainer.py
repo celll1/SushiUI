@@ -6186,14 +6186,7 @@ class BaseTrainer(ABC):
 
     @staticmethod
     def _optimizer_state_entry_fits_param(entry: Any, param) -> bool:
-        """Whether a saved state entry was written for a parameter this size.
-
-        Positional remapping cannot recover parameter identity, so size is the
-        only check available. Every optimizer here keeps at least one
-        parameter-sized buffer (uint8 for the 8-bit ones; absmax*/step are
-        strictly smaller) except factored Adafactor, whose row/col shapes are
-        derived from the parameter's shape instead.
-        """
+        """Check named full-size moments or Adafactor's shape-derived factors."""
         if not isinstance(entry, dict):
             return True
         # torch.optim.Adafactor spells the same two buffers row_var/col_var and
@@ -6202,12 +6195,20 @@ class BaseTrainer(ABC):
         col = entry.get("exp_avg_sq_col", entry.get("col_var"))
         if isinstance(row, torch.Tensor) or isinstance(col, torch.Tensor):
             shape = tuple(param.shape)
+            if len(shape) < 2 or not all(isinstance(v, torch.Tensor) for v in (row, col)):
+                return False
+            if "exp_avg" in entry and (not isinstance(entry["exp_avg"], torch.Tensor)
+                                       or tuple(entry["exp_avg"].shape) != shape):
+                return False
             squeeze = lambda s: tuple(d for d in s if d != 1)
             if isinstance(row, torch.Tensor) and squeeze(row.shape) != squeeze(shape[:-1]):
                 return False
             if isinstance(col, torch.Tensor) and squeeze(col.shape) != squeeze(shape[:-2] + shape[-1:]):
                 return False
             return True
+        for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_buffer", "variance"):
+            if key in entry and (not isinstance(entry[key], torch.Tensor) or entry[key].numel() != param.numel()):
+                return False
         tensors = [v for v in entry.values() if isinstance(v, torch.Tensor)]
         if not tensors:
             return True

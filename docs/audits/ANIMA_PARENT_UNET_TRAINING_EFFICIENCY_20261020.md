@@ -24,6 +24,14 @@ work.228/501 records have two-region backward. Those region paths have median
 wall time3.682s and p90 16.715s; peak allocated is median27.87GiB/max33.03GiB.
 Region wall time is not a synchronized CUDA forward/backward decomposition.
 
+Saved configurations establish that automatic activation offload was already
+enabled with async transfers and a2048MiB pinned budget on October15, before
+this N-preserving conversion. The October17 low-N restoration and October19
+pre/post-conversion snapshots retain these settings. Explicit CPU-offload
+checkpointing remains false and Block Swap0. This investigation does not
+establish who originally enabled automatic offload. Its current API default
+is false; run184's persisted opt-in is distinct from that default.
+
 Representative already-recorded batch4 activation dispatch events:
 
 | External latent W x H | CPU transfer GiB | H2D GiB | Pack CPU wait s | Restore CPU wait s | Peak allocated GiB |
@@ -60,6 +68,39 @@ region forward/backward passes where the low-N model stayed full-frame.
 SDXL-like convolutions require a halo even with configured halo0; coverage
 and alignment can duplicate work. The current convolution path has a15-token
 fine-grid context radius. This does not imply all its attention is local.
+
+Recorded region counts before/after the N expansion are:
+
+| Attempt/window | Records | Full frame | Two regions | Four regions |
+|---|---:|---:|---:|---:|
+|Pre-expansion velocity, steps132840–133847|1008|1008|0|0|
+|N-preserved, steps133853–137847|3995|2103|1892 (47.4%)|0|
+|Adaptive gate, steps137854–141325|3472|1944|1528 (44.0%)|0|
+|Pre-probe window140200–140700|501|273|228 (45.5%)|0|
+
+The records are from different attempts/data positions, not a matched training
+benchmark. At1024square, fine N4096 stays full-frame;1280square has N6400 and
+1536square N9216, both selecting two regions. The four-region trigger is
+fine N16384. The4096 threshold starts partitioning; it does not cap each
+halo-expanded region at4096 tokens.
+
+A CPU-only geometry inspection uses the saved declarations without loading
+DiT weights. Codec radius is2 native patch tokens, giving a resolved halo10
+on each side. At epoch0/occurrence53109, the resulting plans are:
+
+| Pixels | Largest tile /full area | Sum input tokens /full | Sum image-attention N² terms /full |
+|---|---:|---:|---:|
+|1280square|90.0%|1.500|1.170|
+|1536square|83.3%|1.417|1.035|
+|1472x896|87.0%|1.435|1.076|
+
+These ratios exclude fixed text/global work and are geometric examples, not
+live per-bucket timing or whole-dataset averages. They show why two regions
+can save little peak memory while increasing both token-linear work and even
+the summed image-attention quadratic term. A memory-aware partition policy
+must account for halo and cut imbalance. Reducing the required halo or assuming
+that changed region attention/global-adapter application is exactly equivalent
+to full-frame execution is not an acceptable shortcut.
 
 ## Concrete dispatch mismatch
 

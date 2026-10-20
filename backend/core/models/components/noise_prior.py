@@ -44,12 +44,12 @@ class RadialNoisePrior(nn.Module):
     @torch.no_grad()
     def capture(self, latents):
         """Fit from clean, normalised target latents ([N, C, H, W] each, any spatial size)."""
-        values = [value.float().reshape(-1, *value.shape[-3:]) for value in latents]
+        values = [value.to(device='cpu', dtype=torch.float32).reshape(-1, *value.shape[-3:]) for value in latents]
         if not values or any(value.shape[1] != self.mean.numel() for value in values):
             raise ValueError("Noise prior calibration latents disagree with the codec channels")
         mean = torch.cat([value.mean(dim=(2, 3)) for value in values]).mean(0)
-        total = torch.zeros_like(self.power, dtype=torch.float64)
-        count = torch.zeros(BINS, dtype=torch.float64)
+        total = torch.zeros_like(self.power, device='cpu', dtype=torch.float64)
+        count = torch.zeros(BINS, device='cpu', dtype=torch.float64)
         for value in values:
             centered = value - mean[None, :, None, None]
             spectrum = torch.fft.fft2(centered).abs().square().double() / (value.shape[-2] * value.shape[-1])
@@ -59,8 +59,8 @@ class RadialNoisePrior(nn.Module):
         filled = count > 0
         power = total[:, filled] / count[filled]
         # Bins a calibration grid never reaches take the nearest measured value.
-        positions = torch.arange(BINS)[filled]
-        nearest = (torch.arange(BINS)[:, None] - positions[None]).abs().argmin(1)
+        positions = torch.arange(BINS, device='cpu')[filled]
+        nearest = (torch.arange(BINS, device='cpu')[:, None] - positions[None]).abs().argmin(1)
         self.mean.copy_(mean)
         self.power.copy_(power[:, nearest].clamp_min(1e-6).float())
         self.calibrated.fill_(True)

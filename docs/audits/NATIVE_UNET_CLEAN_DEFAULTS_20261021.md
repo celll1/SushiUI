@@ -91,3 +91,13 @@ calibration without replay and optional exact-mode rollback. Changed Python file
 pass syntax and real trainer/API imports with CUDA uninitialized. OpenAPI parses;
 the final fast-defaults isolated TypeScript/build both exit0. These replace the
 earlier exact-default frontend evidence. No browser acceptance is claimed.
+
+The third attempt completed the already-owned cooperative stop, protected153785
+and passed the two non-Gaussian cases. Gaussian noise-prior calibration then
+exposed a separate CPU-index/CUDA-accumulator mismatch under a CUDA default
+device. Its offline statistics now explicitly aggregate on CPU regardless of
+buffer/input residency; runtime filtering is unchanged.30 fresh-clean/noise-leak
+CPU regressions, syntax and real import pass. Attempt3 requested pristine resume
+at23:36:34UTC; no native generation comparison ran. Recovery remains unconfirmed.
+The native probe also enables checkpoint execution on individual Anima block
+flags during fitting while keeping child dropout and source evaluation in eval.

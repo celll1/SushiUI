@@ -149,8 +149,15 @@ def main():
             parameters = [p for name,p in model.named_parameters()
                           if not name.startswith(('llm_adapter.','rewiring_preservation.'))]
             def predict(network,a,k):
-                with torch.autocast('cuda',dtype=torch.bfloat16):
-                    return network(*a,**k)
+                modes = [(block,block.training) for block in network.blocks]
+                try:
+                    # Anima gates checkpointing on the block flag; child dropout stays in eval.
+                    if torch.is_grad_enabled():
+                        for block,_ in modes: block.training=True
+                    with torch.autocast('cuda',dtype=torch.bfloat16):
+                        return network(*a,**k)
+                finally:
+                    for block,training in modes:block.training=training
             student_label = label+'_fitted_student'
             def accept_coarse(network):
                 review_images(student_label)

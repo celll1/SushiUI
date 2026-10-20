@@ -258,3 +258,36 @@ test('gallery identifies requested but unapplied Color Flatten', () => {
   const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
   assert(source.includes('colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });
+
+test('all edit transports preserve explicit fixed-step false and defer omitted defaults to the server', async () => {
+  const sent = [];
+  const client = {
+    interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; },
+  };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } },
+    './websocket': { wsClient: { isConnected: () => false } },
+    './attentionSettings': {
+      resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit',
+      resolveGlobalAttentionMethod: value => value ?? 'normal',
+    },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const value of [true, false, undefined, null]) {
+    const params = { prompt: 'a cat', img2img_fix_steps: value };
+    for (const [name, url, args] of [
+      ['generateImg2Img', '/generate/img2img', [params, image]],
+      ['generateInpaint', '/generate/inpaint', [params, image, image]],
+      ['generateOutpaint', '/generate/outpaint', [params, image]],
+    ]) {
+      await api[name](...args);
+      const actual = sent.at(-1);
+      assert.equal(actual.url, url);
+      assert.equal(actual.form.get('img2img_fix_steps'), value == null ? null : String(value));
+      assert.equal(params.img2img_fix_steps, value);
+    }
+  }
+});

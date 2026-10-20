@@ -3314,7 +3314,7 @@ export const generateImg2Img = async (
     formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
@@ -4259,7 +4259,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
     formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
   formData.append("mask_blur", String(paramsWithImages.mask_blur || 4));
   // Regional additional prompt (SD/SDXL only): conditions ONLY the repaint mask region
@@ -4458,7 +4458,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("steps", String(paramsWithImages.steps || 20));
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   if (paramsWithImages.moss_image_options !== undefined) {
     formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));

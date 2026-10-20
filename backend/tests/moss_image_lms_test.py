@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import torch
 from core.models.moss_image.model import MOSSImageScheduler
-from core.models.moss_image.sampling import prepare_schedule,make_solver,SCHEDULES
+from core.models.moss_image.sampling import prepare_schedule,prepare_edit_schedule,make_solver,SCHEDULES
 from core.models.moss_image.runtime import sample_latents
 
 
@@ -41,14 +41,14 @@ def test_lms_matches_independent_lagrange_integrals(schedule,start):
 
 @pytest.mark.parametrize('schedule',SCHEDULES)
 @pytest.mark.parametrize('strength',[None,.5])
-def test_lms_converges_to_exponential_ode_and_improves_on_euler(schedule,strength):
+@pytest.mark.parametrize('fixed',[False,True])
+def test_lms_converges_to_exponential_ode_and_improves_on_euler(schedule,strength,fixed):
     class Exponential(torch.nn.Module):
         def __init__(self):
             super().__init__();self.layers=[None];self.config=SimpleNamespace(latent_channels=8)
         def forward(self,x,*args,**kwargs):return SimpleNamespace(sample=x)
     positive=torch.zeros(1,1,1);seed=43;noise=torch.randn(1,8,2,3,generator=torch.Generator().manual_seed(seed))
-    native=MOSSImageScheduler();prepare_schedule(native,40,'cpu',schedule)
-    start=0 if strength is None else int(len(native.timesteps)*(1-strength))
+    native=MOSSImageScheduler();start,_=prepare_edit_schedule(native,40,'cpu',schedule,strength=strength,fix_steps=fixed)
     sigma=float(native.sigmas[start]);source=None if strength is None else torch.full_like(noise,.3)
     initial=noise if source is None else (1-sigma)*source+sigma*noise
     expected=initial*np.exp(-sigma)
@@ -56,7 +56,7 @@ def test_lms_converges_to_exponential_ode_and_improves_on_euler(schedule,strengt
         return sample_latents(Exponential(),MOSSImageScheduler(),positive,None,negative=None,negative_mask=None,
             height=32,width=48,steps=40,cfg=1.,generator=torch.Generator().manual_seed(seed),
             uncond_skip_layers=[],slg_layers=[],slg_scale=0.,slg_start=0.,slg_stop=1.,
-            sampler=sampler,schedule_type=schedule,source=source,strength=strength,cancel_check=lambda:None)
+            sampler=sampler,schedule_type=schedule,source=source,strength=strength,fix_steps=fixed,cancel_check=lambda:None)
     lms=run('lms');euler=run('euler')
     assert float((lms-expected).abs().max())<float((euler-expected).abs().max())*.3
     assert not torch.equal(lms,euler)
@@ -77,7 +77,7 @@ def test_lms_uses_velocity_directly_and_reset_discards_history():
 def test_lms_edit_mask_cancellation_and_new_trajectory_reset():
     from moss_image_runtime_test import fixture,arguments
     model,positive,negative=fixture();source=torch.full((1,8,2,3),.3);mask=torch.zeros(1,1,2,3);mask[...,1:]=1
-    values=arguments(model,positive,negative);values.update(sampler='lms',source=source,strength=.5,mask=mask)
+    values=arguments(model,positive,negative);values.update(sampler='lms',source=source,strength=.5,mask=mask,fix_steps=False)
     rng=torch.get_rng_state().clone();events=[]
     first=sample_latents(**values,progress=lambda i,n,x:events.append((i,n,x.clone())))
     assert torch.equal(first[...,0],source[...,0]) and all(torch.equal(x[...,0],source[...,0]) for _,_,x in events)

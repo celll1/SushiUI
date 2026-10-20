@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -31,10 +31,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         receipt.pop('global_summary',None)
         global_record=describe_global(model,control,control_strength)
         if global_record is not None:receipt['global_summary']=global_record
-    from .sampling import validate_sampling,prepare_schedule,make_solver,schedule_start
+    from .sampling import validate_sampling,prepare_edit_schedule,make_solver,fixed_steps_option
     sampler=D['sampler'] if sampler is None else sampler
     schedule_type=D['schedule_type'] if schedule_type is None else schedule_type
     validate_sampling(sampler,schedule_type)
+    fix_steps=fixed_steps_option(fix_steps)
     from .guidance import normalize_guidance,needs_negative,scales_at,clip_prediction
     guidance=normalize_guidance(guidance)
     use_negative=needs_negative(cfg,guidance)
@@ -78,13 +79,16 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 raise ValueError('MOSS mask must be finite [B,1|C,H,W] in [0,1]')
             mask=mask.to(device=device,dtype=torch.float32)
         if strength==0 or (mask is not None and not torch.any(mask)):
-            if receipt is not None:TrajectoryCache(model,0,cache_options).close(receipt)
+            if receipt is not None:
+                receipt.update(effective_steps=0,model_evaluations=0,edit_schedule=dict(fix_steps=fix_steps,
+                    applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough'))
+                TrajectoryCache(model,0,cache_options).close(receipt)
             return source.clone()
     elif mask is not None or strength is not None:
         raise ValueError('MOSS mask/strength requires source latents')
     noise=randn_tensor(shape,generator=generator,device=device,dtype=torch.float32)
-    prepare_schedule(scheduler,steps,device,schedule_type)
-    start=schedule_start(scheduler,None if source is None else strength)
+    start,edit_schedule=prepare_edit_schedule(scheduler,steps,device,schedule_type,
+        strength=None if source is None else strength,fix_steps=fix_steps)
     times=scheduler.timesteps[start:]
     sigmas=scheduler.sigmas[start:]
     if start:
@@ -104,6 +108,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         receipt.update(sampler=sampler,solver=type(solver).__name__ if solver is not None else names.get(sampler,type(scheduler).__name__),
             schedule_type=schedule_type,effective_steps=len(times),start_index=start,sigmas=scheduler.sigmas.detach().cpu().tolist(),
             model_evaluations=0,guidance=guidance,guidance_trace=[])
+        if source is not None:receipt['edit_schedule']=edit_schedule
+        else:receipt.pop('edit_schedule',None)
         receipt.pop('dpm2',None)
         receipt.pop('style_transfer',None)
         if styler is not None:receipt['style_transfer']=styler.receipt

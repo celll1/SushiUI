@@ -90,7 +90,10 @@ def test_production_all_operations_with_parent_hybrid_lora_control_streaming(tmp
     delta=np.abs(np.asarray(resident[0],dtype=np.int16)-np.asarray(streamed[0],dtype=np.int16))
     assert int(delta.max())<=(0 if cuda else 1)
     actual=streamed_values['moss_image_actual'];recipe=actual['sampling']
-    assert recipe['effective_steps']==3 and recipe['model_evaluations']==(27 if sampler=='pndm' else 15 if sampler in ('heun','dpm2') else 12 if sampler=='dpm2_a' else 9)
+    count=recipe['effective_steps']
+    expected_stages=count+3*min(3,count-1) if sampler=='pndm' else 2*count-1 if sampler in ('heun','dpm2','dpm2_a') else count
+    if sampler=='dpm2_a' and recipe['sigmas'][recipe['start_index']]==1:expected_stages-=1
+    assert count==3 and recipe['model_evaluations']==3*expected_stages
     assert recipe['sampler']==sampler and recipe['schedule_type']==schedule
     assert actual['ancestral_seeds']==[44 if sampler in ('euler_a','dpmpp_sde','dpm2_a','ddpm') else 14]
     assert actual['block_swap']['enabled']

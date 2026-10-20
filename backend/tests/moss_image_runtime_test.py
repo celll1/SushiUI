@@ -52,7 +52,7 @@ def test_strength_and_mask_preserve_source_and_preview():
     mask[:,:,:,1:]=1
     previews=[]
     values['progress']=lambda step,total,clean:previews.append((step,total,clean.clone()))
-    result=sample_latents(**values,source=source,strength=.5,mask=mask)
+    result=sample_latents(**values,source=source,strength=.5,mask=mask,fix_steps=False)
     assert torch.equal(result[:,:,:,0],source[:,:,:,0])
     assert not torch.equal(result[:,:,:,1:],source[:,:,:,1:])
     assert [step for step,total,_ in previews]==[1,2]

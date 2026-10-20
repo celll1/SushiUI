@@ -57,3 +57,72 @@ def make_solver(native,sampler,start):
     # The native grid starts at alpha=0; single-step second order needs finite history.
     if sampler=='dpmpp_sde' and native.sigmas[0]==1 and len(solver.order_list)>1:solver.order_list[1]=1
     return solver
+
+
+def fixed_steps_option(value):
+    from api.param_defaults import GENERATION_DEFAULTS
+    value = GENERATION_DEFAULTS['img2img_fix_steps'] if value is None else value
+    if type(value) is not bool:
+        raise ValueError('MOSS img2img_fix_steps must be boolean')
+    return value
+
+
+def prepare_edit_schedule(native, steps, device, schedule, *, strength=None, fix_steps=None):
+    """Build either the legacy full grid or an exact-count, native-grid edit suffix."""
+    import math
+    fix_steps = fixed_steps_option(fix_steps)
+    if type(steps) is not int or steps < 1:
+        raise ValueError('MOSS steps must be a positive integer')
+    if schedule not in SCHEDULES:
+        raise ValueError(f'MOSS schedule must be one of {SCHEDULES}')
+    if strength is not None and (isinstance(strength, bool) or not isinstance(strength, (int, float))
+                                 or not math.isfinite(strength) or not 0 < strength <= 1):
+        raise ValueError('MOSS active edit strength must be in (0,1]')
+    if strength is None or not fix_steps:
+        prepare_schedule(native, steps, device, schedule)
+        start = schedule_start(native, strength)
+        return start, dict(fix_steps=fix_steps, applied=False, requested_steps=steps,
+            expanded_steps=steps, grid_scope='full', effective_steps=len(native.timesteps)-start)
+    total = native.config.num_train_timesteps
+    if steps > total:
+        raise ValueError(f'MOSS fixed steps exceed the native training grid maximum {total}')
+    expanded = max(steps, int(steps / max(strength, .001)))
+    prepare_schedule(native, steps, device, schedule)
+    if expanded == steps and len(native.timesteps) == steps:
+        return 0, dict(fix_steps=True, applied=True, requested_steps=steps, expanded_steps=expanded,
+            expanded_start_index=0, grid_scope='active_suffix', effective_steps=steps)
+    shift = native.config.shift
+    train_shift = native.config.training_shift
+    grid = torch.linspace(1, train_shift/(total+train_shift-1), total)
+    grid = (train_shift*grid/(1+(train_shift-1)*grid)).flip(0)
+    def nearest(values):
+        upper = torch.searchsorted(grid, values).clamp(max=total-1)
+        lower = (upper-1).clamp(min=0)
+        return torch.where((values-grid[lower]).abs() <= (grid[upper]-values).abs(), lower, upper)
+    ramp = torch.arange(expanded-steps, expanded, dtype=torch.float64) / max(expanded-1, 1)
+    ramp = ramp.float()
+    low = shift/(total+shift-1)
+    if schedule == 'uniform':
+        desired = 1 + ramp*(low-1)
+        desired = shift*desired/(1+(shift-1)*desired)
+    else:
+        low = grid[nearest(torch.tensor([shift*low/(1+(shift-1)*low)]))[0]]
+        desired = ((1+ramp*(low.pow(1/7)-1)).pow(7) if schedule == 'karras'
+                   else torch.exp(ramp*torch.log(low)))
+    indices = nearest(desired)
+    minimum, maximum = int(indices[-1]), int(indices[0])
+    available = maximum-minimum+1
+    if steps > available:
+        raise ValueError(f'MOSS fixed steps require {steps} distinct native times; this strength/schedule interval allows at most {available}. Lower steps or increase strength.')
+    # Preserve endpoints and keep each point nearest within its remaining strict-order bounds.
+    previous = maximum+1
+    for index in range(steps):
+        indices[index] = max(minimum+steps-index-1, min(int(indices[index]), previous-1))
+        previous = int(indices[index])
+    positive = grid[indices].to(device)
+    native.sigmas = torch.cat((positive, positive.new_zeros(1)))
+    native.timesteps = positive*total
+    native.num_inference_steps = steps
+    return 0, dict(fix_steps=True, applied=True, requested_steps=steps, expanded_steps=expanded,
+        expanded_start_index=expanded-steps, grid_scope='active_suffix', effective_steps=steps,
+        native_available_points=available, snapping='nearest_strict_bounds_v1')

@@ -93,6 +93,9 @@ class MossImageMixin:
         if isinstance(cfg,bool) or not isinstance(cfg,(int,float)) or not math.isfinite(cfg) or cfg<0:
             raise ValidationError('MOSS guidance must be finite and nonnegative')
         strength=values.get('denoising_strength') if init_image is not None else None
+        from core.models.moss_image.sampling import fixed_steps_option
+        try:fix_steps=fixed_steps_option(values['img2img_fix_steps'])
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         input_preparation=None
         from core.models.moss_image.edit_input import validate as validate_resize,FILTERS,latent_resize
         if init_image is not None:
@@ -129,6 +132,8 @@ class MossImageMixin:
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation
+        if init_image is not None:params['moss_image_actual']['sampling']['edit_schedule']=dict(fix_steps=fix_steps,
+            applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough')
         params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
         reference_key='external_references' if external_vision is not None else 'native_references'
         if references:
@@ -141,6 +146,14 @@ class MossImageMixin:
         passthrough=init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None))
         if passthrough and values['resize_mode']=='image':
             return [init_image.copy() for _ in range(batch)],seed,ancestral
+        from core.models.moss_image.sampling import prepare_edit_schedule
+        scheduler=MOSSImageScheduler(shift=options['shift'])
+        total=0
+        if not passthrough:
+            try:start,_=prepare_edit_schedule(scheduler,steps,'cpu',values['schedule_type'],
+                strength=None if init_image is None else strength,fix_steps=fix_steps)
+            except ValueError as exc:raise ValidationError(str(exc)) from exc
+            total=len(scheduler.timesteps)-start
         device=torch.device(self.device)
         components=self.moss_image_components
         te,vae=components['text_encoder'],components['vae']
@@ -215,10 +228,6 @@ class MossImageMixin:
                 if passthrough:return [init_image.copy() for _ in range(batch)],seed,ancestral
             te_device='cpu' if values['cpu_text_encoding'] else device
             from core.models.moss_image.conditioning_timeline import ConditioningTimeline
-            from core.models.moss_image.sampling import prepare_schedule,schedule_start
-            scheduler=MOSSImageScheduler(shift=options['shift'])
-            prepare_schedule(scheduler,steps,'cpu',values['schedule_type'])
-            total=len(scheduler.timesteps)-schedule_start(scheduler,None if init_image is None else strength)
             prompts={'positive':[values['prompt']]*batch}
             if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
             if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
@@ -291,7 +300,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             finish_swap()
             model.to('cpu')

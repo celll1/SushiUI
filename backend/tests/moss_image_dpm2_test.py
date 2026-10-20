@@ -7,7 +7,7 @@ import pytest
 import torch
 from core.models.moss_image.dpm2 import plan
 from core.models.moss_image.model import MOSSImageScheduler
-from core.models.moss_image.sampling import prepare_schedule,SCHEDULES
+from core.models.moss_image.sampling import prepare_schedule,prepare_edit_schedule,SCHEDULES
 from core.models.moss_image.runtime import sample_latents
 
 
@@ -49,9 +49,10 @@ class Affine(torch.nn.Module):
 @pytest.mark.parametrize('sampler',['dpm2','dpm2_a'])
 @pytest.mark.parametrize('schedule',SCHEDULES)
 @pytest.mark.parametrize('partial',[False,True])
-def test_runtime_matches_independent_vector_trajectory(sampler,schedule,partial):
-    native=MOSSImageScheduler();prepare_schedule(native,5,'cpu',schedule)
-    start=2 if partial else 0;sigmas=native.sigmas[start:].numpy().astype(np.float64)
+@pytest.mark.parametrize('fixed',[False,True])
+def test_runtime_matches_independent_vector_trajectory(sampler,schedule,partial,fixed):
+    native=MOSSImageScheduler();start,_=prepare_edit_schedule(native,5,'cpu',schedule,strength=.6 if partial else None,fix_steps=fixed)
+    sigmas=native.sigmas[start:].numpy().astype(np.float64)
     generator=torch.Generator().manual_seed(47);noise=torch.randn((2,8,2,3),generator=generator).numpy().astype(np.float64)
     source=torch.full((2,8,2,3),.3) if partial else None
     x=noise if source is None else (1-sigmas[0])*.3+sigmas[0]*noise
@@ -75,7 +76,7 @@ def test_runtime_matches_independent_vector_trajectory(sampler,schedule,partial)
         height=32,width=48,steps=5,cfg=1.,generator=torch.Generator().manual_seed(47),
         ancestral_generator=torch.Generator().manual_seed(71),uncond_skip_layers=[],slg_layers=[],
         slg_scale=0.,slg_start=0.,slg_stop=1.,sampler=sampler,schedule_type=schedule,
-        source=source,strength=.6 if partial else None,receipt=receipt,cancel_check=lambda:None)
+        source=source,strength=.6 if partial else None,fix_steps=fixed,receipt=receipt,cancel_check=lambda:None)
     np.testing.assert_allclose(actual.numpy(),x,atol=5e-7,rtol=3e-6)
     assert len(model.inputs)==len(expected_inputs)==receipt['model_evaluations']
     for (value,time),(expected,sigma) in zip(model.inputs,expected_inputs):
@@ -89,11 +90,12 @@ def test_runtime_matches_independent_vector_trajectory(sampler,schedule,partial)
 
 @pytest.mark.parametrize('schedule',SCHEDULES)
 @pytest.mark.parametrize('partial',[False,True])
-def test_deterministic_midpoint_improves_analytic_ode_error(schedule,partial):
+@pytest.mark.parametrize('fixed',[False,True])
+def test_deterministic_midpoint_improves_analytic_ode_error(schedule,partial,fixed):
     class Exponential(Affine):
         def forward(self,x,*args,**kwargs):return SimpleNamespace(sample=x)
-    native=MOSSImageScheduler();prepare_schedule(native,40,'cpu',schedule)
-    start=20 if partial else 0;sigma=float(native.sigmas[start])
+    native=MOSSImageScheduler();start,_=prepare_edit_schedule(native,40,'cpu',schedule,strength=.5 if partial else None,fix_steps=fixed)
+    sigma=float(native.sigmas[start])
     noise=torch.randn(1,8,2,3,generator=torch.Generator().manual_seed(41))
     source=torch.full_like(noise,.3) if partial else None
     initial=noise if source is None else (1-sigma)*source+sigma*noise
@@ -102,9 +104,13 @@ def test_deterministic_midpoint_improves_analytic_ode_error(schedule,partial):
         return sample_latents(Exponential(),MOSSImageScheduler(),torch.zeros(1,1,1),None,negative=None,negative_mask=None,
             height=32,width=48,steps=40,cfg=1.,generator=torch.Generator().manual_seed(41),uncond_skip_layers=[],slg_layers=[],
             slg_scale=0.,slg_start=0.,slg_stop=1.,sampler=sampler,schedule_type=schedule,
-            source=source,strength=.5 if partial else None,cancel_check=lambda:None)
+            source=source,strength=.5 if partial else None,fix_steps=fixed,cancel_check=lambda:None)
     actual=run('dpm2');euler=run('euler')
-    assert (actual-expected).abs().max()<(euler-expected).abs().max()*.4
+    s=native.sigmas[start:-1].double().numpy();n=native.sigmas[start+1:].double().numpy()
+    factors=1+(n-s)*(1+np.sqrt(s*n)-s);factors[-1]=1-s[-1]
+    np.testing.assert_allclose(actual.numpy(),initial.numpy()*np.prod(factors),atol=5e-7,rtol=3e-6)
+    # Fixed fine suffixes can be dominated by the shared terminal Euler step.
+    assert (actual-expected).abs().max()<(euler-expected).abs().max()*(1. if fixed else .4)
     assert not torch.equal(actual,euler)
 
 

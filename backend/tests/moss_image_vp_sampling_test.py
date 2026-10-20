@@ -7,7 +7,7 @@ import pytest
 import torch
 from core.models.moss_image.flow_noise import split
 from core.models.moss_image.model import MOSSImageScheduler
-from core.models.moss_image.sampling import prepare_schedule,make_solver,SCHEDULES,SAMPLERS
+from core.models.moss_image.sampling import prepare_schedule,prepare_edit_schedule,make_solver,SCHEDULES,SAMPLERS
 from core.models.moss_image.runtime import sample_latents
 
 
@@ -31,9 +31,10 @@ def test_ddpm_matches_independent_normalized_vp_posterior(s,n):
 @pytest.mark.parametrize('schedule',SCHEDULES)
 @pytest.mark.parametrize('steps',[1,2,7])
 @pytest.mark.parametrize('partial',[False,True])
-def test_ddim_eta_zero_is_bitwise_native_euler(schedule,steps,partial):
+@pytest.mark.parametrize('fixed',[False,True])
+def test_ddim_eta_zero_is_bitwise_native_euler(schedule,steps,partial,fixed):
     from moss_image_runtime_test import fixture,arguments
-    model,p,n=fixture();values=arguments(model,p,n);values.update(steps=steps,schedule_type=schedule,
+    model,p,n=fixture();values=arguments(model,p,n);values.update(steps=steps,schedule_type=schedule,fix_steps=fixed,
         slg_layers=[0],slg_scale=.6,slg_start=.1,slg_stop=.9)
     if partial:values.update(source=torch.full((1,8,2,3),.3),strength=.5)
     def run(sampler):
@@ -56,9 +57,9 @@ class Affine(torch.nn.Module):
 @pytest.mark.parametrize('schedule',SCHEDULES)
 @pytest.mark.parametrize('steps',[1,2,5])
 @pytest.mark.parametrize('partial',[False,True])
-def test_runtime_matches_vp_or_independent_prk_plms_vector_reference(sampler,schedule,steps,partial):
-    native=MOSSImageScheduler();prepare_schedule(native,steps,'cpu',schedule)
-    start=min(len(native.timesteps)-1,int(len(native.timesteps)*.4)) if partial else 0
+@pytest.mark.parametrize('fixed',[False,True])
+def test_runtime_matches_vp_or_independent_prk_plms_vector_reference(sampler,schedule,steps,partial,fixed):
+    native=MOSSImageScheduler();start,_=prepare_edit_schedule(native,steps,'cpu',schedule,strength=.6 if partial else None,fix_steps=fixed)
     sigmas=native.sigmas[start:].numpy().astype(np.float64)
     noise=torch.randn((2,8,2,3),generator=torch.Generator().manual_seed(47)).numpy().astype(np.float64)
     source=torch.full((2,8,2,3),.3) if partial else None
@@ -91,7 +92,7 @@ def test_runtime_matches_vp_or_independent_prk_plms_vector_reference(sampler,sch
         height=32,width=48,steps=steps,cfg=1.,generator=torch.Generator().manual_seed(47),
         ancestral_generator=torch.Generator().manual_seed(71),uncond_skip_layers=[],slg_layers=[],
         slg_scale=0.,slg_start=0.,slg_stop=1.,sampler=sampler,schedule_type=schedule,
-        source=source,strength=.6 if partial else None,receipt=receipt,cancel_check=lambda:None)
+        source=source,strength=.6 if partial else None,fix_steps=fixed,receipt=receipt,cancel_check=lambda:None)
     np.testing.assert_allclose(actual.numpy(),x,atol=2e-6,rtol=3e-6)
     assert len(model.inputs)==len(inputs)==receipt['model_evaluations']
     for (value,time),(expected,sigma) in zip(model.inputs,inputs):

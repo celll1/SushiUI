@@ -16712,6 +16712,9 @@ components:
             its native shifted nearest-training-grid schedule. The other schedules
             interpolate the native shifted endpoints (Karras rho7 or logarithmic),
             snap to the native training grid and deduplicate repeated sigmas.
+            Fixed MOSS edits instead preserve the requested outer-step count using
+            distinct native times within the active suffix; infeasible intervals
+            return 400. See img2img_fix_steps for the exact-count edit boundary.
             MOSS refuses unknown schedule values and records effective grids/steps.
 
             Noise schedule for the SD1.5/SDXL sampling loop. The values served
@@ -20466,7 +20469,18 @@ components:
             img2img_fix_steps:
               type: boolean
               default: true
-              description: "When true, run the full step count scaled by denoising_strength (fixed number of steps) rather than skipping initial steps."
+              example: true
+              description: |
+                When true, preserve the requested number of edit steps by expanding
+                the virtual schedule before selecting its active suffix. MOSS uses
+                distinct native training-grid times for all three schedules and
+                records policy, expanded/effective counts and grid scope under
+                moss_image_actual.sampling.edit_schedule, alongside the actual
+                sigma array and model-evaluation count. If the interval contains fewer
+                grid points than requested steps, MOSS returns 400 with the maximum
+                available count; it does not duplicate times or silently shorten.
+                False preserves MOSS's original strength-based schedule truncation.
+                Zero-strength/empty-mask edits perform no denoising.
             resize_mode:
               type: string
               enum: [image, latent]
@@ -20536,7 +20550,18 @@ components:
             img2img_fix_steps:
               type: boolean
               default: true
-              description: "When true, run the full step count scaled by denoising_strength (fixed number of steps) rather than skipping initial steps."
+              example: true
+              description: |
+                When true, preserve the requested number of edit steps by expanding
+                the virtual schedule before selecting its active suffix. MOSS uses
+                distinct native training-grid times for all three schedules and
+                records policy, expanded/effective counts and grid scope under
+                moss_image_actual.sampling.edit_schedule, alongside the actual
+                sigma array and model-evaluation count. If the interval contains fewer
+                grid points than requested steps, MOSS returns 400 with the maximum
+                available count; it does not duplicate times or silently shorten.
+                False preserves MOSS's original strength-based schedule truncation.
+                Zero-strength/empty-mask edits perform no denoising.
             resize_mode:
               type: string
               enum: [image, latent]
@@ -20782,7 +20807,18 @@ components:
             img2img_fix_steps:
               type: boolean
               default: true
-              description: "When true, run the full step count scaled by denoising_strength (fixed number of steps) rather than skipping initial steps."
+              example: true
+              description: |
+                When true, preserve the requested number of edit steps by expanding
+                the virtual schedule before selecting its active suffix. MOSS uses
+                distinct native training-grid times for all three schedules and
+                records policy, expanded/effective counts and grid scope under
+                moss_image_actual.sampling.edit_schedule, alongside the actual
+                sigma array and model-evaluation count. If the interval contains fewer
+                grid points than requested steps, MOSS returns 400 with the maximum
+                available count; it does not duplicate times or silently shorten.
+                False preserves MOSS's original strength-based schedule truncation.
+                Zero-strength/empty-mask edits perform no denoising.
             cpu_text_encoding:
               type: boolean
               default: false

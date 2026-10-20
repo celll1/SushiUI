@@ -108,6 +108,12 @@ def main():
     parser.add_argument('--matched-precision-noise',action='store_true')
     parser.add_argument('--optimizer-state-bits',type=int,choices=(8,32),default=8)
     parser.add_argument('--model-profile',choices=('pinned_swap','original_anima','target_swap','native_random'),default='pinned_swap')
+    parser.add_argument('--structure-profile',choices=('28f','6f16c6f','2f24c2f','28f_cnn8','6f16c6f_cnn16','2f24c2f_cnn24'))
+    parser.add_argument('--fine-width',type=int,default=256)
+    parser.add_argument('--fine-lr-factor',type=float,default=3.)
+    parser.add_argument('--train-llm-adapter',action='store_true',help='Historical reproduction only; frozen by default')
+    parser.add_argument('--cosine-tail',action='store_true')
+    parser.add_argument('--probe-inventory-id')
     parser.add_argument('--random-init-seed',type=int,default=373912)
     parser.add_argument('--evaluation-precision',choices=('fp32','bf16'),default='bf16')
     parser.add_argument('--expected-source-sha256')
@@ -123,9 +129,16 @@ def main():
         print(json.dumps(vars(args), default=str, indent=2)); return
     if args.updates < 1:
         raise ValueError('Updates must be positive')
+    if args.structure_profile and (args.model_profile!='original_anima' or args.train_llm_adapter
+            or args.initial_overlay is not None or args.fine_width<1 or not args.probe_inventory_id):
+        raise ValueError('Structure controls require fresh original Anima with frozen conditioner')
+    if args.structure_profile:
+        from urllib.request import urlopen
+        with urlopen('http://127.0.0.1:8000/api/v1/training/active',timeout=20) as stream:
+            if json.load(stream).get('is_running') is not False:raise RuntimeError('Training is active or unknown')
     if args.snapshot_interval<1 or (args.stop_after_update is not None and args.stop_after_update<1):
         raise ValueError('Snapshot and stop intervals must be positive')
-    if args.smoke_no_generations and args.updates!=1 and args.stop_after_update!=1:
+    if args.smoke_no_generations and args.updates!=1 and args.stop_after_update!=1 and not (args.structure_profile and args.updates<=3):
         raise ValueError('Generation omission is restricted to a one-update preflight')
     if args.bridge_legacy_scale not in (1.,.125) or (args.bridge_head_compensation and args.bridge_legacy_scale==1.):
         raise ValueError('Gain control supports the declared 1/8 legacy scale')
@@ -266,6 +279,17 @@ def main():
         report['frozen_conditioner_sha256_before']=fingerprint(model.llm_adapter)
         report['sampling_codec_contract']='Pinned native W/H scale16 and channels64, without installing a computational bridge'
     else:assert getattr(model,'vae_latent_bridge',None) is None
+    observations=None
+    if args.structure_profile:
+        from examples.anima_multiscale_overfit_support import configure,FineObservations
+        report['structure']=configure(model,args.structure_profile,args.fine_width)
+        report['architecture']=args.structure_profile+' / native original VAE / D2048 / see block_N and CNN blocks'
+        report['topology']=report['structure']['topology']
+        observations=FineObservations(model)
+        report['fine_gradients']={};report['fine_weight_delta']={}
+        report['fine_activations']={}
+        report['lr_schedule']=f'Warmup{config["lr_warmup_steps"]}, cosine to0.1 peak' if args.cosine_tail else f'Warmup{config["lr_warmup_steps"]}, constant'
+        report['train_llm_adapter']=False
     encoder.cuda().eval().requires_grad_(False)
     with torch.no_grad():
         contexts = [ops.encode_prompt(encoder, components['tokenizer'], components['t5_tokenizer'],
@@ -307,9 +331,16 @@ def main():
     report['pixel_max_abs_error'] = 0.
     vae.cpu(); gc.collect(); torch.cuda.empty_cache()
     model.requires_grad_(True)
-    if args.model_profile=='native_random':model.llm_adapter.requires_grad_(False)
+    frozen_conditioner=not args.train_llm_adapter or args.model_profile=='native_random'
+    if frozen_conditioner:
+        from examples.anima_multiscale_overfit_support import freeze_conditioner
+        report['conditioner_sha256_before']=freeze_conditioner(model)
     trainer.transformer = model
     groups = AnimaFullParameterAdapter(trainer).arch_param_groups()
+    if frozen_conditioner:assert freeze_conditioner(model,groups)==report['conditioner_sha256_before']
+    if args.structure_profile:
+        from examples.anima_multiscale_overfit_support import fine_groups
+        groups=fine_groups(model,groups,args.fine_lr_factor)
     if args.model_profile=='native_random':
         assert not {id(p) for p in model.llm_adapter.parameters()} & {id(p) for g in groups for p in g['params']}
     if args.initial_overlay is not None:
@@ -439,7 +470,9 @@ def main():
             for index,noise in enumerate(eval_noises):
                 state = (1-sigma)*clean+sigma*noise
                 phase_capture['enabled']=args.token_policy=='preserve_nd' and sigma==.25 and index==0
+                if observations is not None:observations.enabled=sigma==.25 and index==0
                 prediction = forward(state,sigma)
+                if observations is not None:observations.enabled=False
                 phase_capture['enabled']=False
                 result = state-sigma*prediction
                 vmse = float((prediction-(noise-clean)).square().mean())
@@ -452,6 +485,9 @@ def main():
                 velocity_mse=sum(row['velocity_mse'] for row in errors)/len(errors),
                 clean_mse=sum(row['clean_mse'] for row in errors)/len(errors)))
         report['evaluations'][str(update)] = rows
+        if args.structure_profile:report['block_N']=block_counts[:len(model.blocks)]
+        if observations is not None:report['fine_weight_delta'][str(update)]=observations.weights()
+        if observations is not None:report['fine_activations'][str(update)]=dict(observations.activations)
         if args.token_policy=='preserve_nd':
             report['phase_observations'][str(update)]=dict(phase_capture['values'],
                 parameter_norms={name:float(p.detach().float().norm()) for name,p in model.token_lift_io.named_parameters()})
@@ -468,6 +504,7 @@ def main():
                         1024,1024,40,cfg,torch.Generator(device='cuda').manual_seed(seed),
                         'cuda',generation_dtype,spectrum_params={})
                 assert torch.isfinite(value).all()
+                if args.structure_profile:assert value.shape==(1,16,1,128,128) and value.dtype==torch.float32
                 if args.model_profile=='native_random':assert value.shape==(1,64,1,64,64)
                 stem = f'u{update:05d}_t2i_seed{seed}_cfg{cfg:g}'
                 torch.save(value.cpu(),args.output/(stem+'.pt'))
@@ -482,8 +519,13 @@ def main():
                     ops.vae_decode_latents(vae,value)[0].convert('RGB').save(args.output/(stem+'.png'))
                 vae.cpu();gc.collect();torch.cuda.empty_cache()
         save_report(args.output,report)
+        if args.structure_profile and generate:
+            import subprocess
+            subprocess.run([sys.executable,str(root/'examples/anima_multiscale_overfit_report.py'),
+                '--experiment',str(args.output)],check=True,cwd=root)
         print('EVALUATION',update,[(row['sigma'],round(row['velocity_mse'],6)) for row in rows],flush=True)
         model.train(); set_attention_backend(model,'sdpa',AttentionMode.TRAINING)
+        if frozen_conditioner:model.llm_adapter.eval()
         if args.weight_precision=='bf16':
             for parameter in model.parameters():parameter.data=parameter.data.bfloat16()
     evaluate(0,generate=not args.smoke_no_generations)
@@ -502,7 +544,7 @@ def main():
                 torch.load(args.lr_control_baseline/path.name,map_location='cpu',weights_only=True)),path.name
         report['lr_control_initial_predictions_and_generations_bit_identical']=len(initial_files)
     report['block_N']=block_counts[:len(model.blocks)]
-    assert report['block_N']==[report['N']]*len(model.blocks)
+    assert report['block_N']==(report['structure']['blocks_N'] if args.structure_profile else [report['N']]*len(model.blocks))
     for handle in handles:handle.remove()
     model.enable_gradient_checkpointing()
     from core.models.anima.checkpointing import configure as configure_checkpointing
@@ -545,7 +587,8 @@ def main():
     milestones = {100,300,600,args.updates}
     if args.model_profile=='native_random':milestones.update(step for step in (1000,2000) if step<=args.updates)
     for update in range(1,args.updates+1):
-        multiplier = min((update-1)/warmup,1.) if warmup else 1.
+        from examples.anima_multiscale_overfit_support import lr_multiplier
+        multiplier=lr_multiplier(update,args.updates,warmup,args.cosine_tail)
         for group,base_lr in zip(optimizer.param_groups,base_lrs):
             group['lr'] = base_lr*multiplier
         sigma = (torch.rand(1,device='cuda',generator=training_generator)+(update-1)%8)/8
@@ -554,6 +597,8 @@ def main():
             noise_digest.update(canonical_noise.cpu().view(torch.int16).numpy().tobytes())
             trainer._active_mnt_noise=canonical_noise
         optimizer.zero_grad(set_to_none=True)
+        if args.structure_profile:
+            torch.cuda.synchronize();torch.cuda.reset_peak_memory_stats();update_started=time.perf_counter()
         for attempt in range(40):
             loss,prediction_loss,reconstruction = anima_ops.train_step(trainer,clean,context['prompt_embeds'],context,timesteps=sigma)
             if not torch.isfinite(loss):
@@ -583,6 +628,9 @@ def main():
                     for name,p in model.token_lift_io.named_parameters() if p.grad is not None}
                 assert report['lift_gradient_norms_first_update']['fine_input.weight']>0
                 assert report['lift_gradient_norms_first_update']['phase']>0
+        if frozen_conditioner:assert all(p.grad is None for p in model.llm_adapter.parameters())
+        if observations is not None and (update in (1,2,20) or update%100==0):
+            report['fine_gradients'][str(update)]=observations.gradients()
         for group in optimizer.param_groups:
             for parameter in group['params']:
                 clipper.clip(parameter,optimizer)
@@ -596,6 +644,11 @@ def main():
                       clean_mse=float(reconstruction),lr_multiplier=multiplier,
                       global_norm_before_clip=float(norm),clip=summary,elapsed=time.monotonic()-started,
                       scaler_scale=scaler.get_scale())
+        if args.structure_profile:
+            torch.cuda.synchronize()
+            record.update(update_seconds=time.perf_counter()-update_started,
+                peak_allocated_gib=torch.cuda.max_memory_allocated()/2**30,
+                peak_reserved_gib=torch.cuda.max_memory_reserved()/2**30)
         report['training'].append(record); report['updates_completed'] = update
         stopping=pause_requested(args.output,update,args.stop_after_update)
         if stopping:
@@ -614,6 +667,9 @@ def main():
                     training_noise_prefix_sha256=noise_digest.hexdigest(),
                     clipper_scale={names[key]:value for key,value in clipper._scale.items()},
                     clipper_seen={names[key]:value for key,value in clipper._seen.items()}))
+            if args.structure_profile:
+                from examples.anima_multiscale_overfit_support import native_metadata
+                snapshot_arguments['metadata']=native_metadata(model,report)
             while True:
                 try:
                     report['latest_training_snapshot']=save_snapshot(**snapshot_arguments)
@@ -625,6 +681,10 @@ def main():
                     while not retry.exists():time.sleep(1)
                     retry.unlink()
             print('SNAPSHOT',update,report['latest_training_snapshot']['weights'],flush=True)
+            if args.probe_inventory_id:
+                import subprocess
+                subprocess.run([sys.executable,str(root/'tools/probe_inventory.py'),'refresh',
+                    '--id',args.probe_inventory_id],check=True,cwd=root)
         if update%10 == 0 or update == 1:
             save_report(args.output,report); print('UPDATE',json.dumps(record),flush=True)
         if update in milestones:
@@ -646,6 +706,10 @@ def main():
         assert report['clipping']==lr_control['clipping']
         report['lr_control_sigma_lr_schedule_and_clip_identical']=True
     del optimizer; model.cpu(); gc.collect(); torch.cuda.empty_cache()
+    if frozen_conditioner:
+        report['conditioner_sha256_after']=freeze_conditioner(model)
+        assert report['conditioner_sha256_after']==report['conditioner_sha256_before']
+    if observations is not None:observations.close()
     if args.model_profile=='native_random':
         report['frozen_conditioner_sha256_after']=fingerprint(model.llm_adapter)
         assert report['frozen_conditioner_sha256_after']==report['frozen_conditioner_sha256_before']
@@ -656,11 +720,18 @@ def main():
               'weight_precision':args.weight_precision,'compute_precision':args.compute_precision,
               'optimizer_state_bits':str(args.optimizer_state_bits)}
     metadata['model_profile']=args.model_profile
+    if args.structure_profile:
+        metadata.update(native_metadata(model,report))
     if args.weights_format=='torch_gzip':
         with gzip.open(weights_output,'wb',compresslevel=1) as stream:
             torch.save(dict(state_dict=state,metadata=metadata),stream)
     else:
-        save_file(state,str(weights_output),metadata=metadata)
+        if args.structure_profile:
+            snapshot=report['latest_training_snapshot']
+            assert snapshot['update']==args.updates
+            os.link(snapshot['weights'],weights_output)
+            report['final_weights_share_snapshot_storage']=True
+        else:save_file(state,str(weights_output),metadata=metadata)
     report['overlay_sha256'] = checksum(weights_output)
     vae.cuda()
     decoded = []
@@ -680,11 +751,29 @@ def main():
     with Image.open(args.output/'vae_before.png') as before:
         report['vae_before_after_max_pixel_error'] = int(abs(np.asarray(before).astype(int)-np.asarray(image).astype(int)).max())
     assert report['vae_before_after_max_pixel_error'] == 0
+    if args.structure_profile:
+        vae.cpu();gc.collect();torch.cuda.empty_cache()
+        from core.models.anima.anima_loader import load_anima_dit
+        del model
+        model=load_anima_dit(str(weights_output),dtype=torch.float32).cuda().eval().requires_grad_(False)
+        assert freeze_conditioner(model)==report['conditioner_sha256_before']
+        assert getattr(model,'_residual_unet_spec',None)==report['structure']['topology']
+        with torch.no_grad():
+            sigma=.25
+            actual=((1-sigma)*clean+sigma*eval_noises[0])-sigma*forward((1-sigma)*clean+sigma*eval_noises[0],sigma)
+            expected=torch.load(args.output/f'u{args.updates:05d}_single_s0.25.pt',map_location='cpu',weights_only=True).cuda()
+            delta=actual-expected
+            report['native_reload']=dict(mse=float(delta.square().mean()),max_abs=float(delta.abs().max()))
+            torch.testing.assert_close(actual,expected,atol=2e-5,rtol=2e-5)
     report['decoded'] = decoded
     report['source_sha256_after'] = checksum(checkpoint)
     assert report['source_sha256_after'] == report['source_sha256']
     report['complete'] = True
     save_report(args.output,report)
+    if args.probe_inventory_id:
+        import subprocess
+        subprocess.run([sys.executable,str(root/'tools/probe_inventory.py'),'refresh',
+            '--id',args.probe_inventory_id],check=True,cwd=root)
     print('COMPLETE',args.output,flush=True)
 
 

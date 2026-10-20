@@ -9,7 +9,7 @@ def pause_requested(output,update,stop_after=None):
     return (Path(output)/'pause.request.json').exists() or (stop_after is not None and update>=stop_after)
 
 
-def save_snapshot(directory,model,optimizer,*,update,source_sha256,extra):
+def save_snapshot(directory,model,optimizer,*,update,source_sha256,extra,metadata=None):
     import torch
     from safetensors.torch import save_file
     directory=Path(directory);directory.mkdir(parents=True,exist_ok=True)
@@ -23,7 +23,8 @@ def save_snapshot(directory,model,optimizer,*,update,source_sha256,extra):
         if isinstance(value,tuple):return tuple(cpu(item) for item in value)
         return value
     save_file(cpu(model.state_dict()),str(weights)+'.tmp',metadata={
-        'source_sha256':source_sha256,'updates':str(update),'format':'experimental DiT overlay'})
+        'format':'experimental DiT overlay',**(metadata or {}),
+        'source_sha256':source_sha256,'updates':str(update)})
     torch.save(cpu(dict(optimizer=optimizer.state_dict(),update=update,source_sha256=source_sha256,extra=extra)),str(state)+'.tmp')
     Path(str(weights)+'.tmp').replace(weights)
     Path(str(state)+'.tmp').replace(state)

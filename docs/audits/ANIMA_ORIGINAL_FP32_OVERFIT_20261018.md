@@ -141,3 +141,7 @@ private証跡は`outputs/audits/anima_native_training_precision_control_20261018
 
 教師画像・VAE再構成・生成物・matrix・raw latent・overlayはGitへ含めない。
 本文と再現コードだけを収録する。
+
+2026-10-20以降の共通1画像probeはLLM adapterを標準で凍結する。
+本文の過去条件を再現するときだけ`--train-llm-adapter`を明示する。
+新しい構造比較の条件は`docs/decisions/ANIMA_NATIVE_MULTISCALE_OVERFIT_PROTOCOL.md`を参照。

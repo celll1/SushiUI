@@ -6,6 +6,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
+| ConvRot conversion validation | DiT/Qwen CPU conversion validates source, code/scale layout and finite reconstructed values; FP64 error reductions close the NaN acceptance hole, with strict relative error for tiny nonzero sources and atomic publication/source-hash checks | Offline conversion only. Floating DiT/Qwen generation-time conversion remains pending; native ConvRot and shared mixed INT8/e4m3 must retain separate capability/ownership contracts. Official-weight quality/GPU acceptance pending. See [audit](../audits/MOSS_IMAGE_CONVROT_VALIDATION_2026_10.md) |
 | VAE tiling details | Existing threshold, Blend/Context and global GroupNorm controls now configure the actual native or normalized codec through shared kernels. Native encoder tiling remains active in Context; small-budget fallback, output-safe square grids, exact method/flag restoration, decode/decoder counts and real PNG/DB effective warnings are CPU verified | GroupNorm-free Qwen codecs stay single-pass. Square budgets require four native latent cells and round down without exceeding the requested budget. Codec/precision/adapter products have bounded CPU acceptance; official-weight GPU memory/speed/quality and browser remain pending. See [audit](../audits/MOSS_IMAGE_TILING_2026_10.md) |
 | Queue model residency | Existing keep_models_hot reuses eligible DiT/Qwen/VAE placements under the shared combined VRAM guard; queue end, failures, Control/adapter rollback, CPU encoding, streaming, VAE/Qwen swaps and force-release snapshots are handled; per-image effective retention/reuse metadata is saved. MOSS outpaint queues now pass the next-item flag using the live model type | CPU policy, real generation and transfer simulations are distinct from physical GPU acceptance. Adapted DiT/Qwen use normal offload; active block swap retains no components. VRAM/speed, browser and remaining combinations pending. See [audit](../audits/MOSS_IMAGE_KEEP_HOT_2026_10.md) |
 | Generation Qwen override | Existing TE selector/API loads local Qwen3.5 directories or exact standalone safetensors/shard indexes, including INT8 ConvRot; hidden/vocabulary/visual/special-token gates, retained tokenizer, RNG-preserving load, transactional restore and actual PNG/DB selection are CPU verified. UI preserves missing/filtered selections and distinguishes failed scans | Matching geometry does not establish conditioning quality. Original tokenizer/processor geometry stays fixed; arbitrary tokenizer changes need a separate trained conditioning migration. GPU/quality/browser and additional combinations remain pending. See [audit](../audits/MOSS_IMAGE_TEXT_OVERRIDE_2026_10.md) |
@@ -581,3 +582,10 @@ output preservation for an official coarsened MOSS checkpoint. Offline matching
 and held-out generation remain acceptance work. The proposed next calibration
 direction in main has no implemented fix to port yet, and Anima measurements
 are not MOSS quality evidence.
+
+Final 2026-10-21 inspection also found uncommitted Anima fresh-clean readout
+calibration and shared fresh-swap policy changes in main, alongside its existing
+package hash modification. They were read without edits; committed HEAD is
+still 97108ad9e. Their eventual shared effect on MOSS needs review after the
+owner publishes a stable change. They are not included in this branch's
+ConvRot-validation acceptance.

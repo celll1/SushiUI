@@ -127,7 +127,7 @@ def test_rgb_training_cannot_silently_adopt_outpaint_artifact(tmp_path,channels)
     model=MOSSImageTransformer(**CONFIG)
     control=MossImageControl(CONFIG,rank=2,conditioning_channels=4,conditioning_mode='outpaint',input_channels=channels)
     path=tmp_path/'outpaint.safetensors';control.save(path)
-    owner=SimpleNamespace(transformer=model)
+    owner=SimpleNamespace(transformer=model,config={})
     adapter=MossImageControlAdapter(owner,controlnet_type='lllite',conditioning_channels=3)
     ordinary=MossImageControl(CONFIG,rank=2,conditioning_channels=4,conditioning_mode='preprocessor')
     with pytest.raises(ValueError,match='input mode'):

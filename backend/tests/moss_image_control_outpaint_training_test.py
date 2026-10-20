@@ -149,7 +149,7 @@ def test_manager_automatic_outpaint_canvas_control(tmp_path,mask):
     path=tmp_path/'outpaint.safetensors';control.save(path)
     original=Image.new('RGB',(16,16),(250,3,100))
     values=params(OUTPAINT_DEFAULTS,canvas_width=48,canvas_height=32,place_x=16,place_y=0,
-        place_width=16,place_height=16,mask_blur=0,outpaint_controlnet_enable=True,
+        place_width=16,place_height=16,mask_blur=0,outpaint_paste_feather_px=0,outpaint_controlnet_enable=True,
         outpaint_controlnet_model=str(path),outpaint_controlnet_mode='crop_mask',
         outpaint_controlnet_edge_feather_px=2.,outpaint_controlnet_corner_radius_px=3.,
         outpaint_controlnet_corner_gate_radius_px=4.,outpaint_controlnet_corner_gate_min=.2)

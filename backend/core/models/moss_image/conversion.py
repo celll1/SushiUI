@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from pathlib import Path
 
 import torch
@@ -27,10 +28,37 @@ def sha256_file(path):
     return digest.hexdigest()
 
 
-def convert_shard(source, output, config, *, expected_keys, provenance, component="transformer"):
+def quantize_verified_weight(tensor, *, name):
+    """Validate one CPU layer before its codes can enter a published artifact."""
     from core.models.common.convrot_export import rotate_and_quantize
-    from core.models.common.quantized_checkpoint_guard import encode_comfy_quant_marker
     from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
+
+    if (tensor.device.type != 'cpu' or tensor.ndim != 2 or not tensor.numel()
+            or tensor.shape[1] % 256 or tensor.dtype not in (torch.float32, torch.float16, torch.bfloat16)
+            or not torch.isfinite(tensor).all()):
+        raise ValueError(f'Invalid MOSS ConvRot source: {name}')
+    codes, scale = rotate_and_quantize(tensor)
+    if (codes.device.type != 'cpu' or codes.dtype != torch.int8 or codes.shape != tensor.shape
+            or scale.device.type != 'cpu' or scale.dtype != torch.float32
+            or tuple(scale.shape) != (tensor.shape[0], 1)
+            or not torch.isfinite(scale).all() or not torch.all(scale > 0)):
+        raise ValueError(f'Invalid MOSS ConvRot payload: {name}')
+    recovered = dequantize_int8_convrot_weight(codes, scale, 256)
+    if (recovered.device.type != 'cpu' or recovered.dtype != torch.float32
+            or recovered.shape != tensor.shape or not torch.isfinite(recovered).all()):
+        raise ValueError(f'Invalid MOSS ConvRot reconstruction: {name}')
+    original = tensor.float()
+    # FP64 reduction avoids FP32 inf/inf; tiny nonzero sources need no epsilon floor.
+    error = float(torch.linalg.vector_norm(recovered - original, dtype=torch.float64))
+    norm = float(torch.linalg.vector_norm(original, dtype=torch.float64))
+    relative = error / norm if norm else (0. if error == 0. else math.inf)
+    if not math.isfinite(relative) or relative > .05:
+        raise ValueError(f'MOSS ConvRot reconstruction check failed: {name}, rel_l2={relative}')
+    return codes, scale, relative
+
+
+def convert_shard(source, output, config, *, expected_keys, provenance, component="transformer"):
+    from core.models.common.quantized_checkpoint_guard import encode_comfy_quant_marker
 
     source, output = Path(source), Path(output)
     if component == 'text_encoder':
@@ -62,12 +90,7 @@ def convert_shard(source, output, config, *, expected_keys, provenance, componen
             if key.endswith('.weight') and name in candidates:
                 if tuple(tensor.shape) != candidates[name]:
                     raise ValueError(f'Unexpected MOSS Linear shape: {key}')
-                codes, scale = rotate_and_quantize(tensor)
-                recovered = dequantize_int8_convrot_weight(codes, scale, 256)
-                delta = recovered - tensor.float()
-                relative = float(delta.norm() / tensor.float().norm().clamp_min(1e-12))
-                if not torch.isfinite(scale).all() or not torch.all(scale > 0) or relative > .05:
-                    raise ValueError(f'MOSS ConvRot reconstruction check failed: {key}, rel_l2={relative}')
+                codes, scale, relative = quantize_verified_weight(tensor, name=key)
                 state[key] = codes.contiguous()
                 state[name+'.weight_scale'] = scale.reshape(-1).contiguous()
                 state[name+'.comfy_quant'] = marker.clone()

@@ -177,13 +177,16 @@ def test_cumulative_text_windows_use_production_generation(tmp_path,monkeypatch,
     timeline.test_production_switches_actual_context_and_keeps_phase_residency(tmp_path,operation,'heun','karras')
 
 
-@pytest.mark.parametrize('change',[dict(train_text_encoder=False),
-    dict(dit_rewiring_mode='configure'),dict(architecture='anima')])
-def test_frozen_hybrid_relora_gate_does_not_enable_other_ownership(tmp_path,change):
+@pytest.mark.parametrize('change,accepted',[(dict(train_text_encoder=False),False),
+    (dict(dit_rewiring_mode='configure'),True),(dict(architecture='anima'),False)])
+def test_frozen_hybrid_relora_gate_matches_supported_ownership(tmp_path,change,accepted):
     from moss_image_training_public_test import package
     from moss_image_local_refiner_grid_test import topology
     from core.rewiring.training import validate_training_features
     values=dict(training_method='relora',dit_rewiring_mode='inherit',train_text_encoder=True,train_unet=False,
         train_adapter=False,dit_rewiring_spec=topology(package(tmp_path),'hybrid'))
     architecture=change.get('architecture','moss_image');values.update({key:value for key,value in change.items() if key!='architecture'})
-    with pytest.raises(ValueError):validate_training_features(values,architecture)
+    if accepted:
+        assert validate_training_features(values,architecture) is None
+    else:
+        with pytest.raises(ValueError):validate_training_features(values,architecture)

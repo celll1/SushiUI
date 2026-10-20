@@ -1857,6 +1857,12 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
 
     def load_vision_encoder(self, safetensors_path: str):
         """Load (or reload) the SigLIP2 vision encoder from a safetensors file."""
+        moss=bool(getattr(self,'is_moss_image_model',False))
+        if self._vision_encoder_path == safetensors_path and self.vision_encoder is not None:
+            if moss:
+                from core.models.moss_image.external_generation import reusable
+                if not reusable(self.vision_encoder,safetensors_path,target_dim=self.moss_image_components['transformer'].config.text_dim):
+                    self.unload_vision_encoder()
         if self._vision_encoder_path == safetensors_path and self.vision_encoder is not None:
             print(f"[VisionEncoder] Already loaded: {safetensors_path}")
             return
@@ -1864,7 +1870,11 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         if self.vision_encoder is not None:
             print("[VisionEncoder] Replacing existing vision encoder.")
             self.unload_vision_encoder()
-        self.vision_encoder = SigLIP2VisionEncoderWrapper(safetensors_path, device="cpu")
+        if moss:
+            from core.models.moss_image.external_generation import load_source
+            self.vision_encoder=load_source(safetensors_path,target_dim=self.moss_image_components['transformer'].config.text_dim)
+        else:
+            self.vision_encoder = SigLIP2VisionEncoderWrapper(safetensors_path, device="cpu")
         self._vision_encoder_path = safetensors_path
 
     def unload_vision_encoder(self):

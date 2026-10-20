@@ -5478,7 +5478,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               currentModelInfo?.model_info?.type === "flux2"
                 ? "FLUX.2 Image Edit (Reference Images)"
                 : isMossImageModel
-                ? "MOSS-Image (Native References, Experimental)"
+                ? "MOSS-Image (Reference Images, Experimental)"
                 : isSenseNovaModel
                 ? "SenseNova U1.5 (Reference Images)"
                 : "Vision Encoder (Reference Images)"
@@ -5495,7 +5495,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             }
           >
             <div className="space-y-3">
-              {isMossImageModel && <p className="text-xs text-gray-400">Native Qwen image conditioning applies to the positive branch. Images and prompt share the MOSS token budget. A local reference processor bundle is required; reference quality is experimental.</p>}
+              {isMossImageModel && <p className="text-xs text-gray-400">References condition the positive branch through native Qwen, or the selected resident SigLIP2 encoder. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

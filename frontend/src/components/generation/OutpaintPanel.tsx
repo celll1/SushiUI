@@ -3174,8 +3174,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
         {loadedArchType === "moss_image" && (
-          <Card title="MOSS-Image (Native References, Experimental)" collapsible defaultCollapsed>
-            <p className="mb-2 text-xs text-gray-400">Images and prompt share the MOSS token budget. References condition the positive branch and require a local reference processor bundle. Quality is experimental.</p>
+          <Card title="MOSS-Image (Reference Images, Experimental)" collapsible defaultCollapsed>
+            <p className="mb-2 text-xs text-gray-400">References condition the positive branch through native Qwen, or the selected resident SigLIP2 encoder. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>
             <input type="file" accept="image/png,image/jpeg,image/webp" multiple
               onChange={event => { setNativeReferenceImages(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
             {nativeReferenceImages.length > 0 && (

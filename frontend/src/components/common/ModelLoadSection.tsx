@@ -19,7 +19,7 @@ interface ModelLoadSectionProps {
   // Panel callback fired after a model (re)load (receives model_info).
   onModelLoad?: (modelInfo: any) => void;
 
-  // Vision encoder override (SDXL/SD1.5 reference conditioning).
+  // Resident external reference encoder (SDXL/SD1.5/MOSS).
   visionEncoderPath?: string | null;
   onVisionEncoderChange?: (path: string | null) => void;
 
@@ -395,6 +395,7 @@ export default function ModelLoadSection({
           >
             <p className="text-[11px] text-gray-500">
               Optional. When loaded, this resident encoder conditions reference images; not loading one is normal.
+              {modelType === "moss_image" && " MOSS uses native Qwen references when this component is None. Selecting SigLIP2 uses its local processor and the positive branch only; quality is experimental."}
             </p>
           </LoadedComponentSelector>
           <LoadedComponentSelector

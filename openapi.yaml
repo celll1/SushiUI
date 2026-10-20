@@ -17582,7 +17582,7 @@ components:
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings."
+          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings. MOSS supports an optional resident SigLIP2 encoder selected here or through the component selector; clear that component to restore native Qwen references. MOSS requires portable processor metadata or its matching locally cached processor, refuses feature truncation, and records external reference identities in moss_image_actual.external_references. Embedded MOSS VE payloads may also be selected explicitly; automatic artifact selection and VE training remain pending."
           example: "models/siglip2_base_vision_encoder.safetensors"
         vae_path:
           type: string
@@ -17689,7 +17689,7 @@ components:
           items:
             type: string
             format: binary
-          description: "Reference images for native supported image conditioning or SigLIP2 (multipart upload). MOSS optionally encodes these through native Qwen visual tokens on the positive branch; negative/NAG branches remain text-only. Requires a verified local reference_processor bundle beside the active tokenizer directory. Image tokens and prompt must fit moss_image_options.max_sequence_length; complete image blocks are never truncated. MOSS records image hashes, processor identity and whether encoding executed in moss_image_actual.native_references. Experimental MOSS reference quality and vision training remain unaccepted."
+          description: "Reference images for native supported image conditioning or SigLIP2 (multipart upload). MOSS encodes these on the positive branch through native Qwen, or the selected resident SigLIP2 encoder; negative/NAG branches remain text-only. Native Qwen requires a verified local reference_processor bundle beside the active tokenizer directory. External SigLIP2 requires portable or matching local processor metadata and needs no native reference_processor bundle. Image tokens and prompt must fit moss_image_options.max_sequence_length; complete image blocks are never truncated. MOSS records image hashes, processor identity and whether encoding executed in moss_image_actual.native_references or moss_image_actual.external_references. Experimental MOSS reference quality and vision training remain unaccepted."
         loop_decode:
           type: string
           enum: [full, cheap, none]

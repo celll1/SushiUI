@@ -1,6 +1,6 @@
 # MOSS external SigLIP2 conditioning foundation
 
-This is an internal implementation milestone. The public MOSS training flags
+Update: explicit resident external VE generation is now integrated in the [generation follow-up](MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md). The table below records the earlier internal milestone. The public MOSS training flags
 `vision_encoder_path`, `train_vision_encoder`, `vision_encoder_lr` and
 `gradient_routing_ve` remain refused. Native Qwen image conditioning remains
 independent. The full MOSS integration goal is incomplete.

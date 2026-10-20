@@ -12,6 +12,7 @@ from utils.path_redaction import display_name_for_path
 
 SLOTS = ("text_encoder", "vision_encoder", "backbone", "vae", "audio_vae")
 _UNET_ARCHS = {"sd15", "sdxl"}
+_EXTERNAL_VISION_ARCHS = _UNET_ARCHS | {"moss_image"}
 # Anima switches by reloading the whole model, so the candidate is read while
 # the outgoing components are still resident. Past this size that peak is what
 # decides whether the switch survives, and a candidate this large is not an
@@ -394,7 +395,7 @@ def build_catalog(
         clear = _candidate(
             "vision_encoder", arch, "none", "None", origin="unused",
             compatibility="compatible", compatibility_reason="Vision conditioning is optional.",
-            switchable=arch in _UNET_ARCHS, switch_reason=None if arch in _UNET_ARCHS else "Vision encoder is supported only by SD1.5/SDXL.",
+            switchable=arch in _EXTERNAL_VISION_ARCHS, switch_reason=None if arch in _EXTERNAL_VISION_ARCHS else "Vision encoder is supported by SD1.5/SDXL/MOSS.",
             path=None, load_strategy="none",
         )
         catalog["vision_encoder"].append(clear)
@@ -403,21 +404,29 @@ def build_catalog(
         if not isinstance(path, str) or not path:
             continue
         verified = entry.get("compatibility_verified") is True
-        compatible = arch in _UNET_ARCHS and verified
+        compatible = arch in _EXTERNAL_VISION_ARCHS and verified
+        dimension_mismatch=False
+        if arch=='moss_image':
+            width=getattr(getattr((getattr(manager,'moss_image_components',None) or {}).get('transformer'),'config',None),'text_dim',None)
+            hidden=entry.get('hidden_size')
+            compatible=compatible and type(width) is int and type(hidden) is int and 0<hidden<=width
+            dimension_mismatch=type(width) is int and type(hidden) is int and not 0<hidden<=width
         compatibility_reason = str(
             entry.get("compatibility_reason")
             or "Vision encoder dimensions were not verified; fail-closed."
         )
+        if arch=='moss_image' and verified and not compatible:
+            compatibility_reason='MOSS external vision requires a verified hidden size no wider than Qwen text features.'
         catalog["vision_encoder"].append(_candidate(
             "vision_encoder", arch, path, str(entry.get("name") or _display(path, "Vision Encoder")),
             origin="selected_external",
-            compatibility="compatible" if compatible else ("incompatible" if arch not in _UNET_ARCHS else "unknown"),
-            compatibility_reason=(compatibility_reason if arch in _UNET_ARCHS else "Loaded architecture has no vision-encoder adapter."),
+            compatibility="compatible" if compatible else ("incompatible" if arch not in _EXTERNAL_VISION_ARCHS or dimension_mismatch else "unknown"),
+            compatibility_reason=(compatibility_reason if arch in _EXTERNAL_VISION_ARCHS else "Loaded architecture has no vision-encoder adapter."),
             switchable=compatible,
             switch_reason=(
                 None if compatible else
-                "Vision encoder is supported only by SD1.5/SDXL."
-                if arch not in _UNET_ARCHS else compatibility_reason
+                "Vision encoder is supported by SD1.5/SDXL/MOSS."
+                if arch not in _EXTERNAL_VISION_ARCHS else compatibility_reason
             ),
             path=path, size_bytes=_gb_bytes(entry.get("size_gb")), load_strategy="standalone",
         ))
@@ -602,10 +611,7 @@ def build_response(manager: Any, catalog: Dict[str, List[Dict[str, Any]]], opera
             # Only the architectures that have one.
             visible = arch in ("ltx2", "minimax_h3")
         elif slot == "vision_encoder":
-            # Reference conditioning is a UNet-only feature. Elsewhere the slot
-            # is a dropdown whose every entry is incompatible and which cannot
-            # even be set back to None, so it is noise rather than information.
-            visible = arch in _UNET_ARCHS
+            visible = arch in _EXTERNAL_VISION_ARCHS
         else:
             visible = True
         slots.append({

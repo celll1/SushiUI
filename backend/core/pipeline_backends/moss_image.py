@@ -34,6 +34,7 @@ class MossImageMixin:
         from core.models.moss_image.model import MOSSImageScheduler
         from core.models.moss_image.runtime import sample_latents
         defaults=image_defaults_for_arch('moss_image')
+        for key in ('vision_encoder_name','vision_encoder_hash'):params.pop(key,None)
         values={**defaults,**params}
         from core.models.moss_image.reference_guide import partition_entries,describe as describe_guide
         try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'),allow_styles=True)
@@ -63,12 +64,22 @@ class MossImageMixin:
         from core.models.moss_image.nag import normalize_nag,enabled as nag_enabled,native_cutoff
         try:nag=normalize_nag(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
-        references=[];reference_metadata=None;reference_processor=None
+        references=[];reference_metadata=None;reference_processor=None;external_vision=None
         if values.get('ref_images'):
             from core.models.moss_image.reference_processor import load as load_reference_processor,snapshot_images
             try:
                 references,reference_metadata=snapshot_images(values['ref_images'])
-                reference_processor,processor_receipt=load_reference_processor(self.moss_image_components)
+                if values.get('vision_encoder_path'):self.load_vision_encoder(values['vision_encoder_path'])
+                external_vision=getattr(self,'vision_encoder',None)
+                if external_vision is None:
+                    reference_processor,processor_receipt=load_reference_processor(self.moss_image_components)
+                else:
+                    path=getattr(self,'_vision_encoder_path',None)
+                    if not path:raise ValueError('MOSS external reference encoder has no source identity')
+                    self.load_vision_encoder(path)
+                    external_vision=self.vision_encoder
+                    from core.models.moss_image.external_generation import receipt
+                    processor_receipt=receipt(external_vision,target_dim=model.config.text_dim,path=path)
             except (ValueError,OSError,TypeError) as exc:raise ValidationError(str(exc)) from exc
         width,height,batch,steps=(values[key] for key in ('width','height','batch_size','steps'))
         from core.models.moss_image.vae_alignment import latent_geometry
@@ -114,8 +125,9 @@ class MossImageMixin:
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
+        reference_key='external_references' if external_vision is not None else 'native_references'
         if references:
-            params['moss_image_actual']['native_references']=dict(format='qwen-native-images-v1',
+            params['moss_image_actual'][reference_key]=dict(format=processor_receipt['format'] if external_vision is not None else 'qwen-native-images-v1',
                 branches=['positive'],encoded=False,images=reference_metadata,processor=processor_receipt)
         def cancel():
             if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
@@ -194,13 +206,17 @@ class MossImageMixin:
             prompts={'positive':[values['prompt']]*batch}
             if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
             if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
-            reference_args={} if not references else dict(references={'positive':[references for _ in range(batch)]},processor=reference_processor)
+            reference_args={} if not references else dict(references={'positive':[references for _ in range(batch)]},
+                **(dict(vision_encoder=external_vision) if external_vision is not None else dict(processor=reference_processor)))
             try:
                 conditioning=ConditioningTimeline(session,te,components['tokenizer'],prompts,steps=total,
                     te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel,**reference_args)
             except ValueError as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['text_conditioning']=conditioning.receipt()
-            if references:params['moss_image_actual']['native_references']['encoded']=True
+            if references:
+                params['moss_image_actual'][reference_key]['encoded']=True
+                if external_vision is not None:
+                    params.update(vision_encoder_name=processor_receipt['source_name'],vision_encoder_hash=processor_receipt['state_sha256'])
             rows=conditioning(0,total)
             positive,positive_mask=rows['positive'],rows['positive_mask']
             negative,negative_mask=rows.get('negative'),rows.get('negative_mask')
@@ -273,6 +289,7 @@ class MossImageMixin:
         finally:
             cleanup=[finish_swap,session.release]
             if control is not None:cleanup.append(lambda:control.to('cpu'))
+            if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))
             cleanup.extend(lambda item=item:item.to('cpu') for item in (model,te,vae))
             failures=[]
             for operation in cleanup:
@@ -318,6 +335,9 @@ class MossImageMixin:
             work['moss_image_actual']['outpaint_control']=outpaint_control
         for image in images:image.paste(placed,rect[:2])
         params['moss_image_actual']=work['moss_image_actual']
+        for key in ('vision_encoder_name','vision_encoder_hash'):
+            if key in work:params[key]=work[key]
+            else:params.pop(key,None)
         if 'dit_rewiring_actual' in work:params['dit_rewiring_actual']=work['dit_rewiring_actual']
         else:params.pop('dit_rewiring_actual',None)
         return images,seed,ancestral

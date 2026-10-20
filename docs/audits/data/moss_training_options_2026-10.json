@@ -5164,7 +5164,7 @@
       "parameter": "vision_encoder_path",
       "default": null,
       "status": "pending_or_refused",
-      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec, actual MOSS per-row gradient routing and internal generation timeline are CPU implemented; production method writers, optimizer/resume, backend selection and UI remain disconnected. See MOSS_IMAGE_EXTERNAL_VISION_2026_10.md and MOSS_IMAGE_VISION_FULL_2026_10.md.",
+      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec and per-row gradient routing are CPU implemented. Explicit resident external VE generation now supports the existing request path/component selector, four image operations and real multipart API/PNG receipts; automatic primary-artifact selection remains pending. Production training method writers, optimizer/resume and training UI remain disconnected. See MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md and MOSS_IMAGE_EXTERNAL_VISION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:290",
         "backend/core/training/base_trainer.py:16268",
@@ -5182,7 +5182,7 @@
       "parameter": "train_vision_encoder",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec, actual MOSS per-row gradient routing and internal generation timeline are CPU implemented; production method writers, optimizer/resume, backend selection and UI remain disconnected. See MOSS_IMAGE_EXTERNAL_VISION_2026_10.md and MOSS_IMAGE_VISION_FULL_2026_10.md.",
+      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec and per-row gradient routing are CPU implemented. Explicit resident external VE generation now supports the existing request path/component selector, four image operations and real multipart API/PNG receipts; automatic primary-artifact selection remains pending. Production training method writers, optimizer/resume and training UI remain disconnected. See MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md and MOSS_IMAGE_EXTERNAL_VISION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/training/train_runner.py:1167",
@@ -5198,7 +5198,7 @@
       "parameter": "vision_encoder_lr",
       "default": null,
       "status": "pending_or_refused",
-      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec, actual MOSS per-row gradient routing and internal generation timeline are CPU implemented; production method writers, optimizer/resume, backend selection and UI remain disconnected. See MOSS_IMAGE_EXTERNAL_VISION_2026_10.md and MOSS_IMAGE_VISION_FULL_2026_10.md.",
+      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec and per-row gradient routing are CPU implemented. Explicit resident external VE generation now supports the existing request path/component selector, four image operations and real multipart API/PNG receipts; automatic primary-artifact selection remains pending. Production training method writers, optimizer/resume and training UI remain disconnected. See MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md and MOSS_IMAGE_EXTERNAL_VISION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:3756",
         "backend/core/training/train_runner.py:4174",
@@ -5211,7 +5211,7 @@
       "parameter": "gradient_routing_ve",
       "default": false,
       "status": "pending_or_refused",
-      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec, actual MOSS per-row gradient routing and internal generation timeline are CPU implemented; production method writers, optimizer/resume, backend selection and UI remain disconnected. See MOSS_IMAGE_EXTERNAL_VISION_2026_10.md and MOSS_IMAGE_VISION_FULL_2026_10.md.",
+      "assessment": "These standalone SigLIP2-style VE fields do not control native Qwen vision. Active external VE paths/update/routing refuse; inactive LR can serialize. Native Full/LoRA/FP32 ReLoRA/Control vision uses train_image_encoder/image_encoder_lr instead. Portable SigLIP2 processor/embedded codec and per-row gradient routing are CPU implemented. Explicit resident external VE generation now supports the existing request path/component selector, four image operations and real multipart API/PNG receipts; automatic primary-artifact selection remains pending. Production training method writers, optimizer/resume and training UI remain disconnected. See MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md and MOSS_IMAGE_EXTERNAL_VISION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/models/moss_image/vision_training.py:19",

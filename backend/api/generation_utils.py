@@ -797,6 +797,9 @@ def extract_vision_encoder_info(pipeline_manager) -> tuple:
         return "", ""
 
     ve_name = os.path.basename(ve_path)
+    if getattr(pipeline_manager,'is_moss_image_model',False):
+        record=getattr(getattr(pipeline_manager,'vision_encoder',None),'_moss_external_record',None)
+        if record is not None:return ve_name,record['state_sha256']
     try:
         ve_hash = get_cached_file_hash(ve_path)
     except Exception as e:

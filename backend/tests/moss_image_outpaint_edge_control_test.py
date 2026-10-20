@@ -136,7 +136,7 @@ def test_manager_edge_control_effect_windows_and_cleanup(tmp_path,profile):
     manager._install_moss_image(components,model_id='tiny',source_type='diffusers',source=str(tmp_path/'base'))
     original=source_image()
     common=params(D,width=256,height=192,canvas_width=256,canvas_height=192,place_x=64,place_y=32,
-        place_width=128,place_height=128,mask_blur=0)
+        place_width=128,place_height=128,mask_blur=0,outpaint_paste_feather_px=0)
     baseline,_,_=manager.generate_outpaint(dict(common),original)
     active={**common,'outpaint_controlnet_enable':True,'outpaint_controlnet_mode':'edge_extrapolate',
         'outpaint_controlnet_model':str(path),'outpaint_controlnet_scale':1.5}
@@ -228,7 +228,7 @@ def test_manager_crop_pin_relaxation_effect_and_exact_paste(tmp_path,profile):
     width,height,side,x,y=(128,96,64,32,16) if smaller else (256,192,128,64,32)
     original=source_image().resize((side,side))
     common=params(D,width=width,height=height,canvas_width=width,canvas_height=height,place_x=x,place_y=y,
-        place_width=side,place_height=side,mask_blur=0,outpaint_controlnet_enable=True,
+        place_width=side,place_height=side,mask_blur=0,outpaint_paste_feather_px=0,outpaint_controlnet_enable=True,
         outpaint_controlnet_mode='crop_mask',outpaint_controlnet_model=str(path))
     baseline,_,_=manager.generate_outpaint(dict(common),original)
     enabled={**common,'outpaint_pin_corner_relax_radius_px':12. if smaller else 24.,'outpaint_pin_corner_relax_min':0.}
@@ -299,7 +299,7 @@ def test_public_outpaint_api_persists_actual_control_receipts(tmp_path,component
         place_x='64',place_y='32',place_width='128',place_height='128',steps='2',seed='14',cfg_scale='3',
         attention_type='normal',denoising_strength='0.8',mask_blur='0',outpaint_controlnet_enable='true',
         outpaint_controlnet_mode=mode,outpaint_controlnet_model=str(path),outpaint_pin_corner_relax_radius_px='24',
-        outpaint_pin_corner_relax_min='0',moss_image_options=json.dumps(dict(uncond_skip_layers=[1])))
+        outpaint_pin_corner_relax_min='0',outpaint_paste_feather_px='0',moss_image_options=json.dumps(dict(uncond_skip_layers=[1])))
     source=source_image()
     async def request():
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:

@@ -61,7 +61,7 @@ def pixel_oracle(owner,monkeypatch,mode,resize,batch,flatten):
     defaults={'img2img':IMG2IMG_DEFAULTS,'inpaint':INPAINT_DEFAULTS,'outpaint':OUTPAINT_DEFAULTS}[mode]
     values=params(defaults,width=64,height=32,batch_size=batch,mask_blur=0,resize_mode=resize,
         denoising_strength=.6,vae_drift_correction=True,color_flatten_strength=flatten)
-    if mode=='outpaint':values.update(canvas_width=96,canvas_height=48,place_x=16,place_y=0)
+    if mode=='outpaint':values.update(canvas_width=96,canvas_height=48,place_x=16,place_y=0,outpaint_seam_fix=False,outpaint_paste_feather_px=0)
     rng=torch.get_rng_state().clone();images,_,_=run(owner,mode,values,source,mask)
     assert len(encoded)==1 and len(decoded)==2 and decoded[0].shape[0]==1 and decoded[1].shape[0]==batch
     reference=(decoded[0][:,:3].numpy().astype(np.float64)/2+.5).clip(0,1)

@@ -142,7 +142,7 @@ def test_outpaint_pixel_strip_preserves_deep_original(manager,monkeypatch,paste)
     monkeypatch.setattr('core.inference.custom_sampling._bdr_precompute',fake_state)
     image=Image.new('RGB',(160,160),(40,80,120))
     request=params(OUTPAINT_DEFAULTS,canvas_width=224,canvas_height=224,place_x=32,place_y=32,place_width=160,place_height=160,
-        steps=4,mask_blur=4,boundary_relax_strength=.4,boundary_relax_paste=paste)
+        steps=4,mask_blur=4,boundary_relax_strength=.4,boundary_relax_paste=paste,outpaint_seam_fix=False,outpaint_paste_feather_px=0)
     result=manager.generate_outpaint(request,image)[0][0]
     record=request['moss_image_actual']['boundary_relaxation']
     assert record['applied'] and record['effective_paste']==paste

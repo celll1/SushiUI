@@ -720,8 +720,8 @@ def reconcile_and_paste(
     ``core.inference.custom_sampling.custom_inpaint_sampling_loop`` composites
     the high-frequency-restored preserved region into its own output when
     ``outpaint_preserve_mode == "vae_reconstruct_hf"`` (see that module for
-    the roundtrip/residual/taper construction); on every other architecture
-    (no such hook exists), ``"vae_reconstruct_hf"`` is therefore identical to
+    the roundtrip/residual/taper construction); MOSS restores the same residual with its active codec; on architectures
+    without such a hook, ``"vae_reconstruct_hf"`` is therefore identical to
     ``"vae_reconstruct"`` here -- the caller is responsible for warning about
     that fallback (see ``PipelineManager.generate_outpaint``). An unrecognized
     mode string raises ``ValueError`` rather than silently falling back to

@@ -13,11 +13,7 @@ def to_uint8(decoded,strength,dc_bias=None):
     if strength or dc_bias is not None:
         if decoded.ndim!=4 or decoded.shape[1] not in (3,4):
             raise ValueError('MOSS RGB postprocessing requires decoded BCHW RGB or RGBA')
-        rgb=(decoded[:,:3]+1)*.5
-        if strength:
-            from core.inference.color_flatten import flatten_chroma
-            rgb=flatten_chroma(rgb,strength).clamp(0,1)
-        if dc_bias is not None:rgb=(rgb-dc_bias.to(device=rgb.device,dtype=rgb.dtype)).clamp(0,1)
+        rgb=processed_rgb(decoded,strength,dc_bias)
         rgb=rgb*255
         scaled=torch.cat((rgb,scaled[:,3:]),dim=1)
     return scaled.round().byte().permute(0,2,3,1).cpu().numpy()
@@ -37,3 +33,12 @@ def measure_dc_bias(reference,pixels):
     ref_mean=(reference[:,:3].float()/2+.5).clamp(0,1).mean(dim=(0,2,3),keepdim=True)
     input_mean=(pixels.float()/2+.5).clamp(0,1).mean(dim=(0,2,3),keepdim=True)
     return ref_mean-input_mean
+
+
+def processed_rgb(decoded,strength,dc_bias):
+    rgb=(decoded[:,:3].float()+1)*.5
+    if strength:
+        from core.inference.color_flatten import flatten_chroma
+        rgb=flatten_chroma(rgb,strength).clamp(0,1)
+    if dc_bias is not None:rgb=(rgb-dc_bias.to(device=rgb.device,dtype=rgb.dtype)).clamp(0,1)
+    return rgb

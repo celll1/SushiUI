@@ -1099,6 +1099,7 @@ export interface OutpaintParams extends GenerationParams {
   // pixels to meet the preserved boundary exactly; the preserved region
   // remains byte-identical. Distinct from outpaint_seam_fix (a per-edge
   // exposure/tone gain). false = off (byte-identical).
+  outpaint_seam_fix?: boolean;
   outpaint_seam_membrane?: boolean;
   outpaint_seam_membrane_band?: number;
   // Cross-seam low-frequency tone membrane ("R2", post-decode): a separate
@@ -4535,23 +4536,24 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("outpaint_controlnet_corner_gate_min", String(paramsWithImages.outpaint_controlnet_corner_gate_min ?? 1.0));
   formData.append("outpaint_pin_corner_relax_radius_px", String(paramsWithImages.outpaint_pin_corner_relax_radius_px ?? 0.0));
   formData.append("outpaint_pin_corner_relax_min", String(paramsWithImages.outpaint_pin_corner_relax_min ?? 1.0));
+  if (paramsWithImages.outpaint_seam_fix !== undefined) formData.append("outpaint_seam_fix", String(paramsWithImages.outpaint_seam_fix));
   // Harmonic boundary-offset membrane (post-decode); false = off
-  formData.append("outpaint_seam_membrane", String(paramsWithImages.outpaint_seam_membrane ?? false));
-  formData.append("outpaint_seam_membrane_band", String(paramsWithImages.outpaint_seam_membrane_band ?? 0));
+  if (paramsWithImages.outpaint_seam_membrane !== undefined) formData.append("outpaint_seam_membrane", String(paramsWithImages.outpaint_seam_membrane));
+  if (paramsWithImages.outpaint_seam_membrane_band !== undefined) formData.append("outpaint_seam_membrane_band", String(paramsWithImages.outpaint_seam_membrane_band));
   // Cross-seam low-frequency tone membrane ("R2", post-decode); 0 = off
-  formData.append("outpaint_seam_tone_strength", String(paramsWithImages.outpaint_seam_tone_strength ?? 0.0));
-  formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band ?? 0));
+  if (paramsWithImages.outpaint_seam_tone_strength !== undefined) formData.append("outpaint_seam_tone_strength", String(paramsWithImages.outpaint_seam_tone_strength));
+  if (paramsWithImages.outpaint_seam_tone_band !== undefined) formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band));
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
-  formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop ?? 1.0));
+  if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
   // In-loop continuity fixes B1/B2/B3 (SD/SDXL only)
   formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength ?? 0.25));
   formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count ?? 1));
   formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length ?? 4));
   formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength ?? 0.0));
   // Paste-band reconciliation feather ("Option E"); 0 = off (byte-identical)
-  formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px ?? 0));
+  if (paramsWithImages.outpaint_paste_feather_px !== undefined) formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px));
   // Preserved-region compositing mode; "exact" = off (byte-identical)
-  formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode ?? "exact");
+  if (paramsWithImages.outpaint_preserve_mode !== undefined) formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode);
   // Honest outpaint preview (display-only); false = off
   formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0 ?? false));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");

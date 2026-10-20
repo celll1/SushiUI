@@ -49,6 +49,15 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 "batch_size": 1, "width": image.width, "height": image.height,
                 "moss_image_actual": {**deepcopy(actual), "batch_index": index,
                     "requested_batch_size": len(images)}}
+            reconciliation=item_params['moss_image_actual'].get('outpaint_reconciliation')
+            if isinstance(reconciliation,dict):
+                reconciliation['image_index']=index
+                reconciliation['batch_applied']=reconciliation['applied']
+                hf=reconciliation.get('hf',{})
+                if 'items' in hf:
+                    hf['batch_applied']=hf['applied']
+                    hf['applied']=any(item.get('batch_index')==index and item.get('applied') for item in hf['items'])
+                reconciliation['applied']=any(item.get('batch_index')==index and item.get('applied') for item in reconciliation.get('items',[]))
             inloop = item_params["moss_image_actual"].get("postprocessing", {}).get("flatten_in_loop")
             if isinstance(inloop, dict):
                 inloop["batch_applied"] = inloop["applied"]

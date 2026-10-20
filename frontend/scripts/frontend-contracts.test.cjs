@@ -605,3 +605,23 @@ test('BDR transport preserves zeros and omits absent expert values', async () =>
     assert.equal(boundaryRelaxationWasApplied({moss_image_actual:actual}),applied);
   assert.equal(boundaryRelaxationWasApplied({}),undefined);
 });
+test('outpaint reconciliation transport honors server defaults and explicit false/zero', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  const options={outpaint_seam_fix:false,outpaint_seam_membrane:false,outpaint_seam_membrane_band:0,outpaint_seam_tone_strength:0,
+    outpaint_seam_tone_band:0,outpaint_seam_offset_prop:0,outpaint_paste_feather_px:0,outpaint_preserve_mode:'exact'};
+  await api.generateOutpaint({},image);await api.generateOutpaint(options,image);
+  for (const [key,value] of Object.entries(options)){assert.equal(sent[0].get(key),null);assert.equal(sent[1].get(key),String(value));}
+  const {outpaintReconciliationWasApplied,outpaintEffectivePreserveMode}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]){
+    const actual={outpaint_reconciliation:{applied,effective_preserve_mode:'vae_reconstruct'}};
+    for(const data of [actual,JSON.stringify(actual)]){
+      assert.equal(outpaintReconciliationWasApplied({moss_image_actual:data}),applied);
+      assert.equal(outpaintEffectivePreserveMode({moss_image_actual:data}),'vae_reconstruct');
+    }
+  }
+  assert.equal(outpaintEffectivePreserveMode({moss_image_actual:{outpaint_reconciliation:{effective_preserve_mode:'invalid'}}}),undefined);
+});

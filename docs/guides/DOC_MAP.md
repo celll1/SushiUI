@@ -404,3 +404,5 @@ and must not be referenced as current contracts.
 - [MOSS spatial operators](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md): packed/CNN/phase CNN joint-caption semantics, calibrated conversion and strict artifact binding.
 - [MOSS boundary relaxation](../audits/MOSS_IMAGE_BOUNDARY_RELAXATION_2026_10.md): native-flow soft/noised pins, salient feather preservation, applied receipts and CPU acceptance.
 - [MOSS Regional Attention](../audits/MOSS_IMAGE_REGIONAL_ATTENTION_2026_10.md): read-only joint-caption K/V, spatial log-bias, true-length/phase RoPE, query memory bounds and CPU acceptance.
+
+- [MOSS outpaint pixel reconciliation](../audits/MOSS_IMAGE_OUTPAINT_PIXELS_2026_10.md): shared seam/paste controls, native HF reconstruction, effective defaults and CPU/official-VAE acceptance.

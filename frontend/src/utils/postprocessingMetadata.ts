@@ -53,3 +53,12 @@ export function regionalEffectiveMethod(parameters: unknown): string | undefined
 export function boundaryRelaxationWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["boundary_relaxation"]);
 }
+
+export function outpaintReconciliationWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["outpaint_reconciliation"]);
+}
+
+export function outpaintEffectivePreserveMode(parameters: unknown): string | undefined {
+  const value=operationRecord(parameters,["outpaint_reconciliation"])?.effective_preserve_mode;
+  return value==="exact" || value==="vae_reconstruct" || value==="vae_reconstruct_hf" ? value : undefined;
+}

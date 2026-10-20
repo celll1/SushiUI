@@ -78,7 +78,7 @@ def test_edit_zero_strength_black_mask_and_keep_pixels(manager):
 def test_outpaint_places_original_and_retains_actual_metadata(manager):
     original=Image.new('RGB',(16,16),(250,3,100))
     values=params(OUTPAINT_DEFAULTS,canvas_width=48,canvas_height=32,place_x=16,place_y=0,
-                  place_width=16,place_height=16,mask_blur=0)
+                  place_width=16,place_height=16,mask_blur=0,outpaint_paste_feather_px=0)
     images,_,_=manager.generate_outpaint(values,original)
     assert images[0].size==(48,32)
     assert images[0].crop((16,0,32,16)).tobytes()==original.tobytes()

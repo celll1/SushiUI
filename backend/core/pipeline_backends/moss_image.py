@@ -166,6 +166,11 @@ class MossImageMixin:
         params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
         params['moss_image_actual']['regional_prompt']=describe_region(region_options,mask_image is not None)
         params['moss_image_actual']['seam_structure']=describe_seam(seam_options,mask_image is not None)
+        outpaint_options=values.get('_moss_outpaint_reconcile')
+        hf=None
+        if outpaint_options is not None:
+            from core.models.moss_image.outpaint_reconciliation import describe as describe_outpaint
+            params['moss_image_actual']['outpaint_reconciliation']=describe_outpaint(outpaint_options)
         params['moss_image_actual']['boundary_relaxation']=describe_boundary(boundary_options,mask_image is not None)
         region_active=mask_image is not None and region_requested(region_options)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
@@ -326,12 +331,26 @@ class MossImageMixin:
                 vae.to(device)
                 pixels=torch.from_numpy(np.array(init_image,dtype=np.float32)/127.5-1).permute(2,0,1)[None].to(device)
                 source=encode_images(vae,pixels,sample=False)
-                if drift:
-                    cancel()
-                    with torch.no_grad():reference=decode_latents(vae,source)
-                    drift_record['reference_decodes']=1
-                    dc_bias=measure_dc_bias(reference,pixels)
-                    drift_record.update(rgb_bias=dc_bias.flatten().detach().cpu().tolist(),reason='measured')
+                hf_requested=outpaint_options is not None and outpaint_options['outpaint_preserve_mode']=='vae_reconstruct_hf'
+                if drift or hf_requested:
+                    cancel();reference=None
+                    try:
+                        with torch.no_grad():reference=decode_latents(vae,source)
+                    except Exception:
+                        if drift:raise
+                        warn('MOSS outpaint HF reference decode failed; using uniform VAE reconstruction','outpaint_hf_reference_failed')
+                    if drift:
+                        drift_record['reference_decodes']=1
+                        dc_bias=measure_dc_bias(reference,pixels)
+                        drift_record.update(rgb_bias=dc_bias.flatten().detach().cpu().tolist(),reason='measured')
+                    if hf_requested:
+                        from core.models.moss_image.outpaint_reconciliation import HighFrequency
+                        record=params['moss_image_actual']['outpaint_reconciliation'];record['hf'].update(reference_decodes=int(reference is not None),shared_with_drift=drift)
+                        if reference is not None:
+                            try:hf=HighFrequency(pixels,reference,values['_moss_outpaint_rect'],flatten,dc_bias,record['hf'])
+                            except ValueError:
+                                warn('MOSS outpaint HF reference geometry is invalid; using uniform VAE reconstruction','outpaint_hf_reference_invalid')
+                        if hf is None:record['hf']['reason']='reference_unavailable';record['effective_preserve_mode']='vae_reconstruct'
                     del reference
                     cancel()
                 source=source.repeat(batch,1,1,1)
@@ -387,11 +406,15 @@ class MossImageMixin:
             cancel()
             vae.to(device)
             with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
-            pixels=to_uint8(decoded,flatten,dc_bias)
+            pixels=to_uint8(decoded,flatten,dc_bias) if hf is None else hf.to_uint8(decoded)
             if dc_bias is not None:drift_record.update(applied=True,reason='applied')
             params['moss_image_actual']['postprocessing']['color_flatten']['applied']=bool(flatten)
             images=[Image.fromarray(value) for value in pixels]
-            if mask_image is not None:images=[Image.composite(image,init_image,mask_image if boundary is None else boundary.pixel_mask(mask_image,index)) for index,image in enumerate(images)]
+            if outpaint_options is not None:
+                from core.models.moss_image.outpaint_reconciliation import raw_canvas
+                images=[raw_canvas(image,init_image,mask_image,values['_moss_outpaint_rect'],outpaint_options['outpaint_preserve_mode']) for image in images]
+                if boundary is not None:params['_moss_outpaint_bdr_masks']=[boundary.pixel_mask(mask_image,index) for index in range(len(images))]
+            elif mask_image is not None:images=[Image.composite(image,init_image,mask_image if boundary is None else boundary.pixel_mask(mask_image,index)) for index,image in enumerate(images)]
             return images,seed,ancestral
         finally:
             cleanup=[finish_compile,finish_swap,session.release]
@@ -418,6 +441,10 @@ class MossImageMixin:
     def _generate_outpaint_moss_image(self,params,input_image,progress_callback=None,step_callback=None):
         from api.param_defaults import OUTPAINT_DEFAULTS
         from core.inference.outpaint_utils import build_outpaint_canvas,build_outpaint_mask
+        from api.error_handlers import ValidationError
+        from core.models.moss_image.outpaint_reconciliation import settings as reconcile_settings,describe as describe_reconciliation,finish as finish_reconciliation
+        try:reconcile_options=reconcile_settings(params)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.vae_alignment import latent_geometry
         from core.models.moss_image.residual_unet import spatial_alignment
         model=self.moss_image_components['transformer']
@@ -425,12 +452,11 @@ class MossImageMixin:
         ah,aw=spatial_alignment(model)
         canvas,placed,rect=build_outpaint_canvas(input_image,params,align=stride*math.lcm(ah,aw))
         from core.models.moss_image.boundary_relaxation import settings as boundary_settings
-        from core.inference.outpaint_utils import build_paste_alpha,paste_preserved_region
         try:boundary_options=boundary_settings(params)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         boundary_on=boundary_options['boundary_relax_strength']>0
         mask=build_outpaint_mask(canvas.size,rect,0 if boundary_on else params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
-        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0,'_moss_outpaint_bdr':True}
+        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0,'_moss_outpaint_bdr':True,'_moss_outpaint_reconcile':reconcile_options,'_moss_outpaint_rect':rect}
         outpaint_control=None
         if params.get('outpaint_controlnet_enable',OUTPAINT_DEFAULTS['outpaint_controlnet_enable']):
             from core.models.moss_image.control_outpaint import canvas_condition
@@ -447,13 +473,16 @@ class MossImageMixin:
             if 'pin_relax' in outpaint_control:
                 outpaint_control['pin_relax']['applied']=work['moss_image_actual'].pop('outpaint_pin_relax_applied',False)
             work['moss_image_actual']['outpaint_control']=outpaint_control
+        from api.generation_status import add_warning
+        def warn(message,code):add_warning(message,code=code)
+        def cancel():
+            if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
         boundary_record=work['moss_image_actual']['boundary_relaxation']
-        alpha=build_paste_alpha(rect,canvas.size,2.*stride,float(stride)) if boundary_on and boundary_record.get('effective_paste')=='feather' and boundary_record['paste_applied'] else None
-        if alpha is not None:
-            from api.generation_status import add_warning
-            add_warning(f'MOSS boundary feather paste retains model rendering in salient keep-side cells within a {3*stride}-pixel seam transition; the deep interior stays exact',code='boundary_relax_feather_nonexact')
-        images=[paste_preserved_region(image,placed,rect,alpha) for image in images]
-        boundary_record['paste_strip_pixels']=3*stride if alpha is not None else 0
+        record=work['moss_image_actual'].setdefault('outpaint_reconciliation',describe_reconciliation(reconcile_options))
+        images=finish_reconciliation(images,placed,rect,canvas.size,reconcile_options,record,
+            mask_blur=0 if boundary_on else params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']),
+            boundary=boundary_record,bdr_masks=work.pop('_moss_outpaint_bdr_masks',[]),stride=stride,
+            passthrough=work['moss_image_actual']['sampling']['effective_steps']==0,warn=warn,cancel=cancel)
         params['moss_image_actual']=work['moss_image_actual']
         for key in ('vision_encoder_name','vision_encoder_hash'):
             if key in work:params[key]=work[key]

@@ -19,7 +19,7 @@ from moss_image_results_test import store
 def request(mode,strength,batch=1):
     defaults={'txt2img':GENERATION_DEFAULTS,'img2img':IMG2IMG_DEFAULTS,'inpaint':INPAINT_DEFAULTS,'outpaint':OUTPAINT_DEFAULTS}[mode]
     values=params(defaults,color_flatten_strength=strength,batch_size=batch,mask_blur=0,denoising_strength=.6)
-    if mode=='outpaint':values.update(canvas_width=80,canvas_height=48,place_x=16,place_y=0)
+    if mode=='outpaint':values.update(canvas_width=80,canvas_height=48,place_x=16,place_y=0,outpaint_seam_fix=False,outpaint_paste_feather_px=0)
     return values
 
 

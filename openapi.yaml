@@ -21196,6 +21196,7 @@ components:
                 to the generated pixels only. Applied after generation and
                 before the final unconditional paste, so the preserved rect is
                 never altered. Disable to see the model's raw output.
+                MOSS uses the same generated-side exposure correction before membranes and final paste; uniform VAE preserve modes skip paste corrections.
               example: true
             outpaint_boundary_color_strength:
               type: number
@@ -21512,6 +21513,7 @@ components:
                 within `outpaint_seam_membrane_band` pixels. Runs after
                 `outpaint_seam_fix` and before the final unconditional
                 paste. False = off (the underlying module is not imported).
+                MOSS supports this generated-side membrane using the unpasted keep reconstruction as boundary data.
               example: false
             outpaint_seam_membrane_band:
               type: integer
@@ -21521,6 +21523,7 @@ components:
                 Taper band width, in pixels, over which the seam membrane's
                 correction fades to zero. 0 = automatic
                 (clamp(max(canvas_width, canvas_height) // 8, 64, 256)).
+                MOSS forwards this pixel band unchanged to the shared harmonic membrane; zero retains its shared auto band.
               example: 0
             outpaint_seam_tone_strength:
               type: number
@@ -21540,6 +21543,7 @@ components:
                 `outpaint_seam_membrane` and before the final unconditional
                 paste; the preserved region remains byte-identical. Scales
                 the applied offset; 0 = off (the module is not imported).
+                MOSS supports the shared generated-side cross-seam tone correction after the harmonic membrane.
               example: 0.0
             outpaint_seam_tone_band:
               type: integer
@@ -21548,6 +21552,7 @@ components:
               description: |
                 Decay band width, in pixels, over which the cross-seam tone
                 membrane's offset fades to zero. 0 = automatic (16 px).
+                MOSS forwards this pixel band to the shared tone membrane; zero retains its shared auto band.
               example: 0
             outpaint_seam_offset_prop:
               type: number
@@ -21574,6 +21579,7 @@ components:
                 `outpaint_paste_feather_px`) plus a CN-driven generation frame
                 (a training property), which this generated-side propagation
                 does not correct cleanly, so it ships off.
+                MOSS supports shared generated-side offset propagation after exposure, harmonic and tone correction.
               example: 0.0
             outpaint_paste_feather_px:
               type: integer
@@ -21594,6 +21600,7 @@ components:
                 preserved rectangle stays byte-identical at the edge (the hard
                 seam line returns). Only the N-row/column band loses
                 byte-exactness when > 0; the rest of the rectangle is unaffected.
+                MOSS now honors the existing 24-pixel default. This edge band overrides BDR paste alpha, including crop-mask Control; zero selects strict paste unless BDR feather is independently active.
               example: 24
             outpaint_preserve_mode:
               type: string
@@ -21601,9 +21608,9 @@ components:
               default: exact
               description: |
                 Preserved-region compositing mode. `exact` (default) is the
-                current byte-exact behavior: the preserved rectangle is
-                pasted pixel-for-pixel from the input, unchanged by this
-                parameter's existence. `vae_reconstruct` outputs a single
+                input-paste behavior: the preserved rectangle is copied from
+                the input, except for any selected paste-feather or BDR strip.
+                Set paste feather to zero and BDR to exact for strict preservation. `vae_reconstruct` outputs a single
                 uniform VAE decode of the whole canvas with no paste at all
                 -- the preserved region becomes a VAE reconstruction of the
                 input rather than byte-identical to it, removing the hard
@@ -21614,10 +21621,11 @@ components:
                 uniform decode, tapering that restoration to zero over the
                 rows/columns closest to the boundary so the boundary itself
                 still matches the uniform decode exactly. `vae_reconstruct_hf`
-                is implemented for SD1.5/SDXL; on other architectures it
+                is implemented for SD1.5/SDXL/MOSS; on other architectures it
                 falls back to the `vae_reconstruct` behavior. Both non-`exact`
                 modes make the preserved region not byte-identical to the
                 input and emit a warning.
+                MOSS supports all three modes with its active codec. HF uses the unnoised source reference decode, shared with drift correction, and a raised-cosine keep-side residual in the same postprocessed RGB space. Reference failure warns and records effective vae_reconstruct. Nonexact modes bypass exposure, membranes and paste feather. Passthrough uses exact input without codec work.
               example: exact
             outpaint_preview_unpinned_x0:
               type: boolean

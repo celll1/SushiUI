@@ -418,6 +418,7 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "region_mask_feather",
   ],
   seam: [
+    "outpaint_seam_fix",
     "outpaint_seam_membrane",
     "outpaint_seam_membrane_band",
     "outpaint_seam_tone_strength",
@@ -486,10 +487,11 @@ function isOutpaintOptionsTabActive(tabId: OutpaintOptionsTabId, params: Outpain
       return !!(params.region_prompt?.trim() || params.region_negative_prompt?.trim());
     case "seam":
       return (
-        (params.outpaint_seam_offset_prop ?? 0.0) > 0 ||
-        (params.outpaint_seam_tone_strength ?? 0) > 0 ||
+        Boolean(params.outpaint_seam_fix) ||
+        Number(params.outpaint_seam_offset_prop ?? DEFAULT_PARAMS.outpaint_seam_offset_prop) > 0 ||
+        Number(params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength) > 0 ||
         !!params.outpaint_seam_membrane ||
-        (params.outpaint_paste_feather_px ?? 24) > 0 ||
+        Number(params.outpaint_paste_feather_px ?? DEFAULT_PARAMS.outpaint_paste_feather_px) > 0 ||
         (params.outpaint_preserve_mode ?? "exact") !== "exact"
       );
     case "continuity":
@@ -528,6 +530,10 @@ interface OutpaintPanelProps {
 export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) {
   const { isBackendReady, modelInfo, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, refreshModelInfo, sliderBounds } = useStartup();
   const [params, setParams] = useState<OutpaintPanelParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    const value=(generationDefaults?.outpaint as Partial<ApiOutpaintParams> | undefined)?.outpaint_seam_fix;
+    if (typeof value === "boolean") setParams(prev=>prev.outpaint_seam_fix===undefined ? {...prev,outpaint_seam_fix:value} : prev);
+  },[generationDefaults,params.outpaint_seam_fix]);
   const [nativeReferenceImages, setNativeReferenceImages] = useState<File[]>([]);
   useEffect(() => {
     if (modelInfo?.type && modelInfo.type !== "moss_image") {
@@ -2489,6 +2495,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
     seam: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-3">
+          <div className="text-sm font-medium text-gray-300">Exposure Seam Harmonizer</div>
+          <p className="text-xs text-gray-500">Matches generated-side exposure before the seam corrections and final paste. VAE reconstruction modes skip these paste corrections.</p>
+          <label className="flex items-center space-x-2">
+            <input type="checkbox" checked={Boolean(params.outpaint_seam_fix)} disabled={isGenerating || params.outpaint_seam_fix===undefined}
+              onChange={e=>setParams({...params,outpaint_seam_fix:e.target.checked})} />
+            <span>Enable exposure harmonization</span>
+          </label>
+        </div>
         {/* Seam Membrane: post-decode harmonic boundary-offset blend.
             Adjusts generated pixels to meet the preserved boundary
             exactly; the preserved region remains byte-identical. See
@@ -2505,7 +2520,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             <input
               type="checkbox"
               id="outpaint_seam_membrane"
-              checked={params.outpaint_seam_membrane ?? false}
+              checked={params.outpaint_seam_membrane ?? DEFAULT_PARAMS.outpaint_seam_membrane}
               onChange={(e) => setParams({ ...params, outpaint_seam_membrane: e.target.checked })}
               disabled={isGenerating}
               className="w-4 h-4"
@@ -2520,7 +2535,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               min={0}
               max={256}
               step={8}
-              value={params.outpaint_seam_membrane_band ?? 0}
+              value={params.outpaint_seam_membrane_band ?? DEFAULT_PARAMS.outpaint_seam_membrane_band}
               onChange={(e) => setParams({ ...params, outpaint_seam_membrane_band: parseInt(e.target.value, 10) })}
             />
           )}
@@ -2545,16 +2560,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2.0}
             step={0.05}
-            value={params.outpaint_seam_tone_strength ?? 0.0}
+            value={params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength}
             onChange={(e) => setParams({ ...params, outpaint_seam_tone_strength: parseFloat(e.target.value) })}
           />
-          {(params.outpaint_seam_tone_strength ?? 0) > 0 && developerMode && (
+          {Number(params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength) > 0 && developerMode && (
             <Slider
               label="Decay Band (px, 0 = auto)"
               min={0}
               max={64}
               step={2}
-              value={params.outpaint_seam_tone_band ?? 0}
+              value={params.outpaint_seam_tone_band ?? DEFAULT_PARAMS.outpaint_seam_tone_band}
               onChange={(e) => setParams({ ...params, outpaint_seam_tone_band: parseInt(e.target.value, 10) })}
             />
           )}
@@ -2581,7 +2596,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2.0}
             step={0.05}
-            value={params.outpaint_seam_offset_prop ?? 0.0}
+            value={params.outpaint_seam_offset_prop ?? DEFAULT_PARAMS.outpaint_seam_offset_prop}
             onChange={(e) => setParams({ ...params, outpaint_seam_offset_prop: parseFloat(e.target.value) })}
           />
         </div>
@@ -2606,7 +2621,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={64}
             step={1}
-            value={params.outpaint_paste_feather_px ?? 24}
+            value={params.outpaint_paste_feather_px ?? DEFAULT_PARAMS.outpaint_paste_feather_px}
             onChange={(e) => setParams({ ...params, outpaint_paste_feather_px: parseInt(e.target.value, 10) })}
           />
         </div>
@@ -2628,19 +2643,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           <div className="text-sm font-medium text-gray-300">Preserved-Region Compositing Mode</div>
           <p className="text-xs text-gray-500">
             Controls how the preserved (placed input) rectangle is combined with the generated surroundings.
-            &quot;Exact&quot; keeps the input byte-for-byte identical. The other two modes replace it with a VAE
+            &quot;Exact&quot; copies the input except for the selected paste-feather edge band. Set paste feather to 0 for strict byte preservation. The other two modes replace it with a VAE
             reconstruction of the input (not byte-identical) in exchange for a boundary with no hard raw/decoded
             pixel discontinuity; &quot;VAE reconstruct + HF restore&quot; additionally restores the input&apos;s own
-            high-frequency detail on top of that reconstruction (implemented for SD1.5/SDXL only).
+            high-frequency detail on top of that reconstruction (implemented for SD1.5/SDXL/MOSS).
           </p>
           <Select
             label="Preserve Mode"
             options={[
-              { value: "exact", label: "Exact (byte-identical input, default)" },
+              { value: "exact", label: "Exact (paste feather controls the edge band)" },
               { value: "vae_reconstruct", label: "VAE reconstruct (uniform decode, not byte-identical)" },
-              { value: "vae_reconstruct_hf", label: "VAE reconstruct + HF restore (not byte-identical, SD1.5/SDXL)" },
+              { value: "vae_reconstruct_hf", label: "VAE reconstruct + HF restore (not byte-identical, SD1.5/SDXL/MOSS)" },
             ]}
-            value={params.outpaint_preserve_mode || "exact"}
+            value={params.outpaint_preserve_mode ?? DEFAULT_PARAMS.outpaint_preserve_mode}
             onChange={(e) => setParams({ ...params, outpaint_preserve_mode: e.target.value as "exact" | "vae_reconstruct" | "vae_reconstruct_hf" })}
           />
         </div>

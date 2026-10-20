@@ -30,6 +30,10 @@ only against a known, exact-bucket non-offloaded base at the default transfer
 threshold. An OOM sentinel is not such a measurement. Unknown buckets retain
 the configured seed and reactive OOM protection; no extra training forward is
 introduced for calibration. This does not guarantee a cold seed will fit.
+An exact-bucket default-threshold offloaded measurement can establish its
+residual footprint directly even while the non-offloaded base is unknown.
+The dispatcher can reuse that measured offload without permanently escalating
+to a lower transfer threshold; it does not invent an unmeasured base peak.
 
 Automatic activation dispatch differs from block-checkpoint CPU offload.
 Setting `cpu_offload_checkpointing=false` does not disable automatic dispatch.

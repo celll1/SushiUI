@@ -348,6 +348,7 @@ class ActivationDispatcher:
         # the cached measurement of one silently answers for the other.
         self._act_cache = {}
         self._measured_base = set()
+        self._offloaded_act_cache = {}
         # Per-sample activation samples (latent_volume, activation_GB_per_sample) from
         # measured steps, used to fit a 2-TERM model for UNSEEN buckets:
         #     act_per_sample ~= a + b * latent_volume        (volume = lh*lw*lt)
@@ -395,6 +396,7 @@ class ActivationDispatcher:
         key = self._bucket(lh, lw, bs, lt)
         self._act_cache[key] = max(self._act_cache.get(key, 0.0), 1.0e6)
         self._measured_base.discard(key)
+        self._offloaded_act_cache.pop(key, None)
 
     @staticmethod
     def _fit_2term(pts, seed_slope):
@@ -463,6 +465,9 @@ class ActivationDispatcher:
         act = self.base_act(lh, lw, bs, lt)
         if act <= headroom_gb:
             return "fast"
+        measured_residual = self._offloaded_act_cache.get(self._bucket(lh, lw, bs, lt))
+        if measured_residual is not None:
+            return 'offload' if measured_residual <= headroom_gb else 'escalate'
         # Prefer pure offload whenever the calibrated post-offload footprint fits:
         # peak_with_offload ~= base_act - offloadable. Micro-batching (escalate) is
         # only chosen when even offload leaves the bucket over headroom, because
@@ -541,14 +546,16 @@ class ActivationDispatcher:
         if act <= 0 or eb <= 0 or volume <= 0:
             return
         if mode == "offload":
+            at_default = (measured_threshold_bytes is None
+                          or measured_threshold_bytes == self.threshold_bytes)
+            if at_default:
+                self._offloaded_act_cache[self._bucket(lh, lw, bs, lt)] = act * (bs / eb)
             if not recover_base_from_offload:
                 # Sequential region backward accumulates transfer bytes across
                 # regions although only one region is live. Do not reinterpret
                 # that cumulative traffic as a simultaneous base footprint.
                 key = self._bucket(lh, lw, bs, lt)
                 known_base = self._act_cache.get(key)
-                at_default = (measured_threshold_bytes is None
-                              or measured_threshold_bytes == self.threshold_bytes)
                 if known_base is not None and key in self._measured_base and at_default:
                     resident_full = act * (bs / eb)
                     observed = max(0.0, known_base - resident_full)

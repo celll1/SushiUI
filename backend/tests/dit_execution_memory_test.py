@@ -65,11 +65,15 @@ def test_sequential_lowered_threshold_and_oom_sentinel_do_not_measure_default_sa
     dispatcher.record(96,96,4,'base',peak_gb=20,resident_gb=12)
     dispatcher.record(96,96,4,'offload',peak_gb=16,resident_gb=12,
         offloaded_gb=8,recover_base_from_offload=False,measured_threshold_bytes=256*1024)
-    assert not dispatcher._offload_cache
+    assert not dispatcher._offload_cache and not dispatcher._offloaded_act_cache
     dispatcher.mark_overflow(96,96,4)
     dispatcher.record(96,96,4,'offload',peak_gb=16,resident_gb=12,
         offloaded_gb=8,recover_base_from_offload=False)
     assert not dispatcher._offload_cache and dispatcher.base_act(96,96,4) == 1e6
+    assert dispatcher.decide(96,96,4,6)=='offload'
+    assert dispatcher.decide(96,96,4,3)=='escalate'
+    dispatcher.mark_overflow(96,96,4)
+    assert not dispatcher._offloaded_act_cache
 
 
 def test_api_default_and_config_preserve_explicit_checkpoint_placement():

@@ -4492,7 +4492,9 @@ class BaseTrainer(ABC):
             refuse_resume(read_metadata(checkpoint_path))
             self.model_path=checkpoint_path
             from core.training.ops.moss_image_ops import load_components
-            load_components(self)
+            self._moss_loading_checkpoint=checkpoint_path
+            try:load_components(self)
+            finally:del self._moss_loading_checkpoint
             return
 
         if self.is_ming_image_01:
@@ -5221,7 +5223,7 @@ class BaseTrainer(ABC):
         '_vision_encoder_step_XXXXXX.safetensors', independent of the main model format.
         """
         ve_obj = getattr(self, 'vision_encoder', None)
-        if ve_obj is None:
+        if getattr(self,'is_moss_image',False) or ve_obj is None:
             return
 
         try:
@@ -16035,10 +16037,10 @@ class BaseTrainer(ABC):
         latent_encoding_mode: str = "swap_onthefly",
         latent_encoding_swap_interval: int = 256,
         use_reference_images: bool = False,
-        train_vision_encoder: bool = False,
-        vision_encoder_path: Optional[str] = None,
-        vision_encoder_lr: Optional[float] = None,
-        gradient_routing_ve: bool = False,
+        train_vision_encoder: bool = _TRAINING_DEFAULTS["train_vision_encoder"],
+        vision_encoder_path: Optional[str] = _TRAINING_DEFAULTS["vision_encoder_path"],
+        vision_encoder_lr: Optional[float] = _TRAINING_DEFAULTS["vision_encoder_lr"],
+        gradient_routing_ve: bool = _TRAINING_DEFAULTS["gradient_routing_ve"],
         param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
         param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
         priority_training: Optional[Dict] = None,
@@ -16104,7 +16106,7 @@ class BaseTrainer(ABC):
                 convergence_diagnostics_enable=convergence_diagnostics_enable,
                 regularization_type=getattr(self,'regularization_type',None),
                 use_reference_images=use_reference_images,train_vision_encoder=train_vision_encoder,
-                vision_encoder_path=vision_encoder_path)
+                vision_encoder_path=vision_encoder_path,vision_encoder_lr=vision_encoder_lr,gradient_routing_ve=gradient_routing_ve)
 
         from core.training.mnt import MNTNoiseWindow, normalize_mnt_noise_mode
 
@@ -16265,7 +16267,7 @@ class BaseTrainer(ABC):
                 "bucket_strategy": bucket_strategy,
                 "multi_resolution_mode": multi_resolution_mode,
                 "use_reference_images": use_reference_images,
-                "vision_encoder_path": vision_encoder_path,
+                "vision_encoder_path": None if self.is_moss_image else vision_encoder_path,
                 "crop": {key: value for key, value in self.config.items()
                          if key.startswith("crop_") or key.startswith("full_crop_")},
             }
@@ -16284,12 +16286,12 @@ class BaseTrainer(ABC):
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
-        if vision_encoder_path and not _sd_ve_arch:
+        if vision_encoder_path and not (_sd_ve_arch or self.is_moss_image):
             raise ValueError(
                 "vision_encoder_path is supported only for SD1.5/SDXL training; "
                 f"selected architecture is {_arch_name or 'unknown'}"
             )
-        if train_vision_encoder and not vision_encoder_path:
+        if train_vision_encoder and not vision_encoder_path and not self.is_moss_image:
             raise ValueError("train_vision_encoder=True requires vision_encoder_path")
         if _sd_ve_arch and vision_encoder_path and not use_reference_images:
             print(
@@ -16312,7 +16314,11 @@ class BaseTrainer(ABC):
                     "vision encoder; it will be ignored"
                 )
 
-        if vision_encoder_path:
+        if self.is_moss_image:
+            from core.models.moss_image.external_training import prepare
+            prepare(self,train_vision_encoder=train_vision_encoder,vision_encoder_path=vision_encoder_path,
+                vision_encoder_lr=vision_encoder_lr,gradient_routing_ve=gradient_routing_ve)
+        elif vision_encoder_path:
             print(f"{self.log_prefix} Vision Encoder: Loading from {vision_encoder_path}")
             try:
                 from core.vision_encoder import SigLIP2VisionEncoderWrapper
@@ -16390,6 +16396,9 @@ class BaseTrainer(ABC):
         ):
             text_encoder_trainable = True
             print(f"{self.log_prefix}   Chimera bridge trainable -> recompute conditioning each step")
+
+        if self.is_moss_image and train_vision_encoder:
+            text_encoder_trainable=True
 
         # Log trainable parameter counts (U-Net + Text Encoders)
         unet_obj = getattr(self, 'unet', None) or getattr(self, 'transformer', None)
@@ -20736,7 +20745,7 @@ class BaseTrainer(ABC):
                         # and stays there for the entire training — no per-batch offloading.
                         # When train_vision_encoder=False, VE is moved to GPU for encoding and back to CPU after.
                         ve_obj = getattr(self, 'vision_encoder', None)
-                        if ve_obj is not None and mnt_text_embeddings is not None and not self.is_flux2 and not self.is_zimage:
+                        if ve_obj is not None and mnt_text_embeddings is not None and not self.is_flux2 and not self.is_zimage and not self.is_moss_image:
                             train_ve = getattr(self, '_train_vision_encoder', False)
                             ref_paths = [_item.get("reference_images", [None])[0] for _item, _ in batch]
                             batch_has_ref = any(p is not None for p in ref_paths)
@@ -22453,6 +22462,9 @@ class BaseTrainer(ABC):
                     component = LORA_COMPONENT_UNET
                 bucket = grad_norm_bucket(component)
                 entries.extend((param, bucket) for param in lora_layer.parameters())
+
+            if getattr(self,'is_moss_image',False) and getattr(self,'_train_vision_encoder',False):
+                entries.extend((parameter,'ve') for parameter in self.vision_encoder.parameters())
 
             if unclassified and not hasattr(self, "_grad_norm_unclassified_warned"):
                 print(

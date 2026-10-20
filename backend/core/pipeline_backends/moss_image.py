@@ -185,8 +185,8 @@ class MossImageMixin:
             if references:
                 from core.models.moss_image.reference_training import read_conditioning as read_references,validate_generation
                 recipes=[self.moss_image_components.get('reference_training_recipe')]
-                recipes.extend(read_references(file.metadata) for file in adapter_files)
-                recipes.extend(row.get('reference_training') for row in control_metadata)
+                recipes.extend(read_references(file.metadata) for file in adapter_files if file.strength and (file.apply_to_unet or file.apply_to_text_encoder))
+                recipes.extend(row.get('reference_training') for row in control_metadata if row.get('strength'))
                 try:validate_generation(recipes,processor_receipt)
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
             if values['vae_tiling']:vae.enable_tiling()

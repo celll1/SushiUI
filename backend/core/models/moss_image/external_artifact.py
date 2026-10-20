@@ -87,7 +87,12 @@ def current(trainer):
 
 def contract(trainer):
     vision=current(trainer)
-    return None if vision is None else dict(vision._moss_external_record)
+    from .external_training import active,runtime
+    if active(trainer):return runtime(trainer)
+    if vision is None:return None
+    record=dict(vision._moss_external_record)
+    if trainer.config.get('gradient_routing_ve'):record['gradient_routing']='per-item-language-detach-v1'
+    return record
 
 
 def payload(trainer):
@@ -98,11 +103,16 @@ def payload(trainer):
 
 
 def adopt(trainer,path,*,initializing=False):
-    record=inspect_source(path);present=contract(trainer)
+    record=inspect_source(path);owner=current(trainer)
+    present=None if owner is None else owner._moss_external_record
     if record is None:
         if present is not None and not initializing:raise ValueError('MOSS continuation lost its external vision asset')
         return
-    if present is not None and present!=record:raise ValueError('MOSS external vision asset differs from the frozen training source')
+    from .external_training import compatible
+    if present is not None and not compatible(present,record):
+        raise ValueError('MOSS external vision asset differs from the training source')
+    if getattr(trainer,'moss_external_parameters',None) is not None:
+        raise ValueError('MOSS external VE weights must restore before optimizer preparation')
     with torch.random.fork_rng(devices=[]):
         vision=load_payload(entry(path),target_dim=trainer.transformer.config.text_dim)
     if vision._moss_external_record!=record:raise ValueError('MOSS external vision asset changed during restoration')
@@ -138,7 +148,7 @@ def checkpoint_scope(trainer):
 
 
 def require_reference_asset(metadata,record):
-    from .reference_contract import read_conditioning,EXTERNAL_FORMAT as FORMAT
+    from .reference_contract import read_conditioning,EXTERNAL_FORMAT,MUTABLE_FORMAT
     reference=read_conditioning(metadata)
-    if reference is not None and reference['format']==FORMAT and record is None:
+    if reference is not None and reference['format'] in (EXTERNAL_FORMAT,MUTABLE_FORMAT) and record is None:
         raise ValueError('MOSS external reference conditioning requires its owned VE payload')

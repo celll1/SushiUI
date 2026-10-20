@@ -1,5 +1,7 @@
 # MOSS inherited frozen SigLIP2 reference training
 
+Update: external VE updates, public source/LR/routing and optimizer/EMA/pending ownership are now integrated in the [training follow-up](MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md). This document records the earlier frozen-reference boundary.
+
 This extends the [primary-asset milestone](MOSS_IMAGE_EXTERNAL_ASSETS_2026_10.md).
 The inherited SigLIP2 model, header and processor now condition the actual
 reference-training objective. The shared `use_reference_images` switch selects

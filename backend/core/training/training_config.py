@@ -805,10 +805,10 @@ def _build_train_section(
     if include_vision_encoder:
         if p.get("vision_encoder_path"):
             train["vision_encoder_path"] = p["vision_encoder_path"]
-        train["train_vision_encoder"] = p.get("train_vision_encoder", False)
+        train["train_vision_encoder"] = p.get("train_vision_encoder", _TD["train_vision_encoder"])
         if p.get("vision_encoder_lr") is not None:
             train["vision_encoder_lr"] = p["vision_encoder_lr"]
-        train["gradient_routing_ve"] = p.get("gradient_routing_ve", False)
+        train["gradient_routing_ve"] = p.get("gradient_routing_ve", _TD["gradient_routing_ve"])
 
     # Param tracking
     if include_param_tracking:
@@ -1447,7 +1447,7 @@ class TrainingConfigGenerator:
                             component_lr_always_emit=False,
                             bucketing_always_emit=False,
                             include_block_swap=arch == "moss_image",
-                            include_vision_encoder=False,
+                            include_vision_encoder=arch=="moss_image",
                             include_param_tracking=arch=="moss_image",
                             include_reference_images=arch=="moss_image",
                             include_priority_training=arch=="moss_image",

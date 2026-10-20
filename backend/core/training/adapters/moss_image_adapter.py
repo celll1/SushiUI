@@ -64,6 +64,9 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         return install_training(self,lora_layers)
 
     def arch_param_groups(self,lora_layers):
+        if hasattr(self.trainer,'relora_merge_every'):
+            from core.models.moss_image.relora import initialize
+            initialize(self.trainer)
         def dit_lr():return resolve_component_lr(self.trainer,'unet_lr',label='MOSS DiT')
         def bridge_lr():
             value=self.trainer.config.get('adapter_lr')

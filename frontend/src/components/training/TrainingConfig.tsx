@@ -1123,14 +1123,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       use_reference_images: isSDOrSDXLModel(baseModelPath)
         ? !!params.vision_encoder_path
         : params.use_reference_images,
-      vision_encoder_path: isSDOrSDXLModel(baseModelPath)
+      vision_encoder_path: (isSDOrSDXLModel(baseModelPath) || isMossImageModel)
         ? params.vision_encoder_path || null
         : null,
-      train_vision_encoder: isSDOrSDXLModel(baseModelPath)
+      train_vision_encoder: (isSDOrSDXLModel(baseModelPath) || isMossImageModel)
         ? params.train_vision_encoder
         : false,
       vision_encoder_lr: parseComponentLearningRate(localVisionEncoderLrText),
-      gradient_routing_ve: isSDOrSDXLModel(baseModelPath)
+      gradient_routing_ve: (isSDOrSDXLModel(baseModelPath) || isMossImageModel)
         ? params.gradient_routing_ve
         : false,
       timestep_sampling: {
@@ -1767,10 +1767,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.block_swap_h2d_only, params.tread_enable, params.block_skip_rate,
       params.blockskip_enable, trainingDefaults]);
 
-  // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
-  // when moving to an architecture whose reference path is unrelated.
+  // Keep explicit VE selection only on architectures that consume its tokens.
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !baseModelPath) return;
+    if (isMossImageModel) {
+      if (visionEncoderPath && !useReferenceImages) updateParam("use_reference_images", true);
+      return;
+    }
     if (isSDOrSDXLModel(baseModelPath)) {
       if (!!visionEncoderPath !== useReferenceImages) {
         updateParam("use_reference_images", !!visionEncoderPath);
@@ -1784,7 +1787,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       updateParam("use_reference_images", false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseModelPath, visionEncoderPath, useReferenceImages]);
+  }, [baseModelPath, visionEncoderPath, useReferenceImages, isMossImageModel]);
 
   // Keep the pinned parameters at their required values, and record what was
   // replaced. Recorded rather than applied silently: the backend refuses (or
@@ -2214,7 +2217,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
-    if (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder) && textEncodingMode !== "onthefly_gpu") {
+    if (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder) && textEncodingMode !== "onthefly_gpu") {
       setError("MOSS references with Qwen updates require On-the-Fly GPU Encoding. Disable and re-enable reference conditioning to select it.");
       return;
     }
@@ -2362,7 +2365,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       (isMingImageModel && ["lora", "full_finetune"].includes(trainingMethod)) ||
       (isMossImageModel && ["lora", "full_finetune", "relora"].includes(trainingMethod))
     );
-    if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder && !captionBridgeScope) {
+    if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder && !captionBridgeScope && !(isMossImageModel && (trainImageEncoder || trainVisionEncoder))) {
       setError("At least one component (DiT/U-Net or conditioner) must be trained");
       return;
     }
@@ -2596,7 +2599,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               {/* Configure caption types in Dataset Management page for each dataset */}
 
               {/* VE Reconstruction Mode - only shown when VE is configured */}
-              {visionEncoderPath && (
+              {(visionEncoderPath || (isMossImageModel && useReferenceImages)) && (
                 <div className="flex items-center space-x-2 mt-1.5">
                   <input
                     type="checkbox"
@@ -3122,18 +3125,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           )}
         </div>
 
-        {/* Vision Encoder selector — SD/SDXL only, shown below Base Model */}
-        {isSDOrSDXLModel(baseModelPath) && (
+        {/* External reference encoder */}
+        {(isSDOrSDXLModel(baseModelPath) || isMossImageModel) && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-2">
             <label className="block text-xs text-gray-400 font-medium">
               Vision Encoder (SigLIP2)
-              <span className="ml-1 text-gray-500 font-normal">— optional, SD/SDXL only</span>
+              <span className="ml-1 text-gray-500 font-normal">— optional, SD/SDXL/MOSS</span>
             </label>
             <VisionEncoderSelector
               value={visionEncoderPath || null}
               onChange={(path) => {
                 updateParam("vision_encoder_path", path || "");
-                updateParam("use_reference_images", !!path);
+                updateParam("use_reference_images", isMossImageModel ? !!path || useReferenceImages : !!path);
                 if (!path) {
                   updateParam("train_vision_encoder", false);
                   updateParam("gradient_routing_ve", false);
@@ -3142,7 +3145,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               label=""
             />
             <p className="text-xs text-gray-500">
-              Selecting a VE enables reference conditioning. SigLIP2 tokens are appended to the text context for referenced items; items without a reference remain text-conditioned normally.
+              Selecting a VE enables reference conditioning. MOSS requires a local portable SigLIP2 file; a model/checkpoint with an embedded VE can leave this selector empty. Tokens condition referenced items; unpaired items remain text-conditioned.
             </p>
           </div>
         )}
@@ -4875,7 +4878,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 checked={trainImageEncoder} onChange={event => {
                   const enabled = event.target.checked;
                   setParams(prev => ({ ...prev, train_image_encoder: enabled,
-                    ...(enabled ? { use_reference_images: true, text_encoding_mode: "onthefly_gpu" } : {}) }));
+                    ...(enabled ? { use_reference_images: true, text_encoding_mode: "onthefly_gpu", train_vision_encoder: false, gradient_routing_ve: false, vision_encoder_path: "" } : {}) }));
                 }} />Train native Qwen vision</label>
               <p className="text-xs text-gray-500">Requires explicit reference images and live encoding. Language and DiT updates remain independent. Full saves complete Qwen weights; LoRA, ReLoRA and Control train visual Linear adapters, keeping patch projection, position embeddings and norms frozen. ReLoRA requires FP32 weights, computation and factors; packed merge targets require explicit materialization.</p>
               {trainImageEncoder && <label className="block text-xs text-gray-400">Vision LR (empty = base LR)
@@ -5086,14 +5089,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* Vision Encoder LR — shown only when VE is selected on SD/SDXL */}
-            {visionEncoderPath && isSDOrSDXLModel(baseModelPath) && (
+            {((visionEncoderPath && isSDOrSDXLModel(baseModelPath)) || isMossImageModel) && (
               <div className="mt-3 pt-3 border-t border-gray-700 space-y-2">
                 <div className="flex items-center space-x-2">
                   <input
                     type="checkbox"
                     id="train-vision-encoder"
                     checked={trainVisionEncoder}
-                    onChange={(e) => updateParam("train_vision_encoder", e.target.checked)}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      if (isMossImageModel) setParams(prev => ({ ...prev, train_vision_encoder: enabled,
+                        ...(enabled ? { use_reference_images: true, text_encoding_mode: "onthefly_gpu", train_image_encoder: false } : {}) }));
+                      else updateParam("train_vision_encoder", enabled);
+                    }}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
                   />
                   <label htmlFor="train-vision-encoder" className="text-xs text-gray-300 cursor-pointer">
@@ -5125,7 +5133,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
                     />
                     <label htmlFor="gradient-routing-ve" className="text-xs text-gray-300 cursor-pointer">
-                      Block text-encoder gradients on reference batches
+                      Block text-encoder gradients on reference items
                     </label>
                   </div>
                 )}
@@ -7883,10 +7891,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   title={isMossImageModel && useReferenceImages ? "MOSS references support live encoding; frozen Qwen also supports swap, disk cache and CPU prefetch." : requiredValue("text_encoding_mode")?.reason}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500 disabled:opacity-60"
                 >
-                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Swap On-the-Fly (default)</option>
-                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Pre-Encoded Cache (Disk)</option>
+                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder)}>Swap On-the-Fly (default)</option>
+                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder)}>Pre-Encoded Cache (Disk)</option>
                   <option value="onthefly_gpu">On-the-Fly GPU Encoding</option>
-                  <option value="cpu_prefetch" disabled={(isMingImageModel && effectiveTrainTextEncoder) || (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder))}>{isMingImageModel ? "CPU Prefetch (background thread; frozen conditioner only)" : "CPU Prefetch (background thread; TE pinned to CPU)"}</option>
+                  <option value="cpu_prefetch" disabled={(isMingImageModel && effectiveTrainTextEncoder) || (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder))}>{isMingImageModel ? "CPU Prefetch (background thread; frozen conditioner only)" : "CPU Prefetch (background thread; TE pinned to CPU)"}</option>
                 </select>
                 <RequiredValueNote entry={requiredValue("text_encoding_mode")} />
               </div>
@@ -7956,8 +7964,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   title={requiredValue("latent_encoding_mode")?.reason}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500 disabled:opacity-60"
                 >
-                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Swap On-the-Fly (default)</option>
-                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder)}>Pre-Encoded Cache (Disk)</option>
+                  <option value="swap_onthefly" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder)}>Swap On-the-Fly (default)</option>
+                  <option value="pre_encoded_cache" disabled={isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder || trainVisionEncoder)}>Pre-Encoded Cache (Disk)</option>
                   <option value="onthefly_gpu">On-the-Fly GPU Encoding</option>
                 </select>
                 <RequiredValueNote entry={requiredValue("latent_encoding_mode")} />
@@ -8040,8 +8048,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               onChange={(e) => {
                 const enabled = e.target.checked;
                 setParams(prev => ({ ...prev, use_reference_images: enabled,
-                  ...(isMossImageModel && !enabled ? { train_image_encoder: false } : {}),
-                  ...(isMossImageModel && enabled ? { text_encoding_mode: (prev.train_text_encoder || prev.train_image_encoder) ? "onthefly_gpu" : prev.text_encoding_mode } : {}) }));
+                  ...(isMossImageModel && !enabled ? { train_image_encoder: false, train_vision_encoder: false, gradient_routing_ve: false, vision_encoder_path: "" } : {}),
+                  ...(isMossImageModel && enabled ? { text_encoding_mode: (prev.train_text_encoder || prev.train_image_encoder || prev.train_vision_encoder) ? "onthefly_gpu" : prev.text_encoding_mode } : {}) }));
               }}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8052,7 +8060,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p>
               {isMossImageModel
-                ? "Native Qwen image tokens or an inherited frozen SigLIP2 asset condition the positive branch. Static items keep explicit references; journaled online targets remain unpaired. Use live encoding for Qwen language updates, or swap/disk cache/CPU prefetch with frozen Qwen. Native Qwen vision updates require native references; inherited SigLIP2 stays frozen. CFG dropout removes both caption and references."
+                ? "Native Qwen image tokens or an inherited frozen SigLIP2 asset condition the positive branch. Static items keep explicit references; journaled online targets remain unpaired. Use live encoding for Qwen language updates, or swap/disk cache/CPU prefetch with frozen Qwen. Native Qwen vision updates require native references. External SigLIP2 trains its backbone and header independently with live encoding; VE gradient routing blocks language updates only on referenced items. Frozen external VE supports the same cache and prefetch modes. CFG dropout removes both caption and references."
                 : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}

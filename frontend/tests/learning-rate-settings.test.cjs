@@ -173,7 +173,7 @@ test('MOSS presets accept frozen reference encoders and guard mutable Qwen',asyn
   for(const mutable of [false,true]){
    const mod={exports:{}},alerts=[],errors=[];
    vm.runInNewContext(code,{module:mod,isMossImageModel:true,useReferenceImages:true,textEncodingMode:mode,
-    effectiveTrainTextEncoder:mutable,trainImageEncoder:false,lrInputError:'rate incomplete',
+    effectiveTrainTextEncoder:mutable,trainImageEncoder:false,trainVisionEncoder:false,lrInputError:'rate incomplete',
     alert:value=>alerts.push(value),setError:value=>errors.push(value)});
    await mod.exports();
    assert.equal(errors.length,mutable?1:0);assert.equal(alerts.length,mutable?0:1);

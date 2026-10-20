@@ -15321,7 +15321,10 @@ class TrainingRunCreateRequest(BaseModel):
             from core.models.moss_image.training_options import preflight_training
             self._checkpoint_aliases_agree()
             self._guidance_loss_valid()
-            preflight_training(self.model_dump(),method=self.training_method)
+            values=self.model_dump()
+            if self.resume_from_checkpoint and (self.use_reference_images or self.vision_encoder_path or self.train_vision_encoder or self.gradient_routing_ve):
+                values['_moss_reference_resume_pending']=True
+            preflight_training(values,method=self.training_method)
         return self
 
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
@@ -16270,14 +16273,14 @@ class TrainingRunCreateRequest(BaseModel):
     sdxl_te_max_len: int = TRAINING_DEFAULTS["sdxl_te_max_len"]
     sdxl_te_train_encoder: bool = TRAINING_DEFAULTS["sdxl_te_train_encoder"]
 
-    # Native references or SD/SDXL SigLIP2 conditioning.
+    # Native references or explicit/inherited SigLIP2 conditioning.
     use_reference_images: bool = TRAINING_DEFAULTS["use_reference_images"]
 
     # SigLIP2 Vision Encoder
-    vision_encoder_path: Optional[str] = None  # Path to SigLIP2 vision encoder safetensors
-    train_vision_encoder: bool = False  # Train vision encoder weights
-    vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
-    gradient_routing_ve: bool = False  # Block TE gradient when batch has reference images
+    vision_encoder_path: Optional[str] = TRAINING_DEFAULTS["vision_encoder_path"]
+    train_vision_encoder: bool = TRAINING_DEFAULTS["train_vision_encoder"]
+    vision_encoder_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["vision_encoder_lr"], ge=0, strict=True)
+    gradient_routing_ve: bool = TRAINING_DEFAULTS["gradient_routing_ve"]
 
     # Parameter change tracking
     param_tracking: bool = TRAINING_DEFAULTS["param_tracking"]
@@ -16502,7 +16505,7 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
             detail="train_adapter/adapter_lr require LoRA or full fine-tuning",
         )
     if not request.train_unet and request.train_adapter is not True:
-        if arch == "moss_image" and request.training_method in ("lora","relora","full_finetune") and (request.train_text_encoder or request.train_image_encoder):
+        if arch == "moss_image" and request.training_method in ("lora","relora","full_finetune") and (request.train_text_encoder or request.train_image_encoder or request.train_vision_encoder):
             return
         if arch == "ming_image_01" and request.training_method == "full_finetune":
             from core.models.ming_image_01.training_options import resolve_ownership
@@ -16545,6 +16548,22 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
             status_code=400,
             detail="Qwen-Image 2.1 text-encoder training requires full fine-tuning",
         )
+
+
+def _check_moss_reference_resume(request,output_dir,run_name):
+    if not request.resume_from_checkpoint or not (request.use_reference_images or request.vision_encoder_path or request.train_vision_encoder or request.gradient_routing_ve):return
+    from core.models.moss_image.discovery import is_moss_artifact
+    if request.training_method=='vae_decoder' or not is_moss_artifact(request.base_model_path):return
+    from core.models.moss_image.external_training import request_source
+    from core.models.moss_image.training_options import preflight_training
+    from safetensors import SafetensorError
+    try:
+        source=request_source(model_path=request.base_model_path,method=request.training_method,
+            requested=request.resume_from_checkpoint,output_dir=output_dir,run_name=run_name,
+            controlnet_type=request.controlnet_type)
+        preflight_training(dict(request.model_dump(),_moss_external_reference_source=source),method=request.training_method)
+        return source
+    except (ValueError,RuntimeError,OSError,SafetensorError) as exc:raise HTTPException(status_code=422,detail=str(exc)) from exc
 
 
 @router.post("/training/runs", status_code=201)
@@ -16650,6 +16669,7 @@ async def create_training_run(
             training_base_dir = project_root / training_base_dir
 
         output_dir = training_base_dir / run_name
+        moss_resume_source=_check_moss_reference_resume(request,output_dir,run_name)
         output_dir.mkdir(parents=True, exist_ok=True)
         output_dir_str = str(output_dir)
 
@@ -16697,6 +16717,7 @@ async def create_training_run(
         config_generator = TrainingConfigGenerator()
 
         params_dict = request.model_dump()
+        if moss_resume_source is not None:params_dict['_moss_external_reference_source']=str(moss_resume_source)
         params_dict["resume_from_checkpoint"] = resume_from_checkpoint
         # Which fields the caller ACTUALLY sent. model_dump() materialises every
         # Pydantic default as non-None, so a generator cannot otherwise tell
@@ -17342,6 +17363,7 @@ async def update_training_run(
         raise HTTPException(status_code=400, detail="Cannot update config while training is running")
 
     try:
+        moss_resume_source=_check_moss_reference_resume(request,run.output_dir,run.run_name)
         # Get dataset configs
         # NOTE: caption_processing is NOT saved to YAML - read from database at training time
         dataset_configs = []
@@ -17395,6 +17417,7 @@ async def update_training_run(
         config_generator = TrainingConfigGenerator()
 
         params_dict = request.model_dump()
+        if moss_resume_source is not None:params_dict['_moss_external_reference_source']=str(moss_resume_source)
         # See the create route: model_dump() cannot distinguish "sent" from
         # "Pydantic default", and generate_vae_config needs that distinction.
         params_dict["_explicit_fields"] = sorted(request.model_fields_set)

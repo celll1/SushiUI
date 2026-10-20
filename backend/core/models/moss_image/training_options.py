@@ -2,8 +2,7 @@
 import math
 from api.param_defaults import TRAINING_DEFAULTS as D
 
-# These controls have no consumer in the native MOSS loss or component stack.
-UNCONNECTED_FLAGS=('train_vision_encoder','gradient_routing_ve')
+UNCONNECTED_FLAGS=()
 
 
 def artifact_topology(path):
@@ -287,7 +286,8 @@ def preflight_training(config,*,method):
     validate_crop_options(config)
     from .regularization import validate as validate_regularization
     validate_regularization(config)
-    if config.get('vision_encoder_path'):raise ValueError('MOSS external vision conditioning is not connected')
+    from .external_training import validate as validate_external
+    validate_external(config)
     from core.training.vae_swap import resolve_vae_swap_source,initialization_mode
     if resolve_vae_swap_source(config):
         if method!='full_finetune' or not config.get('train_unet',D['train_unet']):
@@ -358,7 +358,7 @@ def preflight_training(config,*,method):
         if method=='lora' and (any(config.get(key,D[key])!='fp32' for key in ('weight_dtype','training_dtype','lora_dtype'))
                 or config.get('mixed_precision',D['mixed_precision'])):
             raise ValueError('MOSS inherited LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
-    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']) and not config.get('train_image_encoder',D['train_image_encoder']):
+    if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']) and not config.get('train_image_encoder',D['train_image_encoder']) and not config.get('train_vision_encoder',D['train_vision_encoder']):
         raise ValueError('MOSS training requires DiT, caption bridge or native Qwen ownership')
     choice=config.get('train_adapter')
     if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
@@ -400,15 +400,9 @@ def preflight_trainer(trainer,**overrides):
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
-    reference_source=getattr(trainer,'_loaded_checkpoint_path',None)
-    requested=getattr(trainer,'resume_from_checkpoint',None)
-    if values.get('use_reference_images',D['use_reference_images']) and reference_source is None and requested:
-        if method=='controlnet':
-            reference_source=trainer._resolve_controlnet_resume_request()
-        elif method in ('lora','relora'):
-            from core.training.lora_trainer import resolve_lora_resume_checkpoint
-            reference_source=resolve_lora_resume_checkpoint(trainer,requested)
-    values['_moss_external_reference_source']=reference_source
+    from .external_training import resume_source
+    values['_moss_reference_resume_pending']=False
+    values['_moss_external_reference_source']=resume_source(trainer) if values.get('use_reference_images',D['use_reference_images']) else None
     from .optimizer_options import KEYS, ADVANCED_KEYS
     optimizer_keys=KEYS+ADVANCED_KEYS
     values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in optimizer_keys})

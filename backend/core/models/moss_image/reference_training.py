@@ -24,6 +24,7 @@ def validate_config(config):
         raise ValueError('MOSS reference buffers and caches require a frozen Qwen encoder')
     if config.get('danbooru_aug_enable',D['danbooru_aug_enable']) and config.get('resume_dataset_change_policy',D['resume_dataset_change_policy'])=='rebase_remaining':
         raise ValueError('MOSS online native references require a fixed dataset selection')
+    if config.get('_moss_reference_resume_pending',False):return
     path=config.get('base_model_path') or config.get('model_path')
     if path:
         from .external_reference import source
@@ -61,7 +62,11 @@ def stable_recipe(trainer):
     from .external_reference import FORMAT as EXTERNAL_FORMAT,POLICY
     from .external_vision import FORMAT as EXTERNAL_PROCESSOR
     external=receipt['format']==EXTERNAL_PROCESSOR
-    return dict(format=EXTERNAL_FORMAT if external else FORMAT,processor_sha256=receipt['processor_sha256'],effective_sha256=receipt['effective_sha256'],
+    from .external_training import active as mutable_external
+    from .reference_contract import MUTABLE_FORMAT,lineage_effective
+    mutable=external and mutable_external(trainer)
+    if mutable:receipt=dict(receipt,effective_sha256=lineage_effective(receipt))
+    return dict(format=MUTABLE_FORMAT if mutable else EXTERNAL_FORMAT if external else FORMAT,processor_sha256=receipt['processor_sha256'],effective_sha256=receipt['effective_sha256'],
         null_policy='drop-caption-and-references-v1',reference_policy=POLICY if external else 'native-full-image-v1')
 
 
@@ -74,7 +79,10 @@ def metadata(trainer):
 
 def validate_resume(trainer,values,*,initializing=False):
     saved=read(values);current=stable_recipe(trainer)
-    if saved!=current and not (initializing and (saved is None or current is None)):
+    from .reference_contract import EXTERNAL_FORMAT,MUTABLE_FORMAT
+    transfer=initializing and saved is not None and current is not None and {saved['format'],current['format']}=={EXTERNAL_FORMAT,MUTABLE_FORMAT}
+    if transfer:validate_generation([saved],_processor(trainer)[1])
+    if saved!=current and not transfer and not (initializing and (saved is None or current is None)):
         raise ValueError('MOSS continuation requires the same reference mode and processor')
     inherited=read_conditioning(values)
     if inherited is not None:trainer._moss_reference_inherited_recipe=inherited
@@ -83,7 +91,9 @@ def validate_resume(trainer,values,*,initializing=False):
 def validate_generation(recipes,receipt):
     for recipe in recipes:
         if recipe is None:continue
-        if any(recipe[key]!=receipt[key] for key in ('processor_sha256','effective_sha256')):
+        from .reference_contract import MUTABLE_FORMAT,lineage_effective
+        actual=dict(receipt,effective_sha256=lineage_effective(receipt)) if recipe['format']==MUTABLE_FORMAT else receipt
+        if any(recipe[key]!=actual[key] for key in ('processor_sha256','effective_sha256')):
             raise ValueError('MOSS reference generation requires the processor used by its trained artifact')
 
 
@@ -141,7 +151,8 @@ def configure(trainer,datasets,enabled,*,resume_policy=None):
             if trainer._moss_reference_ledger:item[REFERENCE_IDENTITY]=source_identity(references,rows)
             manifest.append([*key,list(zip(references,rows))])
     from .vision_training import active as vision_active
-    if vision_active(trainer) and not trainer._moss_reference_sources:
+    from .external_training import active as external_active
+    if (vision_active(trainer) or external_active(trainer)) and not trainer._moss_reference_sources:
         raise ValueError('MOSS visual updates require at least one explicitly paired reference')
     trainer._moss_reference_dataset_sha256=hashlib.sha256(json.dumps(sorted(manifest),sort_keys=True).encode()).hexdigest()
 
@@ -216,7 +227,7 @@ def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
     from .external_artifact import current as external_vision
     if external_vision(trainer) is not None:
         from .external_reference import encode
-        embeds,mask=encode(trainer,[caption],[images],requires_grad=requires_grad,drop_mask=[cfg_null])
+        embeds,mask=encode(trainer,[caption],[images],requires_grad=requires_grad,drop_mask=[cfg_null],reconstruction_mask=[bool(item.get('_ve_reconstruction_mode'))])
         return embeds,mask[0]
     from .conditioning import encode_prompts
     from api.param_defaults import MOSS_IMAGE_OPTIONS

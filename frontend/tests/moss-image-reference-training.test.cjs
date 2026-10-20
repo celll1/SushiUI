@@ -8,10 +8,15 @@ const source = ts.createSourceFile('TrainingConfig.tsx', fs.readFileSync(path.jo
 let handler;
 let languageHandler;
 let visionHandler;
+let externalHandler;
 function walk(node) {
   if (ts.isJsxSelfClosingElement(node) && node.tagName.getText(source) === 'input') {
     const attributes = node.attributes.properties;
     const id = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'id');
+    if (id?.initializer?.text === 'train-vision-encoder') {
+      const event = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'onChange');
+      externalHandler = event.initializer.expression.getText(source);
+    }
     if (id?.initializer?.text === 'train-native-vision') {
       const event = attributes.find(value => ts.isJsxAttribute(value) && value.name.getText(source) === 'onChange');
       visionHandler = event.initializer.expression.getText(source);
@@ -65,8 +70,9 @@ function findEncoding(node) {
   ts.forEachChild(node, findEncoding);
 }
 findEncoding(source);
-for (const [name, moss, references, text, expected, vision = false] of [
+for (const [name, moss, references, text, expected, vision = false, external = false] of [
   ['Vision updates require live encoding', true, true, false, [true, true, false, true], true],
+  ['External SigLIP2 updates require live encoding', true, true, false, [true, true, false, true], false, true],
   ['Frozen MOSS references can select disk cache', true, true, false, [false, false, false, false]],
   ['Trainable MOSS Qwen requires live encoding', true, true, true, [true, true, false, true]],
   ['MOSS without references retains all encoding modes', true, false, false, [false, false, false, false]],
@@ -74,7 +80,7 @@ for (const [name, moss, references, text, expected, vision = false] of [
 ]) {
   test(name, () => {
     assert.ok(select);
-    const context = { isMossImageModel: moss, useReferenceImages: references, effectiveTrainTextEncoder: text, trainImageEncoder: vision, isMingImageModel: false, requiredValue: () => undefined };
+    const context = { isMossImageModel: moss, useReferenceImages: references, effectiveTrainTextEncoder: text, trainImageEncoder: vision, trainVisionEncoder: external, isMingImageModel: false, requiredValue: () => undefined };
     assert.equal(vm.runInNewContext(disabledExpression(select.openingElement), context), false);
     const options = select.children.filter(node => ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === 'option');
     assert.deepEqual(options.map(node => vm.runInNewContext(disabledExpression(node.openingElement), context)), expected);
@@ -129,3 +135,17 @@ for (const trainingMethod of ['lora', 'controlnet', 'full_finetune', 'relora']) 
     assert.equal(context.result, isMossImageModel);
   });
 }
+
+
+for (const enabled of [false, true]) test(`External VE toggle ${enabled} preserves unrelated state`, () => {
+  assert.ok(externalHandler);
+  let state = { use_reference_images: false, text_encoding_mode: 'cpu_prefetch', train_image_encoder: true, gradient_routing_ve: true, learning_rate: .0003 };
+  const code = ts.transpileModule(`const change = ${externalHandler}; change({ target: { checked: ${enabled} } });`, { compilerOptions: { target: ts.ScriptTarget.ES2021 } }).outputText;
+  vm.runInNewContext(code, { isMossImageModel: true, setParams(update) { state = update(state); } });
+  assert.equal(state.train_vision_encoder, enabled);
+  assert.equal(state.use_reference_images, enabled);
+  assert.equal(state.text_encoding_mode, enabled ? 'onthefly_gpu' : 'cpu_prefetch');
+  assert.equal(state.train_image_encoder, !enabled);
+  assert.equal(state.gradient_routing_ve, true);
+  assert.equal(state.learning_rate, .0003);
+});

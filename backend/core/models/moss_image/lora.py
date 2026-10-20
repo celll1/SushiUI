@@ -110,6 +110,7 @@ def make_session(resolve_path,warn,*,base_latent=None):
         return sum(('text_encoder' if path.startswith('text_encoder.') else 'transformer') in components
             for path in declared_paths(tensors))
     def zero(file,counts):
+        if not file.tensors and getattr(file,'_moss_external_record',None) is not None:return None
         if file.declared_branches==0 and declared_paths(file.tensors):
             warn('MOSS adapter has no branches in the enabled components','lora_no_targets')
             return None

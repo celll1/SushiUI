@@ -189,6 +189,8 @@ def load_components(trainer):
     trainer._moss_external_source=components.get('external_vision_source')
     trainer._moss_external_expected=components.get('external_vision_record')
     trainer._moss_reference_inherited_recipe=components.get('reference_training_recipe')
+    from core.models.moss_image.external_training import bootstrap
+    bootstrap(trainer)
     from core.models.moss_image.vision_training import active as vision_active
     if not trainer.train_text_encoder and not vision_active(trainer):
         from core.models.moss_image.full_text import bind_frozen_conditioner

@@ -1244,14 +1244,14 @@ def _apply_reference_training_contract(
     ve_path = train_config.get("vision_encoder_path")
     is_sd_ve = model_type in ("sd15", "sdxl")
 
-    if ve_path and not is_sd_ve:
+    if ve_path and not (is_sd_ve or model_type=="moss_image"):
         raise ValueError(
             "vision_encoder_path is supported only for SD1.5/SDXL training; "
             f"selected architecture is {model_type}"
         )
-    if train_ve and not ve_path:
+    if train_ve and not ve_path and model_type!="moss_image":
         raise ValueError("train_vision_encoder=true requires vision_encoder_path")
-    if is_sd_ve and ve_path:
+    if (is_sd_ve or model_type=="moss_image") and ve_path:
         train_config["use_reference_images"] = True
     elif is_sd_ve and use_references:
         raise ValueError(
@@ -1719,7 +1719,12 @@ def _prepare_training_process_config(
         from core.models.moss_image.nag import KEYS as nag_keys
         sample=process_config.get('sample',{})
         sample_options={'sample_'+key:value for key,value in sample.items() if key in (*guidance_keys,*nag_keys,'sampler','schedule_type')}
+        from core.models.moss_image.external_training import request_source
+        external_source=request_source(model_path=base_model_path,method=network_type,
+            requested=train_config.get('resume_from_checkpoint'),output_dir=process_config.get('training_folder'),
+            run_name=config['config'].get('name'),controlnet_type=control.get('type',TRAINING_DEFAULTS['controlnet_type'])) if any(train_config.get(key) for key in ('use_reference_images','vision_encoder_path','train_vision_encoder','gradient_routing_ve')) else None
         preflight_training(dict(train_config,**sample_options,base_model_path=base_model_path,
+            _moss_external_reference_source=external_source,_moss_reference_resume_pending=False,
             sample_every=sample.get('sample_every',TRAINING_DEFAULTS['sample_every']),
             **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
             weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
@@ -3751,10 +3756,10 @@ def main():
             timestep_sampling_config = train_config.get('timestep_sampling', None)
 
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
             param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
@@ -4169,10 +4174,10 @@ def main():
 
             # Reference image settings
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
             param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
@@ -4649,10 +4654,10 @@ def main():
             timestep_sampling_config = train_config.get('timestep_sampling', None)
 
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
             param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
@@ -5077,6 +5082,10 @@ def main():
                 timestep_sampling_config=timestep_sampling_config,
                 **_training_order_kwargs(trainer,train_config,control=True),
                 **(dict(use_reference_images=train_config.get('use_reference_images',TRAINING_DEFAULTS['use_reference_images']),
+                    train_vision_encoder=train_config.get('train_vision_encoder',TRAINING_DEFAULTS['train_vision_encoder']),
+                    vision_encoder_path=train_config.get('vision_encoder_path',TRAINING_DEFAULTS['vision_encoder_path']),
+                    vision_encoder_lr=train_config.get('vision_encoder_lr',TRAINING_DEFAULTS['vision_encoder_lr']),
+                    gradient_routing_ve=train_config.get('gradient_routing_ve',TRAINING_DEFAULTS['gradient_routing_ve']),
                     param_tracking=train_config.get('param_tracking',TRAINING_DEFAULTS['param_tracking']),
                     param_tracking_interval=train_config.get('param_tracking_interval',TRAINING_DEFAULTS['param_tracking_interval']))
                     if getattr(trainer,'is_moss_image',False) else {}),

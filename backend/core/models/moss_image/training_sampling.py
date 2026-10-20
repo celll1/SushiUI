@@ -35,7 +35,10 @@ def generate_sample(trainer, ctx):
         processor,receipt=_processor(trainer)
         from .external_vision import FORMAT as EXTERNAL_PROCESSOR
         external=receipt['format']==EXTERNAL_PROCESSOR
-        if external:external_images=images
+        if external:
+            external_images=images
+            from .external_training import active as mutable_external,live_receipt
+            if mutable_external(trainer):receipt=live_receipt(trainer)
         else:reference_extra=dict(reference_images=[images],processor=processor)
         reference_receipt=dict(format=EXTERNAL_PROCESSOR if external else 'qwen-native-images-v1',branches=['positive'],encoded=True,images=rows,processor=receipt)
     from .sampling import validate_sampling,training_schedule

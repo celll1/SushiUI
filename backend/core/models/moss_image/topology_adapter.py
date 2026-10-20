@@ -209,6 +209,9 @@ def load_session(session,configs,model,component,extra_components=()):
 
 def text_only(metadata,keys):
     if metadata.get('moss_dit_lora')!='false':return False
+    if not keys and metadata.get('moss_lora_layout') in ('paths-v1','paths-v2') and read_checkpoint_metadata(metadata) is None and not json.loads(metadata.get(RETIRED,'[]')):
+        from .external_vision import read_record
+        if read_record(metadata) is not None:return True
     if (metadata.get('moss_lora_layout')!='paths-v2' or not keys
             or read_checkpoint_metadata(metadata) is not None
             or json.loads(metadata.get(RETIRED,'[]'))

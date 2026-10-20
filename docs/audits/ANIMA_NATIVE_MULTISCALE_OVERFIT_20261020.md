@@ -113,6 +113,41 @@ for one image under this original-codec protocol, not generalization or a
 diagnosis of Qwen2.1 swap. CNN branches have different depths and parameter
 counts; their comparisons will include those limits.
 
+## 6F16C6F result
+
+The second arm completed1000 raw updates with exit0 before the15:51UTC review.
+Its actual block-grid record is sixN4096, sixteenN1024, sixN4096, allD2048.
+No fine CNN is installed. Trainable count1,956,405,252 differs from28F only by
+the four adaptive-skip scalars. Source, training noise stream and conditioner
+hash agree with28F; the conditioner remained frozen, VAE pixel difference0,
+source hash unchanged and ordinary native reload prediction difference0.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|37.207dB /0.99404|33.255dB /0.98844|40.790dB /0.99199|
+|918273645|38.524dB /0.99473|35.950dB /0.99148|40.553dB /0.99215|
+
+The full/face/clothing matrices were actually viewed. Facial outlines, hair
+strands and fine embroidered clothing are reproduced at1000; the selected
+regions lack broad block artifacts. Both CFG1 seeds satisfy the provisional
+memorization criteria. Facial agreement is somewhat worse than28F. Clothing
+PSNR is slightly higher but SSIM slightly lower, so this is not evidence of
+better detail. Supplementary CFG3.5 scores full32.088dB, face29.979dB,
+clothing34.126dB. Held-out-noise velocity MSE at sigma.25 is0.003819.
+
+Mean update0.9409s, median0.9288s, training peak allocated19.4785GiB and
+reserved19.5938GiB. Relative to28F mean1.5116s this is37.76% less update time
+(1.607x throughput). Peak allocated is effectively unchanged with the same
+weight/optimizer footprint and all-block checkpointing. These are BS1 probe
+costs excluding evaluation/save I/O, not production batch4 speed measurements.
+
+The conversion's initial pure-T2I columns are nearly flat, unlike original28F.
+This native-grid pooling initialization did not preserve initial generation.
+The arm establishes recovery and detail memorization after1000 supervised
+updates; it must not be cited as an output-preserving conversion success.
+The supervisor proceeded to2F24C2F from pristine original weights; remaining
+CNN comparisons and pristine production restart are still pending.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical

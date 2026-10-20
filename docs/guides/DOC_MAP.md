@@ -422,6 +422,7 @@ and must not be referenced as current contracts.
 - [MOSS bnb refiner width migration](../audits/MOSS_IMAGE_BNB_REFINER_WIDTH_2026_10.md): source bundle reload, real refiner configuration/ownership ports, grow/truncate and validated branch-moment resets.
 - [MOSS standard RingBuffer parameter ages](../audits/MOSS_IMAGE_RINGBUFFER_PARAMETER_AGES_2026_10.md): per-owner AdamW bias correction, legacy/empty-state clock retention and real CPU MOSS width/mode continuation.
 - [MOSS packed optimizer age conversion](../audits/MOSS_IMAGE_OPTIMIZER_AGE_CONVERSION_2026_10.md): bnb/RingBuffer owner ages, mixed-state detection and common-loader refusal of failed foreign conversion, verified on CPU.
+- [MOSS Lion owner ages](../audits/MOSS_IMAGE_LION_PARAMETER_AGES_2026_10.md): ordinary/fused owner clocks, legacy anchoring and real CPU MOSS width/mode/topology continuation with independent Lion equations.
 - [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.

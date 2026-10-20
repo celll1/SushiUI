@@ -51,6 +51,7 @@ from pathlib import Path
 from typing import Any, Dict, List
 
 import torch
+import pytest
 import yaml
 
 _BACKEND = Path(__file__).resolve().parents[1]
@@ -61,6 +62,15 @@ if str(_BACKEND) not in sys.path:
 from core.training.base_trainer import BaseTrainer  # noqa: E402
 
 DEAD = "optimizer_is_paged"
+
+
+@pytest.fixture(autouse=True)
+def cpu_extension(monkeypatch):
+    from types import SimpleNamespace
+    from core.training.optimizers import adamw8bit_ringbuffer as adam, lion8bit_ringbuffer as lion
+    for module in (adam, lion):
+        monkeypatch.setattr(module, 'get_extension',
+            lambda: SimpleNamespace(init_quantization_maps=lambda *a: None))
 
 
 class RemovalIsCompleteTest(unittest.TestCase):
@@ -325,6 +335,8 @@ class _StubTrainer:
         self.blocks_to_swap = 0
         self.num_optimizer_groups = 0
         self.use_ema = False
+        self.use_fused_backward = False
+        self.fused_optimizer_groups = None
         self.config: Dict[str, Any] = {}
         self.optimizer_cautious = False
         self.optimizer_beta1 = None

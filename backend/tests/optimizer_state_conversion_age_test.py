@@ -41,8 +41,7 @@ def fixture(monkeypatch,algorithm,direction,mixed,legacy=False,parameters=None):
             source.state[p]=row
         target=bnb_class(parameters,min_8bit_size=64)
     saved=source.state_dict();saved['_sushi_opt_class']=type(source).__name__
-    # Lion has no native global counter; this explicit legacy hint is synthetic.
-    if direction=='rb_to_bnb':saved['step_count']=11
+    if direction=='rb_to_bnb':assert saved['step_count']==11
     saved['_sushi_param_names']=[[f'transformer.owner{i}' for i in range(len(parameters))]]
     return saved,target,ages
 

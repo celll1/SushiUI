@@ -1,7 +1,8 @@
 # Original Anima: native-grid and narrow-fine-path overfit controls
 
-Status: source protected; actual GPU preflight passed and original28F1000-update
-arm running. No overfit result or production recovery is claimed complete.
+Status: original28F completed1000 updates and passed fine-detail memorization
+review; the remaining five arms are authorized through the local review gate.
+Production source148408 remains protected; production recovery is pending.
 
 Owner requested28F/6F16C6F/2F24C2F and corresponding low-N DiT plus high-N CNN
 controls, with stronger learning rates and the original28F memorization checked
@@ -76,6 +77,42 @@ this short preflight is a wiring/freeze check, not an overfit or speed result.
 The primary28F arm started from pristine original source after the preflight;
 its updates do not inherit the preflight state.
 
+## Original28F baseline result
+
+The raw1000-update checkpoint completed with exit0 at2026-10-20T15:26UTC.
+Pure-noise T2I used Euler40/shift3 and the fixed training caption. Neither
+teacher pixels/latent nor teacher model output enters this generation path.
+The following scores compare to the frozen original VAE reconstruction.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|39.722dB /0.99548|36.817dB /0.99199|39.909dB /0.99308|
+|918273645|38.982dB /0.99544|36.510dB /0.99196|40.230dB /0.99329|
+
+Actual full/face/clothing matrices at raw0/300/600/1000 were reviewed. At300,
+pose and clothing were still inaccurate;600 recovered composition and detailed
+patterns. At1000, both CFG1 seeds reproduced facial contours, hair strands and
+the fine embroidered clothing pattern. The broad block artifacts motivating
+the swap investigation are not apparent in these selected baseline regions.
+These observations and both seeds' numeric results satisfy the provisional
+baseline criterion. Supplementary CFG3.5 is slightly worse: full34.202dB,
+face31.151dB, clothing35.357dB; no CFG dropout was used during training.
+
+The conditioner hash remained exactly unchanged for all1000 updates; its
+parameters were excluded from the optimizer and had no gradients. Frozen VAE
+before/after pixel error0, original source hash unchanged, and ordinary native
+checkpoint reload MSE/max-absolute error0. Mean measured update1.512s,
+median1.503s, peak training allocated19.4785GiB. Timing excludes evaluation and
+checkpoint I/O; this BS1 nativeSDPA probe is not a production speed benchmark.
+Held-out-noise velocity MSE at sigma.25 fell from0.127682 to0.003215, separately
+from the pure-T2I evidence. No best-state selection replaced the raw final state.
+
+At2026-10-20T15:30UTC the local review decision allowed the supervisor to run
+the remaining five already-requested controls. This demonstrates memorization
+for one image under this original-codec protocol, not generalization or a
+diagnosis of Qwen2.1 swap. CNN branches have different depths and parameter
+counts; their comparisons will include those limits.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical
@@ -85,9 +122,8 @@ All artifacts are retained pending review/recovery; nothing is approved for
 deletion merely because a trial finishes.
 
 The bounded follow-up `original-anima-multiscale-overfit-and-resume` is active
-and app-view verified, with a bounded30-minute schedule near baseline completion.
-It must inspect the first28F detail matrices before
-authorizing already-requested remaining arms via the local review gate. Normal
+and app-view verified. The first28F review gate has passed; the follow-up now
+inspects each completed arm and records its evidence before the final recovery. Normal
 unchanged training is quiet. After children exit, restore the original latest
 production state once, verify new finite progress and named optimizer restore,
 and stop the follow-up. Owner changes override all automatic continuation.

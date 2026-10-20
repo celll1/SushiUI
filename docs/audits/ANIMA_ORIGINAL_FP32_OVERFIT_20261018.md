@@ -145,3 +145,8 @@ private証跡は`outputs/audits/anima_native_training_precision_control_20261018
 2026-10-20以降の共通1画像probeはLLM adapterを標準で凍結する。
 本文の過去条件を再現するときだけ`--train-llm-adapter`を明示する。
 新しい構造比較の条件は`docs/decisions/ANIMA_NATIVE_MULTISCALE_OVERFIT_PROTOCOL.md`を参照。
+
+後続の元Anima28F対照では、LLM adapter固定・FP32重み/BF16計算・1000更新で
+顔と衣装の細部まで再現した。2つのCFG1 seedで顔PSNR36.5dB以上、衣装39.9dB以上。
+新旧条件は異なり、本文の300更新を過学習完了として読み替えるものではない。
+詳細は`ANIMA_NATIVE_MULTISCALE_OVERFIT_20261020.md`を参照。

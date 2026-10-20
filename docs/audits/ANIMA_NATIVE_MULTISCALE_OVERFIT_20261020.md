@@ -183,6 +183,61 @@ present. It does not prove adequacy of all-low-N networks or of swapped VAE
 states. Three CNN arms remain; the supervisor is running28f_cnn8. Production
 recovery remains pending until all probe children finish.
 
+## 28F-derived low-N DiT plus fine CNN8 result
+
+The fourth arm, profile28f_cnn8, completed1000 raw updates with exit0 before
+the16:31UTC review. This is10F8C10F, with high-N width256 CNN at blocks10-17
+(0-based), not28 native fine blocks plus an unrelated CNN. Native D2048 blocks
+runN1024 in that interval while the fine branch remainsN4096. Added image-path
+parameters23,083,008 bring the trainable total to1,979,488,260, approximately
+1.18% above28F. Fine-path LR9e-5 versus native-DiT3e-5 follows the shared protocol.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|39.394dB /0.99542|36.715dB /0.99202|37.664dB /0.99150|
+|918273645|38.202dB /0.99541|35.139dB /0.99190|37.576dB /0.99224|
+
+Actual full/face/clothing matrices show fine facial lines and embroidered
+clothing at1000 without broad block artifacts in the selected regions. Both
+CFG1 seeds satisfy the provisional criteria. Clothing PSNR is below28F despite
+good visual pattern reproduction; do not call this a CNN quality improvement.
+The initial converted generation is visibly degraded, so this result is again
+learned recovery, not successful initial output preservation. Supplementary
+CFG3.5 scores full34.033dB, face31.618dB, clothing34.792dB. Held-out-noise
+velocity MSE at sigma.25 is0.003133.
+
+Mean update1.2706s, median1.2564s, peak allocated19.7014GiB and
+reserved19.8516GiB. Update time is15.95% below28F; the allocated peak increases
+by0.223GiB. These costs reflect both eight coarsened native blocks and the
+new CNN; there is no matched10F8C10F-without-CNN arm in this six-cell study.
+
+The added path is trained, rather than remaining at its zero-output start.
+At update1 only zero-initialized conv2/feedback roles receive nonzero gradients;
+after the warmup, all recorded role aggregates receive finite nonzero gradients.
+At1000 the aggregated L2 weight changes from initialization are:
+
+| Role | L2 weight change |
+|---|---:|
+|encoder|0.44038|
+|decoder projection|1.02117|
+|normalization|0.61282|
+|conv1|0.02725|
+|condition|0.01732|
+|coarse-state projection|1.88653|
+|conv2|1.55582|
+|feedback|2.82790|
+
+Here decoder means the fine-CNN-to-native-hidden projection, not the frozen VAE
+decoder. Its sigma.25 output RMS changes0 to0.08875; the component remaining
+after subtracting each2x2-cell mean has RMS0.06027. First/last selected conv2
+outputs have nonzero within-cell difference RMS0.01388/0.01995. Thus the fine
+output is not four identical child features. These observations establish
+gradient flow, parameter growth and spatial variation, not causal responsibility
+for reconstructed detail without an ablation. Conditioner/source/noise hash
+checks passed, VAE difference0 and ordinary native checkpoint reload difference0.
+The supervisor advanced to6f16c6f_cnn16; two CNN arms and production recovery
+remain pending.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical

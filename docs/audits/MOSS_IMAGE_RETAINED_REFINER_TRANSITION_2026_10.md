@@ -58,3 +58,9 @@ All probe jobs exited before inventory refresh. The shared ignored ledger and
 local/moss-retained-refiner-20261021/cleanup-proposal.json record 3,624 synthetic
 payload candidates /6,212,379,692 logical bytes and 5,300 protected configuration,
 source, input and log files. This is a dry-run proposal; no deletion occurred.
+
+## External hidden-grid follow-up
+
+Physical-codec-preserving external hidden-grid changes now retain the branch
+through explicit declaration rebinding; see the [follow-up audit](MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md).
+Physical codec replacement and simultaneous refiner width migration remain separate.

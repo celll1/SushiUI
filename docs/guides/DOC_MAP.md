@@ -414,6 +414,7 @@ and must not be referenced as current contracts.
 - [MOSS Schedule-Free Full transitions](../audits/MOSS_IMAGE_COMPACT_SF_TRANSITIONS_2026_10.md): ordinary/carried training-y sources, averaging clocks, z/variance migration and next-update/replay oracles.
 - [MOSS packed Schedule-Free transport](../audits/MOSS_IMAGE_SF_PACKED_TRANSPORT_2026_10.md): CPU real-code migration/restore, mixed dtype evaluation and strict contiguous-state validation; CUDA update acceptance remains separate.
 - [MOSS retained refiner topology transitions](../audits/MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md): unchanged codec/grid refiner weights and moments, bound source/target manifests, Full training and ordinary continuation.
+- [MOSS retained refiner external hidden grid](../audits/MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md): physical-codec-preserving parent/flat transitions, source recipe binding, independent gradient and Full/API acceptance.
 - [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.

@@ -160,12 +160,12 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
     resolved, declaration = target(model, config, architecture, port, spec, native)
     pair = getattr(model, 'vae_latent_bridge', None)
     if (pair is not None and declaration != pair.declaration and getattr(model, 'latent_detail_refiner', None) is not None
-            and config.get('latent_refiner',TRAINING_DEFAULTS['latent_refiner']) not in ('off', 'detach')):
+            and config.get('latent_refiner',TRAINING_DEFAULTS['latent_refiner']) not in ('off', 'detach') and architecture!='moss_image'):
         raise ValueError('Changing the hidden grid of an equipped refiner requires explicit latent_refiner=off')
     retained=None
     if architecture=='moss_image':
         from core.models.moss_image.structure_transition import retained_refiner
-        retained=retained_refiner(model,resolved,config)
+        retained=retained_refiner(model,resolved,config,alignment=declaration)
     if not install:
         return resolved
     if any(parameter.grad is not None for parameter in model.parameters()):

@@ -53,11 +53,11 @@ def validate_runtime_recipe(trainer,saved,current):
         raise ValueError('Training runtime recipe differs from the saved source checkpoint')
 
 
-def retained_refiner(model, topology, config):
+def retained_refiner(model, topology, config, *, alignment=None):
     from copy import deepcopy
     from dataclasses import replace,asdict
     from core.models.components.local_refiner import read_manifest, expected_shapes, make_manifest, manifest_entry, metadata_for,canonical_digest
-    from .local_refiner import validate_execution, feature_tap, resolve_profile
+    from .local_refiner import validate_execution, make_spec, resolve_profile
     from api.param_defaults import TRAINING_DEFAULTS as defaults
     module=getattr(model,'latent_detail_refiner',None)
     if module is None or config.get('latent_refiner',defaults['latent_refiner']) in ('off','detach'):return None
@@ -66,7 +66,24 @@ def retained_refiner(model, topology, config):
     _,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=module.spec)
     if width!=module.spec.width:
         raise ValueError('MOSS retained refiner topology transition requires unchanged width')
-    target=replace(module.spec,feature_tap=feature_tap(topology))
+    current=getattr(getattr(model,'vae_latent_bridge',None),'declaration',None)
+    alignment=current if alignment is None else alignment
+    if current is not None:
+        if not isinstance(alignment,dict):raise ValueError('MOSS retained refiner requires its physical codec contract')
+        ignored={'hidden_grid','source_token_stride'}
+        if {k:v for k,v in current.items() if k not in ignored}!={k:v for k,v in alignment.items() if k not in ignored}:
+            raise ValueError('MOSS retained refiner cannot change its physical codec contract')
+        from core.models.components.parent_grid import ParentGrid
+        stride=current.get('source_token_stride') or (ParentGrid.read(current['hidden_grid']).source_stride if current.get('hidden_grid') else current['old_scale']*2)
+        if alignment.get('source_token_stride',stride)!=stride:
+            raise ValueError('MOSS retained refiner cannot change the source codec token stride')
+    from core.models.components import native_codec_io
+    old=module.spec
+    target=make_spec(model.config,model._moss_refiner_codec,old.profile,width=old.width,
+        normalization_channels=old.normalization_channels,step_embedding_width=old.step_embedding_width,
+        alignment=alignment,topology=topology,native_io=native_codec_io.declaration(model))
+    if replace(target,feature_tap=old.feature_tap,grid=replace(target.grid,alignment_digest=old.grid.alignment_digest))!=old:
+        raise ValueError('MOSS topology transition changes the physical refiner prediction contract')
     if expected_shapes(target)!=expected_shapes(module.spec):raise ValueError('MOSS topology transition changes refiner tensor shapes')
     entry=source['entries'][0]
     history=source.get('resizes',[])

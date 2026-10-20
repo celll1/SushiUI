@@ -494,10 +494,11 @@ test('regional requested versus effective method remains visible without mutatin
   }
 });
 
-test('regional controls explain MOSS fallback and render schema-owned numeric defaults', () => {
+test('regional controls explain MOSS methods and render schema-owned numeric defaults', () => {
   for (const name of ['InpaintPanel', 'OutpaintPanel']) {
     const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
-    assert(source.includes('Attention selection also uses CFG and reports a warning.'));
+    assert(source.includes('Attention appends read-only caption K/V with a spatial log-bias and no extra DiT forward.'));
+    assert(!source.includes('Attention (uses Spatial CFG)'));
     assert(source.includes('params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength'));
     assert(source.includes('params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather'));
   }

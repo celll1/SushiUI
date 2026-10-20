@@ -403,3 +403,4 @@ and must not be referenced as current contracts.
 - [MOSS CFG and Color Flatten](../audits/MOSS_IMAGE_COLOR_FLATTEN_2026_10.md): capability correction, shared decoded RGB smoothing, protected pixels, effective metadata and scoped CPU/frontend acceptance.
 - [MOSS spatial operators](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md): packed/CNN/phase CNN joint-caption semantics, calibrated conversion and strict artifact binding.
 - [MOSS boundary relaxation](../audits/MOSS_IMAGE_BOUNDARY_RELAXATION_2026_10.md): native-flow soft/noised pins, salient feather preservation, applied receipts and CPU acceptance.
+- [MOSS Regional Attention](../audits/MOSS_IMAGE_REGIONAL_ATTENTION_2026_10.md): read-only joint-caption K/V, spatial log-bias, true-length/phase RoPE, query memory bounds and CPU acceptance.

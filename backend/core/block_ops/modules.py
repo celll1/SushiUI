@@ -92,9 +92,14 @@ class SpatialOperator(nn.Module):
         result = result + self.expand(F.silu(self.reduce(grid)))
         return result.movedim(1, -1).reshape_as(value)
 
-    def forward(self, q, k, v, grid, mask=None, *, backend='native', mode=None, caption_copies=1, query_chunk_tokens=None):
+    def forward(self, q, k, v, grid, mask=None, *, backend='native', mode=None, caption_copies=1, query_chunk_tokens=None, regional=None):
         from functools import partial
         attend = partial(_attention, backend=backend, mode=mode,query_chunk_tokens=query_chunk_tokens)
+        def regional_attend(q,k,v,extra,weights,mask):
+            from core.models.moss_image.regional_attention import attend as append_attention
+            rk,rv=extra
+            return append_attention(q.transpose(1,2),k.transpose(1,2),v.transpose(1,2),
+                (rk.transpose(1,2),rv.transpose(1,2)),weights,mask,backend=backend,mode=mode,query_chunk_tokens=query_chunk_tokens).transpose(1,2)
         height, width, prefix, origin = grid
         if (v.ndim != 4 or v.shape[1] != prefix+height*width or len(origin) != 2
                 or any(type(i) is not int for i in (height, width, prefix, *origin))):
@@ -108,8 +113,9 @@ class SpatialOperator(nn.Module):
         if self.kind.endswith('cnn_attention'):
             image = local
             if prefix:
-                image = image + attend(q[:, prefix:], k[:, :prefix], v[:, :prefix],
-                    None if mask is None else mask[..., :prefix]).flatten(2)
+                text_mask=None if mask is None else mask[..., :prefix]
+                output=attend(q[:, prefix:],k[:, :prefix],v[:, :prefix],text_mask) if regional is None else regional_attend(q[:,prefix:],k[:,:prefix],v[:,:prefix],regional[:2],regional[2],text_mask)
+                image = image + output.flatten(2)
         else:
             qs, valid, layout = pack(q[:, prefix:], height, width, self.factor, origin)
             ks, _, _ = pack(k[:, prefix:], height, width, self.factor, origin)
@@ -134,6 +140,15 @@ class SpatialOperator(nn.Module):
             elif not (height % self.factor or width % self.factor
                     or origin[0] % self.factor or origin[1] % self.factor):
                 keys = None
-            result = attend(qp, kp, vp, keys).reshape(batch, phases, groups, heads, -1).transpose(1, 2)
+            if regional is None:output=attend(qp,kp,vp,keys)
+            else:
+                rk,rv,weights=regional
+                def phase_extra(value):
+                    value=value[:,::caption_copies]
+                    return value[:,None].expand(-1,phases,-1,-1,-1).reshape(batch*phases,value.shape[1],*value.shape[2:])
+                gate,_,_=pack(weights[:,:,None],height,width,self.factor,origin)
+                gate=phase_batch(gate).squeeze(-1)
+                output=regional_attend(qp,kp,vp,(phase_extra(rk),phase_extra(rv)),gate,keys)
+            result = output.reshape(batch, phases, groups, heads, -1).transpose(1, 2)
             image = unpack(result, layout).flatten(2) + local
         return torch.cat((text, image), 1) if prefix else image

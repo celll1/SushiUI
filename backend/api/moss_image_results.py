@@ -61,6 +61,11 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 boundary['batch_applied'] = boundary['applied']
                 boundary['paste_applied'] = any(item.get('paste_applied') and item.get('batch_index') == index for item in boundary.get('items', []))
                 boundary['applied'] = any(item.get('applied') and item.get('batch_index') == index for item in boundary.get('items', []))
+            region=item_params['moss_image_actual'].get('regional_prompt')
+            if isinstance(region,dict) and region.get('effective_method')=='attention':
+                region['batch_applied']=region['applied']
+                region['image_index']=index
+                region['applied']=any(step.get('image_index')==index for step in region.get('stages',[]))
             seam = item_params["moss_image_actual"].get("seam_structure")
             if isinstance(seam, dict):
                 seam["batch_applied"] = seam["applied"]

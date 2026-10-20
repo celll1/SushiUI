@@ -199,8 +199,6 @@ class MossImageMixin:
         def warn(message,code):
             from api.generation_status import add_warning
             add_warning(message,code=code)
-        if region_active and region_options['region_prompt_method']=='attention':
-            warn('MOSS regional Attention currently uses Spatial CFG; see the effective regional_prompt receipt','region_prompt_method_fallback')
         session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
         conductor=None
@@ -226,6 +224,9 @@ class MossImageMixin:
                     pinned_host_bytes=sum(value.numel()*value.element_size() for planes in conductor.store.masters.values() for value in planes.values() if value.is_pinned()))
                 conductor.cleanup()
                 conductor=None
+        modes=[(module,module.training) for module in model.modules()]
+        def restore_modes():
+            for module,training in modes:module.training=training
         try:
             from core.models.moss_image.topology_adapter import load_session
             from core.models.moss_image.text_adapters import component as text_component
@@ -234,6 +235,7 @@ class MossImageMixin:
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['control_text_adapters']=automatic
             adapter_files=load_session(session,loras,model,component(model),[text_component(te)])
+            model.eval()
             params['moss_image_actual']['adapter_materialization']=list(getattr(session,'_moss_materialization_receipts',[]))
             if getattr(session,'_moss_visual_receipts',None):params['moss_image_actual']['visual_adapters']=list(session._moss_visual_receipts)
             topology=getattr(model,'_residual_unet_spec',None)
@@ -396,6 +398,7 @@ class MossImageMixin:
             if control is not None:cleanup.append(lambda:control.to('cpu'))
             if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))
             cleanup.extend(lambda item=item:item.to('cpu') for item in (model,te,vae))
+            cleanup.append(restore_modes)
             failures=[]
             for operation in cleanup:
                 try:operation()

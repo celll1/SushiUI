@@ -3892,7 +3892,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <p className="text-xs text-gray-500">
           Conditions only the repaint mask region — the main prompt above and the preserved (unmasked) pixels are unaffected.
           {loadedArchType === "moss_image"
-            ? "MOSS uses Spatial CFG with additional prediction calls and caption tokens. Attention selection also uses CFG and reports a warning."
+            ? "MOSS Spatial CFG blends extra predictions. Attention appends read-only caption K/V with a spatial log-bias and no extra DiT forward."
             : 'Spatial CFG adds regional prediction calls. SD/SDXL Attention appends cross-attention tokens.'}
         </p>
         <TextareaWithTagSuggestions
@@ -3936,7 +3936,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             label="Regional Prompt Method"
             options={[
               { value: "cfg", label: "Spatial CFG (stronger, ~2x slower)" },
-              { value: "attention", label: loadedArchType === "moss_image" ? "Attention (uses Spatial CFG)" : "Attention (no extra forward)" },
+              { value: "attention", label: "Attention (no extra prediction)" },
             ]}
             value={params.region_prompt_method ?? DEFAULT_PARAMS.region_prompt_method}
             onChange={(e) => setParams({ ...params, region_prompt_method: e.target.value })}

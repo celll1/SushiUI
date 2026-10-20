@@ -83,7 +83,7 @@ def _rotate(x, rope):
     return x * cos + torch.cat((-b, a), -1) * sin
 
 
-def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None, block_index=None, operator=None, operator_grid=None, caption_copies=1):
+def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None, block_index=None, operator=None, operator_grid=None, caption_copies=1,regional_kv=None):
     shape = (*q.shape[:2], heads, q.shape[-1] // heads)
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
@@ -97,13 +97,22 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
     if operator is not None:
         if operator_grid is None:raise ValueError('MOSS spatial operators require an explicit image grid')
         h,w,prefix,origin=operator_grid;images=h*w
+        region_data=None
+        if regional_kv is not None:
+            rk,rv=regional_kv
+            weights=context.image_weights(operator_grid,q.shape[0])
+            region_data=(rk.expand(q.shape[0],-1,-1,-1).transpose(1,2),rv.expand(q.shape[0],-1,-1,-1).transpose(1,2),weights)
         order=torch.cat((torch.arange(images,images+prefix,device=q.device),torch.arange(images,device=q.device)))
         def text_first(value):return value.transpose(1,2).index_select(1,order)
         mask=kwargs.get('attn_mask')
         if mask is not None:mask=mask.index_select(-1,order)
         output=operator(text_first(q.to(v.dtype)),text_first(k.to(v.dtype)),text_first(v),operator_grid,mask,
-            backend=backend or 'native',mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,caption_copies=caption_copies,query_chunk_tokens=query_chunk_tokens)
+            backend=backend or 'native',mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,caption_copies=caption_copies,query_chunk_tokens=query_chunk_tokens,regional=region_data)
         output=torch.cat((output[:,prefix:],output[:,:prefix]),1)
+    elif regional_kv is not None:
+        output=context.apply(q.to(v.dtype),k.to(v.dtype),v,kwargs.get('attn_mask'),operator_grid,regional_kv,
+            backend=backend,mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,query_chunk_tokens=query_chunk_tokens)
+        output=output.transpose(1,2).flatten(2)
     else:
         output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
             backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
@@ -169,7 +178,8 @@ class _Block(nn.Module):
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None),operator=getattr(self,'spatial_operator',None),operator_grid=operator_grid,caption_copies=operator_caption_copies)) * gate_a[:, None]
+        regional_kv=None if attention_context is None or not hasattr(attention_context,'regional_kv') else attention_context.regional_kv(self,shift_a,scale_a)
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None),operator=getattr(self,'spatial_operator',None),operator_grid=operator_grid,caption_copies=operator_caption_copies,regional_kv=regional_kv)) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]
@@ -408,6 +418,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if not self.training:
                 from core.models.moss_image.style_transfer import attach
                 attention_context=attach(self,index,attention_context,x.shape[1]-height*width)
+            if not self.training:
+                from core.models.moss_image.regional_attention import attach as attach_regional
+                attention_context=attach_regional(self,index,attention_context,x.shape[1]-height*width,height,width,partition)
             origin=(0,0) if partition is None else (partition.box.top,partition.box.left)
             layer_kwargs=dict(operator_grid=(height,width,x.shape[1]-height*width,origin))
             if attention_context is not None:layer_kwargs['attention_context']=attention_context

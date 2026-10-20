@@ -23,7 +23,7 @@ def requested(options):
 
 def describe(options,masked):
     return dict(requested=requested(options),masked=masked,applied=False,
-        requested_method=options['region_prompt_method'],effective_method='cfg',
+        requested_method=options['region_prompt_method'],effective_method=options['region_prompt_method'],
         strength=options['region_prompt_strength'],feather=options['region_mask_feather'],
         has_positive=bool(options['region_prompt'].strip()),has_negative=bool(options['region_negative_prompt'].strip()),
         evaluations=0,contexts=[],stages=[],reason='passthrough' if masked else 'no_mask')

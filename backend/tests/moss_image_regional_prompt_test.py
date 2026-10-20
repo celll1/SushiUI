@@ -174,9 +174,10 @@ def test_http_png_and_db_record_request_and_effective_method(manager,store,monke
     for row in store.query(GeneratedImage).all():
         with Image.open(Path(settings.outputs_dir)/row.filename) as image:
             saved=json.loads(image.text['sushi_parameters']);actual=saved['moss_image_actual']['regional_prompt']
-        assert saved['region_prompt_method']==method and actual['effective_method']=='cfg' and actual['applied']
-        assert actual['evaluations']>0 and row.to_dict()['parameters']['moss_image_actual']['regional_prompt']==actual
-    assert ('region_prompt_method_fallback' in warnings)==(method=='attention')
+        assert saved['region_prompt_method']==method and actual['effective_method']==method and actual['applied']
+        assert (actual['evaluations']>0)==(method=='cfg')
+        assert row.to_dict()['parameters']['moss_image_actual']['regional_prompt']==actual
+    assert 'region_prompt_method_fallback' not in warnings
 
 
 @pytest.mark.parametrize('operation',['mask','out'])

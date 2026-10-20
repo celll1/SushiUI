@@ -160,7 +160,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         groups=[] if styler is None else styler.groups(index,len(times))
         independent=styler is not None and styler.independent and bool(groups)
         cuts=[count for count,_ in groups] if independent else None
-        def positive_forward():return model(latents,time,positive,positive_mask,**control_kwargs,**nag_kwargs).sample.float()
+        def regional_forward(side,state,text,text_mask,**kwargs):
+            if regional is None or regional.options['region_prompt_method']!='attention':return model(state,time,text,text_mask,**kwargs).sample.float()
+            from .regional_attention import scope
+            with scope(regional,model,side,index=index,stage=stage,sigma=sigma):return model(state,time,text,text_mask,**kwargs).sample.float()
+        def positive_forward():return regional_forward('positive',latents,positive,positive_mask,**control_kwargs,**nag_kwargs)
         def positive_reference(state):return model(state,time,positive,positive_mask,**nag_kwargs).sample.float()
         if independent:
             conditional=evaluate('positive_base',(),positive_forward,nag_active,exact=True)
@@ -171,7 +175,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         null=None
         if use_negative and (adaptive or any(value!=1 for value in scales)):
             skipped=uncond_skip_layers if active else ()
-            null=evaluate('null',skipped,lambda:model(latents,time,negative,negative_mask,skip_layers=skipped,**control_kwargs).sample.float())
+            null=evaluate('null',skipped,lambda:regional_forward('negative',latents,negative,negative_mask,skip_layers=skipped,**control_kwargs))
             scales,ratios=scales_at(cfg,sigma,guidance,shape[0],conditional,null)
         exact_one=conditional.new_tensor([value==1 for value in scales],dtype=torch.bool).reshape(-1,1,1,1)
         if null is None or all(value==1 for value in scales):prediction=conditional
@@ -181,7 +185,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             prediction=torch.where(exact_one,conditional,null+weights*(conditional-null))
         skipped=None;styled_skipped=None
         if slg_layers and slg_scale>0 and active:
-            def skip_forward():return model(latents,time,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs).sample.float()
+            def skip_forward():return regional_forward('positive',latents,positive,positive_mask,skip_layers=slg_layers,**control_kwargs,**nag_kwargs)
             def skip_reference(state):return model(state,time,positive,positive_mask,skip_layers=slg_layers,**nag_kwargs).sample.float()
             if independent:
                 skipped=evaluate('slg_base',slg_layers,skip_forward,nag_active,exact=True)
@@ -194,10 +198,9 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if independent:
             from .guidance import style_marginals
             prediction=style_marginals(prediction,conditional,skipped,styled,styled_skipped,groups,scales,slg_scale)
-        if boundary is not None:prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage)
         if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
         prediction=clip_prediction(prediction,guidance)
-        if regional is not None:
+        if regional is not None and regional.options['region_prompt_method']=='cfg':
             from .regional_prompt import compose
             p_context,n_context=regional.contexts(positive,positive_mask,negative,negative_mask)
             if p_context is not None or n_context is not None and null is not None:
@@ -239,8 +242,11 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if receipt is not None:
             receipt['guidance_trace'].append(dict(step=index,stage=stage,sigma=float(sigma),scales=scales,snr=ratios,nag_active=nag_active,
                 style_guidance=groups if independent else [],style=[] if styler is None else styler.state(index,len(times))))
+        if regional is not None and regional.options['region_prompt_method']=='attention' and not regional.record['applied']:
+            regional.record['reason']='no_effective_conditioning'
         if seam is not None:
             prediction=seam.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
+        if boundary is not None:prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage)
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations

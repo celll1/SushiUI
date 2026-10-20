@@ -5233,6 +5233,7 @@ class BaseTrainer(ABC):
                 "epoch": str(epoch),
                 "model_type": "siglip2_vision_encoder",
             }
+            if hasattr(ve_obj,'artifact_metadata'):metadata.update(ve_obj.artifact_metadata())
             save_file(ve_sd, ve_path, metadata=metadata)
             print(f"{self.log_prefix} Saved Vision Encoder checkpoint: {ve_path}")
         except Exception as e:

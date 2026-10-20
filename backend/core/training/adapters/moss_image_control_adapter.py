@@ -49,6 +49,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from core.models.moss_image.control_conditions import checkpoint_recipe
         from core.models.moss_image.control_text import export
         metadata,tensors=export(self,step,epoch)
+        from core.block_ops.ports import metadata as operator_metadata
+        metadata.update(operator_metadata(self.trainer.transformer,'moss_image'))
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         metadata.update(sf_metadata(self.trainer))
         from core.models.moss_image.control_initialization import metadata as initialization_metadata

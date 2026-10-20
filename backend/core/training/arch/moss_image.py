@@ -38,6 +38,8 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        operators=getattr(getattr(trainer,'transformer',None),'_block_operators',None)
+        if operators:value=dict(value or {},native_block_operators=dict(format='moss-spatial-operators-v1',replacements=operators))
         from core.models.moss_image.optimizer_options import cautious_recipe
         cautious=cautious_recipe(trainer)
         if cautious is not None:value=dict(value or {},cautious_update=cautious)

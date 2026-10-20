@@ -177,7 +177,10 @@ def load_session(session,configs,model,component,extra_components=()):
             raise ValueError('MOSS TE adapter requires a loaded text encoder component')
     from .native_io_adapters import validate_metadata
     for file in files:
-        if file.apply_to_unet and not text_only(file.metadata,file.tensors):validate_metadata(file.metadata,model)
+        if file.apply_to_unet and not text_only(file.metadata,file.tensors):
+            validate_metadata(file.metadata,model)
+            from core.block_ops.ports import validate_binding
+            validate_binding(file.metadata,model)
     from .convrot_training import validate_generation,install_generation
     validate_generation(files,model)
     from .fp8_base import prepare_generation,install_generation as install_fp8

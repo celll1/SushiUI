@@ -13,7 +13,7 @@ def preview(model, architecture, operations):
     port = port_for(architecture)
     blocks = port.validate(model)
     return build_plan(architecture, port.config(model), len(blocks), operations,
-                      getattr(model, '_residual_unet_spec', None))
+                      getattr(model, '_residual_unet_spec', None),getattr(model,'_block_operators',()))
 
 
 def clone_native(model, port):
@@ -52,6 +52,15 @@ def construct(model, architecture, operations):
             port.identity(block)
             blocks.append(block)
     setattr(student, port.blocks, nn.ModuleList(blocks))
+    from core.block_ops.ports import install
+    old={item['block']:item for item in getattr(model,'_block_operators',())}
+    for index,entry in enumerate(plan['entries']):
+        previous=old.get(entry['source'] if entry['source'] is not None else entry['donor'])
+        current=next((item for item in plan['target_operators'] if item['block']==index),None)
+        if previous is not None and current is not None and dict(previous,block=index)!=current and hasattr(blocks[index],'spatial_operator'):
+            del blocks[index].spatial_operator
+    student._block_operators=[]
+    if plan['target_operators']:install(student,architecture,plan['target_operators'])
     port.update_count(student, len(blocks))
     for index, block in enumerate(blocks):
         if architecture=='moss_image':block._joint_index=index

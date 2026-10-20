@@ -34,7 +34,9 @@ def spatial_alignment(model):
         from core.models.components.parent_grid import ParentGrid
         up,down=ParentGrid.read(parent).ratio
         height,width=(value*down//math.gcd(up,value*down) for value in (height,width))
-    return height,width
+    from .spatial_operators import alignment
+    ah,aw=alignment(model)
+    return math.lcm(height,ah),math.lcm(width,aw)
 
 
 def restore_topology(model,spec):
@@ -89,6 +91,7 @@ def configure_training_topology(model,config,*,resuming=False,pending_adapter_re
 def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0,partition=None):
     from core.rewiring.runtime import run_rewired_stream
     spec=validate_topology_identity(model._residual_unet_spec,model)
+    height_full,width_full=height,width
     count=height*width;prefix=hidden.shape[1]-count
     text_rope=rope[:,count:]
     transported=torch.cat((hidden[:,count:],hidden[:,:count]),1)
@@ -132,7 +135,10 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             indices=torch.cat((kept,torch.arange(height*width,native.shape[1],device=native.device)))
             native=native.index_select(1,indices);current_rope=current_rope.index_select(1,indices)
         layer=model.layers[index]
-        layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(native_prefix))
+        from .spatial_operators import origin_for
+        origin=origin_for(partition,height_full,width_full,height,width)
+        layer_kwargs=dict(operator_grid=(height,width,native_prefix,origin),operator_caption_copies=4 if phase else 1)
+        if attention_context is not None:layer_kwargs['attention_context']=attention_context.at_prefix(native_prefix)
         if folded:
             with torch.no_grad():teacher=layer(native,current_rope,modulation,**layer_kwargs)
             result=teacher+(native-native.detach())
@@ -163,15 +169,19 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 
 
-def parameter_counts(config,spec=None):
+def parameter_counts(config,spec=None,operators=()):
     from .model import MOSSImageTransformer
     with torch.device('meta'):model=MOSSImageTransformer(**native_config(config))
-    counts=[sum(parameter.numel() for parameter in block.parameters()) for block in model.layers]
     native=sum(parameter.numel() for parameter in model.parameters())
+    if operators:
+        from core.block_ops.ports import install
+        install(model,'moss_image',operators)
+    counts=[sum(parameter.numel() for parameter in block.parameters()) for block in model.layers]
     if spec is not None:restore_topology(model,spec)
     total=sum(parameter.numel() for parameter in model.parameters())
     parts={key:sum(parameter.numel() for parameter in getattr(model,name,torch.nn.Module()).parameters())
         for key,name in (('hybrid','rewiring_modules'),('detail_skip','rewiring_detail_gates'),('preservation','rewiring_preservation'))}
+    if operators:parts['block_operators']=sum(p.numel() for layer in model.layers if hasattr(layer,'spatial_operator') for p in layer.spatial_operator.parameters())
     if hasattr(model,'rewiring_phase_lift'):parts['phase_lift']=sum(p.numel() for p in model.rewiring_phase_lift.parameters())
     return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,topology_parameters=parts,
         blocks=[dict(stream='main',index=index,count=value) for index,value in enumerate(counts)])

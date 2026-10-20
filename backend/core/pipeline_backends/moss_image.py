@@ -67,6 +67,7 @@ class MossImageMixin:
         from core.models.moss_image.style_generation import normalize as normalize_styles,describe as describe_styles
         try:
             style_entries=normalize_styles(values.get('style_transfers') or ([values['style_transfer']] if values.get('style_transfer') else []),model,values.get('controlnets'))
+            if style_entries and getattr(model,'_block_operators',None):raise ValueError('MOSS spatial operators do not support reference-style injection')
             if style_entries and backend!='native':raise ValueError('MOSS Style Transfer currently requires normal native attention')
             if style_entries and values.get('style_combine_mode') not in (None,'stack','common_concept'):
                 raise ValueError('MOSS style combine mode must be stack or common_concept')
@@ -99,6 +100,11 @@ class MossImageMixin:
         _,stride=latent_geometry(model)
         if any(type(value) is not int or value<1 for value in (width,height,batch,steps)) or width%stride or height%stride:
             raise ValidationError(f'MOSS dimensions/steps/batch must be positive integers; dimensions aligned to {stride}')
+        pair=getattr(model,'vae_latent_bridge',None)
+        if pair is None or pair.declaration.get('channel_io')=='target_channels_v1':
+            from core.models.moss_image.spatial_operators import validate_grid
+            try:validate_grid(model,height//stride,width//stride)
+            except ValueError as exc:raise ValidationError(str(exc)) from exc
         seed=values['seed']
         if type(seed) is not int or not -1<=seed<2**63:raise ValidationError('Invalid MOSS seed')
         if seed==-1:seed=random.SystemRandom().randrange(2**31)
@@ -145,7 +151,7 @@ class MossImageMixin:
                 backbone_channels=model.config.latent_channels//4,packed_channels=model.config.latent_channels,
                 vae_scale_factor=native['scale'],dit_pixel_stride=native['scale']*2)
         params['moss_image_actual']=dict(styles=describe_styles(style_entries),reference_guides=[describe_guide(config) for config in guide_configs],options=options,sampler=values['sampler'],schedule_type=values['schedule_type'],steps=steps,cfg_scale=cfg,attention_backend_requested=values['attention_type'],
-            provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
+            provenance=self.moss_image_components.get('provenance'),block_operators=getattr(model,'_block_operators',[]),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation

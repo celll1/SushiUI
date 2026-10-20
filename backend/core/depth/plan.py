@@ -15,11 +15,14 @@ def stage(spec, index):
                  if r['start_block'] <= index < r['end_block'])
 
 
-def build_plan(architecture, config, count, operations, topology=None):
+def build_plan(architecture, config, count, operations, topology=None, operators=()):
     from .ports import port_for
     port = port_for(architecture)
-    if not isinstance(operations, dict) or not {'remove','insert'} <= set(operations) or set(operations)-{'remove','insert','phase_regions'}:
+    if not isinstance(operations, dict) or not {'remove','insert'} <= set(operations) or set(operations)-{'remove','insert','phase_regions','replace'}:
         raise ValueError('Depth operations require remove and insert lists')
+    from core.block_ops.ports import normalize
+    replaced=normalize(operations.get('replace',[]),architecture,count)
+    source_operators=normalize(list(operators),architecture,count)
     removed, insertions = operations['remove'], operations['insert']
     if (not isinstance(removed, list) or any(type(i) is not int for i in removed) or len(removed) != len(set(removed))
             or not isinstance(insertions, list) or len(insertions) > 128):
@@ -52,7 +55,7 @@ def build_plan(architecture, config, count, operations, topology=None):
         entries.extend(dict(source=None, donor=donor, anchor=index) for donor in inserts.get(index, ()))
         if index < count and index not in removed:
             entries.append(dict(source=index, donor=None, anchor=index))
-    if not removed and not insertions and not phases:
+    if not removed and not insertions and not phases and not replaced:
         raise ValueError('Depth conversion requires at least one edit')
     if len(entries) > 4096:
         raise ValueError('Converted depth exceeds 4096 blocks')
@@ -105,7 +108,16 @@ def build_plan(architecture, config, count, operations, topology=None):
     if any(stage(topology, lo) != stage(topology, hi) for lo, hi in windows):
         raise ValueError('Local depth repair cannot cross a stage transition')
     if phases:windows=[(r['start_block'],r['end_block']-1) for r in topology['regions'] if r['id'] in phases]
-    return dict(version=1, phase_regions=phases, architecture=architecture, source_count=count, target_count=len(entries),
+    for item in replaced:
+        if item['block'] not in mapping:raise ValueError('Cannot replace a removed block')
+        if not any(lo<=item['block']<=hi for lo,hi in windows):windows.append((item['block'],item['block']))
+    effective={item['block']:item for item in source_operators}
+    effective.update({item['block']:item for item in replaced})
+    target_operators=[]
+    for index,entry in enumerate(entries):
+        original=entry['source'] if entry['source'] is not None else entry['donor']
+        if original in effective:target_operators.append(dict(effective[original],block=index))
+    return dict(version=1, replaced=replaced,source_operators=source_operators,target_operators=target_operators,phase_regions=phases, architecture=architecture, source_count=count, target_count=len(entries),
                 source_config=deepcopy(config), target_config=target_config,
                 source_topology=topology, target_topology=target_topology,
                 entries=entries, removed=removed, windows=[list(w) for w in windows],
@@ -124,7 +136,8 @@ def parameter_map(plan, source_names, target_names):
         elif name.startswith(prefix):
             index, suffix = name[len(prefix):].split('.', 1)
             target = mapping.get(index)
-            result[name] = None if target is None else f'{prefix}{target}.{suffix}'
+            fresh_operator=suffix.startswith('spatial_operator.') and any(item['block']==int(index) for item in plan.get('replaced',()))
+            result[name] = None if target is None or fresh_operator else f'{prefix}{target}.{suffix}'
         else:
             result[name] = name
         if result[name] is not None and result[name] not in target_names:

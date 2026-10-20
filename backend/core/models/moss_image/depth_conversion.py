@@ -56,7 +56,8 @@ def validate_history(model,*,check_topology=False):
         validate_receipt(record)
         entries=record['entries']
         insert=[dict(before=e['anchor'],donor=e['donor'],count=1) for e in entries if e['source'] is None]
-        expected=build_plan('moss_image',record['source_config'],record['source_count'],dict(remove=record['removed'],insert=insert,phase_regions=record.get('phase_regions',[])),record['source_topology'])
+        expected=build_plan('moss_image',record['source_config'],record['source_count'],dict(remove=record['removed'],insert=insert,phase_regions=record.get('phase_regions',[]),replace=record.get('replaced',[])),record['source_topology'],record.get('source_operators',()))
+        if expected['target_operators']!=record.get('target_operators',[]):raise ValueError('MOSS depth history operator mapping differs')
         for key in ('target_config','target_topology','entries','source_to_target','target_count'):
             if expected[key]!=record[key]:raise ValueError('MOSS depth history disagrees with its native edit plan')
         current=record['source_config'];topology=record['source_topology'];record=record.get('moss_prior_depth')

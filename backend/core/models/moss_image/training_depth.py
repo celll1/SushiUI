@@ -52,6 +52,8 @@ def validate(config, depth=None):
 @contextmanager
 def training_forward(trainer):
     config = getattr(trainer,'config',{})
+    if getattr(trainer.transformer,'_block_operators',None) and config.get('tread_enable',D['tread_enable']) and config.get('tread_drop_ratio',D['tread_drop_ratio'])>0:
+        raise ValueError('MOSS spatial operators require complete image grids; active TREAD is unsupported')
     if not validate(config):
         yield
         return
@@ -221,13 +223,14 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
     state = _ACTIVE.get()
     if state is None or state['model'] is not model or not training_body_active(model):
         return None
-    if skip_layers or layer_kwargs:
+    if skip_layers or set(layer_kwargs)-{'operator_grid','operator_caption_copies'}:
         raise ValueError('MOSS training depth transforms cannot share guidance/attention overrides')
+    layer_kwargs=layer_kwargs if getattr(model,'_block_operators',None) else {}
     if state['folded'] and any(state['folded']):
         return run_folded(model,value,rope,modulation,height,width,sample=sample,spans=state['folded'],
-            control=control,control_features=control_features,control_strength=control_strength)
+            control=control,control_features=control_features,control_strength=control_strength,layer_kwargs=layer_kwargs)
     if control_features is not None and control_strength:
-        return run_control(model,value,rope,modulation,height,width,state,sample,control,control_features,control_strength)
+        return run_control(model,value,rope,modulation,height,width,state,sample,control,control_features,control_strength,layer_kwargs)
     count = height*width
     ratio = prepare_decisions(state,len(model.layers),count,value.device)
     kept = state['indices']
@@ -244,9 +247,9 @@ def run(model, value, rope, modulation, height, width, *, sample, skip_layers, l
             if model._should_checkpoint_block(index):
                 from .checkpointing import checkpoint
                 from .block_offload import checkpoint_context
-                value = checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
+                value = checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**layer_kwargs,**checkpoint_context(model))
             else:
-                value = layer(value,current_rope,modulation)
+                value = layer(value,current_rope,modulation,**layer_kwargs)
             if index in state['eligible'] and state['rate']:
                 value = before+(value-before)/(1-state['rate'])
         if ratio and index == state['end']-1:
@@ -270,7 +273,8 @@ def recipe(config):
     return value
 
 
-def run_folded(model, initial, rope, modulation, height, width, *, sample, spans, control=None, control_features=None, control_strength=1.):
+def run_folded(model, initial, rope, modulation, height, width, *, sample, spans, control=None, control_features=None, control_strength=1.,layer_kwargs=None):
+    layer_kwargs=layer_kwargs or {}
     lo,back=spans
     hi=len(model.layers)-back
     with torch.no_grad():
@@ -280,7 +284,7 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
         for index,layer in enumerate(model.layers):
             if control_features is not None and control_strength:
                 teacher=control.apply_block(teacher,control_features,index,height,width,control_strength)
-            teacher=layer(teacher,rope,modulation)
+            teacher=layer(teacher,rope,modulation,**layer_kwargs)
             if index+1==lo:low=teacher
             if index+1==hi:high=teacher
         final=teacher
@@ -293,9 +297,9 @@ def run_folded(model, initial, rope, modulation, height, width, *, sample, spans
         if model._should_checkpoint_block(index):
             from .checkpointing import checkpoint
             from .block_offload import checkpoint_context
-            value=checkpoint(model,layer,value,rope,modulation,use_reentrant=False,**checkpoint_context(model))
+            value=checkpoint(model,layer,value,rope,modulation,use_reentrant=False,**layer_kwargs,**checkpoint_context(model))
         else:
-            value=layer(value,rope,modulation)
+            value=layer(value,rope,modulation,**layer_kwargs)
         from .repa import record
         record(model,sample,index,value,height,width)
     return (value-high)+final
@@ -322,7 +326,7 @@ def freeze_skipped_blocks(trainer):
         if not span[0]<=index<span[1]:layer.requires_grad_(False)
 
 
-def run_control(model,value,rope,modulation,height,width,state,sample,control,features,strength):
+def run_control(model,value,rope,modulation,height,width,state,sample,control,features,strength,layer_kwargs):
     count=height*width
     ratio=prepare_decisions(state,len(model.layers),count,value.device)
     value=control_backward_input(value,state)
@@ -338,8 +342,8 @@ def run_control(model,value,rope,modulation,height,width,state,sample,control,fe
         if model._should_checkpoint_block(index):
             from .checkpointing import checkpoint
             from .block_offload import checkpoint_context
-            value=checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**checkpoint_context(model))
-        else:value=layer(value,current_rope,modulation)
+            value=checkpoint(model,layer,value,current_rope,modulation,use_reentrant=False,**layer_kwargs,**checkpoint_context(model))
+        else:value=layer(value,current_rope,modulation,**layer_kwargs)
         if routed:value=scatter_tokens(full,value,indices)
         if index in state['eligible'] and state['rate']:value=before+(value-before)/(1-state['rate'])
         if not routed:

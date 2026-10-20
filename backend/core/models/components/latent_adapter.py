@@ -49,6 +49,9 @@ def model_grid_alignment(model, patch_size):
         phase = SpatialGridTransport.from_declaration(grid).packing[1]
         multiple = phase // gcd(phase, patch_size)
         height, width = lcm(height, multiple), lcm(width, multiple)
+    if getattr(model,'_block_operator_architecture',None)=='moss_image':
+        from core.models.moss_image.spatial_operators import alignment
+        ah,aw=alignment(model);height,width=lcm(height,ah),lcm(width,aw)
     return height, width
 
 

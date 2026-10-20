@@ -49,6 +49,7 @@ def convert_shard(source, output, config, *, expected_keys, provenance, componen
     marker = encode_comfy_quant_marker(dict(format='int8_tensorwise', convrot=True, convrot_groupsize=256))
     state, audit = {}, []
     with safe_open(str(source), framework='pt', device='cpu') as handle:
+        source_metadata=handle.metadata() or {}
         if set(handle.keys()) != set(expected_keys):
             raise ValueError('MOSS source shard keys disagree with the pinned index')
         for key in handle.keys():
@@ -76,7 +77,8 @@ def convert_shard(source, output, config, *, expected_keys, provenance, componen
     temporary = output.with_name(output.name+'.partial')
     if temporary.exists():
         raise FileExistsError(temporary)
-    metadata = dict(model_type=model_type, **{config_key:json.dumps(config, sort_keys=True)},
+    metadata = dict(source_metadata)
+    metadata.update(model_type=model_type, **{config_key:json.dumps(config, sort_keys=True)},
                     quant_format='int8_tensorwise_convrot', provenance=json.dumps(provenance, sort_keys=True))
     try:
         save_file(state, str(temporary), metadata=metadata)

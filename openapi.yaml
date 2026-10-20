@@ -4151,10 +4151,16 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [architectures, phase_region_architectures, defaults]
+                required: [architectures, phase_region_architectures, operator_architectures, operator_defaults, defaults]
                 properties:
                   architectures: {type: array, items: {type: string}}
                   phase_region_architectures: {type: array, items: {type: string}, description: Native streams accepted for lossless mean/detail regions}
+                  operator_architectures: {type: array, items: {type: string}}
+                  operator_defaults:
+                    type: object
+                    properties:
+                      factor: {type: integer}
+                      rank: {type: integer}
                   defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
   /models/depth/preview:
     post:
@@ -13581,6 +13587,15 @@ components:
         before: {type: integer, minimum: 0, description: Boundary in the original block list; count appends}
         donor: {type: integer, minimum: 0, description: Original same-stage block used to initialize native weights}
         count: {type: integer, minimum: 1, maximum: 32}
+    BlockOperatorReplacement:
+      type: object
+      additionalProperties: false
+      required: [block, kind]
+      properties:
+        block: {type: integer, minimum: 0}
+        kind: {type: string, enum: [packed_attention, cnn_attention, phase_cnn_attention]}
+        factor: {type: integer, minimum: 2, maximum: 4, default: 2}
+        rank: {type: integer, minimum: 1, maximum: 1024, default: 128}
     DepthPreviewRequest:
       type: object
       additionalProperties: false
@@ -13589,6 +13604,7 @@ components:
         model_path: {type: string, minLength: 1}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: [], description: 'MOSS joint spatial attention replacements. Native Q/K/V, modulation, caption updates, output projection and FFN stay installed; new spatial operators require calibration.'}
         phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
@@ -13601,7 +13617,9 @@ components:
         output_directory: {type: string, nullable: true, default: null, description: Existing absolute destination directory; null uses the source parent. Output and sidecars share an atomic .depth container.}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: [], description: 'MOSS joint spatial attention replacements. Native Q/K/V, modulation, caption updates, output projection and FFN stay installed; new spatial operators require calibration.'}
         phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
+        operator_linear: {type: boolean, default: true, description: Bounded output-projection ridge initialization before native prediction fitting; phase conversion aligns mean and caption coordinates.}
         prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
         holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
         negative_prompt: {type: string, default: ''}
@@ -13701,6 +13719,7 @@ components:
             detail_skip: {type: integer, minimum: 0}
             preservation: {type: integer, minimum: 0}
             phase_lift: {type: integer, minimum: 0, description: Learned mean/detail input gates}
+            block_operators: {type: integer, minimum: 0, description: Installed spatial operator parameters}
         blocks:
           type: array
           items:

@@ -153,6 +153,9 @@ def preflight_training(config,*,method):
         from .partition_global import preflight_source
         _,shape,entry=_package_files(Path(path))
         source_metadata=read_metadata(str(entry))
+        from core.block_ops.ports import read as read_operators
+        if read_operators(source_metadata,'moss_image') and config.get('tread_enable',D['tread_enable']) and config.get('tread_drop_ratio',D['tread_drop_ratio'])>0:
+            raise ValueError('MOSS spatial operators require complete image grids; active TREAD is unsupported')
         if config.get('moss_optimizer_warmstart_path',D['moss_optimizer_warmstart_path']):
             from core.models.components.native_codec_io import read as native_io_record
             from .clean_io_conversion import summary as clean_summary

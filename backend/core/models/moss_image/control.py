@@ -150,6 +150,10 @@ class MossImageControl(nn.Module):
         except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
         options=cls.header_options(metadata,config,topology=topology,codec_geometry=codec_geometry)
         control=cls(config,**options)
+        from core.block_ops.ports import META,HASH,read as read_operators
+        if {META,HASH}.intersection(metadata):
+            read_operators(metadata,'moss_image')
+            control._block_operator_metadata={key:metadata[key] for key in (META,HASH)}
         from .fp8_base import read_record
         control._moss_fp8_record=read_record(metadata)
         from .reference_training import read_conditioning as read_references
@@ -227,6 +231,9 @@ def validate_control(model,control,images,strength,height,width,batch):
         return None
     if not isinstance(control,(MossImageControl,MossControlStack)) or control.native_config!={key:model.config[key] for key in CONFIG_FIELDS}:
         raise ValueError('MOSS Control native model identity mismatch')
+    from core.block_ops.ports import validate_binding
+    for owner in control.controls if isinstance(control,MossControlStack) else (control,):
+        validate_binding(getattr(owner,'_block_operator_metadata',{}),model)
     from .fp8_control import validate_base
     validate_base(model,control)
     from .vae_alignment import codec_contract

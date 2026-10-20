@@ -183,6 +183,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     native_codec_io.install(model,native_io)
     from .native_io_conversion import restore_migration
     from core.depth.artifacts import restore_metadata as restore_depth
+    from core.block_ops.ports import restore as restore_operators,validate_loaded as validate_operators
+    restore_operators(model,'moss_image',metadata)
     restore_depth(model,metadata)
     from .depth_conversion import validate_history
     validate_history(model)
@@ -196,7 +198,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     swap_linears_to_convrot_int8(model, state, quant_layers, dtype)
     from .fp8_full import restore as restore_fp8_full
     restore_fp8_full(model,metadata,state,dtype)
-    model.load_state_dict(state, strict=True, assign=True)
+    result=model.load_state_dict(state, strict=True, assign=True)
+    validate_operators(model,result.missing_keys,result.unexpected_keys)
     from .partition_global import validate_loaded as validate_global
     validate_global(model)
     from .execution import restore as restore_execution

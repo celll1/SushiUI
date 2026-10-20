@@ -433,8 +433,9 @@ def _inspect_moss(path):
     from .hybrid_spec import default_hybrid_spec
     from .provenance import read_checkpoint_metadata as read_initialization
     hybrid=default_hybrid_spec(spec or default or initial,{'main':config['dim']}) if spec or default or initial else None
+    from core.block_ops.ports import read as read_operators
     return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
         block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
         default_spec=default,initial_spec=initial,hybrid_default_spec=hybrid,latent_scale_factor=16,pixel_alignment=16,
         initialization=read_initialization(metadata,spec),
-        parameter_counts=adapter.parameter_counts(config,spec))
+        parameter_counts=adapter.parameter_counts(config,spec,read_operators(metadata,'moss_image')))

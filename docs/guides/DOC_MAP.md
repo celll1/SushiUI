@@ -401,3 +401,4 @@ and must not be referenced as current contracts.
 - [MOSS fixed edit steps](../audits/MOSS_IMAGE_FIXED_STEPS_2026_10.md): exact edit loop counts, native time constraints, independent solver oracles and CPU API/frontend acceptance.
 - [MOSS edit input resizing](../audits/MOSS_IMAGE_EDIT_RESIZE_2026_10.md): image/latent filters, physical raw codec interpolation, inpaint API transport, mask protection and CPU/official-VAE acceptance.
 - [MOSS CFG and Color Flatten](../audits/MOSS_IMAGE_COLOR_FLATTEN_2026_10.md): capability correction, shared decoded RGB smoothing, protected pixels, effective metadata and scoped CPU/frontend acceptance.
+- [MOSS spatial operators](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md): packed/CNN/phase CNN joint-caption semantics, calibrated conversion and strict artifact binding.

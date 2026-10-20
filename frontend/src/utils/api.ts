@@ -10122,7 +10122,7 @@ export interface DiTRewiringVideoGeometry {
 export interface DiTRewiringParameterCounts {
   scope: "native_dit" | "native_dit_with_topology"; source: "native_config_census" | "meta_module_census";
   total: number; shared: number; added: number;
-  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number; phase_lift?: number };
+  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number; phase_lift?: number; block_operators?: number };
   blocks: { stream: string; index: number; count: number }[];
 }
 export interface HybridInitializationRecord {
@@ -10149,10 +10149,11 @@ export interface HybridInitializationRequest extends HybridInitializationSetting
 }
 
 export interface DepthInsertion { before: number; donor: number; count: number }
-export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; phase_regions?: string[] }
+export interface BlockOperatorReplacement { block: number; kind: "packed_attention" | "cnn_attention" | "phase_cnn_attention"; factor?: number; rank?: number }
+export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; phase_regions?: string[]; replace?: BlockOperatorReplacement[] }
 export interface DepthSettings {
   output_directory: string | null;
-  remove: number[]; insert: DepthInsertion[]; phase_regions: string[]; prompts: string[]; holdout_prompts: number;
+  remove: number[]; insert: DepthInsertion[]; phase_regions: string[]; replace: BlockOperatorReplacement[]; operator_linear: boolean; prompts: string[]; holdout_prompts: number;
   negative_prompt: string; seed: number; width: number; height: number; teacher_steps: number;
   cfg_scale: number; examples_per_prompt: number; max_cache_bytes: number;
   local_updates: number; global_updates: number; learning_rate: number; weight_decay: number;
@@ -10168,6 +10169,7 @@ export interface DepthConversionRequest extends DepthSettings { model_path: stri
 export interface DepthPlan {
   architecture: string; source_count: number; target_count: number;
   removed: number[]; source_to_target: Record<string, number>;
+  replaced?: BlockOperatorReplacement[]; target_operators?: BlockOperatorReplacement[];
   source_topology: DiTRewiringSpec | null; target_topology: DiTRewiringSpec | null;
   [key: string]: unknown;
 }
@@ -10177,7 +10179,7 @@ export interface DepthConversionJob {
   completed?: number; total?: number; error?: string | null;
   result?: { model_path: string; artifact_directory: string; record: DepthPlan } | null;
 }
-export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; phase_region_architectures: string[]; defaults: DepthSettings }> =>
+export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; phase_region_architectures: string[]; operator_architectures: string[]; operator_defaults: { factor: number; rank: number }; defaults: DepthSettings }> =>
   (await api.get("/schema/depth-conversion")).data;
 export const previewDepthConversion = async (request: DepthPreviewRequest): Promise<DepthPlan> =>
   (await api.post("/models/depth/preview", request)).data;

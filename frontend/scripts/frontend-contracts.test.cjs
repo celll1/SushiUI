@@ -570,3 +570,17 @@ test('phase activation graph names retained FP32 details and distinguishes size 
   assert(rendered.includes('Live phase detail (FP32)'));
   assert(rendered.includes('BF16 equivalent MiB'));
 });
+test('operator conversion forwards declarations and explicit disabled ridge', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, body) { sent.push({url, body}); return { data: {} }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {}, './globalGenerationSettings': {}, './trainingCapabilities': {} });
+  const preview = {model_path: 'source', remove: [], insert: [], replace: [{block: 1, kind: 'phase_cnn_attention', factor: 3, rank: 7}]};
+  await api.previewDepthConversion(preview);
+  const conversion = {...preview, output_name: 'converted', operator_linear: false};
+  await api.startDepthConversion(conversion);
+  assert.deepEqual(sent.map(item => item.body), [preview, conversion]);
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/DepthConversionPanel.tsx'), 'utf8');
+  assert(source.includes('replace:options.replace'));
+  assert(source.includes('target_operators'));
+});

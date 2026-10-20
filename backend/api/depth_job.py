@@ -61,7 +61,7 @@ def preview(manager, options):
         if model_state_coordinator.snapshot()['mutation']:
             raise ModelStateBusyError('Loaded model lifecycle is changing')
         architecture,model,_,_ = _checked(manager,options)
-        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions')})
+        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions','replace')})
 
 
 def start(manager, options):
@@ -80,7 +80,7 @@ def start(manager, options):
     try:
         with manager._load_model_lock:
             architecture,model,_,source = _checked(manager,options)
-            proposed = perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions')})
+            proposed = perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions','replace')})
             if options['compensation']=='linear_fold' and proposed['removed']:
                 from core.depth.linear import intervals
                 from core.depth.ports import port_for
@@ -244,7 +244,7 @@ def execute(manager, options, progress, cancelled):
                     check()
                     row['target']=prediction(call(teacher,move(row['args'],device),move(row['kwargs'],device))).detach().cpu()
             teacher.to('cpu');release_cache()
-            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions')})
+            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','phase_regions','replace')})
             plan['recipe']={k:deepcopy(v) for k,v in options.items() if not k.startswith('_') and k not in
                             ('model_path','output_name','output_directory','resume_optimizer','resume_ema','resume_state')}
             student.to(device)

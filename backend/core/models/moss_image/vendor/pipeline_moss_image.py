@@ -83,7 +83,7 @@ def _rotate(x, rope):
     return x * cos + torch.cat((-b, a), -1) * sin
 
 
-def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None, block_index=None):
+def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=None, query_chunk_tokens=None, block_index=None, operator=None, operator_grid=None, caption_copies=1):
     shape = (*q.shape[:2], heads, q.shape[-1] // heads)
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
@@ -91,11 +91,23 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
     from core.attention import AttentionMode
     from core.models.moss_image.attention import full_kv_attention
     kwargs={} if context is None else dict(attn_mask=context.mask(q.transpose(1,2)))
+    if operator is not None and context is not None and hasattr(context,'style'):raise ValueError('MOSS spatial operators do not support reference-style injection')
     if context is not None and hasattr(context,'style'):
         q,k,v,kwargs['attn_mask']=context.style(block_index,q,k,v,kwargs['attn_mask'])
-    output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
-        backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
-    output=output.transpose(1, 2).flatten(2)
+    if operator is not None:
+        if operator_grid is None:raise ValueError('MOSS spatial operators require an explicit image grid')
+        h,w,prefix,origin=operator_grid;images=h*w
+        order=torch.cat((torch.arange(images,images+prefix,device=q.device),torch.arange(images,device=q.device)))
+        def text_first(value):return value.transpose(1,2).index_select(1,order)
+        mask=kwargs.get('attn_mask')
+        if mask is not None:mask=mask.index_select(-1,order)
+        output=operator(text_first(q.to(v.dtype)),text_first(k.to(v.dtype)),text_first(v),operator_grid,mask,
+            backend=backend or 'native',mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,caption_copies=caption_copies,query_chunk_tokens=query_chunk_tokens)
+        output=torch.cat((output[:,prefix:],output[:,:prefix]),1)
+    else:
+        output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
+            backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
+        output=output.transpose(1, 2).flatten(2)
     return output if context is None else context.guide(output)
 
 
@@ -150,14 +162,14 @@ class _Block(nn.Module):
         self.proj['ffn_up_gate'] = nn.Linear(dim, 2 * ffn_dim, bias=False)
         self.proj['ffn_down'] = nn.Linear(ffn_dim, dim, bias=False)
 
-    def forward(self, x, rope, modulation, attention_context=None):
+    def forward(self, x, rope, modulation, attention_context=None, operator_grid=None, operator_caption_copies=1):
         shift_a, scale_a, gate_a, shift_f, scale_f, gate_f = modulation.unbind(1)
         y = self.norm1(x) * (1 + scale_a[:, None]) + shift_a[:, None]
         dtype = _activation_dtype(self.proj['q'])
         y = y.to(dtype)
         q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
         k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None))) * gate_a[:, None]
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None),operator=getattr(self,'spatial_operator',None),operator_grid=operator_grid,caption_copies=operator_caption_copies)) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]
@@ -337,6 +349,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             from core.models.moss_image.partition import validate_topology
             validate_topology(getattr(self,'_residual_unet_spec',None))
         batch, _, height, width = hidden_states.shape
+        from core.models.moss_image.spatial_operators import validate_grid
+        validate_grid(self,height,width)
         from core.models.moss_image.partition_global import residual as global_residual
         from core.models.moss_image.control import validate_control
         control_features=validate_control(self,control,control_images,control_strength,height,width,batch)
@@ -394,7 +408,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if not self.training:
                 from core.models.moss_image.style_transfer import attach
                 attention_context=attach(self,index,attention_context,x.shape[1]-height*width)
-            layer_kwargs={} if attention_context is None else dict(attention_context=attention_context)
+            origin=(0,0) if partition is None else (partition.box.top,partition.box.left)
+            layer_kwargs=dict(operator_grid=(height,width,x.shape[1]-height*width,origin))
+            if attention_context is not None:layer_kwargs['attention_context']=attention_context
             def execute_joint():
                 value=x
                 if getattr(self, '_residual_unet_spec', None) is not None:

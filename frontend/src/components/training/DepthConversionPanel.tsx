@@ -62,7 +62,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     try {
       if (kind==="preview") {
         const options=parse();
-        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,phase_regions:options.phase_regions});
+        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,phase_regions:options.phase_regions,replace:options.replace});
         if (mounted.current && stamp===version.current) setPlan(value);
       } else if (kind==="start") {
         const value=await startDepthConversion({...parse(),model_path:modelPath,output_name:name.trim()});
@@ -93,6 +93,8 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     <p className="text-gray-400">remove: 削除番号。insert: before（挿入境界）、donor（同一stageの元層）、count。
       phase_regions: Anima/MOSSの独立2x2領域IDを指定し、平均経路を保ったmean/detail状態へ変換します。
       MOSSのcaptionはブロック内で複製・集約します。hidden/FFNはfine gridのコストになり、軽量化ではありません。
+      MOSSのreplaceはblock・kind（packed_attention / cnn_attention / phase_cnn_attention）とfactor・rankを指定します。
+      operator_linearは出力projectionのridge初期化です。CNNは近似変換で、TREADと参照Styleは併用できません。
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
     <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
       linear_foldはAnima・Qwen2.1・Krea2・MOSSに対応し、更新回数・LRの設定を使用しません。</p>
@@ -102,6 +104,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
       <button type="button" disabled={pending || !active(job)} onClick={()=>void perform("cancel")}>キャンセル</button>
     </div>
     {plan && <p>{plan.architecture}: {plan.source_count}層 → {plan.target_count}層。削除: {plan.removed.join(", ") || "なし"}</p>}
+    {!!plan?.target_operators?.length && <p>Attention operators: {plan?.target_operators?.map(item=>`${item.block}: ${item.kind} (factor ${item.factor}, rank ${item.rank})`).join(", ")}</p>}
     {job && job.state!=="idle" && <p>{samePath(job.model_path,modelPath) ? "このモデル" : "別モデル"}: {job.state} / {job.stage} {job.completed}/{job.total}</p>}
     {job?.error && <p role="alert" className="text-red-400">{job.error}</p>}
     {job?.state==="completed" && job.result && <div className="my-2 break-all">

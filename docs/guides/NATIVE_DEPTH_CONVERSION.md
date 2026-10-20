@@ -259,3 +259,16 @@ The stream uses fine-grid hidden/FFN storage, FP32 detail coefficients and extra
 caption work. Preview sizes are logical element equivalents, not measured VRAM.
 Packed attention and phase CNN replacement remain unported for MOSS. See the
 [phase acceptance and boundaries](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md).
+
+## MOSS spatial operator replacement
+
+The dedicated MOSS branch additionally supports `replace` through the same
+preview/convert/status/cancel endpoints. Each entry names an original block,
+`kind` (`packed_attention`, `cnn_attention`, `phase_cnn_attention`) and optional
+`factor`/`rank`. Read defaults and `operator_architectures` from the schema
+endpoint; this branch currently advertises MOSS only. Replacement requires
+neighbor compensation. `operator_linear` controls bounded projection ridge
+initialization before repair; all candidates retain the holdout error gate.
+These are attention changes within a native block, retaining FFNs and caption
+updates. See [MOSS operator audit](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md)
+for persistence, frozen adapter inheritance and combination boundaries.

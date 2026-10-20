@@ -16,7 +16,11 @@ RECIPE_KEY='native_depth_resume'
 PLAN_KEYS=('architecture','source_config','target_config','source_topology','target_topology','entries','source_to_target','parameter_map','fresh_parameters','fitted_parameters')
 
 
-def plan_digest(plan):return digest({key:plan.get(key) for key in PLAN_KEYS})
+def plan_digest(plan):
+    payload={key:plan.get(key) for key in PLAN_KEYS}
+    if plan.get('source_operators') or plan.get('target_operators'):
+        payload.update({key:plan.get(key) for key in ('source_operators','target_operators','replaced')})
+    return digest(payload)
 
 
 def _identity(path):

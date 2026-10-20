@@ -148,6 +148,41 @@ updates; it must not be cited as an output-preserving conversion success.
 The supervisor proceeded to2F24C2F from pristine original weights; remaining
 CNN comparisons and pristine production restart are still pending.
 
+## 2F24C2F result
+
+The third arm completed1000 raw updates with exit0 before the16:11UTC review.
+The recorded grid is twoN4096, twenty-fourN1024, twoN4096, D2048 throughout,
+with the adaptive parent detail skip and no fine CNN. Trainable parameter count
+is1,956,405,252, identical to6F16C6F. The fixed source and training-noise hashes
+match28F; conditioner frozen/unchanged, VAE pixel difference0 and native ordinary
+reload MSE/max-absolute difference0 all passed.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|36.799dB /0.99240|34.831dB /0.98737|37.573dB /0.98963|
+|918273645|36.204dB /0.99224|33.236dB /0.98605|38.729dB /0.98977|
+
+Actual full/face/clothing matrices show recovered composition, facial outlines
+and embroidered clothing. Fine lines have modest residual discrepancies but
+the selected regions do not show the broad block artifacts of concern. Both
+CFG1 seeds pass the provisional numeric and visual criteria. Agreement with
+28F is somewhat worse; this is not exact identity. Supplementary CFG3.5 scores
+full31.304dB, face29.839dB, clothing33.041dB. Held-out-noise velocity MSE at
+sigma.25 is0.006183, compared with28F0.003215 and6F16C6F0.003819.
+
+Mean measured update0.6530s, median0.6418s, peak allocated19.4785GiB and
+reserved19.6523GiB. Relative to28F, update time falls56.80% (2.315x throughput)
+under this same BS1/SDPA/all-block-checkpoint protocol. Fixed image weights and
+optimizer are unchanged in size, and measured peak allocation is essentially
+unchanged. No batch4 or production-wide speed conclusion follows.
+
+As in6F16C6F, conversion-initial pure T2I is nearly flat; this pooling
+initialization failed output preservation. The trained result demonstrates
+one-image recovery with fine native layers and a high-resolution skip still
+present. It does not prove adequacy of all-low-N networks or of swapped VAE
+states. Three CNN arms remain; the supervisor is running28f_cnn8. Production
+recovery remains pending until all probe children finish.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical

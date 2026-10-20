@@ -217,16 +217,24 @@ The suite refreshed the idle backend once through the restart API to load the
 new conversion schema. It then verified source hashes and exact parameter and
 sample-config equality, and requested pristine run184/latest restart at
 2026-10-20 20:13:37 JST from146102. No candidate/calibration/benchmark update is
-included. At20:14:52 JST the API reports normal caption initialization, with
-48000/116606 captions processed, no error, and parameter/sample equality still
-true. A new finite training update above146102 and named optimizer restoration
-have not yet been confirmed. The bounded follow-up remains responsible for
-that acceptance; start-request receipt is not completed recovery.
+included. At20:14:52 JST the API reported normal caption initialization, with
+48000/116606 captions processed and parameter/sample equality still true.
+At20:44:07 JST, the read-only API confirms `running`, step146279 and new finite
+loss0.4720581472, above the protected146102 source. The production log records
+757 named optimizer tensors restored from that source and zero fresh entries.
+The token-grid24 checkpoint mask remains0-17/22-27. Full parameters and sample
+configuration exactly equal their pre-stop snapshots. These observations
+complete pristine production recovery; the bounded startup follow-up is stopped.
 
-Production must retain the original N-preserved6F16C6F+SDXL-like configuration,
+Production retains the original N-preserved6F16C6F+SDXL-like configuration,
 `adaptive_parent_v1`, velocity80 with bridge/R, no latent refiner, token-grid24,
-LR7.5e-7, data, clipping, activation dispatch and async2GiB settings. Future
-startup confirmation must not introduce another start/stop or GPU experiment.
+LR7.5e-7, data, clipping, activation dispatch and async2GiB settings. The live
+topology has no phase regions or operator replacements. CPU-only source-header
+inspection confirms the inherited paired-spatial alignment, full passthrough,
+estimated noise residual and80-channel internal output head. No additional
+start/stop, backend restart, GPU experiment or configuration mutation was used
+for this confirmation. Recovery does not establish a new long-term speed or
+quality result.
 
 ## Artifact retention
 

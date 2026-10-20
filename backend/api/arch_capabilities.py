@@ -67,6 +67,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
         "h3_sol_attention_kv_splits",
     ],
     "vae_drift_correction": ["vae_drift_correction"],
+    "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
     "flatten_in_loop": ["flatten_in_loop"],
     "te_override": ["text_encoder_path"],
     "vae_override": ["vae_path"],
@@ -167,6 +168,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "attention_type": "attention_type (attention backend)",
     "attention_method": "attention_method (semantic connectivity)",
     "vae_drift_correction": "vae_drift_correction (VAE DC-drift correction)",
+    "inpaint_fill": "masked latent initialization (inpaint_fill_*)",
     "flatten_in_loop": "flatten_in_loop (in-loop hard background flatten)",
     "te_override": "text_encoder_path (text-encoder override)",
     "vae_override": "vae_path (VAE override)",
@@ -924,7 +926,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction"}:
+    if _feature not in {"moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1028,6 +1030,9 @@ for _a in ["sd15", "sdxl", "zimage", "ideogram4", "lens", "minit2i", "anima", "k
 for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "vae_drift_correction",
          "VAE DC-drift correction is only implemented for SD1.5/SDXL and MOSS image editing")
+
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "inpaint_fill", "Masked latent initialization is only wired for SD1.5/SDXL and MOSS image editing")
 
 # In-loop hard-flatten: the decode -> flat-region hard-replace -> encode -> latent
 # injection is implemented in the SD1.5/SDXL custom sampling loops (Euler-validated
@@ -2402,6 +2407,12 @@ def check_arch_capabilities(params: Dict[str, Any], arch: str,
             # but is armed by the OPPOSITE entries (is_style_transfer=True),
             # so it cannot use the generic per-key _is_user_set check.
             if not _is_style_transfer_set(params):
+                continue
+        elif feature == "inpaint_fill":
+            fill = {**GENERATION_DEFAULTS, **(defaults or {}), **params}
+            if (fill["inpaint_fill_mode"] == "original" or fill["inpaint_fill_strength"] == 0
+                    or fill["inpaint_fill_mode"] == "blur" and fill["inpaint_blur_strength"] == 0
+                    or not any(_is_user_set(params, k, defaults) for k in trigger_keys)):
                 continue
         elif feature == "ming_image_01_partition":
             from core.models.ming_image_01.partition_generation import normalize_partition_config

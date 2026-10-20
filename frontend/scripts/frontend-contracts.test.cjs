@@ -319,3 +319,48 @@ test('gallery identifies requested drift correction that was not applied', () =>
   const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
   assert(source.includes('vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });
+
+test('masked fill preserves zero numeric values and lets omitted fields use server defaults', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': { wsClient: { isConnected: () => false } },
+    './attentionSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? { prompt: 'a cat', inpaint_fill_mode: 'noise', inpaint_fill_strength: 0, inpaint_blur_strength: 0 } : { prompt: 'a cat' };
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).form.get('inpaint_fill_mode'), supplied ? 'noise' : null);
+      assert.equal(sent.at(-1).form.get('inpaint_fill_strength'), supplied ? '0' : null);
+      assert.equal(sent.at(-1).form.get('inpaint_blur_strength'), supplied ? '0' : null);
+    }
+  }
+});
+
+test('fill application reads its own root receipt without borrowing decode statuses', () => {
+  const { inpaintFillWasApplied, vaeDriftCorrectionWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { inpaint_fill: { mode: 'noise', applied }, postprocessing: { vae_drift_correction: { applied: !applied } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { inpaint_fill_mode: 'noise', moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(inpaintFillWasApplied(parameters), applied);
+      assert.equal(vaeDriftCorrectionWasApplied(parameters), !applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' },
+    { moss_image_actual: { postprocessing: { inpaint_fill: { applied: true } } } },
+    { moss_image_actual: { inpaint_fill: { applied: 'false' } } }]) assert.equal(inpaintFillWasApplied(parameters), undefined);
+});
+
+test('fill controls preserve zero on render and gallery marks an unapplied request', () => {
+  const panel = fs.readFileSync(path.join(sourceRoot, 'components/generation/InpaintPanel.tsx'), 'utf8');
+  assert(panel.includes('value={params.inpaint_fill_strength ?? DEFAULT_PARAMS.inpaint_fill_strength}'));
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});

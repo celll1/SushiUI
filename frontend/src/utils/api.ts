@@ -4289,9 +4289,9 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("height", String(paramsWithImages.height || 1024));
   formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
   formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode || "original");
-  formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength ?? 1.0));
-  formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength ?? 1.0));
+  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
+  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
+  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
   if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
   if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
@@ -4497,9 +4497,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("mask_blur", String(paramsWithImages.mask_blur ?? 4));
   formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
   formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode || "original");
-  formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength ?? 1.0));
-  formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength ?? 1.0));
+  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
+  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
+  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
   // Regional additional prompt (SD/SDXL only): conditions ONLY the generated region
   formData.append("region_prompt", paramsWithImages.region_prompt || "");
   formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt || "");

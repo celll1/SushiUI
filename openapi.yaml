@@ -20613,23 +20613,42 @@ components:
             inpaint_full_res:
               type: boolean
               default: false
-              description: "Process only the masked region at full resolution instead of the whole image."
+              description: "Reserved compatibility flag; full-resolution masked cropping is not implemented by the current generation paths and emits a not_implemented warning."
             inpaint_full_res_padding:
               type: integer
               default: 32
-              description: "Padding (px) added around the masked region when inpaint_full_res is enabled."
+              description: "Reserved padding for the unimplemented inpaint_full_res path; currently has no effect."
             inpaint_fill_mode:
               type: string
               default: original
-              description: "How the masked area is initialized before denoising."
+              enum: [original, blur, noise, erase]
+              example: noise
+              description: |
+                Initialize the repaint region with original source latents, an encoded
+                RGB blur, isolated normalized latent noise, or normalized latent zeros
+                (erase). SD1.5/SDXL and MOSS consume these choices. MOSS keeps the
+                original source separately for all known-region pins and final paste.
+                Pure-noise starts (sigma=1), zero denoising, empty masks and zero
+                fill strength do not apply a fill. Actual status, noise seeds and
+                blur recipe are in moss_image_actual.inpaint_fill.
             inpaint_fill_strength:
               type: number
               default: 1.0
-              description: "Strength of the fill applied to the masked area before denoising."
+              example: 0.5
+              description: |
+                Latent fill mixture strength. MOSS requires a finite value in [0,1];
+                zero is an exact no-op with no extra encoder/noise work. The mixture
+                weight is the prepared latent repaint mask times this strength.
             inpaint_blur_strength:
               type: number
               default: 1.0
-              description: "Strength of the mask-edge blend when compositing the inpainted region back into the original image."
+              example: 1.0
+              description: |
+                Pixel-blur scale for the blur fill mode, not mask-edge compositing.
+                MOSS accepts finite nonnegative values; zero is a no-op. Its FP32
+                separable Gaussian uses the prepared target width, at most five
+                passes and a support capped to available image context. The actual
+                kernel and pass count are recorded before active-codec encoding.
             region_prompt:
               type: string
               default: ""
@@ -20921,15 +20940,34 @@ components:
             inpaint_fill_mode:
               type: string
               default: original
-              description: "How the masked (to-be-generated) area is initialized before denoising, on top of the canvas outpaint_fill_mode already built. Left at its default (original) is recommended -- the canvas is already pre-filled."
+              enum: [original, blur, noise, erase]
+              example: noise
+              description: |
+                Initialize the repaint region with original source latents, an encoded
+                RGB blur, isolated normalized latent noise, or normalized latent zeros
+                (erase). SD1.5/SDXL and MOSS consume these choices. MOSS keeps the
+                original source separately for all known-region pins and final paste.
+                Pure-noise starts (sigma=1), zero denoising, empty masks and zero
+                fill strength do not apply a fill. Actual status, noise seeds and
+                blur recipe are in moss_image_actual.inpaint_fill.
             inpaint_fill_strength:
               type: number
               default: 1.0
-              description: "Strength of the fill applied to the masked area before denoising."
+              example: 0.5
+              description: |
+                Latent fill mixture strength. MOSS requires a finite value in [0,1];
+                zero is an exact no-op with no extra encoder/noise work. The mixture
+                weight is the prepared latent repaint mask times this strength.
             inpaint_blur_strength:
               type: number
               default: 1.0
-              description: "Strength of the mask-edge blend when compositing the generated region back onto the canvas (internal to generate_inpaint; the final preserved-rect paste happens afterward regardless)."
+              example: 1.0
+              description: |
+                Pixel-blur scale for the blur fill mode, not mask-edge compositing.
+                MOSS accepts finite nonnegative values; zero is a no-op. Its FP32
+                separable Gaussian uses the prepared target width, at most five
+                passes and a support capped to available image context. The actual
+                kernel and pass count are recorded before active-codec encoding.
             region_prompt:
               type: string
               default: ""

@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1870,7 +1870,7 @@ export default function ImageGrid() {
                           */}
                           {selectedImage.parameters?.inpaint_fill_mode !== undefined && (
                             <div>
-                              <span className="text-gray-500">Fill Mode:</span> {selectedImage.parameters.inpaint_fill_mode}
+                              <span className="text-gray-500">Fill Mode:</span> {selectedImage.parameters.inpaint_fill_mode}{selectedImage.parameters.inpaint_fill_mode !== "original" && inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                             </div>
                           )}
                           {selectedImage.parameters?.inpaint_fill_strength !== undefined && selectedImage.parameters.inpaint_fill_mode !== 'original' && (

@@ -7858,9 +7858,9 @@ async def generate_inpaint(
     mask_blur: int = Form(4),
     inpaint_full_res: bool = Form(False),
     inpaint_full_res_padding: int = Form(32),
-    inpaint_fill_mode: str = Form("original"),
-    inpaint_fill_strength: float = Form(1.0),
-    inpaint_blur_strength: float = Form(1.0),
+    inpaint_fill_mode: str = Form(INPAINT_DEFAULTS["inpaint_fill_mode"]),
+    inpaint_fill_strength: float = Form(INPAINT_DEFAULTS["inpaint_fill_strength"]),
+    inpaint_blur_strength: float = Form(INPAINT_DEFAULTS["inpaint_blur_strength"]),
     region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional additional prompt (SD/SDXL): conditions ONLY the generated/repaint region
     region_negative_prompt: str = Form(GENERATION_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(GENERATION_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive

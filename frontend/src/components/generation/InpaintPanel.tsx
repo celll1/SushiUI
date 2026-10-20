@@ -3843,7 +3843,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               min={0}
               max={1}
               step={0.05}
-              value={params.inpaint_fill_strength || 1.0}
+              value={params.inpaint_fill_strength ?? DEFAULT_PARAMS.inpaint_fill_strength}
               onChange={(e) => setParams({ ...params, inpaint_fill_strength: parseFloat(e.target.value) })}
             />
             {params.inpaint_fill_mode === "blur" && (
@@ -3852,7 +3852,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0.1}
                 max={5.0}
                 step={0.1}
-                value={params.inpaint_blur_strength || 1.0}
+                value={params.inpaint_blur_strength ?? DEFAULT_PARAMS.inpaint_blur_strength}
                 onChange={(e) => setParams({ ...params, inpaint_blur_strength: parseFloat(e.target.value) })}
               />
             )}

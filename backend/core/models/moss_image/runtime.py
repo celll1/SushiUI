@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -78,14 +78,19 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             if mask.shape not in (source.shape,(shape[0],1,shape[2],shape[3])) or not torch.isfinite(mask).all() or torch.any((mask<0)|(mask>1)):
                 raise ValueError('MOSS mask must be finite [B,1|C,H,W] in [0,1]')
             mask=mask.to(device=device,dtype=torch.float32)
+        if initial_source is not None:
+            if mask is None or not torch.is_tensor(initial_source) or tuple(initial_source.shape)!=shape:
+                raise ValueError('MOSS masked initial_source requires matching source latents and a repaint mask')
+            initial_source=initial_source.to(device=device,dtype=torch.float32)
+            if not torch.isfinite(initial_source).all():raise ValueError('MOSS initial_source must be finite')
         if strength==0 or (mask is not None and not torch.any(mask)):
             if receipt is not None:
                 receipt.update(effective_steps=0,model_evaluations=0,edit_schedule=dict(fix_steps=fix_steps,
                     applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough'))
                 TrajectoryCache(model,0,cache_options).close(receipt)
             return source.clone()
-    elif mask is not None or strength is not None:
-        raise ValueError('MOSS mask/strength requires source latents')
+    elif mask is not None or strength is not None or initial_source is not None:
+        raise ValueError('MOSS mask/strength/initial_source requires source latents')
     noise=randn_tensor(shape,generator=generator,device=device,dtype=torch.float32)
     start,edit_schedule=prepare_edit_schedule(scheduler,steps,device,schedule_type,
         strength=None if source is None else strength,fix_steps=fix_steps)
@@ -93,7 +98,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     sigmas=scheduler.sigmas[start:]
     if start:
         scheduler.set_begin_index(start)
-    latents=noise if source is None else (1-sigmas[0])*source+sigmas[0]*noise
+    initial=source if initial_source is None else torch.where(mask>0,initial_source,source)
+    latents=noise if source is None else (1-sigmas[0])*initial+sigmas[0]*noise
     solver=make_solver(scheduler,sampler,start)
     step_generator=generator if ancestral_generator is None else ancestral_generator
     evaluations=0

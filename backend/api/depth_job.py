@@ -57,7 +57,7 @@ def preview(manager, options):
         if model_state_coordinator.snapshot()['mutation']:
             raise ModelStateBusyError('Loaded model lifecycle is changing')
         architecture,model,_,_ = _checked(manager,options)
-        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions')})
+        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions','multiscale_regions')})
 
 
 def start(manager, options):
@@ -76,7 +76,8 @@ def start(manager, options):
     try:
         with manager._load_model_lock:
             architecture,model,_,source = _checked(manager,options)
-            proposed = perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace')})
+            proposed = perform(model,architecture,{k:options.get(k,[]) for k in
+                ('remove','insert','replace','phase_regions','multiscale_regions')})
             if options['compensation']=='linear_fold' and proposed['removed']:
                 from core.depth.linear import intervals
                 from core.depth.ports import port_for
@@ -229,11 +230,11 @@ def execute(manager, options, progress, cancelled):
                     check()
                     row['target']=prediction(call(teacher,move(row['args'],device),move(row['kwargs'],device))).detach().cpu()
             teacher.to('cpu');torch.cuda.empty_cache()
-            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions')})
+            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions','multiscale_regions')})
             plan['recipe']={k:deepcopy(v) for k,v in options.items() if k not in
                             ('model_path','output_name','output_directory','resume_optimizer','resume_ema','resume_state')}
             student.to(device)
-            if (plan['removed'] or plan.get('replaced')) and (options['local_updates'] or options['compensation']=='linear_fold' or options.get('operator_linear')):teacher.to(device)
+            if (plan['removed'] or plan.get('replaced') or plan.get('multiscale_regions')) and (options['local_updates'] or options['compensation']=='linear_fold' or options.get('operator_linear')):teacher.to(device)
             if hasattr(student,'enable_gradient_checkpointing'):
                 student.enable_gradient_checkpointing()
             elif hasattr(student,'gradient_checkpointing'):

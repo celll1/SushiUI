@@ -11,6 +11,7 @@ def convolution_halo(declaration, stream):
     boundaries = {item["region"]: item for item in declaration["boundaries"]}
     refiners = [item for item in declaration["refiners"] if item["stream"] == stream]
     skips = [item for item in declaration["skips"] if item["stream"] == stream]
+    compact = {item['region'] for item in declaration.get('multiscale_regions', ())}
     radius, scale, stack, captured = (0, 0), (1, 1), [], {}
     for index in range(count):
         while stack and index == stack[-1]["region"]["end_block"]:
@@ -38,6 +39,9 @@ def convolution_halo(declaration, stream):
         for item in refiners:
             if item["after_block"] == index:
                 radius = tuple(radius[axis] + item["kernel"] // 2 * scale[axis] for axis in range(2))
+        if stack and stack[-1]['region']['id'] in compact:
+            # Include two fine convolutions and coarse/fine coupling footprints.
+            radius = tuple(radius[axis]+4*stack[-1]['scale'][axis] for axis in range(2))
         for skip in skips:
             if skip["source_after"] == index:
                 captured[skip["id"]] = radius

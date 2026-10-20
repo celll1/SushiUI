@@ -26,6 +26,8 @@ def validate_training_features(config, architecture=None):
     from api.param_defaults import TRAINING_DEFAULTS, DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
+    if requested is not None and requested.get('multiscale_regions') and config.get('training_method') not in (None,'full','full_finetune'):
+        raise ValueError('Multiscale fine states require full-parameter training')
     if requested is not None and requested.get('phase_regions') and config.get('training_method') not in (None,'full','full_finetune'):
         raise ValueError('Phase-lift detail inputs require full-parameter training')
     adaptive = (requested.get('detail_skip') if requested is not None else

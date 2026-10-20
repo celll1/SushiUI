@@ -4407,9 +4407,11 @@ STYLE_TRAINING_METRICS_QUERY_DEFAULTS: Dict[str, Any] = {
 
 # Offline native depth conversion; candidates never replace the loaded model.
 BLOCK_OPERATOR_DEFAULTS: Dict[str, Any] = {"factor": 2, "rank": 128}
+MULTISCALE_REGION_DEFAULTS: Dict[str, Any] = {"width": 256, "start_block": None, "end_block": None}
 DEPTH_CONVERSION_DEFAULTS: Dict[str, Any] = {
     "output_directory": None,
-    "remove": [], "insert": [], "replace": [], "phase_regions": [],
+    "remove": [], "insert": [], "replace": [], "phase_regions": [], "multiscale_regions": [],
+    "keep_best": True, "selection_interval": 32,
     "operator_linear": True,
     "prompts": ["a portrait of a woman, detailed eyes, daylight",
                 "a stone bridge over a river, distant mountains, daylight",

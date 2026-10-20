@@ -4044,6 +4044,8 @@ paths:
                   architectures: {type: array, items: {type: string}}
                   operator_architectures: {type: array, items: {type: string}, description: Native ports supporting packed/CNN self-attention replacement}
                   phase_region_architectures: {type: array, items: {type: string}, description: Verified native ports supporting lossless mean/detail region conversion}
+                  multiscale_architectures: {type: array, items: {type: string}, description: Native ports supporting compact fine ResNets beside inherited coarse DiT blocks}
+                  multiscale_defaults: {type: object, additionalProperties: true, description: Authoritative defaults for compact region conversion requests}
                   operator_defaults: {type: object, properties: {factor: {type: integer}, rank: {type: integer}}}
                   defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
   /models/depth/preview:
@@ -12308,6 +12310,16 @@ components:
         factor: {type: integer, minimum: 2, maximum: 4, default: 2, description: Spatial packing factor; unused by cnn_attention}
         rank: {type: integer, minimum: 1, maximum: 1024, default: 128, description: Bottleneck width of the local convolution correction}
       example: {block: 12, kind: packed_attention, factor: 2, rank: 128}
+    MultiscaleRegion:
+      type: object
+      additionalProperties: false
+      required: [region]
+      properties:
+        region: {type: string, minLength: 1, description: Existing pooled region ID or new disjoint region ID}
+        width: {type: integer, minimum: 1, maximum: 16384, default: 256, description: Fine ResNet width; must not exceed native hidden width}
+        start_block: {type: integer, nullable: true, minimum: 1, default: null, description: Original interval start for a new region; pair with end_block}
+        end_block: {type: integer, nullable: true, minimum: 2, default: null, description: Original exclusive interval end for a new region}
+      example: {region: fine_front, start_block: 2, end_block: 6, width: 256}
     DepthPreviewRequest:
       type: object
       additionalProperties: false
@@ -12318,6 +12330,7 @@ components:
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
         phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: Retain all four positions inside existing 2x2 image regions with pretrained mean processing and zero-initialized detail input gains; requires a supported native port}
+        multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Compact high-resolution dense ResNet states beside inherited coarse native blocks; no full-width high-resolution FFN inside the interval}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
       type: object
@@ -12331,6 +12344,9 @@ components:
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
         phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: Existing 2x2 image region IDs converted to lossless mean/detail state; native FFN width and external codec remain unchanged}
+        multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Add a narrow fine ResNet state to existing or new pooled regions; coarsening a previously fine interval is approximate}
+        keep_best: {type: boolean, default: true, description: Select the best state using fitting-only validation rows; public holdout prompts are never used for checkpoint selection}
+        selection_interval: {type: integer, minimum: 1, maximum: 10000, default: 32, description: Updates between fitting-only preservation evaluations}
         operator_linear: {type: boolean, default: true, description: Initialize replacement output projections with bounded ridge compensation before optional distillation}
         prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
         holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
@@ -12623,6 +12639,17 @@ components:
           uniqueItems: true
           items: {type: string}
           description: Optional IDs of unnested 2x2 image regions retaining mean and three detail coefficients. Block execution keeps the full fine grid with parent positions and zero-initialized detail input gains. Existing boundaries and skips process the mean for initialization compatibility. Currently Anima image-only streams; no generic parent IO or teacher replay. Missing means legacy pooled execution.
+        multiscale_regions:
+          type: array
+          maxItems: 64
+          items:
+            type: object
+            additionalProperties: false
+            required: [region, width]
+            properties:
+              region: {type: string}
+              width: {type: integer, minimum: 1, maximum: 16384}
+          description: Narrow high-resolution ResNet state beside native pooled DiT blocks. Fine state is encoded/decoded once per region; dense FFNs execute on the coarse grid. Requires an explicit timestep condition port. Currently Anima images.
         detail_skip:
           type: string
           enum: [identity, adaptive_parent_v1]

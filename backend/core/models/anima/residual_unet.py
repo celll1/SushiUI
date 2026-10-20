@@ -116,11 +116,14 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
             checkpoint_offload=any(getattr(block, "gradient_checkpoint_mode", "none") in ("cpu_offload", "async_cpu_offload") for block in model.blocks),
             allow_encoder_replay=offloader is None,
             owner=model,
+            detail_condition=embedding.reshape(batch,-1,channels).mean(1),
             preservation=getattr(model, 'rewiring_preservation', None))
     else:
         output = run_rewired_stream(hidden.reshape(batch, height*width, channels),
             spec, "main", height, width, 0, (rotary, height, width), execute, coarse_context,
             owner=model,
+            detail_condition=embedding.reshape(batch,-1,channels).mean(1),
+            checkpoint_detail=any(getattr(block,'gradient_checkpoint_mode','none')!='none' for block in model.blocks),
             preservation=getattr(model, 'rewiring_preservation', None))
     return output.reshape(batch, 1, height, width, channels)
 

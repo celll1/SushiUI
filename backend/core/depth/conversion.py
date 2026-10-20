@@ -74,9 +74,33 @@ def construct(model, architecture, operations):
             if entry['source'] is not None and str(entry['source']) in old else nn.Parameter(torch.zeros_like(reference))
             for index,entry in enumerate(plan['entries']) if any(r['id'] in topology.get('phase_regions', ())
                 and r['start_block']<=index<r['end_block'] for r in topology['regions'])})
+    compact = getattr(student,'rewiring_multiscale',None)
+    if compact is not None:
+        declarations = {r['id']:r for r in topology['regions']}
+        for name,stage in compact.regions.items():
+            region = declarations[name]
+            previous = dict(stage.steps)
+            remapped = {}
+            for index in range(region['start_block'],region['end_block']):
+                entry = plan['entries'][index]
+                source = entry['source'] if entry['source'] is not None else entry['donor']
+                step = previous[str(source)]
+                if entry['source'] is None:
+                    step = deepcopy(step)
+                    for parameter in (step.conv2.weight,step.conv2.bias,step.feedback.weight):
+                        torch.nn.init.zeros_(parameter)
+                remapped[str(index)] = step
+            stage.steps = nn.ModuleDict(remapped)
     modules = getattr(student, 'rewiring_modules', None)
     if modules is not None:
         modules.declaration = deepcopy(topology)
+    detail_gates = getattr(student, 'rewiring_detail_gates', None)
+    if detail_gates is not None and plan.get('multiscale_regions'):
+        from core.rewiring.detail_gate import DetailGate
+        reference = next(detail_gates.parameters())
+        for region in topology['regions']:
+            if region['id'] not in detail_gates.regions:
+                detail_gates.regions[region['id']] = DetailGate().to(device=reference.device)
     port.topology_port().restore_topology(student, topology)
     if topology is not None and topology.get('parent_grid'):
         from core.rewiring.parent_grid import install

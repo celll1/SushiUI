@@ -38,8 +38,8 @@ def resolve_relora_topology(config,source,shape=None):
         if requested.get('parent_grid') or requested.get('token_lift'):
             raise ValueError('MOSS parent ReLoRA requires equipped checkpoint inheritance')
         if requested['regions'] and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True:
-            if not (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder'])):
-                raise ValueError('MOSS configured ReLoRA requires DiT, caption or Qwen adapter ownership')
+            if not (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder']) or config.get('train_vision_encoder',D['train_vision_encoder'])):
+                raise ValueError('MOSS configured ReLoRA requires DiT, caption, Qwen or external vision ownership')
     return requested
 
 
@@ -361,7 +361,7 @@ def preflight_training(config,*,method):
                 or config.get('mixed_precision',D['mixed_precision'])):
             raise ValueError('MOSS inherited LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']) and not config.get('train_image_encoder',D['train_image_encoder']) and not config.get('train_vision_encoder',D['train_vision_encoder']):
-        raise ValueError('MOSS training requires DiT, caption bridge or native Qwen ownership')
+        raise ValueError('MOSS training requires DiT, caption bridge, Qwen or external vision ownership')
     choice=config.get('train_adapter')
     if choice is not None and type(choice) is not bool:raise ValueError('MOSS train_adapter must be null or boolean')
     for key in ('adapter_lr','unet_lr'):

@@ -42,7 +42,10 @@ def register_gates(adapter,layers):
 
 def prepare_resume(trainer,path,*,initializing=False):
     from safetensors import safe_open
-    with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    from .external_vision import PREFIX as EXTERNAL_PREFIX,read_record
+    with safe_open(str(path),framework='pt',device='cpu') as handle:
+        metadata=handle.metadata() or {}
+        non_external=tuple(key for key in handle.keys() if not key.startswith(EXTERNAL_PREFIX))
     if initializing:
         from .adapter_initialization import effective_metadata
         metadata=effective_metadata(metadata)
@@ -74,6 +77,11 @@ def prepare_resume(trainer,path,*,initializing=False):
         from .relora import resume_path
         if not hasattr(trainer,'relora_merge_every') or not resume_path(path).is_file():
             raise ValueError('MOSS continuation after a merge requires ReLoRA and its exact merged-base resume companion')
+    if metadata.get('moss_dit_lora')=='false' and not non_external and read_record(metadata) is not None:
+        text_only(metadata,non_external)
+        if trainer.train_unet or trainer.config.get('train_adapter') is True:
+            raise ValueError('MOSS VE-only continuation requires the same DiT adapter ownership')
+        return
     spec=read_checkpoint_metadata(metadata)
     if (spec or {}).get('parent_grid'):
         from .relora import parent_source_digest
@@ -209,8 +217,9 @@ def load_session(session,configs,model,component,extra_components=()):
 
 def text_only(metadata,keys):
     if metadata.get('moss_dit_lora')!='false':return False
+    from .external_vision import PREFIX as EXTERNAL_PREFIX,read_record
+    if read_record(metadata) is not None:keys=tuple(key for key in keys if not key.startswith(EXTERNAL_PREFIX))
     if not keys and metadata.get('moss_lora_layout') in ('paths-v1','paths-v2') and read_checkpoint_metadata(metadata) is None and not json.loads(metadata.get(RETIRED,'[]')):
-        from .external_vision import read_record
         if read_record(metadata) is not None:return True
     if (metadata.get('moss_lora_layout')!='paths-v2' or not keys
             or read_checkpoint_metadata(metadata) is not None

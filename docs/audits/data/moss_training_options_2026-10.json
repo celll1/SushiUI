@@ -5182,7 +5182,7 @@
       "parameter": "vision_encoder_path",
       "default": null,
       "status": "conditional_external_vision",
-      "assessment": "MOSS accepts a local portable SigLIP2 safetensors file or an owned primary-artifact VE. The explicit source initializes a fresh run; selected checkpoints restore their own VE without the seed. Public HTTP create/edit/params and YAML preserve this field for LoRA/Full/FP32 ReLoRA/Control. Native Qwen visual ownership is exclusive. Remote processor lookup and downloads are forbidden. Selected raw/frozen/mutable source and generation/preview paths are CPU verified; see MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md.",
+      "assessment": "MOSS accepts a local portable SigLIP2 safetensors file or an owned primary-artifact VE. The explicit source initializes a fresh run; selected checkpoints restore their own VE without the seed. Public HTTP create/edit/params and YAML preserve this field for LoRA/Full/FP32 ReLoRA/Control. Native Qwen visual ownership is exclusive. Remote processor lookup and downloads are forbidden. Selected raw/frozen/mutable source and generation/preview paths are CPU verified; see MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md. VE-only configured gated/hybrid payloads and equipped Parent-hybrid continuation now preserve frozen structure, named pending gradients/EMA and generation; public create/edit/YAML/worker and selected four-method partition plus ConvRot CPU cases are accepted in MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/external_selection.py:34",
         "backend/core/models/moss_image/training_options.py:290",
@@ -5202,7 +5202,7 @@
       "parameter": "train_vision_encoder",
       "default": false,
       "status": "conditional_external_vision",
-      "assessment": "MOSS trains the external SigLIP2 floating backbone and header through actual reference-conditioned loss in all four methods, including VE-only LoRA/Full/FP32 ReLoRA. The owner is FP32, uses live onthefly_gpu encoding and explicit per-item references, and remains separate from native Qwen visual adapters and ReLoRA merges. Stable named optimizer/EMA/pending-gradient ownership and primary payloads support selected relocated MNT2/GAS3 continuation. SigLIP2 key-bias is an objective-null direction; its analytic zero gradient suppresses numerical cancellation residue, without excluding parameters or changing the forward. Selected FP32/BF16 and frozen ConvRot CPU cases are covered. GPU/quality and unlisted topology/optimizer/precision products remain pending. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md.",
+      "assessment": "MOSS trains the external SigLIP2 floating backbone and header through actual reference-conditioned loss in all four methods, including VE-only LoRA/Full/FP32 ReLoRA. The owner is FP32, uses live onthefly_gpu encoding and explicit per-item references, and remains separate from native Qwen visual adapters and ReLoRA merges. Stable named optimizer/EMA/pending-gradient ownership and primary payloads support selected relocated MNT2/GAS3 continuation. SigLIP2 key-bias is an objective-null direction; its analytic zero gradient suppresses numerical cancellation residue, without excluding parameters or changing the forward. Selected FP32/BF16 and frozen ConvRot CPU cases are covered. GPU/quality and unlisted topology/optimizer/precision products remain pending. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md. VE-only configured gated/hybrid payloads and equipped Parent-hybrid continuation now preserve frozen structure, named pending gradients/EMA and generation; public create/edit/YAML/worker and selected four-method partition plus ConvRot CPU cases are accepted in MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/training/train_runner.py:1167",
@@ -5219,7 +5219,7 @@
       "parameter": "vision_encoder_lr",
       "default": null,
       "status": "conditional_external_vision",
-      "assessment": "External SigLIP2 uses the shared VE optimizer group and nullable text_encoder_lr/base fallback. Explicit zero preserves backbone/header bytes; negative, boolean and nonfinite values refuse. Public HTTP/YAML carries the value through all four methods, including Control. Selected named optimizer and EMA/pending continuation are CPU verified. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md.",
+      "assessment": "External SigLIP2 uses the shared VE optimizer group and nullable text_encoder_lr/base fallback. Explicit zero preserves backbone/header bytes; negative, boolean and nonfinite values refuse. Public HTTP/YAML carries the value through all four methods, including Control. Selected named optimizer and EMA/pending continuation are CPU verified. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md. VE-only configured gated/hybrid payloads and equipped Parent-hybrid continuation now preserve frozen structure, named pending gradients/EMA and generation; public create/edit/YAML/worker and selected four-method partition plus ConvRot CPU cases are accepted in MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:3756",
         "backend/core/training/train_runner.py:4174",
@@ -5233,7 +5233,7 @@
       "parameter": "gradient_routing_ve",
       "default": false,
       "status": "conditional_external_vision",
-      "assessment": "MOSS detaches Qwen language features only on items with retained explicit external references, for frozen or trainable SigLIP2. CFG-null and unpaired items keep their language gradient path. Native Qwen references do not use this field. The policy binds runtime continuation; public HTTP/YAML and UI preserve it. Actual four-method losses, effective Qwen output and CFG-null backward are CPU verified; unlisted combinations and GPU quality remain pending. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md.",
+      "assessment": "MOSS detaches Qwen language features only on items with retained explicit external references, for frozen or trainable SigLIP2. CFG-null and unpaired items keep their language gradient path. Native Qwen references do not use this field. The policy binds runtime continuation; public HTTP/YAML and UI preserve it. Actual four-method losses, effective Qwen output and CFG-null backward are CPU verified; unlisted combinations and GPU quality remain pending. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md. VE-only configured gated/hybrid payloads and equipped Parent-hybrid continuation now preserve frozen structure, named pending gradients/EMA and generation; public create/edit/YAML/worker and selected four-method partition plus ConvRot CPU cases are accepted in MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:6",
         "backend/core/models/moss_image/vision_training.py:19",

@@ -107,6 +107,7 @@ def prepare(trainer,*,train_vision_encoder,vision_encoder_path,vision_encoder_lr
         owner=torch.nn.Module();owner.add_module('model',vision.model);owner.register_parameter('header_token',vision.header_token)
         from .full_text import align_cpu_storage
         align_cpu_storage(owner)
+        align_cpu_storage(trainer.transformer);align_cpu_storage(trainer.text_encoder)
         trainer.moss_external_parameters=owner
     trainer._moss_external_training_prepared=True
 
@@ -116,9 +117,13 @@ def runtime(trainer):
     from .external_artifact import current
     vision=current(trainer)
     if vision is None:raise ValueError('MOSS mutable VE has no owned asset')
-    return dict(format='moss-external-vision-update-v1',lineage_sha256=lineage_effective(vision._moss_external_record),
+    value=dict(format='moss-external-vision-update-v1',lineage_sha256=lineage_effective(vision._moss_external_record),
         gradient_routing=trainer.config.get('gradient_routing_ve',D['gradient_routing_ve']),
         parameters='full-fp32-backbone-and-header-v1',text_encoding='live-v1',key_bias_gradient='analytic-zero-v1')
+    topology=getattr(trainer.transformer,'_residual_unet_spec',None)
+    if topology is not None and not trainer.train_unet and trainer.config.get('train_adapter') is not True:
+        value['frozen_dit_topology']=topology
+    return value
 
 
 def live_receipt(trainer):

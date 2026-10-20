@@ -51,7 +51,9 @@ def validate_training_features(config, architecture=None):
         and config.get('dit_rewiring_mode') in ('inherit','configure')
         and (config.get('train_unet', TRAINING_DEFAULTS['train_unet'])
             or config.get('train_text_encoder', TRAINING_DEFAULTS['train_text_encoder'])
-            or config.get('train_adapter') is True))
+            or config.get('train_adapter') is True
+            or config.get('train_image_encoder', TRAINING_DEFAULTS['train_image_encoder'])
+            or config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])))
     hybrid = requested is not None and requested["method"] == "hybrid_unet_ssdit"
     protected = requested.get('preserve_output') if requested is not None else (
         config.get('dit_rewiring_mode') == 'configure' and DIT_REWIRING_PRESETS.get(architecture, {}).get('preserve_output'))

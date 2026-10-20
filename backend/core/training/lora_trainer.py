@@ -171,6 +171,9 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.lora_frozen_text import install as install_frozen_text
             install_frozen_text(self)
+            if hasattr(self,'relora_merge_every'):
+                from core.models.moss_image.relora import initialize
+                initialize(self)
             from core.models.moss_image.convrot_training import configure_training
             configure_training(self)
         if initialization:
@@ -280,7 +283,8 @@ class LoRATrainer(BaseTrainer):
         """Apply LoRA to U-Net/Transformer and Text Encoders using adapter."""
         print(f"{self.log_prefix} Applying LoRA layers...")
 
-        adapter_only = (self.config.get("train_adapter") is True
+        adapter_only = ((self.config.get("train_adapter") is True
+                         or getattr(self.adapter,"carries_native_structure",False))
                         and getattr(getattr(self, "arch", None), "name", None)
                         in {"qwen_image_21", "anima", "ming_image_01", "moss_image"})
         if self.train_unet or adapter_only:

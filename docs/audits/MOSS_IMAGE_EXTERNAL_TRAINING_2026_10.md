@@ -96,3 +96,7 @@ the final collection, not a retroactive snapshot of the earlier run.
 Follow-up: main's token-grid checkpoint policy and execution-memory calibration
 are ported in [MOSS execution memory](MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md).
 The 409/449 census above remains the historical VE-only milestone.
+
+U-Net composition, VE-only structural carriers, inherited Parent-hybrid
+continuation and the public worker scope are extended in
+[MOSS external structure](MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md).

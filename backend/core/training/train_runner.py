@@ -1162,10 +1162,9 @@ def _assert_training_scope_is_nonempty(
           if _normalize_scope_flag(train_config, name, name == "train_unet")]
     if architecture == "moss_image" and train_config.get("train_adapter") is True:
         on.append("train_adapter")
-    # A trained vision encoder is a fourth component, and the only one that is
-    # not one of the flags above (it needs its weights named too).
+    # MOSS can restore VE weights from its primary artifact without a raw path.
     if _normalize_scope_flag(train_config, "train_vision_encoder", False) \
-            and train_config.get("vision_encoder_path"):
+            and (train_config.get("vision_encoder_path") or architecture == "moss_image"):
         on.append("train_vision_encoder")
     if on:
         return

@@ -1440,7 +1440,7 @@ export default function ImageGrid() {
                       <span className="text-gray-400">Seed:</span> {selectedImage.seed}
                     </div>
                   </div>
-                  {selectedImage.ancestral_seed && selectedImage.ancestral_seed !== -1 && (
+                  {selectedImage.ancestral_seed != null && selectedImage.ancestral_seed >= 0 && (
                     <div>
                       <span className="text-gray-400">Ancestral Seed:</span> {selectedImage.ancestral_seed}
                     </div>

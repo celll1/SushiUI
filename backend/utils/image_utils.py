@@ -87,9 +87,10 @@ def save_image_with_metadata(
     metadata.add_text("cfg_scale", str(params.get("cfg_scale", settings.default_cfg_scale)))
     metadata.add_text("seed", str(seed))
 
-    # Add ancestral_seed only for stochastic samplers (euler_a, dpm2_a, etc.)
-    # These samplers add randomness at each step, so ancestral_seed controls that randomness
-    stochastic_samplers = ["euler_a", "dpm2_a"]
+    stochastic_samplers = {"euler_a", "dpm2_a"}
+    if (model_info or {}).get("type") == "moss_image" or isinstance(params.get("moss_image_actual"), dict):
+        from core.models.moss_image.sampling import STOCHASTIC
+        stochastic_samplers = STOCHASTIC
     ancestral_seed = params.get("ancestral_seed", -1)
     if ancestral_seed != -1 and sampler in stochastic_samplers:
         metadata.add_text("ancestral_seed", str(ancestral_seed))

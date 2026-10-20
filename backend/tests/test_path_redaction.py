@@ -53,7 +53,7 @@ from utils.path_redaction import (  # noqa: E402
     redact_paths,
 )
 
-_GALLERY_DB = os.path.join(_REPO, "gallery.db")
+_GALLERY_DB = os.environ.get("SUSHIUI_TEST_GALLERY_DB") or os.path.join(_REPO, "gallery.db")
 
 
 class TestPathsAreRedacted(unittest.TestCase):

@@ -127,6 +127,10 @@ Anima activation-dispatch signatures include the operator declaration; checkpoin
 selection retains the actual block input/output grid rather than pretending that
 packed FFN storage shrank with its attention sequence length.
 
+The [block-operator audit](../audits/NATIVE_BLOCK_OPERATORS_20261020.md) records
+full-weight Anima held-out generation, calibration limits and matched GPU
+measurements. Its SDPA timings do not establish production FlashAttention speed.
+
 ## Removal and compensation
 
 `compensation` selects `neighbor` (the existing local/end-to-end distillation),

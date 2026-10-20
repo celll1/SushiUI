@@ -118,10 +118,10 @@ def validate_parameter_state(row,parameter=None,*,use_8bit,match_dtype=True):
         raise ValueError('MOSS Schedule-Free z/variance shape differs')
     if parameter is not None and z.numel()!=parameter.numel():raise ValueError('MOSS Schedule-Free state tensor differs')
     if row['is_8bit']:
-        if not use_8bit or z.dtype!=torch.uint8 or v.dtype!=torch.uint8:raise ValueError('Invalid MOSS Schedule-Free packed state')
+        if not use_8bit or z.dtype!=torch.uint8 or v.dtype!=torch.uint8 or not z.is_contiguous() or not v.is_contiguous():raise ValueError('Invalid MOSS Schedule-Free packed state')
         for key in ('absmax_z','absmax2'):
             value=row.get(key)
-            if (not isinstance(value,torch.Tensor) or value.dtype!=torch.float32 or value.numel()!=(z.numel()+255)//256
+            if (not isinstance(value,torch.Tensor) or value.dtype!=torch.float32 or value.numel()!=(z.numel()+255)//256 or not value.is_contiguous()
                     or not torch.isfinite(value).all() or (value<0).any()):raise ValueError('Invalid MOSS Schedule-Free quantization scale')
     elif (not z.is_floating_point() or z.dtype!=v.dtype or not torch.isfinite(z).all() or not torch.isfinite(v).all()
             or (v<0).any() or parameter is not None and (z.shape!=parameter.shape or match_dtype and z.dtype!=parameter.dtype)):

@@ -261,8 +261,6 @@ def configure_training(trainer):
     mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
     if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):
         mode = getattr(model, "local_refiner_saved_mode", None) or mode
-    if getattr(trainer, "local_refiner_newly_attached", False) and mode == "base_only":
-        raise ValueError("A newly attached zero local refiner must be trained")
     validate_repa_mode(config,mode)
     model.local_refiner_training_mode = mode
     source = Path(trainer.model_path)
@@ -341,7 +339,6 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
         if width<saved.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
             raise ValueError("Local refiner width reduction requires resize policy 'truncate'")
     mode=config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
-    if saved is None and mode=='base_only':raise ValueError('A new zero local refiner must be trained')
     config['_local_refiner_source_mode']=metadata.get('sushi.latent_refiner.training_mode')
     if not config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):
         config['latent_refiner_training_mode']=config['_local_refiner_source_mode'] or mode

@@ -179,7 +179,7 @@ def test_actual_boundary_change_retains_base_moments_and_valid_export(tmp_path,m
 
 
 
-@pytest.mark.parametrize('mode',['joint','refiner_only'])
+@pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
 def test_public_full_create_edit_and_yaml(tmp_path,monkeypatch,mode):
     from moss_image_training_public_test import test_public_http_create_edit_and_yaml_preflight
     test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,'full_finetune',
@@ -302,3 +302,21 @@ def test_fresh_equipped_single_scope_keeps_untrained_inactive_ownership(tmp_path
     assert all(int(target.optimizer.state[p]['step'])==2 for p in active_params)
     assert target._optimizer_fresh_param_ids[id(target.optimizer)]=={id(p) for p in active_params}
     assert len(target.ema_shadow)==len(source.ema_shadow)
+
+
+def test_unseeded_fresh_base_only_checkpoint_and_activation(tmp_path,monkeypatch):
+    from core.models.moss_image.model import load_transformer
+    target=owner(tmp_path,monkeypatch,'base_only')
+    initial=deepcopy(target.transformer.state_dict())
+    train(target,tmp_path)
+    branch=target.transformer.latent_detail_refiner
+    assert not branch.out.weight.count_nonzero()
+    assert all(not p.requires_grad for p in branch.parameters())
+    assert all(torch.equal(v,target.transformer.state_dict()[k]) for k,v in initial.items() if k.startswith('latent_detail_refiner.'))
+    assert any(not torch.equal(v,target.transformer.state_dict()[k]) for k,v in initial.items() if not k.startswith('latent_detail_refiner.'))
+    checkpoint=target.output_dir/'run_step_000002.safetensors'
+    loaded=load_transformer(checkpoint,dtype=torch.float32)
+    assert loaded.local_refiner_saved_mode=='base_only'
+    assert not loaded.latent_detail_refiner.out.weight.count_nonzero()
+    loaded.local_refiner_training_mode='joint';prepare_training(loaded)
+    assert all(p.requires_grad for p in loaded.latent_detail_refiner.parameters())

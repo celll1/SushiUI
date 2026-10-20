@@ -218,7 +218,7 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             records[name] = dict(optimizer_class=next(iter(optimizer_classes)), group={}, state=None)
             unowned.add(name)
         records[name] = dict(records[name], shape=list(all_parameters[name].shape), state=None)
-    trainer._local_refiner_parked = dict(version=1,
+    pending_parked = dict(version=1,
         entries={name: _cpu(record) for name, record in records.items() if name not in active})
     restored = []
     for optimizer in optimizers:
@@ -256,6 +256,7 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                 if record["state"] is not None:
                     state["state"][parameter_id] = record["state"]
         restored.append(state)
+    trainer._local_refiner_parked = pending_parked
     return restored
 
 

@@ -178,7 +178,7 @@ def parked_plan(trainer,seed,optimizers,mapping):
             parameter=model.get_parameter(path)
             if id(parameter) in active:continue
             label=mapping[id(parameter)];entry=seed['entries'].get(name(label));state=None
-            settings=options(seed['algorithm'],groups[0])
+            settings=options(seed['algorithm'],optimizers[0].defaults)
             if entry is not None:
                 if (entry['options']!=settings or tuple(entry['shape'])!=tuple(parameter.shape)
                         or entry['hashes'].get(str(parameter.dtype))!=tensor_digest(parameter)):
@@ -186,7 +186,7 @@ def parked_plan(trainer,seed,optimizers,mapping):
                 validate_state(seed['algorithm'],entry['state'],tuple(parameter.shape),settings)
                 state={key:value.detach().cpu().clone() if torch.is_tensor(value) else deepcopy(value)
                     for key,value in entry['state'].items()};kept+=1
-            settings=dict(settings)
+            settings=dict(settings,weight_decay=deepcopy(optimizers[0].defaults['weight_decay']))
             for key in ('betas','eps'):
                 if isinstance(settings.get(key),list):settings[key]=tuple(settings[key])
             records[label]=dict(shape=list(parameter.shape),optimizer_class=seed['algorithm'],

@@ -1,7 +1,7 @@
 # Original Anima: native-grid and narrow-fine-path overfit controls
 
-Status: source protected; actual GPU preflight in progress. No overfit result
-or production recovery is claimed complete.
+Status: source protected; actual GPU preflight passed and original28F1000-update
+arm running. No overfit result or production recovery is claimed complete.
 
 Owner requested28F/6F16C6F/2F24C2F and corresponding low-N DiT plus high-N CNN
 controls, with stronger learning rates and the original28F memorization checked
@@ -67,8 +67,14 @@ One supervisor in exec session57460 owns preflight, first28F run, review gate,
 the five remaining arms, consolidated matrices and pristine production restart.
 Actual GPU preflight has completed three updates and reported exactly three
 image parameter groups,1,956,405,248 trainable parameters, adapter0. Initial
-sigma-wise evaluation matches the original-model prior control. Adapter end
-hash and normal native reload are still pending; no GPU pass is claimed yet.
+sigma-wise evaluation matches the original-model prior control. The three-update
+preflight completed successfully with the conditioner SHA256 identical before
+and after: `0337ac043ace81e421172e70c72d9260a83d3f9d5ed4a96e094c7588e1a03726`.
+The ordinary native reload prediction has MSE0 and max-absolute difference0.
+Final weights share snapshot storage. Three update times were1.445/1.291/1.305s;
+this short preflight is a wiring/freeze check, not an overfit or speed result.
+The primary28F arm started from pristine original source after the preflight;
+its updates do not inherit the preflight state.
 
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
@@ -79,7 +85,8 @@ All artifacts are retained pending review/recovery; nothing is approved for
 deletion merely because a trial finishes.
 
 The bounded follow-up `original-anima-multiscale-overfit-and-resume` is active
-and app-view verified. It must inspect the first28F detail matrices before
+and app-view verified, with a bounded30-minute schedule near baseline completion.
+It must inspect the first28F detail matrices before
 authorizing already-requested remaining arms via the local review gate. Normal
 unchanged training is quiet. After children exit, restore the original latest
 production state once, verify new finite progress and named optimizer restore,

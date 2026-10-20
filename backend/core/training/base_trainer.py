@@ -6369,12 +6369,10 @@ class BaseTrainer(ABC):
             from core.training.local_refiner import active_model
             from core.rewiring.transition import model_receipt
             transition=model_receipt(self)
-            if active_model(self) is not None or (transition is not None and 'optimizer' in transition and not saved_state):
-                optimizer.load_state_dict({"state": {}, "param_groups": live["param_groups"]})
-                return True
-            print(f"{self.log_prefix} Named optimizer state load from {label}: "
-                  f"no tensor matched; {fresh} start fresh")
-            return False
+            if not (active_model(self) is not None or (transition is not None and 'optimizer' in transition and not saved_state)):
+                print(f"{self.log_prefix} Named optimizer state load from {label}: "
+                      f"no tensor matched; {fresh} start fresh")
+                return False
 
         partial = {"state": remapped, "param_groups": live["param_groups"]}
         partial.update({

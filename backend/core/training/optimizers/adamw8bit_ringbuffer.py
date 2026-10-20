@@ -389,19 +389,13 @@ class AdamW8bit_RingBuffer(Optimizer):
             print(f"[AdamW8bit_RingBuffer] Allocated unquantized {p.dtype} states for {p.shape} "
                   f"({state_mem_mb:.2f} MB on GPU)")
 
-    def _advance_param_step(self, state: dict) -> int:
-        """Advance and return this parameter's own step, for bias correction.
+        if not schedule_free:
+            state['step'] = 0
 
-        The fused-backward hook fires once per PARAMETER, so a global counter
-        incremented there would advance P times per optimizer step. Same idiom as
-        ``adamw8bit_fused`` / ``adafactor_fused``, which keep ``state['step']``.
-
-        The fallback is the global counter, not 0, so state restored from a
-        checkpoint written before this key existed -- or converted from another
-        8-bit implementation, where BaseTrainer carries ``step_count`` -- resumes
-        at the right step instead of restarting bias correction.
-        """
-        step = int(state.get('step', self.step_count)) + 1
+    def _advance_param_step(self, state: dict, *, fallback=None) -> int:
+        """Advance this owner; legacy records use the pre-update global clock."""
+        previous = self.step_count if fallback is None else fallback
+        step = int(state.get('step', previous)) + 1
         state['step'] = step
         return step
 
@@ -513,11 +507,7 @@ class AdamW8bit_RingBuffer(Optimizer):
         """
         state_dict = super().state_dict()
 
-        # Adam's bias correction in step() is driven by this counter and nothing
-        # else, so leaving it out restarted every ordinary resume at step 1 --
-        # 1/(1-beta1) times the intended first update, decaying over ~1/(1-beta2)
-        # steps. The per-parameter state['step'] the fused hook keeps is already
-        # serialized (it lives in self.state); this is the step() path's half.
+        # Preserve the legacy age fallback and Schedule-Free global clock.
         state_dict['step_count'] = self.step_count
 
         if self.schedule_free or self.use_radam:
@@ -546,6 +536,13 @@ class AdamW8bit_RingBuffer(Optimizer):
         if 'step_count' in state_dict:
             self.step_count = int(state_dict['step_count'])
             print(f"[AdamW8bit_RingBuffer] Restored step_count={self.step_count}")
+            for group in self.param_groups:
+                if group.get('schedule_free', False):
+                    continue
+                for parameter in group['params']:
+                    state = self.state.get(parameter)
+                    if state:
+                        state.setdefault('step', self.step_count)
 
         # Restore Schedule-Free/RAdam specific state
         if 'k' in state_dict:
@@ -765,11 +762,10 @@ class AdamW8bit_RingBuffer(Optimizer):
                 state = self.state[p]
                 grad = p.grad
 
-                # step() drives bias correction from the global counter (below);
-                # record it so a run that later takes the fused-hook path -- e.g.
-                # resumed with Block Swap toggled on -- continues from here
-                # instead of restarting at step 1.
-                state['step'] = max(int(state.get('step', 0)), self.step_count)
+                if schedule_free:
+                    state['step'] = max(int(state.get('step', 0)), self.step_count)
+                else:
+                    param_step = self._advance_param_step(state, fallback=self.step_count - 1)
 
                 # Gradient norm scaling (for gradient clipping, if applied)
                 gnorm_scale = 1.0
@@ -848,7 +844,7 @@ class AdamW8bit_RingBuffer(Optimizer):
                             scheduled_lr,           # Use scheduled_lr instead of lr
                             weight_decay,
                             gnorm_scale,
-                            self.step_count,
+                            param_step,
                             self.cautious           # Cautious masking
                         )
 
@@ -922,8 +918,8 @@ class AdamW8bit_RingBuffer(Optimizer):
                         exp_avg_sq.mul_(beta2).addcmul_(grad, grad, value=1 - beta2)
 
                         # Bias correction
-                        bias_correction1 = 1 - beta1 ** self.step_count
-                        bias_correction2 = 1 - beta2 ** self.step_count
+                        bias_correction1 = 1 - beta1 ** param_step
+                        bias_correction2 = 1 - beta2 ** param_step
 
                         from .cautious import masked_momentum
                         update_moment = masked_momentum(exp_avg, grad) if self.cautious else exp_avg

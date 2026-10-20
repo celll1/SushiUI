@@ -205,3 +205,10 @@ parent and child registrations. Retain source for recovery/rollback and three
 converted candidates plus matrices for owner review. The separate312740270-byte
 isolated build remains cleanup-proposed and undeleted. No new model/image/
 latent/teacher reproduction or inventory file is tracked in this audit commit.
+
+Later confirmation: the owner's next authorized overfit interruption stopped
+the original production run at148408 with finite loss0.5607244372. Params/sample
+match this comparison's snapshots, and757 named optimizer tensors had restored.
+Thus the148151 production restart did advance before the new experiment.
+Its old startup follow-up was paused and superseded by the native multiscale
+overfit supervisor, which owns the next pristine production resume.

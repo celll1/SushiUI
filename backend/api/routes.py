@@ -15326,6 +15326,7 @@ class TrainingRunCreateRequest(BaseModel):
             self._checkpoint_aliases_agree()
             self._guidance_loss_valid()
             values=self.model_dump()
+            values['_local_refiner_mode_explicit']='latent_refiner_training_mode' in self.model_fields_set
             if self.resume_from_checkpoint and (self.use_reference_images or self.vision_encoder_path or self.train_vision_encoder or self.gradient_routing_ve):
                 values['_moss_reference_resume_pending']=True
             preflight_training(values,method=self.training_method)
@@ -15951,6 +15952,9 @@ class TrainingRunCreateRequest(BaseModel):
     def _rewiring_training_method_valid(self):
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
+        values=self.model_dump()
+        if architecture=='moss_image':
+            values['_local_refiner_mode_explicit']='latent_refiner_training_mode' in self.model_fields_set
         if self.dit_structure_transition and self.training_method != "full_finetune":
             raise ValueError("DiT structure transitions require full_finetune")
         if architecture == "anima":
@@ -15962,7 +15966,7 @@ class TrainingRunCreateRequest(BaseModel):
             if not inherited_control and not supports_configured_training(architecture,self.training_method):
                 raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
             from core.rewiring.training import validate_training_features
-            validate_training_features(self.model_dump(), architecture)
+            validate_training_features(values, architecture)
         return self
 
     dit_partition_training_enabled: bool = TRAINING_DEFAULTS["dit_partition_training_enabled"]

@@ -435,3 +435,5 @@ and must not be referenced as current contracts.
 - [MOSS frozen refiner H2D acceptance](../audits/MOSS_IMAGE_FROZEN_REFINER_2026_10.md) — Full refiner-only frozen streaming, CPU parity and resume boundaries.
 
 - [MOSS packed refiner-only acceptance](../audits/MOSS_IMAGE_PACKED_REFINER_2026_10.md) — retained INT8 DiT, decoded function, owned Qwen and CPU continuation.
+
+- [MOSS refiner mode/Parent inheritance](../audits/MOSS_IMAGE_REFINER_INHERITANCE_2026_10.md) — source-mode provenance, header admission, edit/YAML parity and unchanged packed structures.

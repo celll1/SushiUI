@@ -6540,6 +6540,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!commonRefinerResizeAvailable && commonRefinerDefaults && (
                   <p className="text-xs text-yellow-500">Width controls require an updated backend. Stop active training before restarting it.</p>
                 )}
+                {isMossImageModel && <p className="text-xs text-gray-400">API/YAML mode omission inherits the saved refiner mode before optimizer/offload validation; an explicit selection overrides it. Repeating the saved Parent structure preserves frozen INT8 storage; codec and structural edits keep their floating-source requirements.</p>}
                 <p className="text-xs text-yellow-500">Resizing resets only branch optimizer moments and reuses the configured warmup. A width below target channels limits correction rank. Quality acceptance is pending.</p>
               </>
             )}

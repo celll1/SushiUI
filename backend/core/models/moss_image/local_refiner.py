@@ -332,12 +332,38 @@ def validate_options(config):
         raise ValueError('Invalid MOSS local-refiner width/mode/LR factor/resize policy')
 
 
+def saved_training_mode(metadata):
+    source=metadata.get('sushi.latent_refiner.training_mode')
+    if source is not None and source not in ('joint','refiner_only','base_only'):
+        raise ValueError('Invalid saved MOSS local-refiner training mode')
+    return source
+
+
+def effective_training_mode(config):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    mode=config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
+    if config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):return mode
+    if '_local_refiner_source_mode' in config:
+        return saved_training_mode({'sushi.latent_refiner.training_mode':config['_local_refiner_source_mode']}) or mode
+    path=config.get('model_path') or config.get('base_model_path')
+    if not path:return mode
+    from .model import _package_files
+    from core.models.common.single_file_format import read_metadata
+    return saved_training_mode(read_metadata(str(_package_files(Path(path))[2]))) or mode
+
+
 def preflight_training_config(config, model_path, *, method, metadata, manifest):
     from api.param_defaults import TRAINING_DEFAULTS as defaults
     from core.models.common.vae_source import read_vae_declaration
     from core.models.components.spatial_swap import read_declaration
     from core.rewiring.spec import read_checkpoint_metadata
     from .model import _package_files
+    source_mode=saved_training_mode(metadata)
+    explicit=config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config)
+    config['_local_refiner_mode_explicit']=bool(explicit)
+    config['_local_refiner_source_mode']=source_mode
+    if not explicit:
+        config['latent_refiner_training_mode']=source_mode or config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
     validate_options(dict(config,training_method=method))
     _,native,_=_package_files(Path(model_path))
     alignment,topology = read_declaration(metadata),read_checkpoint_metadata(metadata)
@@ -357,11 +383,6 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
             raise ValueError('MOSS local-refiner saved prediction contract mismatch')
         if width<saved.width and config.get('latent_refiner_resize_policy',defaults['latent_refiner_resize_policy'])!='truncate':
             raise ValueError("Local refiner width reduction requires resize policy 'truncate'")
-    mode=config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
-    config['_local_refiner_source_mode']=metadata.get('sushi.latent_refiner.training_mode')
-    if not config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config):
-        config['latent_refiner_training_mode']=config['_local_refiner_source_mode'] or mode
-    validate_repa_mode(config,config.get('latent_refiner_training_mode',mode))
 
 
 def feature_tap(topology):

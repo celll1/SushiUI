@@ -215,9 +215,13 @@ def _build_train_section(
     if p.get('moss_adapter_initialization_path',_TD['moss_adapter_initialization_path']):
         if arch!='moss_image' or p.get('training_method','lora') not in ('lora','relora'):
             raise ValueError('MOSS adapter initialization requires MOSS LoRA or ReLoRA')
+    refiner_mode=p.get('latent_refiner_training_mode',_TD['latent_refiner_training_mode'])
+    refiner_mode_explicit='latent_refiner_training_mode' in (p['_explicit_fields'] if p.get('_explicit_fields') is not None else p.keys())
     if arch=='moss_image':
         from core.models.moss_image.training_options import preflight_training
-        preflight_training(dict(p,train_unet=train_unet,train_text_encoder=train_text_encoder),method=p.get('training_method','lora'))
+        checked=dict(p,train_unet=train_unet,train_text_encoder=train_text_encoder,_local_refiner_mode_explicit=refiner_mode_explicit)
+        preflight_training(checked,method=p.get('training_method','lora'))
+        refiner_mode=checked.get('latent_refiner_training_mode',refiner_mode)
     lr = learning_rate if learning_rate is not None else p.get("learning_rate", 1e-4)
     train: Dict[str, Any] = {
         "moss_image_max_sequence_length": p.get("moss_image_max_sequence_length",_TD["moss_image_max_sequence_length"]),
@@ -261,9 +265,8 @@ def _build_train_section(
         "latent_refiner_profile": p.get("latent_refiner_profile", _TD["latent_refiner_profile"]),
         "latent_refiner_width": p.get("latent_refiner_width", _TD["latent_refiner_width"]),
         "latent_refiner_resize_policy": p.get("latent_refiner_resize_policy", _TD["latent_refiner_resize_policy"]),
-        "latent_refiner_training_mode": p.get("latent_refiner_training_mode", _TD["latent_refiner_training_mode"]),
-        "_local_refiner_mode_explicit": "latent_refiner_training_mode" in (
-            p["_explicit_fields"] if p.get("_explicit_fields") is not None else p.keys()),
+        "latent_refiner_training_mode": refiner_mode,
+        "_local_refiner_mode_explicit": refiner_mode_explicit,
         "latent_refiner_lr_factor": p.get("latent_refiner_lr_factor", _TD["latent_refiner_lr_factor"]),
         "sensenova_latent_refiner": p.get(
             "sensenova_latent_refiner", _TD["sensenova_latent_refiner"]),

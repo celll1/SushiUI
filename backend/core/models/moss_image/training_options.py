@@ -70,13 +70,17 @@ def checkpoint_block_count(config,depth=None):
 def preflight_training(config,*,method):
     # The standalone VAE trainer has its own config and encoder safety gates.
     if method=='vae_decoder':return
+    method='full_finetune' if method=='full' else method
+    path=config.get('base_model_path') or config.get('model_path')
+    if method=='full_finetune' and path and config.get('latent_refiner',D['latent_refiner']) not in ('off','detach'):
+        from core.training.local_refiner import preflight_config
+        preflight_config(config,path,method=method)
     from core.rewiring.checkpoint_policy import policy_value
     policy_value(config)
     from .online_caption import validate as validate_online_caption
     validate_online_caption(config)
     from .online_collection import validate as validate_online_collection
     validate_online_collection(config)
-    method='full_finetune' if method=='full' else method
     from .reference_training import validate_config as validate_references
     validate_references(config)
     from .vision_training import validate as validate_vision
@@ -415,9 +419,12 @@ def preflight_trainer(trainer,**overrides):
         values.update({key:getattr(trainer,key) for key in ('controlnet_type','conditioning_mode',
             'condition_cache_mode','condition_preprocessors')})
         values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in D if key.startswith('outpaint_')})
-    preflight_training(dict(values,**overrides),method=method)
+    checked=dict(values,**overrides)
+    preflight_training(checked,method=method)
     trainer.config['num_optimizer_groups']=groups
     trainer.config['train_image_encoder']=values['train_image_encoder']
+    for key in ('latent_refiner_training_mode','_local_refiner_mode_explicit','_local_refiner_source_mode'):
+        if key in checked:trainer.config[key]=checked[key]
     from .partition_offload import policy
     if policy(values,method):trainer.config['_moss_partition_streaming_method']=method
     else:trainer.config.pop('_moss_partition_streaming_method',None)

@@ -2827,7 +2827,7 @@ class BaseTrainer(ABC):
             from core.models.moss_image.partition_offload import depth_streaming,trainer_method
             from core.models.moss_image.discovery import is_moss_artifact
             _moss_depth_swap=(self.blocks_to_swap > 0 and is_moss_artifact(self.model_path)
-                and depth_streaming(dict(_tc,blocks_to_swap=self.blocks_to_swap),trainer_method(self)))
+                and depth_streaming(dict(_tc,model_path=self.model_path,blocks_to_swap=self.blocks_to_swap),trainer_method(self)))
             if self.blocks_to_swap > 0 and not _moss_depth_swap:
                 raise ValueError(
                     "blockskip_enable requires blocks_to_swap=0. BlockSkip already "

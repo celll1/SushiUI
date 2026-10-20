@@ -23,9 +23,10 @@ def policy(config,method=None):
 
 def frozen_refiner_scope(config,method):
     from api.param_defaults import TRAINING_DEFAULTS as D
+    from .local_refiner import effective_training_mode
     return (method in ('full','full_finetune') and config.get('train_unet',D['train_unet']) is True
         and config.get('latent_refiner',D['latent_refiner']) in ('attach','inherit')
-        and config.get('latent_refiner_training_mode',D['latent_refiner_training_mode'])=='refiner_only')
+        and effective_training_mode(config)=='refiner_only')
 
 
 def frozen_training_scope(config,method):
@@ -48,7 +49,7 @@ def preload_conventional_swap(trainer):
     from .discovery import is_moss_artifact
     if not is_moss_artifact(trainer.model_path):return False
     from api.param_defaults import TRAINING_DEFAULTS as D
-    config=dict(trainer.config,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=trainer.num_optimizer_groups)
+    config=dict(trainer.config,model_path=trainer.model_path,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=trainer.num_optimizer_groups)
     method=trainer_method(trainer)
     return bool(policy(config,method) or config.get('block_swap_h2d_only',D['block_swap_h2d_only']) and frozen_training_scope(config,method))
 

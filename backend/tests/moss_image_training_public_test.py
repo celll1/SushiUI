@@ -182,7 +182,7 @@ def test_relora_refuses_packed_base_before_loading(tmp_path):
 
 
 @pytest.mark.parametrize('method',['lora','full_finetune','relora','controlnet'])
-def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False,preview_guidance=None,extra_training_options=None,model_path_override=None,return_config=False):
+def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,unet=False,parent=False,checkpoint_blocks=None,vae_scale=None,swapped_blocks=0,algorithm="lora",adapter_options=None,decompose=False,preview_guidance=None,extra_training_options=None,model_path_override=None,return_config=False,params_check=None):
     import asyncio
     import httpx
     import yaml
@@ -263,11 +263,13 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.status_code==200,response.text
     assert response.json()['moss_image_max_sequence_length']==512
+    if params_check:params_check(response.json())
     body['moss_image_max_sequence_length']=128
     response=asyncio.run(request('PUT',f'/api/v1/training/runs/{run_id}',json=body))
     assert response.status_code==200,response.text
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.json()['moss_image_max_sequence_length']==128
+    if params_check:params_check(response.json())
     for key,value in (extra_training_options or {}).items():assert response.json()[key]==value
     for key,value in (preview_guidance or {}).items():assert response.json()[key]==value
     denied=asyncio.run(request('POST','/api/v1/training/runs',json={**body,'run_name':'refused','blocks_to_swap':1,'gradient_checkpointing':False}))

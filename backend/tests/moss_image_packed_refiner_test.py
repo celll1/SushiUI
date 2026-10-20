@@ -11,14 +11,15 @@ from moss_image_unet_partition_test import data
 from moss_image_native_io_training_test import compare_state
 
 
-def owner(root,folder,*,algorithm='adamw',qwen=True,blocks=0,partitioned=False,resume=None):
+def owner(root,folder,*,algorithm='adamw',qwen=True,blocks=0,partitioned=False,resume=None,extra=None,model_path=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     config=dict(training_method='full_finetune',seed=431,gradient_checkpointing=True,optimizer=algorithm,
         block_swap_h2d_only=bool(blocks),block_swap_ring_size=1,gradient_accumulation_steps=3,use_ema=True,ema_decay=.7,ema_update_every=1,
         latent_refiner='attach',latent_refiner_width=6,latent_refiner_training_mode='refiner_only',bundle_vae=True,
         full_finetune_dequantize_int8_base=qwen,train_text_encoder=qwen,text_encoding_mode='onthefly_gpu' if qwen else 'swap_onthefly',
         latent_encoding_mode='swap_onthefly',dit_partition_training_enabled=partitioned,dit_partition_mode='fixed',dit_partition_fixed_count=2)
-    return FullParameterTrainer(model_path=str(root/'base'),output_dir=str(folder),device='cpu',blocks_to_swap=blocks,
+    config.update(extra or {})
+    return FullParameterTrainer(model_path=str(model_path or root/'base'),output_dir=str(folder),device='cpu',blocks_to_swap=blocks,
         weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,train_text_encoder=qwen,
         train_config=config,resume_from_checkpoint=resume)
 

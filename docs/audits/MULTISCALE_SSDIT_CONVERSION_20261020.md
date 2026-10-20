@@ -1,7 +1,8 @@
 # Compact fine-state ssDiT conversion
 
-Implementation and CPU/static verification completed2026-10-20. GPU comparison
-and production recovery are pending; no candidate has been adopted.
+Implementation and CPU/static verification completed2026-10-20. Actual CUDA
+smoke passed; real-checkpoint comparison is running. Production recovery is
+pending; no candidate has been adopted.
 
 ## Scope
 
@@ -82,3 +83,23 @@ before artifacts. Isolated frontend verification: `outputs/frontend-verification
 Both remain ignored. Images, latents, weights, optimizer state, teacher images
 or reproductions and probe inventory are excluded from Git. The preexisting
 `frontend/.package_hash` change is not part of this work.
+
+## Live comparison handoff,2026-10-20 22:56 JST
+
+Implementation commit952861fda. Final scoped CPU40 passed after the last edits.
+One cooperative production stop completed at148151, following the request at
+148150. Checkpoint/optimizer/state were copied and hash-verified. All four
+unstubbed CUDA smoke cells passed in12.82s: FP32/BF16 with/without checkpointing,
+exact initial output and three-update growth of fine convolutions, condition
+projection, encoder and coarse feedback. This is tiny-native-model acceptance,
+not proof of real-checkpoint generation fidelity or speed.
+
+The one owned suite is running in exec session66030, now in real-checkpoint
+generation. Durable progress and recovery instructions are in the ignored
+probe root. A bounded20-minute follow-up was created and app-view verified;
+normal unchanged progress remains quiet. Generation matrices, performance,
+default0.05 acceptance and pristine production startup remain pending.
+
+The completed isolated frontend build is cleanup-proposed:312740270 logical
+bytes, approximately0.291GiB. Owner approval is required before deletion;
+it remains present. Source backup and candidate evidence remain protected.

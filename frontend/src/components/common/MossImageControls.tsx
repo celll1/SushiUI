@@ -3,6 +3,7 @@
 import { useStartup } from "@/contexts/StartupContext";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { MossImageOptions } from "@/utils/api";
+import { readMossImageOptions, resolveMossImageOptions } from "@/utils/mossImageOptions";
 
 type SwapState = { blocks_to_swap?: number; enable_block_swap?: boolean; block_swap_h2d_only?: boolean };
 
@@ -25,13 +26,14 @@ export function useMossImageBlockSwap<T extends SwapState>(
   return maximum;
 }
 
-export default function MossImageControls({ value, onChange }: { value?: MossImageOptions; onChange: (value: MossImageOptions) => void }) {
+export default function MossImageControls({ value, onChange, mode }: { value?: Partial<MossImageOptions>; onChange: (value: MossImageOptions) => void; mode: "txt2img" | "img2img" | "inpaint" | "outpaint" }) {
   const { modelInfo, generationDefaults } = useStartup();
   const [error, setError] = useState("");
   if (modelInfo?.type !== "moss_image") return null;
-  const defaults = generationDefaults?.txt2img.moss_image_options;
+  const defaults = generationDefaults?.[mode].moss_image_options;
   if (!defaults) return <p className="text-sm text-gray-400">Loading MOSS options…</p>;
-  const resolved = { ...defaults, ...value };
+  const resolved = resolveMossImageOptions(defaults, value, modelInfo.main_blocks);
+  const invalid = value !== undefined && readMossImageOptions(value) === undefined;
   const numeric = (key: "max_sequence_length" | "shift" | "slg_scale" | "slg_start" | "slg_stop", raw: string) => {
     const next = Number(raw);
     if (!raw.trim() || !Number.isFinite(next) || (key === "max_sequence_length" && (!Number.isInteger(next) || next < 1 || next > 4096)) ||
@@ -47,6 +49,7 @@ export default function MossImageControls({ value, onChange }: { value?: MossIma
     const entries = raw.trim() ? raw.split(",").map(part => part.trim()) : [];
     if (entries.some(part => !/^\d+$/.test(part))) { setError("Use comma-separated nonnegative block indices."); return; }
     const parsed = entries.map(Number);
+    if (parsed.some(index => !Number.isSafeInteger(index))) { setError("Block indices must be safe nonnegative integers."); return; }
     if (modelInfo.main_blocks && parsed.some(index => index >= modelInfo.main_blocks!)) { setError("Block index exceeds the loaded model depth."); return; }
     if (new Set(parsed).size !== parsed.length) { setError("Block indices must be unique."); return; }
     setError(""); onChange({ ...resolved, [key]: parsed });
@@ -67,7 +70,8 @@ export default function MossImageControls({ value, onChange }: { value?: MossIma
     </div>
     <p className="mt-2 text-xs text-gray-400">Zero-based DiT block indices. Empty lists disable skipping. Layout JSON can be entered directly as the prompt.</p>
     <p className="mt-2 text-xs text-gray-400">NAG sigma cutoff uses noise/signal scale: 3 stops below native flow sigma 0.75; 0 keeps NAG active throughout.</p>
+    {invalid && <p role="alert" className="mt-2 text-amber-300">Stored MOSS options are invalid. Reset to model defaults before generating.</p>}
     {error && <p role="alert" className="mt-2 text-amber-300">{error}</p>}
-    <button type="button" className="mt-2 text-sky-300" onClick={() => { setError(""); onChange({ ...defaults }); }}>Reset to model defaults</button>
+    <button type="button" className="mt-2 text-sky-300" onClick={() => { setError(""); onChange(resolveMossImageOptions(defaults, undefined, modelInfo.main_blocks)); }}>Reset to model defaults</button>
   </fieldset>;
 }

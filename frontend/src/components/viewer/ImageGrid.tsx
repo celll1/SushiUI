@@ -26,6 +26,7 @@ import { PostEditState, NEUTRAL_POST_EDIT, isNeutral, applyPostEdit, buildFilter
 import { usePostEditPreview } from "@/hooks/usePostEditPreview";
 import { queueStudioTransfer } from "../studio/studioTransfer";
 import { useStartup } from "@/contexts/StartupContext";
+import { mossImageOptionsFromMetadata } from "@/utils/mossImageOptions";
 import ImageViewer from "../common/ImageViewer";
 
 export default function ImageGrid() {
@@ -593,8 +594,8 @@ export default function ImageGrid() {
       try { target.anima_partition = typeof p.anima_partition === "string"
         ? JSON.parse(p.anima_partition) : p.anima_partition; } catch { /* Ignore malformed external metadata. */ }
     }
-    if (p.moss_image_options !== undefined) {
-      try { target.moss_image_options = typeof p.moss_image_options === "string" ? JSON.parse(p.moss_image_options) : p.moss_image_options; } catch { /* Ignore malformed external metadata. */ }
+    if (p.moss_image_options !== undefined || p.moss_image_actual !== undefined) {
+      target.moss_image_options = mossImageOptionsFromMetadata(p);
     }
     if (p.ming_image_01_partition !== undefined) {
       try { target.ming_image_01_partition = typeof p.ming_image_01_partition === "string"

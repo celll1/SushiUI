@@ -545,7 +545,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     if (modelInfo?.type && modelInfo.type !== "moss_image") {
       setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
     }
-  }, [modelInfo?.type]);
+  }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<InpaintParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -4856,7 +4856,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
-      <MossImageControls value={params.moss_image_options}
+      <MossImageControls mode="inpaint" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="inpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />

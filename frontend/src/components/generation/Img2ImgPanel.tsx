@@ -443,7 +443,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     if (modelInfo?.type && modelInfo.type !== "moss_image") {
       setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
     }
-  }, [modelInfo?.type]);
+  }, [modelInfo?.type, params.moss_image_options]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   // Video output (produced when a video model is loaded / img2vid queue item).
@@ -4197,7 +4197,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
-      <MossImageControls value={params.moss_image_options}
+      <MossImageControls mode="img2img" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />

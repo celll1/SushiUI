@@ -690,3 +690,85 @@ test('outpaint B3 honors schema defaults, explicit zero and actual capture recei
   assert.equal(outpaintReferenceCaptureCount({moss_image_actual:{outpaint_reference:{capture_evaluations:-1}}}),undefined);
   assert.equal(outpaintReferenceWasApplied({}),undefined);
 });
+
+
+function mossControls(value, mode = 'txt2img', depth = 8) {
+  const defaults = { max_sequence_length: 4096, shift: 5, uncond_skip_layers: [22],
+    slg_layers: [], slg_scale: 0, slg_start: 0, slg_stop: 1 };
+  const changes = [];
+  const component = load('components/common/MossImageControls.tsx', {
+    '@/utils/mossImageOptions': load('utils/mossImageOptions.ts'),
+    react: { useState: () => ['', () => {}], useEffect() {} },
+    '@/contexts/StartupContext': { useStartup: () => ({ modelInfo: { type: 'moss_image', main_blocks: depth },
+      generationDefaults: { txt2img: { moss_image_options: defaults }, img2img: { moss_image_options: { ...defaults, shift: 7 } } } }) },
+  }).default;
+  return { tree: component({ value, mode, onChange: value => changes.push(value) }), changes };
+}
+
+function descendants(element) {
+  if (!element || typeof element !== 'object') return [];
+  return [element, ...[element.props?.children].flat(Infinity).flatMap(descendants)];
+}
+
+test('MOSS sampling tolerates malformed restored layer arrays without crashing', () => {
+  assert.doesNotThrow(() => mossControls({ slg_layers: null }));
+});
+
+test('MOSS sampling uses model depth and per-operation schema defaults', () => {
+  const { tree, changes } = mossControls(undefined, 'img2img');
+  const inputs = descendants(tree).filter(item => item.type === 'input');
+  assert.equal(inputs.find(item => item.key?.startsWith('uncond_skip_layers:')).props.defaultValue, '');
+  assert.equal(inputs.find(item => item.key?.startsWith('shift:')).props.defaultValue, 7);
+  inputs.find(item => item.key?.startsWith('shift:')).props.onBlur({ target: { value: '8' } });
+  assert.deepEqual(changes.at(-1).uncond_skip_layers, []);
+});
+
+
+test('MOSS restored options validate types, bounds and independent copied layer lists', () => {
+  const { readMossImageOptions } = load('utils/mossImageOptions.ts');
+  for (const value of [null, true, [], 3, '{broken', { extra: 1 }, { shift: 0 }, { shift: NaN },
+    { shift: '5' }, { max_sequence_length: 1.5 }, { max_sequence_length: 4097 },
+    { slg_scale: -1 }, { slg_start: .8, slg_stop: .2 }, { slg_layers: [true] },
+    { slg_layers: [0, 0] }, { slg_layers: [Infinity] }, { slg_layers: Array(1) }, { slg_layers: [Number.MAX_SAFE_INTEGER + 1] }]) {
+    assert.equal(readMossImageOptions(value), undefined);
+  }
+  const input = { shift: 7, slg_layers: [0, 1], slg_scale: 0 };
+  const parsed = readMossImageOptions(input); parsed.slg_layers.push(2);
+  assert.deepEqual(input.slg_layers, [0, 1]);
+  assert.deepEqual(readMossImageOptions(JSON.stringify(input)), input);
+  assert.deepEqual(readMossImageOptions({}), {});
+});
+
+test('MOSS metadata restore prefers applied options and safely falls back to historical requests', () => {
+  const { mossImageOptionsFromMetadata } = load('utils/mossImageOptions.ts');
+  const requested = { uncond_skip_layers: [22], shift: 5 };
+  const actual = { options: { uncond_skip_layers: [], shift: 7 } };
+  for (const value of [actual, JSON.stringify(actual)]) {
+    assert.deepEqual(mossImageOptionsFromMetadata({ moss_image_options: requested, moss_image_actual: value }), actual.options);
+  }
+  assert.deepEqual(mossImageOptionsFromMetadata({ moss_image_options: JSON.stringify(requested), moss_image_actual: '{bad' }), requested);
+  assert.equal(mossImageOptionsFromMetadata({ moss_image_options: { slg_layers: null } }), undefined);
+  assert.deepEqual(requested.uncond_skip_layers, [22]);
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('target.moss_image_options = mossImageOptionsFromMetadata(p)'));
+});
+
+test('all four MOSS generation transports preserve partial/zero values and reject malformed stored input before posting', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' }, './trainingCapabilities': {} });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  const call = (name, params) => api[name](params, image, image);
+  for (const name of ['generateTxt2Img', 'generateImg2Img', 'generateInpaint', 'generateOutpaint']) {
+    for (const value of [undefined, {}, { slg_scale: 0, slg_start: 0, uncond_skip_layers: [] }]) {
+      await call(name, { prompt: 'fixture', moss_image_options: value });
+      assert.equal(sent.at(-1).get('moss_image_options'), value === undefined ? null : JSON.stringify(value));
+    }
+    const before = sent.length;
+    await assert.rejects(() => call(name, { moss_image_options: { slg_layers: null } }), /Invalid MOSS sampling options/);
+    assert.equal(sent.length, before);
+  }
+});

@@ -23,7 +23,13 @@ def normalize_options(value, *, depth=None):
         raise ValueError('Invalid MOSS shift or skip-guidance range')
     for name in ('uncond_skip_layers','slg_layers'):
         layers=result[name]
-        if not isinstance(layers,list) or any(type(index) is not int or index<0 or (depth is not None and index>=depth) for index in layers):
+        if not isinstance(layers,list) or any(type(index) is not int or index<0 for index in layers):
             raise ValueError(f'MOSS {name} must contain valid zero-based block indices')
         if len(set(layers))!=len(layers):raise ValueError(f'MOSS {name} must not contain duplicate indices')
+        # API expansion erases omission; serialized schema lists follow model depth.
+        if depth is not None and layers == MOSS_IMAGE_OPTIONS[name]:
+            layers=[index for index in layers if index<depth]
+            result[name]=layers
+        if depth is not None and any(index>=depth for index in layers):
+            raise ValueError(f'MOSS {name} must contain valid zero-based block indices')
     return result

@@ -9,17 +9,22 @@ const defaults = JSON.parse(fs.readFileSync(process.env.SUSHIUI_MOSS_DEFAULTS_JS
 const source = fs.readFileSync(path.join(root, 'src/components/common/MossImageControls.tsx'), 'utf8');
 const result = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
 assert.equal((result.diagnostics || []).filter(entry => entry.category === ts.DiagnosticCategory.Error).length, 0);
+const helperModule = { exports: {} };
+const helperCode = ts.transpileModule(fs.readFileSync(path.join(root, 'src/utils/mossImageOptions.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2021 } }).outputText;
+vm.runInNewContext(helperCode, { module: helperModule, exports: helperModule.exports });
 const jsx = (type, props) => ({ type, props });
-function controls({ arch = 'moss_image', value, schema = defaults } = {}) {
+function controls({ arch = 'moss_image', value, schema = defaults, mode = 'txt2img' } = {}) {
   const submitted = [], errors = [];
   const module = { exports: {} };
   vm.runInNewContext(result.outputText, { module, exports: module.exports, require: name => {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === 'react') return { useState: () => ['', error => errors.push(error)] };
-    if (name === '@/contexts/StartupContext') return { useStartup: () => ({ modelInfo: { type: arch, main_blocks: 42 }, generationDefaults: { txt2img: { moss_image_options: schema } } }) };
+    if (name === '@/contexts/StartupContext') return { useStartup: () => ({ modelInfo: { type: arch, main_blocks: 42 }, generationDefaults: { [mode]: { moss_image_options: schema } } }) };
+    if (name === '@/utils/mossImageOptions') return helperModule.exports;
     throw Error(name);
   } });
-  const view = module.exports.default({ value, onChange: value => submitted.push(JSON.parse(JSON.stringify(value))) });
+  const view = module.exports.default({ value, mode, onChange: value => submitted.push(JSON.parse(JSON.stringify(value))) });
   const inputs = [];
   function visit(node) {
     if (Array.isArray(node)) return node.forEach(visit);
@@ -68,7 +73,7 @@ for (const panel of ['Txt2Img', 'Img2Img', 'Inpaint', 'Outpaint']) {
   test(`${panel} retains MOSS state and clears it on a known foreign model switch`, () => {
     const body = fs.readFileSync(path.join(root, `src/components/generation/${panel}Panel.tsx`), 'utf8');
     assert.match(body, /moss_image_options: undefined/);
-    assert.match(body, /<MossImageControls value=\{params\.moss_image_options\}/);
+    assert(body.includes(`<MossImageControls mode="${panel.toLowerCase()}" value={params.moss_image_options}`));
     assert.match(body, /modelInfo\.type !== "moss_image"/);
     assert.match(body, /max=\{mossSwapMaximum \?\? 29\}/);
     assert.match(body, /min=\{mossSwapMaximum === undefined \? 1 : 0\}/);
@@ -78,7 +83,7 @@ for (const panel of ['Txt2Img', 'Img2Img', 'Inpaint', 'Outpaint']) {
 }
 test('all four multipart transports serialize MOSS options', () => {
   const body = fs.readFileSync(path.join(root, 'src/utils/api.ts'), 'utf8');
-  assert.equal(body.split('formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options))').length - 1, 4);
+  assert.equal(body.split('appendMossImageOptions(formData, paramsWithImages.moss_image_options)').length - 1, 4);
 });
 test('gallery replay and effective MOSS metadata remain reachable', () => {
   const body = fs.readFileSync(path.join(root, 'src/components/viewer/ImageGrid.tsx'), 'utf8');
@@ -95,7 +100,8 @@ test('MOSS streaming follows loaded depth and clears stale unsupported mode', ()
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'react') return { useEffect: effect => effect() };
       if (name === '@/contexts/StartupContext') return {};
-      throw Error(name);
+      if (name === '@/utils/mossImageOptions') return helperModule.exports;
+    throw Error(name);
     } });
     const maximum = module.exports.useMossImageBlockSwap(info, state, update => { state = update(state); });
     return { maximum, state };

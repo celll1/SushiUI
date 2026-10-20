@@ -75,7 +75,8 @@ class MossImageMixin:
             if style_entries and values.get('style_combine_mode') not in (None,'stack','common_concept'):
                 raise ValueError('MOSS style combine mode must be stack or common_concept')
         except (ValueError,TypeError,OverflowError) as exc:raise ValidationError(str(exc)) from exc
-        options=normalize_options(values['moss_image_options'],depth=len(model.layers))
+        try:options=normalize_options(values['moss_image_options'],depth=len(model.layers))
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.inference_cache import normalize as normalize_caches
         try:cache_options=normalize_caches(values,depth=len(model.layers))
         except ValueError as exc:raise ValidationError(str(exc)) from exc

@@ -16908,7 +16908,7 @@ components:
         moss_image_options:
           type: object
           additionalProperties: false
-          description: MOSS-Image native text budget, shifted nearest-grid flow sampling and skip guidance. Euler/uniform preserves the native path; generation and previews additionally support Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC with Karras/exponential grids. Effective sigma grids, steps, model-call counts and per-image ancestral seeds are retained in moss_image_actual. Multipart transports encode this object as JSON. Nondefault values require MOSS-Image. Omitted members inherit schema-owned defaults.
+          description: MOSS-Image native text budget, shifted nearest-grid flow sampling and skip guidance. Euler/uniform preserves the native path; generation and previews additionally support Euler a, Heun, DPM++ 2M, DPM++ SDE and UniPC with Karras/exponential grids. Effective sigma grids, steps, model-call counts and per-image ancestral seeds are retained in moss_image_actual. Multipart transports encode this object as JSON. Nondefault values require MOSS-Image. Omitted members inherit schema-owned defaults. Schema-default skip lists are intersected with the loaded model depth, including when explicitly serialized by clients; nondefault out-of-range overrides are rejected.
           properties:
             max_sequence_length: {type: integer, minimum: 1, maximum: 4096, default: 4096}
             shift: {type: number, exclusiveMinimum: true, minimum: 0, default: 5.0}

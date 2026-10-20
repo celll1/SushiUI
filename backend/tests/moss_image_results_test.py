@@ -38,7 +38,7 @@ def png(image):
 
 @pytest.mark.parametrize("mode", ["txt2img", "img2img", "inpaint", "outpaint"])
 @pytest.mark.parametrize("skip", [False, True])
-def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, guidance_override=None):
+def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, guidance_override=None, moss_options_omitted=False):
     monkeypatch.setattr(routes, "pipeline_manager", manager)
     @asynccontextmanager
     async def slot(**kwargs):
@@ -55,6 +55,7 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, g
         moss_image_options=json.dumps(dict(uncond_skip_layers=[1])),
         denoising_strength="0.6", mask_blur="0")
     data.update({key:str(value).lower() if isinstance(value,bool) else str(value) for key,value in (guidance_override or {}).items()})
+    if moss_options_omitted:data.pop("moss_image_options")
     files = {}
     source = Image.new("RGB", (48, 32), (40, 80, 120))
     if mode != "txt2img":
@@ -89,6 +90,7 @@ def test_real_routes_save_every_image(manager, store, monkeypatch, mode, skip, g
             assert metadata["ancestral_seed"] == 71 + index
             assert metadata["batch_size"] == 1
             assert metadata["moss_image_actual"]["batch_index"] == index
+            if moss_options_omitted:assert metadata["moss_image_actual"]["options"]["uncond_skip_layers"] == []
             assert metadata["moss_image_actual"]["sampling"]["sampler"] == "euler_a"
             if guidance_override:
                 receipt=metadata["moss_image_actual"]["sampling"]

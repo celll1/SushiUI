@@ -1,3 +1,4 @@
+import { appendMossImageOptions } from "./mossImageOptions";
 import axios from "axios";
 
 export interface CaptionerOptions {
@@ -764,7 +765,7 @@ export interface GenerationParams {
   sensenova_kv_cache_streaming?: boolean;
   qwen_image_21_kv_cache?: boolean;
   ming_image_01_layers?: number;
-  moss_image_options?: MossImageOptions;
+  moss_image_options?: Partial<MossImageOptions>;
   ming_image_01_partition?: QwenPartitionConfig | null;
   anima_partition?: QwenPartitionConfig | null;
   qwen_image_21_partition?: QwenPartitionConfig | null;
@@ -1915,15 +1916,18 @@ export interface OutpaintAudioParams {
 }
 
 
+type ImageGenerationDefaults<T> = Partial<Omit<T, "moss_image_options">>
+  & { moss_image_options?: MossImageOptions } & Record<string, unknown>;
+
 export interface GenerationDefaultsResponse {
   controlnet_item?: Pick<ControlNetConfig, "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode" | "style_late_release" | "style_rope_offset" | "style_guidance_scale">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;
-  txt2img: Partial<GenerationParams> & Record<string, unknown>;
-  img2img: Partial<GenerationParams> & Record<string, unknown>;
-  inpaint:  Partial<InpaintParams> & Record<string, unknown>;
-  outpaint: Partial<OutpaintParams> & Record<string, unknown>;
+  txt2img: ImageGenerationDefaults<GenerationParams>;
+  img2img: ImageGenerationDefaults<GenerationParams>;
+  inpaint: ImageGenerationDefaults<InpaintParams>;
+  outpaint: ImageGenerationDefaults<OutpaintParams>;
   outpaint_vid: Partial<OutpaintVideoParams> & Record<string, unknown>;
   inpaint_vid: Partial<InpaintVideoParams> & Record<string, unknown>;
   outpaint_aud: Partial<OutpaintAudioParams> & Record<string, unknown>;
@@ -2917,9 +2921,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
-  if (paramsWithImages.moss_image_options !== undefined) {
-    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
-  }
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -3304,9 +3306,7 @@ export const generateImg2Img = async (
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
-  if (paramsWithImages.moss_image_options !== undefined) {
-    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
-  }
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4249,9 +4249,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
-  if (paramsWithImages.moss_image_options !== undefined) {
-    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
-  }
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4466,9 +4464,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
-  if (paramsWithImages.moss_image_options !== undefined) {
-    formData.append("moss_image_options", JSON.stringify(paramsWithImages.moss_image_options));
-  }
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }

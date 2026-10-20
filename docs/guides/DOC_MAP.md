@@ -423,6 +423,7 @@ and must not be referenced as current contracts.
 - [MOSS standard RingBuffer parameter ages](../audits/MOSS_IMAGE_RINGBUFFER_PARAMETER_AGES_2026_10.md): per-owner AdamW bias correction, legacy/empty-state clock retention and real CPU MOSS width/mode continuation.
 - [MOSS packed optimizer age conversion](../audits/MOSS_IMAGE_OPTIMIZER_AGE_CONVERSION_2026_10.md): bnb/RingBuffer owner ages, mixed-state detection and common-loader refusal of failed foreign conversion, verified on CPU.
 - [MOSS Lion owner ages](../audits/MOSS_IMAGE_LION_PARAMETER_AGES_2026_10.md): ordinary/fused owner clocks, legacy anchoring and real CPU MOSS width/mode/topology continuation with independent Lion equations.
+- [MOSS frontend sampling/replay](../audits/MOSS_IMAGE_FRONTEND_SAMPLING_REPLAY_2026_10.md): mode/depth-aware schema defaults, validated applied metadata, four generation transports and strict isolated frontend acceptance.
 - [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.

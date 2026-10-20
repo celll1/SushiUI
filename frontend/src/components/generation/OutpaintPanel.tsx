@@ -544,7 +544,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     if (modelInfo?.type && modelInfo.type !== "moss_image") {
       setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
     }
-  }, [modelInfo?.type]);
+  }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<OutpaintPanelParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -3205,7 +3205,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             )}
           </Card>
         )}
-      <MossImageControls value={params.moss_image_options}
+      <MossImageControls mode="outpaint" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="outpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />

@@ -1,6 +1,6 @@
 # Native layer addition and removal
 
-`backend/core/depth/` changes native block count while retaining the codec,
+`backend/core/depth/` changes native block count or selected block operators while retaining the codec,
 latent format, patching and hidden width. This is an offline conversion into
 a separate candidate, not an in-place edit to a running training model.
 
@@ -64,6 +64,68 @@ AdaLN gates is insufficient because shared AdaLN gates are added to them.
 Exact insertion equality is verified for supported configurations; it does not
 promise identical stochastic training RNG consumption or useful new capacity
 before further learning.
+
+## Packed and convolutional block operators
+
+`replace` selects original block indices without changing block count or the
+external hidden grid. Anima and Krea2 ports are supported; other native depth
+ports refuse replacements. Example:
+
+```json
+{"remove": [], "insert": [], "replace": [
+  {"block": 3, "kind": "packed_attention", "factor": 2, "rank": 128}
+]}
+```
+
+`packed_attention` rearranges each spatial factor-by-factor group into a phase
+axis. The native Q/K normalization and positional transforms run before packing.
+Each phase attends to the same phase in other groups using shared native weights;
+a convolutional correction mixes nearby positions. Native FFN weights are shared
+across phases without a dense factor-squared increase in FFN width. Since this
+position-wise FFN commutes with packing, it executes in native position order to
+avoid unnecessary hidden copies. Packing and
+unpacking are reversible, but restricting cross-phase attention is approximate.
+Ignoring text prefixes, the QK/AV arithmetic falls by factor-squared; projections
+and FFNs remain approximately unchanged, and local processing adds work. It is
+not a factor-squared whole-model speedup or activation-memory reduction.
+
+`cnn_attention` replaces image self-attention with a depthwise 3x3 convolution,
+a low-rank nonlinear pointwise correction and a learned global-mean contribution.
+The native value/output projections, modulation, FFN and text conditioning remain.
+Anima removes inactive Q/K projections and norms. Krea keeps native text-query
+updates against the complete sequence and image-to-text attention; its image
+interaction becomes convolutional. Text normalization/interactions are therefore
+not claimed identical for image queries. This is a conditioned convolutional
+replacement, not an algebraic rewrite of content-dependent global attention.
+
+Both methods require `compensation: neighbor`. `operator_linear` first fits a
+bounded ridge correction folded into the native attention output projection;
+`linear_rank`, ridge, token limit and delta-norm cap apply. Local/global budgets
+then distill the selected attention modules, leaving FFNs and other blocks frozen
+unless `global_scope: all` is explicitly selected. The same disjoint-prompt,
+native-prediction and student-rollout acceptance checks apply. No original
+attention or teacher inference branch is saved. Calibration teachers receive the
+same noisy state and conditions, not a teacher clean latent as model input.
+
+The architecture-neutral implementation is `backend/core/block_ops/`. A new port
+must provide native projections, a verified image grid, masking/position handling
+and preserved condition/auxiliary updates. Capability refusal is preferable to
+inferring these from tensor shapes. Anima currently accepts a single image frame;
+reference-style injection, inference caches/routing and quantized artifacts are
+refused. Krea supports a text-prefix/image-tail grid, including masked text keys
+and grouped-query heads. Packing pads/masks incomplete groups and anchors phases
+to explicit full-canvas origins; a tiled CNN still requires its receptive-field
+halo and does not promise equality to full-canvas attention.
+
+Checkpoint metadata declares operator kinds, indices, factor and rank with a
+digest. Normal Anima/Krea loaders construct these modules before loading weights
+and reject missing/mismatched operator state. Depth edits remap installed operator
+indices. Unchanged named moments survive; discarded Q/K states are omitted, fitted
+states reset by default, and new operator parameters start fresh. Anima's unchanged
+training SplitLinear IO aliases are retained in named optimizer continuation.
+Anima activation-dispatch signatures include the operator declaration; checkpoint
+selection retains the actual block input/output grid rather than pretending that
+packed FFN storage shrank with its attention sequence length.
 
 ## Removal and compensation
 

@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from safetensors import SafetensorError
 
 from api.param_defaults import DEPTH_CONVERSION_DEFAULTS as DEFAULTS
+from api.param_defaults import BLOCK_OPERATOR_DEFAULTS
 
 router = APIRouter()
 
@@ -18,11 +19,20 @@ class DepthInsertion(BaseModel):
     count: int = Field(ge=1,le=32)
 
 
+class BlockOperatorReplacement(BaseModel):
+    model_config = ConfigDict(extra='forbid', strict=True)
+    block: int = Field(ge=0)
+    kind: Literal['packed_attention', 'cnn_attention']
+    factor: int = Field(default=BLOCK_OPERATOR_DEFAULTS['factor'], ge=2, le=4)
+    rank: int = Field(default=BLOCK_OPERATOR_DEFAULTS['rank'], ge=1, le=1024)
+
+
 class DepthPreviewRequest(BaseModel):
     model_config = ConfigDict(extra='forbid',strict=True)
     model_path: str = Field(min_length=1)
     remove: list[int] = Field(default_factory=lambda:deepcopy(DEFAULTS['remove']),max_length=4096)
     insert: list[DepthInsertion] = Field(default_factory=lambda:deepcopy(DEFAULTS['insert']),max_length=128)
+    replace: list[BlockOperatorReplacement] = Field(default_factory=lambda:deepcopy(DEFAULTS['replace']),max_length=128)
 
 
 class DepthConversionRequest(DepthPreviewRequest):
@@ -41,6 +51,7 @@ class DepthConversionRequest(DepthPreviewRequest):
     local_updates: int = Field(default=DEFAULTS['local_updates'],ge=0,le=10000)
     global_updates: int = Field(default=DEFAULTS['global_updates'],ge=0,le=10000)
     global_scope: Literal['local','all'] = DEFAULTS['global_scope']
+    operator_linear: bool = DEFAULTS['operator_linear']
     compensation: Literal['neighbor','linear_fold','none'] = DEFAULTS['compensation']
     linear_rank: int = Field(default=DEFAULTS['linear_rank'],ge=1,le=1024)
     linear_ridge: float = Field(default=DEFAULTS['linear_ridge'],gt=0,le=100)
@@ -70,6 +81,8 @@ class DepthConversionRequest(DepthPreviewRequest):
             raise ValueError('Depth calibration dimensions must be divisible by 64')
         if self.remove and self.compensation=='neighbor' and self.global_updates<1:
             raise ValueError('Layer removal requires end-to-end native prediction fitting')
+        if self.replace and self.compensation != 'neighbor':
+            raise ValueError('Operator replacement uses neighbor distillation with optional operator_linear initialization')
         if not self.resume_state and (self.resume_optimizer or self.resume_ema):
             raise ValueError('Depth optimizer/EMA continuation requires training state JSON')
         return self
@@ -78,7 +91,9 @@ class DepthConversionRequest(DepthPreviewRequest):
 @router.get('/schema/depth-conversion')
 def schema():
     from core.depth.ports import PORTS
-    return dict(architectures=list(PORTS),defaults=deepcopy(DEFAULTS))
+    from core.block_ops.ports import PORTS as OPERATOR_PORTS
+    return dict(architectures=list(PORTS),operator_architectures=list(OPERATOR_PORTS),
+        operator_defaults=deepcopy(BLOCK_OPERATOR_DEFAULTS),defaults=deepcopy(DEFAULTS))
 
 
 def _run(operation):

@@ -384,7 +384,7 @@ def build_krea2_transformer(
     diffusers_sd: Dict[str, torch.Tensor],
     config: Dict,
     torch_dtype: torch.dtype = torch.bfloat16,
-    *, alignment_declaration=None, topology=None,
+    *, alignment_declaration=None, topology=None, operator_metadata=None,
 ) -> Krea2Transformer2DModel:
     """Instantiate a Krea2Transformer2DModel from config and load a diffusers-format
     state dict. Weight-only quantized checkpoints (per-row ``.weight_scale``) keep
@@ -411,6 +411,11 @@ def build_krea2_transformer(
         model = Krea2Transformer2DModel.from_config(config)
         from ..residual_unet import restore_topology
         restore_topology(model, topology)
+        if operator_metadata:
+            from core.block_ops.ports import restore
+            restore(model, 'krea2', operator_metadata)
+        if getattr(model, '_block_operators', None) and (has_int8 or has_fp8):
+            raise ValueError('Krea block operator artifacts require floating native weights')
     if alignment_declaration is not None:
         from core.models.components.latent_adapter import validate_declaration
         declaration = validate_declaration(alignment_declaration)
@@ -515,7 +520,8 @@ def load_single_file(path: str, torch_dtype: torch.dtype = torch.bfloat16) -> di
 
     from core.models.components.spatial_swap import read_declaration
     declaration = read_declaration(metadata)
-    model = build_krea2_transformer(diffusers_sd, config, torch_dtype, alignment_declaration=declaration, topology=topology)
+    model = build_krea2_transformer(diffusers_sd, config, torch_dtype, alignment_declaration=declaration,
+        topology=topology, operator_metadata=metadata)
     restore_topology(model, topology)
     from core.depth.artifacts import restore_metadata
     restore_metadata(model,metadata)

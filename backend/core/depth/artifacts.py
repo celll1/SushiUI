@@ -106,6 +106,9 @@ def source_prefix(model, keys, excluded=()):
 def load_exact(template, architecture, source):
     """Restore checkpoint precision instead of cloning rounded inference weights."""
     port = port_for(architecture)
+    from core.block_ops.ports import read as read_operators
+    if read_operators(source['metadata'], architecture) != getattr(template, '_block_operators', []):
+        raise ValueError('Loaded block operators differ from the source checkpoint')
     if source['config'] is not None:
         declared = port.topology_port().native_config(source['config'])
         if canonical_json(declared) != canonical_json(port.config(template)):
@@ -144,7 +147,12 @@ def load_exact(template, architecture, source):
 
 def model_metadata(model):
     record=getattr(model,'_depth_conversion',None)
-    return {} if record is None else {META:canonical_json(record),META_HASH:digest(record)}
+    result = {} if record is None else {META:canonical_json(record),META_HASH:digest(record)}
+    if getattr(model, '_block_operators', None):
+        from core.block_ops.ports import metadata
+        architecture = record['architecture'] if record else model._block_operator_architecture
+        result.update(metadata(model, architecture))
+    return result
 
 
 def restore_metadata(model,metadata):
@@ -161,6 +169,8 @@ def restore_metadata(model,metadata):
     port=port_for(record.get('architecture'))
     if type(record.get('target_count')) is not int or record['target_count']!=len(getattr(model,port.blocks)):
         raise ValueError('Depth record differs from the loaded native block count')
+    if record.get('target_operators', []) != getattr(model, '_block_operators', []):
+        raise ValueError('Depth record differs from the loaded block operators')
     model._depth_conversion=record
 
 
@@ -183,6 +193,9 @@ def _write_component(model, teacher, source, plan, output, cancelled):
     if META_HASH in md:
         record['parent_record_sha256'] = md[META_HASH]
     md.update({META:canonical_json(record), META_HASH:digest(record)})
+    from core.block_ops.ports import metadata as operator_metadata, META as OP_META, HASH as OP_HASH
+    md.pop(OP_META, None); md.pop(OP_HASH, None)
+    md.update(operator_metadata(model, plan['architecture']))
     state = {n:v for n,v in model.state_dict().items() if not any(n.startswith(p) for p in source['external'])}
     prefix = source.get('prefix', '')
     with ExitStack() as stack:

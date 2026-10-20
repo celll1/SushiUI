@@ -23,7 +23,8 @@ def remap_named_optimizer(state, plan, *, prefix='', reset_fitted=True):
             or not state.get('_sushi_opt_class')):
         raise ValueError('Depth resume requires named optimizer state and its optimizer class')
     prefix=infer_prefix([n for group in names for n in group],plan,prefix)
-    mapping = {prefix + k: None if v is None else prefix + v for k, v in plan['parameter_map'].items()}
+    native_mapping = dict(plan['parameter_map'], **plan.get('runtime_parameter_map', {}))
+    mapping = {prefix + k: None if v is None else prefix + v for k, v in native_mapping.items()}
     reset = {prefix + k for k in plan.get('fitted_parameters', ())} if reset_fitted else set()
     result = deepcopy(state)
     seen, seen_ids = set(), set()

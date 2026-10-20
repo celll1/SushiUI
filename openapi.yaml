@@ -4042,6 +4042,8 @@ paths:
                 required: [architectures, defaults]
                 properties:
                   architectures: {type: array, items: {type: string}}
+                  operator_architectures: {type: array, items: {type: string}, description: Native ports supporting packed/CNN self-attention replacement}
+                  operator_defaults: {type: object, properties: {factor: {type: integer}, rank: {type: integer}}}
                   defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
   /models/depth/preview:
     post:
@@ -12295,6 +12297,16 @@ components:
         before: {type: integer, minimum: 0, description: Boundary in the original block list; count appends}
         donor: {type: integer, minimum: 0, description: Original same-stage block used to initialize native weights}
         count: {type: integer, minimum: 1, maximum: 32}
+    BlockOperatorReplacement:
+      type: object
+      additionalProperties: false
+      required: [block, kind]
+      properties:
+        block: {type: integer, minimum: 0, description: Original block index; cannot also be removed}
+        kind: {type: string, enum: [packed_attention, cnn_attention], description: Phase-packed approximate self-attention with shared native FFN, or convolutional image attention}
+        factor: {type: integer, minimum: 2, maximum: 4, default: 2, description: Spatial packing factor; unused by cnn_attention}
+        rank: {type: integer, minimum: 1, maximum: 1024, default: 128, description: Bottleneck width of the local convolution correction}
+      example: {block: 12, kind: packed_attention, factor: 2, rank: 128}
     DepthPreviewRequest:
       type: object
       additionalProperties: false
@@ -12303,6 +12315,7 @@ components:
         model_path: {type: string, minLength: 1}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
       type: object
@@ -12314,6 +12327,8 @@ components:
         output_directory: {type: string, nullable: true, default: null, description: Existing absolute destination directory; null uses the source parent. Output and sidecars share an atomic .depth container.}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
+        operator_linear: {type: boolean, default: true, description: Initialize replacement output projections with bounded ridge compensation before optional distillation}
         prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
         holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
         negative_prompt: {type: string, default: ''}

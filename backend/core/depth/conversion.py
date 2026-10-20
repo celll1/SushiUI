@@ -13,7 +13,7 @@ def preview(model, architecture, operations):
     port = port_for(architecture)
     blocks = port.validate(model)
     return build_plan(architecture, port.config(model), len(blocks), operations,
-                      getattr(model, '_residual_unet_spec', None))
+                      getattr(model, '_residual_unet_spec', None), getattr(model, '_block_operators', ()))
 
 
 def clone_native(model, port):
@@ -52,6 +52,12 @@ def construct(model, architecture, operations):
             port.identity(block)
             blocks.append(block)
     setattr(student, port.blocks, nn.ModuleList(blocks))
+    if plan['target_operators']:
+        from core.block_ops.ports import install
+        student._block_operators = []
+        install(student, architecture, plan['target_operators'])
+    else:
+        student.__dict__.pop('_block_operators', None)
     port.update_count(student, len(blocks))
     for index, block in enumerate(blocks):
         if hasattr(block, 'layer_id'):
@@ -69,6 +75,10 @@ def construct(model, architecture, operations):
         install(student, topology, architecture)
     names = parameter_map(plan, dict(model.named_parameters()), dict(student.named_parameters()))
     plan['parameter_map'] = names
+    if architecture == 'anima' and getattr(getattr(model, 'vae_latent_bridge', None), 'declaration', {}).get('passthrough') == 'full':
+        plan['runtime_parameter_map'] = {
+            f'{path}.weight_{part}': f'{path}.weight_{part}'
+            for path in ('x_embedder.proj.1', 'final_layer.linear') for part in ('kept','fresh')}
     plan['fresh_parameters'] = sorted(set(dict(student.named_parameters())) - {v for v in names.values() if v is not None})
     plan['source_parameters'] = sum(p.numel() for p in model.parameters())
     plan['target_parameters'] = sum(p.numel() for p in student.parameters())

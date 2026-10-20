@@ -33,11 +33,24 @@ def test_defaults_openapi_contract():
     schema=request('GET','/schema/depth-conversion').json()
     assert schema['defaults']==DEPTH_CONVERSION_DEFAULTS
     assert len(schema['architectures'])>=5
+    assert set(schema['operator_architectures'])=={'anima','krea2'}
     spec=yaml.safe_load((Path(__file__).resolve().parents[2]/'openapi.yaml').read_text(encoding='utf-8'))
     request_schema=spec['components']['schemas']['DepthConversionRequest']
     assert set(request_schema['properties'])==set(DepthConversionRequest.model_fields)
     for key,definition in request_schema['properties'].items():
         if 'default' in definition:assert definition['default']==DEPTH_CONVERSION_DEFAULTS[key]
+
+
+def test_operator_recipe_defaults_and_validation():
+    from api.param_defaults import BLOCK_OPERATOR_DEFAULTS
+    value=DepthConversionRequest(model_path='synthetic',output_name='candidate.safetensors',
+        replace=[dict(block=2,kind='packed_attention')])
+    assert value.replace[0].factor==BLOCK_OPERATOR_DEFAULTS['factor']
+    assert value.replace[0].rank==BLOCK_OPERATOR_DEFAULTS['rank']
+    for replacement in (dict(block=2,kind='unknown'),dict(block=True,kind='cnn_attention'),
+                        dict(block=2,kind='packed_attention',factor=1)):
+        with pytest.raises(ValueError):
+            DepthConversionRequest(model_path='synthetic',output_name='candidate.safetensors',replace=[replacement])
 
 
 @pytest.mark.parametrize('method',['linear_fold','none'])

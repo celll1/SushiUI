@@ -203,7 +203,21 @@ class Attention(nn.Module):
             k = apply_rotary_pos_emb(k, rope_emb, tensor_format=self.qkv_format)
         return q, k, v
 
-    def forward(self, x, attn_params, context=None, rope_emb=None):
+    def forward(self, x, attn_params, context=None, rope_emb=None, operator_grid=None):
+        operator = getattr(self, 'spatial_operator', None)
+        if operator is not None:
+            if context is not None or operator_grid is None or self._style_ctx is not None:
+                raise ValueError('Spatial Anima attention requires an explicit image grid without style injection')
+            if attn_params is not None and attn_params.attention_mask is not None:
+                raise ValueError('Anima spatial self-attention requires unmasked image tokens')
+            if operator.kind == 'cnn_attention':
+                v = self.v_norm(self.v_proj(x).unflatten(-1, (self.n_heads, self.head_dim)))
+                result = operator(None, None, v, operator_grid)
+            else:
+                q, k, v = self.compute_qkv(x, rope_emb=rope_emb)
+                result = operator(q.to(v.dtype), k.to(v.dtype), v, operator_grid,
+                    backend=attention._resolve_backend(attn_params), mode=None if attn_params is None else attn_params.mode)
+            return self.output_dropout(self.output_proj(result))
         q, k, v = self.compute_qkv(x, context, rope_emb=rope_emb)
         if q.dtype != v.dtype and torch.is_autocast_enabled():
             q = q.to(v.dtype)
@@ -647,7 +661,7 @@ class Block(nn.Module):
 
     def forward(self, x_B_T_H_W_D, emb_B_T_D, crossattn_emb, attn_params,
                 use_fp32=False, rope_emb_L_1_1_D=None, adaln_lora_B_T_3D=None,
-                extra_per_block_pos_emb=None):
+                extra_per_block_pos_emb=None, operator_origin=(0, 0)):
         # Optional gradient checkpointing for training-time VRAM reduction.
         mode = self.gradient_checkpoint_mode if self.training else "none"
 
@@ -658,6 +672,7 @@ class Block(nn.Module):
                 rope_emb_L_1_1_D=rope_emb_L_1_1_D,
                 adaln_lora_B_T_3D=adaln_lora_B_T_3D,
                 extra_per_block_pos_emb=extra_per_block_pos_emb,
+                operator_origin=operator_origin,
             )
 
         def _custom(x_in, emb_in, ctx_in, rope_in, adaln_in, extra_in):
@@ -670,6 +685,7 @@ class Block(nn.Module):
                 rope_emb_L_1_1_D=rope_in,
                 adaln_lora_B_T_3D=adaln_in,
                 extra_per_block_pos_emb=extra_in,
+                operator_origin=operator_origin,
             )
 
         if mode == "standard":
@@ -760,11 +776,12 @@ class Block(nn.Module):
             rope_emb_L_1_1_D=rope_emb_L_1_1_D,
             adaln_lora_B_T_3D=adaln_lora_B_T_3D,
             extra_per_block_pos_emb=extra_per_block_pos_emb,
+            operator_origin=operator_origin,
         )
 
     def _forward_impl(self, x_B_T_H_W_D, emb_B_T_D, crossattn_emb, attn_params,
                        use_fp32=False, rope_emb_L_1_1_D=None, adaln_lora_B_T_3D=None,
-                       extra_per_block_pos_emb=None):
+                       extra_per_block_pos_emb=None, operator_origin=(0, 0)):
         if use_fp32:
             x_B_T_H_W_D = x_B_T_H_W_D.float()
         if extra_per_block_pos_emb is not None:
@@ -793,6 +810,9 @@ class Block(nn.Module):
         shift_mlp_, scale_mlp_, gate_mlp_ = _r(shift_mlp), _r(scale_mlp), _r(gate_mlp)
 
         B, T, H, W, D = x_B_T_H_W_D.shape
+        operator = getattr(self.self_attn, 'spatial_operator', None)
+        if operator is not None and T != 1:
+            raise ValueError('Anima block operators currently require one image frame')
 
         def _adaln(_x, _norm, _scale, _shift):
             return _norm(_x) * (1 + _scale) + _shift
@@ -800,7 +820,8 @@ class Block(nn.Module):
         # 1. Self-attention
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_self_attn, scale_sa_, shift_sa_)
         result = rearrange(
-            self.self_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, None, rope_emb=rope_emb_L_1_1_D),
+            self.self_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, None,
+                rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin)),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
         )
         x_B_T_H_W_D = x_B_T_H_W_D + gate_sa_ * result
@@ -815,7 +836,12 @@ class Block(nn.Module):
 
         # 3. MLP
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_mlp, scale_mlp_, shift_mlp_)
-        result = self.mlp(normed)
+        if operator is not None and operator.kind == 'packed_attention':
+            from core.block_ops.modules import shared_ffn
+            result = shared_ffn(normed.reshape(B, H*W, D), self.mlp,
+                (H, W, 0, operator_origin), operator.factor).reshape_as(normed)
+        else:
+            result = self.mlp(normed)
         x_B_T_H_W_D = x_B_T_H_W_D + gate_mlp_ * result
         return x_B_T_H_W_D
 
@@ -1462,6 +1488,9 @@ class Anima(nn.Module):
             self._repa_tap_out = None
 
         rewiring = getattr(self, "_residual_unet_spec", None)
+        if getattr(self, '_block_operators', None) and any(getattr(self, name, None) is not None
+                for name in ('_fbcache', '_tread_config', '_blockskip_config', '_block_skip_config', '_style_ctx')):
+            raise ValueError('Anima block operators require uncached execution without block routing or style injection')
         if rewiring is not None:
             from .residual_unet import run_rewired_anima
             x_B_T_H_W_D = run_rewired_anima(
@@ -1620,6 +1649,7 @@ class Anima(nn.Module):
                     rope_emb_L_1_1_D=cur_rope,
                     adaln_lora_B_T_3D=adaln_lora_B_T_3D,
                     extra_per_block_pos_emb=cur_extra,
+                    operator_origin=(0, 0) if partition_box is None else (partition_box.top, partition_box.left),
                 )
 
                 if scale_delta:

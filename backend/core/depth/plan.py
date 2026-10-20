@@ -15,16 +15,21 @@ def stage(spec, index):
                  if r['start_block'] <= index < r['end_block'])
 
 
-def build_plan(architecture, config, count, operations, topology=None):
+def build_plan(architecture, config, count, operations, topology=None, operators=()):
     from .ports import port_for
     port = port_for(architecture)
-    if not isinstance(operations, dict) or set(operations) != {'remove', 'insert'}:
-        raise ValueError('Depth operations require remove and insert lists')
+    if (not isinstance(operations, dict) or not {'remove', 'insert'} <= set(operations)
+            or set(operations)-{'remove', 'insert', 'replace'}):
+        raise ValueError('Depth operations require remove/insert and optional replace lists')
+    from core.block_ops.ports import normalize
+    replaced = normalize(operations.get('replace', []), architecture, count)
     removed, insertions = operations['remove'], operations['insert']
     if (not isinstance(removed, list) or any(type(i) is not int for i in removed) or len(removed) != len(set(removed))
             or not isinstance(insertions, list) or len(insertions) > 128):
         raise ValueError('Invalid depth edit lists')
     removed = sorted(_index(i, count) for i in removed)
+    if any(item['block'] in removed or item['block'] in {old['block'] for old in operators} for item in replaced):
+        raise ValueError('A replacement cannot remove or replace an already converted block')
     if len(removed) == count:
         raise ValueError('Depth conversion must retain at least one original block')
     topology = None if topology is None else validate_spec(topology)
@@ -46,7 +51,7 @@ def build_plan(architecture, config, count, operations, topology=None):
         entries.extend(dict(source=None, donor=donor, anchor=index) for donor in inserts.get(index, ()))
         if index < count and index not in removed:
             entries.append(dict(source=index, donor=None, anchor=index))
-    if not removed and not insertions:
+    if not removed and not insertions and not replaced:
         raise ValueError('Depth conversion requires at least one edit')
     if len(entries) > 4096:
         raise ValueError('Converted depth exceeds 4096 blocks')
@@ -97,10 +102,21 @@ def build_plan(architecture, config, count, operations, topology=None):
             windows.append((lo, hi))
     if any(stage(topology, lo) != stage(topology, hi) for lo, hi in windows):
         raise ValueError('Local depth repair cannot cross a stage transition')
+    for item in replaced:
+        if not any(lo <= item['block'] <= hi for lo, hi in windows):
+            windows.append((item['block'], item['block']))
+    old_operators = {item['block']: item for item in operators}
+    target_operators = []
+    for index, entry in enumerate(entries):
+        original = entry['source'] if entry['source'] is not None else entry['donor']
+        item = next((item for item in replaced if item['block'] == original), old_operators.get(original))
+        if item is not None:
+            target_operators.append(dict(item, block=index))
     return dict(version=1, architecture=architecture, source_count=count, target_count=len(entries),
                 source_config=deepcopy(config), target_config=target_config,
                 source_topology=topology, target_topology=target_topology,
-                entries=entries, removed=removed, windows=[list(w) for w in windows],
+                entries=entries, removed=removed, replaced=replaced, target_operators=target_operators,
+                windows=[list(w) for w in sorted(windows)],
                 source_to_target={str(k): v for k, v in mapping.items()})
 
 
@@ -117,7 +133,15 @@ def parameter_map(plan, source_names, target_names):
         else:
             result[name] = name
         if result[name] is not None and result[name] not in target_names:
-            raise ValueError(f'Depth mapping lost a surviving parameter: {name}')
+            from core.block_ops.ports import PORTS
+            attention = PORTS.get(plan['architecture'], ('',''))[1]
+            discarded = plan['architecture'] == 'anima' and any(
+                name in {f"{prefix}{item['block']}.{attention}.{suffix}" for suffix in
+                    ('q_proj.weight','k_proj.weight','q_norm.weight','k_norm.weight')}
+                and item['kind'] == 'cnn_attention' for item in plan.get('replaced', []))
+            if not discarded:
+                raise ValueError(f'Depth mapping lost a surviving parameter: {name}')
+            result[name] = None
     if len([v for v in result.values() if v is not None]) != len(set(v for v in result.values() if v is not None)):
         raise ValueError('Depth parameter mapping is not one-to-one')
     return result

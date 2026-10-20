@@ -113,6 +113,7 @@ def activation_workload(trainer, clean):
     count = region_count(trainer, clean)
     height, width = clean.shape[-2:]
     signature = dict(architecture='anima', topology=getattr(model, '_residual_unet_spec', None),
+        block_operators=getattr(model, '_block_operators', None),
         width=getattr(model, 'model_channels', None), dtype=str(clean.dtype),
         training_dtype=str(getattr(trainer, 'training_dtype', None)),
         attention=trainer.config.get('attention_type'),

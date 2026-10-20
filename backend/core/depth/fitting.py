@@ -73,7 +73,7 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
     try:
         teacher.eval().requires_grad_(False)
         student.eval().requires_grad_(False)
-        if not plan['removed']:
+        if not plan['removed'] and not plan.get('replaced'):
             plan['metrics']['after'] = baseline
             plan['fitted_parameters'] = []
             _accept(baseline, options)
@@ -92,6 +92,12 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             return plan
         if method != 'neighbor':
             raise ValueError('Unknown depth compensation method')
+        from api.param_defaults import DEPTH_CONVERSION_DEFAULTS
+        if plan.get('replaced') and options.get('operator_linear', DEPTH_CONVERSION_DEFAULTS['operator_linear']):
+            from core.block_ops.calibration import initialize
+            operator_options = dict(options, max_cache_bytes=options['max_cache_bytes']-byte_size(holdout))
+            fitted.update(initialize(teacher, student, plan, training, operator_options, call,
+                progress=progress, cancelled=cancelled))
         blocks = getattr(student, port.blocks)
         local_windows = [w for w in plan['windows'] if _local_safe(plan, w)]
         for phase, updates in (('local', options['local_updates']), ('global', options['global_updates'])):
@@ -106,8 +112,12 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             student.requires_grad_(False)
             parameters = []
             for index in sorted(active):
-                blocks[index].requires_grad_(True)
-                parameters.extend(blocks[index].parameters())
+                selected = blocks[index]
+                if not plan['removed'] and plan.get('replaced') and options['global_scope'] != 'all':
+                    from core.block_ops.ports import PORTS
+                    selected = getattr(selected, PORTS[plan['architecture']][1])
+                selected.requires_grad_(True)
+                parameters.extend(selected.parameters())
             if any(p.dtype==torch.float16 for p in parameters):
                 raise ValueError('Depth fitting requires FP32 or BF16 weights; promote FP16 weights before fitting')
             parameter_ids = {id(p) for p in parameters}

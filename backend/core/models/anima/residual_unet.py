@@ -93,11 +93,15 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
 
     def execute(index, value, context):
         current_rotary, h, w = context
+        if partition_box is not None and (partition_box.top*h % height or partition_box.left*w % width):
+            raise ValueError('Anima operator grid must align with full-canvas coordinates')
         if offloader is not None:
             offloader.wait_for_block(index)
         output = model.blocks[index](value.reshape(batch, 1, h, w, channels),
             embedding, text, attention, use_fp32, rope_emb_L_1_1_D=current_rotary,
-            adaln_lora_B_T_3D=adaln, extra_per_block_pos_emb=None)
+            adaln_lora_B_T_3D=adaln, extra_per_block_pos_emb=None,
+            operator_origin=(0, 0) if partition_box is None else
+                (partition_box.top*h//height, partition_box.left*w//width))
         if offloader is not None:
             offloader.submit_move_blocks_forward(index)
         return output.reshape(batch, h*w, channels)

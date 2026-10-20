@@ -62,7 +62,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     try {
       if (kind==="preview") {
         const options=parse();
-        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert});
+        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,replace:options.replace});
         if (mounted.current && stamp===version.current) setPlan(value);
       } else if (kind==="start") {
         const value=await startDepthConversion({...parse(),model_path:modelPath,output_name:name.trim()});
@@ -77,10 +77,10 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     finally { action.current=false; if (mounted.current) setPending(false); }
   };
   return <details className="my-3 rounded border border-gray-700 p-3 text-xs">
-    <summary className="cursor-pointer">層の追加・削除（別モデルへ変換）</summary>
+    <summary className="cursor-pointer">層の追加・削除・演算置換（別モデルへ変換）</summary>
     <p className="my-2 text-gray-400">変換元を生成用モデルとしてロードし、学習を停止してから実行します。
       層番号は変換前の0始まりです。追加は恒等初期化、削除は補償方式を選び、未使用promptで誤差を検査します。
-      削除は近似変換で、誤差基準を満たした候補だけ保存します。VAE・N/Dは保持します。</p>
+      削除・演算置換は近似変換で、誤差基準を満たした候補だけ保存します。VAEとブロック前後のN/Dは保持します。</p>
     <label className="block">保存名（単一ファイルは .safetensors、Qwen/Ming packageは新しいフォルダ名）
       <input aria-label="Depth conversion output name" value={name} disabled={pending || active(job)}
         className="my-1 block w-full rounded bg-gray-800 p-2" onChange={e=>setName(e.target.value)} />
@@ -93,12 +93,17 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
     <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
       linear_foldはAnima・Qwen2.1・Krea2に対応し、更新回数・LRの設定を使用しません。</p>
+    <p className="my-1 text-gray-400">replace: [{'{"block":12,"kind":"packed_attention","factor":2,"rank":128}'}]。
+      kindはpacked_attention（位置別共有FFN＋近似Attention）またはcnn_attention（self-attentionのCNN換装）。
+      Anima・Krea2に対応し、時刻・テキスト条件付けと外部N/Dを保持します。初期出力は近似です。
+      operator_linearで射影を解析校正し、local/global_updatesで蒸留します。</p>
     <div className="my-2 flex flex-wrap gap-3">
       <button type="button" disabled={pending || active(job)} onClick={()=>void perform("preview")}>構造を検証</button>
       <button type="button" disabled={pending || active(job) || !name.trim()} onClick={()=>void perform("start")}>変換を開始</button>
       <button type="button" disabled={pending || !active(job)} onClick={()=>void perform("cancel")}>キャンセル</button>
     </div>
     {plan && <p>{plan.architecture}: {plan.source_count}層 → {plan.target_count}層。削除: {plan.removed.join(", ") || "なし"}</p>}
+    {plan?.replaced?.map(item=><p key={item.block}>層 {item.block}: {item.kind} / packing {item.factor ?? "既定"} / local rank {item.rank ?? "既定"}</p>)}
     {job && job.state!=="idle" && <p>{samePath(job.model_path,modelPath) ? "このモデル" : "別モデル"}: {job.state} / {job.stage} {job.completed}/{job.total}</p>}
     {job?.error && <p role="alert" className="text-red-400">{job.error}</p>}
     {job?.state==="completed" && job.result && <div className="my-2 break-all">

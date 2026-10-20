@@ -242,6 +242,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         restore_topology(model, topology)
         from .local_refiner import install_from_metadata
         install_from_metadata(model, artifact_metadata, config, alignment, topology=topology)
+        from core.block_ops.ports import restore as restore_operators
+        restore_operators(model, 'anima', artifact_metadata)
         model.to(dtype)
 
     if state_dict is not None:
@@ -274,6 +276,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         verify_quantized_swap,
     )
     census = quantized_state_dict_report(sd)
+    if getattr(model, '_block_operators', None) and census is not None:
+        raise ValueError('Anima block operator artifacts require floating native weights')
     quant_report = scaled_quantization_report(
         census, arch="Anima", path=dit_path, label="DiT")
     if getattr(model, "latent_detail_refiner", None) is not None and census is not None:
@@ -328,6 +332,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
     # Filter out buffers that are re-initialized in __init__ (not saved in checkpoint).
     expected_missing_substrings = ("seq", "dim_spatial_range", "dim_temporal_range", "inv_freq")
     real_missing = [k for k in missing if not any(s in k for s in expected_missing_substrings)]
+    from core.block_ops.ports import validate_loaded as validate_operators
+    validate_operators(model, real_missing, unexpected)
     if (alignment is not None or getattr(model, '_native_codec_io', None) is not None) and (real_missing or unexpected):
         raise ValueError(f"Codec-bound Anima checkpoint does not match its native transformer: "
             f"missing={real_missing[:5]}, unexpected={unexpected[:5]}")

@@ -1,0 +1,124 @@
+"""Phase-packed attention and local convolution; native conditioning stays outside."""
+import torch
+from torch import nn
+from torch.nn import functional as F
+
+
+def pack(value, height, width, factor, origin=(0, 0)):
+    """Keep phases and a validity mask; anchor phase zero to the full canvas."""
+    if value.ndim < 3 or value.shape[1] != height*width or min(height, width) < 1:
+        raise ValueError('Block operator requires a rectangular image token grid')
+    top, left = (int(v) % factor for v in origin)
+    bottom, right = (-(height+top)) % factor, (-(width+left)) % factor
+    tail = value.shape[2:]
+    grid = value.reshape(value.shape[0], height, width, -1).movedim(-1, 1)
+    if top or left or bottom or right:
+        grid = F.pad(grid, (left, right, top, bottom))
+    grid = grid.movedim(1, -1)
+    ph, pw = grid.shape[1]//factor, grid.shape[2]//factor
+    grouped = grid.reshape(value.shape[0], ph, factor, pw, factor, *tail)
+    grouped = grouped.permute(0, 1, 3, 2, 4, *range(5, grouped.ndim)).reshape(value.shape[0], ph*pw, factor*factor, *tail)
+    valid = torch.ones(1, 1, height, width, device=value.device, dtype=torch.bool)
+    valid = F.pad(valid, (left, right, top, bottom)).reshape(1, ph, factor, pw, factor)
+    valid = valid.permute(0, 1, 3, 2, 4).reshape(ph*pw, factor*factor)
+    return grouped, valid, (height, width, ph, pw, top, left, factor)
+
+
+def unpack(value, layout):
+    height, width, ph, pw, top, left, factor = layout
+    tail = value.shape[3:]
+    grid = value.reshape(value.shape[0], ph, pw, factor, factor, *tail)
+    grid = grid.permute(0, 1, 3, 2, 4, *range(5, grid.ndim))
+    grid = grid.reshape(value.shape[0], ph*factor, pw*factor, *tail)
+    return grid[:, top:top+height, left:left+width].reshape(value.shape[0], height*width, *tail)
+
+
+def shared_ffn(value, function, grid, factor):
+    height, width, prefix, origin = grid
+    if value.shape[1] != prefix+height*width:
+        raise ValueError('Shared FFN grid differs from its native positions')
+    # A position-wise FFN commutes with packing; avoid two full hidden copies.
+    return function(value)
+
+
+def _attention(q, k, v, mask=None, *, backend='native', mode=None):
+    from core.attention import dispatch_attention
+    from core.attention import AttentionMode
+    return dispatch_attention(q.contiguous(), k.contiguous(), v.contiguous(), layout='BSHD',
+        backend=backend, mode=mode or (AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE),
+        attn_mask=mask, enable_gqa=q.shape[2] != k.shape[2])
+
+
+def _expanded(value, heads):
+    if heads % value.shape[2]:
+        raise ValueError('Block operator requires divisible grouped-query heads')
+    return value.repeat_interleave(heads//value.shape[2], dim=2)
+
+
+class SpatialOperator(nn.Module):
+    def __init__(self, width, specification):
+        super().__init__()
+        self.kind, self.factor = specification['kind'], specification['factor']
+        self.width = width
+        rank = min(specification['rank'], width)
+        self.rank = rank
+        self.local = nn.Conv2d(width, width, 3, padding=1, groups=width, bias=False)
+        self.reduce = nn.Conv2d(width, rank, 1, bias=False)
+        self.expand = nn.Conv2d(rank, width, 1, bias=False)
+        self.global_gain = nn.Parameter(torch.tensor(0.5 if self.kind == 'cnn_attention' else 0.))
+        with torch.no_grad():
+            self.expand.weight.zero_()
+            self.local.weight.fill_(1/9 if self.kind == 'cnn_attention' else 0.)
+
+    def features(self, value, height, width):
+        grid = value.reshape(value.shape[0], height, width, self.width).movedim(-1, 1)
+        local = self.local(grid)
+        if self.kind == 'cnn_attention':
+            result = .5*local + self.global_gain*grid.mean((-2, -1), keepdim=True)
+        else:
+            result = local + self.global_gain*grid.mean((-2, -1), keepdim=True)
+        result = result + self.expand(F.silu(self.reduce(grid)))
+        return result.movedim(1, -1).reshape_as(value)
+
+    def forward(self, q, k, v, grid, mask=None, *, backend='native', mode=None):
+        from functools import partial
+        attend = partial(_attention, backend=backend, mode=mode)
+        height, width, prefix, origin = grid
+        if (v.ndim != 4 or v.shape[1] != prefix+height*width or len(origin) != 2
+                or any(type(i) is not int for i in (height, width, prefix, *origin))):
+            raise ValueError('Invalid explicit block operator grid')
+        if mask is not None and (mask.dtype != torch.bool or mask.shape != (v.shape[0], 1, 1, v.shape[1])):
+            raise ValueError('Block operators require a boolean key-validity mask')
+        heads = self.width//v.shape[-1]
+        image_v = _expanded(v[:, prefix:], heads).flatten(2)
+        local = self.features(image_v, height, width)
+        text = attend(q[:, :prefix], k, v, mask).flatten(2) if prefix else None
+        if self.kind == 'cnn_attention':
+            image = local
+            if prefix:
+                image = image + attend(q[:, prefix:], k[:, :prefix], v[:, :prefix],
+                    None if mask is None else mask[..., :prefix]).flatten(2)
+        else:
+            qs, valid, layout = pack(q[:, prefix:], height, width, self.factor, origin)
+            ks, _, _ = pack(k[:, prefix:], height, width, self.factor, origin)
+            vs, _, _ = pack(v[:, prefix:], height, width, self.factor, origin)
+            batch, groups, phases = qs.shape[:3]
+            def phase_batch(value):
+                return value.transpose(1, 2).reshape(batch*phases, groups, *value.shape[3:])
+            qp, kp, vp = map(phase_batch, (qs, ks, vs))
+            keys = valid.T[None].expand(batch, -1, -1).reshape(batch*phases, 1, 1, groups)
+            if mask is not None and not bool(mask[..., prefix:].all()):
+                raise ValueError('Packed image tokens must be unmasked')
+            if prefix:
+                def repeated(value):
+                    return value[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, prefix, *value.shape[2:])
+                kp, vp = torch.cat((repeated(k[:, :prefix]), kp), 1), torch.cat((repeated(v[:, :prefix]), vp), 1)
+                pm = v.new_ones(batch, 1, 1, prefix, dtype=torch.bool) if mask is None else mask[..., :prefix]
+                pm = pm[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, 1, 1, prefix)
+                keys = torch.cat((pm, keys), -1)
+            elif not (height % self.factor or width % self.factor
+                    or origin[0] % self.factor or origin[1] % self.factor):
+                keys = None
+            result = attend(qp, kp, vp, keys).reshape(batch, phases, groups, heads, -1).transpose(1, 2)
+            image = unpack(result, layout).flatten(2) + local
+        return torch.cat((text, image), 1) if prefix else image

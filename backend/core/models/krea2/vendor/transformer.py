@@ -111,6 +111,7 @@ class Krea2Attention(nn.Module):
         hidden_states: torch.Tensor,
         attention_mask: Optional[torch.Tensor] = None,
         image_rotary_emb: Optional[tuple] = None,
+        operator_grid=None,
     ) -> torch.Tensor:
         # BSHD projections: [B, S, H, D].
         query = self.to_q(hidden_states).unflatten(-1, (self.num_heads, self.head_dim))
@@ -191,6 +192,13 @@ class Krea2Attention(nn.Module):
                             pad = attention_mask.new_ones(attention_mask.shape[0], 1, 1, ref_len)
                             attention_mask = torch.cat([attention_mask, pad], dim=-1)
 
+        operator = getattr(self, 'spatial_operator', None)
+        if operator is not None:
+            if operator_grid is None or self._style_ctx is not None:
+                raise ValueError('Krea spatial operators require explicit image geometry without style injection')
+            hidden_states = operator(query.to(value.dtype), key.to(value.dtype), value, operator_grid, attention_mask,
+                backend=getattr(self, '_attn_backend', 'native'), mode=getattr(self, '_attn_mode', AttentionMode.INFERENCE))
+            return self.to_out[0](hidden_states * torch.sigmoid(gate))
         hidden_states = dispatch_attention(
             query,
             key,
@@ -299,6 +307,7 @@ class Krea2TransformerBlock(nn.Module):
         temb: torch.Tensor,
         image_rotary_emb: tuple,
         attention_mask: Optional[torch.Tensor] = None,
+        operator_grid=None,
     ) -> torch.Tensor:
         modulation = temb.unflatten(-1, (6, -1)) + self.scale_shift_table
         prescale, preshift, pregate, postscale, postshift, postgate = modulation.unbind(-2)
@@ -307,9 +316,16 @@ class Krea2TransformerBlock(nn.Module):
             (1.0 + prescale) * self.norm1(hidden_states) + preshift,
             attention_mask=attention_mask,
             image_rotary_emb=image_rotary_emb,
+            operator_grid=operator_grid,
         )
         hidden_states = hidden_states + pregate * attn_out
-        ff_out = self.ff((1.0 + postscale) * self.norm2(hidden_states) + postshift)
+        normed = (1.0 + postscale) * self.norm2(hidden_states) + postshift
+        operator = getattr(self.attn, 'spatial_operator', None)
+        if operator is not None and operator.kind == 'packed_attention':
+            from core.block_ops.modules import shared_ffn
+            ff_out = shared_ffn(normed, self.ff, operator_grid, operator.factor)
+        else:
+            ff_out = self.ff(normed)
         hidden_states = hidden_states + postgate * ff_out
         return hidden_states
 
@@ -571,13 +587,18 @@ class Krea2Transformer2DModel(ModelMixin, ConfigMixin):
                 self, hidden_states, temb_mod, image_rotary_emb, attention_mask,
                 position_ids, text_seq_len, rewiring)
         else:
+            operator_grid = None
+            if getattr(self, '_block_operators', None):
+                from ..vae_alignment import image_grid
+                h, w = image_grid(position_ids, text_seq_len, image_seq_len)
+                operator_grid = (h, w, text_seq_len, (0, 0))
             for block_idx, block in enumerate(self.transformer_blocks):
                 if torch.is_grad_enabled() and self.gradient_checkpointing:
                     hidden_states = self._gradient_checkpointing_func(
-                        block, hidden_states, temb_mod, image_rotary_emb, attention_mask
+                        block, hidden_states, temb_mod, image_rotary_emb, attention_mask, operator_grid
                     )
                 else:
-                    hidden_states = block(hidden_states, temb_mod, image_rotary_emb, attention_mask)
+                    hidden_states = block(hidden_states, temb_mod, image_rotary_emb, attention_mask, operator_grid)
                 # Direct assignment keeps REPA attached to the differentiable image tokens.
                 if block_idx == repa_tap_depth:
                     self._repa_tap_out = hidden_states[:, text_seq_len:]

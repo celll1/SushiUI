@@ -95,13 +95,14 @@ def run_rewired_krea(model, hidden, modulation, rotary, mask, position_ids, pref
             old_mask[..., :text_count], old_mask.new_ones(value.shape[0], 1, 1, h*w)), dim=-1)
         return model.rotary_emb(positions(h, w)), new_mask
 
-    def execute(index, value, context):
+    def execute(index, value, context, *, grid):
         block = model.transformer_blocks[index]
         current_rotary, current_mask = context
+        operator_grid = (*grid, (0, 0))
         if torch.is_grad_enabled() and model.gradient_checkpointing:
             return model._gradient_checkpointing_func(
-                block, value, modulation, current_rotary, current_mask)
-        return block(value, modulation, current_rotary, current_mask)
+                block, value, modulation, current_rotary, current_mask, operator_grid)
+        return block(value, modulation, current_rotary, current_mask, operator_grid)
 
     return run_rewired_stream(hidden, spec, "main", height, width, prefix,
                               (rotary, mask), execute, coarse_context,

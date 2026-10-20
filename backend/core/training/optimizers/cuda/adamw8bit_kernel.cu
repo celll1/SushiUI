@@ -148,6 +148,7 @@ __global__ void adamw_8bit_update_kernel(
     // Mask out updates where momentum and gradient disagree in sign
     // Based on: https://arxiv.org/abs/2411.16085
 
+    float masked_exp_avg = exp_avg;
     float mask_val = active ? 1.0f : 0.0f;
     if (cautious) {
         // Check sign alignment: exp_avg * g > 0 means same direction
@@ -180,13 +181,12 @@ __global__ void adamw_8bit_update_kernel(
         }
         __syncthreads();
 
-        // Apply mask to momentum and normalize by mask mean (paper algorithm)
-        // Algorithm: p.add_(u * m / (m.mean() + eps), alpha=-lr)
-        exp_avg = exp_avg * mask_val / shared_mask_mean;
+        // Normalize the update within this quantization block, including a short tail.
+        masked_exp_avg = exp_avg * mask_val / shared_mask_mean;
     }
 
     // Block-level reduction for exp_avg (NO ATOMIC OPERATIONS!)
-    // Note: exp_avg may be masked if cautious=true
+    // Stored moments remain unmasked; caution changes only the parameter update.
     float block_absmax1 = BlockReduce(temp_storage).Reduce(fabsf(exp_avg), CubMaxOp{});
     __syncthreads();
 
@@ -231,7 +231,7 @@ __global__ void adamw_8bit_update_kernel(
     float bias_correction2 = sqrtf(1.0f - powf(beta2, (float)step));
 
     // Apply bias correction to (masked) momentum
-    float corrected_exp_avg = exp_avg / bias_correction1;
+    float corrected_exp_avg = masked_exp_avg / bias_correction1;
     float corrected_exp_avg_sq_sqrt = sqrtf(exp_avg_sq) / bias_correction2;
 
     // ============================================================
@@ -240,7 +240,7 @@ __global__ void adamw_8bit_update_kernel(
 
     float denom = corrected_exp_avg_sq_sqrt + eps;
 
-    // Compute update (cautious mask already applied to exp_avg in Step 2.5)
+    // Compute update from the separate cautious direction.
     float update = corrected_exp_avg / denom;
 
     // Convert parameter to FP32 (handles FP32/FP16/BF16)

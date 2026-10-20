@@ -386,3 +386,5 @@ and must not be referenced as current contracts.
 - [MOSS Hybrid teacher initialization](../audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md): native/ConvRot shard ownership, fitting, CPU job lifecycle, publication and inspection.
 - [MOSS execution memory](../audits/MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md): token-grid checkpoint placement, execution-scoped calibration, main port and CPU acceptance.
 - [MOSS external vision and U-Net structure](../audits/MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md): VE-only structural carriers, inherited continuation, public scope and partition composition.
+
+- [MOSS Cautious and VE state residency](../audits/MOSS_IMAGE_CAUTIOUS_RESIDENCY_2026_10.md): floating optimizer equations, pending continuation, versioned policy and CPU/GPU acceptance boundaries.

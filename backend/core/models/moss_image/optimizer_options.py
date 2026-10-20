@@ -55,3 +55,9 @@ def validate_trainer(trainer,optimizer):
     values=dict(trainer.config,optimizer=optimizer)
     values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in KEYS+ADVANCED_KEYS})
     validate_advanced(values)
+
+
+def cautious_recipe(trainer):
+    if not getattr(trainer,'optimizer_cautious',trainer.config.get('optimizer_cautious',D['optimizer_cautious'])):return None
+    return dict(format='moss-cautious-update-v2',momentum='unmasked',
+        adamw_normalization='per-256-valid-elements-clamp-1e-3',lion_zero='zero-update')

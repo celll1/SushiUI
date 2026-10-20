@@ -12,9 +12,10 @@
     "conditional_gradient_controls": 4,
     "conditional_learning_rates": 12,
     "conditional_ema": 4,
-    "shared_unexhausted": 2,
+    "conditional_cautious": 1,
     "conditional_schedule_free": 4,
     "conditional_stochastic_rounding": 1,
+    "conditional_host_residency": 1,
     "conditional_adapter": 3,
     "conditional_relora": 5,
     "conditional_sample_format": 1,
@@ -952,8 +953,8 @@
     {
       "parameter": "optimizer_cautious",
       "default": false,
-      "status": "shared_unexhausted",
-      "assessment": "MOSS validates strict booleans and requires RingBuffer ownership before loading; cautious plus Schedule-Free refuses. CPU tests cover constructor/worker forwarding and refusal, not actual CUDA sign masking or pinned host-state allocation/transfer. These two shared GPU mechanisms remain unexhausted. See MOSS_IMAGE_OPTIMIZER_ADVANCED_2026_10.md.",
+      "status": "conditional_cautious",
+      "assessment": "RingBuffer-only, mutually exclusive with Schedule-Free. Floating CPU AdamW/Lion match independent momentum/update oracles, including 256-element blocks and tails; stored momentum remains unmasked and zero Lion directions cause zero update. Parent-hybrid LoRA/Full/FP32 ReLoRA/Control pending MNT2/GAS3 continuation, selected EMA and previews are CPU verified. Corrected MOSS update policy binds continuation; legacy active-Cautious states require a fresh run. CUDA source is corrected, but quantized kernel execution, pinned-state composition and official-weight quality remain pending. AdamW uses per-block normalization rather than the paper whole-tensor normalization. See MOSS_IMAGE_CAUTIOUS_RESIDENCY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/optimizer_options.py:19",
         "backend/core/models/moss_image/optimizer_options.py:37",
@@ -1157,8 +1158,8 @@
     {
       "parameter": "optimizer_state_host_resident",
       "default": false,
-      "status": "shared_unexhausted",
-      "assessment": "MOSS validates strict booleans and requires RingBuffer ownership before loading; cautious plus Schedule-Free refuses. CPU tests cover constructor/worker forwarding and refusal, not actual CUDA sign masking or pinned host-state allocation/transfer. These two shared GPU mechanisms remain unexhausted. See MOSS_IMAGE_OPTIMIZER_ADVANCED_2026_10.md.",
+      "status": "conditional_host_residency",
+      "assessment": "RingBuffer-only allocator and resume wiring, CPU-owned buffer identity, nested original-device restoration, fused optimizer ownership and VE-specific temporary parking are CPU/symbolic verified. CPU bulk buffers and scalar steps remain host-owned while only owned CUDA state parks; unrelated state is untouched. Real pinning, DMA, CUDA quantized updates and complete dtype/topology combinations remain pending; symbolic devices do not establish physical transfer acceptance. See MOSS_IMAGE_CAUTIOUS_RESIDENCY_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/optimizer_options.py:21",
         "backend/core/models/moss_image/optimizer_options.py:37",

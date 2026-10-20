@@ -38,6 +38,9 @@ class MossImageArchHandler(ArchHandler):
         from api.param_defaults import TRAINING_DEFAULTS as defaults
         config=getattr(trainer,'config',{})
         value=recipe(config)
+        from core.models.moss_image.optimizer_options import cautious_recipe
+        cautious=cautious_recipe(trainer)
+        if cautious is not None:value=dict(value or {},cautious_update=cautious)
         from core.rewiring.checkpoint_policy import policy_value
         policy=policy_value(config)
         if policy!='prefix':value=dict(value or {},checkpoint_placement=dict(format='dit-token-grid-v1',policy=policy))

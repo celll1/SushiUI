@@ -29727,7 +29727,7 @@ components:
         optimizer_cautious:
           type: 'boolean'
           default: false
-          description: MOSS requires a RingBuffer optimizer when enabled and refuses combination with Schedule-Free before loading weights.
+          description: MOSS requires a RingBuffer optimizer when enabled and refuses combination with Schedule-Free before loading weights. Cautious masks updates without masking stored momentum; AdamW normalizes within each 256-element kernel block. MOSS continuation binds the corrected update policy; legacy active-Cautious checkpoints require a fresh run.
         optimizer_beta1:
           type: 'number'
           nullable: true

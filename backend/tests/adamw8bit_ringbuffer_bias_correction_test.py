@@ -36,6 +36,7 @@ from __future__ import annotations
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import torch
 import torch.nn as nn
@@ -65,7 +66,8 @@ def _grads():
 
 def _run(optimizer_cls, **kwargs):
     p = nn.Parameter(_p0().clone())
-    opt = optimizer_cls([p], lr=LR, weight_decay=0.0, use_8bit=False, **kwargs)
+    with patch.object(sys.modules[optimizer_cls.__module__], 'get_extension', return_value=object()):
+        opt = optimizer_cls([p], lr=LR, weight_decay=0.0, use_8bit=False, **kwargs)
     for g in _grads():
         p.grad = g.clone()
         opt.step()
@@ -135,7 +137,8 @@ class DoubleCorrectionIsWhatShippedTest(unittest.TestCase):
         """The source of the disagreement, pinned so it stays the reference."""
         kernel = (BACKEND_ROOT / "core/training/optimizers/cuda/adamw8bit_kernel.cu"
                   ).read_text(encoding="utf-8")
-        self.assertIn("float corrected_exp_avg = exp_avg / bias_correction1;", kernel)
+        self.assertIn("float masked_exp_avg = exp_avg;", kernel)
+        self.assertIn("float corrected_exp_avg = masked_exp_avg / bias_correction1;", kernel)
         self.assertIn("float update = corrected_exp_avg / denom;", kernel)
 
     def test_the_python_path_no_longer_divides_step_size(self):

@@ -386,8 +386,12 @@ switching optimizers and keeps Cautious and Schedule-Free mutually exclusive.
 The shared stochastic-rounding constructor and all four worker paths inherit the
 API default; null still resolves to enabled, and explicit false stays disabled.
 CPU-defined Schedule-Free/RAdam and stochastic-rounding paths have conditional
-acceptance. Cautious masking and pinned host-state remain `shared_unexhausted`;
-CUDA acceptance and remaining dtype/residency combinations are pending. See the
+acceptance. Cautious AdamW/Lion now have independent floating CPU update and
+parent-hybrid four-method pending-continuation acceptance. Corrected update policy
+binds MOSS continuation. VE parking preserves CPU bulk/scalar state and restores
+owned nested device state across all optimizers. Physical pinning, CUDA quantized
+updates and remaining dtype/residency combinations are pending; see the
+[Cautious/residency audit](../audits/MOSS_IMAGE_CAUTIOUS_RESIDENCY_2026_10.md) and the
 [advanced optimizer audit](../audits/MOSS_IMAGE_OPTIMIZER_ADVANCED_2026_10.md).
 
 

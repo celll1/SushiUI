@@ -10497,32 +10497,12 @@ class BaseTrainer(ABC):
         torch.cuda.empty_cache()
 
     def _ve_set_device(self, device):
-        """Move the Vision Encoder model AND its AdamW optimizer state to `device` together,
-        so optimizer steps stay device-consistent.
-
-        Used to offload the trained VE (params + state) during reference-free batches and
-        reload it before a reference batch's step. The optimizer-state move is a no-op until
-        the VE has actually been stepped (AdamW allocates exp_avg/exp_avg_sq lazily on the
-        first gradient), so a run that never uses the VE pays nothing — and for it the state
-        offload below frees the ~743MB (92.9M params x 2 x fp32) it would otherwise hold once
-        the VE is exercised.
-        """
+        """Temporarily park VE state while preserving its original placement."""
         ve = getattr(self, "vision_encoder", None)
         if ve is None:
             return
-        ve.to(device if isinstance(device, str) else str(device))
-        opt = getattr(self, "optimizer", None)
-        if opt is None:
-            return
-        try:
-            ve_params = set(ve.parameters())
-            for p, st in opt.state.items():
-                if p in ve_params:
-                    for k, v in list(st.items()):
-                        if isinstance(v, torch.Tensor):
-                            st[k] = v.to(device)
-        except Exception:
-            pass
+        ve.to(str(device))
+        self._park_component_optimizer_state("vision", ve.parameters(), device)
 
     def _main_model_module(self):
         """Return the main module for device and optimizer-state ownership."""

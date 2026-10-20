@@ -160,7 +160,7 @@ __global__ void lion_8bit_blockwise_update_kernel(
     }
 
     // 2. Sign-based update with weight decay
-    float update = (c_t > 0.0f ? 1.0f : -1.0f) + weight_decay * param_val;
+    float update = (c_t > 0.0f ? 1.0f : (c_t < 0.0f ? -1.0f : 0.0f)) + weight_decay * param_val;
 
     // 3. Apply update to parameter
     param_val -= lr * update;

@@ -602,6 +602,7 @@ class Lion8bit_RingBuffer(Optimizer):
                     # Interpolate: c_t = β1 * m_{t-1} + (1 - β1) * g_t
                     c_t = beta1 * exp_avg + (1 - beta1) * grad
 
+                    if self.cautious:c_t = c_t * (c_t * grad > 0)
                     update = torch.sign(c_t)
                     p_for_update.mul_(1 - lr * weight_decay).add_(update, alpha=-lr)
 

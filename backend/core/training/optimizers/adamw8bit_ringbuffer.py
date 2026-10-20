@@ -925,7 +925,9 @@ class AdamW8bit_RingBuffer(Optimizer):
                         bias_correction1 = 1 - beta1 ** self.step_count
                         bias_correction2 = 1 - beta2 ** self.step_count
 
-                        corrected_exp_avg = exp_avg / bias_correction1
+                        from .cautious import masked_momentum
+                        update_moment = masked_momentum(exp_avg, grad) if self.cautious else exp_avg
+                        corrected_exp_avg = update_moment / bias_correction1
                         corrected_exp_avg_sq = exp_avg_sq / bias_correction2
 
                         # AdamW update. step_size is the plain LR: bias

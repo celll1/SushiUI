@@ -623,7 +623,7 @@ class GenerationParams(BaseModel):
     # CPU text encoding: keep text encoder on CPU during prompt encode (saves VRAM, slower)
     cpu_text_encoding: bool = GENERATION_DEFAULTS["cpu_text_encoding"]
     # torch.compile optimization
-    use_torch_compile: bool = False  # Enable torch.compile for U-Net (1.3-2x speedup)
+    use_torch_compile: bool = GENERATION_DEFAULTS["use_torch_compile"]
     # Keep-models-hot (queue optimization; SD1.5/SDXL only in this phase)
     keep_models_hot: bool = GENERATION_DEFAULTS["keep_models_hot"]
     vae_tiling: bool = GENERATION_DEFAULTS["vae_tiling"]  # Tiled VAE decode for large images
@@ -1362,7 +1362,7 @@ async def generate_txt2img(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),
@@ -2392,7 +2392,7 @@ async def generate_img2img(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),
@@ -7901,7 +7901,7 @@ async def generate_inpaint(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),

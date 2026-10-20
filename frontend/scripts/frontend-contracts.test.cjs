@@ -364,3 +364,43 @@ test('fill controls preserve zero on render and gallery marks an unapplied reque
   const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
   assert(viewer.includes('inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });
+
+test('generation compile transport preserves false and omission across all four operations', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const value of [true, false, undefined]) {
+    const params = { prompt: 'a cat', use_torch_compile: value };
+    for (const [name, args] of [['generateTxt2Img', [params]], ['generateImg2Img', [params, image]],
+      ['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).get('use_torch_compile'), value === undefined ? null : String(value));
+    }
+  }
+});
+
+test('generation compile status reads effective execution without changing requests', () => {
+  const { generationCompileWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { torch_compile: { enabled: true, applied, restored: true } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { use_torch_compile: true, moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(generationCompileWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' },
+    { moss_image_actual: { torch_compile: { applied: 'false' } } },
+    { moss_image_actual: { postprocessing: { torch_compile: { applied: true } } } }]) {
+    assert.equal(generationCompileWasApplied(parameters), undefined);
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('generationCompileWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});

@@ -2976,7 +2976,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -3375,7 +3375,7 @@ export const generateImg2Img = async (
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -4345,7 +4345,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -4596,7 +4596,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   }
 
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));

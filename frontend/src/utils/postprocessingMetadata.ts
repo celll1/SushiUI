@@ -24,3 +24,7 @@ export function vaeDriftCorrectionWasApplied(parameters: unknown): boolean | und
 export function inpaintFillWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["inpaint_fill"]);
 }
+
+export function generationCompileWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["torch_compile"]);
+}

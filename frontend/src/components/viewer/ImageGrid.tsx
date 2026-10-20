@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1831,6 +1831,12 @@ export default function ImageGrid() {
                         </div>
                       )}
                     </div>
+                  </div>
+                )}
+
+                {selectedImage.parameters?.use_torch_compile !== undefined && (
+                  <div className="text-xs">
+                    <span className="text-gray-500">torch.compile:</span> {selectedImage.parameters.use_torch_compile ? "Enabled" : "Disabled"}{selectedImage.parameters.use_torch_compile && generationCompileWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                   </div>
                 )}
 

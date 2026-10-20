@@ -41,6 +41,9 @@ class MossImageMixin:
             flatten=validate_strength(values['color_flatten_strength'])
             drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.generation_compile import enabled as compile_enabled,describe as describe_compile,GenerationCompile
+        try:use_compile=compile_enabled(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.inpaint_fill import normalize as normalize_fill,describe as describe_fill,prepare as prepare_fill
         try:fill_options=normalize_fill(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -141,6 +144,7 @@ class MossImageMixin:
             applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough')
         params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
         params['moss_image_actual']['inpaint_fill']=describe_fill(fill_options,mask_image is not None)
+        params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
             input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
         params['moss_image_actual']['postprocessing']['vae_drift_correction']=drift_record
@@ -175,10 +179,16 @@ class MossImageMixin:
         session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
         conductor=None
+        compiler=None
         from core.models.moss_image.block_offload import generation_swap_settings,setup_generation_block_swap
         try:swap_settings=generation_swap_settings(model,values,device)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         params['moss_image_actual']['block_swap']=dict(enabled=False,blocks_to_swap=0)
+        def finish_compile():
+            nonlocal compiler
+            if compiler is not None:
+                compiler.close()
+                compiler=None
         def finish_swap():
             nonlocal conductor
             if conductor is not None:
@@ -307,6 +317,7 @@ class MossImageMixin:
             conductor=setup_generation_block_swap(model,swap_settings,device)
             if conductor is None:model.to(device)
             if control is not None:control.to(device)
+            if use_compile:compiler=GenerationCompile(model,params['moss_image_actual']['torch_compile'],warn)
             def progress(index,total,clean):
                 flat=clean.flatten(2).transpose(1,2)
                 if progress_callback is not None:progress_callback(index,total,flat,None,flat)
@@ -325,6 +336,7 @@ class MossImageMixin:
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
                 source=source,strength=strength,mask=mask,initial_source=initial_source,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
+            finish_compile()
             finish_swap()
             model.to('cpu')
             cancel()
@@ -337,7 +349,7 @@ class MossImageMixin:
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
             return images,seed,ancestral
         finally:
-            cleanup=[finish_swap,session.release]
+            cleanup=[finish_compile,finish_swap,session.release]
             if control is not None:cleanup.append(lambda:control.to('cpu'))
             if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))
             cleanup.extend(lambda item=item:item.to('cpu') for item in (model,te,vae))

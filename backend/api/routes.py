@@ -8541,7 +8541,7 @@ async def generate_outpaint(
     outpaint_paste_feather_px: int = Form(OUTPAINT_DEFAULTS["outpaint_paste_feather_px"]),  # Option E paste-band reconciliation feather (px); 0 = off (byte-identical), independent of/takes precedence over BDR's feather paste
     outpaint_preserve_mode: str = Form(OUTPAINT_DEFAULTS["outpaint_preserve_mode"]),  # "exact" (byte-exact paste, default) | "vae_reconstruct" | "vae_reconstruct_hf" (seamless, NOT byte-identical -- see param_defaults.py)
     outpaint_preview_unpinned_x0: bool = Form(OUTPAINT_DEFAULTS["outpaint_preview_unpinned_x0"]),  # Display-only: send the unpinned model x0 prediction to the mid-sampling preview decoder instead of the pinned composite; final saved image unaffected
-    outpaint_boundary_color_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_boundary_color_strength"]),  # B1 continuity fix: in-loop low-freq boundary color proximal strength (SD/SDXL only, 0=off)
+    outpaint_boundary_color_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_boundary_color_strength"]),  # SD/SDXL/MOSS boundary color correction; 0 disables color only.
     outpaint_resample_count: int = Form(OUTPAINT_DEFAULTS["outpaint_resample_count"]),  # B2 continuity fix: RePaint-style time-travel resample count (SD/SDXL only, 1=off)
     outpaint_jump_length: int = Form(OUTPAINT_DEFAULTS["outpaint_jump_length"]),  # B2 continuity fix: time-travel jump-back length in step indices
     outpaint_reference_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_reference_strength"]),  # B3 continuity fix: masked self-attention KV injection strength (SD/SDXL only, 0=off)

@@ -62,3 +62,11 @@ export function outpaintEffectivePreserveMode(parameters: unknown): string | und
   const value=operationRecord(parameters,["outpaint_reconciliation"])?.effective_preserve_mode;
   return value==="exact" || value==="vae_reconstruct" || value==="vae_reconstruct_hf" ? value : undefined;
 }
+
+export function outpaintContinuityWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["outpaint_continuity"]);
+}
+
+export function outpaintUnpinnedPreviewWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["outpaint_continuity", "preview"]);
+}

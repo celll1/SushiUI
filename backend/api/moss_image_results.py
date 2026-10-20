@@ -49,6 +49,11 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 "batch_size": 1, "width": image.width, "height": image.height,
                 "moss_image_actual": {**deepcopy(actual), "batch_index": index,
                     "requested_batch_size": len(images)}}
+            continuity=item_params['moss_image_actual'].get('outpaint_continuity')
+            if isinstance(continuity,dict):
+                continuity['image_index']=index
+                continuity['batch_applied']=continuity['applied']
+                continuity['applied']=any(item.get('batch_index')==index and item.get('applied') for item in continuity.get('items',[]))
             reconciliation=item_params['moss_image_actual'].get('outpaint_reconciliation')
             if isinstance(reconciliation,dict):
                 reconciliation['image_index']=index

@@ -168,6 +168,10 @@ class MossImageMixin:
         params['moss_image_actual']['seam_structure']=describe_seam(seam_options,mask_image is not None)
         outpaint_options=values.get('_moss_outpaint_reconcile')
         hf=None
+        continuity_options=values.get('_moss_outpaint_continuity')
+        if continuity_options is not None:
+            from core.models.moss_image.outpaint_continuity import describe as describe_continuity
+            params['moss_image_actual']['outpaint_continuity']=describe_continuity(continuity_options)
         if outpaint_options is not None:
             from core.models.moss_image.outpaint_reconciliation import describe as describe_outpaint
             params['moss_image_actual']['outpaint_reconciliation']=describe_outpaint(outpaint_options)
@@ -306,6 +310,7 @@ class MossImageMixin:
             regional=None
             seam=None
             boundary=None
+            continuity=None
             guides=()
             if guide_configs:
                 from core.models.moss_image.reference_guide import prepare as prepare_guides
@@ -365,6 +370,9 @@ class MossImageMixin:
                     if boundary_options['boundary_relax_strength']>0 and not passthrough:
                         boundary=BoundaryRelaxation(boundary_options,source,mask,params['moss_image_actual']['boundary_relaxation'],
                             outpaint=bool(values.get('_moss_outpaint_bdr')),paste=values.get('_moss_boundary_paste'),cancel=cancel)
+                    if continuity_options is not None and not passthrough:
+                        from core.models.moss_image.outpaint_continuity import OutpaintContinuity
+                        continuity=OutpaintContinuity(continuity_options,source,mask,params['moss_image_actual']['outpaint_continuity'],cancel=cancel)
                     if values.get('_moss_outpaint_pin_relax') is not None:
                         from core.models.moss_image.control_outpaint import relax_pin_mask
                         mask=relax_pin_mask(mask,source,values['_moss_outpaint_pin_relax'],(width,height))
@@ -396,7 +404,7 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,boundary=boundary,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,boundary=boundary,outpaint=continuity,flatten=flattener,fix_steps=fix_steps,progress=progress if progress_callback is not None or step_callback is not None else None,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
             if boundary is not None and boundary.record['applied']:
                 warn('MOSS boundary relaxation is experimental; width counts active packed latent cells','boundary_relax_active')
@@ -443,6 +451,9 @@ class MossImageMixin:
         from core.inference.outpaint_utils import build_outpaint_canvas,build_outpaint_mask
         from api.error_handlers import ValidationError
         from core.models.moss_image.outpaint_reconciliation import settings as reconcile_settings,describe as describe_reconciliation,finish as finish_reconciliation
+        from core.models.moss_image.outpaint_continuity import settings as continuity_settings
+        try:continuity_options=continuity_settings(params)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         try:reconcile_options=reconcile_settings(params)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.vae_alignment import latent_geometry
@@ -456,7 +467,7 @@ class MossImageMixin:
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         boundary_on=boundary_options['boundary_relax_strength']>0
         mask=build_outpaint_mask(canvas.size,rect,0 if boundary_on else params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
-        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0,'_moss_outpaint_bdr':True,'_moss_outpaint_reconcile':reconcile_options,'_moss_outpaint_rect':rect}
+        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0,'_moss_outpaint_bdr':True,'_moss_outpaint_reconcile':reconcile_options,'_moss_outpaint_rect':rect,'_moss_outpaint_continuity':continuity_options}
         outpaint_control=None
         if params.get('outpaint_controlnet_enable',OUTPAINT_DEFAULTS['outpaint_controlnet_enable']):
             from core.models.moss_image.control_outpaint import canvas_condition

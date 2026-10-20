@@ -2643,7 +2643,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           <div className="text-sm font-medium text-gray-300">Preserved-Region Compositing Mode</div>
           <p className="text-xs text-gray-500">
             Controls how the preserved (placed input) rectangle is combined with the generated surroundings.
-            &quot;Exact&quot; copies the input except for the selected paste-feather edge band. Set paste feather to 0 for strict byte preservation. The other two modes replace it with a VAE
+            &quot;Exact&quot; copies the input except for the selected paste-feather edge band. Set paste feather to 0 and BDR paste to exact/off for strict byte preservation. The other two modes replace it with a VAE
             reconstruction of the input (not byte-identical) in exchange for a boundary with no hard raw/decoded
             pixel discontinuity; &quot;VAE reconstruct + HF restore&quot; additionally restores the input&apos;s own
             high-frequency detail on top of that reconstruction (implemented for SD1.5/SDXL/MOSS).
@@ -2796,7 +2796,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           <div className="text-sm font-medium text-gray-300">In-loop Continuity（境界連続性）</div>
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B1: a weak low-frequency color/illumination correction applied to the generate region only, within a narrow collar near the preserved rectangle&apos;s boundary, active mid/late in the schedule. 0 = off.
+              B1: a weak low-frequency color/illumination correction applied to the generate region only, within a narrow collar near the preserved rectangle&apos;s boundary, active mid/late in the schedule. 0 = off. MOSS applies this in its active packed latent grid.
             </p>
             <Slider
               label="Boundary Color Strength (0 = off)"

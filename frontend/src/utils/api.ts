@@ -4546,7 +4546,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
   if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
   // In-loop continuity fixes B1/B2/B3 (SD/SDXL only)
-  formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength ?? 0.25));
+  if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
   formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count ?? 1));
   formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length ?? 4));
   formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength ?? 0.0));
@@ -4555,7 +4555,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   // Preserved-region compositing mode; "exact" = off (byte-identical)
   if (paramsWithImages.outpaint_preserve_mode !== undefined) formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode);
   // Honest outpaint preview (display-only); false = off
-  formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0 ?? false));
+  if (paramsWithImages.outpaint_preview_unpinned_x0 !== undefined) formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
   formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));

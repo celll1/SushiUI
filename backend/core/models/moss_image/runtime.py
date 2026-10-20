@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -59,6 +59,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
     guides=tuple(reference_guides or ())
+    if outpaint is not None and (source is None or mask is None or outpaint.shape!=shape):raise ValueError('MOSS outpaint continuity requires matching source latents and repaint mask')
     if boundary is not None and (source is None or mask is None or boundary.shape!=shape):raise ValueError('MOSS BDR requires matching source latents and repaint mask')
     if seam is not None and (source is None or mask is None or seam.shape!=shape):raise ValueError('MOSS seam correction requires matching source latents and repaint mask')
     if regional is not None and (source is None or mask is None):raise ValueError('MOSS regional prompts require source latents and a repaint mask')
@@ -102,6 +103,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     times=scheduler.timesteps[start:]
     sigmas=scheduler.sigmas[start:]
     if boundary is not None:boundary.prepare(scheduler,noise,mask)
+    if outpaint is not None:outpaint.prepare(mask)
     if start:
         scheduler.set_begin_index(start)
     initial=source if initial_source is None else torch.where(mask>0,initial_source,source)
@@ -246,7 +248,9 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             regional.record['reason']='no_effective_conditioning'
         if seam is not None:
             prediction=seam.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
+        if outpaint is not None and progress is not None:outpaint.capture(latents,prediction,sigma)
         if boundary is not None:prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage)
+        if outpaint is not None:prediction=outpaint.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps),boundary=boundary)
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations
@@ -290,7 +294,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 velocity=prediction
                 if stage.midpoint is not None:
                     trial=latents+(stage.midpoint-sigmas[index])*prediction
-                    if source is not None and mask is not None:
+                    if outpaint is None and source is not None and mask is not None:
                         original=(1-stage.midpoint)*source+stage.midpoint*noise
                         pin=mask if boundary is None else boundary.pin_mask(mask,stage.midpoint,index=index,stage='midpoint_pin')
                         trial=trial*pin+original*(1-pin)
@@ -306,7 +310,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
             elif sampler=='heun' and sigmas[index+1]>0:
                 delta=sigmas[index+1]-sigmas[index]
                 trial=latents+delta*prediction
-                if source is not None and mask is not None:
+                if outpaint is None and source is not None and mask is not None:
                     original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
                     pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='corrector_pin')
                     trial=trial*pin+original*(1-pin)
@@ -323,7 +327,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                     midpoint=(sigmas[index]+sigmas[index+1])*.5
                     def rk_stage(direction,offset,sigma,role):
                         trial=latents+offset*direction
-                        if source is not None and mask is not None:
+                        if outpaint is None and source is not None and mask is not None:
                             original=(1-sigma)*source+sigma*noise
                             pin=mask if boundary is None else boundary.pin_mask(mask,sigma,index=index,stage='rk_pin')
                             trial=trial*pin+original*(1-pin)
@@ -372,12 +376,15 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 if not torch.isfinite(latents).all() or not torch.isfinite(clean).all():
                     raise ValueError('MOSS in-loop flatten produced nonfinite latents')
             if source is not None and mask is not None:
-                original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
-                pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='post_step_pin')
-                latents=latents*pin+original*(1-pin)
+                pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='post_step_pin' if outpaint is None else 'final_anchor' if index==len(times)-1 else 'preview_pin')
+                if outpaint is None:
+                    original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
+                    latents=latents*pin+original*(1-pin)
+                elif index==len(times)-1:
+                    latents=latents*pin+source*(1-pin)
                 clean=clean*pin+source*(1-pin)
             if progress is not None:
-                progress(index+1,len(times),clean)
+                progress(index+1,len(times),clean if outpaint is None else outpaint.displayed(clean))
         cancel_check()
         return latents
     finally:

@@ -406,3 +406,5 @@ and must not be referenced as current contracts.
 - [MOSS Regional Attention](../audits/MOSS_IMAGE_REGIONAL_ATTENTION_2026_10.md): read-only joint-caption K/V, spatial log-bias, true-length/phase RoPE, query memory bounds and CPU acceptance.
 
 - [MOSS outpaint pixel reconciliation](../audits/MOSS_IMAGE_OUTPAINT_PIXELS_2026_10.md): shared seam/paste controls, native HF reconstruction, effective defaults and CPU/official-VAE acceptance.
+
+- [MOSS outpaint B1 and unpinned preview](../audits/MOSS_IMAGE_OUTPAINT_B1_2026_10.md): native-flow clean projection, generated-side low-frequency collar and display-only preview acceptance.

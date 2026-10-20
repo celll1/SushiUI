@@ -45,7 +45,7 @@ class BoundaryRelaxation:
 
     def prepare(self,scheduler,noise,mask):
         from core.inference.custom_sampling import _bdr_precompute
-        if tuple(noise.shape)!=self.shape or mask.shape!=self.mask.shape:raise ValueError('MOSS BDR trajectory geometry changed')
+        if tuple(noise.shape)!=self.shape or tuple(mask.shape) not in (tuple(self.mask.shape),self.shape):raise ValueError('MOSS BDR trajectory geometry changed')
         self.noise=noise;self.effective=mask
         count=len(scheduler.timesteps)
         indices=[min(max(round(self.options[key]*count),0),count-1) for key in KEYS[3:5]]

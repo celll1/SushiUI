@@ -625,3 +625,20 @@ test('outpaint reconciliation transport honors server defaults and explicit fals
   }
   assert.equal(outpaintEffectivePreserveMode({moss_image_actual:{outpaint_reconciliation:{effective_preserve_mode:'invalid'}}}),undefined);
 });
+
+test('outpaint B1 and unpinned preview preserve server defaults and effective receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_boundary_color_strength:0,outpaint_preview_unpinned_x0:false},image);
+  assert.equal(sent[0].get('outpaint_boundary_color_strength'),null);assert.equal(sent[0].get('outpaint_preview_unpinned_x0'),null);
+  assert.equal(sent[1].get('outpaint_boundary_color_strength'),'0');assert.equal(sent[1].get('outpaint_preview_unpinned_x0'),'false');
+  const {outpaintContinuityWasApplied,outpaintUnpinnedPreviewWasApplied}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const value of [{outpaint_continuity:{applied,preview:{applied}}},JSON.stringify({outpaint_continuity:{applied,preview:{applied}}})]){
+    assert.equal(outpaintContinuityWasApplied({moss_image_actual:value}),applied);
+    assert.equal(outpaintUnpinnedPreviewWasApplied({moss_image_actual:value}),applied);
+  }
+  assert.equal(outpaintContinuityWasApplied({}),undefined);
+});

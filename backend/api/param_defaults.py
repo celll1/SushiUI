@@ -1191,25 +1191,10 @@ OUTPAINT_DEFAULTS: Dict[str, Any] = {
     # keeping the same seamless boundary. Both non-"exact" modes make the
     # preserved region NOT byte-identical to the input and emit a warning.
     "outpaint_preserve_mode": "exact",
-    # Honest outpaint preview (display-only; core.inference.custom_sampling's
-    # outpaint sampling loop): the loop pins pred_original_sample to the
-    # composite (1-M)*K + M*x0_hat before it reaches the preview/TAESD
-    # decoder, so mid-sampling previews can show a boundary line that the
-    # actual scheduler math (and the final saved image) never has. When true,
-    # the UNPINNED model prediction (x0_hat, pre-composite) is sent to the
-    # preview decoder INSTEAD, for outpaint generations only. Purely a preview
-    # substitution: scheduler.step() still uses the pinned composite
-    # unchanged, so the final saved image for a given seed is byte-identical
-    # regardless of this flag. False (default) preserves prior preview
-    # behavior.
+    # Display model clean estimates before keep projection; sampling is unchanged.
+    # Native flow semantics: docs/audits/MOSS_IMAGE_OUTPAINT_B1_2026_10.md.
     "outpaint_preview_unpinned_x0": False,
-    # B1 continuity fix (SD/SDXL only; core.inference.custom_sampling's
-    # outpaint_noise_init-gated x0-space projection injection): a weak
-    # low-frequency color/illumination correction applied to the generate
-    # region ONLY within a narrow collar near the preserved rect's boundary,
-    # active mid/late in the schedule. Nudges coarse chroma/illumination
-    # continuity across the seam without constraining composition/content
-    # far from it. 0 disables the correction entirely.
+    # SD/SDXL/MOSS generated-side low-frequency collar; zero disables color only.
     "outpaint_boundary_color_strength": 0.25,
     # B2 continuity fix (SD/SDXL only; core.inference.custom_sampling's
     # outpaint_noise_init-gated RePaint-style band-limited time-travel

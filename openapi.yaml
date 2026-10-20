@@ -21204,13 +21204,15 @@ components:
               minimum: 0.0
               maximum: 1.0
               description: |
-                SD/SDXL only. A low-frequency color/illumination correction
+                SD/SDXL/MOSS. A low-frequency color/illumination correction
                 applied during denoising to the generate region, restricted to
                 a narrow collar near the preserved rectangle's boundary and
                 active mid/late in the schedule. Nudges coarse chroma and
                 illumination continuity across the seam without constraining
                 composition or content further from the boundary. 0 disables
-                the correction.
+                the correction. MOSS projects clean estimates before each solver stage,
+                keeps BDR soft projections, and anchors the final latent without per-step re-pinning.
+                Its six-cell collar and Gaussian blur use the active packed codec grid.
               example: 0.25
             outpaint_resample_count:
               type: integer
@@ -21642,6 +21644,7 @@ components:
                 unchanged either way, so the final saved image for a given
                 seed is byte-identical regardless of this flag. False
                 (default) preserves prior preview behavior.
+                MOSS displays the last model clean estimate after SSC and before BDR/B1; this does not alter the solver or final image.
               example: false
 
     UpscaleRequest:

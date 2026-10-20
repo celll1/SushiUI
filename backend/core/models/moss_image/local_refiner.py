@@ -122,14 +122,21 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     conductor=getattr(model,'_layer_offload_conductor',None)
     frozen_refiner=isinstance(conductor,RefinerFrozenConductor) and not getattr(conductor,'_closed',True)
     if frozen_refiner:check_refiner_ownership(model)
+    packed=count_quantized_linears(model)
+    packed_training=torch.is_grad_enabled() or model.training
+    packed_owned=any(p.requires_grad for name,p in model.named_parameters() if not name.startswith('latent_detail_refiner.'))
+    packed_mode=getattr(model,'local_refiner_training_mode',getattr(model,'local_refiner_saved_mode',None))
+    if packed and getattr(model,'_moss_dit_execution',None) is not None:
+        from .execution import metadata_for
+        metadata_for(model)
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
             or control is not None
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model
-            or count_quantized_linears(model) and (torch.is_grad_enabled() or model.training
-                or getattr(model,'_moss_dit_execution',None) is None)
+            or packed and (getattr(model,'_moss_dit_execution',None) is None
+                or packed_training and (packed_mode!='refiner_only' or packed_owned))
             or any(is_adapter_covered(layer) for layer in model.modules())):
         raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without adapters or reuse")
 
@@ -213,6 +220,16 @@ def configure_training(trainer):
     if not getattr(trainer, "train_unet", config.get("train_unet", defaults["train_unet"])):
         raise ValueError("MOSS local refiner requires train_unet=true")
     validate_options(dict(config, training_method="full_finetune"))
+    mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
+    if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):
+        mode = getattr(model, "local_refiner_saved_mode", None) or mode
+    if mode=='refiner_only':
+        from core.adapters import count_quantized_linears
+        if count_quantized_linears(model):
+            model.requires_grad_(False).eval()
+            model.local_refiner_training_mode=mode
+            from .execution import configure_training as configure_execution
+            configure_execution(trainer)
     validate_execution(model)
     if request == "attach" and module is None:
         codec = training_codec(trainer)
@@ -262,9 +279,6 @@ def configure_training(trainer):
                 retained['topology_manifest']=deepcopy(source_manifest)
                 retained['target_manifest']=deepcopy(model.local_refiner_manifest)
             module = resized
-    mode = config.get("latent_refiner_training_mode", defaults["latent_refiner_training_mode"])
-    if not config.get("_local_refiner_mode_explicit", "latent_refiner_training_mode" in config):
-        mode = getattr(model, "local_refiner_saved_mode", None) or mode
     validate_repa_mode(config,mode)
     model.local_refiner_training_mode = mode
     source = Path(trainer.model_path)

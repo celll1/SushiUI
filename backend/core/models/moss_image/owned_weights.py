@@ -5,6 +5,9 @@ from api.param_defaults import TRAINING_DEFAULTS as D
 
 
 def owns_path(config,path,depth,*,adapter=False):
+    from .fp8_ownership import refiner_only
+    if refiner_only(config) and not path.startswith('latent_detail_refiner.'):
+        return False
     dit=bool(config.get('train_unet',D['train_unet']))
     bridge=config.get('train_adapter',D['train_adapter'])
     if path.startswith('text_embedder.'):

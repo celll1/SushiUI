@@ -167,9 +167,11 @@ def load_components(trainer):
     refiner_request=trainer.config.get('latent_refiner',TRAINING_DEFAULTS['latent_refiner'])
     refiner_active=refiner_request=='attach' or (getattr(model,'latent_detail_refiner',None) is not None
         and refiner_request not in ('off','detach'))
+    from core.models.moss_image.fp8_ownership import refiner_only
     needs_floating=(resolve_vae_swap_source(trainer.config)
         or trainer.config.get('dit_structure_transition',TRAINING_DEFAULTS['dit_structure_transition'])
-        or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid') or refiner_active)
+        or (trainer.config.get('dit_rewiring_spec') or {}).get('parent_grid')
+        or refiner_active and not refiner_only(trainer.config))
     if getattr(trainer,'trains_base_weights',False) and needs_floating and trainer.config.get('full_finetune_dequantize_int8_base'):
         from core.models.common.convrot_int8_linear import materialize_convrot_linears
         trainer.moss_full_dequantized_from_int8=bool(materialize_convrot_linears(components['transformer'],trainer.weight_dtype)) or trainer.moss_full_dequantized_from_int8

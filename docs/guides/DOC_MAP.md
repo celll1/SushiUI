@@ -433,3 +433,5 @@ and must not be referenced as current contracts.
 - [MOSS commitment front](../audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md): low-frequency native-flow EMA front, B2/stage clock, schema-backed UI and CPU/official-VAE acceptance.
 
 - [MOSS frozen refiner H2D acceptance](../audits/MOSS_IMAGE_FROZEN_REFINER_2026_10.md) — Full refiner-only frozen streaming, CPU parity and resume boundaries.
+
+- [MOSS packed refiner-only acceptance](../audits/MOSS_IMAGE_PACKED_REFINER_2026_10.md) — retained INT8 DiT, decoded function, owned Qwen and CPU continuation.

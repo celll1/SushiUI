@@ -201,3 +201,30 @@ def test_locked_evaluation_cleanup_cannot_abort_training(monkeypatch,capsys):
     monkeypatch.setattr(export,'prune',locked)
     MossImageArchHandler().prune_checkpoint_companions(SimpleNamespace(log_prefix='[CPU]'),Path('run_step_000004.safetensors'))
     assert 'cleanup deferred' in capsys.readouterr().out
+
+
+@pytest.mark.parametrize('stage',['publish','backup','restore','persistent'])
+def test_windows_export_lock_retry_is_bounded_and_restores_old_bundle(tmp_path,monkeypatch,stage):
+    own,p=fixture(monkeypatch);source=tmp_path/'run_step_000004.safetensors'
+    def write(path):save_file({'weight':p.detach().clone()},str(path),metadata=export.metadata(own))
+    export.save(own,source,write);root=tmp_path/'inference'/source.stem
+    previous={path.name:path.read_bytes() for path in root.iterdir()};y=p.detach().clone();rng=torch.get_rng_state().clone()
+    original=Path.replace;attempts=[];delays=[]
+    def locked(path,target):
+        if stage=='restore' and path.name.startswith('.sf-eval-pending-'):raise OSError('publish failed')
+        selected=(path.name.startswith('.sf-eval-pending-') if stage in ('publish','persistent') else
+            path.name==source.stem if stage=='backup' else path.name.startswith('.sf-eval-previous-'))
+        if selected:
+            attempts.append(path.name)
+            if stage=='persistent' or len(attempts)<=2:
+                error=PermissionError('transient Windows directory lock');error.winerror=5;raise error
+        return original(path,target)
+    monkeypatch.setattr(Path,'replace',locked);monkeypatch.setattr(export,'sleep',delays.append)
+    if stage in ('restore','persistent'):
+        with pytest.raises(OSError):export.save(own,source,write)
+        assert previous=={path.name:path.read_bytes() for path in root.iterdir()}
+    else:export.save(own,source,write)
+    assert len(attempts)==(4 if stage=='persistent' else 3)
+    assert delays==([.05,.1,.2] if stage=='persistent' else [.05,.1])
+    assert [path.name for path in root.parent.iterdir()]==[source.stem]
+    assert torch.equal(p,y) and torch.equal(rng,torch.get_rng_state()) and own.optimizer.train_mode is True

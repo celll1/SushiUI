@@ -1,4 +1,4 @@
-"""Schedule-Free source validation and named regrouping for native depth edits."""
+"""Source validation and averaging-clock carry for MOSS depth/Full transitions."""
 from copy import deepcopy
 import math
 from .schedule_free import GROUP_STATE,_validated_average,validate_parameter_state
@@ -66,4 +66,50 @@ def prepare(trainer,payload,updates):
         for name,number in zip(current,group['params']):
             old=source[name][1]
             if old in payload['state']:states[number]=payload['state'][old]
+    payload.update(state=states,param_groups=groups,_sushi_param_names=paths)
+
+
+
+def prepare_transition(trainer,payload,updates,shapes):
+    from core.rewiring.transition import branch_name,model_receipt,prepare_optimizer
+    from .depth_resume import _owners
+    _owners(payload);optimizer=trainer.optimizer
+    if (type(updates) is not int or updates<0 or payload.get('k')!=updates
+            or payload.get('step_count')!=updates or payload.get('train_mode') is not True):
+        raise ValueError('MOSS Schedule-Free transition requires its saved training-y update boundary')
+    for key in ('weight_sum','lr_max'):
+        if type(payload.get(key)) not in (int,float) or not math.isfinite(payload[key]) or payload[key]<0:
+            raise ValueError('MOSS Schedule-Free transition global average is invalid')
+    names=trainer._build_ema_param_name_map()
+    live={names[id(p)]:p for group in optimizer.param_groups for p in group['params']}
+    for index,group in enumerate(payload['param_groups']):
+        _validated_average(group.get(GROUP_STATE))
+        if type(group.get('use_8bit')) is not bool:raise ValueError('Invalid MOSS Schedule-Free source state precision')
+        for name,number in zip(payload['_sushi_param_names'][index],group['params']):
+            row=payload['state'].get(number);parameter=live.get(name)
+            shape=shapes.get(name) if branch_name(name) else None
+            if shape is None and parameter is not None:shape=list(parameter.shape)
+            if shape is None:raise ValueError('MOSS Schedule-Free transition is missing source tensor geometry')
+            validate_parameter_state(row,None,use_8bit=group['use_8bit'])
+            if row and (row['z'].numel()!=math.prod(shape) or not row['is_8bit'] and list(row['z'].shape)!=shape):
+                raise ValueError('MOSS Schedule-Free transition source tensor shape differs')
+    prepared=prepare_optimizer(trainer,[optimizer],[payload])[0]
+    source={name:(index,number) for index,(paths,group) in enumerate(zip(prepared['_sushi_param_names'],prepared['param_groups']))
+        for name,number in zip(paths,group['params'])}
+    if len(optimizer.param_groups)!=len(prepared['param_groups']):
+        raise ValueError('MOSS Schedule-Free transition cannot change averaging group count')
+    state=optimizer.state_dict();groups=[];paths=[];states={};seen=set();mapping=[]
+    for group,parameters in zip(state['param_groups'],optimizer.param_groups):
+        current=[names[id(p)] for p in parameters['params']]
+        indices={source[name][0] for name in current if name in source}
+        if len(indices)!=1:raise ValueError('MOSS Schedule-Free transition cannot merge or invent averaging groups')
+        index=next(iter(indices))
+        if index in seen:raise ValueError('MOSS Schedule-Free transition cannot split an averaging group')
+        seen.add(index);saved=deepcopy(prepared['param_groups'][index]);saved['params']=group['params'];groups.append(saved);paths.append(current);mapping.append(index)
+        for name,number in zip(current,group['params']):
+            previous=source.get(name)
+            if previous is not None and previous[1] in prepared['state']:states[number]=prepared['state'][previous[1]]
+    receipt=model_receipt(trainer)
+    receipt['schedule_free']=dict(group_sources=mapping,reset_moments=list(receipt['optimizer']['reset_moments']),
+        removed_records=receipt['optimizer']['removed_records'],fresh_records=receipt['optimizer']['fresh_records'])
     payload.update(state=states,param_groups=groups,_sushi_param_names=paths)

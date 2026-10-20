@@ -285,6 +285,12 @@ def prepare_runtime(trainer,runtime,payload):
     model=trainer.transformer;plan=getattr(model,'_depth_conversion',None);receipt=(plan or {}).get('moss_resume');marker=runtime.get(KEY)
     if marker is None:
         if receipt is not None and (runtime.get('recipe') or {}).get(RECIPE_KEY)!=contract(model):raise ValueError('MOSS depth runtime continuation marker is missing')
+        from core.rewiring.transition import model_receipt
+        transition=model_receipt(trainer)
+        if transition is not None and (runtime.get('recipe') or {}).get('schedule_free'):
+            from .depth_schedule_free import prepare_transition
+            shapes={'transformer.'+name:shape for name,shape in transition['source_structural_shapes'].items()}
+            prepare_transition(trainer,payload,getattr(trainer,'_resume_optimizer_update_step',None),shapes)
         return
     if (receipt is None or not isinstance(marker,dict) or marker.get('format')!=FORMAT or digest(marker)!=receipt['marker_sha256'] or marker.get('plan_sha256')!=plan_digest(plan)
             or marker.get('step')!=receipt['source_step']):raise ValueError('MOSS depth resume marker differs from its model')
@@ -292,7 +298,7 @@ def prepare_runtime(trainer,runtime,payload):
     optimizers=all_optimizers(trainer);names=trainer._build_ema_param_name_map()
     live_names=[[names[id(p)] for group in optimizer.param_groups for p in group['params']] for optimizer in optimizers]
     from core.rewiring.transition import model_receipt,branch_name
-    if model_receipt(trainer) is not None and not (marker['source_recipe'] or {}).get('schedule_free'):
+    if model_receipt(trainer) is not None:
         from .structure_transition import source_view
         source=source_view(trainer).transformer
         source_owners,algorithm=_owners(payload)
@@ -303,6 +309,12 @@ def prepare_runtime(trainer,runtime,payload):
         expected=_rewrite_recipe(marker['source_recipe'],plan,source,payload,receipt['id'])
         if runtime.get('recipe')!=expected:raise ValueError('MOSS depth saved runtime recipe differs from its bound source')
         _validate_carried_ema(trainer,marker,receipt,{names[id(p)]:p for optimizer in optimizers for group in optimizer.param_groups for p in group['params']})
+        if (marker['source_recipe'] or {}).get('schedule_free'):
+            from .depth_schedule_free import prepare_transition
+            shapes={marker['prefix']+name:shape for name,shape in model_receipt(trainer)['source_structural_shapes'].items()}
+            if any(shapes.get(name)!=shape for name,shape in marker.get('structural_shapes',{}).items()):
+                raise ValueError('MOSS carried Schedule-Free source tensor geometry differs')
+            prepare_transition(trainer,payload,marker['optimizer_update_step'],shapes)
         return
     if (set(name for group in live_names for name in group)!=set(marker['target_owners'])
             or any(type(optimizer).__name__!=marker['algorithm'] for optimizer in optimizers)):raise ValueError('MOSS depth live optimizer ownership/algorithm differs')

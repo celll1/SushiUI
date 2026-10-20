@@ -63,3 +63,6 @@ independent negative tests are retained in the receipt.
 
 New cleanup proposal: 1,230 payload files / 1,358,856,598 logical bytes;
 1,690 configuration/source/log files protected. No deletion occurred.
+
+Schedule-Free immediate Full topology transitions were subsequently implemented
+and CPU verified in [the follow-up](MOSS_IMAGE_COMPACT_SF_TRANSITIONS_2026_10.md).

@@ -200,6 +200,7 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
                    token_policy=config.get('vae_swap_token_policy'), shared_parameters=sum(not branch_name(n) for n in after),
                    kept_branches=kept, fresh_parameters=reset, removed_parameters=removed)
     if architecture=='moss_image':
+        receipt['source_structural_shapes']={name:list(p.shape) for name,p in before.items() if branch_name(name)}
         from core.models.moss_image.depth_conversion import rebind_transition
         rebind_transition(model,receipt)
     model._dit_structure_transition = receipt

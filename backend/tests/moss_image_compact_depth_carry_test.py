@@ -15,10 +15,12 @@ def converted(root,path,operation='add',reset=True):
     topology=getattr(teacher,'_residual_unet_spec',None)
     declarations=[dict(region=r['id'],width=8) for r in topology['regions']] if topology else [dict(region='compact',width=8,start_block=1,end_block=3)]
     student,plan=construct(teacher,'moss_image',dict(remove=[],insert=[],multiscale_regions=declarations))
-    options=dict(DEPTH_CONVERSION_DEFAULTS,output_name='carried_step_000002.safetensors',resume_reset_fitted=reset,
-        resume_state=str(path.with_name('source_step_000002_state.json')),resume_optimizer=str(path.with_name('source_step_000002_optimizer.pt')),
-        resume_ema=str(path.with_name('source_step_000002_ema_state.pt')))
-    writer=sidecar_writer(options,plan,student,'carried_step_000002',source=description,teacher=teacher)
+    source_stem=path.name.removesuffix('.safetensors');stem=f"carried_step_{int(description['metadata']['step']):06d}"
+    options=dict(DEPTH_CONVERSION_DEFAULTS,output_name=stem+'.safetensors',resume_reset_fitted=reset,
+        resume_state=str(path.with_name(source_stem+'_state.json')),resume_optimizer=str(path.with_name(source_stem+'_optimizer.pt')))
+    ema=path.with_name(source_stem+'_ema_state.pt')
+    if ema.exists():options['resume_ema']=str(ema)
+    writer=sidecar_writer(options,plan,student,stem,source=description,teacher=teacher)
     output=publish(student,teacher,description,plan,options['output_name'],sidecars=writer)
     return Path(output['model_path']),plan
 

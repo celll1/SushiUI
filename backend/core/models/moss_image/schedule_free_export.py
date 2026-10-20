@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import uuid
+from time import sleep
 
 KEY='moss_schedule_free_artifact'
 FORMAT='moss-schedule-free-artifact-v1'
@@ -63,6 +64,14 @@ def _owned(folder,source):
     except (OSError,ValueError,AttributeError,TypeError):return False
 
 
+def _replace_directory(source,target):
+    for attempt in range(4):
+        try:return source.replace(target)
+        except PermissionError as error:
+            if getattr(error,'winerror',None) not in (5,32,33) or attempt==3:raise
+            sleep(.05*2**attempt)
+
+
 def save(trainer,output_path,write):
     from .schedule_free import selected,evaluation
     if getattr(trainer,'_moss_sf_evaluation',False):
@@ -92,10 +101,10 @@ def save(trainer,output_path,write):
         if target.exists():
             if target.is_symlink() or target.resolve().parent!=root.resolve() or not _owned(target,source):raise ValueError('Invalid or unowned MOSS inference target')
             backup=root/f'.sf-eval-previous-{uuid.uuid4().hex}'
-            target.replace(backup)
-        try:pending.replace(target)
+            _replace_directory(target,backup)
+        try:_replace_directory(pending,target)
         except BaseException:
-            if backup is not None:backup.replace(target);backup=None
+            if backup is not None:_replace_directory(backup,target);backup=None
             raise
         if backup is not None:
             try:_remove_owned(backup,root)

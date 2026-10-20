@@ -1117,12 +1117,12 @@ export interface OutpaintParams extends GenerationParams {
   // generated pixels adjacent to the seam. Writes only generated-side
   // pixels; the preserved region is unaffected. 0 = off (byte-identical).
   outpaint_seam_offset_prop?: number;
-  // B1 continuity fix (SD/SDXL only): weak low-frequency color/illumination
+  // B1 continuity fix (SD/SDXL/MOSS): weak low-frequency color/illumination
   // correction applied to the generate region only, within a narrow collar
   // near the preserved rect's boundary, active mid/late in the schedule.
   // 0 = off.
   outpaint_boundary_color_strength?: number;
-  // B2 continuity fix (SD/SDXL only): RePaint-style band-limited time-travel
+  // B2 continuity fix (SD/SDXL/MOSS): RePaint-style band-limited time-travel
   // resampling -- after a denoise step inside a mid-schedule band, jumps
   // back outpaint_jump_length steps by re-noising the whole latent and
   // re-denoising, repeated outpaint_resample_count times per band segment.
@@ -4545,10 +4545,10 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   if (paramsWithImages.outpaint_seam_tone_band !== undefined) formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band));
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
   if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
-  // In-loop continuity fixes B1/B2/B3 (SD/SDXL only)
+  // In-loop continuity; MOSS supports B1/B2.
   if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
-  formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count ?? 1));
-  formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length ?? 4));
+  if (paramsWithImages.outpaint_resample_count !== undefined) formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count));
+  if (paramsWithImages.outpaint_jump_length !== undefined) formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length));
   formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength ?? 0.0));
   // Paste-band reconciliation feather ("Option E"); 0 = off (byte-identical)
   if (paramsWithImages.outpaint_paste_feather_px !== undefined) formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px));

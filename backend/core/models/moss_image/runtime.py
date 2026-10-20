@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -73,6 +73,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     if cancel_check is None:
         from core.inference.cancellation import raise_if_cancelled
         cancel_check=raise_if_cancelled
+    if resampling is not None and outpaint is None:raise ValueError('MOSS RePaint requires outpaint clean constraints')
     cancel_check()
     if source is not None:
         if tuple(source.shape)!=shape or not torch.isfinite(source).all():
@@ -104,6 +105,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     sigmas=scheduler.sigmas[start:]
     if boundary is not None:boundary.prepare(scheduler,noise,mask)
     if outpaint is not None:outpaint.prepare(mask)
+    visits=[(i,False) for i in range(len(times))] if resampling is None else resampling.prepare(len(times))
     if start:
         scheduler.set_begin_index(start)
     initial=source if initial_source is None else torch.where(mask>0,initial_source,source)
@@ -249,15 +251,28 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if seam is not None:
             prediction=seam.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps))
         if outpaint is not None and progress is not None:outpaint.capture(latents,prediction,sigma)
-        if boundary is not None:prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage)
+        if boundary is not None:
+            dose={} if resampling is None else dict(visit_count=resampling.counts[index])
+            prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage,**dose)
         if outpaint is not None:prediction=outpaint.velocity(latents,prediction,sigma,index=index,stage=stage,progress=(start+index)/len(scheduler.timesteps),boundary=boundary)
         if not torch.isfinite(prediction).all():
             raise ValueError('MOSS denoising prediction is nonfinite')
         if receipt is not None:receipt['model_evaluations']=evaluations
         return prediction
     try:
-        for index,time in enumerate(times):
+        for visit_index,(index,jump) in enumerate(visits):
             cancel_check()
+            time=times[index]
+            visit_evaluations=evaluations
+            if jump:
+                low_index=visits[visit_index-1][0]+1
+                latents=resampling.jump(latents,sigmas[low_index],sigmas[index],generator=step_generator,
+                    visit=visit_index,from_index=low_index,to_index=index)
+                scheduler._step_index=None
+                scheduler.set_begin_index(start+index)
+                solver=make_solver(scheduler,sampler,start+index)
+                resampling.record['solver_resets']+=int(solver is not None)
+                resampling.record['cache_resets']+=int(caches.restart())
             revision=before_step(index,len(times)) if before_step is not None else None
             if conditioning_at_step is not None:
                 rows=conditioning_at_step(index,len(times))
@@ -376,15 +391,16 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 if not torch.isfinite(latents).all() or not torch.isfinite(clean).all():
                     raise ValueError('MOSS in-loop flatten produced nonfinite latents')
             if source is not None and mask is not None:
-                pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='post_step_pin' if outpaint is None else 'final_anchor' if index==len(times)-1 else 'preview_pin')
+                pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='post_step_pin' if outpaint is None else 'final_anchor' if visit_index==len(visits)-1 else 'preview_pin')
                 if outpaint is None:
                     original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
                     latents=latents*pin+original*(1-pin)
-                elif index==len(times)-1:
+                elif visit_index==len(visits)-1:
                     latents=latents*pin+source*(1-pin)
                 clean=clean*pin+source*(1-pin)
+            if resampling is not None:resampling.completed(visit_index,index,jump,evaluations-visit_evaluations)
             if progress is not None:
-                progress(index+1,len(times),clean if outpaint is None else outpaint.displayed(clean))
+                progress(visit_index+1,len(visits),clean if outpaint is None else outpaint.displayed(clean))
         cancel_check()
         return latents
     finally:

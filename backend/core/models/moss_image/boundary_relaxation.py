@@ -65,7 +65,7 @@ class BoundaryRelaxation:
         from core.inference.custom_sampling import _bdr_omega
         return _bdr_omega(ratio(sigma),state['sigma_F'],state['sigma_E'])
 
-    def velocity(self,value,prediction,sigma,*,index,stage):
+    def velocity(self,value,prediction,sigma,*,index,stage,visit_count=1):
         if not self.outpaint or float(sigma)<=0:return prediction
         from core.inference.custom_sampling import _bdr_apply
         clean=value.float()-sigma*prediction.float();corrected=clean.clone();applied=[]
@@ -73,7 +73,7 @@ class BoundaryRelaxation:
             if state is None:continue
             omega=self.omega(state,sigma)
             corrected[item:item+1]=_bdr_apply(clean[item:item+1],self.effective[item:item+1],self.source[item:item+1],state,
-                self.noise[item:item+1],self.options[KEYS[0]],self.options[KEYS[2]],ratio(sigma),omega,1,self.strip_floor)
+                self.noise[item:item+1],self.options[KEYS[0]],self.options[KEYS[2]],ratio(sigma),omega,visit_count,self.strip_floor)
             if not torch.equal(clean[item],corrected[item]):applied.append(item)
         if not torch.isfinite(corrected).all():raise ValueError('MOSS BDR produced nonfinite clean latents')
         self.record_stage(applied,index,stage,sigma)

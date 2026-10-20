@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied, outpaintContinuityWasApplied, outpaintUnpinnedPreviewWasApplied, outpaintReconciliationWasApplied, outpaintEffectivePreserveMode } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied, outpaintResamplingWasApplied, outpaintResamplingVisits, outpaintContinuityWasApplied, outpaintUnpinnedPreviewWasApplied, outpaintReconciliationWasApplied, outpaintEffectivePreserveMode } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1958,6 +1958,7 @@ export default function ImageGrid() {
                       ) && (
                         <div className="space-y-2 border-t border-gray-800 pt-2">
                           <span className="text-gray-500 font-medium">Preserve / Seam:</span>
+                          {outpaintResamplingWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS B2: {outpaintResamplingWasApplied(selectedImage.parameters) ? "applied" : "not applied"}; visits: {outpaintResamplingVisits(selectedImage.parameters) ?? "unknown"}</p>}
                           {outpaintContinuityWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS B1: {outpaintContinuityWasApplied(selectedImage.parameters) ? "applied" : "not applied"}; unpinned preview: {outpaintUnpinnedPreviewWasApplied(selectedImage.parameters) ? "used" : "not used"}</p>}
                           {outpaintReconciliationWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS effective preserve: {outpaintEffectivePreserveMode(selectedImage.parameters)}{outpaintReconciliationWasApplied(selectedImage.parameters)===false ? " (not applied)" : ""}</p>}
                           <div className="mt-1 space-y-2">

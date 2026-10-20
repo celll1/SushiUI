@@ -68,6 +68,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     ],
     "vae_drift_correction": ["vae_drift_correction"],
     "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
+    "outpaint_resampling": ["outpaint_resample_count","outpaint_jump_length"],
     "outpaint_continuity": ["outpaint_boundary_color_strength","outpaint_preview_unpinned_x0"],
     "outpaint_reconciliation": ["outpaint_seam_fix","outpaint_seam_membrane","outpaint_seam_membrane_band","outpaint_seam_tone_strength","outpaint_seam_tone_band","outpaint_seam_offset_prop","outpaint_paste_feather_px","outpaint_preserve_mode"],
     "boundary_relax": ["boundary_relax_strength"],
@@ -176,6 +177,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "inpaint_fill": "masked latent initialization (inpaint_fill_*)",
     "outpaint_reconciliation": "outpaint pixel reconciliation",
     "outpaint_continuity": "outpaint B1 and raw clean preview",
+    "outpaint_resampling": "outpaint B2 RePaint",
     "boundary_relax": "boundary determinism relaxation",
     "seam_structure": "seam structure continuity",
     "regional_prompt": "generated-region additional prompts (region_*)",
@@ -935,7 +937,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1054,6 +1056,7 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 
 for _a in [a for a in _ALL_ARCHS if a not in ('sd15','sdxl','moss_image')]:
     _add(_a, 'outpaint_continuity', 'B1 and raw clean preview are not wired for this architecture')
+    _add(_a, 'outpaint_resampling', 'B2 RePaint is not wired for this architecture')
 
 for _a in ('ltx2','minimax_h3','acestep','minimax_music3','yue2'):
     _add(_a, 'outpaint_reconciliation', 'image outpaint reconciliation is not wired for this architecture')

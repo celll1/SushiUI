@@ -408,3 +408,5 @@ and must not be referenced as current contracts.
 - [MOSS outpaint pixel reconciliation](../audits/MOSS_IMAGE_OUTPAINT_PIXELS_2026_10.md): shared seam/paste controls, native HF reconstruction, effective defaults and CPU/official-VAE acceptance.
 
 - [MOSS outpaint B1 and unpinned preview](../audits/MOSS_IMAGE_OUTPAINT_B1_2026_10.md): native-flow clean projection, generated-side low-frequency collar and display-only preview acceptance.
+
+- [MOSS B2/RePaint](../audits/MOSS_IMAGE_OUTPAINT_B2_2026_10.md): native-flow time travel, logical conditioning replay, solver/cache resets, per-visit progress and CPU acceptance.

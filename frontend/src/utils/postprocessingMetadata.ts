@@ -70,3 +70,14 @@ export function outpaintContinuityWasApplied(parameters: unknown): boolean | und
 export function outpaintUnpinnedPreviewWasApplied(parameters: unknown): boolean | undefined {
   return appliedStatus(parameters, ["outpaint_continuity", "preview"]);
 }
+
+export function outpaintResamplingWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["outpaint_resampling"]);
+}
+
+export function outpaintResamplingVisits(parameters: unknown): string | undefined {
+  const record=operationRecord(parameters,["outpaint_resampling"]);
+  const completed=record?.completed_visits, planned=record?.planned_visits;
+  if(typeof completed!=="number" || typeof planned!=="number" || !Number.isSafeInteger(completed) || !Number.isSafeInteger(planned) || completed<0 || planned<completed) return undefined;
+  return `${completed}/${planned}`;
+}

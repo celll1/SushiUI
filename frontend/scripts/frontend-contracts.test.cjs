@@ -642,3 +642,20 @@ test('outpaint B1 and unpinned preview preserve server defaults and effective re
   }
   assert.equal(outpaintContinuityWasApplied({}),undefined);
 });
+
+test('outpaint B2 uses server defaults, explicit counts and persisted visit receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_resample_count:3,outpaint_jump_length:2},image);
+  assert.equal(sent[0].get('outpaint_resample_count'),null);assert.equal(sent[0].get('outpaint_jump_length'),null);
+  assert.equal(sent[1].get('outpaint_resample_count'),'3');assert.equal(sent[1].get('outpaint_jump_length'),'2');
+  const {outpaintResamplingWasApplied,outpaintResamplingVisits}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{outpaint_resampling:{applied,completed_visits:14,planned_visits:14}},JSON.stringify({outpaint_resampling:{applied,completed_visits:14,planned_visits:14}})]){
+    assert.equal(outpaintResamplingWasApplied({moss_image_actual:actual}),applied);assert.equal(outpaintResamplingVisits({moss_image_actual:actual}),'14/14');
+  }
+  assert.equal(outpaintResamplingVisits({moss_image_actual:{outpaint_resampling:{completed_visits:2,planned_visits:1}}}),undefined);
+  assert.equal(outpaintResamplingVisits({}),undefined);
+});

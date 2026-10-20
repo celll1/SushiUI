@@ -2810,7 +2810,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B2: after a denoise step inside a mid-schedule band, jumps back the jump-back length in step indices by re-noising the whole latent (keep + generate together) and re-denoising, repeated the resample count times per band segment. 1 = off (B1 only). Values above 1 multiply the number of denoise passes actually run -- roughly 1.5-2x the requested step count at a resample count of 2. Only takes effect with a resample-compatible sampler (Euler, Euler Ancestral, DDIM, DDPM).
+              B2: after a denoise step inside a mid-schedule band, jumps back the jump-back length in step indices by re-noising the whole latent (keep + generate together) and re-denoising, repeated the resample count times per band segment. 1 = off (B1 only). Values above 1 multiply the number of denoise passes actually run -- roughly 1.5-2x the requested step count at a resample count of 2. SD/SDXL require a compatible sampler (Euler, Euler Ancestral, DDIM, DDPM). MOSS supports all twelve samplers and resets solver history and reuse caches at each jump; progress counts actual visits.
             </p>
             <div className="flex items-center gap-2">
               <label htmlFor="outpaint_resample_count" className="text-xs text-gray-400">Resample Count (1 = off)</label>

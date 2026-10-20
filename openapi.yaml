@@ -21219,7 +21219,7 @@ components:
               default: 1
               minimum: 1
               description: |
-                SD/SDXL only. RePaint-style time-travel resampling: the
+                SD/SDXL/MOSS. RePaint-style time-travel resampling: the
                 number of denoise traversals through each resampled band
                 segment (mid-schedule). After completing a denoise step
                 inside the band, the whole latent (preserved region and
@@ -21234,14 +21234,19 @@ components:
                 step count in actual denoise passes (e.g. ~2x at a count of
                 2). Only takes effect with a resample-compatible sampler
                 (Euler, Euler Ancestral, DDIM, DDPM); other samplers run
-                without resampling.
+                without resampling. MOSS supports all twelve native solvers by resetting
+                history and reuse caches at each jump. It uses native flow conditional
+                mean/variance, logical-step conditioning, visit-count-normalized BDR and
+                monotone visit progress. Captions and Control windows follow logical steps;
+                actual visits, solver evaluations, resets and jump coefficients are saved.
+                A short schedule with no eligible mid-band anchors performs no jumps.
               example: 1
             outpaint_jump_length:
               type: integer
               default: 4
               minimum: 1
               description: |
-                SD/SDXL only. Number of step indices each time-travel jump
+                SD/SDXL/MOSS. Number of step indices each time-travel jump
                 (see `outpaint_resample_count`) re-noises back across.
               example: 4
             outpaint_reference_strength:

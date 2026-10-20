@@ -93,6 +93,12 @@ class TrajectoryCache:
         self.index = index
         self.revision = revision
 
+    def restart(self):
+        if self.mode=='off':return False
+        self.banks.clear()
+        self.invalidations+=1
+        return True
+
     def forecaster(self):
         p = self.options
         return SpectrumForecaster(

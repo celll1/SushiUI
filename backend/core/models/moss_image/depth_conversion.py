@@ -42,6 +42,31 @@ def rebind(source,target,plan):
     target.__dict__.pop('_moss_optimizer_warmstart_receipt',None)
 
 
+def transitioned_topology(record):
+    from .residual_unet import validate_topology_identity
+    current=record['target_topology'];events=record.get('moss_topology_transitions',[])
+    if not isinstance(events,list) or len(events)>32:raise ValueError('Invalid MOSS depth topology transition history')
+    for event in events:
+        if not isinstance(event,dict) or set(event)!={'source','target'} or event['source']!=current:
+            raise ValueError('MOSS depth topology transition chain differs')
+        for topology in event.values():
+            if topology is not None:validate_topology_identity(topology,record['target_config'])
+        current=event['target']
+    return current
+
+
+def rebind_transition(model,receipt):
+    record=getattr(model,'_depth_conversion',None)
+    if record is None or receipt['source']==receipt['target']:return
+    from types import SimpleNamespace
+    validate_history(SimpleNamespace(config=model.config,_depth_conversion=record,
+        _residual_unet_spec=receipt['source']),check_topology=True)
+    record=deepcopy(record)
+    record.setdefault('moss_topology_transitions',[]).append(dict(source=deepcopy(receipt['source']),target=deepcopy(receipt['target'])))
+    transitioned_topology(record)
+    model._depth_conversion=record
+
+
 def validate_history(model,*,check_topology=False):
     from .residual_unet import native_config
     from core.depth.plan import build_plan
@@ -51,7 +76,8 @@ def validate_history(model,*,check_topology=False):
         seen+=1
         if seen>32 or record.get('architecture')!='moss_image' or record.get('target_config')!=current:raise ValueError('Invalid MOSS depth history')
         if native_config(record['source_config'])['num_layers']!=record['source_count']:raise ValueError('MOSS depth history source count differs')
-        if check_topology and record['target_topology']!=topology:raise ValueError('MOSS depth history topology differs')
+        effective=transitioned_topology(record)
+        if check_topology and effective!=topology:raise ValueError('MOSS depth history topology differs')
         from .depth_resume import validate_receipt
         validate_receipt(record)
         entries=record['entries']

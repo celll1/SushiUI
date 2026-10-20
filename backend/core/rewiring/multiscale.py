@@ -29,7 +29,7 @@ class FineResNet(nn.Module):
 
     def forward(self, fine, coarse, condition):
         value = self.conv1(F.silu(self.normalize(self.norm1, fine)))
-        semantic = F.interpolate(self.coarse(coarse), size=fine.shape[-2:], mode='nearest')
+        semantic = F.interpolate(self.coarse(coarse.to(self.coarse.weight.dtype)), size=fine.shape[-2:], mode='nearest')
         time = self.condition(F.silu(condition.to(self.condition.weight.dtype)))[:, :, None, None]
         value = value + semantic.to(value) + time.to(value)
         update = self.conv2(F.silu(self.normalize(self.norm2, value)))

@@ -276,7 +276,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             from core.models.moss_image.target_channel_io import precise_tensor
             from core.models.moss_image.fp8_full import state_items,precise_key as fp8_precise_key
             for key,value in state_items(self.trainer):
-                dtype=self.trainer.output_dtype if value.is_floating_point() and not fp8_precise_key(key,getattr(self.trainer,'_moss_fp8_record',None)) and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','rewiring_detail_gates.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
+                dtype=self.trainer.output_dtype if value.is_floating_point() and not fp8_precise_key(key,getattr(self.trainer,'_moss_fp8_record',None)) and not precise_tensor(key) and key!='rope.bands' and not key.endswith('.weight_scale') and not key.startswith(('rewiring_preservation.','rewiring_detail_gates.','rewiring_multiscale.','latent_detail_refiner.','moss_partition_global_adapter.')) else value.dtype
                 writer.add(key,value.detach().to(device='cpu',dtype=dtype,copy=True).contiguous())
             if text_metadata:
                 for key,value in self.trainer.text_encoder.state_dict().items():

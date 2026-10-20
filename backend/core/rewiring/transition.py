@@ -5,7 +5,7 @@ from math import isqrt
 import torch
 
 
-BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.', 'rewiring_detail_gates.', 'rewiring_phase_lift.')
+BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.', 'rewiring_detail_gates.', 'rewiring_phase_lift.', 'rewiring_multiscale.')
 
 
 def _native(model, architecture, port):
@@ -174,7 +174,7 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
         model.__dict__.pop('_hybrid_initialization', None)
         # Ports reject implicit module-layout replacement; the explicit conversion owns it.
         for owner in list(model.modules()):
-            for name in ('rewiring_modules', 'rewiring_preservation', 'rewiring_detail_gates', 'rewiring_phase_lift'):
+            for name in ('rewiring_modules', 'rewiring_preservation', 'rewiring_detail_gates', 'rewiring_phase_lift', 'rewiring_multiscale'):
                 if hasattr(owner, name):
                     delattr(owner, name)
     from .parent_grid import install as install_parent
@@ -199,6 +199,9 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
                    source_alignment=source_alignment,target_alignment=deepcopy(declaration),
                    token_policy=config.get('vae_swap_token_policy'), shared_parameters=sum(not branch_name(n) for n in after),
                    kept_branches=kept, fresh_parameters=reset, removed_parameters=removed)
+    if architecture=='moss_image':
+        from core.models.moss_image.depth_conversion import rebind_transition
+        rebind_transition(model,receipt)
     model._dit_structure_transition = receipt
     config['dit_rewiring_spec'] = resolved
     return resolved

@@ -172,10 +172,16 @@ def test_control_codec_resave_retains_full_ve(tmp_path,monkeypatch):
     assert load_payload(second,target_dim=256)._moss_external_record==vision._moss_external_record
 
 
-def test_inherited_asset_reference_training_refuses_until_connected(tmp_path,monkeypatch):
+def test_inherited_asset_references_accept_frozen_siglip_but_refuse_native_vision_updates(tmp_path,monkeypatch):
     owned_base(tmp_path,monkeypatch)
-    with pytest.raises(ValueError,match='external vision reference training is not connected'):
-        owner(tmp_path,tmp_path/'refused'/'run',use_reference_images=True)
+    trainer=owner(tmp_path,tmp_path/'allowed'/'run',use_reference_images=True)
+    from core.models.moss_image.reference_training import stable_recipe
+    from core.models.moss_image.external_reference import FORMAT
+    assert stable_recipe(trainer)['format']==FORMAT
+    with pytest.raises(ValueError,match='do not execute native Qwen vision updates'):
+        from core.models.moss_image.reference_training import validate_config
+        validate_config(dict(trainer.config,model_path=trainer.model_path,
+            use_reference_images=True,train_image_encoder=True))
 
 
 @pytest.mark.parametrize('sharded',[False,True])

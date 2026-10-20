@@ -1,5 +1,7 @@
 # MOSS frozen external VE assets in primary checkpoints
 
+Update: inherited frozen SigLIP2 reference losses, buffers, continuation and previews are now covered by the [reference follow-up](MOSS_IMAGE_EXTERNAL_REFERENCE_2026_10.md).
+
 MOSS Full, LoRA/ReLoRA and Control checkpoints now retain an inherited frozen
 SigLIP2 asset. Generation automatically resolves that asset from the model or
 active adapters/Control. This does not enable external-VE reference training:

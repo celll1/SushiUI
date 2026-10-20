@@ -400,6 +400,15 @@ def preflight_trainer(trainer,**overrides):
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
         lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
+    reference_source=getattr(trainer,'_loaded_checkpoint_path',None)
+    requested=getattr(trainer,'resume_from_checkpoint',None)
+    if values.get('use_reference_images',D['use_reference_images']) and reference_source is None and requested:
+        if method=='controlnet':
+            reference_source=trainer._resolve_controlnet_resume_request()
+        elif method in ('lora','relora'):
+            from core.training.lora_trainer import resolve_lora_resume_checkpoint
+            reference_source=resolve_lora_resume_checkpoint(trainer,requested)
+    values['_moss_external_reference_source']=reference_source
     from .optimizer_options import KEYS, ADVANCED_KEYS
     optimizer_keys=KEYS+ADVANCED_KEYS
     values.update({key:getattr(trainer,key,values.get(key,D[key])) for key in optimizer_keys})

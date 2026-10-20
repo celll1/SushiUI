@@ -7,10 +7,7 @@ from .reference_buffer import serialized
 from api.param_defaults import TRAINING_DEFAULTS as D
 from core.training.resume_batch_plan import REFERENCE_IDENTITY
 
-KEY='moss_reference_training'
-CONDITIONING_KEY='moss_reference_conditioning'
-FORMAT='moss-native-reference-training-v1'
-FIELDS={'format','processor_sha256','effective_sha256','null_policy','reference_policy'}
+from .reference_contract import KEY,CONDITIONING_KEY,FORMAT,FIELDS,read,read_conditioning
 
 
 def active(trainer):return bool(trainer.config.get('use_reference_images',D['use_reference_images']))
@@ -29,9 +26,11 @@ def validate_config(config):
         raise ValueError('MOSS online native references require a fixed dataset selection')
     path=config.get('base_model_path') or config.get('model_path')
     if path:
-        from .external_artifact import inspect_source
-        if inspect_source(path) is not None:
-            raise ValueError('MOSS inherited external vision reference training is not connected')
+        from .external_reference import source
+        if source(config) is not None:
+            if config.get('train_image_encoder',D['train_image_encoder']):
+                raise ValueError('MOSS external SigLIP2 references do not execute native Qwen vision updates')
+            return
         from .reference_processor import inspect
         try:inspect(path,text_encoder_path=config.get('text_encoder_path'))
         except OSError as exc:
@@ -39,6 +38,9 @@ def validate_config(config):
 
 
 def _processor(trainer):
+    from .external_reference import processor as external_processor
+    external=external_processor(trainer)
+    if external is not None:return external
     processor=getattr(trainer,'_moss_reference_processor',None)
     if processor is None:
         from .reference_processor import load
@@ -56,30 +58,11 @@ def _processor(trainer):
 def stable_recipe(trainer):
     if not active(trainer):return None
     _,receipt=_processor(trainer)
-    return dict(format=FORMAT,processor_sha256=receipt['processor_sha256'],effective_sha256=receipt['effective_sha256'],
-        null_policy='drop-caption-and-references-v1',reference_policy='native-full-image-v1')
-
-
-def read(metadata,*,key=KEY):
-    raw=metadata.get(key)
-    if raw is None:return None
-    try:value=json.loads(raw)
-    except (ValueError,TypeError) as exc:raise ValueError('Invalid MOSS reference training metadata') from exc
-    if (not isinstance(value,dict) or set(value)!=FIELDS or value.get('format')!=FORMAT
-            or value.get('null_policy')!='drop-caption-and-references-v1' or value.get('reference_policy')!='native-full-image-v1'):
-        raise ValueError('Invalid MOSS reference training metadata')
-    for key in ('processor_sha256','effective_sha256'):
-        digest=value[key]
-        if not isinstance(digest,str) or len(digest)!=64 or any(char not in '0123456789abcdef' for char in digest):
-            raise ValueError('Invalid MOSS reference processor digest')
-    return value
-
-
-def read_conditioning(metadata):
-    current=read(metadata);inherited=read(metadata,key=CONDITIONING_KEY)
-    if current is not None and inherited not in (None,current):
-        raise ValueError('Conflicting MOSS reference conditioning metadata')
-    return current if current is not None else inherited
+    from .external_reference import FORMAT as EXTERNAL_FORMAT,POLICY
+    from .external_vision import FORMAT as EXTERNAL_PROCESSOR
+    external=receipt['format']==EXTERNAL_PROCESSOR
+    return dict(format=EXTERNAL_FORMAT if external else FORMAT,processor_sha256=receipt['processor_sha256'],effective_sha256=receipt['effective_sha256'],
+        null_policy='drop-caption-and-references-v1',reference_policy=POLICY if external else 'native-full-image-v1')
 
 
 def metadata(trainer):
@@ -136,8 +119,10 @@ def configure(trainer,datasets,enabled,*,resume_policy=None):
     from .reference_buffer import initialize
     initialize(trainer)
     _processor(trainer)
-    from .full_text import align_cpu_storage
-    align_cpu_storage(trainer.text_encoder.visual)
+    from .external_artifact import current as external_vision
+    if external_vision(trainer) is None:
+        from .full_text import align_cpu_storage
+        align_cpu_storage(trainer.text_encoder.visual)
     manifest=[]
     for dataset in datasets:
         for item in dataset.items:
@@ -228,6 +213,11 @@ def refresh(trainer,datasets):
 def encode_item(trainer,item,dataset_id,caption,*,requires_grad,cfg_null=False):
     processor,_=_processor(trainer)
     images,_=checked_images(trainer,item,dataset_id)
+    from .external_artifact import current as external_vision
+    if external_vision(trainer) is not None:
+        from .external_reference import encode
+        embeds,mask=encode(trainer,[caption],[images],requires_grad=requires_grad,drop_mask=[cfg_null])
+        return embeds,mask[0]
     from .conditioning import encode_prompts
     from api.param_defaults import MOSS_IMAGE_OPTIONS
     device=next(trainer.text_encoder.parameters()).device

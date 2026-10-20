@@ -21,6 +21,7 @@ def inspect_source(path):
     if not path.is_file():return None
     from core.models.common.vision_processor_artifact import KEY,_unique
     metadata=read_metadata(str(path));record=read_record(metadata)
+    require_reference_asset(metadata,record)
     if path.name.endswith('.index.json'):
         value=json.loads(path.read_text(encoding='utf-8-sig'),object_pairs_hook=_unique)
         keys=value.get('weight_map') if isinstance(value,dict) else None
@@ -37,6 +38,7 @@ def split_payload(tensors,metadata,*,target_dim=None):
     from core.rewiring.fitting import state_digest
     state={key[len(PREFIX):]:value for key,value in tensors.items() if key.startswith(PREFIX)}
     record=read_record(metadata)
+    require_reference_asset(metadata,record)
     if bool(state)!=(record is not None):raise ValueError('MOSS external vision declaration/tensor mismatch')
     if record is None:return dict(tensors),{},None
     if target_dim is not None and record['target_dim']!=target_dim:
@@ -100,8 +102,6 @@ def adopt(trainer,path,*,initializing=False):
     if record is None:
         if present is not None and not initializing:raise ValueError('MOSS continuation lost its external vision asset')
         return
-    if trainer.config.get('use_reference_images'):
-        raise ValueError('MOSS inherited external vision reference training is not connected')
     if present is not None and present!=record:raise ValueError('MOSS external vision asset differs from the frozen training source')
     with torch.random.fork_rng(devices=[]):
         vision=load_payload(entry(path),target_dim=trainer.transformer.config.text_dim)
@@ -134,3 +134,11 @@ def checkpoint_scope(trainer):
             if value is missing:trainer.__dict__.pop(key,None)
             else:setattr(trainer,key,value)
         raise
+
+
+
+def require_reference_asset(metadata,record):
+    from .reference_contract import read_conditioning,EXTERNAL_FORMAT as FORMAT
+    reference=read_conditioning(metadata)
+    if reference is not None and reference['format']==FORMAT and record is None:
+        raise ValueError('MOSS external reference conditioning requires its owned VE payload')

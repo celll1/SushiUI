@@ -29,12 +29,15 @@ def generate_sample(trainer, ctx):
         raise ValueError('MOSS reference previews require use_reference_images=true')
     if ctx.condition_image_path and control is None:
         raise ValueError('MOSS condition previews require a Control module')
-    reference_extra={};reference_receipt=None
+    reference_extra={};reference_receipt=None;external_images=None;external=False
     if ctx.reference_image_path:
         images,rows=load_images([ctx.reference_image_path])
         processor,receipt=_processor(trainer)
-        reference_extra=dict(reference_images=[images],processor=processor)
-        reference_receipt=dict(format='qwen-native-images-v1',branches=['positive'],encoded=True,images=rows,processor=receipt)
+        from .external_vision import FORMAT as EXTERNAL_PROCESSOR
+        external=receipt['format']==EXTERNAL_PROCESSOR
+        if external:external_images=images
+        else:reference_extra=dict(reference_images=[images],processor=processor)
+        reference_receipt=dict(format=EXTERNAL_PROCESSOR if external else 'qwen-native-images-v1',branches=['positive'],encoded=True,images=rows,processor=receipt)
     from .sampling import validate_sampling,training_schedule
     schedule=training_schedule(ctx.schedule_type)
     validate_sampling(ctx.sampler,schedule)
@@ -64,8 +67,12 @@ def generate_sample(trainer, ctx):
             move_component(trainer.transformer,'cpu');trainer.vae.to('cpu')
             te_device='cpu' if getattr(trainer,'_text_encoding_mode','')=='cpu_prefetch' else device
             trainer.text_encoder.to(te_device)
-            positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
-                device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),**reference_extra)
+            if external:
+                from .external_reference import encode
+                positive,positive_mask=encode(trainer,[ctx.prompt],[external_images])
+            else:
+                positive,positive_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.prompt],
+                    device=te_device,max_sequence_length=trainer.config.get('moss_image_max_sequence_length',MOSS_IMAGE_OPTIONS['max_sequence_length']),**reference_extra)
             negative,negative_mask=None,None
             if needs_negative(ctx.guidance_scale,guidance):
                 negative,negative_mask=encode_prompts(trainer.text_encoder,trainer.tokenizer,[ctx.negative_prompt],
@@ -102,7 +109,7 @@ def generate_sample(trainer, ctx):
             ancestral_seed=preview_ancestral_seed(ctx.seed,ctx.sampler)
             actual=dict(requested_schedule_type=ctx.schedule_type,seed=ctx.seed,ancestral_seed=ancestral_seed,
                 ancestral_seed_policy='moss-preview-ancestral-v1',width=width,height=height)
-            if reference_receipt is not None:actual['native_references']=reference_receipt
+            if reference_receipt is not None:actual['external_references' if external else 'native_references']=reference_receipt
             if control is not None:actual['control_condition']=control_receipt
             with precision:
                 latent=sample_latents(trainer.transformer,MOSSImageScheduler(shift=options['shift']),

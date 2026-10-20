@@ -2215,7 +2215,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // Save current config as preset
   const handleSavePreset = async () => {
     if (isMossImageModel && useReferenceImages && (effectiveTrainTextEncoder || trainImageEncoder) && textEncodingMode !== "onthefly_gpu") {
-      setError("MOSS native references require On-the-Fly GPU Encoding. Disable and re-enable reference conditioning to select it.");
+      setError("MOSS references with Qwen updates require On-the-Fly GPU Encoding. Disable and re-enable reference conditioning to select it.");
       return;
     }
 
@@ -8052,7 +8052,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p>
               {isMossImageModel
-                ? "Native Qwen image tokens condition the positive branch. Static items keep explicit references; journaled online targets remain unpaired. Use live encoding for Qwen updates, or swap/disk cache/CPU prefetch with frozen Qwen. The native vision option is independent of language training. CFG dropout removes both caption and references."
+                ? "Native Qwen image tokens or an inherited frozen SigLIP2 asset condition the positive branch. Static items keep explicit references; journaled online targets remain unpaired. Use live encoding for Qwen language updates, or swap/disk cache/CPU prefetch with frozen Qwen. Native Qwen vision updates require native references; inherited SigLIP2 stays frozen. CFG dropout removes both caption and references."
                 : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}
@@ -8555,7 +8555,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               Validation runs after model and optimizer loading, so an incompatible selection stops then.
             </p>
             {isMossImageModel && useReferenceImages && <p className="text-xs text-gray-500 mt-1">
-              MOSS native references bind ordered reference paths and decoded RGB contents in the batch ledger.
+              MOSS references bind ordered reference paths and decoded RGB contents in the batch ledger.
               Retained or reselected datasets must keep those references unchanged; PNG metadata-only changes are accepted.
             </p>}
           </div>
@@ -8825,7 +8825,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                             ? "Latent concat"
                             : isSenseNovaModel(baseModelPath)
                               ? "Understanding prompt prefix"
-                              : isMossImageModel ? "Native Qwen image tokens" : "Vision Encoder"})
+                              : isMossImageModel ? "Qwen / inherited SigLIP2 references" : "Vision Encoder"})
                         </span>
                       </label>
                       <div

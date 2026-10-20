@@ -67,11 +67,13 @@ step137853 to `latest`, resolving to141000. The saved API response confirms
 optimizer, dataset, or attention setting is intentionally changed. Server
 restart, GPU reset and driver changes are not performed.
 
-Resume acceptance is not yet an observed successful training update. A pending
-bounded follow-up must verify loading the141000 family, named optimizer
-restoration, intended velocity configuration, finite loss and a new update
-beyond141000. A repeated CUDA failure must be reported rather than retried
-automatically.
+Resume acceptance is not yet an observed successful training update. The owner
+ends the middle-delta investigation and its follow-up on the same day. The
+follow-up is paused; no additional GPU work or automatic retries are scheduled.
+During the subsequent read-only performance investigation, the new process
+progresses from caption processing to bucketing. Loading the optimizer and a
+new finite-loss update remain unverified; the stale top-level141328 is not
+evidence of resumed training progress.
 
 ## Diagnostic restrictions and verification
 
@@ -99,7 +101,9 @@ backend, API or frontend behavior is modified by these diagnostic restrictions.
 The immutable step140000 comparison checkpoint,16 finite generated latents,
 quantitative reports and incident evidence remain in ignored private outputs.
 Both prompts'100% ordinary/fixed-gate final latents match exactly. Image
-rendering and visual matrix acceptance are separate pending work; their
-completion must not be inferred from these latent checks. Images, latents,
+rendering and visual matrix acceptance are cancelled by the owner; their
+completion must not be inferred from these latent checks. The old CPU decoder
+exits after writing its PNGs and failing its final no-CUDA assertion; it is not
+restarted. Images, latents,
 teacher reproductions, weights, raw machine paths/events and the probe ledger
 are excluded from Git.

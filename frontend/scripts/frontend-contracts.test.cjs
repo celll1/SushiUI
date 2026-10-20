@@ -772,3 +772,79 @@ test('all four MOSS generation transports preserve partial/zero values and rejec
     assert.equal(sent.length, before);
   }
 });
+
+
+function textOverrideSelector(props, fetchResult) {
+  const slots = []; let cursor = 0; let mounted = false; let pending;
+  const commits = [];
+  const hooks = {
+    useState(initial) {
+      const index = cursor++;
+      if (!Object.hasOwn(slots, index)) slots[index] = initial;
+      return [slots[index], value => { slots[index] = value; }];
+    },
+    useEffect(fn) { if (!mounted) pending = fn; },
+  };
+  const module = load('components/common/TextEncoderOverrideSelector.tsx', {
+    react: hooks, './Select': { __esModule: true, default: 'select-probe' },
+    '@/utils/api': { fetchTextEncoders: fetchResult },
+  });
+  function render(extra = {}) {
+    cursor = 0;
+    const tree = module.default({ value: null, onChange: value => commits.push(value), ...props, ...extra });
+    if (!mounted) { mounted = true; pending?.(); }
+    return tree;
+  }
+  return { render, commits, compatible: module.isTeCompatible };
+}
+
+test('MOSS text override filters by Qwen family without hiding shared matching encoders', () => {
+  const probe = textOverrideSelector({}, async () => ({ text_encoders: [] }));
+  assert.equal(probe.compatible({arch: 'another', te_type: 'qwen3_5'}, 'moss_image'), true);
+  assert.equal(probe.compatible({arch: 'moss_image', te_type: 'clip'}, 'moss_image'), false);
+  assert.equal(probe.compatible({}, 'moss_image'), true);
+  assert.equal(probe.compatible({arch: 'sdxl'}, 'sd15'), false);
+});
+
+test('text override retains missing and filtered selections and submits explicit clearing', async () => {
+  const probe = textOverrideSelector({value: 'C:/private/missing.safetensors', compatibleOnly: true, loadedArch: 'moss_image'},
+    async () => ({text_encoders: [{path: 'clip', name: 'CLIP', arch: 'sdxl', te_type: 'clip'}]}));
+  assert.equal(probe.render().props.children[0].props.disabled, true);
+  await new Promise(setImmediate);
+  let tree = probe.render(); let select = tree.props.children[0].props;
+  assert.equal(select.value, 'C:/private/missing.safetensors');
+  assert.equal(select.options.at(-1).label, 'Recorded text encoder not found — missing.safetensors');
+  assert.ok(!select.options.at(-1).label.includes('private'));
+  tree = probe.render({value: 'clip'}); select = tree.props.children[0].props;
+  assert.equal(select.value, 'clip'); assert.match(select.options.at(-1).label, /hidden by compatibility/);
+  select.onChange({target: {value: ''}}); assert.deepEqual(probe.commits, [null]);
+});
+
+test('text override distinguishes a failed scan from a missing artifact', async () => {
+  const probe = textOverrideSelector({value: 'chosen', loadedArch: 'moss_image'}, async () => {throw Error('offline');});
+  probe.render(); await new Promise(setImmediate);
+  const select = probe.render().props.children[0].props;
+  assert.equal(select.value, 'chosen'); assert.match(select.options.at(-1).label, /candidate list unavailable/);
+  assert.equal(select.disabled, false); assert.deepEqual(probe.commits, []);
+});
+
+test('text override keeps known Qwen selection and parent disabled state', async () => {
+  const probe = textOverrideSelector({value: 'qwen', disabled: true, loadedArch: 'moss_image', compatibleOnly: true},
+    async () => ({text_encoders: [{path: 'qwen', name: 'Qwen', te_type: 'qwen3_5'}]}));
+  probe.render(); await new Promise(setImmediate);
+  const select = probe.render().props.children[0].props;
+  assert.equal(select.value, 'qwen'); assert.equal(select.disabled, true);
+  assert.equal(select.options.length, 2); assert.match(select.options[1].label, /Qwen/);
+});
+
+
+test('text override reports failed scanning even with no recorded selection', async () => {
+  const probe = textOverrideSelector({}, async () => {throw Error('offline');});
+  probe.render(); await new Promise(setImmediate);
+  const tree = probe.render();
+  assert.equal(tree.props.children[0].props.value, '');
+  assert.equal(tree.props.children[0].props.options.length, 1);
+  const notices = tree.props.children.filter(value => value && value.type === 'p');
+  assert.ok(notices.some(value => String(value.props.children).includes('could not be loaded')));
+  assert.deepEqual(probe.commits, []);
+});

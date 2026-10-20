@@ -12847,7 +12847,12 @@ paths:
         encoder directory or a model whose component-registry record has a text
         encoder present and no backbone. Dims (out_dim/te_type) come from the
         component registry. Standalone Anima files may additionally be
-        recognized by their header geometry. Best-effort; entries whose
+        recognized by their header geometry. Local Qwen3.5 directories, selected
+        safetensors files and shard indexes with adjacent config.json are classified
+        as MOSS candidates using their actual hidden width. TE scans also reach
+        shared/text_encoder directories; individual parts of multi-shard encoders
+        are excluded. Listing is a config-level candidate classification, not a
+        guarantee that strict runtime loading will succeed. Best-effort; entries whose
         architecture cannot be classified remain unavailable for switching.
       operationId: listTextEncoders
       responses:
@@ -17686,10 +17691,14 @@ components:
           type: string
           nullable: true
           description: |
-            Per-generation text-encoder override (SD1.5/SDXL only). Path to a
-            standalone text encoder. On other architectures it is
-            accepted-but-ignored with a warning. None uses the loaded model's own
-            text encoder.
+            Per-generation text-encoder override for SD1.5/SDXL and compatible MOSS Qwen3.5.
+            MOSS accepts a local encoder directory or selected safetensors/index with
+            adjacent config.json; hidden width, vocabulary, visual geometry and special-token
+            IDs must match the loaded conditioner. The loaded tokenizer is retained;
+            any supplied tokenizer must have the same identity. Failed loading restores
+            the original encoder and warns. moss_image_actual.text_encoder_override
+            records effective selection. Other architectures accept but ignore the
+            parameter with a warning. None uses the loaded model's own text encoder.
           example: "models/text_encoders/clip-vit-large"
         pid_sr_output:
           type: string
@@ -18188,7 +18197,7 @@ components:
         text_encoder_path:
           type: string
           nullable: true
-          description: "Per-generation text-encoder override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
+          description: "Per-generation text-encoder override. MOSS accepts a local Qwen3.5 encoder directory or selected safetensors/index with adjacent config.json; hidden width, vocabulary, visual geometry and special-token IDs must match the loaded conditioner. The loaded tokenizer is retained; any supplied tokenizer must have the same identity. Failed loading restores the original encoder and warns. moss_image_actual.text_encoder_override records effective selection. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
         unet_quantization:
           type: string
           nullable: true
@@ -19048,7 +19057,7 @@ components:
         text_encoder_path:
           type: string
           nullable: true
-          description: "Per-generation text-encoder override. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
+          description: "Per-generation text-encoder override. MOSS accepts a local Qwen3.5 encoder directory or selected safetensors/index with adjacent config.json; hidden width, vocabulary, visual geometry and special-token IDs must match the loaded conditioner. The loaded tokenizer is retained; any supplied tokenizer must have the same identity. Failed loading restores the original encoder and warns. moss_image_actual.text_encoder_override records effective selection. Unsupported on the LTX-2.3 video model: accepted-but-ignored with a warning."
         unet_quantization:
           type: string
           nullable: true
@@ -19594,7 +19603,7 @@ components:
         text_encoder_path:
           type: string
           nullable: true
-          description: "Per-generation text-encoder override."
+          description: "Per-generation text-encoder override. MOSS accepts a local Qwen3.5 encoder directory or selected safetensors/index with adjacent config.json; hidden width, vocabulary, visual geometry and special-token IDs must match the loaded conditioner. The loaded tokenizer is retained; any supplied tokenizer must have the same identity. Failed loading restores the original encoder and warns. moss_image_actual.text_encoder_override records effective selection."
         unet_quantization:
           type: string
           nullable: true

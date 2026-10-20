@@ -941,7 +941,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1072,14 +1072,11 @@ for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "flatten_in_loop",
          "in-loop hard background flatten is not wired for this architecture")
 
-# TE override: only sound on SD1.5/SDXL, where either a custom-TE checkpoint's
-# trained bridge adapters absorb the swap, or a stock CLIP encoder is substituted
-# for a matching-hidden CLIP. Every DiT arch feeds its text encoder into
-# arch-specific fusion / stacked-layer connectors trained for that exact geometry,
-# with no adapter to absorb a raw TE-file swap.
+# MOSS separately validates Qwen geometry and retains its loaded tokenizer.
 for _a in _DIT_ARCHS:
-    _add(_a, "te_override",
-         "text-encoder override is only supported on SD1.5/SDXL; this architecture's text encoder feeds arch-specific fusion trained for that exact geometry")
+    if _a != "moss_image":
+        _add(_a, "te_override",
+             "text-encoder override is supported on SD1.5/SDXL and compatible MOSS Qwen; this architecture requires its paired text geometry")
 # SenseNova has no separate text encoder AT ALL (the generic reason above talks
 # about a fusion connector this arch does not have): the prompt is encoded by
 # the same Qwen3-8B LLM that denoises, through its own tokenizer/chat template.

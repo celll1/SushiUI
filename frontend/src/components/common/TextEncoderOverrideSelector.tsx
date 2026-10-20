@@ -20,12 +20,12 @@ interface TextEncoderOverrideSelectorProps {
 
 // A candidate is compatible when its arch matches the loaded model's arch
 // family. If either arch is unknown, don't hide the candidate (avoid false
-// negatives) — the existing `disabled` prop already restricts TE overrides
-// to sd15/sdxl archs server-side, this only narrows the visible list.
+// negatives). The backend validates actual component geometry.
 export function isTeCompatible(
   te: TextEncoderEntry,
   loadedArch: string | null | undefined
 ): boolean {
+  if (loadedArch === "moss_image" && te.te_type) return te.te_type.toLowerCase() === "qwen3_5";
   if (!loadedArch || !te.arch) return true;
   return te.arch.toLowerCase() === loadedArch.toLowerCase();
 }
@@ -40,15 +40,18 @@ export default function TextEncoderOverrideSelector({
   loadedArch = null,
 }: TextEncoderOverrideSelectorProps) {
   const [encoders, setEncoders] = useState<TextEncoderEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     setLoading(true);
+    setLoadFailed(false);
     fetchTextEncoders()
       .then((data) => {
         setEncoders(data.text_encoders || []);
       })
       .catch(() => {
+        setLoadFailed(true);
         setEncoders([]);
       })
       .finally(() => setLoading(false));
@@ -72,6 +75,18 @@ export default function TextEncoderOverrideSelector({
     }),
   ];
 
+  const selectedKnown = value ? encoders.find((te) => te.path === value) : undefined;
+  const selectedVisible = value ? visibleEncoders.some((te) => te.path === value) : true;
+  const missing = !loading && !loadFailed && !!value && !selectedKnown;
+  const hiddenByFilter = !loading && !!selectedKnown && !selectedVisible;
+  const unavailable = !loading && loadFailed && !!value;
+  const recordedName = value?.split(/[\\/]/).filter(Boolean).pop() || "";
+  if (value && !selectedVisible) {
+    options.push({value, label: unavailable ? `${recordedName} — candidate list unavailable`
+      : hiddenByFilter ? `${recordedName} — hidden by compatibility filter`
+      : missing ? `Recorded text encoder not found — ${recordedName}` : recordedName});
+  }
+
   return (
     <div className={`space-y-1 ${className}`}>
       <Select
@@ -81,10 +96,14 @@ export default function TextEncoderOverrideSelector({
         options={options}
         disabled={loading || disabled}
       />
+      {loadedArch === "moss_image" && <p className="text-xs text-gray-400">MOSS accepts compatible local Qwen3.5 weights and keeps the loaded tokenizer. Matching geometry does not guarantee matching conditioning quality.</p>}
+      {missing && <p className="text-xs text-amber-500">The recorded text encoder is unavailable. Clear or replace the selection before generating.</p>}
+      {!loading && loadFailed && <p className="text-xs text-amber-500">The candidate list could not be loaded.{value ? " The recorded selection is retained." : ""}</p>}
+      {hiddenByFilter && <p className="text-xs text-amber-500">The selected encoder is hidden by the compatibility filter and remains selected.</p>}
       {loading && (
         <p className="text-xs text-gray-500">Scanning model directory...</p>
       )}
-      {!loading && encoders.length === 0 && (
+      {!loading && !loadFailed && encoders.length === 0 && (
         <p className="text-xs text-gray-500">
           No standalone text encoders found in model directory.
         </p>

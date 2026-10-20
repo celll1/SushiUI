@@ -2208,6 +2208,9 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         via ``te_registry.load_te`` while the trained bridge adapters stay; (2) a
         stock CLIP encoder is substituted. ``te_path`` None RESTORES the original.
         """
+        if getattr(self,"is_moss_image_model",False):
+            from core.models.moss_image.text_override import apply
+            return apply(self,te_path)
         if not te_path:
             self._restore_override_te()
             return
@@ -2295,6 +2298,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                     pipe._sushi_te_tokenizer = orig["_sushi_te_tokenizer"]
                 elif orig.get("mode") == "clip" and pipe is not None:
                     pipe.text_encoder = orig["text_encoder"]
+                elif orig.get("mode") == "moss":
+                    orig["components"]["text_encoder"] = orig["text_encoder"]
             except Exception as e:
                 print(f"[TEOverride] restore failed: {e}")
         self._override_te_path = None

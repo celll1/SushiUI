@@ -119,9 +119,9 @@ export default function ModelLoadSection({
   // only ever grow the panel.
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  // TE override is sound only for SD1.5/SDXL server-side; disable (do not
+  // TE override supports SD1.5/SDXL and compatible MOSS Qwen; disable (do not
   // block) for other archs as a cosmetic hint. Unknown type stays enabled.
-  const teDisabled = !!modelType && modelType !== "sd15" && modelType !== "sdxl";
+  const teDisabled = !!modelType && modelType !== "sd15" && modelType !== "sdxl" && modelType !== "moss_image";
 
   // "Show only compatible with loaded model" toggle for the VAE/TE override
   // lists (default checked). Persisted per-panel like the Card's own

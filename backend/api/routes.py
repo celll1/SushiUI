@@ -9912,18 +9912,11 @@ def _training_vae_export_dirs() -> List[str]:
 _COMPONENT_SUBDIRS = ("vae", "text_encoders")
 
 
-def _offer_component_dir(item_path: str, consider) -> None:
-    """Offer a directory, and the component files one and two levels inside it.
-
-    A model tree keeps its components in ``vae/`` and ``text_encoders/``, and a
-    tree can itself sit inside a collection directory, so both depths have to
-    be walked to reach a standalone component either way.
-
-    Only directories and model files are offered. Handing the classifier a
-    stray file -- the sample .png images a training run leaves next to its
-    exports, say -- makes it attempt a safetensors header read on each and fail
-    noisily.
-    """
+def _offer_component_dir(item_path: str, consider, *, include_te: bool = False) -> None:
+    """Offer component assets at two depths; TE scans also include shard indexes."""
+    component_subdirs = _COMPONENT_SUBDIRS + (("text_encoder",) if include_te else ())
+    def model_file(name):
+        return name.endswith(".safetensors") or (include_te and name.endswith(".safetensors.index.json"))
     consider(item_path)
     try:
         children = os.listdir(item_path)
@@ -9932,24 +9925,25 @@ def _offer_component_dir(item_path: str, consider) -> None:
     for sub in children:
         sub_path = os.path.join(item_path, sub)
         is_dir = os.path.isdir(sub_path)
-        if not (is_dir or sub.endswith(".safetensors")
+        if not (is_dir or model_file(sub)
                 or (sub.startswith("PiD_") and sub.endswith(".pth"))):
             continue
         consider(sub_path)
         if not is_dir:
             continue
         try:
-            if sub in _COMPONENT_SUBDIRS:
+            if sub in component_subdirs:
                 for nested in os.listdir(sub_path):
-                    if nested.endswith(".safetensors"):
+                    if model_file(nested):
                         consider(os.path.join(sub_path, nested))
             else:
-                for nested in _COMPONENT_SUBDIRS:
+                for nested in component_subdirs:
                     nested_dir = os.path.join(sub_path, nested)
                     if not os.path.isdir(nested_dir):
                         continue
+                    if include_te:consider(nested_dir)
                     for filename in os.listdir(nested_dir):
-                        if filename.endswith(".safetensors"):
+                        if model_file(filename):
                             consider(os.path.join(nested_dir, filename))
         except OSError:
             continue
@@ -10044,12 +10038,7 @@ def list_vaes(db: Session = Depends(get_gallery_db)):
 
 @router.get("/models/text_encoders")
 def list_text_encoders(db: Session = Depends(get_gallery_db)):
-    """List standalone text-encoder candidates usable as a TE override.
-
-    Same scan surface as ``/models/vaes``; a candidate is a standalone TE dir or
-    a model whose registry record has a text encoder present and no backbone.
-    Dims (out_dim/te_type) come from the component registry. Best-effort.
-    """
+    """List standalone TE candidates, including config-described local MOSS Qwen."""
     from api.generation_overrides import classify_te_candidate
 
     results: List[Dict[str, Any]] = []
@@ -10088,8 +10077,8 @@ def list_text_encoders(db: Session = Depends(get_gallery_db)):
         for name in entries:
             item_path = os.path.join(scan_dir, name)
             if os.path.isdir(item_path):
-                _offer_component_dir(item_path, _consider)
-            elif name.endswith(".safetensors"):
+                _offer_component_dir(item_path, _consider, include_te=True)
+            elif name.endswith((".safetensors", ".safetensors.index.json")):
                 _consider(item_path)
 
     return {"text_encoders": results}

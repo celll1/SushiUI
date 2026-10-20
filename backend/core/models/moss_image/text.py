@@ -41,13 +41,13 @@ def eligible_text_linears(value):
             and name.rsplit('.',1)[-1] not in ('in_proj_a','in_proj_b')}
 
 
-def load_text_encoder(path, *, dtype=torch.bfloat16, device='cpu'):
+def load_text_encoder(path, *, dtype=torch.bfloat16, device='cpu', weight_path=None):
     from core.models.common.convrot_int8_linear import swap_linears_to_convrot_int8
     root=Path(path)
     config=json.loads((root/'config.json').read_text(encoding='utf-8-sig'))
     model=build_text_encoder(config)
     index=root/'model.safetensors.index.json'
-    entry=index if index.is_file() else root/'model.safetensors'
+    entry=Path(weight_path) if weight_path is not None else index if index.is_file() else root/'model.safetensors'
     state,quant_layers=read_weight_state(entry,dtype=dtype)
     allowed=eligible_text_linears(config)
     if set(quant_layers)-set(allowed):

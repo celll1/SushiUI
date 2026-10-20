@@ -848,3 +848,22 @@ test('text override reports failed scanning even with no recorded selection', as
   assert.ok(notices.some(value => String(value.props.children).includes('could not be loaded')));
   assert.deepEqual(probe.commits, []);
 });
+
+
+test('MOSS outpaint dispatch keeps weights only until its last queued item', () => {
+  const { outpaintQueueParams } = load('utils/outpaintQueueParams.ts');
+  const original = {prompt: 'a cat', keep_models_hot: false};
+  assert.equal(outpaintQueueParams(original, true, 'moss_image').keep_models_hot, true);
+  assert.equal(outpaintQueueParams({...original, keep_models_hot: true}, false, 'moss_image').keep_models_hot, false);
+  assert.equal(original.keep_models_hot, false);
+  assert.equal(outpaintQueueParams(original, undefined, 'moss_image'), original);
+});
+
+test('outpaint dispatch preserves other architectures and unresolved model state', () => {
+  const { outpaintQueueParams } = load('utils/outpaintQueueParams.ts');
+  for (const arch of ['ming_image_01', 'sdxl', undefined]) {
+    const original = {prompt: 'a cat', keep_models_hot: true};
+    assert.equal(outpaintQueueParams(original, false, arch), original);
+    assert.equal(outpaintQueueParams(original, true, arch), original);
+  }
+});

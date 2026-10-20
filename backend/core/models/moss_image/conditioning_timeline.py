@@ -3,7 +3,7 @@ from .conditioning import encode_prompts
 
 
 class ConditioningTimeline:
-    def __init__(self,session,encoder,tokenizer,prompts,*,steps,te_device,device,max_sequence_length,cancel,references=None,processor=None,vision_encoder=None):
+    def __init__(self,session,encoder,tokenizer,prompts,*,steps,te_device,device,max_sequence_length,cancel,references=None,processor=None,vision_encoder=None,residency=None):
         self.steps=steps;self.device=device;self.profiles=[];self.indices=[]
         self._active=None;self._rows=None
         references={} if references is None else references
@@ -16,7 +16,8 @@ class ConditioningTimeline:
         self.reference_counts={role:[len(images) for images in rows] for role,rows in references.items()}
         identities={}
         try:
-            encoder.to(te_device)
+            if residency is None:encoder.to(te_device)
+            else:residency.stage('text_encoder',te_device)
             if vision_encoder is not None:vision_encoder.to(te_device)
             for index in range(steps):
                 cancel();session.set_step(index,steps)
@@ -37,7 +38,8 @@ class ConditioningTimeline:
                 self.indices.append(identities[signature])
         finally:
             try:
-                encoder.to('cpu')
+                if residency is None:encoder.to('cpu')
+                else:residency.park('text_encoder')
             finally:
                 try:
                     if vision_encoder is not None:vision_encoder.to('cpu')

@@ -27,6 +27,27 @@ class MossImageMixin:
                 vae_struct_native=bool(declared.struct_native),vae_identity_native=bool(declared.identity_native))
 
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
+        from core.models.moss_image.generation_residency import GenerationResidency,evict
+        residency=None
+        try:
+            try:residency=GenerationResidency(self,params)
+            except ValueError as error:
+                from api.error_handlers import ValidationError
+                raise ValidationError(str(error)) from error
+            result=self._moss_image_run_impl(params,progress_callback,step_callback,
+                init_image=init_image,mask_image=mask_image,residency=residency)
+            residency.finish(True)
+            return result
+        except BaseException as error:
+            try:
+                if residency is not None:residency.finish(False)
+                else:evict(self)
+            except Exception as cleanup_error:error.add_note(str(cleanup_error))
+            raise
+        finally:
+            if torch.device(self.device).type=='cuda':torch.cuda.empty_cache()
+
+    def _moss_image_run_impl(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None,residency):
         from api.error_handlers import ValidationError
         from api.param_defaults import image_defaults_for_arch
         from core.models.moss_image.conditioning import encode_images,decode_latents
@@ -161,6 +182,7 @@ class MossImageMixin:
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         from core.models.moss_image.vae_override import receipt as vae_override_receipt
         params['moss_image_actual']['vae_override']=vae_override_receipt(self,params)
+        params['moss_image_actual']['keep_hot']=residency.record
         from core.models.moss_image.text_override import receipt as text_override_receipt
         params['moss_image_actual']['text_encoder_override']=text_override_receipt(self,params)
         if input_preparation is not None:params['moss_image_actual']['input_preparation']=input_preparation
@@ -297,15 +319,17 @@ class MossImageMixin:
                 recipes.extend(row.get('reference_training') for row in control_metadata if row.get('strength'))
                 try:validate_generation(recipes,processor_receipt)
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
+            residency.admit(streaming=swap_settings is not None,control=control is not None,
+                adapted=any(file.strength and (file.apply_to_unet or file.apply_to_text_encoder) for file in adapter_files))
             if values['vae_tiling']:vae.enable_tiling()
             else:vae.disable_tiling()
             if init_image is not None and values['resize_mode']=='latent':
                 cancel()
-                vae.to(device)
+                residency.stage('vae',device)
                 try:init_image,encoder_size=latent_resize(init_image,vae,(width,height),values['resampling_method'],device)
                 except ValueError as exc:raise ValidationError(str(exc)) from exc
                 input_preparation.update(encoder_size=encoder_size,vae_roundtrip=True,interpolation_domain='raw_codec')
-                vae.to('cpu')
+                residency.park('vae')
                 cancel()
                 if passthrough:return [init_image.copy() for _ in range(batch)],seed,ancestral
             te_device='cpu' if values['cpu_text_encoding'] else device
@@ -321,7 +345,7 @@ class MossImageMixin:
                 **(dict(vision_encoder=external_vision) if external_vision is not None else dict(processor=reference_processor)))
             try:
                 conditioning=ConditioningTimeline(session,te,components['tokenizer'],prompts,steps=total,
-                    te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel,**reference_args)
+                    te_device=te_device,device=device,max_sequence_length=options['max_sequence_length'],cancel=cancel,residency=residency,**reference_args)
             except ValueError as exc:raise ValidationError(str(exc)) from exc
             params['moss_image_actual']['text_conditioning']=conditioning.receipt()
             if references:
@@ -344,24 +368,24 @@ class MossImageMixin:
                 from core.models.moss_image.reference_guide import prepare as prepare_guides
                 from core.models.moss_image.vae_alignment import latent_geometry
                 guide_channels,guide_stride=latent_geometry(model)
-                if any(config.strength for config in guide_configs):vae.to(device)
+                if any(config.strength for config in guide_configs):residency.stage('vae',device)
                 guides,guide_metadata=prepare_guides(vae,guide_configs,width=width,height=height,batch=batch,seed=seed,
                     channels=guide_channels,stride=guide_stride,device=device,cancel=cancel)
                 params['moss_image_actual']['reference_guides']=guide_metadata
-                vae.to('cpu')
+                residency.park('vae')
             styles=()
             if style_entries:
                 from core.models.moss_image.style_generation import prepare_styles
                 from core.models.moss_image.vae_alignment import latent_geometry
                 style_channels,style_stride=latent_geometry(model)
-                if any(cfg.ref_k_strength or cfg.adain_strength for _,cfg in style_entries):vae.to(device)
+                if any(cfg.ref_k_strength or cfg.adain_strength for _,cfg in style_entries):residency.stage('vae',device)
                 styles,style_metadata=prepare_styles(vae,style_entries,width=width,height=height,batch=batch,seed=seed,
                     channels=style_channels,stride=style_stride,device=device,cancel=cancel)
                 params['moss_image_actual']['styles']=style_metadata
-                vae.to('cpu')
+                residency.park('vae')
             if init_image is not None:
                 cancel()
-                vae.to(device)
+                residency.stage('vae',device)
                 pixels=torch.from_numpy(np.array(init_image,dtype=np.float32)/127.5-1).permute(2,0,1)[None].to(device)
                 source=encode_images(vae,pixels,sample=False)
                 hf_requested=outpaint_options is not None and outpaint_options['outpaint_preserve_mode']=='vae_reconstruct_hf'
@@ -415,10 +439,10 @@ class MossImageMixin:
                         sigma=float(scheduler.sigmas[start]),seed=seed,cancel=cancel)
                     except ValueError as exc:raise ValidationError(str(exc)) from exc
                     params['moss_image_actual']['inpaint_fill']=fill_receipt
-                vae.to('cpu')
+                residency.park('vae')
             cancel()
             conductor=setup_generation_block_swap(model,swap_settings,device)
-            if conductor is None:model.to(device)
+            if conductor is None:residency.stage('transformer',device)
             if control is not None:control.to(device)
             if use_compile:compiler=GenerationCompile(model,params['moss_image_actual']['torch_compile'],warn)
             def progress(index,total,clean):
@@ -444,9 +468,9 @@ class MossImageMixin:
                 warn('MOSS boundary relaxation is experimental; width counts active packed latent cells','boundary_relax_active')
             finish_compile()
             finish_swap()
-            model.to('cpu')
+            residency.park('transformer')
             cancel()
-            vae.to(device)
+            residency.stage('vae',device)
             with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
             pixels=to_uint8(decoded,flatten,dc_bias) if hf is None else hf.to_uint8(decoded)
             if dc_bias is not None:drift_record.update(applied=True,reason='applied')
@@ -462,13 +486,11 @@ class MossImageMixin:
             cleanup=[finish_compile,finish_swap,session.release]
             if control is not None:cleanup.append(lambda:control.to('cpu'))
             if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))
-            cleanup.extend(lambda item=item:item.to('cpu') for item in (model,te,vae))
             cleanup.append(restore_modes)
             failures=[]
             for operation in cleanup:
                 try:operation()
                 except Exception as exc:failures.append(exc)
-            if device.type=='cuda':torch.cuda.empty_cache()
             if failures:raise RuntimeError('MOSS generation cleanup failed') from failures[0]
 
     def _generate_txt2img_moss_image(self,params,progress_callback=None,step_callback=None):
@@ -481,6 +503,15 @@ class MossImageMixin:
         return self._moss_image_run(params,progress_callback,step_callback,init_image=init_image,mask_image=mask_image)
 
     def _generate_outpaint_moss_image(self,params,input_image,progress_callback=None,step_callback=None):
+        try:return self._generate_outpaint_moss_image_impl(params,input_image,progress_callback,step_callback)
+        except BaseException as error:
+            from core.models.moss_image.generation_residency import evict
+            try:evict(self)
+            except Exception as cleanup_error:error.add_note(str(cleanup_error))
+            if torch.device(self.device).type=='cuda':torch.cuda.empty_cache()
+            raise
+
+    def _generate_outpaint_moss_image_impl(self,params,input_image,progress_callback=None,step_callback=None):
         from api.param_defaults import OUTPAINT_DEFAULTS
         from core.inference.outpaint_utils import build_outpaint_canvas,build_outpaint_mask
         from api.error_handlers import ValidationError

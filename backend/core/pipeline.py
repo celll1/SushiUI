@@ -4180,6 +4180,12 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                 seen.add(id(comp))
                 yield f"{label}.{comp_name}", comp
 
+        for name, ref in getattr(self, "_moss_hot_components", {}).items():
+            component = ref()
+            if component is not None and id(component) not in seen:
+                seen.add(id(component))
+                yield f"MOSS-Image.retained.{name}", component
+
         vision_encoder = getattr(self, "vision_encoder", None)
         if vision_encoder is not None and id(vision_encoder) not in seen:
             seen.add(id(vision_encoder))
@@ -4311,6 +4317,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             from core.keep_hot import resident_components, clear_resident
             kept = resident_components(self)
             clear_resident(self)
+            self._moss_hot_components = {}
+            self._moss_hot_key = None
         except Exception as e:
             kept = set()
             print(f"[VRAM] WARNING: keep-hot state clear failed: {e}")

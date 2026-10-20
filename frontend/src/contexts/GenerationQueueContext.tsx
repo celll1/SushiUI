@@ -145,6 +145,8 @@ export interface QueueItem {
   // Identity captured with the request. Img2txt refuses to silently run a
   // queued instruction against a different checkpoint after a model swap.
   modelIdentity?: { type: string; source: string };
+  // Refreshed at dispatch; architecture-specific processors decide whether to keep weights.
+  hasNextQueuedItem?: boolean;
   inputImage?: string; // For img2img, inpaint, and outpaint
   // Server-cached latent to chain from instead of an image (loop-generation
   // decodeMode "final-only" latent passthrough; img2img only — set by the
@@ -592,6 +594,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
         ...nextItem,
         status: "generating" as const,
         startTime: Date.now(),
+        hasNextQueuedItem: hasNext,
         params: supportsKeepModelsHot
           ? { ...nextItem.params, keep_models_hot: hasNext }
           : nextItem.params,

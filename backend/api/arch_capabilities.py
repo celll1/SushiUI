@@ -1,20 +1,7 @@
-"""Per-architecture generation-parameter capability table.
+"""Architecture-owned generation warnings and client feature gates.
 
-Several generation parameters are silently ignored by some model
-architectures (e.g. ``use_torch_compile`` has no effect on the DiT archs,
-the advanced-CFG block is a U-Net-only feature, etc.). Historically these
-were dropped with no feedback to the API caller. This module records which
-parameters/features a given architecture does NOT honor, together with a
-short factual reason, so the generation routes can surface a warning when a
-user explicitly set one of them.
-
-The table doubles as documentation: each entry's value is a one-line,
-factual explanation of why the parameter has no effect on that arch.
-
-``check_arch_capabilities(params, arch)`` is called once per generation
-(after ``start_generation``); for every feature the loaded architecture
-ignores, it emits ONE ``add_warning`` when the user set a related parameter
-to a non-default value (compared against ``GENERATION_DEFAULTS``).
+Missing entries mean supported; value-specific exceptions live in
+ARCH_SUPPORTED_VALUES. Generation routes and the schema endpoint share this table.
 """
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -937,7 +924,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer"}:
+    if _feature not in {"moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":

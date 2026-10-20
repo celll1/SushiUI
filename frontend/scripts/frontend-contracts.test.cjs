@@ -232,3 +232,29 @@ test('training create/edit catch uses the validation error formatter', () => {
   const source = fs.readFileSync(path.join(sourceRoot, 'components/training/TrainingConfig.tsx'), 'utf8');
   assert(source.includes('setError(trainingRequestError(err, editRunId ? "Failed to update training run" : "Failed to create training run"))'));
 });
+
+test('effective Color Flatten status reads structured and flat PNG receipts without changing requests', () => {
+  const { colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { color_flatten: { strength: 65, applied } } };
+    for (const receipt of [actual, JSON.stringify(actual)]) {
+      const parameters = { color_flatten_strength: 65, moss_image_actual: receipt };
+      const before = JSON.stringify(parameters);
+      assert.equal(colorFlattenWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+});
+
+test('unknown or malformed postprocessing metadata stays unknown instead of inventing application', () => {
+  const { colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: 'null' },
+    { moss_image_actual: [] }, { moss_image_actual: { postprocessing: { color_flatten: { applied: 'false' } } } }]) {
+    assert.equal(colorFlattenWasApplied(parameters), undefined);
+  }
+});
+
+test('gallery identifies requested but unapplied Color Flatten', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(source.includes('colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});

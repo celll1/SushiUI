@@ -670,7 +670,8 @@ paths:
         `unsupported_param` warnings after a generation
         (`backend/api/arch_capabilities.py`), so a client can hide a control on
         an architecture that would ignore it instead of maintaining a second,
-        divergent arch list.
+        divergent arch list. MOSS-Image honors ordinary CFG; its `cfg` feature
+        is absent from `unsupported`, so clients expose the shared CFG controls.
 
         * `unsupported` — architecture name -> feature name -> a one-line
           factual reason the feature has no effect there. An architecture absent
@@ -787,7 +788,7 @@ paths:
               example:
                 unsupported:
                   sdxl:
-                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Krea 2, LTX-2.3, MiniMax H3, SenseNova U1.5 and Z-Image"
+                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Krea 2, LTX-2.3, Ming-Image 0.1, MiniMax H3, SenseNova U1.5 and Z-Image"
                   krea2:
                     unet_quantization: "FP8 quantization on this architecture is selected by checkpoint format at load time (bf16 or weight-only FP8 checkpoints); the only per-generation unet_quantization value applied is 'int8', which converts an unquantized transformer in place once per model load"
                 supported_values:
@@ -16189,7 +16190,7 @@ components:
             reported through the generation's `warnings[]`.
           items:
             type: string
-          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage]
+          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
         quantized_linear_archs:
           type: array
           description: |
@@ -16205,7 +16206,7 @@ components:
             converter because there is no unquantized transformer to convert.
           items:
             type: string
-          example: [acestep, anima, flux2, ideogram4, krea2, ltx2, minimax_h3, sensenova, zimage]
+          example: [acestep, anima, flux2, ideogram4, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
         audio_outpaint_placements:
           type: object
           description: |
@@ -17387,6 +17388,9 @@ components:
             to the decoded image's YCoCg chroma channels (luma left untouched) right
             after VAE decode. Removes low-frequency color mottling while preserving
             luminance detail. 0 = off (zero cost). All modes, all architectures.
+            MOSS applies it to decoded RGB before inpaint/outpaint protected-pixel
+            composition, retaining alpha. Zero-strength editing or a black-mask
+            passthrough does not filter the source; the actual receipt records this.
           example: 0
         flatten_in_loop:
           type: boolean
@@ -21963,7 +21967,7 @@ components:
         # --- Conditional: post-decode options ---
         color_flatten_strength:
           type: string
-          description: Color Flatten strength applied after decode. Stringified number; emitted only when non-zero.
+          description: Nonzero requested Color Flatten strength, stringified on DB records. MOSS effective status is in parameters.moss_image_actual.postprocessing.color_flatten.applied. The PNG compatibility chunk is omitted for MOSS passthrough images; the full JSON keeps the request and actual status.
         vae_drift_correction:
           type: string
           description: Whether VAE drift correction was applied after decode. Stringified boolean; emitted only when enabled.

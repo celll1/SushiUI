@@ -391,3 +391,4 @@ and must not be referenced as current contracts.
 - [MOSS initializer scope](../audits/MOSS_IMAGE_INITIALIZER_SCOPE_2026_10.md): API/YAML architecture guards, required-value enforcement and reproducible training census.
 - [MOSS host-state CPU acceptance](../audits/MOSS_IMAGE_HOST_STATE_CPU_2026_10.md): symbolic placement, strict unpinned negatives, unchanged production guards and Control disk-cache table correction.
 - [MOSS stochastic seed metadata](../audits/MOSS_IMAGE_SEED_METADATA_2026_10.md): flat PNG/JSON/DB seed parity, zero display, isolated replay and supplied-DB privacy checks.
+- [MOSS CFG and Color Flatten](../audits/MOSS_IMAGE_COLOR_FLATTEN_2026_10.md): capability correction, shared decoded RGB smoothing, protected pixels, effective metadata and scoped CPU/frontend acceptance.

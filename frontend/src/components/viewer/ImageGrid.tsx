@@ -10,6 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
+import { colorFlattenWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1470,7 +1471,7 @@ export default function ImageGrid() {
                   )}
                   {selectedImage.color_flatten_strength && parseFloat(selectedImage.color_flatten_strength) > 0 && (
                     <div>
-                      <span className="text-gray-400">Color Flatten:</span> {selectedImage.color_flatten_strength}
+                      <span className="text-gray-400">Color Flatten:</span> {selectedImage.color_flatten_strength}{colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
                   {selectedImage.vae_drift_correction === 'True' && (

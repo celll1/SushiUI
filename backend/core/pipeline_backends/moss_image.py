@@ -36,6 +36,9 @@ class MossImageMixin:
         defaults=image_defaults_for_arch('moss_image')
         for key in ('vision_encoder_name','vision_encoder_hash'):params.pop(key,None)
         values={**defaults,**params}
+        from core.models.moss_image.postprocessing import validate_strength,to_uint8
+        try:flatten=validate_strength(values['color_flatten_strength'])
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.reference_guide import partition_entries,describe as describe_guide
         try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'),allow_styles=True)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -118,6 +121,7 @@ class MossImageMixin:
             provenance=self.moss_image_components.get('provenance'),checkpoint_execution=execution_receipt(model),
             codec=codec.facts() if codec is not None else None,codec_layout=layout,batch_seeds=[seed+i for i in range(batch)],
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
+        params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
         reference_key='external_references' if external_vision is not None else 'native_references'
         if references:
             params['moss_image_actual'][reference_key]=dict(format=processor_receipt['format'] if external_vision is not None else 'qwen-native-images-v1',
@@ -276,7 +280,8 @@ class MossImageMixin:
             cancel()
             vae.to(device)
             with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
-            pixels=((decoded+1)*127.5).round().byte().permute(0,2,3,1).cpu().numpy()
+            pixels=to_uint8(decoded,flatten)
+            params['moss_image_actual']['postprocessing']['color_flatten']['applied']=bool(flatten)
             images=[Image.fromarray(value) for value in pixels]
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
             return images,seed,ancestral

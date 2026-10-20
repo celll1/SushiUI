@@ -36,6 +36,8 @@ def install(model, spec):
     install_parent_grid(model, spec, None if spec is None else spec['architecture'])
     from .detail_gate import install as install_detail_gates
     install_detail_gates(model, spec)
+    from .phase import install as install_phase
+    install_phase(model, spec)
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
     active = spec is not None and spec.get('preserve_output') is not None
     existing = getattr(model, NAME, None)
@@ -71,6 +73,8 @@ def validate_loaded(model, missing=(), unexpected=()):
     model = getattr(model, 'decoder', getattr(model, 'transformer', model))
     from .detail_gate import validate_loaded as validate_detail_gates
     validate_detail_gates(model, missing, unexpected)
+    from .phase import validate_loaded as validate_phase
+    validate_phase(model, missing, unexpected)
     if any(NAME+'.' in name for name in (*missing, *unexpected)):
         raise ValueError('Output-preservation structural weights are missing or unexpected')
     if any('parent_token_io.' in name for name in (*missing, *unexpected)):

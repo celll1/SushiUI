@@ -95,11 +95,13 @@ def export_initialized_moss(model,source,destination,info,*,cancelled=lambda:Fal
     if source_info(source,cancelled=cancelled)['sha256']!=info['sha256']:
         raise ValueError('MOSS initialization source changed before publication')
     appended={name:value.detach().cpu().contiguous().clone() for name,value in model.state_dict().items()
-        if name.startswith(('rewiring_modules.','rewiring_detail_gates.'))}
+        if name.startswith(('rewiring_modules.','rewiring_detail_gates.','rewiring_phase_lift.'))}
     if any(value.dtype not in (torch.float32,torch.float16,torch.bfloat16) or not torch.isfinite(value).all() for value in appended.values()):
         raise ValueError('MOSS initialized modules require finite floating weights')
     from .detail_gate import validate_loaded
     validate_loaded(model)
+    from .phase import validate_loaded as validate_phase
+    validate_phase(model)
     metadata=dict(info['metadata'],model_type='moss_image',moss_image_config=json.dumps(info['config']))
     metadata.update(model_topology_metadata(model));metadata.update(metadata_for(model))
     with tempfile.TemporaryDirectory(dir=destination.parent,prefix='.moss-hybrid-init-') as temporary:

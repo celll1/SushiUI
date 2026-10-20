@@ -18,7 +18,7 @@ def stage(spec, index):
 def build_plan(architecture, config, count, operations, topology=None):
     from .ports import port_for
     port = port_for(architecture)
-    if not isinstance(operations, dict) or set(operations) != {'remove', 'insert'}:
+    if not isinstance(operations, dict) or not {'remove','insert'} <= set(operations) or set(operations)-{'remove','insert','phase_regions'}:
         raise ValueError('Depth operations require remove and insert lists')
     removed, insertions = operations['remove'], operations['insert']
     if (not isinstance(removed, list) or any(type(i) is not int for i in removed) or len(removed) != len(set(removed))
@@ -28,6 +28,12 @@ def build_plan(architecture, config, count, operations, topology=None):
     if len(removed) == count:
         raise ValueError('Depth conversion must retain at least one original block')
     topology = None if topology is None else validate_spec(topology)
+    phases=operations.get('phase_regions',[])
+    if not isinstance(phases,list) or any(not isinstance(name,str) for name in phases) or len(set(phases))!=len(phases):
+        raise ValueError('Phase regions require distinct existing region IDs')
+    available={r['id'] for r in (topology or {}).get('regions',())}
+    if any(name not in available or name in (topology or {}).get('phase_regions',()) for name in phases):
+        raise ValueError('Phase conversion must select existing pooled regions')
     if topology is not None and topology['streams'] != [{'name': 'main', 'block_count': count}]:
         raise ValueError('Depth port requires one declared main stream')
     entries = []
@@ -46,7 +52,7 @@ def build_plan(architecture, config, count, operations, topology=None):
         entries.extend(dict(source=None, donor=donor, anchor=index) for donor in inserts.get(index, ()))
         if index < count and index not in removed:
             entries.append(dict(source=index, donor=None, anchor=index))
-    if not removed and not insertions:
+    if not removed and not insertions and not phases:
         raise ValueError('Depth conversion requires at least one edit')
     if len(entries) > 4096:
         raise ValueError('Converted depth exceeds 4096 blocks')
@@ -54,6 +60,7 @@ def build_plan(architecture, config, count, operations, topology=None):
     target_config = dict(config, **{port.count: len(entries)})
     target_topology = deepcopy(topology)
     if target_topology is not None:
+        if phases:target_topology['phase_regions']=sorted(set(topology.get('phase_regions',()))|set(phases))
         for region in target_topology['regions']:
             for key in ('start_block', 'end_block'):
                 region[key] = sum(e['anchor'] < region[key] for e in entries)
@@ -97,7 +104,8 @@ def build_plan(architecture, config, count, operations, topology=None):
             windows.append((lo, hi))
     if any(stage(topology, lo) != stage(topology, hi) for lo, hi in windows):
         raise ValueError('Local depth repair cannot cross a stage transition')
-    return dict(version=1, architecture=architecture, source_count=count, target_count=len(entries),
+    if phases:windows=[(r['start_block'],r['end_block']-1) for r in topology['regions'] if r['id'] in phases]
+    return dict(version=1, phase_regions=phases, architecture=architecture, source_count=count, target_count=len(entries),
                 source_config=deepcopy(config), target_config=target_config,
                 source_topology=topology, target_topology=target_topology,
                 entries=entries, removed=removed, windows=[list(w) for w in windows],
@@ -110,7 +118,10 @@ def parameter_map(plan, source_names, target_names):
     mapping = plan['source_to_target']
     result = {}
     for name in source_names:
-        if name.startswith(prefix):
+        if name.startswith('rewiring_phase_lift.inputs.'):
+            target=mapping.get(name.rsplit('.',1)[1])
+            result[name]=None if target is None else f'rewiring_phase_lift.inputs.{target}'
+        elif name.startswith(prefix):
             index, suffix = name[len(prefix):].split('.', 1)
             target = mapping.get(index)
             result[name] = None if target is None else f'{prefix}{target}.{suffix}'

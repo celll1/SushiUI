@@ -391,6 +391,7 @@ and must not be referenced as current contracts.
 - [MOSS initializer scope](../audits/MOSS_IMAGE_INITIALIZER_SCOPE_2026_10.md): API/YAML architecture guards, required-value enforcement and reproducible training census.
 - [MOSS host-state CPU acceptance](../audits/MOSS_IMAGE_HOST_STATE_CPU_2026_10.md): symbolic placement, strict unpinned negatives, unchanged production guards and Control disk-cache table correction.
 - [MOSS stochastic seed metadata](../audits/MOSS_IMAGE_SEED_METADATA_2026_10.md): flat PNG/JSON/DB seed parity, zero display, isolated replay and supplied-DB privacy checks.
+- [MOSS mean/detail phase regions](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md): mass-preserving joint captions, public conversion, structural Full continuation, frozen adapter inheritance and fine-grid cost boundaries.
 - [MOSS seam structure continuity](../audits/MOSS_IMAGE_SEAM_STRUCTURE_2026_10.md): per-image structure preparation, packed native-flow proximal, solver-stage numerical checks, effective edit receipts and quality boundaries.
 - [MOSS regional Spatial CFG](../audits/MOSS_IMAGE_REGIONAL_PROMPT_2026_10.md): caption-context append, unchanged-side reuse, stage guidance, bounded masks, effective metadata and the remaining joint-Attention boundary.
 - [MOSS in-loop background Flatten](../audits/MOSS_IMAGE_INLOOP_FLATTEN_2026_10.md): active-codec pixel correction, native-flow coefficients, exact tail predictions, history invalidation and per-image effective receipts.

@@ -62,7 +62,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     try {
       if (kind==="preview") {
         const options=parse();
-        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert});
+        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,phase_regions:options.phase_regions});
         if (mounted.current && stamp===version.current) setPlan(value);
       } else if (kind==="start") {
         const value=await startDepthConversion({...parse(),model_path:modelPath,output_name:name.trim()});
@@ -91,6 +91,8 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
         className="my-1 block w-full rounded bg-gray-800 p-2 font-mono" onChange={e=>{setSettings(e.target.value);setPlan(null);version.current++;}} />
     </label>
     <p className="text-gray-400">remove: 削除番号。insert: before（挿入境界）、donor（同一stageの元層）、count。
+      phase_regions: Anima/MOSSの独立2x2領域IDを指定し、平均経路を保ったmean/detail状態へ変換します。
+      MOSSのcaptionはブロック内で複製・集約します。hidden/FFNはfine gridのコストになり、軽量化ではありません。
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
     <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
       linear_foldはAnima・Qwen2.1・Krea2・MOSSに対応し、更新回数・LRの設定を使用しません。</p>

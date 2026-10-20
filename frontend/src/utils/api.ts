@@ -10051,6 +10051,7 @@ export interface ResidualDiTRewiringSpec {
   parent_grid?: { version: 1; method: "native_parent_v1"; source_stride: number; target_stride: number; dimensions?: 1 | 2 };
   preserve_output?: "gated_teacher_v1";
   detail_skip?: "identity" | "adaptive_parent_v1";
+  phase_regions?: string[];
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
@@ -10066,7 +10067,7 @@ export interface DiTRewiringPlan {
   feature_fusion_workspace?: { id: string; region: string; stream: string; elements: number }[];
   hybrid_activation_layout?: {
     basis: "per_image_grid_per_batch_item";
-    entries: { id: string; kind: "bypass" | "low_input" | "compressed_skip" | "encoder_replay_input"; stream: string;
+    entries: { id: string; kind: "bypass" | "low_input" | "compressed_skip" | "encoder_replay_input" | "phase_initial_detail" | "phase_live_detail"; stream: string;
       elements: number; capture_block: number; capture_phase: "before" | "after"; release_before_block: number;
       training_storage?: "gpu" | "cpu" | "recompute"; recomputed_elements?: number }[];
     streams: { stream: string; peak_elements: number; peak_block: number; peak_phase: "before" | "after" }[];
@@ -10121,7 +10122,7 @@ export interface DiTRewiringVideoGeometry {
 export interface DiTRewiringParameterCounts {
   scope: "native_dit" | "native_dit_with_topology"; source: "native_config_census" | "meta_module_census";
   total: number; shared: number; added: number;
-  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number };
+  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number; phase_lift?: number };
   blocks: { stream: string; index: number; count: number }[];
 }
 export interface HybridInitializationRecord {
@@ -10148,10 +10149,10 @@ export interface HybridInitializationRequest extends HybridInitializationSetting
 }
 
 export interface DepthInsertion { before: number; donor: number; count: number }
-export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[] }
+export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; phase_regions?: string[] }
 export interface DepthSettings {
   output_directory: string | null;
-  remove: number[]; insert: DepthInsertion[]; prompts: string[]; holdout_prompts: number;
+  remove: number[]; insert: DepthInsertion[]; phase_regions: string[]; prompts: string[]; holdout_prompts: number;
   negative_prompt: string; seed: number; width: number; height: number; teacher_steps: number;
   cfg_scale: number; examples_per_prompt: number; max_cache_bytes: number;
   local_updates: number; global_updates: number; learning_rate: number; weight_decay: number;
@@ -10176,7 +10177,7 @@ export interface DepthConversionJob {
   completed?: number; total?: number; error?: string | null;
   result?: { model_path: string; artifact_directory: string; record: DepthPlan } | null;
 }
-export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; defaults: DepthSettings }> =>
+export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; phase_region_architectures: string[]; defaults: DepthSettings }> =>
   (await api.get("/schema/depth-conversion")).data;
 export const previewDepthConversion = async (request: DepthPreviewRequest): Promise<DepthPlan> =>
   (await api.post("/models/depth/preview", request)).data;

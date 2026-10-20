@@ -4142,3 +4142,17 @@ Initialization lineage reaches inspection; strict reload, prediction equivalence
 sampling/decode, skip/detail/multi-resolution and failure/cancel cleanup have CPU
 acceptance. Parent/FP8 fitting and official GPU/browser/quality remain unaccepted.
 See `docs/audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md`.
+
+### MOSS mean/detail regions (2026-10-20)
+
+The joint-stream port retains one mean and three Haar image details per 2x2
+region group. Native blocks execute at fine resolution; temporary fourfold
+caption copies preserve the original joint-attention measure at initialization.
+Zero-initialized input gates introduce trainable detail without a teacher branch.
+Native/Full/ConvRot restoration, selected Full continuation/EMA and equipped
+adapter training have CPU verification; this is not official-weight quality or
+GPU memory/speed acceptance. Full hidden/FFN and extra caption costs remain;
+initial/live details accumulate in FP32. The public depth conversion API accepts
+`phase_regions`, with strict existing source and region constraints. Native hybrid teacher initialization also preserves phase gates during export.
+Operator replacement, Parent/nested phase, teacher replay and compressed encoder
+replay combinations remain outside this port. See [phase audit](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md).

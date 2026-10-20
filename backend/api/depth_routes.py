@@ -23,6 +23,7 @@ class DepthPreviewRequest(BaseModel):
     model_path: str = Field(min_length=1)
     remove: list[int] = Field(default_factory=lambda:deepcopy(DEFAULTS['remove']),max_length=4096)
     insert: list[DepthInsertion] = Field(default_factory=lambda:deepcopy(DEFAULTS['insert']),max_length=128)
+    phase_regions: list[str] = Field(default_factory=lambda:deepcopy(DEFAULTS['phase_regions']),max_length=64)
 
 
 class DepthConversionRequest(DepthPreviewRequest):
@@ -70,6 +71,8 @@ class DepthConversionRequest(DepthPreviewRequest):
             raise ValueError('Depth calibration dimensions must be divisible by 64')
         if self.remove and self.compensation=='neighbor' and self.global_updates<1:
             raise ValueError('Layer removal requires end-to-end native prediction fitting')
+        if self.phase_regions and self.compensation!='neighbor':
+            raise ValueError('Phase-region conversion requires native prediction distillation')
         if not self.resume_state and (self.resume_optimizer or self.resume_ema):
             raise ValueError('Depth optimizer/EMA continuation requires training state JSON')
         return self
@@ -78,7 +81,8 @@ class DepthConversionRequest(DepthPreviewRequest):
 @router.get('/schema/depth-conversion')
 def schema():
     from core.depth.ports import PORTS
-    return dict(architectures=list(PORTS),defaults=deepcopy(DEFAULTS))
+    from core.rewiring.capability import PHASE_REGION_ARCHITECTURES
+    return dict(architectures=list(PORTS),phase_region_architectures=list(PHASE_REGION_ARCHITECTURES),defaults=deepcopy(DEFAULTS))
 
 
 def _run(operation):

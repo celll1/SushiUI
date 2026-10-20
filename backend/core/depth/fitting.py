@@ -15,6 +15,7 @@ def _check(cancelled):
 
 
 def _local_safe(plan, window):
+    if plan.get('phase_regions') or (plan.get('source_topology') or {}).get('phase_regions'):return False
     spec = plan['source_topology'] or {}
     lo, hi = window
     return not (any(lo <= r['after_block'] < hi for r in spec.get('refiners', ()))
@@ -73,7 +74,7 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
     try:
         teacher.eval().requires_grad_(False)
         student.eval().requires_grad_(False)
-        if not plan['removed']:
+        if not plan['removed'] and not plan.get('phase_regions'):
             plan['metrics']['after'] = baseline
             plan['fitted_parameters'] = []
             _accept(baseline, options)
@@ -103,11 +104,14 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             active = set(range(len(blocks))) if phase != 'local' and options['global_scope']=='all' else {
                 index for index, entry in enumerate(plan['entries'])
                 if any(lo <= entry['anchor'] <= hi for lo, hi in (local_windows if phase=='local' else plan['windows']))}
+            if plan.get('phase_regions') and options['global_scope']!='all':active=set()
             student.requires_grad_(False)
             parameters = []
             for index in sorted(active):
                 blocks[index].requires_grad_(True)
                 parameters.extend(blocks[index].parameters())
+            if plan.get('phase_regions'):
+                gates=student.rewiring_phase_lift;gates.requires_grad_(True);parameters.extend(gates.parameters())
             if any(p.dtype==torch.float16 for p in parameters):
                 raise ValueError('Depth fitting requires FP32 or BF16 weights; promote FP16 weights before fitting')
             parameter_ids = {id(p) for p in parameters}

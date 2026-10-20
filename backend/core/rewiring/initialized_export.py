@@ -104,6 +104,13 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
         appended.update({'rewiring_detail_gates.' + name: value.detach().cpu().contiguous().clone()
                          for name, value in detail_gates.state_dict().items()})
 
+    if spec.get('phase_regions'):
+        from .phase import validate_loaded as validate_phase
+        validate_phase(model)
+        phase=getattr(model,'rewiring_phase_lift',None)
+        if phase is None:raise ValueError('Initialized export requires its phase input gates')
+        appended.update({'rewiring_phase_lift.'+name:value.detach().cpu().contiguous().clone() for name,value in phase.state_dict().items()})
+
     def check_cancel():
         if cancelled is not None and cancelled():
             raise InitializationCancelled("Initialized model export cancelled")
@@ -129,7 +136,7 @@ def export_initialized_transformer(model, source, output_name, *, architecture, 
             tensor_prefix = "net." if architecture == "anima" and "net."+input_key in keys else ""
             if tensor_prefix+input_key not in keys and _native_source_sha256 is None:
                 raise ValueError("Initialization source contains no native input projection")
-            if any(key.startswith((tensor_prefix+"rewiring_modules.", tensor_prefix+"rewiring_detail_gates.")) for key in keys):
+            if any(key.startswith((tensor_prefix+"rewiring_modules.", tensor_prefix+"rewiring_detail_gates.", tensor_prefix+"rewiring_phase_lift.")) for key in keys):
                 raise ValueError("Initialization source already contains learned hybrid modules")
             metadata = deepcopy(metadata)
             metadata.update(checkpoint_metadata(spec))

@@ -107,6 +107,7 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
         current=torch.cat((generated[:,:h*w],text_rope),1)
         return current
     # Encoder replay outlives the refiner conditioning/checkpoint-limit contexts.
+    phase_blocks={i for region in spec['regions'] if region['id'] in spec.get('phase_regions',()) for i in range(region['start_block'],region['end_block'])}
     checkpointed=tuple(model._should_checkpoint_block(i) for i in range(len(model.layers)))
     def execute(index,value,current_rope,prefix=prefix,height=height,width=width):
         if index in skip_layers or depth_state is not None and depth_state['drop'] is not None and depth_state['drop'][index]:return value
@@ -119,12 +120,19 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
                 with torch.no_grad():conditioned=control.apply_block(native,control_features,index,height,width,control_strength)
                 native=conditioned+(uncontrolled-uncontrolled.detach())
             else:native=control.apply_block(native,control_features,index,height,width,control_strength)
+        phase=index in phase_blocks
+        native_prefix=prefix
+        if phase and prefix:
+            images=height*width
+            native=torch.cat((native[:,:images],native[:,images:].repeat_interleave(4,1)),1)
+            current_rope=torch.cat((current_rope[:,:images],current_rope[:,images:].repeat_interleave(4,1)),1)
+            native_prefix=4*prefix
         full=native;kept=unet_kept(depth_state,index,height,width)
         if kept is not None:
             indices=torch.cat((kept,torch.arange(height*width,native.shape[1],device=native.device)))
             native=native.index_select(1,indices);current_rope=current_rope.index_select(1,indices)
         layer=model.layers[index]
-        layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(prefix))
+        layer_kwargs={} if attention_context is None else dict(attention_context=attention_context.at_prefix(native_prefix))
         if folded:
             with torch.no_grad():teacher=layer(native,current_rope,modulation,**layer_kwargs)
             result=teacher+(native-native.detach())
@@ -133,9 +141,12 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             from .block_offload import checkpoint_context
             result=checkpoint(model,layer,native,current_rope,modulation,use_reentrant=False,**checkpoint_context(model),**layer_kwargs)
         else:result=layer(native,current_rope,modulation,**layer_kwargs)
+        if kept is not None:result=full.index_copy(1,indices,result)
+        if phase and prefix:
+            images=height*width
+            result=torch.cat((result[:,:images],result[:,images:].unflatten(1,(prefix,4)).mean(2)),1)
         if depth_state is not None and depth_state['rate'] and index in depth_state['eligible']:
             result=uncontrolled+(result-uncontrolled)/(1-depth_state['rate'])
-        if kept is not None:result=full.index_copy(1,indices,result)
         from .repa import record as record_repa
         if not folded and (depth_state is None or not depth_state['ratio'] or not depth_state['start']<=index<depth_state['end']):
             record_repa(model,repa_sample,index,result,height,width)
@@ -161,5 +172,6 @@ def parameter_counts(config,spec=None):
     total=sum(parameter.numel() for parameter in model.parameters())
     parts={key:sum(parameter.numel() for parameter in getattr(model,name,torch.nn.Module()).parameters())
         for key,name in (('hybrid','rewiring_modules'),('detail_skip','rewiring_detail_gates'),('preservation','rewiring_preservation'))}
+    if hasattr(model,'rewiring_phase_lift'):parts['phase_lift']=sum(p.numel() for p in model.rewiring_phase_lift.parameters())
     return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,topology_parameters=parts,
         blocks=[dict(stream='main',index=index,count=value) for index,value in enumerate(counts)])

@@ -4458,7 +4458,7 @@ STYLE_TRAINING_METRICS_QUERY_DEFAULTS: Dict[str, Any] = {
 # Offline native depth conversion; candidates never replace the loaded model.
 DEPTH_CONVERSION_DEFAULTS: Dict[str, Any] = {
     "output_directory": None,
-    "remove": [], "insert": [],
+    "remove": [], "insert": [], "phase_regions": [],
     "prompts": ["a portrait of a woman, detailed eyes, daylight",
                 "a stone bridge over a river, distant mountains, daylight",
                 "a full body portrait of a woman in a detailed embroidered dress"],

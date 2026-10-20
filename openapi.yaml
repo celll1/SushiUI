@@ -4151,9 +4151,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [architectures, defaults]
+                required: [architectures, phase_region_architectures, defaults]
                 properties:
                   architectures: {type: array, items: {type: string}}
+                  phase_region_architectures: {type: array, items: {type: string}, description: Native streams accepted for lossless mean/detail regions}
                   defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
   /models/depth/preview:
     post:
@@ -4417,7 +4418,7 @@ paths:
                   plan:
                     type: object
                     additionalProperties: true
-                    description: Resolution levels, blocks and skip edges. Hybrid plans report hybrid_parameter_counts, hybrid_convolution_halo and hybrid_activation_layout. Activation layout counts logical retained bypass, low-input and compressed-skip elements per image grid and batch item, with capture/release block phases and per-stream peak. Multiply by element bytes, batch and layer grids; this excludes autograd, aliased storage, prefix, temporaries, weights and optimizer and is not measured peak VRAM. Halo excludes global attention equivalence.
+                    description: Resolution levels, blocks and skip edges. Hybrid plans report hybrid_parameter_counts, hybrid_convolution_halo and hybrid_activation_layout. Activation layout counts logical retained bypass, low-input, initial/live phase-detail and compressed-skip elements per image grid and batch item, with capture/release block phases and per-stream peak. Multiply by element bytes, batch and layer grids; this excludes autograd, aliased storage, prefix, temporaries, weights and optimizer and is not measured peak VRAM. Halo excludes global attention equivalence.
                     properties:
                       detail_skip_parameters:
                         type: integer
@@ -13588,6 +13589,7 @@ components:
         model_path: {type: string, minLength: 1}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
       type: object
@@ -13599,6 +13601,7 @@ components:
         output_directory: {type: string, nullable: true, default: null, description: Existing absolute destination directory; null uses the source parent. Output and sidecars share an atomic .depth container.}
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
         prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
         holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
         negative_prompt: {type: string, default: ''}
@@ -13664,7 +13667,7 @@ components:
             required: [id, kind, stream, elements, capture_block, capture_phase, release_before_block]
             properties:
               id: {type: string}
-              kind: {type: string, enum: [bypass, low_input, compressed_skip]}
+              kind: {type: string, enum: [bypass, low_input, compressed_skip, encoder_replay_input, phase_initial_detail, phase_live_detail]}
               stream: {type: string}
               elements: {type: integer, minimum: 0}
               capture_block: {type: integer, minimum: 0}
@@ -13697,6 +13700,7 @@ components:
             hybrid: {type: integer, minimum: 0}
             detail_skip: {type: integer, minimum: 0}
             preservation: {type: integer, minimum: 0}
+            phase_lift: {type: integer, minimum: 0, description: Learned mean/detail input gates}
         blocks:
           type: array
           items:
@@ -13891,6 +13895,13 @@ components:
           type: string
           enum: [gated_teacher_v1]
           description: Preserve the flat native stream at initialization using a zero gate per region. Both fine and coarse paths run until the teacher is explicitly retired. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights.
+        phase_regions:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items: {type: string}
+          description: Independent 2x2 mean/detail regions for Anima or MOSS joint streams; full-grid hidden cost.
+          example: [middle]
         detail_skip:
           type: string
           enum: [identity, adaptive_parent_v1]

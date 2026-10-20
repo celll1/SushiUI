@@ -544,3 +544,29 @@ test('MOSS seam metadata reports actual per-image application and controls use l
     assert(source.includes('MOSS depth counts packed latent cells'));
   }
 });
+
+test('depth preview forwards phase selections and uses schema-owned settings', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, body) { sent.push({ url, body }); return { data: { architecture: 'moss_image' } }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': {}, './trainingCapabilities': {} });
+  const options = { model_path: 'source', remove: [], insert: [], phase_regions: ['middle'] };
+  await api.previewDepthConversion(options);
+  assert.deepEqual(sent[0], { url: '/models/depth/preview', body: options });
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/DepthConversionPanel.tsx'), 'utf8');
+  assert(source.includes('phase_regions:options.phase_regions'));
+  assert(source.includes('setSettings(JSON.stringify(value.defaults,null,2))'));
+  assert(source.includes('hidden/FFNはfine gridのコスト'));
+});
+
+test('phase activation graph names retained FP32 details and distinguishes size equivalents', () => {
+  const graph = load('components/common/DiTRewiringGraph.tsx', {}, 'ActivationSummary');
+  const layout = { entries: ['phase_initial_detail', 'phase_live_detail'].map(kind => ({
+    id: 'middle', kind, stream: 'main', elements: 48, capture_phase: 'before', capture_block: 1, release_before_block: 3,
+  })), streams: [{ stream: 'main', peak_elements: 96, peak_phase: 'before', peak_block: 1 }] };
+  const rendered = JSON.stringify(graph.helpers.ActivationSummary({ layout, stream: 'main' }));
+  assert(rendered.includes('Initial phase detail (FP32)'));
+  assert(rendered.includes('Live phase detail (FP32)'));
+  assert(rendered.includes('BF16 equivalent MiB'));
+});

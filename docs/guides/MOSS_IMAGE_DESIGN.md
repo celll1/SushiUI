@@ -6,7 +6,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
-| Latest main mean/detail regions | Main `152392c9d` reviewed read-only; prior MOSS native/Parent/hybrid U-Net support remains available | New `phase_regions` and phase CNN conversion currently target Anima and refuse joint text-prefix streams; MOSS structural/runtime/training/export port remains pending. See [review](../audits/MOSS_IMAGE_SEAM_STRUCTURE_2026_10.md#main-u-net-follow-up-inspected) |
+| Mean/detail phase regions | Ported main mean/detail region state to MOSS joint captions with temporary caption multiplicity compensation; public CPU conversion/preview/job, Full gate training and EMA/continuation, equipped adapter inheritance, strict native/ConvRot reload and native teacher-initialization export, fine-grid preview and selected generation/streaming/depth transforms are checked | Independent 2x2 regions only; Parent, nested, teacher replay and compressed encoder replay combinations stay refused. Packed/phase CNN operator conversion is still unported. Official-weight GPU quality, speed/memory and browser acceptance remain pending. See [audit](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md) |
 | Seam Structure Continuity | Existing five edit controls drive per-image shared structure preparation and native-flow clean-prediction correction at every solver stage; immutable pre-fill source/pre-relax mask, image-specific PNG/DB/gallery status, CPU numerical and selected U-Net/LoRA/Control/AOT composition checks | Experimental on active packed latent cells (normally 16 pixels); official-weight quality/performance and browser acceptance remain pending. Boundary Determinism Relaxation is separate and remains unported. See [audit](../audits/MOSS_IMAGE_SEAM_STRUCTURE_2026_10.md) |
 | Regional Spatial CFG | Inpaint/outpaint positive/negative caption append, unchanged-side prediction reuse, shared per-stage CFG/SNR/SLG/NAG/Control/style policy, bounded latent mask feather and requested/effective PNG/DB/gallery receipts. CPU independent solver/grid, real AOT and selected U-Net/streamed/packed combinations are checked | MOSS Attention selection currently warns and executes CFG; a joint-attention mask/feedback port remains unimplemented. Extra caption tokens/model calls increase work. Official-weight GPU quality/performance and browser acceptance remain pending. See [audit](../audits/MOSS_IMAGE_REGIONAL_PROMPT_2026_10.md) |
 | In-loop background Flatten | Existing three controls now drive the shared pixel detector/median/feather recipe on final actual steps, with native flow coefficients, exact predictor calls, history/cache reset, source protection and image-specific PNG/DB status. Twelve samplers, swapped FP32/BF16 codecs, U-Net/LoRA/Control/compile and official VAE-only CPU round trips are checked | Extra codec work can be expensive; no-confidence skips encoding, codec failures warn per image, and disabled/passthrough paths add no work. CPU transfer simulation does not prove GPU execution; physical GPU performance/quality and browser acceptance remain pending. See [audit](../audits/MOSS_IMAGE_INLOOP_FLATTEN_2026_10.md) |
@@ -519,8 +519,8 @@ Main was inspected read-only.
 ### Latest mean/detail region follow-up
 
 Main `152392c9d1119d253b3499a1ffc17fec346b9251` was inspected read-only on
-2026-10-20. Its lossless mean/detail `phase_regions` and phase CNN conversion
-currently accept Anima's image-only region stream and refuse joint text-prefix
-streams. This newest port remains pending for MOSS; the prior native/Parent/
-hybrid U-Net support and its SSC composition are separate verified paths.
+2026-10-20. At that revision its mean/detail and phase CNN port accepted Anima's image-only stream. The MOSS joint-stream mean/detail port is now implemented
+and CPU verified in [phase acceptance](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md).
+Packed/phase CNN operator conversion remains pending; generic Parent/nested
+phase and teacher/replay combinations remain refused.
 See the [SSC audit](../audits/MOSS_IMAGE_SEAM_STRUCTURE_2026_10.md).

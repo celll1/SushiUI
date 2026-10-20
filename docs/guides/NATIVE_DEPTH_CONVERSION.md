@@ -245,3 +245,17 @@ Analytical folding smoke tests use `SUSHI_DEPTH_LINEAR_GPU=1` and
 `backend/tests/depth_linear_test.py -k cuda` in a separate unstubbed process.
 
 MOSS folds its existing `proj.ffn_down` through the native `gate_f`; no normalization follows that projection. Selected FP32/BF16, Parent/refiner, source-state carry, adapters and CPU INT8 export are documented in [MOSS analytical folding](../audits/MOSS_IMAGE_DEPTH_LINEAR_2026_10.md). Main Anima GPU measurements do not establish MOSS quality.
+
+## Mean/detail region lift
+
+`phase_regions` selects existing independent 2x2 regions for Anima or MOSS.
+MOSS uses temporary fourfold caption copies to preserve joint-attention mass,
+retains parent RoPE positions and restores captions after every native block.
+The API schema, preview, offline job and editor carry this optional list.
+Full training can configure it; equipped LoRA/ReLoRA/Control inheritance freezes
+its source input gains. Native conversion keeps the existing floating-source
+requirement: an INT8 source needs the established materialized Full export first.
+The stream uses fine-grid hidden/FFN storage, FP32 detail coefficients and extra
+caption work. Preview sizes are logical element equivalents, not measured VRAM.
+Packed attention and phase CNN replacement remain unported for MOSS. See the
+[phase acceptance and boundaries](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md).

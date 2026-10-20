@@ -584,3 +584,23 @@ test('operator conversion forwards declarations and explicit disabled ridge', as
   assert(source.includes('replace:options.replace'));
   assert(source.includes('target_operators'));
 });
+test('BDR transport preserves zeros and omits absent expert values', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return {data: {success: true}}; } };
+  const api = load('utils/api.ts', { axios: {default: {create: () => client}}, './websocket': {},
+    './globalGenerationSettings': {resolveGlobalAttentionType: value => value ?? 'normal', resolveGlobalAttentionImpl: value => value ?? 'conduit',resolveGlobalAttentionMethod: value => value ?? 'normal'}, './trainingCapabilities': {} });
+  const image = new Blob(['fixture'], {type:'image/png'});
+  const keys = ['strength','width','noise','full_until','end','paste'].map(key => `boundary_relax_${key}`);
+  for (const supplied of [true,false]) {
+    const params = supplied ? Object.fromEntries(keys.map(key => [key,key.endsWith('paste') ? 'exact' : 0])) : {};
+    for (const [name,args] of [['generateInpaint',[params,image,image]],['generateOutpaint',[params,image]]]) {
+      await api[name](...args);
+      assert.deepEqual(keys.map(key => sent.at(-1).get(key)),keys.map(key => supplied ? key.endsWith('paste') ? 'exact' : '0' : null));
+    }
+  }
+  const {boundaryRelaxationWasApplied} = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true,false]) for (const actual of [{boundary_relaxation:{applied}},JSON.stringify({boundary_relaxation:{applied}})])
+    assert.equal(boundaryRelaxationWasApplied({moss_image_actual:actual}),applied);
+  assert.equal(boundaryRelaxationWasApplied({}),undefined);
+});

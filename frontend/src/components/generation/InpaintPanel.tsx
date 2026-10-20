@@ -476,7 +476,7 @@ function isInpaintOptionsTabActive(tabId: InpaintOptionsTabId, params: InpaintPa
     case "seam":
       return (
         (params.seam_structure_strength ?? 0) > 0 ||
-        (params.boundary_relax_strength ?? 0) > 0
+        Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0
       );
     case "cfg":
       return (
@@ -4018,15 +4018,15 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Boundary Relaxation</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
-            Most effective with Seam Structure Continuity &gt; 0. 0 = off.
+            SD/SDXL/MOSS. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
+            Most effective with Seam Structure Continuity &gt; 0. 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
           </p>
           <Slider
             label="Boundary Relax Strength"
             min={0.0}
             max={0.5}
             step={0.05}
-            value={params.boundary_relax_strength ?? 0.0}
+            value={params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength}
             onChange={(e) => setParams({ ...params, boundary_relax_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -4036,7 +4036,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={1}
                 max={6}
                 step={1}
-                value={params.boundary_relax_width ?? 3.0}
+                value={params.boundary_relax_width ?? DEFAULT_PARAMS.boundary_relax_width}
                 onChange={(e) => setParams({ ...params, boundary_relax_width: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4044,7 +4044,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_noise ?? 0.35}
+                value={params.boundary_relax_noise ?? DEFAULT_PARAMS.boundary_relax_noise}
                 onChange={(e) => setParams({ ...params, boundary_relax_noise: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4052,7 +4052,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_full_until ?? 0.37}
+                value={params.boundary_relax_full_until ?? DEFAULT_PARAMS.boundary_relax_full_until}
                 onChange={(e) => setParams({ ...params, boundary_relax_full_until: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4060,7 +4060,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_end ?? 0.55}
+                value={params.boundary_relax_end ?? DEFAULT_PARAMS.boundary_relax_end}
                 onChange={(e) => setParams({ ...params, boundary_relax_end: parseFloat(e.target.value) })}
               />
             </>

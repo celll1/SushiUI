@@ -49,3 +49,7 @@ export function regionalEffectiveMethod(parameters: unknown): string | undefined
   const value = operationRecord(parameters, ["regional_prompt"])?.effective_method;
   return value === "cfg" || value === "attention" ? value : undefined;
 }
+
+export function boundaryRelaxationWasApplied(parameters: unknown): boolean | undefined {
+  return appliedStatus(parameters, ["boundary_relaxation"]);
+}

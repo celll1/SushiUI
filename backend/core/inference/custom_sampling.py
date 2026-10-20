@@ -1399,6 +1399,7 @@ def _bdr_precompute(
     width: float = 3.0,
     full_until: float = 0.37,
     end: float = 0.55,
+    *, sigma_endpoints=None,
 ) -> Optional[dict]:
     """Static BDR state (once, before the loop). Returns a dict:
       b      [1,1,h,w] the keep-side seam-band gate = structure-saliency x depth
@@ -1492,8 +1493,9 @@ def _bdr_precompute(
     idx_E = int(round(min(max(end, 0.0), 1.0) * num_inference_steps))
     idx_F = min(max(idx_F, 0), num_inference_steps - 1)
     idx_E = min(max(idx_E, 0), num_inference_steps - 1)
-    sigma_F = _outpaint_step_sigma(scheduler, scheduler.timesteps[idx_F], idx_F)
-    sigma_E = _outpaint_step_sigma(scheduler, scheduler.timesteps[idx_E], idx_E)
+    sigma_F, sigma_E = sigma_endpoints if sigma_endpoints is not None else (
+        _outpaint_step_sigma(scheduler, scheduler.timesteps[idx_F], idx_F),
+        _outpaint_step_sigma(scheduler, scheduler.timesteps[idx_E], idx_E))
     return {"b": b_t, "s_c": s_c_t, "strip": strip_t,
             "sigma_F": float(sigma_F), "sigma_E": float(sigma_E)}
 

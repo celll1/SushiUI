@@ -1010,7 +1010,7 @@ export interface InpaintParams extends GenerationParams {
   seam_structure_end?: number;
   seam_structure_saliency?: number;
   seam_structure_max_area?: number;
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only): soft-pins a narrow
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS): soft-pins a narrow
   // saliency-gated seam band (annealed soft->hard) so the known-side latent
   // can bend to meet the continuation. Most effective with Seam Structure
   // Continuity > 0. 0 = off.
@@ -1059,7 +1059,7 @@ export interface OutpaintParams extends GenerationParams {
   seam_structure_end?: number;
   seam_structure_saliency?: number;
   seam_structure_max_area?: number;
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only): soft-pins a narrow
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS): soft-pins a narrow
   // saliency-gated seam band (annealed soft->hard) so the known-side latent
   // can bend to meet the continuation. Most effective with Seam Structure
   // Continuity > 0. 0 = off.
@@ -4274,13 +4274,13 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
   if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
   if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
-  formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
-  formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));
-  formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise ?? 0.35));
-  formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until ?? 0.37));
-  formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end ?? 0.55));
-  formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste ?? "feather"));
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
+  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
+  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
+  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
+  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
+  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
@@ -4512,13 +4512,13 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
   if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
   if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
-  formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
-  formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));
-  formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise ?? 0.35));
-  formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until ?? 0.37));
-  formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end ?? 0.55));
-  formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste ?? "feather"));
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
+  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
+  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
+  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
+  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
+  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
   // Automatic outpaint Control for SD/SDXL or native MOSS.
   formData.append("outpaint_controlnet_enable", String(paramsWithImages.outpaint_controlnet_enable ?? false));
   formData.append("outpaint_controlnet_mode", paramsWithImages.outpaint_controlnet_mode ?? "crop_mask");

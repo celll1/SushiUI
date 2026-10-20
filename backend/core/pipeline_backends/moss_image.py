@@ -41,6 +41,9 @@ class MossImageMixin:
             flatten=validate_strength(values['color_flatten_strength'])
             drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
+        from core.models.moss_image.boundary_relaxation import settings as boundary_settings,describe as describe_boundary,BoundaryRelaxation
+        try:boundary_options=boundary_settings(values)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.seam_structure import settings as seam_settings,describe as describe_seam,SeamStructure
         try:seam_options=seam_settings(values)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -163,6 +166,7 @@ class MossImageMixin:
         params['moss_image_actual']['torch_compile']=describe_compile(use_compile)
         params['moss_image_actual']['regional_prompt']=describe_region(region_options,mask_image is not None)
         params['moss_image_actual']['seam_structure']=describe_seam(seam_options,mask_image is not None)
+        params['moss_image_actual']['boundary_relaxation']=describe_boundary(boundary_options,mask_image is not None)
         region_active=mask_image is not None and region_requested(region_options)
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
             input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
@@ -294,6 +298,7 @@ class MossImageMixin:
             source,mask,initial_source=None,None,None
             regional=None
             seam=None
+            boundary=None
             guides=()
             if guide_configs:
                 from core.models.moss_image.reference_guide import prepare as prepare_guides
@@ -336,6 +341,9 @@ class MossImageMixin:
                     if region_active:
                         regional=RegionalPrompt(region_options,mask.clone(),params['moss_image_actual']['regional_prompt'])
                         regional.bind(rows)
+                    if boundary_options['boundary_relax_strength']>0 and not passthrough:
+                        boundary=BoundaryRelaxation(boundary_options,source,mask,params['moss_image_actual']['boundary_relaxation'],
+                            outpaint=bool(values.get('_moss_outpaint_bdr')),paste=values.get('_moss_boundary_paste'),cancel=cancel)
                     if values.get('_moss_outpaint_pin_relax') is not None:
                         from core.models.moss_image.control_outpaint import relax_pin_mask
                         mask=relax_pin_mask(mask,source,values['_moss_outpaint_pin_relax'],(width,height))
@@ -367,8 +375,10 @@ class MossImageMixin:
                 height=height,width=width,steps=steps,cfg=cfg,generator=generators,
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
-                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
+                source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,boundary=boundary,flatten=flattener,fix_steps=fix_steps,progress=progress,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
                 before_step=before_step,conditioning_at_step=conditioning,**extra)
+            if boundary is not None and boundary.record['applied']:
+                warn('MOSS boundary relaxation is experimental; width counts active packed latent cells','boundary_relax_active')
             finish_compile()
             finish_swap()
             model.to('cpu')
@@ -379,7 +389,7 @@ class MossImageMixin:
             if dc_bias is not None:drift_record.update(applied=True,reason='applied')
             params['moss_image_actual']['postprocessing']['color_flatten']['applied']=bool(flatten)
             images=[Image.fromarray(value) for value in pixels]
-            if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]
+            if mask_image is not None:images=[Image.composite(image,init_image,mask_image if boundary is None else boundary.pixel_mask(mask_image,index)) for index,image in enumerate(images)]
             return images,seed,ancestral
         finally:
             cleanup=[finish_compile,finish_swap,session.release]
@@ -411,8 +421,13 @@ class MossImageMixin:
         _,stride=latent_geometry(model)
         ah,aw=spatial_alignment(model)
         canvas,placed,rect=build_outpaint_canvas(input_image,params,align=stride*math.lcm(ah,aw))
-        mask=build_outpaint_mask(canvas.size,rect,params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
-        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0}
+        from core.models.moss_image.boundary_relaxation import settings as boundary_settings
+        from core.inference.outpaint_utils import build_paste_alpha,paste_preserved_region
+        try:boundary_options=boundary_settings(params)
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
+        boundary_on=boundary_options['boundary_relax_strength']>0
+        mask=build_outpaint_mask(canvas.size,rect,0 if boundary_on else params.get('mask_blur',OUTPAINT_DEFAULTS['mask_blur']))
+        work={**params,'width':canvas.width,'height':canvas.height,'mask_blur':0,'_moss_outpaint_bdr':True}
         outpaint_control=None
         if params.get('outpaint_controlnet_enable',OUTPAINT_DEFAULTS['outpaint_controlnet_enable']):
             from core.models.moss_image.control_outpaint import canvas_condition
@@ -421,6 +436,7 @@ class MossImageMixin:
                 work['controlnet_images']=[*(params.get('controlnet_images') or []),record]
                 work['controlnets']=[*(params.get('controlnets') or [{} for _ in params.get('controlnet_images') or []]),{}]
             if outpaint_control['mode']=='crop_mask':
+                work['_moss_boundary_paste']='exact'
                 from core.models.moss_image.control_outpaint import pin_relaxation
                 work['_moss_outpaint_pin_relax'],outpaint_control['pin_relax']=pin_relaxation(params,canvas.size,rect)
         images,seed,ancestral=self._moss_image_run(work,progress_callback,step_callback,init_image=canvas,mask_image=mask)
@@ -428,7 +444,13 @@ class MossImageMixin:
             if 'pin_relax' in outpaint_control:
                 outpaint_control['pin_relax']['applied']=work['moss_image_actual'].pop('outpaint_pin_relax_applied',False)
             work['moss_image_actual']['outpaint_control']=outpaint_control
-        for image in images:image.paste(placed,rect[:2])
+        boundary_record=work['moss_image_actual']['boundary_relaxation']
+        alpha=build_paste_alpha(rect,canvas.size,2.*stride,float(stride)) if boundary_on and boundary_record.get('effective_paste')=='feather' and boundary_record['paste_applied'] else None
+        if alpha is not None:
+            from api.generation_status import add_warning
+            add_warning(f'MOSS boundary feather paste retains model rendering in salient keep-side cells within a {3*stride}-pixel seam transition; the deep interior stays exact',code='boundary_relax_feather_nonexact')
+        images=[paste_preserved_region(image,placed,rect,alpha) for image in images]
+        boundary_record['paste_strip_pixels']=3*stride if alpha is not None else 0
         params['moss_image_actual']=work['moss_image_actual']
         for key in ('vision_encoder_name','vision_encoder_hash'):
             if key in work:params[key]=work[key]

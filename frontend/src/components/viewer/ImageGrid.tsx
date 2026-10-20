@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -2076,7 +2076,7 @@ export default function ImageGrid() {
                             )}
                             {(selectedImage.parameters?.boundary_relax_strength ?? 0) > 0 && (
                               <div>
-                                <span className="text-gray-500">Boundary Relax Strength:</span> {selectedImage.parameters.boundary_relax_strength}
+                                <span className="text-gray-500">Boundary Relax Strength:</span> {selectedImage.parameters.boundary_relax_strength}{boundaryRelaxationWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                 {' '}(width: {selectedImage.parameters?.boundary_relax_width ?? 3.0}, noise: {selectedImage.parameters?.boundary_relax_noise ?? 0.35}, full until: {selectedImage.parameters?.boundary_relax_full_until ?? 0.37}, end: {selectedImage.parameters?.boundary_relax_end ?? 0.55}, paste: {selectedImage.parameters?.boundary_relax_paste ?? 'feather'})
                               </div>
                             )}

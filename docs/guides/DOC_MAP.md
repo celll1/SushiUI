@@ -402,3 +402,4 @@ and must not be referenced as current contracts.
 - [MOSS edit input resizing](../audits/MOSS_IMAGE_EDIT_RESIZE_2026_10.md): image/latent filters, physical raw codec interpolation, inpaint API transport, mask protection and CPU/official-VAE acceptance.
 - [MOSS CFG and Color Flatten](../audits/MOSS_IMAGE_COLOR_FLATTEN_2026_10.md): capability correction, shared decoded RGB smoothing, protected pixels, effective metadata and scoped CPU/frontend acceptance.
 - [MOSS spatial operators](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md): packed/CNN/phase CNN joint-caption semantics, calibrated conversion and strict artifact binding.
+- [MOSS boundary relaxation](../audits/MOSS_IMAGE_BOUNDARY_RELAXATION_2026_10.md): native-flow soft/noised pins, salient feather preservation, applied receipts and CPU acceptance.

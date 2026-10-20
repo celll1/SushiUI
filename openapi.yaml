@@ -20812,7 +20812,7 @@ components:
               minimum: 0.0
               maximum: 0.5
               description: |
-                SD/SDXL only. Boundary Determinism Relaxation: instead of hard-pinning
+                SD/SDXL/MOSS. Boundary Determinism Relaxation: instead of hard-pinning
                 the known side of the repaint mask boundary each step, soft-pin a narrow
                 SSC-saliency-gated known-side seam band (annealed soft->hard, with a
                 small scheduled noise term), so the adjacent known-side latent can bend
@@ -20824,14 +20824,14 @@ components:
               type: number
               default: 3.0
               minimum: 1.0
-              description: "BDR known-side seam-band width, in latent cells."
+              description: "BDR known-side seam-band width, in active latent cells (MOSS normally uses 16-pixel packed cells)."
               example: 3.0
             boundary_relax_noise:
               type: number
               default: 0.35
               minimum: 0.0
               maximum: 1.0
-              description: "BDR band-noise amount as a fraction of the x0-posterior standard deviation at each step."
+              description: "BDR band-noise amount as a fraction of the x0-posterior standard deviation at each step. MOSS uses flow_sigma/(1-flow_sigma), reuses init noise and applies this only to outpaint clean projection."
               example: 0.35
             boundary_relax_full_until:
               type: number
@@ -20851,7 +20851,7 @@ components:
               type: string
               default: "feather"
               enum: ["feather", "exact"]
-              description: "BDR seam-strip paste variant (outpaint-relevant; inpaint keeps its own compositing): 'feather' | 'exact'."
+              description: "BDR seam-strip paste variant (outpaint-relevant; inpaint keeps its own compositing): 'feather' | 'exact'. MOSS retains only salient rendered keep-side cells with a three-packed-cell paste transition; crop-mask Control forces effective exact paste and records the override."
               example: "feather"
 
     OutpaintRequest:
@@ -21139,7 +21139,7 @@ components:
               minimum: 0.0
               maximum: 0.5
               description: |
-                SD/SDXL only. Boundary Determinism Relaxation: instead of hard-pinning
+                SD/SDXL/MOSS. Boundary Determinism Relaxation: instead of hard-pinning
                 the known boundary each step, soft-pin a narrow SSC-saliency-gated
                 keep-side seam band (annealed from soft early to a full hard pin late,
                 with a small scheduled noise term), so the immediately-adjacent
@@ -21159,7 +21159,7 @@ components:
               default: 0.35
               minimum: 0.0
               maximum: 1.0
-              description: "BDR band-noise amount as a fraction of the x0-posterior standard deviation at each step."
+              description: "BDR band-noise amount as a fraction of the x0-posterior standard deviation at each step. MOSS uses flow_sigma/(1-flow_sigma), reuses init noise and applies this only to outpaint clean projection."
               example: 0.35
             boundary_relax_full_until:
               type: number

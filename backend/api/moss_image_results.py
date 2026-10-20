@@ -55,6 +55,12 @@ def finish_moss_generation(images, *, db, params, generation_type, generation_id
                 inloop["applied"] = any(item.get("applied") and item.get("batch_index") == index
                     for step in inloop.get("steps", []) for item in step.get("items", []))
                 inloop["image_index"] = index
+            boundary = item_params['moss_image_actual'].get('boundary_relaxation')
+            if isinstance(boundary, dict):
+                boundary['image_index'] = index
+                boundary['batch_applied'] = boundary['applied']
+                boundary['paste_applied'] = any(item.get('paste_applied') and item.get('batch_index') == index for item in boundary.get('items', []))
+                boundary['applied'] = any(item.get('applied') and item.get('batch_index') == index for item in boundary.get('items', []))
             seam = item_params["moss_image_actual"].get("seam_structure")
             if isinstance(seam, dict):
                 seam["batch_applied"] = seam["applied"]

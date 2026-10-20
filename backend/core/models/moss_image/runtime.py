@@ -12,7 +12,7 @@ from .vendor.pipeline_moss_image import _validate_skip_layers
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
-                   strength=None, mask=None, initial_source=None, regional=None, seam=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
+                   strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
                    sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
     from api.param_defaults import GENERATION_DEFAULTS as D
@@ -59,6 +59,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         control=control,control_images=control_images,control_strength=control_strength)
     shape=(positive.shape[0],channels,height//stride,width//stride)
     guides=tuple(reference_guides or ())
+    if boundary is not None and (source is None or mask is None or boundary.shape!=shape):raise ValueError('MOSS BDR requires matching source latents and repaint mask')
     if seam is not None and (source is None or mask is None or seam.shape!=shape):raise ValueError('MOSS seam correction requires matching source latents and repaint mask')
     if regional is not None and (source is None or mask is None):raise ValueError('MOSS regional prompts require source latents and a repaint mask')
     if regional is not None and (regional.mask.shape!=(shape[0],1,shape[2],shape[3]) or regional.mask.device!=device):
@@ -100,6 +101,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         strength=None if source is None else strength,fix_steps=fix_steps)
     times=scheduler.timesteps[start:]
     sigmas=scheduler.sigmas[start:]
+    if boundary is not None:boundary.prepare(scheduler,noise,mask)
     if start:
         scheduler.set_begin_index(start)
     initial=source if initial_source is None else torch.where(mask>0,initial_source,source)
@@ -192,6 +194,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         if independent:
             from .guidance import style_marginals
             prediction=style_marginals(prediction,conditional,skipped,styled,styled_skipped,groups,scales,slg_scale)
+        if boundary is not None:prediction=boundary.velocity(latents,prediction,sigma,index=index,stage=stage)
         if not torch.isfinite(prediction).all():raise ValueError('MOSS denoising prediction is nonfinite')
         prediction=clip_prediction(prediction,guidance)
         if regional is not None:
@@ -283,7 +286,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                     trial=latents+(stage.midpoint-sigmas[index])*prediction
                     if source is not None and mask is not None:
                         original=(1-stage.midpoint)*source+stage.midpoint*noise
-                        trial=trial*mask+original*(1-mask)
+                        pin=mask if boundary is None else boundary.pin_mask(mask,stage.midpoint,index=index,stage='midpoint_pin')
+                        trial=trial*pin+original*(1-pin)
                     cancel_check()
                     velocity=predict(trial,time.new_tensor(stage.midpoint*scheduler.config.num_train_timesteps),active,stage.midpoint,'midpoint')
                 latents=stage.scale*(latents+(stage.down-sigmas[index])*velocity)
@@ -298,7 +302,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 trial=latents+delta*prediction
                 if source is not None and mask is not None:
                     original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
-                    trial=trial*mask+original*(1-mask)
+                    pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='corrector_pin')
+                    trial=trial*pin+original*(1-pin)
                 cancel_check()
                 corrected=predict(trial,sigmas[index+1]*scheduler.config.num_train_timesteps,active,sigmas[index+1],"corrector")
                 latents=latents+delta*(prediction+corrected)*.5
@@ -314,7 +319,8 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                         trial=latents+offset*direction
                         if source is not None and mask is not None:
                             original=(1-sigma)*source+sigma*noise
-                            trial=trial*mask+original*(1-mask)
+                            pin=mask if boundary is None else boundary.pin_mask(mask,sigma,index=index,stage='rk_pin')
+                            trial=trial*pin+original*(1-pin)
                         cancel_check()
                         return predict(trial,sigma*scheduler.config.num_train_timesteps,active,sigma,role)
                     k2=rk_stage(prediction,delta*.5,midpoint,'prk2')
@@ -361,8 +367,9 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                     raise ValueError('MOSS in-loop flatten produced nonfinite latents')
             if source is not None and mask is not None:
                 original=(1-sigmas[index+1])*source+sigmas[index+1]*noise
-                latents=latents*mask+original*(1-mask)
-                clean=clean*mask+source*(1-mask)
+                pin=mask if boundary is None else boundary.pin_mask(mask,sigmas[index+1],index=index,stage='post_step_pin')
+                latents=latents*pin+original*(1-pin)
+                clean=clean*pin+source*(1-pin)
             if progress is not None:
                 progress(index+1,len(times),clean)
         cancel_check()

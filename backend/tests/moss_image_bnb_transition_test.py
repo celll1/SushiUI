@@ -1,5 +1,6 @@
 """Actual bnb CPU state transport; CUDA optimizer updates remain a separate gate."""
 from copy import deepcopy
+import json
 from types import SimpleNamespace
 import pytest
 import torch
@@ -85,8 +86,24 @@ def groups(model,mode,reverse=False):
 @pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
 @pytest.mark.parametrize('target',['hybrid','parent'])
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
-def test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kind,storage,mode,target,dtype,*,damage=None):
-    model=tiny(dtype=dtype);decl=read_vae_declaration(native_metadata(codec()));attach(model,decl);model._moss_refiner_codec=decl
+def test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kind,storage,mode,target,dtype,*,damage=None,width=6):
+    model=tiny(dtype=dtype);vae=codec();decl=read_vae_declaration(native_metadata(vae));attach(model,decl);model._moss_refiner_codec=decl
+    model.local_refiner_training_mode='joint'
+    original_manifest=deepcopy(model.local_refiner_manifest)
+    from safetensors.torch import save_file
+    from core.models.components.local_refiner import metadata_for
+    from moss_image_native_test import CONFIG
+    source=tmp_path/'source.safetensors'
+    source_state={n:v.contiguous() for n,v in model.state_dict().items()}
+    source_state.update({'vae.'+n:v.contiguous() for n,v in vae.state_dict().items()})
+    save_file(source_state,str(source),metadata=dict(
+        model_type='moss_image',moss_image_config=json.dumps(dict(CONFIG,num_layers=4)),**native_metadata(vae),**metadata_for(model)))
+    source.with_name('source_state.json').write_text(json.dumps(dict(global_step=14,gradient_accumulation_steps=2,
+        local_refiner_state=dict(manifest=original_manifest,mode='joint'))),encoding='utf-8')
+    from core.models.moss_image.model import load_transformer
+    reloaded=load_transformer(source,dtype=dtype)
+    for name,value in model.state_dict().items():
+        torch.testing.assert_close(value,reloaded.state_dict()[name],rtol=0,atol=0)
     old=optimizer(kind,groups(model,'joint'),storage);initialize(old)
     names=owner(model)._build_ema_param_name_map();saved=old.state_dict()
     saved['_sushi_param_names']=[[names[id(p)] for p in g['params']] for g in old.param_groups];saved['_sushi_opt_class']=type(old).__name__
@@ -96,10 +113,19 @@ def test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kin
         name=max((n for n in rows if ('latent_detail_refiner.' in n)==(damage=='refiner')),key=lambda n:rows[n]['state1'].numel())
         key='state2' if 'state2' in rows[name] else 'state1';rows[name][key]=torch.zeros(rows[name]['state1'].numel()+3,dtype=rows[name][key].dtype)
     file=tmp_path/'native-bnb.pt';torch.save(saved,file);saved=torch.load(file,map_location='cpu',weights_only=True)
-    configure_training_topology(model,config(spec=spec_for(model,hybrid=True,parent=target=='parent'),latent_refiner='inherit'),resuming=True)
-    model.local_refiner_training_mode=mode
-    for n,p in model.named_parameters():p.requires_grad_(mode=='joint' or n.startswith('latent_detail_refiner.')==(mode=='refiner_only'))
-    current=optimizer(kind,groups(model,mode,reverse=True),storage);trainer=owner(model)
+    options=config(spec=spec_for(model,hybrid=True,parent=target=='parent'),latent_refiner='inherit',
+        latent_refiner_width=width,latent_refiner_resize_policy='truncate' if width<6 else 'preserve',
+        latent_refiner_training_mode=mode,bundle_vae=True)
+    trainer=owner(model);trainer.config=options;trainer.model_path=str(source);trainer.vae=vae;trainer.seed=23
+    configure_training_topology(model,options,resuming=True)
+    from core.models.moss_image.local_refiner import configure_training,prepare_training
+    configure_training(trainer);prepare_training(model)
+    assert model.latent_detail_refiner.spec.width==width
+    prior=dict(reloaded.named_parameters())
+    for name,parameter in model.named_parameters():
+        if name in prior and not name.startswith('latent_detail_refiner.'):
+            torch.testing.assert_close(parameter,prior[name],rtol=0,atol=0)
+    current=optimizer(kind,groups(model,mode,reverse=True),storage)
     baseline=deepcopy(model.state_dict())
     try:
         states=prepare_optimizer(trainer,[current],[saved])
@@ -111,18 +137,21 @@ def test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kin
     paths=[[trainer._build_ema_param_name_map()[id(p)] for p in g['params']] for g in current.param_groups]
     assert BaseTrainer._load_optimizer_state_by_parameter_name(trainer,current,states[0],states[0]['_sushi_param_names'],paths,'native-bnb.pt')
     active={id(p) for g in current.param_groups for p in g['params']};parked=getattr(trainer,'_local_refiner_parked',{}).get('entries',{})
-    compared=0
+    compared=0;reset=[]
     for n,p in model.named_parameters():
         name='transformer.'+n
         if name not in rows:assert not current.state.get(p);continue
         row=current.state.get(p) if id(p) in active else parked[name]['state']
+        if width!=6 and n.startswith('latent_detail_refiner.'):
+            assert not row;reset.append(name);continue
         same(row,rows[name])
         for key,value in row.items():
             if torch.is_tensor(value):assert value.dtype==rows[name][key].dtype and value.device.type=='cpu'
         for key in ('state1','state2'):
             if key in row:torch.testing.assert_close(decoded(row,key),decoded(rows[name],key),rtol=0,atol=0)
         compared+=1
-    assert compared==len(rows)
+    assert compared+len(reset)==len(rows)
+    if width!=6:assert reset
     same(original,old.state_dict()|{'_sushi_opt_class':type(old).__name__,'_sushi_param_names':original['_sushi_param_names']})
     again=optimizer(kind,groups(model,mode),storage);again_paths=[[trainer._build_ema_param_name_map()[id(p)] for p in g['params']] for g in again.param_groups]
     loaded=current.state_dict();loaded['_sushi_param_names']=paths;loaded['_sushi_opt_class']=type(current).__name__
@@ -139,3 +168,23 @@ def test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kin
 def test_moss_bnb_bad_individual_moment_refuses_before_install(tmp_path,kind,mode,damage,storage):
     with pytest.raises(ValueError,match='moment|shape'):
         test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kind,storage,mode,'hybrid',torch.float32,damage=damage)
+
+
+@pytest.mark.parametrize('kind',CLASSES)
+@pytest.mark.parametrize('storage',['quantized','clipped_float'])
+@pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
+@pytest.mark.parametrize('target',['hybrid','parent'])
+@pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
+@pytest.mark.parametrize('width',[4,8])
+def test_bnb_width_topology_migration_uses_native_configuration_port(tmp_path,kind,storage,mode,target,dtype,width):
+    test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kind,storage,mode,target,dtype,width=width)
+
+
+@pytest.mark.parametrize('kind',CLASSES)
+@pytest.mark.parametrize('storage',['quantized','clipped_float'])
+@pytest.mark.parametrize('mode',['joint','refiner_only','base_only'])
+@pytest.mark.parametrize('width',[4,8])
+def test_bnb_bad_resized_refiner_moments_refuse_before_reset(tmp_path,kind,storage,mode,width):
+    with pytest.raises(ValueError,match='moment|shape'):
+        test_moss_refiner_topology_transport_preserves_native_bnb_state(tmp_path,kind,storage,mode,'parent',torch.float32,
+            damage='refiner',width=width)

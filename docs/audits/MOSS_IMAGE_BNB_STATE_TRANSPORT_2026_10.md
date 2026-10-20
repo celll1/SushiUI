@@ -78,3 +78,5 @@ After all jobs exited, the final dry run proposes961 synthetic state payloads
 files. No deletion is performed. The main checkout retains the ignored ledger
 and `local/moss-bnb-state-20261021/cleanup-proposal.json`; deletion requires
 owner authorization and another fresh dry run.
+
+Follow-up: [bnb refiner width migration](MOSS_IMAGE_BNB_REFINER_WIDTH_2026_10.md) extends CPU configuration/state acceptance to grow/truncate, real source bundle reload and validated branch-moment reset. It does not establish update-kernel or API-worker training parity.

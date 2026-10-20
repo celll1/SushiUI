@@ -107,7 +107,9 @@ def save_image_with_metadata(
     applied = not isinstance(flatten_record, dict) or flatten_record.get("applied") is not False
     if color_flatten_strength and int(color_flatten_strength) > 0 and applied:
         metadata.add_text("color_flatten_strength", str(int(color_flatten_strength)))
-    if params.get("vae_drift_correction"):
+    drift_record = post.get("vae_drift_correction") if isinstance(post, dict) else None
+    drift_applied = not isinstance(drift_record, dict) or drift_record.get("applied") is not False
+    if params.get("vae_drift_correction") and drift_applied:
         metadata.add_text("vae_drift_correction", "true")
     if params.get("flatten_in_loop"):
         metadata.add_text("flatten_in_loop", "true")

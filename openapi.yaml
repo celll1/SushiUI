@@ -20509,14 +20509,18 @@ components:
             vae_drift_correction:
               type: boolean
               default: false
+              example: false
               description: |
-                VAE DC-drift correction (img2img/inpaint only). Subtracts the
-                per-channel DC bias the VAE round-trip introduces
-                (mean(decode(encode(input))) - mean(input)) from the final decode,
-                then clips to valid range. Adds ONE reference decode when enabled.
-                Strength-independent (corrects a VAE property, not a denoise
-                property). Implemented for SD1.5/SDXL; accepted-but-ignored (with a
-                warning) on the DiT architectures.
+                RGB VAE DC correction for SD1.5/SDXL and MOSS image editing.
+                Subtract mean(decode(encode(prepared input))) - mean(prepared input)
+                in [0,1] RGB space, after Color Flatten and before mask composition.
+                MOSS reuses deterministic source latents for one extra reference
+                decode with the active VAE and current tiling. The measured bias is
+                independent of denoising strength; all batch outputs share it.
+                Zero-strength/empty-mask edits remain unchanged by this option.
+                MOSS records enabled/applied, reference decode count and RGB bias
+                under moss_image_actual.postprocessing.vae_drift_correction.
+                Other DiT paths still accept but ignore this flag with a warning.
 
     InpaintRequest:
       allOf:
@@ -20590,13 +20594,18 @@ components:
             vae_drift_correction:
               type: boolean
               default: false
+              example: false
               description: |
-                VAE DC-drift correction (img2img/inpaint only). Subtracts the
-                per-channel DC bias the VAE round-trip introduces
-                (mean(decode(encode(input))) - mean(input)) from the final decode,
-                then clips to valid range. Adds ONE reference decode when enabled.
-                Strength-independent. Implemented for SD1.5/SDXL; accepted-but-
-                ignored (with a warning) on the DiT architectures.
+                RGB VAE DC correction for SD1.5/SDXL and MOSS image editing.
+                Subtract mean(decode(encode(prepared input))) - mean(prepared input)
+                in [0,1] RGB space, after Color Flatten and before mask composition.
+                MOSS reuses deterministic source latents for one extra reference
+                decode with the active VAE and current tiling. The measured bias is
+                independent of denoising strength; all batch outputs share it.
+                Zero-strength/empty-mask edits remain unchanged by this option.
+                MOSS records enabled/applied, reference decode count and RGB bias
+                under moss_image_actual.postprocessing.vae_drift_correction.
+                Other DiT paths still accept but ignore this flag with a warning.
             mask_blur:
               type: integer
               default: 4
@@ -20826,12 +20835,18 @@ components:
             vae_drift_correction:
               type: boolean
               default: false
+              example: false
               description: |
-                VAE DC-drift correction. Subtracts the per-channel DC bias the
-                VAE round-trip introduces from the final decode. Implemented
-                for SD1.5/SDXL; accepted-but-ignored (with a warning) on the
-                DiT architectures. Only affects the generated region -- the
-                preserved rect is pasted back afterward regardless.
+                RGB VAE DC correction for SD1.5/SDXL and MOSS image editing.
+                Subtract mean(decode(encode(prepared input))) - mean(prepared input)
+                in [0,1] RGB space, after Color Flatten and before mask composition.
+                MOSS reuses deterministic source latents for one extra reference
+                decode with the active VAE and current tiling. The measured bias is
+                independent of denoising strength; all batch outputs share it.
+                Zero-strength/empty-mask edits remain unchanged by this option.
+                MOSS records enabled/applied, reference decode count and RGB bias
+                under moss_image_actual.postprocessing.vae_drift_correction.
+                Other DiT paths still accept but ignore this flag with a warning.
             canvas_width:
               type: integer
               multipleOf: 16
@@ -22040,7 +22055,7 @@ components:
           description: Nonzero requested Color Flatten strength, stringified on DB records. MOSS effective status is in parameters.moss_image_actual.postprocessing.color_flatten.applied. The PNG compatibility chunk is omitted for MOSS passthrough images; the full JSON keeps the request and actual status.
         vae_drift_correction:
           type: string
-          description: Whether VAE drift correction was applied after decode. Stringified boolean; emitted only when enabled.
+          description: Requested VAE drift-correction flag, stringified on DB records. MOSS effective application is in parameters.moss_image_actual.postprocessing.vae_drift_correction.applied. MOSS passthrough PNGs omit the flat compatibility chunk while JSON retains the request and actual status.
         flatten_in_loop:
           type: string
           description: Whether in-loop background flattening was enabled. Stringified boolean; emitted only when enabled.

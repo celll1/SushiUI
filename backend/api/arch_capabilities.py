@@ -924,7 +924,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer"}:
+    if _feature not in {"moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_drift_correction"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1024,13 +1024,10 @@ for _a in ["sd15", "sdxl", "zimage", "ideogram4", "lens", "minit2i", "anima", "k
     _add(_a, "attention_impl",
          "attention_impl is only consumed by the FLUX.2 inference path; this architecture is conduit-only or ignores it")
 
-# VAE DC-drift correction (img2img/inpaint): the reference round-trip decode is
-# implemented in the SD1.5/SDXL custom img2img/inpaint sampling loops. The DiT
-# archs use bespoke, PIL-returning decode funnels with arch-specific latent
-# normalization, so the correction is accepted but not applied there.
-for _a in _DIT_ARCHS:
+# SD/SDXL and MOSS measure source-codec RGB drift before protected composition.
+for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "vae_drift_correction",
-         "VAE DC-drift correction is only implemented for the SD1.5/SDXL img2img/inpaint decode path")
+         "VAE DC-drift correction is only implemented for SD1.5/SDXL and MOSS image editing")
 
 # In-loop hard-flatten: the decode -> flat-region hard-replace -> encode -> latent
 # injection is implemented in the SD1.5/SDXL custom sampling loops (Euler-validated

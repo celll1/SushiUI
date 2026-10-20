@@ -10,7 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
-import { colorFlattenWasApplied } from "@/utils/postprocessingMetadata";
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -1476,7 +1476,7 @@ export default function ImageGrid() {
                   )}
                   {selectedImage.vae_drift_correction === 'True' && (
                     <div>
-                      <span className="text-gray-400">VAE Drift Correction:</span> enabled
+                      <span className="text-gray-400">VAE Drift Correction:</span> enabled{vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
                   {selectedImage.flatten_in_loop === 'True' && (

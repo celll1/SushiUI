@@ -259,7 +259,7 @@ test('gallery identifies requested but unapplied Color Flatten', () => {
   assert(source.includes('colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });
 
-test('all edit transports preserve explicit fixed-step false and defer omitted defaults to the server', async () => {
+test('all edit transports preserve explicit boolean options and defer omitted defaults to the server', async () => {
   const sent = [];
   const client = {
     interceptors: { request: { use() {} }, response: { use() {} } },
@@ -276,8 +276,8 @@ test('all edit transports preserve explicit fixed-step false and defer omitted d
     './trainingCapabilities': {},
   });
   const image = new Blob(['fixture'], { type: 'image/png' });
-  for (const value of [true, false, undefined, null]) {
-    const params = { prompt: 'a cat', img2img_fix_steps: value };
+  for (const key of ['img2img_fix_steps', 'vae_drift_correction']) for (const value of [true, false, undefined, null]) {
+    const params = { prompt: 'a cat', [key]: value };
     for (const [name, url, args] of [
       ['generateImg2Img', '/generate/img2img', [params, image]],
       ['generateInpaint', '/generate/inpaint', [params, image, image]],
@@ -286,8 +286,36 @@ test('all edit transports preserve explicit fixed-step false and defer omitted d
       await api[name](...args);
       const actual = sent.at(-1);
       assert.equal(actual.url, url);
-      assert.equal(actual.form.get('img2img_fix_steps'), value == null ? null : String(value));
-      assert.equal(params.img2img_fix_steps, value);
+      assert.equal(actual.form.get(key), value == null ? null : String(value));
+      assert.equal(params[key], value);
     }
   }
+});
+
+test('effective drift status reads structured and flat PNG receipts without changing requested flags', () => {
+  const { vaeDriftCorrectionWasApplied, colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { vae_drift_correction: { enabled: true, applied }, color_flatten: { applied: !applied } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { vae_drift_correction: true, moss_image_actual: value };
+      const before = JSON.stringify(parameters);
+      assert.equal(vaeDriftCorrectionWasApplied(parameters), applied);
+      assert.equal(colorFlattenWasApplied(parameters), !applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+});
+
+test('malformed or missing drift receipts stay unknown and do not borrow another effect status', () => {
+  const { vaeDriftCorrectionWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: 'null' },
+    { moss_image_actual: [] }, { moss_image_actual: { postprocessing: { color_flatten: { applied: true } } } },
+    { moss_image_actual: { postprocessing: { vae_drift_correction: { applied: 'false' } } } }]) {
+    assert.equal(vaeDriftCorrectionWasApplied(parameters), undefined);
+  }
+});
+
+test('gallery identifies requested drift correction that was not applied', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(source.includes('vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
 });

@@ -36,8 +36,10 @@ class MossImageMixin:
         defaults=image_defaults_for_arch('moss_image')
         for key in ('vision_encoder_name','vision_encoder_hash'):params.pop(key,None)
         values={**defaults,**params}
-        from core.models.moss_image.postprocessing import validate_strength,to_uint8
-        try:flatten=validate_strength(values['color_flatten_strength'])
+        from core.models.moss_image.postprocessing import validate_strength,validate_drift,measure_dc_bias,to_uint8
+        try:
+            flatten=validate_strength(values['color_flatten_strength'])
+            drift=validate_drift(values['vae_drift_correction'])
         except ValueError as exc:raise ValidationError(str(exc)) from exc
         from core.models.moss_image.reference_guide import partition_entries,describe as describe_guide
         try:control_records,control_configs,guide_configs=partition_entries(values.get('controlnets'),values.get('controlnet_images'),allow_styles=True)
@@ -135,6 +137,10 @@ class MossImageMixin:
         if init_image is not None:params['moss_image_actual']['sampling']['edit_schedule']=dict(fix_steps=fix_steps,
             applied=False,requested_steps=steps,effective_steps=0,grid_scope='passthrough')
         params['moss_image_actual']['postprocessing']=dict(color_flatten=dict(strength=flatten,applied=False))
+        drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
+            input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
+        params['moss_image_actual']['postprocessing']['vae_drift_correction']=drift_record
+        dc_bias=None
         reference_key='external_references' if external_vision is not None else 'native_references'
         if references:
             params['moss_image_actual'][reference_key]=dict(format=processor_receipt['format'] if external_vision is not None else 'qwen-native-images-v1',
@@ -271,7 +277,16 @@ class MossImageMixin:
                 cancel()
                 vae.to(device)
                 pixels=torch.from_numpy(np.array(init_image,dtype=np.float32)/127.5-1).permute(2,0,1)[None].to(device)
-                source=encode_images(vae,pixels,sample=False).repeat(batch,1,1,1)
+                source=encode_images(vae,pixels,sample=False)
+                if drift:
+                    cancel()
+                    with torch.no_grad():reference=decode_latents(vae,source)
+                    drift_record['reference_decodes']=1
+                    dc_bias=measure_dc_bias(reference,pixels)
+                    drift_record.update(rgb_bias=dc_bias.flatten().detach().cpu().tolist(),reason='measured')
+                    del reference
+                    cancel()
+                source=source.repeat(batch,1,1,1)
                 vae.to('cpu')
                 if mask_image is not None:
                     mask=torch.from_numpy(np.array(mask_image,dtype=np.float32)/255)[None,None]
@@ -307,7 +322,8 @@ class MossImageMixin:
             cancel()
             vae.to(device)
             with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
-            pixels=to_uint8(decoded,flatten)
+            pixels=to_uint8(decoded,flatten,dc_bias)
+            if dc_bias is not None:drift_record.update(applied=True,reason='applied')
             params['moss_image_actual']['postprocessing']['color_flatten']['applied']=bool(flatten)
             images=[Image.fromarray(value) for value in pixels]
             if mask_image is not None:images=[Image.composite(image,init_image,mask_image) for image in images]

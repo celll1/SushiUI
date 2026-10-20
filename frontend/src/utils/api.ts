@@ -3315,7 +3315,7 @@ export const generateImg2Img = async (
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
@@ -4260,7 +4260,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("mask_blur", String(paramsWithImages.mask_blur || 4));
   // Regional additional prompt (SD/SDXL only): conditions ONLY the repaint mask region
   formData.append("region_prompt", paramsWithImages.region_prompt || "");
@@ -4603,7 +4603,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
   formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
   formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
   formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));

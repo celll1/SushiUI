@@ -185,6 +185,8 @@ class MossImageMixin:
             ancestral_seeds=[ancestral+i for i in range(batch)],sampling=dict(effective_steps=0,model_evaluations=0,guidance=guidance,guidance_trace=[],nag=dict(options=nag,native_sigma_end=native_cutoff(nag),paired_evaluations=0)))
         from core.models.moss_image.vae_override import receipt as vae_override_receipt
         params['moss_image_actual']['vae_override']=vae_override_receipt(self,params)
+        from core.models.moss_image.runtime_quantization import describe as describe_runtime_quantization
+        params['moss_image_actual']['runtime_quantization']=describe_runtime_quantization(self.moss_image_components,values)
         params['moss_image_actual']['keep_hot']=residency.record
         params['moss_image_actual']['vae_tiling']=describe_tiling(tile_options)
         from core.models.moss_image.text_override import receipt as text_override_receipt
@@ -260,6 +262,15 @@ class MossImageMixin:
         def warn(message,code):
             from api.generation_status import add_warning
             add_warning(message,code=code)
+        if not passthrough:
+            topology=getattr(model,'_residual_unet_spec',None)
+            if topology is not None:
+                from core.rewiring.spec import preview_native_plan
+                try:preview_native_plan(topology,height//stride,width//stride)
+                except ValueError as exc:raise ValidationError(str(exc)) from exc
+            from core.models.moss_image.runtime_quantization import apply as apply_runtime_quantization
+            params['moss_image_actual']['runtime_quantization']=apply_runtime_quantization(self,values,
+                warn=warn,cancel=cancel,progress=progress_callback)
         session=make_session(lora_manager._resolve_lora_path,warn,base_latent=getattr(self,'base_latent_identity',None))
         control=None
         conductor=None

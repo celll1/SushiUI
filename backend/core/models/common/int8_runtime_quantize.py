@@ -82,6 +82,8 @@ __all__ = [
     "INT8_MIN_WORK_N",
     "ARCH_QUANT_POLICY",
     "RUNTIME_INT8_ARCHS",
+    "CONVROT_RUNTIME_INT8_ARCHS",
+    "runtime_int8_archs",
     "QUANTIZED_LINEAR_ARCHS",
     "ARCH_DISPLAY_NAMES",
     "arch_names",
@@ -429,6 +431,14 @@ ARCH_QUANT_POLICY: Dict[str, Dict[str, object]] = {
 # to act on.
 RUNTIME_INT8_ARCHS = ("anima", "krea2", "flux2", "ideogram4", "ltx2", "acestep",
                       "zimage", "ming_image_01")
+
+# Native ConvRot uses a separate converter and fixed GEMM, not mixed int8/e4m3.
+CONVROT_RUNTIME_INT8_ARCHS = ("moss_image",)
+
+
+def runtime_int8_archs():
+    return (*RUNTIME_INT8_ARCHS, *CONVROT_RUNTIME_INT8_ARCHS)
+
 
 # Architectures whose LOADERS swap in the weight-only quantized Linear classes
 # (``Fp8Linear`` / ``Int8Linear``), i.e. the archs where a quantized-GEMM path

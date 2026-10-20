@@ -1,5 +1,9 @@
 "use client";
 
+import RuntimeTextQuantization from "./RuntimeTextQuantization";
+import { runtimeInt8Description } from "@/utils/archConstraints";
+
+
 import type { Img2ImgParams as ApiImg2ImgParams } from "@/utils/api";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -3726,7 +3730,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 )}
                 {params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
-                    INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                    {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                   </p>
                 )}
               </div>
@@ -3757,13 +3761,20 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             {params.unet_quantization === "int8" && (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                 <p className="text-xs text-blue-200">
-                  INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                  {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                 </p>
               </div>
             )}
           </>
         )}
 
+        <RuntimeTextQuantization
+          caps={archCapabilities}
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          value={params.text_encoder_quantization}
+          transformerValue={params.unet_quantization}
+          onChange={(value) => setParams({ ...params, text_encoder_quantization: value })}
+        />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.quantized_gemm_mode ?? null}

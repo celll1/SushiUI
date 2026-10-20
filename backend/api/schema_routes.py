@@ -162,7 +162,7 @@ async def get_arch_capabilities():
         FEATURE_LABELS,
         FEATURE_PARAMS,
         QUANTIZED_LINEAR_ARCHS,
-        RUNTIME_INT8_ARCHS,
+        runtime_int8_archs,
         TEXT_OUTPUT_MODES,
         TRAINING_FEATURE_ADVISORY,
         TRAINING_FEATURE_LABELS,
@@ -199,7 +199,7 @@ async def get_arch_capabilities():
         "cfg_uncond_drop_defaults": CFG_UNCOND_DROP_DEFAULTS_BY_ARCH,
         "video_constraints": video_constraints_payload(),
         "chain_context": chain_context_payload(),
-        "runtime_int8_archs": list(RUNTIME_INT8_ARCHS),
+        "runtime_int8_archs": list(runtime_int8_archs()),
         "quantized_linear_archs": list(QUANTIZED_LINEAR_ARCHS),
         "audio_outpaint_placements": {
             key: list(value) for key, value in AUDIO_OUTPAINT_PLACEMENTS.items()

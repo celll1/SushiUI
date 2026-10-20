@@ -41,7 +41,9 @@ class GenerationResidency:
         self.allowed={name:False for name in NAMES}
         requested=self.params['keep_models_hot']
         if type(requested) is not bool:raise ValueError('MOSS keep_models_hot must be boolean')
-        self.key=repr((shared.compute_model_key(manager,self.params),str(self.device),
+        from .runtime_quantization import canonical_params
+        key_params=canonical_params(manager.moss_image_components,self.params)
+        self.key=repr((shared.compute_model_key(manager,key_params),str(self.device),
             getattr(manager,'_override_te_path',None),tuple((name,id(module)) for name,module in self.modules.items())))
         self.record=dict(requested=requested,enabled=False,retained=[],reused=[],staged=[],
             reason='not_admitted',invalidated=False,component_bytes=0)

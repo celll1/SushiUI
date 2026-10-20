@@ -867,3 +867,53 @@ test('outpaint dispatch preserves other architectures and unresolved model state
     assert.equal(outpaintQueueParams(original, true, arch), original);
   }
 });
+
+test('native runtime INT8 selectors follow served component values and preserve stale selections', () => {
+  const helpers = load('utils/archConstraints.ts');
+  const caps = {
+    unsupported: { moss_image: { unet_quantization: 'native INT8 only', text_encoder_quantization: 'native INT8 only' } },
+    supported_values: { moss_image: { unet_quantization: ['int8'], text_encoder_quantization: ['int8'] } },
+    runtime_int8_archs: ['anima', 'moss_image'],
+  };
+  assert.deepEqual(helpers.unetQuantizationOptions(caps, 'moss_image').map(option => option.value), ['none', 'int8']);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(caps, 'moss_image').map(option => option.value), ['none', 'int8']);
+  const stale = helpers.runtimeTextQuantizationOptions(caps, 'moss_image', 'fp8_e5m2');
+  assert.equal(stale[2].value, 'fp8_e5m2');
+  assert.equal(stale[2].disabled, true);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(null, 'moss_image', 'int8'), []);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(caps, 'anima'), []);
+  assert.match(helpers.runtimeInt8Description('moss_image'), /forced model reload/);
+  assert.doesNotMatch(helpers.runtimeInt8Description('moss_image'), /stored as E4M3/);
+  assert.match(helpers.runtimeInt8Description('anima'), /stored as E4M3/);
+});
+
+test('runtime TE control preserves loading state, sends null for None, and explains TE-only conversion', () => {
+  const helpers = load('utils/archConstraints.ts');
+  const jsx = (type, props) => ({ type, props });
+  const component = load('components/generation/RuntimeTextQuantization.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/utils/archConstraints': helpers,
+    '../common/Select': { default: 'Select' },
+  }).default;
+  const commits = [];
+  const props = { caps: null, arch: 'moss_image', value: 'int8', transformerValue: null, onChange: value => commits.push(value) };
+  assert.equal(component(props), null);
+  assert.deepEqual(commits, []);
+  props.caps = { runtime_int8_archs: ['moss_image'], supported_values: { moss_image: { text_encoder_quantization: ['int8'] } } };
+  const tree = component(props);
+  const [select, help] = tree.props.children;
+  select.props.onChange({ target: { value: 'none' } });
+  select.props.onChange({ target: { value: 'int8' } });
+  assert.deepEqual(commits, [null, 'int8']);
+  assert.match(help.props.children, /None does not restore full precision/);
+  assert.equal(component({ ...props, transformerValue: 'int8' }).props.children[1], false);
+});
+
+test('all image panels retain client boundaries and expose the runtime TE control', () => {
+  for (const panel of ['Txt2ImgPanel', 'Img2ImgPanel', 'InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, 'components/generation', `${panel}.tsx`), 'utf8');
+    assert.match(source, /^"use client";/);
+    assert.equal((source.match(/<RuntimeTextQuantization/g) || []).length, 1);
+    assert.match(source, /runtimeInt8Description\(currentModelInfo/);
+  }
+});

@@ -19,7 +19,7 @@ TEXT_OUTPUT_MODES: Dict[str, Tuple[str, ...]] = {
 # is wired, without a second hardcoded arch list in the frontend. The tuple is
 # owned by the module that implements the conversion.
 from core.models.common.int8_runtime_quantize import (
-    ARCH_DISPLAY_NAMES, QUANTIZED_LINEAR_ARCHS, RUNTIME_INT8_ARCHS, arch_names,
+    ARCH_DISPLAY_NAMES, QUANTIZED_LINEAR_ARCHS, RUNTIME_INT8_ARCHS, arch_names, runtime_int8_archs,
 )
 
 # ---------------------------------------------------------------------------
@@ -953,6 +953,11 @@ for _a in [a for a in _ALL_ARCHS if a not in _QUANTIZED_GEMM_SUPPORTED]:
          "this architecture's checkpoints hold plain floating-point Linear weights; the "
          "quantized-GEMM path selection applies only to the weight-only quantized Linear "
          f"layers used by {arch_names(QUANTIZED_LINEAR_ARCHS)}")
+
+for _feature in ("unet_quantization", "text_encoder_quantization"):
+    _add("moss_image", _feature, "MOSS runtime conversion supports int8 ConvRot only; other precision modes are checkpoint-owned")
+    _add_supported_values("moss_image", _feature, ["int8"])
+_add("moss_image", "quantized_gemm", "MOSS ConvRot uses its fixed native kernel or saved decoded execution contract; generic GEMM selection is not applied")
 
 # timestep_shift: a SenseNova/Chimera flow-matching time-shift; every other
 # architecture's sampler has no equivalent knob and ignores it.

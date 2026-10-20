@@ -800,7 +800,7 @@ paths:
                 feature_labels:
                   quantized_gemm: "quantized_gemm_mode (quantized GEMM path)"
                   unet_quantization: "unet_quantization"
-                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
+                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, moss_image]
                 quantized_linear_archs: [acestep, anima, flux2, ideogram4, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
   /schema/generation-defaults:
     get:
@@ -16243,13 +16243,13 @@ components:
           description: |
             Architectures whose transformer the in-place weight-only INT8
             converter is wired for, i.e. the ones that honor
-            `unet_quantization: "int8"`. Mirrors `RUNTIME_INT8_ARCHS` in
+            `unet_quantization: "int8"`. Mirrors `runtime_int8_archs()` in
             `backend/core/models/common/int8_runtime_quantize.py`. Requesting
             `int8` on any other architecture is refused before conversion and
             reported through the generation's `warnings[]`.
           items:
             type: string
-          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
+          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, moss_image]
         quantized_linear_archs:
           type: array
           description: |
@@ -17165,9 +17165,10 @@ components:
             than full precision, not faster.
 
             `int8` — **`anima`, `krea2`, `flux2`, `ideogram4`, `ltx2`, `acestep`
-            `zimage` and `ming_image_01` only**
+            `zimage`, `ming_image_01` and `moss_image` only**
             (the authoritative list is `runtime_int8_archs` from
-            `GET /schema/arch-capabilities`). Converts the loaded
+            `GET /schema/arch-capabilities`). MOSS uses native ConvRot as
+            described below; all other entries convert the loaded
             transformer IN PLACE to the mixed weight-only int8/e4m3 layout the
             offline tool (`subapps/fp8_quantize/quantize_transformer_fp8.py
             --format int8`) writes, using the same per-layer selection rule
@@ -17201,13 +17202,36 @@ components:
             the number of layers converted. Requesting `int8` again RESUMES the
             conversion from where it stopped.
 
-            Whether the resulting int8 layers run the integer GEMM or the
+            MOSS (`moss_image`) additionally supports native CPU INT8 ConvRot
+            generation-time conversion of eligible floating DiT Linears, using
+            deterministic FP32 rotation and 256-wide groups, matching its offline
+            conversion. It does not use mixed INT8/e4m3. Existing checkpoint-owned
+            ConvRot/FP8 layouts are left unchanged. Both requested components are
+            preflighted before either converts; live adapters refuse conversion.
+            A later None or unsupported format cannot undo already converted
+            layers and reports runtime_quantization_persistent. A layer failure
+            reports quantization_partial if any layers have converted, otherwise
+            quantization_fallback; int8 retries the remaining eligible layers.
+            Effective component statuses, counts, layer audits and failure details
+            are retained in moss_image_actual.runtime_quantization.
+            Cancellation preserves the valid converted prefix. A forced model
+            reload is required to restore the original floating module. Its
+            ConvRot execution path is fixed and saved execution contracts remain
+            authoritative; quantized_gemm_mode does not select a different kernel.
+
+            For generic mixed INT8 models, whether layers run the integer GEMM or the
             dequantized matmul is a separate axis (`quantized_gemm_mode` /
             `POST /api/v1/system/int8-mm`).
         text_encoder_quantization:
           type: string
           nullable: true
-          description: "Text encoder quantization mode. None = full precision."
+          description: >-
+            Text encoder quantization mode. MOSS supports int8 only: native
+            CPU FP32-rotation INT8 ConvRot on eligible Qwen language Linears.
+            The same one-way, checkpoint-owned layout, partial retry and forced
+            reload rules as MOSS transformer quantization apply independently
+            to the selected Qwen module. Other architectures retain their
+            existing text encoder precision modes.
         quantized_gemm_mode:
           type: string
           nullable: true

@@ -975,17 +975,17 @@ class OpenapiArchListParityTest(unittest.TestCase):
                 f"serves")
 
     def test_the_unet_quantization_description_names_exactly_the_int8_archs(self):
-        from core.models.common.int8_runtime_quantize import ARCH_DISPLAY_NAMES
+        from core.models.common.int8_runtime_quantize import ARCH_DISPLAY_NAMES, runtime_int8_archs
 
         description = (self.spec["components"]["schemas"]["GenerationParams"]
                        ["properties"]["unet_quantization"]["description"])
         # Only the paragraph that enumerates the int8 archs; the FP8 paragraph
         # above it legitimately names other architectures.
         int8_paragraph = description.split("`int8`", 1)[1].split("\n\n", 1)[0]
-        for arch in RUNTIME_INT8_ARCHS:
+        for arch in runtime_int8_archs():
             self.assertIn(f"`{arch}`", int8_paragraph, arch)
         for arch in ARCH_DISPLAY_NAMES:
-            if arch not in RUNTIME_INT8_ARCHS:
+            if arch not in runtime_int8_archs():
                 self.assertNotIn(f"`{arch}`", int8_paragraph, arch)
 
     def test_the_export_job_arch_description_names_exactly_the_export_layouts(self):

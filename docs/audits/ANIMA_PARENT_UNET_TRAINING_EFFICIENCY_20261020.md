@@ -1,12 +1,13 @@
 # Anima parent U-Net training efficiency
 
-2026-10-20. Read-only investigation of run184's approximately5s effective
-batch4 updates after N preservation and6F16C6F+SDXL-like conversion. No GPU
-probe, model/configuration change or training interruption is performed.
+2026-10-20. Investigation and execution-memory improvements for run184's
+approximately5s effective batch4 updates after N preservation and6F16C6F+
+SDXL-like conversion. The initial observations below were read-only; later
+sections record the consolidated GPU comparison and checkpoint-policy adoption.
 The owner cancels the preceding middle-delta matrix investigation and its
 scheduled follow-up. Its decoder has exited and is not restarted.
 
-## Observations
+## Initial observations
 
 Current settings retain Anima28/D2048, internal80 channels, Qwen2.1 native64
 latent state, spatial bridge/R, velocity prediction, parent token lift,
@@ -102,7 +103,7 @@ must account for halo and cut imbalance. Reducing the required halo or assuming
 that changed region attention/global-adapter application is exactly equivalent
 to full-frame execution is not an acceptable shortcut.
 
-## Concrete dispatch mismatch
+## Concrete dispatch mismatch before the fix
 
 The trainer's pre-dispatch view is reduced to the largest region for Qwen2.1,
 but Anima still passes the complete canvas. Both full-frame and partitioned
@@ -190,3 +191,89 @@ and dispatch-probe helper checks passed29 tests (overlapping suite membership).
 One older LoRA-rejection assertion was updated to accept the earlier adaptive
 detail-skip full-parameter refusal as well as the global-adapter refusal.
 Both reject the same unsupported request; production validation was not relaxed.
+
+## Consolidated GPU acceptance
+
+The run was normally stopped at141307. The complete checkpoint/optimizer/resume
+family was hash-verified into a protected comparison copy. Every successful
+cell restored all757 named AdamW8bit states. Each cell used a fresh, normally
+exiting process while training was inactive, with a40GiB allocator cap. Two
+warmups were discarded and three updates timed. Inputs were fixed synthetic
+target-native64ch latents/noise and128-token conditioning, seed414141, FP32
+master/BF16 compute, real Anima/LLM adapter and unchanged partition halo/cuts.
+The benchmark includes global clip1 and optimizer update; it excludes TE/VAE,
+cache refill and the production per-parameter clip. These are matched compute
+measurements, not production end-to-end iteration averages.
+
+| Pixels / execution | Placement / checkpoints | Transfers | Median s/update | Peak GiB | D2H GiB/update |
+|---|---|---|---:|---:|---:|
+|1024square / full|prefix24|async|5.038|22.948|16.643|
+|1024square / full|prefix24|none|2.308|31.814|0|
+|1024square / full|token_grid24|async|3.053|22.946|7.455|
+|1024square / full|token_grid24|none|2.444|23.350|0|
+|1024square / full|token_grid16|none|2.399|30.536|0|
+|1024square / full|all28|none|2.500|23.152|0|
+|1536square / two regions|prefix24|async|15.968|26.179|52.219|
+|1536square / two regions|prefix24|none|OOM at40GiB|—|—|
+|1536square / two regions|token_grid24|async|10.007|26.103|22.934|
+|1536square / two regions|token_grid24|none|8.137|33.704|0|
+|1536square / two regions|token_grid16|none|OOM at40GiB|—|—|
+|1536square / two regions|all28|none|8.228|29.136|0|
+
+Synchronous transfers were slower: prefix24 measured6.629/20.300s at1024/1536;
+token_grid24 measured4.244/13.564s. Thus the current async path improved over
+sync here. The large avoidable cost came from selecting transfers and retaining
+fine-grid activations, not evidence that async itself regressed versus sync.
+With token_grid24 the fine12 and coarse12 blocks are recomputed, rather than
+fine8/coarse16. Its mask is0–17 and22–27; all28 still execute.
+
+Full-frame token_grid24 controls measured1280square4.090s/28.428GiB,
+896x1472 3.217s/25.689GiB and1536square6.172s/35.018GiB. The last is faster
+than two-region8.137s while using more memory. These controls change attention
+context and partition-only global-adapter application; they are not gradient
+parity checks and are not adopted. Automatic memory-aware partition selection
+remains a later stage. Production retains threshold4096, seed, ratios and halo.
+
+### Precision controls and limits
+
+Eight256square/batch1 cells compared the752 active gradient tensors at the same
+source weights. All first-forward losses matched exactly. FP32 relative-L2
+gradient differences were8.57e-7–1.13e-6, below the initial1e-5 target.
+BF16 differences were0.4387–0.4480%, exceeding the provisional0.3% absolute
+target. That target did not pass and was not silently reported as passed.
+
+An additional unchanged-prefix repeat produced0.44821% difference against its
+own original gradients, cosine0.99998999 and identical loss. A new-placement
+repeat produced0.40987%, cosine0.99999160, also identical loss. The largest
+repeat contribution was the timestep embedder, with input/LLM-adapter gradients
+also differing. This demonstrates a BF16 run-to-run backward variation in the
+unchanged reference; it does not establish a unique low-level cause. Acceptance
+uses the measured unchanged-repeat control: every tested new-placement BF16
+aggregate difference was no greater than that control. No precision/kernel
+code or model weights were altered to obtain this result. BF16 gradients and
+subsequent quantized-optimizer trajectories are not bit-identical; the largest
+observed1024 five-update loss deviation versus resident prefix was about0.115%.
+This short test does not establish long-term quality equivalence.
+
+Separately,18 CUDA activation-offload/stride/staging tests passed in an
+unstubbed process after all benchmark workers exited. The selected policy is
+token_grid24 for full and partition execution:16 offers little1024 benefit
+and cannot fit the large two-region cell;28 adds recomputation. Automatic
+dispatch stays enabled with async2GiB and all safety margins. The model remains
+velocity80/bridge/R, N-preserved6F16C6F+SDXL-like+adaptive detail, no refiner.
+Only checkpoint placement is selected; no benchmark update is promoted.
+
+Raw case receipts and gradient references remain ignored probe artifacts.
+Source/optimizer hashes, precision decisions and the production request are
+recorded separately. Production resume is not complete until a new finite
+update beyond141307 and the named-state/mask restore are observed.
+
+The API backend was refreshed through its restart endpoint after verifying all
+training and generation idle. Source-family hashes still matched the protected
+copy. The run's full params map then matched its accepted target exactly; the
+only changed parameter was `dit_gradient_checkpointing_policy=token_grid`.
+Both checkpoint counts remain24 and samples are unchanged. Resume from the
+regular141307/latest family was accepted at2026-10-20 13:10 JST. At the first
+check the new process was normally reading dataset19; no new update had yet
+occurred. A bounded startup confirmation owns the remaining restore/finite-loss
+gate. The start request alone is not recorded as completed training recovery.

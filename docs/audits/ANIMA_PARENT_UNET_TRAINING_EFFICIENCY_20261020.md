@@ -151,3 +151,42 @@ Private raw SQL aggregates, logs and the CPU witness are retained under
 `local/measurements/run184_speed_*_20261020.*` and
 `local/measurements/run184_dispatch_repro_20261020.*`; no image, latent, weight,
 teacher reconstruction or machine-specific event dump is committed.
+
+## Implementation and the earlier activation-dispatch paper
+
+The owner supplied the earlier ActivationDispatcher paper and benchmark notes.
+Its measured Anima forced-offload grid used synchronous pageable copies,
+checkpointing, host-resident 8-bit moments and fused backward, with synthetic
+conditioning and no VAE/TE residency. At1024square/batch4 it packed2.230GiB,
+and iteration time rose4.959s to5.386s (+9%). Across the grid the reported cost
+was2–10%. The near-zero dispatch overhead in the separate fast grid meant
+offload was not selected there. The paper explicitly left asynchronous pinned
+DMA for future work. These findings support the owner's recollection; they
+do not establish the overhead of today's async staging and conventional
+AdamW8bit FP32-master6F16C6F workload, whose recorded traffic is much larger.
+
+Implemented execution scopes now separate Anima full/serial-region predictors,
+use largest halo-expanded scalar geometry, and exclude cumulative serial
+traffic from base-peak reconstruction. Lower-threshold retries and OOM
+sentinels cannot masquerade as measurements of default-threshold savings.
+The common checkpoint selector adds opt-in `token_grid` placement to Anima,
+Qwen2.1 and Ming while retaining prefix as the API default. The selector
+understands declared nested grids; it does not encode6F16C6F block numbers.
+Step metrics expose peak/prediction, transfers and CPU waits without adding
+CUDA synchronization. See `docs/guides/DIT_EXECUTION_MEMORY.md`.
+
+Static verification: changed backend files compile and really import with
+only CUDA initialization triggers stubbed; CUDA remained uninitialized.
+Frontend source review covered API types/default retrieval, the save/restore
+whitelist, submission and architecture gating. The isolated type-check had
+zero diagnostics, production build exited0, and12 frontend contract tests
+passed. Browser operation has not been tested. GPU performance/precision and
+production adoption are separate pending acceptance stages; no speedup is
+claimed by these static checks.
+
+The consolidated CPU suite passed96 tests and356 subtests; additional Qwen
+native/nested-grid all-gradient checks, combined Anima artifact continuation
+and dispatch-probe helper checks passed29 tests (overlapping suite membership).
+One older LoRA-rejection assertion was updated to accept the earlier adaptive
+detail-skip full-parameter refusal as well as the global-adapter refusal.
+Both reject the same unsupported request; production validation was not relaxed.

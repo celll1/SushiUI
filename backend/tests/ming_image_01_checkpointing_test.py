@@ -10,12 +10,13 @@ from ming_image_01_rewiring_test import config,spec_for
 
 @pytest.mark.parametrize('rewired',[False,True])
 @pytest.mark.parametrize('limit',[0,2,6])
-def test_main_checkpoint_count_and_gradients_match_uncheckpointed(rewired,limit):
+@pytest.mark.parametrize('policy',['prefix','token_grid'])
+def test_main_checkpoint_count_and_gradients_match_uncheckpointed(rewired,limit,policy):
     torch.manual_seed(61)
     original=create_transformer(config('learned'),device='cpu',dtype=torch.float32)
     if rewired:restore_topology(original,spec_for(original))
     current=deepcopy(original);current.enable_gradient_checkpointing()
-    configure(current,{'dit_gradient_checkpointing_blocks':limit})
+    configure(current,{'dit_gradient_checkpointing_blocks':limit,'dit_gradient_checkpointing_policy':policy})
     calls=[];real=current._gradient_checkpointing_func
     def record(block,*args,**kwargs):
         if any(block is value for value in current.layers):calls.append(next(i for i,value in enumerate(current.layers) if block is value))
@@ -26,7 +27,8 @@ def test_main_checkpoint_count_and_gradients_match_uncheckpointed(rewired,limit)
     for model in (original,current):
         value=model([x],torch.tensor([.4]),[q],cap_feats_2=[c]).sample[0]
         value.square().mean().backward();outputs.append(value)
-    assert calls==list(range(limit))
+    from core.rewiring.checkpoint_policy import checkpoint_indices
+    assert calls==list(checkpoint_indices(6,limit,getattr(current,'_residual_unet_spec',None),policy=policy))
     torch.testing.assert_close(*outputs)
     for (_,a),(_,b) in zip(original.named_parameters(),current.named_parameters()):
         assert (a.grad is None)==(b.grad is None)

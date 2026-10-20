@@ -7616,6 +7616,7 @@ export interface TrainingRunCreateRequest {
   activation_dispatch_threshold_mb?: number;
   activation_offload_transfer_mode?: "sync" | "async";
   activation_offload_pinned_budget_mb?: number;
+  dit_gradient_checkpointing_policy?: "prefix" | "token_grid";
   dit_gradient_checkpointing_blocks?: number | null;
   dit_partition_gradient_checkpointing_blocks?: number | null;
   dit_rewiring_mode?: "inherit" | "configure";

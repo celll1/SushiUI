@@ -27665,6 +27665,17 @@ components:
           maximum: 16384
           default: 2048
           description: Maximum persistent pinned-host arena size used by async activation offload.
+        dit_gradient_checkpointing_policy:
+          type: string
+          enum: [prefix, token_grid]
+          default: prefix
+          example: token_grid
+          description: >-
+            Which blocks receive the configured checkpoint count. Prefix preserves
+            the historical first-block selection. Token_grid prioritizes larger
+            hidden token grids in a residual U-Net, with stable index ordering for ties.
+            Supported by Anima, Qwen-Image 2.1 and Ming; flat grids retain prefix order.
+            This changes recomputation placement, not model depth or the loss.
         dit_gradient_checkpointing_blocks:
           type: integer
           nullable: true
@@ -27725,7 +27736,7 @@ components:
             spec asserts the required checkpoint topology instead of replacing it.
             Schema-2 hybrid training Block Swap is supported for Anima full-frame
             training without EMA, with gradient_checkpointing=true. Swapped Anima tail blocks are always checkpointed,
-            in addition to any configured native prefix. Ming/Qwen hybrid graphs
+            in addition to the configured native checkpoint selection. Ming/Qwen hybrid graphs
             require blocks_to_swap=0; activation offload remains supported.
         dit_partition_training_enabled:
           type: boolean

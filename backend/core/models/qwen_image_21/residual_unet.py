@@ -76,9 +76,8 @@ def run_rewired_qwen(model, hidden, modulation, rotary, mask, target_mask,
                 parent_masks[key] = build_qwenimage21_block_causal_mask(image_ids, current_valid,
                     value.shape[0], value.device)
             current_mask = parent_masks[key]
-        checkpoint_blocks = int(getattr(model, "_training_gradient_checkpointing_blocks",
-                                        len(model.transformer_blocks)))
-        if torch.is_grad_enabled() and model.gradient_checkpointing and index < checkpoint_blocks:
+        from core.rewiring.checkpoint_policy import should_checkpoint
+        if torch.is_grad_enabled() and model.gradient_checkpointing and should_checkpoint(model, index, len(model.transformer_blocks)):
             return model._gradient_checkpointing_func(
                 block, value, modulation, current_rotary, current_mask,
                 current_target, None, None, None, current_segments, current_valid)

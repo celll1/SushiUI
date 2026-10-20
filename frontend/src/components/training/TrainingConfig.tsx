@@ -6793,6 +6793,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 ) : null}
                 <div>
+                  <label className="block text-xs text-gray-400 mb-1">Checkpoint placement</label>
+                  <select
+                    value={params.dit_gradient_checkpointing_policy ?? (trainingDefaults?.dit_gradient_checkpointing_policy as string | undefined) ?? ""}
+                    onChange={(e) => updateParam("dit_gradient_checkpointing_policy", e.target.value as "prefix" | "token_grid")}
+                    className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
+                  >
+                    <option value="" disabled>Loading API default</option>
+                    <option value="prefix">First blocks (prefix)</option>
+                    <option value="token_grid">Larger token grids first</option>
+                  </select>
+                  <p className="text-xs text-gray-500 mt-1">Uses the same block count. Larger-grid placement prioritizes fine U-Net blocks; flat grids keep index order.</p>
+                </div>
+                <div>
                   <label className="block text-xs text-gray-400 mb-1">Full-frame Checkpointed Blocks</label>
                   <input
                     type="number"
@@ -6836,7 +6849,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                         />
                         <p className="text-xs text-gray-500 mt-1">
-                          {isMingImageModel ? "Counts target frames × (latent H / 2) × (latent W / 2). References are retained in full. At the limit: full frame; above: 2 regions; at 4×: 4 regions." : "At or below this latent H × W: full frame. Above it: 2 regions; at 4× the limit or above: 4 regions."}
+                          {isMingImageModel ? "Counts target frames × native patch-grid tokens, including any parent lift. References are retained in full. At the limit: full frame; above: 2 regions; at 4×: 4 regions." : isAnimaModel(baseModelPath) ? "Counts fine hidden tokens after parent lift. At the limit: full frame; above: 2 regions; at 4×: 4 regions. Halos can make individual regions larger than the trigger." : "At or below this latent H × W: full frame. Above it: 2 regions; at 4× the limit or above: 4 regions."}
                         </p>
                       </div>
                     )}

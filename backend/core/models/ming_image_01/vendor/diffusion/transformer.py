@@ -768,9 +768,9 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
             unified = run_rewired_ming(self, unified, adaln_input, unified_freqs_cis,
                 unified_attn_mask, x_pos_ids, target_shape, patch_size, topology)
         else:
-            limit = getattr(self, "_training_gradient_checkpointing_blocks", len(self.layers))
+            from core.rewiring.checkpoint_policy import should_checkpoint
             for index, layer in enumerate(self.layers):
-                if torch.is_grad_enabled() and self.gradient_checkpointing and index < limit:
+                if torch.is_grad_enabled() and self.gradient_checkpointing and should_checkpoint(self, index, len(self.layers)):
                     unified = self._gradient_checkpointing_func(
                         layer, unified, unified_attn_mask, unified_freqs_cis, adaln_input)
                 else:

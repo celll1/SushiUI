@@ -7,6 +7,7 @@ from core.models.components.wiring import MING_IMAGE_01_WIRING
 
 class MingImage01ArchHandler(ArchHandler):
     supports_dit_partition_training = True
+    supports_grid_checkpointing = True
     cfg_null_stage = "collated"
     name = "ming_image_01"
     wiring = MING_IMAGE_01_WIRING

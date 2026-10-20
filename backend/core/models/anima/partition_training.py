@@ -105,6 +105,32 @@ def training_plan(trainer, clean):
     return replace(plan, regions=regions)
 
 
+def activation_workload(trainer, clean):
+    import hashlib
+    import json
+    from core.training.activation_workload import ActivationWorkload
+    model = getattr(trainer.transformer, 'module', trainer.transformer)
+    count = region_count(trainer, clean)
+    height, width = clean.shape[-2:]
+    signature = dict(architecture='anima', topology=getattr(model, '_residual_unet_spec', None),
+        width=getattr(model, 'model_channels', None), dtype=str(clean.dtype),
+        training_dtype=str(getattr(trainer, 'training_dtype', None)),
+        attention=trainer.config.get('attention_type'),
+        checkpoint=[getattr(block, 'gradient_checkpoint_mode', 'none') for block in model.blocks],
+        checkpoint_count=trainer.config.get('dit_partition_gradient_checkpointing_blocks' if count > 1
+                                             else 'dit_gradient_checkpointing_blocks'),
+        checkpoint_policy=trainer.config.get('dit_gradient_checkpointing_policy'),
+        regions=count)
+    if count > 1:
+        plan = training_plan(trainer, clean)
+        largest = max(plan.regions, key=lambda item: item.input.tokens).input
+        signature['full_canvas'] = [height, width]
+        height, width = 2*largest.height, 2*largest.width
+    digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
+    return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]),
+        'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1)
+
+
 def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                      plan, backward_scale, debug_save_path=None, debug_captions=None,
                      debug_reference_image_paths=None, cfg_drop_mask=None):

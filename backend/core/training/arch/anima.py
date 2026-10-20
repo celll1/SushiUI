@@ -14,6 +14,11 @@ class AnimaArchHandler(ArchHandler):
     cfg_null_stage = "caption"
     dit_checkpoint_block_count = 28
     supports_dit_partition_training = True
+    supports_grid_checkpointing = True
+
+    def activation_dispatch_workload(self, trainer, latents):
+        from core.models.anima.partition_training import activation_workload
+        return activation_workload(trainer, latents)
 
     def dit_partition_adapter(self):
         from core.models.anima.partition import AnimaPartitionAdapter

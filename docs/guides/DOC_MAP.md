@@ -32,6 +32,7 @@ machine-local working material.
 | [docs/guides/GENERATION_QUEUE_PROCESSOR.md](GENERATION_QUEUE_PROCESSOR.md) | Frontend queue ownership and dispatch invariants. |
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
 | [docs/guides/DIT_ADAPTIVE_DETAIL_SKIP.md](DIT_ADAPTIVE_DETAIL_SKIP.md) | Shared conditional detail-skip gates, identity initialization, structural checkpoints and optimizer migration. |
+| [docs/guides/DIT_EXECUTION_MEMORY.md](DIT_EXECUTION_MEMORY.md) | Token-grid checkpoint placement, execution-scoped memory calibration and transfer metrics. |
 | [docs/audits/DIT_ADAPTIVE_DETAIL_SKIP_20261020.md](../audits/DIT_ADAPTIVE_DETAIL_SKIP_20261020.md) | CPU/GPU parity, backward checks and run184 introduction of adaptive boundary detail skips. |
 | [docs/audits/ANIMA_GPU_PROBE_INCIDENT_20261020.md](../audits/ANIMA_GPU_PROBE_INCIDENT_20261020.md) | Concurrent diagnostic CUDA incident, surviving resume validation and stopped-training/CPU-render restrictions. |
 | [docs/audits/ANIMA_PARENT_UNET_TRAINING_EFFICIENCY_20261020.md](../audits/ANIMA_PARENT_UNET_TRAINING_EFFICIENCY_20261020.md) | Read-only6F16C6F timing/transfer evidence, sequential-region dispatch mismatch and checkpoint placement. |

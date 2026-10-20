@@ -1272,13 +1272,11 @@ class QwenImage21Transformer2DModel(
         else:
             for index_block, block in enumerate(self.transformer_blocks):
                 layer_cache = kv_cache.get_layer(index_block) if kv_cache is not None else None
-                checkpoint_blocks = int(getattr(
-                    self, "_training_gradient_checkpointing_blocks", len(self.transformer_blocks)
-                ))
+                from core.rewiring.checkpoint_policy import should_checkpoint
                 if (
                     torch.is_grad_enabled()
                     and self.gradient_checkpointing
-                    and index_block < checkpoint_blocks
+                    and should_checkpoint(self, index_block, len(self.transformer_blocks))
                 ):
                     joint_hidden_states = self._gradient_checkpointing_func(
                         block,

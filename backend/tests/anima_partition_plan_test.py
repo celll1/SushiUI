@@ -139,7 +139,7 @@ def test_api_config_keeps_anima_partition_global_and_checkpoint_settings():
     assert crop_section["crop_decode_loss_enable"] and crop_section["crop_decode_loss_weight"] == .1
     bad = request.model_dump()
     bad["training_method"] = "lora"
-    with pytest.raises(ValueError, match="full_finetune"):
+    with pytest.raises(ValueError, match="full.finetune|full-parameter"):
         _build_train_section(bad, total_steps=1, epochs=None,
             train_unet=True, train_text_encoder=False, arch="anima")
 

@@ -6206,9 +6206,10 @@ class BaseTrainer(ABC):
             if isinstance(col, torch.Tensor) and squeeze(col.shape) != squeeze(shape[:-2] + shape[-1:]):
                 return False
             return True
-        for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_buffer", "variance"):
-            if key in entry and (not isinstance(entry[key], torch.Tensor) or entry[key].numel() != param.numel()):
-                return False
+        moments = [entry[key] for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_buffer",
+                                          "variance", "state1", "state2") if key in entry]
+        if moments:
+            return all(isinstance(value, torch.Tensor) and value.numel() == param.numel() for value in moments)
         tensors = [v for v in entry.values() if isinstance(v, torch.Tensor)]
         if not tensors:
             return True

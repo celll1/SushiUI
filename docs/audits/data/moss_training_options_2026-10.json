@@ -218,7 +218,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_debug.py:69",
-        "backend/core/training/base_trainer.py:16268",
+        "backend/core/training/base_trainer.py:16269",
         "backend/core/training/train_runner.py:1327",
         "backend/core/training/train_runner.py:291",
         "backend/core/training/train_runner.py:3726",
@@ -251,8 +251,8 @@
         "backend/core/models/moss_image/training_options.py:206",
         "backend/core/models/moss_image/training_options.py:258",
         "backend/core/models/moss_image/training_options.py:264",
-        "backend/core/training/base_trainer.py:17480",
-        "backend/core/training/base_trainer.py:17509",
+        "backend/core/training/base_trainer.py:17481",
+        "backend/core/training/base_trainer.py:17510",
         "backend/core/training/base_trainer.py:5547",
         "backend/core/training/train_runner.py:1509",
         "backend/core/training/train_runner.py:3808",
@@ -292,16 +292,16 @@
         "backend/core/models/moss_image/structure_transition.py:93",
         "backend/core/models/moss_image/target_channel_io.py:175",
         "backend/core/models/moss_image/target_channel_io.py:177",
-        "backend/core/training/base_trainer.py:14267",
-        "backend/core/training/base_trainer.py:16268",
-        "backend/core/training/base_trainer.py:17527",
-        "backend/core/training/base_trainer.py:17530",
-        "backend/core/training/base_trainer.py:17552",
-        "backend/core/training/base_trainer.py:17558",
-        "backend/core/training/base_trainer.py:17560",
-        "backend/core/training/base_trainer.py:21653",
-        "backend/core/training/base_trainer.py:21780",
-        "backend/core/training/base_trainer.py:21848",
+        "backend/core/training/base_trainer.py:14268",
+        "backend/core/training/base_trainer.py:16269",
+        "backend/core/training/base_trainer.py:17528",
+        "backend/core/training/base_trainer.py:17531",
+        "backend/core/training/base_trainer.py:17553",
+        "backend/core/training/base_trainer.py:17559",
+        "backend/core/training/base_trainer.py:17561",
+        "backend/core/training/base_trainer.py:21654",
+        "backend/core/training/base_trainer.py:21781",
+        "backend/core/training/base_trainer.py:21849",
         "backend/core/training/base_trainer.py:3153",
         "backend/core/training/train_runner.py:3020",
         "backend/core/training/train_runner.py:3737",
@@ -337,7 +337,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -355,7 +355,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -373,7 +373,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -391,7 +391,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -409,7 +409,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -427,7 +427,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -445,7 +445,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -463,7 +463,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -481,7 +481,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -499,7 +499,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -517,7 +517,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -535,7 +535,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -553,7 +553,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -571,7 +571,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -589,7 +589,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -607,7 +607,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_concept.py:9",
         "backend/core/models/moss_image/training_options.py:121",
-        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16241",
         "backend/core/training/train_runner.py:1700",
         "backend/core/training/train_runner.py:3038",
         "backend/core/training/train_runner.py:3041",
@@ -621,7 +621,7 @@
       "parameter": "max_grad_norm",
       "default": 1.0,
       "status": "conditional_optimizer_numeric",
-      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md.",
+      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/training/train_runner.py:3809",
         "backend/core/training/train_runner.py:4227",
@@ -643,8 +643,8 @@
         "backend/core/models/moss_image/gradient_clip.py:8",
         "backend/core/training/base_trainer.py:1303",
         "backend/core/training/base_trainer.py:1305",
-        "backend/core/training/base_trainer.py:9188",
-        "backend/core/training/base_trainer.py:9190",
+        "backend/core/training/base_trainer.py:9189",
+        "backend/core/training/base_trainer.py:9191",
         "backend/core/training/training_config.py:233",
         "backend/core/training/training_config.py:234"
       ]
@@ -658,10 +658,10 @@
         "backend/core/models/moss_image/gradient_clip.py:23",
         "backend/core/models/moss_image/gradient_clip.py:8",
         "backend/core/training/base_trainer.py:1308",
-        "backend/core/training/base_trainer.py:9061",
         "backend/core/training/base_trainer.py:9062",
-        "backend/core/training/base_trainer.py:9213",
-        "backend/core/training/base_trainer.py:9243",
+        "backend/core/training/base_trainer.py:9063",
+        "backend/core/training/base_trainer.py:9214",
+        "backend/core/training/base_trainer.py:9244",
         "backend/core/training/training_config.py:235",
         "backend/core/training/training_config.py:236"
       ]
@@ -689,8 +689,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/gradient_clip.py:17",
         "backend/core/models/moss_image/gradient_clip.py:8",
-        "backend/core/training/base_trainer.py:9209",
-        "backend/core/training/base_trainer.py:9211",
+        "backend/core/training/base_trainer.py:9210",
+        "backend/core/training/base_trainer.py:9212",
         "backend/core/training/training_config.py:239",
         "backend/core/training/training_config.py:240"
       ]
@@ -701,10 +701,10 @@
       "status": "conditional_learning_rates",
       "assessment": "MOSS Full/LoRA/Control actual update rates match independent nine-schedule/depth oracles; ReLoRA retains its merge restart curve and explicitly ignores per-group replacement. Component fallback and explicit-zero behavior, packed U-Net/global-summary/live-Qwen pending continuation, and component-preserving grouped Control are CPU exercised. Native Control blocks now share matching DiT depths; the shared encoder remains unscaled. Active Control depth policy/factor bind exact continuation and older unmapped states refuse. Public create/edit/YAML and schema-owned LR UI defaults/drafts are checked. The form rejects incomplete base/component rates, preserves overrides on default arrival, exposes MOSS caption/Control schedules and detailed controls for component overrides, and draws deduplicated server-sampled component curves with stale-response guards; see MOSS_IMAGE_LR_UI_2026_10.md. GPU numerics/quality and remaining optimizer/runtime-command cross-products pending; see MOSS_IMAGE_LEARNING_RATES_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:22862",
-        "backend/core/training/base_trainer.py:22911",
-        "backend/core/training/base_trainer.py:22977",
-        "backend/core/training/base_trainer.py:23084",
+        "backend/core/training/base_trainer.py:22863",
+        "backend/core/training/base_trainer.py:22912",
+        "backend/core/training/base_trainer.py:22978",
+        "backend/core/training/base_trainer.py:23085",
         "backend/core/training/training_config.py:1296",
         "backend/core/training/training_config.py:1579",
         "backend/core/training/training_config.py:1611",
@@ -847,8 +847,8 @@
       "status": "shared_or_request",
       "assessment": "Common request/config/dataset lifecycle; see consumer candidates, not an independent numerical acceptance claim.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:8252",
         "backend/core/training/base_trainer.py:8253",
+        "backend/core/training/base_trainer.py:8254",
         "backend/core/training/train_runner.py:289",
         "backend/core/training/training_config.py:335",
         "backend/core/training/training_config.py:336",
@@ -868,13 +868,13 @@
         "backend/core/models/moss_image/training_options.py:93",
         "backend/core/models/moss_image/vae_alignment.py:147",
         "backend/core/models/moss_image/vae_alignment.py:151",
-        "backend/core/training/base_trainer.py:8945",
-        "backend/core/training/base_trainer.py:8959",
-        "backend/core/training/base_trainer.py:9679",
-        "backend/core/training/base_trainer.py:9741",
-        "backend/core/training/base_trainer.py:9764",
-        "backend/core/training/base_trainer.py:9778",
-        "backend/core/training/base_trainer.py:9845",
+        "backend/core/training/base_trainer.py:8946",
+        "backend/core/training/base_trainer.py:8960",
+        "backend/core/training/base_trainer.py:9680",
+        "backend/core/training/base_trainer.py:9742",
+        "backend/core/training/base_trainer.py:9765",
+        "backend/core/training/base_trainer.py:9779",
+        "backend/core/training/base_trainer.py:9846",
         "backend/core/training/train_runner.py:1304",
         "backend/core/training/train_runner.py:1537",
         "backend/core/training/train_runner.py:678",
@@ -889,7 +889,7 @@
       "assessment": "Shared optimizer-owned FP32 EMA includes MOSS Full Qwen language parameters and optional DiT/caption; frozen vision excluded. Independent averaging oracle, update-every 1/2/3, CPU shadow, FP32/BF16 export, sharded reload/generation, live preview isolation, writer-failure rollback and ordinary/MNT2/GAS4 continuation verified on CPU. Resume restores applied-optimizer-step cadence for all architectures. Native floating and frozen packed backbones accepted on CPU; packed Full TE/EMA retains decoded-weight execution across preview/export/generation, including FP32/BF16 and MNT2/GAS4 continuation. Fresh MOSS codec calibration synchronizes fitted IO/correction/global Parameters to unstarted EMA shadows; exact shadow membership and unchanged other shadows are CPU verified, with a started-history guard. See MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md. GPU shadow/memory and other-method/kernel/optimizer combinations remain unaccepted; missing or incompatible state follows the existing reset/refiner-refusal policy.",
       "consumer_candidates": [
         "backend/core/models/moss_image/depth_resume.py:274",
-        "backend/core/training/base_trainer.py:9680",
+        "backend/core/training/base_trainer.py:9681",
         "backend/core/training/training_config.py:340"
       ]
     },
@@ -899,7 +899,7 @@
       "status": "conditional_ema",
       "assessment": "Shared optimizer-owned FP32 EMA includes MOSS Full Qwen language parameters and optional DiT/caption; frozen vision excluded. Independent averaging oracle, update-every 1/2/3, CPU shadow, FP32/BF16 export, sharded reload/generation, live preview isolation, writer-failure rollback and ordinary/MNT2/GAS4 continuation verified on CPU. Resume restores applied-optimizer-step cadence for all architectures. Native floating and frozen packed backbones accepted on CPU; packed Full TE/EMA retains decoded-weight execution across preview/export/generation, including FP32/BF16 and MNT2/GAS4 continuation. Fresh MOSS codec calibration synchronizes fitted IO/correction/global Parameters to unstarted EMA shadows; exact shadow membership and unchanged other shadows are CPU verified, with a started-history guard. See MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md. GPU shadow/memory and other-method/kernel/optimizer combinations remain unaccepted; missing or incompatible state follows the existing reset/refiner-refusal policy.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9681",
+        "backend/core/training/base_trainer.py:9682",
         "backend/core/training/training_config.py:341"
       ]
     },
@@ -909,8 +909,8 @@
       "status": "conditional_ema",
       "assessment": "Shared optimizer-owned FP32 EMA includes MOSS Full Qwen language parameters and optional DiT/caption; frozen vision excluded. Independent averaging oracle, update-every 1/2/3, CPU shadow, FP32/BF16 export, sharded reload/generation, live preview isolation, writer-failure rollback and ordinary/MNT2/GAS4 continuation verified on CPU. Resume restores applied-optimizer-step cadence for all architectures. Native floating and frozen packed backbones accepted on CPU; packed Full TE/EMA retains decoded-weight execution across preview/export/generation, including FP32/BF16 and MNT2/GAS4 continuation. Fresh MOSS codec calibration synchronizes fitted IO/correction/global Parameters to unstarted EMA shadows; exact shadow membership and unchanged other shadows are CPU verified, with a started-history guard. See MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md. GPU shadow/memory and other-method/kernel/optimizer combinations remain unaccepted; missing or incompatible state follows the existing reset/refiner-refusal policy.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:9682",
         "backend/core/training/base_trainer.py:9683",
+        "backend/core/training/base_trainer.py:9684",
         "backend/core/training/training_config.py:342"
       ]
     },
@@ -938,14 +938,14 @@
         "backend/core/models/moss_image/training_options.py:261",
         "backend/core/training/base_trainer.py:1776",
         "backend/core/training/base_trainer.py:1784",
-        "backend/core/training/base_trainer.py:22293",
+        "backend/core/training/base_trainer.py:22294",
         "backend/core/training/base_trainer.py:3106",
         "backend/core/training/base_trainer.py:351",
-        "backend/core/training/base_trainer.py:6371",
-        "backend/core/training/base_trainer.py:7014",
-        "backend/core/training/base_trainer.py:7230",
-        "backend/core/training/base_trainer.py:7618",
-        "backend/core/training/base_trainer.py:9352",
+        "backend/core/training/base_trainer.py:6372",
+        "backend/core/training/base_trainer.py:7015",
+        "backend/core/training/base_trainer.py:7231",
+        "backend/core/training/base_trainer.py:7619",
+        "backend/core/training/base_trainer.py:9353",
         "backend/core/training/train_runner.py:1329",
         "backend/core/training/train_runner.py:2937",
         "backend/core/training/train_runner.py:3563",
@@ -968,7 +968,7 @@
         "backend/core/models/moss_image/optimizer_options.py:37",
         "backend/core/models/moss_image/optimizer_options.py:50",
         "backend/core/models/moss_image/optimizer_options.py:61",
-        "backend/core/training/base_trainer.py:8525",
+        "backend/core/training/base_trainer.py:8526",
         "backend/core/training/train_runner.py:3474",
         "backend/core/training/train_runner.py:3917",
         "backend/core/training/train_runner.py:4373",
@@ -981,7 +981,7 @@
       "parameter": "optimizer_beta1",
       "default": 0.9,
       "status": "conditional_optimizer_numeric",
-      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md.",
+      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/depth_schedule_free.py:13",
         "backend/core/models/moss_image/depth_schedule_free.py:18",
@@ -990,7 +990,7 @@
         "backend/core/models/moss_image/optimizer_options.py:43",
         "backend/core/models/moss_image/optimizer_options.py:5",
         "backend/core/models/moss_image/schedule_free.py:36",
-        "backend/core/training/base_trainer.py:8510",
+        "backend/core/training/base_trainer.py:8511",
         "backend/core/training/train_runner.py:3475",
         "backend/core/training/train_runner.py:3918",
         "backend/core/training/train_runner.py:4374",
@@ -1003,7 +1003,7 @@
       "parameter": "optimizer_beta2",
       "default": 0.999,
       "status": "conditional_optimizer_numeric",
-      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md.",
+      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/depth_schedule_free.py:13",
         "backend/core/models/moss_image/depth_schedule_free.py:18",
@@ -1011,7 +1011,7 @@
         "backend/core/models/moss_image/depth_schedule_free.py:34",
         "backend/core/models/moss_image/optimizer_options.py:5",
         "backend/core/models/moss_image/schedule_free.py:36",
-        "backend/core/training/base_trainer.py:8511",
+        "backend/core/training/base_trainer.py:8512",
         "backend/core/training/train_runner.py:3476",
         "backend/core/training/train_runner.py:3919",
         "backend/core/training/train_runner.py:4375",
@@ -1024,10 +1024,10 @@
       "parameter": "optimizer_epsilon",
       "default": 1e-08,
       "status": "conditional_optimizer_numeric",
-      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md.",
+      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/optimizer_options.py:5",
-        "backend/core/training/base_trainer.py:8512",
+        "backend/core/training/base_trainer.py:8513",
         "backend/core/training/train_runner.py:3477",
         "backend/core/training/train_runner.py:3920",
         "backend/core/training/train_runner.py:4376",
@@ -1040,10 +1040,10 @@
       "parameter": "optimizer_weight_decay",
       "default": 0.01,
       "status": "conditional_optimizer_numeric",
-      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md.",
+      "assessment": "MOSS pre-load validates effective beta/epsilon/decay; The four optimizer-value API defaults/null inheritance resolve through SSOT. Resident AdamW independent FP64 weight/moment equations, global clip across all groups, MNT4/GAS3 pending continuation, default/custom values and all four methods are CPU verified. Public API/YAML/real-worker transport and fatal optimizer-factory failure are covered. Adam consumes all four hyperparameters, Lion has no epsilon, and shared Adafactor retains its fixed no-momentum/epsilon policy while consuming weight decay. Fused paths keep their separate clipping contract; 8-bit kernels and GPU acceptance are not established by these tests. See MOSS_IMAGE_OPTIMIZER_OPTIONS_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/optimizer_options.py:5",
-        "backend/core/training/base_trainer.py:8509",
+        "backend/core/training/base_trainer.py:8510",
         "backend/core/training/train_runner.py:3478",
         "backend/core/training/train_runner.py:3921",
         "backend/core/training/train_runner.py:4377",
@@ -1067,7 +1067,7 @@
         "backend/core/models/moss_image/optimizer_warmstart.py:145",
         "backend/core/models/moss_image/schedule_free.py:33",
         "backend/core/models/moss_image/training_options.py:92",
-        "backend/core/training/base_trainer.py:8526",
+        "backend/core/training/base_trainer.py:8527",
         "backend/core/training/train_runner.py:3481",
         "backend/core/training/train_runner.py:3924",
         "backend/core/training/train_runner.py:4380",
@@ -1088,7 +1088,7 @@
         "backend/core/models/moss_image/optimizer_options.py:19",
         "backend/core/models/moss_image/optimizer_options.py:29",
         "backend/core/models/moss_image/schedule_free.py:36",
-        "backend/core/training/base_trainer.py:8527",
+        "backend/core/training/base_trainer.py:8528",
         "backend/core/training/train_runner.py:3483",
         "backend/core/training/train_runner.py:3926",
         "backend/core/training/train_runner.py:4382",
@@ -1110,7 +1110,7 @@
         "backend/core/models/moss_image/optimizer_options.py:29",
         "backend/core/models/moss_image/optimizer_options.py:46",
         "backend/core/models/moss_image/schedule_free.py:37",
-        "backend/core/training/base_trainer.py:8528",
+        "backend/core/training/base_trainer.py:8529",
         "backend/core/training/train_runner.py:3484",
         "backend/core/training/train_runner.py:3927",
         "backend/core/training/train_runner.py:4383",
@@ -1132,7 +1132,7 @@
         "backend/core/models/moss_image/optimizer_options.py:37",
         "backend/core/models/moss_image/optimizer_options.py:40",
         "backend/core/models/moss_image/schedule_free.py:37",
-        "backend/core/training/base_trainer.py:8529",
+        "backend/core/training/base_trainer.py:8530",
         "backend/core/training/train_runner.py:3485",
         "backend/core/training/train_runner.py:3928",
         "backend/core/training/train_runner.py:4384",
@@ -1177,8 +1177,8 @@
         "backend/core/training/base_trainer.py:317",
         "backend/core/training/base_trainer.py:5926",
         "backend/core/training/base_trainer.py:5948",
-        "backend/core/training/base_trainer.py:8560",
-        "backend/core/training/base_trainer.py:8582",
+        "backend/core/training/base_trainer.py:8561",
+        "backend/core/training/base_trainer.py:8583",
         "backend/core/training/train_runner.py:757",
         "backend/core/training/train_runner.py:758",
         "backend/core/training/training_config.py:369",
@@ -1450,8 +1450,8 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:376",
-        "backend/core/training/base_trainer.py:15987",
-        "backend/core/training/base_trainer.py:21647",
+        "backend/core/training/base_trainer.py:15988",
+        "backend/core/training/base_trainer.py:21648",
         "backend/core/training/train_runner.py:1733",
         "backend/core/training/train_runner.py:2998",
         "backend/core/training/train_runner.py:3693",
@@ -1469,7 +1469,7 @@
       "status": "conditional_sample_format",
       "assessment": "Shared still-image publication: legacy WebP quality80 or lossless PNG, format-aware step0/scheduled/on-demand names, metadata, public/YAML/edit/live transport and strict enum. Actual tiny MOSS LoRA/Full/ReLoRA/Control PNG pixel equality and ordinary continuation verified on CPU. Video/audio formats unchanged; official-weight and owner UI acceptance remain separate.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16057",
+        "backend/core/training/base_trainer.py:16058",
         "backend/core/training/train_runner.py:1692",
         "backend/core/training/train_runner.py:3003",
         "backend/core/training/training_config.py:163"
@@ -1486,7 +1486,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16174",
+        "backend/core/training/base_trainer.py:16175",
         "backend/core/training/train_runner.py:2994",
         "backend/core/training/train_runner.py:2996",
         "backend/core/training/training_config.py:158"
@@ -1498,7 +1498,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16174",
+        "backend/core/training/base_trainer.py:16175",
         "backend/core/training/train_runner.py:2994",
         "backend/core/training/train_runner.py:2996",
         "backend/core/training/training_config.py:158"
@@ -1510,7 +1510,7 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16174",
+        "backend/core/training/base_trainer.py:16175",
         "backend/core/training/train_runner.py:2994",
         "backend/core/training/train_runner.py:2996",
         "backend/core/training/training_config.py:158"
@@ -1547,7 +1547,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/reference_training.py:121",
         "backend/core/models/moss_image/reference_training.py:25",
-        "backend/core/training/base_trainer.py:16055",
+        "backend/core/training/base_trainer.py:16056",
         "backend/core/training/train_runner.py:3843",
         "backend/core/training/train_runner.py:4261",
         "backend/core/training/train_runner.py:4741",
@@ -1562,8 +1562,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13769",
-        "backend/core/training/base_trainer.py:15991",
+        "backend/core/training/base_trainer.py:13770",
+        "backend/core/training/base_trainer.py:15992",
         "backend/core/training/train_runner.py:3000",
         "backend/core/training/training_config.py:156"
       ]
@@ -1574,8 +1574,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13768",
-        "backend/core/training/base_trainer.py:15992",
+        "backend/core/training/base_trainer.py:13769",
+        "backend/core/training/base_trainer.py:15993",
         "backend/core/training/train_runner.py:3001",
         "backend/core/training/training_config.py:157"
       ]
@@ -1597,9 +1597,9 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:289",
-        "backend/core/training/base_trainer.py:13770",
-        "backend/core/training/base_trainer.py:15990",
-        "backend/core/training/base_trainer.py:21651",
+        "backend/core/training/base_trainer.py:13771",
+        "backend/core/training/base_trainer.py:15991",
+        "backend/core/training/base_trainer.py:21652",
         "backend/core/training/train_runner.py:3002",
         "backend/core/training/train_runner.py:3734",
         "backend/core/training/train_runner.py:4153",
@@ -1614,8 +1614,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13771",
-        "backend/core/training/base_trainer.py:15989",
+        "backend/core/training/base_trainer.py:13772",
+        "backend/core/training/base_trainer.py:15990",
         "backend/core/training/train_runner.py:3004",
         "backend/core/training/training_config.py:161"
       ]
@@ -1627,9 +1627,9 @@
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:378",
-        "backend/core/training/base_trainer.py:13774",
-        "backend/core/training/base_trainer.py:13863",
-        "backend/core/training/base_trainer.py:15994",
+        "backend/core/training/base_trainer.py:13775",
+        "backend/core/training/base_trainer.py:13864",
+        "backend/core/training/base_trainer.py:15995",
         "backend/core/training/train_runner.py:3005"
       ]
     },
@@ -1640,9 +1640,9 @@
       "assessment": "Native Euler/uniform preserved; Euler a, Heun, DPM++ 2M/SDE, UniPC, native-sigma LMS and DPM2/DPM2 ancestral plus native-snapped Karras/exponential. LMS directly integrates at most four observed velocities, warms up on partial starts and has CPU quadrature/ODE, all-operation and four-method preview/pending-continuation acceptance; GPU/official quality remains pending. DPM2 uses native geometric midpoints; ancestral down/rescale/noise coefficients remain finite at sigma1 and are recorded. See MOSS_IMAGE_LMS_2026_10.md and MOSS_IMAGE_DPM2_2026_10.md. Preview sgm_uniform aliases native uniform. Per-image grids/counts are saved; RNG is isolated. All twelve shared IDs are selectable. DDIM eta0 equals native Euler; DDPM uses the normalized-VP fixed-small posterior; PNDM is the native-flow PRK4/variable-PLMS analogue with short/partial startup and actual stage/history coefficients, not raw VP-PNDM. Stochastic previews derive and record an independent ancestral seed under moss-preview-ancestral-v1; deterministic samplers retain their unused initial seed. Constant-preserving LMS/PLMS avoids history cancellation. No universal quality/speed advantage is claimed. See MOSS_IMAGE_VP_SAMPLERS_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:378",
-        "backend/core/training/base_trainer.py:13775",
-        "backend/core/training/base_trainer.py:13864",
-        "backend/core/training/base_trainer.py:15995",
+        "backend/core/training/base_trainer.py:13776",
+        "backend/core/training/base_trainer.py:13865",
+        "backend/core/training/base_trainer.py:15996",
         "backend/core/training/train_runner.py:3006"
       ]
     },
@@ -1652,9 +1652,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13776",
-        "backend/core/training/base_trainer.py:13865",
-        "backend/core/training/base_trainer.py:15996",
+        "backend/core/training/base_trainer.py:13777",
+        "backend/core/training/base_trainer.py:13866",
+        "backend/core/training/base_trainer.py:15997",
         "backend/core/training/train_runner.py:3007"
       ]
     },
@@ -1664,9 +1664,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13777",
-        "backend/core/training/base_trainer.py:13866",
-        "backend/core/training/base_trainer.py:15997",
+        "backend/core/training/base_trainer.py:13778",
+        "backend/core/training/base_trainer.py:13867",
+        "backend/core/training/base_trainer.py:15998",
         "backend/core/training/train_runner.py:3008"
       ]
     },
@@ -1676,9 +1676,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13778",
-        "backend/core/training/base_trainer.py:13867",
-        "backend/core/training/base_trainer.py:15998",
+        "backend/core/training/base_trainer.py:13779",
+        "backend/core/training/base_trainer.py:13868",
+        "backend/core/training/base_trainer.py:15999",
         "backend/core/training/train_runner.py:3009"
       ]
     },
@@ -1688,9 +1688,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13779",
-        "backend/core/training/base_trainer.py:13868",
-        "backend/core/training/base_trainer.py:15999",
+        "backend/core/training/base_trainer.py:13780",
+        "backend/core/training/base_trainer.py:13869",
+        "backend/core/training/base_trainer.py:16000",
         "backend/core/training/train_runner.py:3010"
       ]
     },
@@ -1700,9 +1700,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13780",
-        "backend/core/training/base_trainer.py:13869",
-        "backend/core/training/base_trainer.py:16000",
+        "backend/core/training/base_trainer.py:13781",
+        "backend/core/training/base_trainer.py:13870",
+        "backend/core/training/base_trainer.py:16001",
         "backend/core/training/train_runner.py:3011"
       ]
     },
@@ -1712,9 +1712,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13781",
-        "backend/core/training/base_trainer.py:13870",
-        "backend/core/training/base_trainer.py:16001",
+        "backend/core/training/base_trainer.py:13782",
+        "backend/core/training/base_trainer.py:13871",
+        "backend/core/training/base_trainer.py:16002",
         "backend/core/training/train_runner.py:3012"
       ]
     },
@@ -1724,9 +1724,9 @@
       "status": "conditional_guidance",
       "assessment": "Actual native sigma CFG curves, per-image conditional-delta/null SNR adaptation and final FP32 velocity quantile clipping after CFG/SLG; native flow samplers, previews and edited partial starts; LMS, DPM2/DPM2 ancestral and DDIM/DDPM/native PNDM have separate CPU CFG/SNR/threshold/NAG coverage and pending GPU acceptance. NAG is covered separately.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13782",
-        "backend/core/training/base_trainer.py:13871",
-        "backend/core/training/base_trainer.py:16002",
+        "backend/core/training/base_trainer.py:13783",
+        "backend/core/training/base_trainer.py:13872",
+        "backend/core/training/base_trainer.py:16003",
         "backend/core/training/train_runner.py:3013"
       ]
     },
@@ -1736,9 +1736,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13783",
-        "backend/core/training/base_trainer.py:13872",
-        "backend/core/training/base_trainer.py:16003",
+        "backend/core/training/base_trainer.py:13784",
+        "backend/core/training/base_trainer.py:13873",
+        "backend/core/training/base_trainer.py:16004",
         "backend/core/training/train_runner.py:3014"
       ]
     },
@@ -1748,9 +1748,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13784",
-        "backend/core/training/base_trainer.py:13873",
-        "backend/core/training/base_trainer.py:16004",
+        "backend/core/training/base_trainer.py:13785",
+        "backend/core/training/base_trainer.py:13874",
+        "backend/core/training/base_trainer.py:16005",
         "backend/core/training/train_runner.py:3015"
       ]
     },
@@ -1760,9 +1760,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13785",
-        "backend/core/training/base_trainer.py:13874",
-        "backend/core/training/base_trainer.py:16005",
+        "backend/core/training/base_trainer.py:13786",
+        "backend/core/training/base_trainer.py:13875",
+        "backend/core/training/base_trainer.py:16006",
         "backend/core/training/train_runner.py:3016"
       ]
     },
@@ -1772,9 +1772,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13786",
-        "backend/core/training/base_trainer.py:13875",
-        "backend/core/training/base_trainer.py:16006",
+        "backend/core/training/base_trainer.py:13787",
+        "backend/core/training/base_trainer.py:13876",
+        "backend/core/training/base_trainer.py:16007",
         "backend/core/training/train_runner.py:3017"
       ]
     },
@@ -1784,9 +1784,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13787",
-        "backend/core/training/base_trainer.py:13876",
-        "backend/core/training/base_trainer.py:16007",
+        "backend/core/training/base_trainer.py:13788",
+        "backend/core/training/base_trainer.py:13877",
+        "backend/core/training/base_trainer.py:16008",
         "backend/core/training/train_runner.py:3018"
       ]
     },
@@ -1796,9 +1796,9 @@
       "status": "conditional_nag",
       "assessment": "Joint image-attention NAG on positive and SLG branches; CFG null unchanged. True-length caption refinement/RoPE and masked padding; native/packed/parent/hybrid execution. Noise/signal sigma cutoff maps to native flow. CPU/CUDA native/packed/parent/hybrid and streaming with LoRA/Control, mutable Full previews/continuation and API/YAML wiring verified. Official-weight quality remains bounded.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13788",
-        "backend/core/training/base_trainer.py:13877",
-        "backend/core/training/base_trainer.py:16008",
+        "backend/core/training/base_trainer.py:13789",
+        "backend/core/training/base_trainer.py:13878",
+        "backend/core/training/base_trainer.py:16009",
         "backend/core/training/train_runner.py:3019"
       ]
     },
@@ -1808,8 +1808,8 @@
       "status": "verified_path",
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13772",
-        "backend/core/training/base_trainer.py:15993",
+        "backend/core/training/base_trainer.py:13773",
+        "backend/core/training/base_trainer.py:15994",
         "backend/core/training/train_runner.py:3020",
         "backend/core/training/training_config.py:160"
       ]
@@ -1820,8 +1820,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13878",
-        "backend/core/training/base_trainer.py:16009",
+        "backend/core/training/base_trainer.py:13879",
+        "backend/core/training/base_trainer.py:16010",
         "backend/core/training/train_runner.py:3021"
       ]
     },
@@ -1831,8 +1831,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13879",
-        "backend/core/training/base_trainer.py:16010",
+        "backend/core/training/base_trainer.py:13880",
+        "backend/core/training/base_trainer.py:16011",
         "backend/core/training/train_runner.py:3022"
       ]
     },
@@ -1842,8 +1842,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13880",
-        "backend/core/training/base_trainer.py:16011",
+        "backend/core/training/base_trainer.py:13881",
+        "backend/core/training/base_trainer.py:16012",
         "backend/core/training/train_runner.py:3023"
       ]
     },
@@ -1856,7 +1856,7 @@
         "backend/core/models/moss_image/training_options.py:282",
         "backend/core/models/moss_image/training_options.py:284",
         "backend/core/models/moss_image/training_options.py:286",
-        "backend/core/training/base_trainer.py:16024",
+        "backend/core/training/base_trainer.py:16025",
         "backend/core/training/train_runner.py:3700",
         "backend/core/training/train_runner.py:4121",
         "backend/core/training/train_runner.py:4598",
@@ -1871,7 +1871,7 @@
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:284",
-        "backend/core/training/base_trainer.py:16025",
+        "backend/core/training/base_trainer.py:16026",
         "backend/core/training/train_runner.py:3701",
         "backend/core/training/train_runner.py:4122",
         "backend/core/training/train_runner.py:4599",
@@ -1902,10 +1902,10 @@
         "backend/core/models/moss_image/training_options.py:282",
         "backend/core/models/moss_image/training_options.py:284",
         "backend/core/models/moss_image/training_options.py:288",
-        "backend/core/training/base_trainer.py:13942",
-        "backend/core/training/base_trainer.py:14446",
-        "backend/core/training/base_trainer.py:16026",
-        "backend/core/training/base_trainer.py:21903",
+        "backend/core/training/base_trainer.py:13943",
+        "backend/core/training/base_trainer.py:14447",
+        "backend/core/training/base_trainer.py:16027",
+        "backend/core/training/base_trainer.py:21904",
         "backend/core/training/train_runner.py:3702",
         "backend/core/training/train_runner.py:4123",
         "backend/core/training/train_runner.py:4600",
@@ -1921,7 +1921,7 @@
       "assessment": "Five existing controls. Detached first-item packed snapshots and deferred FP32 codec previews; paired clean/noisy/text/Control state drives conditional Euler diagnostics, never unrelated preview references. Six metrics, three images and provenance receipts; interval crossings run at completed MNT batch boundaries independently of previews, depth uses sample_steps. RNG, modes, residency and mutable optimizer/gradients restored. CPU/CUDA oracles, failure/cancel checks, inherited codecs and eight mutable method/topology continuations; official packed SFT 512px two updates. Diagnostic timing/targets are explicit; no convergence or quality guarantee.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:284",
-        "backend/core/training/base_trainer.py:16027",
+        "backend/core/training/base_trainer.py:16028",
         "backend/core/training/train_runner.py:3703",
         "backend/core/training/train_runner.py:4124",
         "backend/core/training/train_runner.py:4601",
@@ -2049,7 +2049,7 @@
       "assessment": "Ordinary max/random bucket selection or aligned area fit also supports journaled MOSS online concept pools without epoch crops. Original/selected dimensions and canonical source/caption/exposure/latent-window identities bind continuation and observed complete-epoch warmup totals. Resize, center-crop and random-crop pixel fitting are CPU bounded; paired/generated/outpaint Control uses source-canvas geometry, with encode-time random crop coordinates bound to saved latent windows. Random bucket selection remains a separate setting. See MOSS_IMAGE_DYNAMIC_CROP_2026_10.md. Other source/dtype/codec combinations and GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:45",
-        "backend/core/training/base_trainer.py:16163",
+        "backend/core/training/base_trainer.py:16164",
         "backend/core/training/train_runner.py:3713",
         "backend/core/training/train_runner.py:4134",
         "backend/core/training/train_runner.py:4611",
@@ -2075,7 +2075,7 @@
         "backend/core/models/moss_image/online_crop.py:58",
         "backend/core/models/moss_image/online_resolution.py:32",
         "backend/core/models/moss_image/training_options.py:185",
-        "backend/core/training/base_trainer.py:16274",
+        "backend/core/training/base_trainer.py:16275",
         "backend/core/training/train_runner.py:3029",
         "backend/core/training/train_runner.py:3714",
         "backend/core/training/train_runner.py:4612",
@@ -2090,7 +2090,7 @@
       "assessment": "Ordinary max/random bucket selection or aligned area fit also supports journaled MOSS online concept pools without epoch crops. Original/selected dimensions and canonical source/caption/exposure/latent-window identities bind continuation and observed complete-epoch warmup totals. Resize, center-crop and random-crop pixel fitting are CPU bounded; paired/generated/outpaint Control uses source-canvas geometry, with encode-time random crop coordinates bound to saved latent windows. Random bucket selection remains a separate setting. See MOSS_IMAGE_DYNAMIC_CROP_2026_10.md. Other source/dtype/codec combinations and GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:46",
-        "backend/core/training/base_trainer.py:16275",
+        "backend/core/training/base_trainer.py:16276",
         "backend/core/training/train_runner.py:3029",
         "backend/core/training/train_runner.py:3715",
         "backend/core/training/train_runner.py:4613",
@@ -2117,7 +2117,7 @@
         "backend/core/models/moss_image/online_crop.py:57",
         "backend/core/models/moss_image/online_crop.py:59",
         "backend/core/models/moss_image/training_options.py:185",
-        "backend/core/training/base_trainer.py:16531",
+        "backend/core/training/base_trainer.py:16532",
         "backend/core/training/training_config.py:436",
         "backend/core/training/training_config.py:437"
       ]
@@ -2247,8 +2247,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/crop_augmentation.py:26",
         "backend/core/models/moss_image/crop_augmentation.py:7",
-        "backend/core/training/base_trainer.py:16540",
-        "backend/core/training/base_trainer.py:16545",
+        "backend/core/training/base_trainer.py:16541",
+        "backend/core/training/base_trainer.py:16546",
         "backend/core/training/training_config.py:448"
       ]
     },
@@ -2272,9 +2272,9 @@
         "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:40",
         "backend/core/models/moss_image/vae_alignment.py:234",
-        "backend/core/training/base_trainer.py:7400",
-        "backend/core/training/base_trainer.py:7409",
-        "backend/core/training/base_trainer.py:7423",
+        "backend/core/training/base_trainer.py:7401",
+        "backend/core/training/base_trainer.py:7410",
+        "backend/core/training/base_trainer.py:7424",
         "backend/core/training/train_runner.py:1109",
         "backend/core/training/train_runner.py:1162",
         "backend/core/training/train_runner.py:1294",
@@ -2312,12 +2312,12 @@
         "backend/core/models/moss_image/training_options.py:232",
         "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:41",
-        "backend/core/training/base_trainer.py:11021",
-        "backend/core/training/base_trainer.py:11073",
-        "backend/core/training/base_trainer.py:11132",
-        "backend/core/training/base_trainer.py:11278",
-        "backend/core/training/base_trainer.py:7413",
-        "backend/core/training/base_trainer.py:7438",
+        "backend/core/training/base_trainer.py:11022",
+        "backend/core/training/base_trainer.py:11074",
+        "backend/core/training/base_trainer.py:11133",
+        "backend/core/training/base_trainer.py:11279",
+        "backend/core/training/base_trainer.py:7414",
+        "backend/core/training/base_trainer.py:7439",
         "backend/core/training/ops/moss_image_ops.py:74",
         "backend/core/training/train_runner.py:1109",
         "backend/core/training/train_runner.py:1210",
@@ -2346,11 +2346,11 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:370",
-        "backend/core/training/base_trainer.py:7401",
-        "backend/core/training/base_trainer.py:7411",
-        "backend/core/training/base_trainer.py:7417",
-        "backend/core/training/base_trainer.py:7424",
-        "backend/core/training/base_trainer.py:7435",
+        "backend/core/training/base_trainer.py:7402",
+        "backend/core/training/base_trainer.py:7412",
+        "backend/core/training/base_trainer.py:7418",
+        "backend/core/training/base_trainer.py:7425",
+        "backend/core/training/base_trainer.py:7436",
         "backend/core/training/train_runner.py:3469",
         "backend/core/training/train_runner.py:3911",
         "backend/core/training/train_runner.py:4350",
@@ -2466,8 +2466,8 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17659",
-        "backend/core/training/base_trainer.py:17681",
+        "backend/core/training/base_trainer.py:17660",
+        "backend/core/training/base_trainer.py:17682",
         "backend/core/training/train_runner.py:1377",
         "backend/core/training/train_runner.py:1494",
         "backend/core/training/training_config.py:636"
@@ -2479,7 +2479,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17663",
+        "backend/core/training/base_trainer.py:17664",
         "backend/core/training/train_runner.py:1411",
         "backend/core/training/train_runner.py:1414",
         "backend/core/training/train_runner.py:1421",
@@ -2509,7 +2509,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17667",
+        "backend/core/training/base_trainer.py:17668",
         "backend/core/training/train_runner.py:1417",
         "backend/core/training/train_runner.py:1445",
         "backend/core/training/train_runner.py:1456",
@@ -2567,7 +2567,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18719",
+        "backend/core/training/base_trainer.py:18720",
         "backend/core/training/train_runner.py:1572",
         "backend/core/training/train_runner.py:1583",
         "backend/core/training/training_config.py:642"
@@ -2579,7 +2579,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18727",
+        "backend/core/training/base_trainer.py:18728",
         "backend/core/training/train_runner.py:1574",
         "backend/core/training/train_runner.py:1584",
         "backend/core/training/training_config.py:643"
@@ -2591,7 +2591,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:18745",
+        "backend/core/training/base_trainer.py:18746",
         "backend/core/training/train_runner.py:1580",
         "backend/core/training/train_runner.py:1585",
         "backend/core/training/training_config.py:643"
@@ -2644,10 +2644,10 @@
       "status": "conditional_text_encoder",
       "assessment": "LoRA method: Qwen language Linear adapters, TE-only or joint DiT/caption training; native Control can also own Qwen adapters in the same artifact; independent text_encoder_lr and live encoding. Floating LoRA/LoHa/LoKr/DoRA and packed additive variants, BF16 checkpointing, ordinary/MNT2/GAS4 continuation, fresh stop-gradient null teacher and reversible generation verified on CPU. Frozen base/tokenizer/scope/precision are bound at resume; vision/embeddings/norms remain frozen. Generation step windows pre-encode unique TE states on CPU storage before DiT residency and switch positive/negative/NAG features at shared rounded inclusive boundaries; cache banks invalidate on state changes. Control saves/loads its text branch atomically with its residuals, uses independent TE LR and global automatic generation application with explicit LoRA override. Fresh Control warmstarts with train_text_encoder=false inherit and re-export embedded text adapters frozen, without TE optimizer ownership. All four text modes use conditioner/payload-bound cache keys; standalone resumes no longer require the initializer artifact. Exact continuation retains ownership and settings. Ordinary ReLoRA owns floating FP32 Qwen targets TE-only or jointly, GAS1/mixed precision off; cumulative original-base generation and exact merged-base companion continuation verified on CPU. TE-only may retain an unowned packed/equipped body; owned packed text targets require explicit materialization and retain a decoded-base execution recipe for original-source generation. ReLoRA settings survive public API editing. Full TE owns the Qwen language model including embeddings/norms, frozen vision, independent LR, explicit owned-ConvRot materialization, bundled/sharded Qwen export and tokenizer/ownership-bound continuation. TE-only can retain an unowned packed DiT, with a checkpoint-bound decoded-weight execution declaration shared by training/preview/generation and FP32 scales preserved across dtype moves; FP32/BF16 live/EMA parity and ordinary/MNT2/GAS4 continuation verified on CPU. Frozen Full warmstarts retain/re-export Qwen; all four text modes and frozen LoRA/ReLoRA/Control use payload/tokenizer/length/precision-bound caches; original Qwen weights are unnecessary on reload. CPU integration verified; GPU and owner UI acceptance pending.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7417",
-        "backend/core/training/base_trainer.py:7441",
-        "backend/core/training/base_trainer.py:7448",
-        "backend/core/training/base_trainer.py:8744",
+        "backend/core/training/base_trainer.py:7418",
+        "backend/core/training/base_trainer.py:7442",
+        "backend/core/training/base_trainer.py:7449",
+        "backend/core/training/base_trainer.py:8745",
         "backend/core/training/train_runner.py:3470",
         "backend/core/training/train_runner.py:3912",
         "backend/core/training/train_runner.py:4351",
@@ -2665,8 +2665,8 @@
       "assessment": "MOSS has one Qwen conditioner; use text_encoder_lr rather than CLIP-specific per-encoder rates.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3166",
-        "backend/core/training/base_trainer.py:7417",
-        "backend/core/training/base_trainer.py:7441",
+        "backend/core/training/base_trainer.py:7418",
+        "backend/core/training/base_trainer.py:7442",
         "backend/core/training/train_runner.py:3471",
         "backend/core/training/train_runner.py:3913",
         "backend/core/training/train_runner.py:4352",
@@ -2682,7 +2682,7 @@
       "assessment": "MOSS has one Qwen conditioner; use text_encoder_lr rather than CLIP-specific per-encoder rates.",
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:3168",
-        "backend/core/training/base_trainer.py:7444",
+        "backend/core/training/base_trainer.py:7445",
         "backend/core/training/train_runner.py:3472",
         "backend/core/training/train_runner.py:3914",
         "backend/core/training/train_runner.py:4353",
@@ -2765,7 +2765,7 @@
         "backend/core/models/moss_image/convrot_training.py:24",
         "backend/core/models/moss_image/training_options.py:204",
         "backend/core/models/moss_image/training_options.py:363",
-        "backend/core/training/base_trainer.py:10386",
+        "backend/core/training/base_trainer.py:10387",
         "backend/core/training/train_runner.py:1735",
         "backend/core/training/training_config.py:1171",
         "backend/core/training/training_config.py:1319",
@@ -2782,8 +2782,8 @@
         "backend/core/models/moss_image/execution_memory.py:20",
         "backend/core/models/moss_image/training_options.py:202",
         "backend/core/models/moss_image/training_options.py:363",
-        "backend/core/training/base_trainer.py:14549",
-        "backend/core/training/base_trainer.py:14575",
+        "backend/core/training/base_trainer.py:14550",
+        "backend/core/training/base_trainer.py:14576",
         "backend/core/training/base_trainer.py:3581",
         "backend/core/training/train_runner.py:1736",
         "backend/core/training/training_config.py:1172",
@@ -2797,7 +2797,7 @@
       "status": "method_dependent",
       "assessment": "Full export honors output dtype; ordinary LoRA exports its master factor dtype.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:7011",
+        "backend/core/training/base_trainer.py:7012",
         "backend/core/training/training_config.py:1174",
         "backend/core/training/training_config.py:1322",
         "backend/core/training/training_config.py:1439"
@@ -2809,7 +2809,7 @@
       "status": "fixed_native",
       "assessment": "Upstream FLUX.2 VAE is loaded/executed in FP32; requested generic VAE dtype is not applied.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:14686",
+        "backend/core/training/base_trainer.py:14687",
         "backend/core/training/training_config.py:1173",
         "backend/core/training/training_config.py:1321",
         "backend/core/training/training_config.py:1438"
@@ -3017,7 +3017,7 @@
         "backend/core/models/moss_image/training_options.py:243",
         "backend/core/models/moss_image/training_options.py:249",
         "backend/core/training/base_trainer.py:1493",
-        "backend/core/training/base_trainer.py:15920",
+        "backend/core/training/base_trainer.py:15921",
         "backend/core/training/base_trainer.py:472",
         "backend/core/training/train_runner.py:1227",
         "backend/core/training/train_runner.py:1300",
@@ -3427,7 +3427,7 @@
       "parameter": "dit_structure_transition",
       "default": false,
       "status": "conditional_structure_transition",
-      "assessment": "Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Explicit Full checkpoint conversion between flat, residual/gated/hybrid and parent execution on native or calibrated codecs. Shared DiT Parameters, physical codec C/H/W and calibrated coefficients persist; compatible named optimizer moments, EMA cadence, live Qwen and REPA projector state resume. Source runtime/teacher/options remain strict. Missing state/names, unknown or different optimizer algorithms, partial GAS and pending gradients refuse. CPU learning, artifact generation/reload, ordinary continuation and API/YAML are verified; official-weight GPU and remaining combinations pending. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/partition.py:135",
         "backend/core/models/moss_image/training_options.py:277",
@@ -3889,7 +3889,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/cfg_null.py:31",
         "backend/core/models/moss_image/cfg_null.py:45",
-        "backend/core/training/base_trainer.py:16638",
+        "backend/core/training/base_trainer.py:16639",
         "backend/core/training/training_config.py:592"
       ]
     },
@@ -4054,8 +4054,8 @@
       "assessment": "Online concept crop/ordinary geometry plans (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md) use actual combined classification/exposure counts with signed batch deltas; see MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/training/base_trainer.py:16255",
-        "backend/core/training/base_trainer.py:16770",
+        "backend/core/training/base_trainer.py:16256",
+        "backend/core/training/base_trainer.py:16771",
         "backend/core/training/training_config.py:683"
       ]
     },
@@ -4068,7 +4068,7 @@
         "backend/core/models/moss_image/curriculum_crop.py:8",
         "backend/core/models/moss_image/online_curriculum.py:13",
         "backend/core/models/moss_image/online_curriculum.py:22",
-        "backend/core/training/base_trainer.py:16771",
+        "backend/core/training/base_trainer.py:16772",
         "backend/core/training/training_config.py:684"
       ]
     },
@@ -4079,7 +4079,7 @@
       "assessment": "Online concept crop/ordinary geometry plans (MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md) use actual combined classification/exposure counts with signed batch deltas; see MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md. Online epoch crops now use observed complete-epoch ordinary/injected counts with MNT, compact cumulative proof, forecast/reanchoring and pruned-history replay; see MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md. MOSS epoch crops use normal/warmup grids snapped to lcm(64, actual codec/U-Net alignment). Exact complete warmup-epoch counts include priority repetition and MNT. Effective options/grids/switch boundary bind continuation; disabled recipes stay unchanged. LoRA/Full/FP32 ReLoRA/Control, native/packed parent-hybrid, pre/post-switch pending continuation, priority and outpaint paths are CPU verified. Zero/no-effect settings, UI schema defaults and public API/YAML are covered. Concept ordering composes with epoch crops or ordinary max/random/no-bucket geometry through actual focus/background/replay/multiplier counts and early saved-seed planning; see MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md and MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md; Selected inherited calibrated-codec/REPA/MSE crop-objective combinations are CPU verified; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Dataset rebase/schedule extension, remaining combinations and GPU quality are unaccepted. See MOSS_IMAGE_CURRICULUM_CROP_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/curriculum_crop.py:8",
-        "backend/core/training/base_trainer.py:16772",
+        "backend/core/training/base_trainer.py:16773",
         "backend/core/training/training_config.py:685"
       ]
     },
@@ -4091,12 +4091,12 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/cfg_null.py:39",
         "backend/core/models/moss_image/cfg_null.py:51",
-        "backend/core/training/base_trainer.py:11218",
-        "backend/core/training/base_trainer.py:11252",
-        "backend/core/training/base_trainer.py:11268",
-        "backend/core/training/base_trainer.py:17481",
-        "backend/core/training/base_trainer.py:17524",
-        "backend/core/training/base_trainer.py:17741",
+        "backend/core/training/base_trainer.py:11219",
+        "backend/core/training/base_trainer.py:11253",
+        "backend/core/training/base_trainer.py:11269",
+        "backend/core/training/base_trainer.py:17482",
+        "backend/core/training/base_trainer.py:17525",
+        "backend/core/training/base_trainer.py:17742",
         "backend/core/training/base_trainer.py:5499",
         "backend/core/training/train_runner.py:1310",
         "backend/core/training/train_runner.py:3758",
@@ -4144,7 +4144,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/mnt_training.py:15",
         "backend/core/models/moss_image/mnt_training.py:7",
-        "backend/core/training/base_trainer.py:7802",
+        "backend/core/training/base_trainer.py:7803",
         "backend/core/training/training_config.py:862",
         "backend/core/training/training_config.py:863"
       ]
@@ -4157,8 +4157,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/gradient_cosine.py:65",
         "backend/core/models/moss_image/gradient_cosine.py:9",
-        "backend/core/training/base_trainer.py:7713",
         "backend/core/training/base_trainer.py:7714",
+        "backend/core/training/base_trainer.py:7715",
         "backend/core/training/training_config.py:864",
         "backend/core/training/training_config.py:865",
         "backend/core/training/training_config.py:866"
@@ -4172,8 +4172,8 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/gradient_cosine.py:11",
         "backend/core/models/moss_image/gradient_cosine.py:74",
-        "backend/core/training/base_trainer.py:7745",
         "backend/core/training/base_trainer.py:7746",
+        "backend/core/training/base_trainer.py:7747",
         "backend/core/training/training_config.py:867",
         "backend/core/training/training_config.py:868",
         "backend/core/training/training_config.py:869"
@@ -4646,7 +4646,7 @@
       "assessment": "Eight existing controls; none/SNR/Energy/both. Shared latent moment/norm penalties on recovered x0, outer2x2 unpack before channel variance, native sigma adaptive weighting. No decode. Strict active-option validation, SSOT defaults, direct trainer/runner/API/YAML and synchronized UI toggles. CPU/CUDA objective/gradient and native/parent/swapped continuation; eight mutable Full/LoRA/ReLoRA/Control paths. Zero-energy subgradient is finite; official packed SFT 512px two LoRA updates preserve frozen DiT/VAE hashes. Quality/convergence unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/regularization.py:7",
-        "backend/core/training/base_trainer.py:16114",
+        "backend/core/training/base_trainer.py:16115",
         "backend/core/training/train_runner.py:1308",
         "backend/core/training/train_runner.py:3632",
         "backend/core/training/train_runner.py:4074",
@@ -4741,7 +4741,7 @@
       "assessment": "Native/shared path exercised; method/dtype combinations remain bounded by the acceptance audit.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:315",
-        "backend/core/training/base_trainer.py:13263",
+        "backend/core/training/base_trainer.py:13264",
         "backend/core/training/base_trainer.py:4876",
         "backend/core/training/train_runner.py:3579",
         "backend/core/training/train_runner.py:3583",
@@ -4778,7 +4778,7 @@
         "backend/core/models/moss_image/training_debug.py:180",
         "backend/core/models/moss_image/training_debug.py:74",
         "backend/core/models/moss_image/training_options.py:315",
-        "backend/core/training/base_trainer.py:13450",
+        "backend/core/training/base_trainer.py:13451",
         "backend/core/training/base_trainer.py:4874",
         "backend/core/training/base_trainer.py:4876",
         "backend/core/training/base_trainer.py:5334",
@@ -4826,7 +4826,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:19524",
+        "backend/core/training/base_trainer.py:19525",
         "backend/core/training/training_config.py:248"
       ]
     },
@@ -4928,7 +4928,7 @@
       "parameter": "latent_refiner",
       "default": "off",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/fp8_ownership.py:6",
         "backend/core/models/moss_image/local_refiner.py:186",
@@ -4944,7 +4944,7 @@
       "parameter": "latent_refiner_profile",
       "default": "",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:187",
         "backend/core/models/moss_image/local_refiner.py:331",
@@ -4956,7 +4956,7 @@
       "parameter": "latent_refiner_width",
       "default": 0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:188",
         "backend/core/models/moss_image/local_refiner.py:309",
@@ -4969,7 +4969,7 @@
       "parameter": "latent_refiner_resize_policy",
       "default": "preserve",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:233",
         "backend/core/models/moss_image/local_refiner.py:314",
@@ -4982,7 +4982,7 @@
       "parameter": "latent_refiner_training_mode",
       "default": "joint",
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/fp8_ownership.py:7",
         "backend/core/models/moss_image/local_refiner.py:202",
@@ -5003,7 +5003,7 @@
       "parameter": "latent_refiner_lr_factor",
       "default": 1.0,
       "status": "conditional_local_refiner",
-      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md.",
+      "assessment": "Resident floating Full FT with bundle_vae=true; native and leak-free target-native paired codecs, residual/gated/parent/learned-hybrid restored grids. Attach/inherit/off/detach, all update modes, separate LR, boundary width migration, parked optimizer/EMA and ordinary/MNT2/GAS4 continuation; strict codec/topology binding, public create/edit/YAML, RGB/PNG previews and restored-checkpoint generation verified on CPU. Packed source requires explicit materialization. Pixel REPA supports joint/base_only (refiner_only refused), with live shared-batch pixel transport and actual projector updates across all four MOSS methods. NAG generation/previews preserve actual positive-branch restored features. Full Qwen ownership remains live in joint/refiner_only/base_only; refiner-only retains checkpointed conditioning gradients through frozen DiT, and parked model recipes exclude the independent TE group. Quantized inference exports retain FP32 refiner weights with recorded decoded-weight DiT execution; packed training still requires explicit Full materialization, applied before execution validation for active inherited refiner exports. Complete-coverage partitions and optional global summaries stitch external predictions and restored-grid features before one full-canvas refiner call; independent all-parameter/input-gradient oracles, live Qwen/EMA, PNG previews, generation/export reload, REPA and pending-gradient continuation are CPU verified. Full feature canvases and refiner activations remain resident. Native flat depth transforms support all refiner modes in full-frame or partition training, with immutable replay plans and restored complete-grid features. U-Net TREAD, stochastic depth and folded BlockSkip also compose with every Full refiner mode, including live conditioning through a frozen/evaluated encoder and strict replay. Full host-gradient full-frame/partition streaming supports all three refiner modes, also with TREAD/stochastic/folded depth plans; features and refiner activations remain resident. Resident native-block compilation composes with all three eager-refiner modes in full-frame and partition training. Independent FP32/BF16 gradients, live Qwen/EMA/pending continuation, codec/global-summary/REPA and restored generation are CPU verified; physical CPU Inductor covers every mode. Legacy source-grid views, mutable fused block swap and reuse caches remain refused; GPU/quality and owner UI acceptance pending. See MOSS_IMAGE_COMPILE_REFINER_2026_10.md. Fixed physical-codec Full topology transitions retain refiner weights, named moments/EMA and compatible parked structural records, rebind restored-feature declarations with preserved resize lineage, validate the bound source/target manifests and resume at optimizer boundaries. Joint/refiner_only/base_only CPU training, independent prediction, generation reload and ordinary replay are verified. Physical codec replacement remains separate. See MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md. External hidden-grid addition/removal also retains the refiner through recomputed physical prediction contracts and bound source/target alignment identities. CPU FP32/BF16 forward/gradient, all three update modes, public API/YAML and ordinary replay are verified; source/region grid alignment remains strict. See MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md. Simultaneous Full topology and refiner-width migration binds source/intermediate/target manifests, preserves compatible body moments and mapped EMA slices, and resets resized-refiner moments. Same-mode joint/base_only/refiner_only and native/external codec CPU continuation/API are verified. Nonquantized SF retains group clocks with a next-update oracle; ordinary registration order changes require identical owners and bijective averaging groups. Shrink needs truncate; incomplete source state refuses. See MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md. Full AdamW and Transformers Adafactor support all six directed joint/refiner_only/base_only changes with simultaneous width growth or explicit truncate and topology conversion, native or calibrated external codecs. CPU proof preserves trained active/parked body moments, frozen weights, independent LR, EMA and ordinary replay; malformed parked state refuses. Schedule-Free ownership changes remain explicitly refused; GPU and remaining optimizer/precision combinations remain pending. Adafactor requires complete paired factors, correctly shaped optional first moments and unchanged dynamics/implementation policy keys before moment reset or relocation. See MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md and the earlier MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md. Actual bitsandbytes AdamW8bit/Lion8bit and Paged variants initialize and serialize CPU state through MOSS retained-refiner hybrid/parent conversion, all three update scopes and named ordinary reload. FP32/BF16 owners retain state codes/maps/scales/steps and parked histories; primary state1/state2 sizes validate independently of larger qmaps or clipping auxiliaries. This proves same-format CPU transport, not CUDA update kernels, physical paging/offload, cross-optimizer conversion or official quality. See MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/local_refiner.py:310",
         "backend/core/training/training_config.py:267"
@@ -5054,7 +5054,7 @@
       "consumer_candidates": [
         "backend/core/training/base_trainer.py:2739",
         "backend/core/training/base_trainer.py:2740",
-        "backend/core/training/base_trainer.py:7333",
+        "backend/core/training/base_trainer.py:7334",
         "backend/core/training/train_runner.py:204",
         "backend/core/training/train_runner.py:205",
         "backend/core/training/train_runner.py:236",
@@ -5145,9 +5145,9 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:14674",
-        "backend/core/training/base_trainer.py:16394",
-        "backend/core/training/base_trainer.py:9931",
+        "backend/core/training/base_trainer.py:14675",
+        "backend/core/training/base_trainer.py:16395",
+        "backend/core/training/base_trainer.py:9932",
         "backend/core/training/training_config.py:290"
       ]
     },
@@ -5175,7 +5175,7 @@
       "status": "other_architecture",
       "assessment": "Foreign architecture control; not a MOSS capability.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:16397",
+        "backend/core/training/base_trainer.py:16398",
         "backend/core/training/base_trainer.py:4938",
         "backend/core/training/training_config.py:293"
       ]
@@ -5194,8 +5194,8 @@
         "backend/core/models/moss_image/reference_training.py:17",
         "backend/core/models/moss_image/training_options.py:410",
         "backend/core/models/moss_image/vision_training.py:15",
-        "backend/core/training/base_trainer.py:15590",
-        "backend/core/training/base_trainer.py:16276",
+        "backend/core/training/base_trainer.py:15591",
+        "backend/core/training/base_trainer.py:16277",
         "backend/core/training/train_runner.py:1240",
         "backend/core/training/train_runner.py:1254",
         "backend/core/training/train_runner.py:1538",
@@ -5219,8 +5219,8 @@
         "backend/core/models/moss_image/external_selection.py:34",
         "backend/core/models/moss_image/external_training.py:18",
         "backend/core/models/moss_image/external_training.py:72",
-        "backend/core/training/base_trainer.py:16048",
-        "backend/core/training/base_trainer.py:16277",
+        "backend/core/training/base_trainer.py:16049",
+        "backend/core/training/base_trainer.py:16278",
         "backend/core/training/train_runner.py:1167",
         "backend/core/training/train_runner.py:1243",
         "backend/core/training/train_runner.py:1730",
@@ -5246,7 +5246,7 @@
         "backend/core/models/moss_image/external_training.py:9",
         "backend/core/models/moss_image/training_options.py:366",
         "backend/core/models/moss_image/training_options.py:41",
-        "backend/core/training/base_trainer.py:16047",
+        "backend/core/training/base_trainer.py:16048",
         "backend/core/training/train_runner.py:1166",
         "backend/core/training/train_runner.py:1168",
         "backend/core/training/train_runner.py:1242",
@@ -5265,7 +5265,7 @@
       "assessment": "External SigLIP2 uses the shared VE optimizer group and nullable text_encoder_lr/base fallback. Explicit zero preserves backbone/header bytes; negative, boolean and nonfinite values refuse. Public HTTP/YAML carries the value through all four methods, including Control. Selected named optimizer and EMA/pending continuation are CPU verified. See MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md. VE-only configured gated/hybrid payloads and equipped Parent-hybrid continuation now preserve frozen structure, named pending gradients/EMA and generation; public create/edit/YAML/worker and selected four-method partition plus ConvRot CPU cases are accepted in MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/external_training.py:15",
-        "backend/core/training/base_trainer.py:16049",
+        "backend/core/training/base_trainer.py:16050",
         "backend/core/training/train_runner.py:3766",
         "backend/core/training/train_runner.py:4184",
         "backend/core/training/train_runner.py:4664",
@@ -5287,7 +5287,7 @@
         "backend/core/models/moss_image/external_training.py:13",
         "backend/core/models/moss_image/external_training.py:31",
         "backend/core/models/moss_image/vision_training.py:19",
-        "backend/core/training/base_trainer.py:16050",
+        "backend/core/training/base_trainer.py:16051",
         "backend/core/training/train_runner.py:1730",
         "backend/core/training/train_runner.py:3767",
         "backend/core/training/train_runner.py:4185",
@@ -5303,7 +5303,7 @@
       "assessment": "MOSS tracks every trainable optimizer-owned leaf, including external Control/REPA and all grouped optimizers. DiT/caption/structural/refiner/Control/REPA map to existing unet metrics; Qwen maps to te1. Interval uses successful optimizer updates, timestamps stay on global forward steps, skipped updates are ignored, and session baselines restart on resume. FP16 CPU snapshots use chunked FP64 norms to avoid measured large-vector FP32 reduction error. Native/packed parent-hybrid all-method pending continuation, enable-on-resume invariance, Control REPA, grouped Full/Control and public API/YAML/worker are CPU verified. Snapshot quantization, noncontiguous flatten copies, ReLoRA live-factor meaning and GPU transfer/performance limits remain explicit. See MOSS_IMAGE_PARAMETER_TRACKING_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/parameter_tracking.py:7",
-        "backend/core/training/base_trainer.py:16051",
+        "backend/core/training/base_trainer.py:16052",
         "backend/core/training/train_runner.py:3768",
         "backend/core/training/train_runner.py:4186",
         "backend/core/training/train_runner.py:4666",
@@ -5318,7 +5318,7 @@
       "assessment": "MOSS tracks every trainable optimizer-owned leaf, including external Control/REPA and all grouped optimizers. DiT/caption/structural/refiner/Control/REPA map to existing unet metrics; Qwen maps to te1. Interval uses successful optimizer updates, timestamps stay on global forward steps, skipped updates are ignored, and session baselines restart on resume. FP16 CPU snapshots use chunked FP64 norms to avoid measured large-vector FP32 reduction error. Native/packed parent-hybrid all-method pending continuation, enable-on-resume invariance, Control REPA, grouped Full/Control and public API/YAML/worker are CPU verified. Snapshot quantization, noncontiguous flatten copies, ReLoRA live-factor meaning and GPU transfer/performance limits remain explicit. See MOSS_IMAGE_PARAMETER_TRACKING_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/parameter_tracking.py:9",
-        "backend/core/training/base_trainer.py:16052",
+        "backend/core/training/base_trainer.py:16053",
         "backend/core/training/train_runner.py:3769",
         "backend/core/training/train_runner.py:4187",
         "backend/core/training/train_runner.py:4667",
@@ -5334,7 +5334,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/training_options.py:181",
         "backend/core/models/moss_image/training_options.py:415",
-        "backend/core/training/base_trainer.py:13323",
+        "backend/core/training/base_trainer.py:13324",
         "backend/core/training/train_runner.py:1730",
         "backend/core/training/train_runner.py:1734",
         "backend/core/training/training_config.py:1395",
@@ -5525,7 +5525,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:27",
         "backend/core/models/moss_image/control_outpaint.py:47",
-        "backend/core/training/base_trainer.py:20155",
+        "backend/core/training/base_trainer.py:20156",
         "backend/core/training/train_runner.py:4803",
         "backend/core/training/training_config.py:1415"
       ]
@@ -5536,7 +5536,7 @@
       "status": "conditional_outpaint",
       "assessment": "Self-supervised deterministic crop/anchor/feather, raw-codec area-coverage weighting, seam rings/continuity and optional normalization; weighted flow guidance/reconstruction, native/residual/parent training, MNT2/GAS4 continuation, PNG/manual previews and HTTP/YAML round trips verified on CPU. Automatic crop-mask and RGB edge-extrapolation generation, feather/corner confidence gates and raw-codec packed corner pin relaxation are CPU-verified. GPU/official-weight quality and full dtype/block-swap cross-products remain pending.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:13534",
+        "backend/core/training/base_trainer.py:13535",
         "backend/core/training/train_runner.py:4804",
         "backend/core/training/training_config.py:1416"
       ]
@@ -5548,7 +5548,7 @@
       "assessment": "Self-supervised deterministic crop/anchor/feather, raw-codec area-coverage weighting, seam rings/continuity and optional normalization; weighted flow guidance/reconstruction, native/residual/parent training, MNT2/GAS4 continuation, PNG/manual previews and HTTP/YAML round trips verified on CPU. Automatic crop-mask and RGB edge-extrapolation generation, feather/corner confidence gates and raw-codec packed corner pin relaxation are CPU-verified. GPU/official-weight quality and full dtype/block-swap cross-products remain pending.",
       "consumer_candidates": [
         "backend/core/models/moss_image/control_outpaint.py:25",
-        "backend/core/training/base_trainer.py:13555",
+        "backend/core/training/base_trainer.py:13556",
         "backend/core/training/train_runner.py:4805",
         "backend/core/training/training_config.py:1417"
       ]
@@ -5592,8 +5592,8 @@
       "status": "conditional_cfg_null",
       "assessment": "Inference-aligned empty-caption Qwen features; optional independent CPU Bernoulli labels per MNT transform. Frozen positive features remain available across all text modes; true empty features/masks replace selected rows. Live Qwen re-encodes selected captions per transform. MOSS LoRA/Full/ReLoRA/paired and outpaint Control, BF16, packed bases/TE and inherited U-Net verified on CPU with independent encoding and gradient oracles, strict continuation and API/YAML. External frozen Qwen caches bind actual weights/config/tokenizer/length/precision; legacy tensor hashes remain unchanged without whole-buffer byte copies. Other caption-stage architectures retain their existing per-MNT boundary; official GPU/quality and remaining combinations pending.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:11187",
-        "backend/core/training/base_trainer.py:11244",
+        "backend/core/training/base_trainer.py:11188",
+        "backend/core/training/base_trainer.py:11245",
         "backend/core/training/train_runner.py:1569",
         "backend/core/training/train_runner.py:1570",
         "backend/core/training/training_config.py:718"
@@ -5607,18 +5607,18 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/cfg_null.py:39",
         "backend/core/models/moss_image/cfg_null.py:52",
-        "backend/core/training/base_trainer.py:11220",
         "backend/core/training/base_trainer.py:11221",
-        "backend/core/training/base_trainer.py:11254",
+        "backend/core/training/base_trainer.py:11222",
         "backend/core/training/base_trainer.py:11255",
-        "backend/core/training/base_trainer.py:11265",
-        "backend/core/training/base_trainer.py:11270",
+        "backend/core/training/base_trainer.py:11256",
+        "backend/core/training/base_trainer.py:11266",
         "backend/core/training/base_trainer.py:11271",
-        "backend/core/training/base_trainer.py:11330",
+        "backend/core/training/base_trainer.py:11272",
         "backend/core/training/base_trainer.py:11331",
-        "backend/core/training/base_trainer.py:16651",
-        "backend/core/training/base_trainer.py:16683",
-        "backend/core/training/base_trainer.py:16690",
+        "backend/core/training/base_trainer.py:11332",
+        "backend/core/training/base_trainer.py:16652",
+        "backend/core/training/base_trainer.py:16684",
+        "backend/core/training/base_trainer.py:16691",
         "backend/core/training/training_config.py:719",
         "backend/core/training/training_config.py:720"
       ]
@@ -5852,10 +5852,10 @@
         "backend/core/models/moss_image/local_refiner.py:368",
         "backend/core/models/moss_image/repa.py:14",
         "backend/core/models/moss_image/training_depth.py:41",
-        "backend/core/training/base_trainer.py:10702",
-        "backend/core/training/base_trainer.py:17139",
-        "backend/core/training/base_trainer.py:17996",
-        "backend/core/training/base_trainer.py:19513",
+        "backend/core/training/base_trainer.py:10703",
+        "backend/core/training/base_trainer.py:17140",
+        "backend/core/training/base_trainer.py:17997",
+        "backend/core/training/base_trainer.py:19514",
         "backend/core/training/base_trainer.py:3528",
         "backend/core/training/ops/moss_image_ops.py:83",
         "backend/core/training/train_runner.py:1306",
@@ -5947,10 +5947,10 @@
       "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:16",
-        "backend/core/training/base_trainer.py:10703",
-        "backend/core/training/base_trainer.py:17140",
-        "backend/core/training/base_trainer.py:17997",
-        "backend/core/training/base_trainer.py:19515",
+        "backend/core/training/base_trainer.py:10704",
+        "backend/core/training/base_trainer.py:17141",
+        "backend/core/training/base_trainer.py:17998",
+        "backend/core/training/base_trainer.py:19516",
         "backend/core/training/base_trainer.py:3530",
         "backend/core/training/train_runner.py:1549",
         "backend/core/training/train_runner.py:1551",
@@ -5974,9 +5974,9 @@
       "assessment": "Native Control uses exact resized-canvas target pixels for recorded random-crop windows and offline resize/center disk latents; journaled online source/window/epoch and transport-mocked collector continuation are CPU verified (MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md); pixel/projector/pending continuation is CPU verified with a synthetic teacher (MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md). Older Control REPA runtime transport is incompatible. Frozen fixed-square tagger/SigLIP2 pixel teacher and FP32 projector; actual image-first native/parent/coarse joint grid at the selected depth, excluding guidance null and replay. Live target pixels reach the shared MOSS step; actual projector updates in LoRA/Full/ReLoRA/Control and strict marked continuation are verified. Local refiner joint/base_only is supported, refiner_only refused. Selected calibrated-codec epoch crops/curriculum/MSE combinations have CPU pixel-target/projector/continuation/generation acceptance with a synthetic frozen teacher; see MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md. Teacher-domain, resolution override and quality/convergence cross-products remain unaccepted.",
       "consumer_candidates": [
         "backend/core/models/moss_image/repa.py:20",
-        "backend/core/training/base_trainer.py:19517",
-        "backend/core/training/base_trainer.py:19843",
-        "backend/core/training/base_trainer.py:22689",
+        "backend/core/training/base_trainer.py:19518",
+        "backend/core/training/base_trainer.py:19844",
+        "backend/core/training/base_trainer.py:22690",
         "backend/core/training/base_trainer.py:3535",
         "backend/core/training/training_config.py:771"
       ]
@@ -6072,8 +6072,8 @@
       "assessment": "Resident Full, LoRA/LoHa/LoKr/floating DoRA, FP32 ReLoRA and native Control: native caption/joint forwards compile in place while root topology/partition orchestration remains eager. Mode and dynamic policy bind exact continuation. Per-block forward compiler fallback preserves checkpoint early-stop; backward failures propagate. Real CPU AOT graph/gradient and training acceptance is separate from pending Inductor/CUDA speed/memory/quality. Full local refiners stay eager and compose in every update mode, including U-Net/partition/global-summary/target-codec and joint/base-only REPA CPU continuation. Refiner-only retains live Qwen conditioning gradients. Actual CPU Inductor covers all modes; CUDA performance remains pending. Qwen and Control branches stay eager; ReLoRA merge/reset stays outside compiled math. Floating/ConvRot adapter gradients, Qwen/U-Net/pending continuation and cumulative merges are CPU verified; GPU optimized-ConvRot cross-products remain unaccepted. Block Swap now compiles pure native block math with eager transfer/host-gradient ownership. Streamed v2 recipes force CUDA graphs and weight freezing off, preserving live slot/merge updates; resident v1 recipes stay unchanged. CPU AOT covers host/frozen/mutable/grouped paths, FP8 and eager refiners; physical CPU Inductor verifies streamed Full gradients and updates. See MOSS_IMAGE_COMPILE_SWAP_2026_10.md, MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md, MOSS_IMAGE_COMPILE_2026_10.md and MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_compile.py:8",
-        "backend/core/training/base_trainer.py:15902",
-        "backend/core/training/base_trainer.py:16809",
+        "backend/core/training/base_trainer.py:15903",
+        "backend/core/training/base_trainer.py:16810",
         "backend/core/training/base_trainer.py:2762",
         "backend/core/training/base_trainer.py:2788",
         "backend/core/training/base_trainer.py:2849",
@@ -6089,7 +6089,7 @@
       "assessment": "Resident Full, LoRA/LoHa/LoKr/floating DoRA, FP32 ReLoRA and native Control: native caption/joint forwards compile in place while root topology/partition orchestration remains eager. Mode and dynamic policy bind exact continuation. Per-block forward compiler fallback preserves checkpoint early-stop; backward failures propagate. Real CPU AOT graph/gradient and training acceptance is separate from pending Inductor/CUDA speed/memory/quality. Full local refiners stay eager and compose in every update mode, including U-Net/partition/global-summary/target-codec and joint/base-only REPA CPU continuation. Refiner-only retains live Qwen conditioning gradients. Actual CPU Inductor covers all modes; CUDA performance remains pending. Qwen and Control branches stay eager; ReLoRA merge/reset stays outside compiled math. Floating/ConvRot adapter gradients, Qwen/U-Net/pending continuation and cumulative merges are CPU verified; GPU optimized-ConvRot cross-products remain unaccepted. Block Swap now compiles pure native block math with eager transfer/host-gradient ownership. Streamed v2 recipes force CUDA graphs and weight freezing off, preserving live slot/merge updates; resident v1 recipes stay unchanged. CPU AOT covers host/frozen/mutable/grouped paths, FP8 and eager refiners; physical CPU Inductor verifies streamed Full gradients and updates. See MOSS_IMAGE_COMPILE_SWAP_2026_10.md, MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md, MOSS_IMAGE_COMPILE_2026_10.md and MOSS_IMAGE_COMPILE_REFINER_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/training_compile.py:9",
-        "backend/core/training/base_trainer.py:15928",
+        "backend/core/training/base_trainer.py:15929",
         "backend/core/training/base_trainer.py:3142",
         "backend/core/training/training_config.py:660"
       ]
@@ -6114,10 +6114,10 @@
         "backend/core/models/moss_image/reference_training.py:25",
         "backend/core/models/moss_image/training_options.py:125",
         "backend/core/models/moss_image/training_options.py:185",
-        "backend/core/training/base_trainer.py:16239",
-        "backend/core/training/base_trainer.py:16254",
-        "backend/core/training/base_trainer.py:16291",
-        "backend/core/training/base_trainer.py:17871",
+        "backend/core/training/base_trainer.py:16240",
+        "backend/core/training/base_trainer.py:16255",
+        "backend/core/training/base_trainer.py:16292",
+        "backend/core/training/base_trainer.py:17872",
         "backend/core/training/training_config.py:773"
       ]
     },
@@ -6129,7 +6129,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:15",
         "backend/core/models/moss_image/online_collection.py:5",
-        "backend/core/training/base_trainer.py:17925",
+        "backend/core/training/base_trainer.py:17926",
         "backend/core/training/training_config.py:774"
       ]
     },
@@ -6141,7 +6141,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:19",
         "backend/core/models/moss_image/online_collection.py:5",
-        "backend/core/training/base_trainer.py:17954",
+        "backend/core/training/base_trainer.py:17955",
         "backend/core/training/training_config.py:775"
       ]
     },
@@ -6153,7 +6153,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:17",
         "backend/core/models/moss_image/online_collection.py:5",
-        "backend/core/training/base_trainer.py:17891",
+        "backend/core/training/base_trainer.py:17892",
         "backend/core/training/training_config.py:776"
       ]
     },
@@ -6165,7 +6165,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:23",
         "backend/core/models/moss_image/online_collection.py:6",
-        "backend/core/training/base_trainer.py:17910",
+        "backend/core/training/base_trainer.py:17911",
         "backend/core/training/training_config.py:777"
       ]
     },
@@ -6177,7 +6177,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:23",
         "backend/core/models/moss_image/online_collection.py:6",
-        "backend/core/training/base_trainer.py:17911",
+        "backend/core/training/base_trainer.py:17912",
         "backend/core/training/training_config.py:778"
       ]
     },
@@ -6189,7 +6189,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:15",
         "backend/core/models/moss_image/online_collection.py:6",
-        "backend/core/training/base_trainer.py:17916",
+        "backend/core/training/base_trainer.py:17917",
         "backend/core/training/training_config.py:779"
       ]
     },
@@ -6201,7 +6201,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:19",
         "backend/core/models/moss_image/online_collection.py:7",
-        "backend/core/training/base_trainer.py:17955",
+        "backend/core/training/base_trainer.py:17956",
         "backend/core/training/training_config.py:780"
       ]
     },
@@ -6213,7 +6213,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:25",
         "backend/core/models/moss_image/online_crop.py:41",
-        "backend/core/training/base_trainer.py:17936",
+        "backend/core/training/base_trainer.py:17937",
         "backend/core/training/training_config.py:781"
       ]
     },
@@ -6227,7 +6227,7 @@
         "backend/core/models/moss_image/online_collection.py:21",
         "backend/core/models/moss_image/online_collection.py:22",
         "backend/core/models/moss_image/online_crop.py:42",
-        "backend/core/training/base_trainer.py:17933",
+        "backend/core/training/base_trainer.py:17934",
         "backend/core/training/training_config.py:782"
       ]
     },
@@ -6239,7 +6239,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:26",
         "backend/core/models/moss_image/online_collection.py:7",
-        "backend/core/training/base_trainer.py:17956",
+        "backend/core/training/base_trainer.py:17957",
         "backend/core/training/training_config.py:783"
       ]
     },
@@ -6251,7 +6251,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_caption.py:19",
         "backend/core/models/moss_image/online_caption.py:20",
-        "backend/core/training/base_trainer.py:17957",
+        "backend/core/training/base_trainer.py:17958",
         "backend/core/training/training_config.py:784"
       ]
     },
@@ -6263,7 +6263,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:19",
         "backend/core/models/moss_image/online_collection.py:7",
-        "backend/core/training/base_trainer.py:17958",
+        "backend/core/training/base_trainer.py:17959",
         "backend/core/training/training_config.py:785"
       ]
     },
@@ -6275,7 +6275,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:24",
         "backend/core/models/moss_image/online_collection.py:8",
-        "backend/core/training/base_trainer.py:17959",
+        "backend/core/training/base_trainer.py:17960",
         "backend/core/training/training_config.py:786"
       ]
     },
@@ -6287,7 +6287,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:17",
         "backend/core/models/moss_image/online_collection.py:8",
-        "backend/core/training/base_trainer.py:17972",
+        "backend/core/training/base_trainer.py:17973",
         "backend/core/training/training_config.py:787"
       ]
     },
@@ -6299,7 +6299,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:24",
         "backend/core/models/moss_image/online_collection.py:8",
-        "backend/core/training/base_trainer.py:17973",
+        "backend/core/training/base_trainer.py:17974",
         "backend/core/training/training_config.py:788"
       ]
     },
@@ -6311,7 +6311,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:24",
         "backend/core/models/moss_image/online_collection.py:9",
-        "backend/core/training/base_trainer.py:17974",
+        "backend/core/training/base_trainer.py:17975",
         "backend/core/training/training_config.py:789"
       ]
     },
@@ -6323,7 +6323,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:25",
         "backend/core/models/moss_image/online_collection.py:9",
-        "backend/core/training/base_trainer.py:17975",
+        "backend/core/training/base_trainer.py:17976",
         "backend/core/training/training_config.py:790"
       ]
     },
@@ -6335,7 +6335,7 @@
       "consumer_candidates": [
         "backend/core/models/moss_image/online_collection.py:25",
         "backend/core/models/moss_image/online_collection.py:9",
-        "backend/core/training/base_trainer.py:17976",
+        "backend/core/training/base_trainer.py:17977",
         "backend/core/training/training_config.py:791"
       ]
     },
@@ -6348,7 +6348,7 @@
         "backend/core/models/moss_image/online_collection.py:10",
         "backend/core/models/moss_image/online_collection.py:26",
         "backend/core/models/moss_image/online_collection.py:28",
-        "backend/core/training/base_trainer.py:17931",
+        "backend/core/training/base_trainer.py:17932",
         "backend/core/training/training_config.py:792"
       ]
     },
@@ -6359,7 +6359,7 @@
       "assessment": "Online candidate limits count actual returned candidates per query/cycle, including partial pages and invalid/duplicate posts; reset discards stale in-flight results. Rating/quality/max-tag construction and larger protected tag prefixes are effective. MOSS whole-caption draws use a separate source/epoch/run RNG; active changed semantics bind continuation, defaults stay compatible, and saved captions replay without fresh draws. Four-method packed parent-hybrid/live-Qwen MNT2/GAS3 crop continuation and artifact generation plus noncrop concept random-resolution moved-folder/latent-window continuation and public API/YAML/actual volatile worker consumption are CPU verified with mocked clients. Other advanced-caption concept-resolution combinations, live remote services, all cross-products and official-weight GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_CAPTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_caption.py:22",
-        "backend/core/training/base_trainer.py:17961",
+        "backend/core/training/base_trainer.py:17962",
         "backend/core/training/training_config.py:793"
       ]
     },
@@ -6370,7 +6370,7 @@
       "assessment": "Online candidate limits count actual returned candidates per query/cycle, including partial pages and invalid/duplicate posts; reset discards stale in-flight results. Rating/quality/max-tag construction and larger protected tag prefixes are effective. MOSS whole-caption draws use a separate source/epoch/run RNG; active changed semantics bind continuation, defaults stay compatible, and saved captions replay without fresh draws. Four-method packed parent-hybrid/live-Qwen MNT2/GAS3 crop continuation and artifact generation plus noncrop concept random-resolution moved-folder/latent-window continuation and public API/YAML/actual volatile worker consumption are CPU verified with mocked clients. Other advanced-caption concept-resolution combinations, live remote services, all cross-products and official-weight GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_CAPTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_caption.py:19",
-        "backend/core/training/base_trainer.py:17962",
+        "backend/core/training/base_trainer.py:17963",
         "backend/core/training/training_config.py:794"
       ]
     },
@@ -6381,7 +6381,7 @@
       "assessment": "Online candidate limits count actual returned candidates per query/cycle, including partial pages and invalid/duplicate posts; reset discards stale in-flight results. Rating/quality/max-tag construction and larger protected tag prefixes are effective. MOSS whole-caption draws use a separate source/epoch/run RNG; active changed semantics bind continuation, defaults stay compatible, and saved captions replay without fresh draws. Four-method packed parent-hybrid/live-Qwen MNT2/GAS3 crop continuation and artifact generation plus noncrop concept random-resolution moved-folder/latent-window continuation and public API/YAML/actual volatile worker consumption are CPU verified with mocked clients. Other advanced-caption concept-resolution combinations, live remote services, all cross-products and official-weight GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_CAPTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_caption.py:22",
-        "backend/core/training/base_trainer.py:17963",
+        "backend/core/training/base_trainer.py:17964",
         "backend/core/training/training_config.py:795"
       ]
     },
@@ -6391,7 +6391,7 @@
       "status": "conditional_online_caption",
       "assessment": "Online candidate limits count actual returned candidates per query/cycle, including partial pages and invalid/duplicate posts; reset discards stale in-flight results. Rating/quality/max-tag construction and larger protected tag prefixes are effective. MOSS whole-caption draws use a separate source/epoch/run RNG; active changed semantics bind continuation, defaults stay compatible, and saved captions replay without fresh draws. Four-method packed parent-hybrid/live-Qwen MNT2/GAS3 crop continuation and artifact generation plus noncrop concept random-resolution moved-folder/latent-window continuation and public API/YAML/actual volatile worker consumption are CPU verified with mocked clients. Other advanced-caption concept-resolution combinations, live remote services, all cross-products and official-weight GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_CAPTION_2026_10.md.",
       "consumer_candidates": [
-        "backend/core/training/base_trainer.py:17964",
+        "backend/core/training/base_trainer.py:17965",
         "backend/core/training/training_config.py:796"
       ]
     },
@@ -6402,7 +6402,7 @@
       "assessment": "Online candidate limits count actual returned candidates per query/cycle, including partial pages and invalid/duplicate posts; reset discards stale in-flight results. Rating/quality/max-tag construction and larger protected tag prefixes are effective. MOSS whole-caption draws use a separate source/epoch/run RNG; active changed semantics bind continuation, defaults stay compatible, and saved captions replay without fresh draws. Four-method packed parent-hybrid/live-Qwen MNT2/GAS3 crop continuation and artifact generation plus noncrop concept random-resolution moved-folder/latent-window continuation and public API/YAML/actual volatile worker consumption are CPU verified with mocked clients. Other advanced-caption concept-resolution combinations, live remote services, all cross-products and official-weight GPU quality remain unaccepted. See MOSS_IMAGE_ONLINE_CAPTION_2026_10.md.",
       "consumer_candidates": [
         "backend/core/models/moss_image/online_caption.py:22",
-        "backend/core/training/base_trainer.py:17965",
+        "backend/core/training/base_trainer.py:17966",
         "backend/core/training/training_config.py:797"
       ]
     },

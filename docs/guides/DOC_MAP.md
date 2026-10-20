@@ -418,6 +418,7 @@ and must not be referenced as current contracts.
 - [MOSS combined refiner width/topology](../audits/MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md): source/intermediate/target declarations, moment resets, mapped EMA, SF averaging and normal continuation.
 - [MOSS refiner ownership transitions](../audits/MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md): AdamW mode/width/topology continuation, trained parked moments, independent LR, EMA and explicit SF refusal.
 - [MOSS Adafactor / truncated refiner transitions](../audits/MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md): factorized moment validation, strict optimizer dynamics and grow/shrink ownership/topology CPU continuation.
+- [MOSS native bnb state transport](../audits/MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md): real CPU bnb state initialization, auxiliary-map-safe validation and retained-refiner topology/name/parked-state transport.
 - [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.

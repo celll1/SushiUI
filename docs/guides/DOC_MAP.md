@@ -411,6 +411,7 @@ and must not be referenced as current contracts.
 
 - [MOSS B2/RePaint](../audits/MOSS_IMAGE_OUTPAINT_B2_2026_10.md): native-flow time travel, logical conditioning replay, solver/cache resets, per-visit progress and CPU acceptance.
 
+- [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
 - [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
 - [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.
 - [MOSS outpaint B3](../audits/MOSS_IMAGE_OUTPAINT_B3_2026_10.md): known-image host K/V capture, positive generated-query attention, operator/regional/NAG composition and CPU AOT acceptance.

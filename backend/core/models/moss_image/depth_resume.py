@@ -81,7 +81,7 @@ def _validate_runtime(runtime):
         raise ValueError('Invalid MOSS depth source latent buffer')
     for key,pair in (buffer or {}).items():
         if (not isinstance(key,str) or not isinstance(pair,(tuple,list)) or len(pair)!=2
-                or not isinstance(pair[0],torch.Tensor) or not pair[0].is_floating_point() or not torch.isfinite(pair[0]).all()):
+                or not isinstance(pair[0],torch.Tensor) or pair[0].ndim!=4 or not all(pair[0].shape) or not pair[0].is_floating_point() or not torch.isfinite(pair[0]).all()):
             raise ValueError('Invalid MOSS depth source latent buffer tensor')
 
 
@@ -152,11 +152,21 @@ def _mapping(plan,prefix):return {prefix+name:None if target is None else prefix
 
 
 def _fresh_donors(plan,prefix,owners):
-    result={}
+    result={};regions={row['id']:row for row in (plan['target_topology'] or {}).get('regions',())}
     for name in plan['fresh_parameters']:
-        if not name.startswith('layers.'):raise ValueError('MOSS depth added a non-native parameter')
-        index,suffix=name[len('layers.'):].split('.',1);entry=plan['entries'][int(index)]
-        donor=prefix+f"layers.{entry['donor']}.{suffix}"
+        if name.startswith('layers.'):
+            index,suffix=name[len('layers.'):].split('.',1);entry=plan['entries'][int(index)]
+            donor=prefix+f"layers.{entry['donor']}.{suffix}"
+        elif name.startswith('rewiring_multiscale.regions.'):
+            region,tail=name.removeprefix('rewiring_multiscale.regions.').split('.',1)
+            declaration=regions[region];step=re.match(r'steps\.(\d+)\.(.+)',tail)
+            index=int(step[1]) if step else declaration['start_block']
+            entry=plan['entries'][index];source=entry['source'] if entry['source'] is not None else entry['donor']
+            donor=prefix+f'layers.{source}.proj.o.weight'
+            if step:
+                previous=prefix+f'rewiring_multiscale.regions.{region}.steps.{source}.{step[2]}'
+                if previous in owners:donor=previous
+        else:raise ValueError('MOSS depth added an unsupported structural parameter')
         if donor in owners:result[prefix+name]=donor
     return result
 
@@ -195,6 +205,10 @@ def contract(model):
 def create_writer(options,plan,student,stem,source,teacher):
     info=inspect_source(options,source,teacher)
     if info is None:return None
+    from .partition import alignment
+    ah,aw=alignment(student)
+    if any(pair[0].shape[-2]%ah or pair[0].shape[-1]%aw for pair in (info['runtime']['latent_buffer'] or {}).values()):
+        raise ValueError('MOSS depth saved latent buffer is not aligned with the target topology; start a new run with aligned inputs')
     prefix=info['prefix'];mapping=_mapping(plan,prefix);fresh=_fresh_donors(plan,prefix,info['owners'])
     reset={prefix+name for name in plan.get('fitted_parameters',())} if options['resume_reset_fitted'] else set()
     from core.depth.optimizer import remap_named_optimizer
@@ -207,9 +221,12 @@ def create_writer(options,plan,student,stem,source,teacher):
         chunk['param_groups'][gi]['params'].append(number);chunk['_sushi_param_names'][gi].append(name)
     payload=dict(outer,**({'_sushi_fused_group_states':chunks} if '_sushi_fused_group_states' in original else chunks[0]))
     target_owners,_=_owners(payload)
+    parameters={prefix+name:p for name,p in student.named_parameters()}
     marker=dict(format=FORMAT,plan_sha256=plan_digest(plan),source_recipe=deepcopy(runtime.get('recipe')),target_owners=sorted(target_owners),
         algorithm=info['algorithm'],prefix=prefix,step=info['state']['global_step'],optimizer_update_step=info['state']['optimizer_update_step'],
         ema_decay=None if info['ema'] is None else info['ema']['decay'],reset_fitted=options['resume_reset_fitted'])
+    from core.rewiring.transition import branch_name
+    marker['structural_shapes']={name:list(p.shape) for name,p in parameters.items() if name in target_owners and branch_name(name)}
     identity=dict(format=FORMAT,plan_sha256=marker['plan_sha256'],source_step=marker['step'],target_checkpoint=stem+'.safetensors',
         sidecar_sha256={key:_sha(path) for key,path in info['paths'].items()})
     receipt=dict(identity,id=digest(identity),marker_sha256=digest(marker),algorithm=info['algorithm'],ema=info['ema'] is not None)
@@ -220,14 +237,13 @@ def create_writer(options,plan,student,stem,source,teacher):
     if gradient is not None:
         source_owners=gradient['owners'];gradient['owners']={mapping.get(name,name):row for name,row in source_owners.items() if mapping.get(name,name) is not None}
         gradient['values']={mapping.get(name,name):row for name,row in gradient['values'].items() if mapping.get(name,name) is not None and mapping.get(name,name) not in reset}
-        for name,donor in fresh.items():gradient['owners'][name]=deepcopy(source_owners[donor])
+        for name in fresh:gradient['owners'][name]=dict(shape=list(parameters[name].shape),dtype=str(parameters[name].dtype))
     state=deepcopy(info['state']);state.update(dit_depth_conversion=deepcopy(plan),dit_structure_transition=None)
     if 'dit_rewiring_spec' in state:state['dit_rewiring_spec']=deepcopy(plan['target_topology'])
     if state.get('local_refiner_state') is not None:state['local_refiner_state']['manifest']=deepcopy(student.local_refiner_manifest)
     ema=None
     if info['ema'] is not None:
         ema=dict(info['ema']);shadow={mapping.get(name,name):value for name,value in ema['shadow'].items() if mapping.get(name,name) is not None and mapping.get(name,name) not in reset}
-        parameters={prefix+name:p for name,p in student.named_parameters()}
         for name in set(target_owners)-set(shadow):shadow[name]=parameters[name].detach().float().clone()
         ema['shadow']=shadow
     def write(directory):
@@ -249,6 +265,22 @@ def _role_map(grouped):
     return result
 
 
+def _validate_carried_ema(trainer,marker,receipt,parameters):
+    if not receipt['ema']:return
+    if not getattr(trainer,'use_ema',False):raise ValueError('MOSS depth EMA continuation requires EMA enabled')
+    path=Path(trainer.output_dir)/f"{trainer.run_name}_step_{marker['step']:06d}_ema_state.pt"
+    if not path.is_file():raise ValueError('MOSS depth EMA continuation requires its saved shadow')
+    ema=torch.load(path,map_location='cpu',weights_only=True,mmap=True)
+    if (not isinstance(ema,dict) or ema.get('decay')!=marker['ema_decay'] or trainer.ema_decay!=marker['ema_decay']
+            or ema.get('step_counter')!=marker['optimizer_update_step'] or not isinstance(ema.get('shadow'),dict)
+            or set(ema['shadow'])!=set(marker['target_owners'])):raise ValueError('MOSS depth EMA state/cadence differs')
+    for name,value in ema['shadow'].items():
+        shape=marker.get('structural_shapes',{}).get(name)
+        if shape is None and name in parameters:shape=list(parameters[name].shape)
+        if not isinstance(value,torch.Tensor) or shape is None or list(value.shape)!=shape or not value.is_floating_point() or not torch.isfinite(value).all():
+            raise ValueError('MOSS depth EMA tensor differs')
+
+
 def prepare_runtime(trainer,runtime,payload):
     model=trainer.transformer;plan=getattr(model,'_depth_conversion',None);receipt=(plan or {}).get('moss_resume');marker=runtime.get(KEY)
     if marker is None:
@@ -259,6 +291,19 @@ def prepare_runtime(trainer,runtime,payload):
     from core.training.base_trainer import all_optimizers
     optimizers=all_optimizers(trainer);names=trainer._build_ema_param_name_map()
     live_names=[[names[id(p)] for group in optimizer.param_groups for p in group['params']] for optimizer in optimizers]
+    from core.rewiring.transition import model_receipt,branch_name
+    if model_receipt(trainer) is not None and not (marker['source_recipe'] or {}).get('schedule_free'):
+        from .structure_transition import source_view
+        source=source_view(trainer).transformer
+        source_owners,algorithm=_owners(payload)
+        if (set(source_owners)!=set(marker['target_owners']) or algorithm!=marker['algorithm']
+                or any(type(optimizer).__name__!=algorithm for optimizer in optimizers)
+                or any(not branch_name(name) for name in set(source_owners)^set(name for group in live_names for name in group))):
+            raise ValueError('MOSS carried Full transition optimizer ownership/algorithm differs')
+        expected=_rewrite_recipe(marker['source_recipe'],plan,source,payload,receipt['id'])
+        if runtime.get('recipe')!=expected:raise ValueError('MOSS depth saved runtime recipe differs from its bound source')
+        _validate_carried_ema(trainer,marker,receipt,{names[id(p)]:p for optimizer in optimizers for group in optimizer.param_groups for p in group['params']})
+        return
     if (set(name for group in live_names for name in group)!=set(marker['target_owners'])
             or any(type(optimizer).__name__!=marker['algorithm'] for optimizer in optimizers)):raise ValueError('MOSS depth live optimizer ownership/algorithm differs')
     expected=_rewrite_recipe(marker['source_recipe'],plan,model,payload,receipt['id'])
@@ -270,18 +315,7 @@ def prepare_runtime(trainer,runtime,payload):
         if {k:v for k,v in grouped.items() if k!='layout'}!={k:v for k,v in active.items() if k!='layout'} or _role_map(grouped)!=_role_map(active):raise ValueError('MOSS depth optimizer group ownership differs')
         saved['optimizer_groups']=active
     if saved!=current:raise ValueError('MOSS depth runtime recipe differs outside the converted native graph')
-    if receipt['ema']:
-        if not getattr(trainer,'use_ema',False):raise ValueError('MOSS depth EMA continuation requires EMA enabled')
-        path=Path(trainer.output_dir)/f"{trainer.run_name}_step_{marker['step']:06d}_ema_state.pt"
-        if not path.is_file():raise ValueError('MOSS depth EMA continuation requires its saved shadow')
-        ema=torch.load(path,map_location='cpu',weights_only=True,mmap=True)
-        if (not isinstance(ema,dict) or ema.get('decay')!=marker['ema_decay'] or trainer.ema_decay!=marker['ema_decay']
-                or ema.get('step_counter')!=marker['optimizer_update_step'] or not isinstance(ema.get('shadow'),dict)
-                or set(ema['shadow'])!=set(marker['target_owners'])):raise ValueError('MOSS depth EMA state/cadence differs')
-        parameters={names[id(p)]:p for optimizer in optimizers for group in optimizer.param_groups for p in group['params']}
-        for name,value in ema['shadow'].items():
-            if not isinstance(value,torch.Tensor) or value.shape!=parameters[name].shape or not value.is_floating_point() or not torch.isfinite(value).all():
-                raise ValueError('MOSS depth EMA tensor differs')
+    _validate_carried_ema(trainer,marker,receipt,{names[id(p)]:p for optimizer in optimizers for group in optimizer.param_groups for p in group['params']})
     runtime['recipe']=current;trainer._moss_depth_resume_validated=True
     schedule_free=(marker['source_recipe'] or {}).get('schedule_free') is not None
     if schedule_free:

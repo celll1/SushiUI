@@ -205,7 +205,7 @@ def test_seed_export_cancellation_removes_only_new_outputs(tmp_path,during_write
     assert not destination.exists() or not list(destination.iterdir())
 
 
-@pytest.mark.parametrize('option',[dict(optimizer='adamw8bit'),dict(blocks_to_swap=1),dict(optimizer_schedule_free=True)])
+@pytest.mark.parametrize('option',[dict(optimizer='adamw8bit'),dict(blocks_to_swap=1,block_swap_h2d_only=True),dict(optimizer_schedule_free=True)])
 def test_warmstart_preflight_rejects_unsupported_ownership(option):
     from core.models.moss_image.training_options import preflight_training
     with pytest.raises(ValueError):preflight_training(dict(dict(moss_optimizer_warmstart_path='selected.pt',optimizer='adamw'),**option),method='full_finetune')

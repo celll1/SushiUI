@@ -141,7 +141,10 @@ def validate_config(config,method):
     if not path:return
     if method not in ('full','full_finetune'):raise ValueError('MOSS optimizer warmstart requires full_finetune')
     if config.get('optimizer',D['optimizer']) not in ('adamw','adafactor'):raise ValueError('MOSS optimizer warmstart requires explicit AdamW or Adafactor')
-    if config.get('blocks_to_swap',D['blocks_to_swap']):raise ValueError('MOSS optimizer warmstart currently requires resident parameters')
+    if config.get('blocks_to_swap',D['blocks_to_swap']):
+        from .partition_offload import policy
+        if policy(config,method)!='host-gradients':
+            raise ValueError('MOSS optimizer warmstart requires resident or conventional host-gradient parameters')
     if config.get('optimizer_schedule_free',D['optimizer_schedule_free']):raise ValueError('MOSS optimizer warmstart requires an ordinary optimizer')
 
 
@@ -194,9 +197,20 @@ def parked_plan(trainer,seed,optimizers,mapping):
 def apply(trainer,*,resuming=False):
     path=trainer.config.get('moss_optimizer_warmstart_path',D['moss_optimizer_warmstart_path'])
     if not path or resuming:return
-    validate_config(trainer.config,'full_finetune')
+    execution=dict(trainer.config)
+    for key in ('blocks_to_swap','block_swap_h2d_only','num_optimizer_groups'):
+        execution[key]=getattr(trainer,key,execution.get(key,D[key]))
+    validate_config(execution,'full_finetune')
     from core.training.ops.training_method import is_full_finetune
     if not is_full_finetune(trainer):raise ValueError('Optimizer warmstart requires MOSS Full training')
+    if execution['blocks_to_swap']:
+        from .partition_offload import HostGradientConductor
+        conductor=getattr(trainer,'layer_offload_conductor',None)
+        if (not isinstance(conductor,HostGradientConductor) or getattr(conductor,'_closed',False)
+                or not conductor.cpu_gradient_masters or not conductor.conventional_backward):
+            raise ValueError('MOSS optimizer warmstart requires an installed host-gradient conductor')
+        if any(p.device.type!='cpu' for layer in conductor.layers for p in layer.parameters() if id(p) in conductor._host_ids):
+            raise ValueError('MOSS optimizer warmstart requires CPU gradient masters')
     from core.models.components.target_channel_io import predicts_clean
     if declaration(trainer.transformer) is None and not predicts_clean(trainer.transformer):
         raise ValueError('Optimizer warmstart requires plain or converted clean MOSS IO')

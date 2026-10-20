@@ -238,6 +238,45 @@ checks passed, VAE difference0 and ordinary native checkpoint reload difference0
 The supervisor advanced to6f16c6f_cnn16; two CNN arms and production recovery
 remain pending.
 
+## 6F16C6F plus fine CNN16 result
+
+The fifth arm completed1000 raw updates with exit0 at the16:51UTC review.
+The native grid matches its CNN-free6F16C6F control, with high-N width256 CNN
+on blocks6-21. Added parameters45,117,440 produce total2,001,522,692 trainable
+image parameters,2.31% above the CNN-free control. The fixed source/noise hashes,
+frozen conditioner, unchanged VAE and native reload difference0 all passed.
+
+| CFG1 seed | Full PSNR/SSIM | Face PSNR/SSIM | Clothing PSNR/SSIM |
+|---|---|---|---|
+|611809507|38.563dB /0.99501|34.653dB /0.99084|38.694dB /0.99230|
+|918273645|38.258dB /0.99493|35.856dB /0.99185|41.096dB /0.99261|
+
+Actual full/face/clothing matrices show detailed faces and embroidered clothing;
+both CFG1 seeds meet the provisional memorization criteria. Compared with the
+same-grid CNN-free arm, PSNR changes are mixed across seed and region. SSIM
+increases slightly in all six CFG1 region/seed comparisons, but this one-image,
+one-training-seed experiment does not establish a reliable CNN quality benefit.
+Initial generation is again nearly flat because the native pooling conversion
+did not preserve original generation. Supplementary CFG3.5 scores full33.215dB,
+face30.674dB, clothing34.296dB. Sigma.25 held-out-noise velocity MSE0.003826 is
+essentially the same as the CNN-free0.003819.
+
+Mean update1.0244s, median1.0046s, peak allocated19.9179GiB and
+reserved20.1074GiB. The same-grid CNN-free mean is0.9409s: CNN16 adds8.88%
+update time and0.439GiB peak allocation. Relative to28F, update time remains
+32.23% lower under the same BS1/SDPA protocol. No inference speed or production
+batch4 performance was measured by these training timings.
+
+All recorded fine-path role aggregates receive nonzero gradients after warmup.
+L2 changes from initialization at1000 are encoder0.45893, output projection
+1.18131, normalization0.68313, conv1=0.11121, condition0.07200, coarse projection
+3.86868, conv2=2.61679 and feedback5.30169. At sigma.25 the fine-to-hidden
+projection RMS grows0 to0.26878; within2x2-cell difference RMS is0.16744.
+First/last selected conv2 difference RMS0.04038/0.01917 also confirms spatially
+varying learned residuals. These are evidence of an active trained path, not
+an ablation demonstrating that this path causes the reproduced fine detail.
+Only2F24C2F plus CNN24 and pristine production recovery remain pending.
+
 Private evidence root `outputs/audits/native_multiscale_overfit_20261020` and
 its production source were registered before creation. Snapshots500/1000 retain
 weights/optimizer/RNG; the final weight name shares the final snapshot's physical

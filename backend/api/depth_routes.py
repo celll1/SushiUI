@@ -22,7 +22,7 @@ class DepthInsertion(BaseModel):
 class BlockOperatorReplacement(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     block: int = Field(ge=0)
-    kind: Literal['packed_attention', 'cnn_attention']
+    kind: Literal['packed_attention', 'cnn_attention', 'phase_cnn_attention']
     factor: int = Field(default=BLOCK_OPERATOR_DEFAULTS['factor'], ge=2, le=4)
     rank: int = Field(default=BLOCK_OPERATOR_DEFAULTS['rank'], ge=1, le=1024)
 
@@ -33,6 +33,7 @@ class DepthPreviewRequest(BaseModel):
     remove: list[int] = Field(default_factory=lambda:deepcopy(DEFAULTS['remove']),max_length=4096)
     insert: list[DepthInsertion] = Field(default_factory=lambda:deepcopy(DEFAULTS['insert']),max_length=128)
     replace: list[BlockOperatorReplacement] = Field(default_factory=lambda:deepcopy(DEFAULTS['replace']),max_length=128)
+    phase_regions: list[str] = Field(default_factory=lambda:deepcopy(DEFAULTS['phase_regions']),max_length=64)
 
 
 class DepthConversionRequest(DepthPreviewRequest):
@@ -83,6 +84,8 @@ class DepthConversionRequest(DepthPreviewRequest):
             raise ValueError('Layer removal requires end-to-end native prediction fitting')
         if self.replace and self.compensation != 'neighbor':
             raise ValueError('Operator replacement uses neighbor distillation with optional operator_linear initialization')
+        if self.phase_regions and self.compensation != 'neighbor':
+            raise ValueError('Phase-region conversion uses native prediction distillation')
         if not self.resume_state and (self.resume_optimizer or self.resume_ema):
             raise ValueError('Depth optimizer/EMA continuation requires training state JSON')
         return self
@@ -92,7 +95,9 @@ class DepthConversionRequest(DepthPreviewRequest):
 def schema():
     from core.depth.ports import PORTS
     from core.block_ops.ports import PORTS as OPERATOR_PORTS
+    from core.rewiring.capability import PHASE_REGION_ARCHITECTURES
     return dict(architectures=list(PORTS),operator_architectures=list(OPERATOR_PORTS),
+        phase_region_architectures=list(PHASE_REGION_ARCHITECTURES),
         operator_defaults=deepcopy(BLOCK_OPERATOR_DEFAULTS),defaults=deepcopy(DEFAULTS))
 
 

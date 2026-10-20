@@ -133,6 +133,44 @@ measurements. Its SDPA timings do not establish production FlashAttention speed.
 
 ## Removal and compensation
 
+### Lossless region state
+
+`phase_regions: ["middle"]` converts an existing independent 2x2 region into a
+mean/detail stream. The shared runtime retains one mean and three independent
+Haar detail coefficients per group. Native blocks execute on the full fine grid;
+their detail input gains start at zero. The pretrained mean path, parent
+positions, learned boundaries, local modules, adaptive detail gain and compressed
+skips are retained. Detail inputs and new residual detail updates become
+trainable without storing a teacher inference branch.
+
+At initialization, ordinary or phase-packed attention sees repeated parent
+means. Its output agrees with the original mean computation up to floating-point
+kernel differences. CNN replacement still approximates content-dependent
+attention and requires calibration. Mean-coordinate ridge fitting precedes
+native end-to-end prediction fitting; local hidden fitting is bypassed because
+the teacher and student internal grids differ. FFNs and unselected blocks remain
+frozen under the default fitting scope; detail input gains are fitted.
+
+`phase_cnn_attention` applies the shared CNN separately to each packed phase
+grid. It differs from `cnn_attention`, whose convolution uses the native fine
+spatial neighborhood. Example: set `phase_regions: ["middle"]` and select
+`replace` entries for the desired subset of its blocks. Unselected blocks execute
+ordinary fine-grid attention. All region states retain the fine positions,
+regardless of how many attention operators are replaced.
+
+The verified native port is Anima's image-only stream, including its specialized
+parent lift and SDXL-like topology. Nested phase regions, generic parent IO,
+joint text-prefix streams, teacher replay and compressed-skip encoder replay are
+refused. Other operator/depth ports require an explicit region integration test
+before advertising this capability. Phase gates are strict structural weights;
+normal loaders restore them, and compatible depth edits remap their identities.
+
+Packing reduces the attention pair work relative to fine native attention, not
+the FFN or full hidden storage. Compared with the original pooled region, four
+phase sequences do more work. FP32 detail accumulation and checkpoint boundaries
+also consume memory. Preview and checkpoint selection report the actual fine
+grid, not the shorter attention sequence. Measure speed and memory before adoption.
+
 `compensation` selects `neighbor` (the existing local/end-to-end distillation),
 `linear_fold` (analytical calibration), or `none` (uncompensated deletion).
 The latter two do not use update counts, learning rate, or an optimizer. All

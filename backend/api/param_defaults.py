@@ -4409,7 +4409,7 @@ STYLE_TRAINING_METRICS_QUERY_DEFAULTS: Dict[str, Any] = {
 BLOCK_OPERATOR_DEFAULTS: Dict[str, Any] = {"factor": 2, "rank": 128}
 DEPTH_CONVERSION_DEFAULTS: Dict[str, Any] = {
     "output_directory": None,
-    "remove": [], "insert": [], "replace": [],
+    "remove": [], "insert": [], "replace": [], "phase_regions": [],
     "operator_linear": True,
     "prompts": ["a portrait of a woman, detailed eyes, daylight",
                 "a stone bridge over a river, distant mountains, daylight",

@@ -57,7 +57,7 @@ def preview(manager, options):
         if model_state_coordinator.snapshot()['mutation']:
             raise ModelStateBusyError('Loaded model lifecycle is changing')
         architecture,model,_,_ = _checked(manager,options)
-        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace')})
+        return perform(model,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions')})
 
 
 def start(manager, options):
@@ -229,7 +229,7 @@ def execute(manager, options, progress, cancelled):
                     check()
                     row['target']=prediction(call(teacher,move(row['args'],device),move(row['kwargs'],device))).detach().cpu()
             teacher.to('cpu');torch.cuda.empty_cache()
-            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace')})
+            student,plan=construct(teacher,architecture,{k:options.get(k,[]) for k in ('remove','insert','replace','phase_regions')})
             plan['recipe']={k:deepcopy(v) for k,v in options.items() if k not in
                             ('model_path','output_name','output_directory','resume_optimizer','resume_ema','resume_state')}
             student.to(device)

@@ -62,7 +62,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     try {
       if (kind==="preview") {
         const options=parse();
-        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,replace:options.replace});
+        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,replace:options.replace,phase_regions:options.phase_regions});
         if (mounted.current && stamp===version.current) setPlan(value);
       } else if (kind==="start") {
         const value=await startDepthConversion({...parse(),model_path:modelPath,output_name:name.trim()});
@@ -97,6 +97,9 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
       kindはpacked_attention（位置別共有FFN＋近似Attention）またはcnn_attention（self-attentionのCNN換装）。
       Anima・Krea2に対応し、時刻・テキスト条件付けと外部N/Dを保持します。初期出力は近似です。
       operator_linearで射影を解析校正し、local/global_updatesで蒸留します。</p>
+    <p className="my-1 text-gray-400">phase_regions: {'["middle"]'} は領域内の4位置を保持し、平均側の既存処理とゼロ初期化の差分入力ゲートを引き継ぎます。
+      現在はAnimaの独立した2×2領域に対応します。phase_cnn_attentionはpacked各位置に共有CNNを適用します。
+      通常層は全N、packed AttentionはN/4を4系列で処理するため、従来の縮小より計算量が増えます。</p>
     <div className="my-2 flex flex-wrap gap-3">
       <button type="button" disabled={pending || active(job)} onClick={()=>void perform("preview")}>構造を検証</button>
       <button type="button" disabled={pending || active(job) || !name.trim()} onClick={()=>void perform("start")}>変換を開始</button>

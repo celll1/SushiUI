@@ -4043,6 +4043,7 @@ paths:
                 properties:
                   architectures: {type: array, items: {type: string}}
                   operator_architectures: {type: array, items: {type: string}, description: Native ports supporting packed/CNN self-attention replacement}
+                  phase_region_architectures: {type: array, items: {type: string}, description: Verified native ports supporting lossless mean/detail region conversion}
                   operator_defaults: {type: object, properties: {factor: {type: integer}, rank: {type: integer}}}
                   defaults: {$ref: '#/components/schemas/DepthConversionRequest'}
   /models/depth/preview:
@@ -12303,7 +12304,7 @@ components:
       required: [block, kind]
       properties:
         block: {type: integer, minimum: 0, description: Original block index; cannot also be removed}
-        kind: {type: string, enum: [packed_attention, cnn_attention], description: Phase-packed approximate self-attention with shared native FFN, or convolutional image attention}
+        kind: {type: string, enum: [packed_attention, cnn_attention, phase_cnn_attention], description: Phase-packed approximate self-attention, spatial CNN, or shared CNN on each packed phase grid; native FFN is retained}
         factor: {type: integer, minimum: 2, maximum: 4, default: 2, description: Spatial packing factor; unused by cnn_attention}
         rank: {type: integer, minimum: 1, maximum: 1024, default: 128, description: Bottleneck width of the local convolution correction}
       example: {block: 12, kind: packed_attention, factor: 2, rank: 128}
@@ -12316,6 +12317,7 @@ components:
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: Retain all four positions inside existing 2x2 image regions with pretrained mean processing and zero-initialized detail input gains; requires a supported native port}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
       type: object
@@ -12328,6 +12330,7 @@ components:
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: []}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: Existing 2x2 image region IDs converted to lossless mean/detail state; native FFN width and external codec remain unchanged}
         operator_linear: {type: boolean, default: true, description: Initialize replacement output projections with bounded ridge compensation before optional distillation}
         prompts: {type: array, minItems: 2, maxItems: 16, uniqueItems: true, items: {type: string, minLength: 1}, description: Ordered fit prompts followed by held-out prompts}
         holdout_prompts: {type: integer, minimum: 1, maximum: 15, default: 1}
@@ -12614,6 +12617,12 @@ components:
           type: string
           enum: [gated_teacher_v1]
           description: Preserve the flat native stream at initialization using a zero gate per region. Both fine and coarse paths run until the teacher is explicitly retired. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights.
+        phase_regions:
+          type: array
+          maxItems: 64
+          uniqueItems: true
+          items: {type: string}
+          description: Optional IDs of unnested 2x2 image regions retaining mean and three detail coefficients. Block execution keeps the full fine grid with parent positions and zero-initialized detail input gains. Existing boundaries and skips process the mean for initialization compatibility. Currently Anima image-only streams; no generic parent IO or teacher replay. Missing means legacy pooled execution.
         detail_skip:
           type: string
           enum: [identity, adaptive_parent_v1]

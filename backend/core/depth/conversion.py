@@ -66,6 +66,14 @@ def construct(model, architecture, operations):
             if getattr(child, 'is_selfattn', False) and hasattr(child, 'block_idx'):
                 child.block_idx = index
     topology = plan['target_topology']
+    phase = getattr(student, 'rewiring_phase_lift', None)
+    if phase is not None:
+        old = dict(phase.inputs)
+        reference = next(iter(old.values()))
+        phase.inputs = nn.ParameterDict({str(index): old[str(entry['source'])]
+            if entry['source'] is not None and str(entry['source']) in old else nn.Parameter(torch.zeros_like(reference))
+            for index,entry in enumerate(plan['entries']) if any(r['id'] in topology.get('phase_regions', ())
+                and r['start_block']<=index<r['end_block'] for r in topology['regions'])})
     modules = getattr(student, 'rewiring_modules', None)
     if modules is not None:
         modules.declaration = deepcopy(topology)

@@ -65,15 +65,26 @@ class SpatialOperator(nn.Module):
         self.local = nn.Conv2d(width, width, 3, padding=1, groups=width, bias=False)
         self.reduce = nn.Conv2d(width, rank, 1, bias=False)
         self.expand = nn.Conv2d(rank, width, 1, bias=False)
-        self.global_gain = nn.Parameter(torch.tensor(0.5 if self.kind == 'cnn_attention' else 0.))
+        self.global_gain = nn.Parameter(torch.tensor(0.5 if self.kind.endswith('cnn_attention') else 0.))
         with torch.no_grad():
             self.expand.weight.zero_()
-            self.local.weight.fill_(1/9 if self.kind == 'cnn_attention' else 0.)
+            self.local.weight.fill_(1/9 if self.kind.endswith('cnn_attention') else 0.)
 
     def features(self, value, height, width):
+        if self.kind == 'phase_cnn_attention':
+            if height % self.factor or width % self.factor:
+                raise ValueError('Phase CNN requires complete spatial groups')
+            grouped, _, layout = pack(value,height,width,self.factor)
+            batch, groups, phases, channels = grouped.shape
+            image = grouped.transpose(1,2).reshape(batch*phases,groups,channels)
+            result = self._features(image,layout[2],layout[3])
+            return unpack(result.reshape(batch,phases,groups,channels).transpose(1,2),layout)
+        return self._features(value,height,width)
+
+    def _features(self, value, height, width):
         grid = value.reshape(value.shape[0], height, width, self.width).movedim(-1, 1)
         local = self.local(grid)
-        if self.kind == 'cnn_attention':
+        if self.kind.endswith('cnn_attention'):
             result = .5*local + self.global_gain*grid.mean((-2, -1), keepdim=True)
         else:
             result = local + self.global_gain*grid.mean((-2, -1), keepdim=True)
@@ -93,7 +104,7 @@ class SpatialOperator(nn.Module):
         image_v = _expanded(v[:, prefix:], heads).flatten(2)
         local = self.features(image_v, height, width)
         text = attend(q[:, :prefix], k, v, mask).flatten(2) if prefix else None
-        if self.kind == 'cnn_attention':
+        if self.kind.endswith('cnn_attention'):
             image = local
             if prefix:
                 image = image + attend(q[:, prefix:], k[:, :prefix], v[:, :prefix],

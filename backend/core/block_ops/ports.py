@@ -25,7 +25,7 @@ def normalize(items, architecture, count):
             raise ValueError('Replacement requires block, kind and optional factor/rank')
         item = {**DEFAULTS, **raw}
         if (type(item['block']) is not int or not 0 <= item['block'] < count or item['block'] in used
-                or item['kind'] not in ('packed_attention', 'cnn_attention')
+                or item['kind'] not in ('packed_attention', 'cnn_attention', 'phase_cnn_attention')
                 or type(item['factor']) is not int or not 2 <= item['factor'] <= 4
                 or type(item['rank']) is not int or not 1 <= item['rank'] <= 1024):
             raise ValueError('Invalid or duplicate block operator specification')
@@ -57,7 +57,7 @@ def install(model, architecture, specifications):
         with torch.random.fork_rng(devices=[]):
             torch.random.default_generator.manual_seed(0)
             native.spatial_operator = SpatialOperator(projection.in_features, spec).to(device=reference.device, dtype=reference.dtype)
-        if architecture == 'anima' and spec['kind'] == 'cnn_attention':
+        if architecture == 'anima' and spec['kind'].endswith('cnn_attention'):
             for name in ('q_proj', 'k_proj', 'q_norm', 'k_norm'):
                 delattr(native, name)
     model._block_operators = deepcopy(specifications)

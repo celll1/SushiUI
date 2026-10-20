@@ -20,7 +20,8 @@ def checkpoint_indices(depth, count, topology=None, *, policy=None, stream='main
     if policy not in ('prefix', 'token_grid'):
         raise ValueError('Unknown DiT checkpoint policy')
     regions = tuple((item['start_block'], item['end_block'], *item['down_factor'])
-                    for item in (topology or {}).get('regions', ()) if item['stream'] == stream)
+                    for item in (topology or {}).get('regions', ()) if item['stream'] == stream
+                    and item['id'] not in (topology or {}).get('phase_regions', ()))
     return _indices(depth, count, policy, regions)
 
 

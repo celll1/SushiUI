@@ -210,7 +210,7 @@ class Attention(nn.Module):
                 raise ValueError('Spatial Anima attention requires an explicit image grid without style injection')
             if attn_params is not None and attn_params.attention_mask is not None:
                 raise ValueError('Anima spatial self-attention requires unmasked image tokens')
-            if operator.kind == 'cnn_attention':
+            if operator.kind.endswith('cnn_attention'):
                 v = self.v_norm(self.v_proj(x).unflatten(-1, (self.n_heads, self.head_dim)))
                 result = operator(None, None, v, operator_grid)
             else:

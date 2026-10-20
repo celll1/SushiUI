@@ -72,10 +72,12 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         while stack and index == stack[-1]["end"]:
             entry = stack.pop()
             saved, low_in = entry["saved"], entry["low_in"]
-            low_out = hidden[:, prefix:]
-            delta = (hidden[:, prefix:].float() - low_in.float()).transpose(1, 2)
-            delta = delta.reshape(batch, channels, grid_groups, height // grid_groups, width)
-            delta = delta.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
+            phase = 'phase_mean' in entry
+            low_out = entry['phase_mean'] if phase else hidden[:, prefix:]
+            low_h, low_w = (height//2,width//2) if phase else (height,width)
+            delta = (low_out.float() - low_in.float()).transpose(1, 2)
+            delta = delta.reshape(batch, channels, grid_groups, low_h // grid_groups, low_w)
+            delta = delta.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, low_h // grid_groups, low_w)
             height, width = entry["grid"]
             mode = entry['region']['up']
             kwargs = dict(align_corners=False) if mode == 'bilinear' else {}
@@ -99,7 +101,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                 feature_fusion = getattr(extensions, "boundary_features", None)
                 if feature_fusion is not None:
                     correction = feature_fusion(entry["region"], saved, low_in,
-                        hidden[:, prefix:], update, height, width)
+                        low_out, update, height, width)
                     if correction is not None:
                         if correction.shape != update.shape:
                             raise ValueError("Boundary feature fusion changed the restored grid layout")
@@ -113,6 +115,9 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                 update = update + detail_gates.regions[entry['region']['id']](fine, coarse, (fh, fw))
             update = update.reshape(batch, grid_groups, channels, height // grid_groups, width)
             update = update.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
+            if phase:
+                from .phase import detail_image
+                update = update + detail_image(entry['phase_detail']-entry['phase_initial_detail'],height,width)
             text = hidden[:, :prefix]
             if _parent_active:
                 from .parent_grid import resize_prefix
@@ -143,7 +148,15 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             grid = saved.transpose(1, 2).reshape(batch, channels, grid_groups, height // grid_groups, width)
             grid = grid.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
             factor = tuple(region["down_factor"])
-            pooled = F.avg_pool2d(grid, factor)
+            phase = region['id'] in spec.get('phase_regions', ())
+            if phase and (prefix or grid_groups != 1 or _parent_active):
+                raise ValueError('Phase regions require an image-only native stream without generic parent IO')
+            if phase:
+                from .phase import mean, broadcast, detail_coefficients, detail_image
+                packed_mean = mean(saved, height, width)
+                pooled = packed_mean.transpose(1,2).reshape(batch, channels, height//2,width//2)
+            else:
+                pooled = F.avg_pool2d(grid, factor)
             if region["down"] == "rms_pool":
                 source_energy = F.avg_pool2d(grid.float().square(), factor).mean(1, keepdim=True)
                 pooled_energy = pooled.float().square().mean(1, keepdim=True)
@@ -172,6 +185,24 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             hidden = torch.cat((text, low_in), dim=1)
             kwargs = dict(region=region) if region['position_policy'] == 'parent_average' else {}
             context = coarse_context(context, hidden, height, width, prefix, **kwargs)
+            if phase:
+                from .parent_grid import transport_context
+                entry = stack[-1]
+                fine_h,fine_w = entry['grid']
+                detail = detail_coefficients(saved,fine_h,fine_w)
+                entry.update(phase_mean=low_in, phase_detail=detail, phase_initial_detail=detail)
+                context = transport_context(context,height,width,prefix,fine_h,fine_w,prefix)
+                height,width = fine_h,fine_w
+                hidden = (broadcast(low_in,height,width).float()+detail_image(detail,height,width)).to(saved.dtype)
+        if stack and 'phase_mean' in stack[-1]:
+            from .phase import execute as execute_phase
+            module = getattr(owner, 'rewiring_phase_lift', None)
+            if module is None:
+                raise ValueError('Phase-lift region requires its saved input gates')
+            hidden = execute_phase(stack[-1],index,context,execute_block,extensions,module,accepts_grid)
+            if index == stop_after:
+                raise ValueError('Phase regions cannot stop before restoring their boundary')
+            continue
         if extensions is not None:
             hidden = extensions.before(index, hidden, prefix, height, width)
         kwargs = dict(prefix=prefix) if _parent_active else {}

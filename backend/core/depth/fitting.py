@@ -15,6 +15,8 @@ def _check(cancelled):
 
 
 def _local_safe(plan, window):
+    if plan.get('phase_regions') or (plan.get('source_topology') or {}).get('phase_regions'):
+        return False
     spec = plan['source_topology'] or {}
     lo, hi = window
     return not (any(lo <= r['after_block'] < hi for r in spec.get('refiners', ()))
@@ -73,7 +75,7 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
     try:
         teacher.eval().requires_grad_(False)
         student.eval().requires_grad_(False)
-        if not plan['removed'] and not plan.get('replaced'):
+        if not plan['removed'] and not plan.get('replaced') and not plan.get('phase_regions'):
             plan['metrics']['after'] = baseline
             plan['fitted_parameters'] = []
             _accept(baseline, options)
@@ -98,6 +100,8 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             operator_options = dict(options, max_cache_bytes=options['max_cache_bytes']-byte_size(holdout))
             fitted.update(initialize(teacher, student, plan, training, operator_options, call,
                 progress=progress, cancelled=cancelled))
+            if plan.get('phase_regions'):
+                plan['metrics']['after_linear'] = evaluate(student,holdout,call)
         blocks = getattr(student, port.blocks)
         local_windows = [w for w in plan['windows'] if _local_safe(plan, w)]
         for phase, updates in (('local', options['local_updates']), ('global', options['global_updates'])):
@@ -109,6 +113,8 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             active = set(range(len(blocks))) if phase != 'local' and options['global_scope']=='all' else {
                 index for index, entry in enumerate(plan['entries'])
                 if any(lo <= entry['anchor'] <= hi for lo, hi in (local_windows if phase=='local' else plan['windows']))}
+            if plan.get('phase_regions') and options['global_scope'] != 'all':
+                active = {plan['source_to_target'][str(item['block'])] for item in plan['replaced']}
             student.requires_grad_(False)
             parameters = []
             for index in sorted(active):
@@ -118,6 +124,10 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
                     selected = getattr(selected, PORTS[plan['architecture']][1])
                 selected.requires_grad_(True)
                 parameters.extend(selected.parameters())
+            if plan.get('phase_regions'):
+                gates = getattr(student, 'rewiring_phase_lift')
+                gates.requires_grad_(True)
+                parameters.extend(gates.parameters())
             if any(p.dtype==torch.float16 for p in parameters):
                 raise ValueError('Depth fitting requires FP32 or BF16 weights; promote FP16 weights before fitting')
             parameter_ids = {id(p) for p in parameters}

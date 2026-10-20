@@ -9961,6 +9961,7 @@ export interface ResidualDiTRewiringSpec {
   parent_grid?: { version: 1; method: "native_parent_v1"; source_stride: number; target_stride: number; dimensions?: 1 | 2 };
   preserve_output?: "gated_teacher_v1";
   detail_skip?: "identity" | "adaptive_parent_v1";
+  phase_regions?: string[];
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
@@ -10057,12 +10058,13 @@ export interface HybridInitializationRequest extends HybridInitializationSetting
 
 export interface DepthInsertion { before: number; donor: number; count: number }
 export interface BlockOperatorReplacement {
-  block: number; kind: "packed_attention" | "cnn_attention"; factor?: number; rank?: number;
+  block: number; kind: "packed_attention" | "cnn_attention" | "phase_cnn_attention"; factor?: number; rank?: number;
 }
-export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; replace?: BlockOperatorReplacement[] }
+export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; replace?: BlockOperatorReplacement[]; phase_regions?: string[] }
 export interface DepthSettings {
   output_directory: string | null;
   remove: number[]; insert: DepthInsertion[]; replace: BlockOperatorReplacement[];
+  phase_regions: string[];
   operator_linear: boolean;
   prompts: string[]; holdout_prompts: number;
   negative_prompt: string; seed: number; width: number; height: number; teacher_steps: number;

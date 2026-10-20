@@ -61,7 +61,7 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid', 'detail_skip'}:
+    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid', 'detail_skip', 'phase_regions'}:
         raise ValueError("Topology has missing or unsupported fields")
     if 'detail_skip' in value and value['detail_skip'] not in ('identity', 'adaptive_parent_v1'):
         raise ValueError('Unsupported detail-skip policy')
@@ -133,6 +133,20 @@ def validate_spec(value):
         if region["parent"] is not None:
             _name(region["parent"], "parent id")
     ordered = sorted(regions, key=lambda r: (r["stream"], r["start_block"], -r["end_block"]))
+    phases = value.get('phase_regions', [])
+    if (not isinstance(phases, list) or any(not isinstance(name, str) or name not in ids for name in phases)
+            or len(set(phases)) != len(phases)):
+        raise ValueError('Phase regions must name distinct existing regions')
+    if phases:
+        from .capability import PHASE_REGION_ARCHITECTURES
+        if value['architecture'] not in PHASE_REGION_ARCHITECTURES or value.get('preserve_output') or value.get('parent_grid'):
+            raise ValueError('Phase regions require an explicit image operator port without teacher replay')
+        for region in regions:
+            if region['id'] in phases and (region['down_factor'] != [2, 2] or region['parent'] is not None
+                    or any(child['parent']==region['id'] for child in regions)):
+                raise ValueError('Phase regions require unnested 2x2 image groups')
+        if any(item.get('storage') == 'recompute' for item in value.get('skips', ())):
+            raise ValueError('Phase regions do not support encoder replay')
     stack = []
     for region in ordered:
         while stack and (stack[-1]["stream"] != region["stream"] or stack[-1]["end_block"] <= region["start_block"]):
@@ -190,8 +204,10 @@ def preview_plan(spec, token_height, token_width):
         fh, fw = region["down_factor"]
         if ph % fh or pw % fw:
             raise ValueError(f"Region {region['id']} grid is not divisible by down_factor")
+        phase = region['id'] in spec.get('phase_regions', ())
+        lh, lw = (ph, pw) if phase else (ph//fh, pw//fw)
         levels[region["id"]] = dict(id=region["id"], depth=(parent["depth"] if parent else 0)+1,
-                                   height=ph//fh, width=pw//fw, tokens=(ph//fh)*(pw//fw))
+                                   height=lh, width=lw, tokens=lh*lw)
         edges.append(dict(region=region["id"], stream=region["stream"],
                           source=region["start_block"], target=region["end_block"], merge=region["merge"]))
     blocks = []

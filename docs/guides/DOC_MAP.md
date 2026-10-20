@@ -33,6 +33,7 @@ machine-local working material.
 | [docs/guides/DIT_REWIRING_DESIGN.md](DIT_REWIRING_DESIGN.md) | Implemented residual U-Net topology, artifact restoration, graph editor/acoustic export and GPU/CPU verification boundaries. |
 | [docs/guides/DIT_ADAPTIVE_DETAIL_SKIP.md](DIT_ADAPTIVE_DETAIL_SKIP.md) | Shared conditional detail-skip gates, identity initialization, structural checkpoints and optimizer migration. |
 | [docs/audits/DIT_ADAPTIVE_DETAIL_SKIP_20261020.md](../audits/DIT_ADAPTIVE_DETAIL_SKIP_20261020.md) | CPU/GPU parity, backward checks and run184 introduction of adaptive boundary detail skips. |
+| [docs/audits/ANIMA_GPU_PROBE_INCIDENT_20261020.md](../audits/ANIMA_GPU_PROBE_INCIDENT_20261020.md) | Concurrent diagnostic CUDA incident, surviving resume validation and stopped-training/CPU-render restrictions. |
 | [docs/decisions/DIT_STRUCTURE_TRANSITIONS.md](../decisions/DIT_STRUCTURE_TRANSITIONS.md) | Mid-training token-grid/U-Net/flat transitions with shared DiT and named optimizer migration. |
 | [docs/guides/NATIVE_DEPTH_CONVERSION.md](NATIVE_DEPTH_CONVERSION.md) | Native layer addition/removal, local/global repair, independent candidates and named optimizer/EMA continuity. |
 | [docs/audits/NATIVE_DEPTH_CONVERSION_20261019.md](../audits/NATIVE_DEPTH_CONVERSION_20261019.md) | Native depth identity tests, full-weight compensation, overfitting findings and output-preservation limits. |

@@ -61,7 +61,7 @@ def validate_spec(value):
     if isinstance(value, dict) and value.get("method") == "hybrid_unet_ssdit":
         from .hybrid_spec import validate_hybrid_spec
         return validate_hybrid_spec(value)
-    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid', 'detail_skip', 'phase_regions'}:
+    if not isinstance(value, dict) or not _SPEC_KEYS <= set(value) or set(value)-_SPEC_KEYS-{'token_lift', 'preserve_output', 'parent_grid', 'detail_skip', 'phase_regions', 'multiscale_regions'}:
         raise ValueError("Topology has missing or unsupported fields")
     if 'detail_skip' in value and value['detail_skip'] not in ('identity', 'adaptive_parent_v1'):
         raise ValueError('Unsupported detail-skip policy')
@@ -133,6 +133,8 @@ def validate_spec(value):
         if region["parent"] is not None:
             _name(region["parent"], "parent id")
     ordered = sorted(regions, key=lambda r: (r["stream"], r["start_block"], -r["end_block"]))
+    from .multiscale_spec import validate as validate_multiscale
+    multiscale = validate_multiscale(value, regions)
     phases = value.get('phase_regions', [])
     if (not isinstance(phases, list) or any(not isinstance(name, str) or name not in ids for name in phases)
             or len(set(phases)) != len(phases)):
@@ -160,6 +162,8 @@ def validate_spec(value):
             raise ValueError("Topology depth exceeds eight")
     result = deepcopy(value)
     result.update(streams=deepcopy(ordered_streams), regions=deepcopy(ordered))
+    if 'multiscale_regions' in value:
+        result['multiscale_regions'] = multiscale
     if len(canonical_json(result).encode("utf-8")) > MAX_JSON_BYTES:
         raise ValueError("Topology JSON exceeds size limit")
     return result

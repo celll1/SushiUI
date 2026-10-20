@@ -11,9 +11,12 @@ from .spec import preview_plan, validate_spec
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
                        preservation=None, auxiliary=None, owner=None, context_image_first=False, context_sequence_axis=None,
-                       _parent_active=False, _native_prefix=None, extension_factory=None):
+                       _parent_active=False, _native_prefix=None, extension_factory=None,
+                       detail_condition=None, checkpoint_detail=False):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
+    grid_parameter = inspect.signature(execute_block).parameters.get('grid')
+    accepts_grid = grid_parameter is not None and grid_parameter.kind == inspect.Parameter.KEYWORD_ONLY
     if spec.get('parent_grid') and not _parent_active:
         if owner is None or extensions is not None or stop_after is not None:
             raise ValueError('Native parent grids require their model IO and a complete residual stream')
@@ -54,7 +57,9 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
 
     def execute(index, value, current):
         geometry = dict(prefix=prefix, height=height, width=width)
-        return execute_block(index, value, current, **{key:item for key,item in geometry.items() if key in callback_args})
+        kwargs={key:item for key,item in geometry.items() if key in callback_args}
+        if accepts_grid:kwargs['grid']=(height//grid_groups,width,prefix)
+        return execute_block(index, value, current, **kwargs)
 
     batch, channels = hidden.shape[0], hidden.shape[2]
     if extension_factory is not None:
@@ -63,6 +68,11 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         extensions = extension_factory(hidden, height, width, prefix, context,
             execute_block, coarse_context, _parent_active, _native_prefix)
     regions = [r for r in spec["regions"] if r["stream"] == stream]
+    from .multiscale import NAME as MULTISCALE_NAME
+    multiscale = getattr(owner, MULTISCALE_NAME, None)
+    compact_regions = {item['region'] for item in spec.get('multiscale_regions', ())}
+    if compact_regions and (multiscale is None or prefix and spec['architecture']!='moss_image' or grid_groups != 1 or _parent_active):
+        raise ValueError('Multiscale regions require saved modules and an explicit native image condition port')
     starts = {r["start_block"]: r for r in regions}
     stack = []
     for index in range(declaration["block_count"]):
@@ -115,6 +125,9 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             if phase:
                 from .phase import detail_image
                 update = update + detail_image(entry['phase_detail']-entry['phase_initial_detail'],height,width)
+            if 'fine_state' in entry:
+                stage = multiscale.regions[entry['region']['id']]
+                update = update + stage.decode(entry['fine_initial'], entry['fine_state']).to(update)
             text = hidden[:, :prefix]
             if _parent_active:
                 from .parent_grid import resize_prefix
@@ -165,6 +178,10 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             low_in = low_in.permute(0, 2, 1, 3, 4).flatten(2).transpose(1, 2)
             stack.append(dict(end=region["end_block"], saved=saved, low_in=low_in,
                               grid=(height, width), context=context, region=region))
+            if region['id'] in compact_regions:
+                stage = multiscale.regions[region['id']]
+                fine = stage.encode(saved, low_in, height, width)
+                stack[-1].update(fine_state=fine, fine_initial=fine)
             text = hidden[:, :prefix]
             if _parent_active:
                 from .parent_grid import resize_prefix
@@ -202,12 +219,22 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             continue
         if extensions is not None:
             hidden = extensions.before(index, hidden, prefix, height, width)
+        compact = stack[-1] if stack and 'fine_state' in stack[-1] else None
+        if compact is not None:
+            stage = multiscale.regions[compact['region']['id']]
+            image = stage.down(index, hidden[:,prefix:], compact['fine_state'], checkpoint=checkpoint_detail)
+            hidden = torch.cat((hidden[:,:prefix],image),1)
         hidden = execute(index, hidden, context)
         if hidden.shape != (batch, prefix + height * width, channels):
             raise ValueError("Block changed the declared stream token layout")
         if extensions is not None:
             hidden = extensions.after(index, hidden, prefix, height, width)
+        if compact is not None:
+            compact['fine_state'] = stage.step(index, compact['fine_state'], hidden[:,prefix:],
+                detail_condition, checkpoint=checkpoint_detail)
         if index == stop_after:
+            if compact is not None:
+                raise ValueError('Multiscale regions cannot stop before restoring their boundary')
             return hidden
     if stack:
         raise RuntimeError("Rewired stream did not restore its original grid")

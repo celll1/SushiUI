@@ -98,8 +98,8 @@ def validate_hybrid_spec(value):
         if type(item["kernel"]) is not int or item["kernel"] not in (3, 5):
             raise ValueError("Hybrid kernels must be 3 or 5")
     def active(stream, index):
-        return tuple(region["id"] for region in base["regions"] if region["stream"] == stream
-                     and region["start_block"] <= index < region["end_block"])
+        from .multiscale_spec import grid_scale
+        return grid_scale(base['regions'],stream,index)
     for item in result["skips"]:
         keys = ("id", "stream", "source_after", "destination_before", "rank")
         check(item, (*keys, "storage") if isinstance(item, dict) and "storage" in item else keys)
@@ -213,6 +213,11 @@ def hybrid_parameter_counts(value):
         modules.append(dict(id=item["id"], kind="refiner", count=count))
     for item in value["skips"]:
         modules.append(dict(id=item["id"], kind="skip", count=2 * widths[item["stream"]] * item["rank"]))
+    from .multiscale_spec import parameter_count
+    for item in value.get('multiscale_regions', ()):
+        region = regions[item['region']]
+        modules.append(dict(id=item['region'],kind='multiscale',count=parameter_count(
+            widths[region['stream']],item['width'],region['end_block']-region['start_block'])))
     return dict(scope="learned_hybrid_modules", added=sum(item["count"] for item in modules), modules=modules)
 
 
@@ -288,6 +293,14 @@ def activation_layout(value, preview, height, width):
             recomputed_elements=elements if skip_storage(item) == "recompute" else 0,
             capture_block=item["source_after"], capture_phase="after",
             release_before_block=item["destination_before"]))
+    by_id = {r['id']:r for r in value['regions']}
+    for item in value.get('multiscale_regions', ()):
+        region = by_id[item['region']]
+        parent = levels.get(region['parent'])
+        tokens = parent['tokens'] if parent else height*width
+        entries.append(dict(id=item['region'],kind='multiscale_fine_state',stream=region['stream'],
+            elements=2*tokens*item['width'],capture_block=region['start_block'],capture_phase='before',
+            release_before_block=region['end_block']))
     streams = []
     for stream in value["streams"]:
         if any(item["stream"] == stream["name"] and skip_storage(item) == "recompute" for item in value["skips"]):

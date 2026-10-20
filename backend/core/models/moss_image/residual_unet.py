@@ -88,7 +88,7 @@ def configure_training_topology(model,config,*,resuming=False,pending_adapter_re
         resume_spec=resume_spec,install=install)
 
 
-def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0,partition=None):
+def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=None,control_features=None,control_strength=1.,attention_context=None,repa_sample=0,partition=None,detail_condition=None):
     from core.rewiring.runtime import run_rewired_stream
     spec=validate_topology_identity(model._residual_unet_spec,model)
     height_full,width_full=height,width
@@ -158,14 +158,14 @@ def run_joint(model,hidden,rope,modulation,height,width,skip_layers,*,control=No
             record_repa(model,repa_sample,index,result,height,width)
         images=value.shape[1]-prefix
         return torch.cat((result[:,images:],result[:,:images]),1)
-    common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1)
+    common=dict(preservation=getattr(model,'rewiring_preservation',None),owner=model,context_image_first=True,context_sequence_axis=1,detail_condition=detail_condition)
     if spec['method']=='hybrid_unet_ssdit':
         modules=getattr(model,'rewiring_modules',None)
         if modules is None or modules.declaration!=spec:raise ValueError('MOSS hybrid modules disagree with the topology')
         conductor=getattr(model,'_layer_offload_conductor',None)
         result=modules.forward_stream(transported,'main',height,width,prefix,rope,execute,coarse_context,
             checkpoint_modules=model.gradient_checkpointing,allow_encoder_replay=conductor is None or getattr(conductor,'_closed',False) or getattr(conductor,'conventional_backward',False),**common)
-    else:result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,**common)
+    else:result=run_rewired_stream(transported,spec,'main',height,width,prefix,rope,execute,coarse_context,checkpoint_detail=model.gradient_checkpointing,**common)
     return torch.cat((result[:,prefix:],result[:,:prefix]),1)
 
 
@@ -182,6 +182,7 @@ def parameter_counts(config,spec=None,operators=()):
     parts={key:sum(parameter.numel() for parameter in getattr(model,name,torch.nn.Module()).parameters())
         for key,name in (('hybrid','rewiring_modules'),('detail_skip','rewiring_detail_gates'),('preservation','rewiring_preservation'))}
     if operators:parts['block_operators']=sum(p.numel() for layer in model.layers if hasattr(layer,'spatial_operator') for p in layer.spatial_operator.parameters())
+    if hasattr(model,'rewiring_multiscale'):parts['multiscale']=sum(p.numel() for p in model.rewiring_multiscale.parameters())
     if hasattr(model,'rewiring_phase_lift'):parts['phase_lift']=sum(p.numel() for p in model.rewiring_phase_lift.parameters())
     return dict(scope='native_dit_with_topology' if total!=native else 'native_dit',source='meta_module_census',total=total,shared=total-sum(counts),added=total-native,topology_parameters=parts,
         blocks=[dict(stream='main',index=index,count=value) for index,value in enumerate(counts)])

@@ -35,6 +35,17 @@ def up(value, h, w):
 
 
 class RuntimeContracts(unittest.TestCase):
+    def test_native_context_named_grid_is_not_an_optional_operator_grid(self):
+        seen = []
+        def execute(index, value, grid):
+            seen.append(grid)
+            return value
+        value = torch.randn(1,64,4)
+        result = run_rewired_stream(value,topology(),'main',8,8,0,(8,8),execute,
+            lambda previous,hidden,h,w,p:(h,w))
+        torch.testing.assert_close(value,result,atol=0,rtol=0)
+        assert (2,2) in seen
+
     def test_rms_pool_preserves_cell_energy_and_identity_skip_per_frame(self):
         for dtype in (torch.float32, torch.bfloat16):
             torch.manual_seed(79)

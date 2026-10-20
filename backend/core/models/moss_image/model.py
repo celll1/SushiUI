@@ -118,7 +118,7 @@ def read_weight_state(entry, *, dtype, key_filter=None,codec_records=None,fp8_re
                         raise ValueError(f"Nonfinite MOSS-Image tensor: {key}")
                     from .target_channel_io import precise_tensor
                     from .fp8_full import precise_key as fp8_precise_key
-                    if not fp8_precise_key(key,fp8_record) and not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "rewiring_detail_gates.", "rewiring_phase_lift.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
+                    if not fp8_precise_key(key,fp8_record) and not precise_tensor(key) and not key.endswith(".weight_scale") and key != "rope.bands" and not key.startswith(("rewiring_preservation.", "rewiring_detail_gates.", "rewiring_phase_lift.", "rewiring_multiscale.", "latent_detail_refiner.", "moss_partition_global_adapter.")):
                         tensor = tensor.to(dtype=dtype)
                 state[key] = tensor
     if weight_map is not None and set(state) != {key for key in weight_map if key_filter is None or key_filter(key)}:
@@ -200,6 +200,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     restore_fp8_full(model,metadata,state,dtype)
     result=model.load_state_dict(state, strict=True, assign=True)
     validate_operators(model,result.missing_keys,result.unexpected_keys)
+    from core.rewiring.multiscale import validate_loaded as validate_multiscale
+    validate_multiscale(model,result.missing_keys,result.unexpected_keys)
     from .partition_global import validate_loaded as validate_global
     validate_global(model)
     from .execution import restore as restore_execution

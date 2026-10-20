@@ -62,7 +62,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     try {
       if (kind==="preview") {
         const options=parse();
-        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,phase_regions:options.phase_regions,replace:options.replace});
+        const value=await previewDepthConversion({model_path:modelPath,remove:options.remove,insert:options.insert,replace:options.replace,phase_regions:options.phase_regions,multiscale_regions:options.multiscale_regions});
         if (mounted.current && stamp===version.current) setPlan(value);
       } else if (kind==="start") {
         const value=await startDepthConversion({...parse(),model_path:modelPath,output_name:name.trim()});
@@ -98,6 +98,9 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
     <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
       linear_foldはAnima・Qwen2.1・Krea2・MOSSに対応し、更新回数・LRの設定を使用しません。</p>
+    <p className="my-1 text-gray-400">multiscale_regions: {'[{"region":"middle","width":256}]'} は低NのDiTと高N・狭幅のResNetを組み合わせます。
+      新しい領域にはstart_block/end_blockも指定します。領域の出口まで高N側を全幅へ戻しません。
+      既存の縮小領域への追加は初期出力を保持し、新しい縮小は近似です。Anima画像・MOSSのjoint streamに対応します。</p>
     <div className="my-2 flex flex-wrap gap-3">
       <button type="button" disabled={pending || active(job)} onClick={()=>void perform("preview")}>構造を検証</button>
       <button type="button" disabled={pending || active(job) || !name.trim()} onClick={()=>void perform("start")}>変換を開始</button>

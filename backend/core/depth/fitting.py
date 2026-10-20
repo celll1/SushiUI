@@ -15,7 +15,10 @@ def _check(cancelled):
 
 
 def _local_safe(plan, window):
-    if plan.get('phase_regions') or (plan.get('source_topology') or {}).get('phase_regions'):return False
+    if plan.get('multiscale_regions') or (plan.get('source_topology') or {}).get('multiscale_regions'):
+        return False
+    if plan.get('phase_regions') or (plan.get('source_topology') or {}).get('phase_regions'):
+        return False
     spec = plan['source_topology'] or {}
     lo, hi = window
     return not (any(lo <= r['after_block'] < hi for r in spec.get('refiners', ()))
@@ -71,10 +74,11 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
     baseline = evaluate(student, holdout, call)
     plan['metrics'] = dict(before=baseline)
     trace_cache = {}
+    selection = None
     try:
         teacher.eval().requires_grad_(False)
         student.eval().requires_grad_(False)
-        if not plan['removed'] and not plan.get('phase_regions') and not plan.get('replaced'):
+        if not plan['removed'] and not plan.get('replaced') and not plan.get('phase_regions') and not plan.get('multiscale_regions'):
             plan['metrics']['after'] = baseline
             plan['fitted_parameters'] = []
             _accept(baseline, options)
@@ -96,9 +100,23 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
         from api.param_defaults import DEPTH_CONVERSION_DEFAULTS
         if plan.get('replaced') and options.get('operator_linear',DEPTH_CONVERSION_DEFAULTS['operator_linear']):
             from core.block_ops.calibration import initialize
-            fitted.update(initialize(teacher,student,plan,training,dict(options,max_cache_bytes=options['max_cache_bytes']-byte_size(holdout)),call,progress=progress,cancelled=cancelled))
+            operator_options = dict(options, max_cache_bytes=options['max_cache_bytes']-byte_size(holdout))
+            fitted.update(initialize(teacher, student, plan, training, operator_options, call,
+                progress=progress, cancelled=cancelled))
+            if plan.get('phase_regions'):
+                plan['metrics']['after_linear'] = evaluate(student,holdout,call)
+        if options.get('keep_best', DEPTH_CONVERSION_DEFAULTS['keep_best']):
+            from .selection import FitSelection, split
+            training, selection_rows, reused = split(training)
+            def selection_call(model, args, kwargs):
+                _check(cancelled)
+                return call(model, args, kwargs)
+            selection = FitSelection(student, selection_rows, selection_call)
+            plan['fit_selection'] = dict(rows=len(selection_rows), reused_single_example=reused,
+                                         source='fitting_prompts_only')
         blocks = getattr(student, port.blocks)
         local_windows = [w for w in plan['windows'] if _local_safe(plan, w)]
+        total_updates = 0
         for phase, updates in (('local', options['local_updates']), ('global', options['global_updates'])):
             if not updates:
                 continue
@@ -121,11 +139,19 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
                     blocks[index].requires_grad_(True)
                     parameters.extend(blocks[index].parameters())
             if plan.get('phase_regions'):
-                gates=student.rewiring_phase_lift;gates.requires_grad_(True);parameters.extend(gates.parameters())
+                gates = getattr(student, 'rewiring_phase_lift')
+                gates.requires_grad_(True)
+                parameters.extend(gates.parameters())
+            compact = getattr(student,'rewiring_multiscale',None)
+            if compact is not None:
+                compact.requires_grad_(True)
+                parameters.extend(compact.parameters())
             if any(p.dtype==torch.float16 for p in parameters):
                 raise ValueError('Depth fitting requires FP32 or BF16 weights; promote FP16 weights before fitting')
             parameter_ids = {id(p) for p in parameters}
             fitted.update(name for name, p in student.named_parameters() if id(p) in parameter_ids)
+            if selection is not None:
+                selection.track(parameters)
             if options['stochastic_rounding'] and any(p.dtype == torch.bfloat16 for p in parameters):
                 from .repair_optimizer import StochasticAdamW
                 optimizer=StochasticAdamW(parameters,lr=options['learning_rate'],weight_decay=options['weight_decay'])
@@ -138,6 +164,9 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
                     extra = rollout_provider(student)
                     if not extra or {r.get('prompt') for r in extra} & {r.get('prompt') for r in holdout}:
                         raise ValueError('Student rollout examples must use fitting prompts only')
+                    if selection is not None:
+                        reserved = {(r.get('prompt'),r.get('ordinal')) for r in selection.rows}
+                        extra = [r for r in extra if (r.get('prompt'),r.get('ordinal')) not in reserved]
                     if byte_size(rows)+byte_size(extra)+byte_size(holdout)>options['max_cache_bytes']:
                         raise ValueError('Student rollouts exceed the calibration CPU memory budget')
                     rows.extend(extra)
@@ -178,10 +207,20 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
                 norm = torch.nn.utils.clip_grad_norm_(parameters, options['clip_norm'], error_if_nonfinite=True)
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
+                total_updates += 1
+                if selection is not None and (total_updates % options.get('selection_interval',
+                        DEPTH_CONVERSION_DEFAULTS['selection_interval']) == 0 or step+1 == updates):
+                    metrics = selection.consider(total_updates)
+                    progress(dict(stage='fit_selection', completed=total_updates,
+                                  selected_update=selection.selected_update, metrics=metrics))
                 progress(dict(stage=phase, completed=step + 1, total=updates,
                               loss=float(loss.detach()), grad_norm=float(norm)))
             del optimizer
             trace_cache.clear()
+        if selection is not None:
+            plan['metrics']['last_fit_selection'] = selection.measure()
+            selection.restore()
+            plan['fit_selection'].update(selection.report())
         plan['fitted_parameters'] = sorted(fitted)
         metrics = evaluate(student, holdout, call)
         plan['metrics']['after'] = metrics

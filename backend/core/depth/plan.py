@@ -15,11 +15,55 @@ def stage(spec, index):
                  if r['start_block'] <= index < r['end_block'])
 
 
+def _multiscale(topology, items, architecture, config, count):
+    from api.param_defaults import MULTISCALE_REGION_DEFAULTS
+    from core.rewiring.multiscale_spec import ARCHITECTURES
+    from core.rewiring.spec import OPERATORS
+    if not isinstance(items, list) or len(items) > 64:
+        raise ValueError('Multiscale conversion requires a bounded region list')
+    if not items:
+        return deepcopy(topology), []
+    if architecture not in ARCHITECTURES:
+        raise ValueError('Multiscale conversion requires a native condition port')
+    target = deepcopy(topology) if topology is not None else dict(
+        schema_version=1, method='residual_delta_unet',architecture=architecture,
+        streams=[dict(name='main',block_count=count)],regions=[],
+        base_config_sha256=digest(config),block_layout_sha256=digest([dict(name='main',block_count=count)]))
+    known = {r['id']:r for r in target['regions']}
+    selected, used = [], {r['region'] for r in target.get('multiscale_regions', ())}
+    for raw in items:
+        if not isinstance(raw,dict) or not {'region'} <= set(raw) or set(raw)-{'region','width','start_block','end_block'}:
+            raise ValueError('Multiscale conversion requires region, width and optional interval bounds')
+        item = dict(MULTISCALE_REGION_DEFAULTS,**raw)
+        if type(item['width']) is not int or not 1 <= item['width'] <= config['dim' if architecture=='moss_image' else 'model_channels']:
+            raise ValueError('Multiscale fine width must be within the native stream width')
+        name = item['region']
+        if not isinstance(name,str) or name in used:
+            raise ValueError('Multiscale region IDs must be distinct and not already converted')
+        used.add(name)
+        start,end = item['start_block'],item['end_block']
+        if name not in known:
+            if start is None or end is None:
+                raise ValueError('New multiscale regions require both interval bounds')
+            region = dict(id=name,stream='main',parent=None,start_block=start,end_block=end,
+                          down_factor=[2,2],**dict(OPERATORS,up='nearest',position_policy='coarse_integer' if architecture=='moss_image' else 'parent_average'))
+            target['regions'].append(region)
+            known[name] = region
+        elif start is not None or end is not None:
+            if (start,end) != (known[name]['start_block'],known[name]['end_block']):
+                raise ValueError('Existing multiscale region bounds must remain unchanged')
+        selected.append(deepcopy(item))
+    target['multiscale_regions'] = list(target.get('multiscale_regions', ())) + [
+        dict(region=item['region'],width=item['width']) for item in selected]
+    return validate_spec(target), selected
+
+
 def build_plan(architecture, config, count, operations, topology=None, operators=()):
     from .ports import port_for
     port = port_for(architecture)
-    if not isinstance(operations, dict) or not {'remove','insert'} <= set(operations) or set(operations)-{'remove','insert','phase_regions','replace'}:
-        raise ValueError('Depth operations require remove and insert lists')
+    if (not isinstance(operations, dict) or not {'remove', 'insert'} <= set(operations)
+            or set(operations)-{'remove', 'insert', 'replace', 'phase_regions', 'multiscale_regions'}):
+        raise ValueError('Depth operations require remove/insert and optional replace lists')
     from core.block_ops.ports import normalize
     replaced=normalize(operations.get('replace',[]),architecture,count)
     source_operators=normalize(list(operators),architecture,count)
@@ -31,11 +75,16 @@ def build_plan(architecture, config, count, operations, topology=None, operators
     if len(removed) == count:
         raise ValueError('Depth conversion must retain at least one original block')
     topology = None if topology is None else validate_spec(topology)
-    phases=operations.get('phase_regions',[])
-    if not isinstance(phases,list) or any(not isinstance(name,str) for name in phases) or len(set(phases))!=len(phases):
-        raise ValueError('Phase regions require distinct existing region IDs')
-    available={r['id'] for r in (topology or {}).get('regions',())}
-    if any(name not in available or name in (topology or {}).get('phase_regions',()) for name in phases):
+    expanded, multiscale = _multiscale(topology,operations.get('multiscale_regions', []),architecture,config,count)
+    selected_regions = {item['region'] for item in multiscale}
+    multiscale_windows = [(r['start_block'],r['end_block']-1) for r in (expanded or {}).get('regions', ())
+                         if r['id'] in selected_regions]
+    phases = operations.get('phase_regions', [])
+    if (not isinstance(phases,list) or any(not isinstance(name,str) for name in phases)
+            or len(set(phases)) != len(phases)):
+        raise ValueError('Phase regions require distinct region IDs')
+    available = {r['id'] for r in (topology or {}).get('regions', ())}
+    if any(name not in available or name in (topology or {}).get('phase_regions', ()) for name in phases):
         raise ValueError('Phase conversion must select existing pooled regions')
     if topology is not None and topology['streams'] != [{'name': 'main', 'block_count': count}]:
         raise ValueError('Depth port requires one declared main stream')
@@ -55,13 +104,13 @@ def build_plan(architecture, config, count, operations, topology=None, operators
         entries.extend(dict(source=None, donor=donor, anchor=index) for donor in inserts.get(index, ()))
         if index < count and index not in removed:
             entries.append(dict(source=index, donor=None, anchor=index))
-    if not removed and not insertions and not phases and not replaced:
+    if not removed and not insertions and not replaced and not phases and not multiscale:
         raise ValueError('Depth conversion requires at least one edit')
     if len(entries) > 4096:
         raise ValueError('Converted depth exceeds 4096 blocks')
     mapping = {entry['source']: index for index, entry in enumerate(entries) if entry['source'] is not None}
     target_config = dict(config, **{port.count: len(entries)})
-    target_topology = deepcopy(topology)
+    target_topology = expanded
     if target_topology is not None:
         if phases:target_topology['phase_regions']=sorted(set(topology.get('phase_regions',()))|set(phases))
         for region in target_topology['regions']:
@@ -107,20 +156,29 @@ def build_plan(architecture, config, count, operations, topology=None, operators
             windows.append((lo, hi))
     if any(stage(topology, lo) != stage(topology, hi) for lo, hi in windows):
         raise ValueError('Local depth repair cannot cross a stage transition')
-    if phases:windows=[(r['start_block'],r['end_block']-1) for r in topology['regions'] if r['id'] in phases]
     for item in replaced:
         if item['block'] not in mapping:raise ValueError('Cannot replace a removed block')
-        if not any(lo<=item['block']<=hi for lo,hi in windows):windows.append((item['block'],item['block']))
-    effective={item['block']:item for item in source_operators}
-    effective.update({item['block']:item for item in replaced})
-    target_operators=[]
-    for index,entry in enumerate(entries):
-        original=entry['source'] if entry['source'] is not None else entry['donor']
-        if original in effective:target_operators.append(dict(effective[original],block=index))
-    return dict(version=1, replaced=replaced,source_operators=source_operators,target_operators=target_operators,phase_regions=phases, architecture=architecture, source_count=count, target_count=len(entries),
+        if not any(lo <= item['block'] <= hi for lo, hi in windows):
+            windows.append((item['block'], item['block']))
+    if phases:
+        windows = [(r['start_block'], r['end_block']-1) for r in topology['regions'] if r['id'] in phases]
+        windows.extend((item['block'],item['block']) for item in replaced
+                       if not any(lo<=item['block']<=hi for lo,hi in windows))
+    if multiscale:
+        windows.extend(multiscale_windows)
+    old_operators = {item['block']: item for item in operators}
+    target_operators = []
+    for index, entry in enumerate(entries):
+        original = entry['source'] if entry['source'] is not None else entry['donor']
+        item = next((item for item in replaced if item['block'] == original), old_operators.get(original))
+        if item is not None:
+            target_operators.append(dict(item, block=index))
+    return dict(version=1, source_operators=source_operators, architecture=architecture, source_count=count, target_count=len(entries),
                 source_config=deepcopy(config), target_config=target_config,
                 source_topology=topology, target_topology=target_topology,
-                entries=entries, removed=removed, windows=[list(w) for w in windows],
+                entries=entries, removed=removed, replaced=replaced, phase_regions=phases,
+                multiscale_regions=multiscale, target_operators=target_operators,
+                windows=[list(w) for w in sorted(windows)],
                 source_to_target={str(k): v for k, v in mapping.items()})
 
 
@@ -130,7 +188,11 @@ def parameter_map(plan, source_names, target_names):
     mapping = plan['source_to_target']
     result = {}
     for name in source_names:
-        if name.startswith('rewiring_phase_lift.inputs.'):
+        if name.startswith('rewiring_multiscale.regions.') and '.steps.' in name:
+            stem,tail=name.split('.steps.',1);index,suffix=tail.split('.',1)
+            target=mapping.get(index)
+            result[name]=None if target is None else f'{stem}.steps.{target}.{suffix}'
+        elif name.startswith('rewiring_phase_lift.inputs.'):
             target=mapping.get(name.rsplit('.',1)[1])
             result[name]=None if target is None else f'rewiring_phase_lift.inputs.{target}'
         elif name.startswith(prefix):

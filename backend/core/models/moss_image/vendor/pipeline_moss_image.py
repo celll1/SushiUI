@@ -450,7 +450,8 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                     from core.models.moss_image.residual_unet import run_joint
                     value = run_joint(self, value, rope, mod[index:index + 1], height, width, skip_layers,
                         control=control,control_features=None if control_features is None else control.select_batch(control_features,index),
-                        control_strength=control_strength,attention_context=attention_context,repa_sample=index,partition=partition)
+                        control_strength=control_strength,attention_context=attention_context,repa_sample=index,partition=partition,
+                        detail_condition=time[index:index+1].expand(value.shape[0],-1))
                 else:
                     from core.models.moss_image.training_depth import run as run_training_depth
                     transformed=run_training_depth(self,value,rope,mod[index:index+1],height,width,

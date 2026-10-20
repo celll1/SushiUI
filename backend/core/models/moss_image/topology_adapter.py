@@ -110,6 +110,8 @@ class TopologyTransaction:
         self.base=getattr(model,'_residual_unet_spec',None)
         self.original=getattr(model,'rewiring_preservation',None)
         self.required=resolve_adapter_topology(model,files,validate_topology_identity,preservation_payload=True)
+        if self.required is not None and self.required.get('multiscale_regions') and self.base != self.required:
+            raise ValueError('MOSS compact-state adapters require their equipped frozen base topology')
         if self.base is None and self.required is not None and any(not file.apply_to_unet for file in files):
             raise ValueError('MOSS native structural adapters require U-Net application')
         from core.rewiring.adapters import HybridPayloadTransaction

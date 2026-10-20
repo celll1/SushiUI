@@ -33,11 +33,49 @@ def test_defaults_openapi_contract():
     schema=request('GET','/schema/depth-conversion').json()
     assert schema['defaults']==DEPTH_CONVERSION_DEFAULTS
     assert len(schema['architectures'])>=5
+    from core.block_ops.ports import PORTS
+    assert set(schema['operator_architectures'])==set(PORTS)
+    assert schema['multiscale_architectures']==['anima','moss_image']
     spec=yaml.safe_load((Path(__file__).resolve().parents[2]/'openapi.yaml').read_text(encoding='utf-8'))
     request_schema=spec['components']['schemas']['DepthConversionRequest']
     assert set(request_schema['properties'])==set(DepthConversionRequest.model_fields)
     for key,definition in request_schema['properties'].items():
         if 'default' in definition:assert definition['default']==DEPTH_CONVERSION_DEFAULTS[key]
+
+
+def test_multiscale_defaults_and_early_execution_validation(tmp_path):
+    from multiscale_test_models import source as make_source
+    from api.param_defaults import MULTISCALE_REGION_DEFAULTS
+    model,_=make_source()
+    source=source_file(tmp_path/'source.safetensors',model)
+    manager=SimpleNamespace(current_model_info=dict(type='anima',source=str(source['root'])),
+        anima_components={'transformer':model},_load_model_lock=threading.RLock())
+    value=DepthConversionRequest(model_path=str(source['root']),output_name='compact.safetensors',
+        multiscale_regions=[dict(region='middle',width=8)])
+    assert value.keep_best and value.selection_interval==DEPTH_CONVERSION_DEFAULTS['selection_interval']
+    assert value.multiscale_regions[0].start_block==MULTISCALE_REGION_DEFAULTS['start_block']
+    started=threading.Event();release=threading.Event()
+    def execute(*args):
+        started.set();release.wait(5)
+        from core.rewiring.fitting import InitializationCancelled
+        raise InitializationCancelled('cancelled')
+    with patch('api.routes._fp8_scaled_mm_busy_reason',return_value=None),patch.object(depth_job,'execute',execute):
+        job=depth_job.start(manager,value.model_dump())
+        assert started.wait(5)
+        depth_job.cancel(job['job_id']);release.set();depth_job._thread.join(5)
+        assert depth_job.status()['state']=='cancelled'
+
+
+def test_operator_recipe_defaults_and_validation():
+    from api.param_defaults import BLOCK_OPERATOR_DEFAULTS
+    value=DepthConversionRequest(model_path='synthetic',output_name='candidate.safetensors',
+        replace=[dict(block=2,kind='packed_attention')])
+    assert value.replace[0].factor==BLOCK_OPERATOR_DEFAULTS['factor']
+    assert value.replace[0].rank==BLOCK_OPERATOR_DEFAULTS['rank']
+    for replacement in (dict(block=2,kind='unknown'),dict(block=True,kind='cnn_attention'),
+                        dict(block=2,kind='packed_attention',factor=1)):
+        with pytest.raises(ValueError):
+            DepthConversionRequest(model_path='synthetic',output_name='candidate.safetensors',replace=[replacement])
 
 
 @pytest.mark.parametrize('method',['linear_fold','none'])

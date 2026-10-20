@@ -90,6 +90,9 @@ def effective_halo(config,model):
     from core.rewiring.hybrid_partition import resolved_partition_halo,spatial_codec_radius
     codec=spatial_codec_radius(getattr(model,'vae_latent_bridge',None),2)
     radii=tuple(radius+item for item in codec)
+    if (spec or {}).get('multiscale_regions') and spec['method']=='residual_delta_unet':
+        from core.rewiring.hybrid_spec import build_hybrid_spec
+        spec=build_hybrid_spec(spec,stream_widths={'main':model.config.dim},boundaries=[],refiners=[],skips=[])
     if (spec or {}).get('method')=='hybrid_unet_ssdit':
         return resolved_partition_halo(spec,'main',configured,codec_radius=radii)
     return max(configured,*radii)

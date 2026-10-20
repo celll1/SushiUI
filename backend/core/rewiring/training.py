@@ -37,6 +37,9 @@ def validate_training_features(config, architecture=None):
         frozen_moss=frozen_moss or policy(config) is not None
     requested = config.get("dit_rewiring_spec")
     requested = None if requested is None else validate_spec(requested)
+    if requested is not None and requested.get('multiscale_regions') and method not in (None,'full','full_finetune'):
+        if architecture!='moss_image' or config.get('dit_rewiring_mode')!='inherit':
+            raise ValueError('Multiscale fine states require full-parameter training or equipped MOSS inheritance')
     if requested is not None and requested.get('phase_regions') and method not in (None,'full','full_finetune'):
         if architecture!='moss_image' or config.get('dit_rewiring_mode')!='inherit':
             raise ValueError('Phase-lift detail inputs require full-parameter training or equipped MOSS inheritance')

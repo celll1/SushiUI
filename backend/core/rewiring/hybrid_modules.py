@@ -88,7 +88,7 @@ class HybridModules(nn.Module):
 
     def forward_stream(self, hidden, stream, height, width, prefix, context, execute_block, coarse_context, *,
                        grid_groups=1, checkpoint_modules=False, checkpoint_offload=False, allow_encoder_replay=True,
-                       preservation=None, owner=None, context_image_first=False, context_sequence_axis=None):
+                       preservation=None, owner=None, context_image_first=False, context_sequence_axis=None, detail_condition=None):
         if hidden.shape[-1] != self.declaration["stream_widths"].get(stream):
             raise ValueError("Hybrid hidden width differs from declaration")
         if type(grid_groups) is not int or grid_groups < 1 or height % grid_groups:
@@ -108,7 +108,8 @@ class HybridModules(nn.Module):
             return execution
         return run_rewired_stream(hidden, legacy_topology(self.declaration), stream, height, width, prefix,
             context, execute_block, coarse_context, grid_groups=grid_groups, extension_factory=make_execution,
-            preservation=preservation, owner=owner, context_image_first=context_image_first, context_sequence_axis=context_sequence_axis)
+            preservation=preservation, owner=owner, context_image_first=context_image_first,
+            detail_condition=detail_condition, checkpoint_detail=checkpoint_modules, context_sequence_axis=context_sequence_axis)
 
 
 class HybridExecution:

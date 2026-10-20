@@ -10061,6 +10061,7 @@ export interface ResidualDiTRewiringSpec {
   preserve_output?: "gated_teacher_v1";
   detail_skip?: "identity" | "adaptive_parent_v1";
   phase_regions?: string[];
+  multiscale_regions?: { region: string; width: number }[];
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
@@ -10158,11 +10159,19 @@ export interface HybridInitializationRequest extends HybridInitializationSetting
 }
 
 export interface DepthInsertion { before: number; donor: number; count: number }
-export interface BlockOperatorReplacement { block: number; kind: "packed_attention" | "cnn_attention" | "phase_cnn_attention"; factor?: number; rank?: number }
-export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; phase_regions?: string[]; replace?: BlockOperatorReplacement[] }
+export interface BlockOperatorReplacement {
+  block: number; kind: "packed_attention" | "cnn_attention" | "phase_cnn_attention"; factor?: number; rank?: number;
+}
+export interface MultiscaleRegion { region: string; width?: number; start_block?: number | null; end_block?: number | null }
+export interface DepthPreviewRequest { model_path: string; remove: number[]; insert: DepthInsertion[]; replace?: BlockOperatorReplacement[]; phase_regions?: string[]; multiscale_regions?: MultiscaleRegion[] }
 export interface DepthSettings {
   output_directory: string | null;
-  remove: number[]; insert: DepthInsertion[]; phase_regions: string[]; replace: BlockOperatorReplacement[]; operator_linear: boolean; prompts: string[]; holdout_prompts: number;
+  remove: number[]; insert: DepthInsertion[]; replace: BlockOperatorReplacement[];
+  phase_regions: string[];
+  multiscale_regions: MultiscaleRegion[];
+  keep_best: boolean; selection_interval: number;
+  operator_linear: boolean;
+  prompts: string[]; holdout_prompts: number;
   negative_prompt: string; seed: number; width: number; height: number; teacher_steps: number;
   cfg_scale: number; examples_per_prompt: number; max_cache_bytes: number;
   local_updates: number; global_updates: number; learning_rate: number; weight_decay: number;
@@ -10188,7 +10197,7 @@ export interface DepthConversionJob {
   completed?: number; total?: number; error?: string | null;
   result?: { model_path: string; artifact_directory: string; record: DepthPlan } | null;
 }
-export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; phase_region_architectures: string[]; operator_architectures: string[]; operator_defaults: { factor: number; rank: number }; defaults: DepthSettings }> =>
+export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; operator_architectures: string[]; operator_defaults: { factor: number; rank: number }; phase_region_architectures: string[]; multiscale_architectures: string[]; multiscale_defaults: Omit<MultiscaleRegion, "region">; defaults: DepthSettings }> =>
   (await api.get("/schema/depth-conversion")).data;
 export const previewDepthConversion = async (request: DepthPreviewRequest): Promise<DepthPlan> =>
   (await api.post("/models/depth/preview", request)).data;

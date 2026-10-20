@@ -1,4 +1,4 @@
-"""Guard independent-token pooling, then retire replay only after held-out acceptance."""
+"""Calibrate independent-token pooling against an offline original model."""
 from contextlib import contextmanager
 import math
 
@@ -20,7 +20,8 @@ def protected_spec(spec):
 @contextmanager
 def coarse_execution(model):
     """An offline student pass must not accidentally fit its replayed teacher."""
-    gates = model.rewiring_preservation.regions
+    preservation = getattr(model, 'rewiring_preservation', None)
+    gates = {} if preservation is None else preservation.regions
     previous = [(gate, bool(gate.coarse_only)) for gate in gates.values()]
     try:
         for gate, _ in previous:
@@ -34,25 +35,30 @@ def coarse_execution(model):
 def calibrate_native_unet(model, examples, held_out, predict, *,
                           parameters, updates, learning_rate, max_relative_rms,
                           accept_rollout, cancelled=None, progress=None,
-                          optimizer_factory=None, review_candidate=None):
-    """Fit a copied candidate; failure restores its source weights and protected path.
+                          optimizer_factory=None, review_candidate=None, prediction_transform=None):
+    """Fit a copied candidate; rejection restores its selected weights.
 
     ``predict(model, args, kwargs)`` returns the architecture's physical prediction.
     Calibration and held-out examples must be distinct native (x_t,t,conditioning)
     records. A mandatory caller-owned rollout check compares cached original
     generations; no source model, target latent or teacher output enters inference.
     """
-    spec = protected_spec(model._residual_unet_spec)
-    if spec != model._residual_unet_spec or not hasattr(model, 'rewiring_preservation'):
-        raise ValueError('Install a protected native topology before calibration')
+    spec = validate_spec(model._residual_unet_spec)
+    if spec.get('token_lift') or spec.get('parent_grid') or not spec['regions']:
+        raise ValueError('Install an independent native pooled topology before calibration')
+    preservation = getattr(model, 'rewiring_preservation', None)
+    protected = bool(spec.get('preserve_output'))
+    if protected and preservation is None:
+        raise ValueError('Declared exact replay requires installed preservation parameters')
     if getattr(model, '_block_offloader', None) is not None:
         raise ValueError('Native initialization requires resident blocks')
     if type(updates) is not int or updates < 1:
         raise ValueError('Native initialization requires a positive update count')
-    if any(not math.isfinite(n) or n <= 0 for n in (learning_rate, max_relative_rms)):
+    if (not math.isfinite(learning_rate) or learning_rate <= 0 or
+            (max_relative_rms is not None and (not math.isfinite(max_relative_rms) or max_relative_rms <= 0))):
         raise ValueError('Initialization rates and acceptance bounds must be finite and positive')
     if not callable(accept_rollout):
-        raise ValueError('Coarse retirement requires an independent generation acceptance callback')
+        raise ValueError('Native initialization requires an independent generation acceptance callback')
     examples, held_out, parameters = tuple(examples), tuple(held_out), tuple(parameters)
     if (not examples or not held_out or any(not isinstance(e, FitExample) or e.target is not None
             for e in (*examples, *held_out)) or {id(e) for e in examples} & {id(e) for e in held_out}):
@@ -63,7 +69,7 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
         raise ValueError('Initialization parameters must be distinct parameters of the candidate')
     if any(p.grad is not None for p in model.parameters()):
         raise ValueError('Initialize at an optimizer boundary without pending gradients')
-    if any(bool(g.coarse_only) or float(g.gate.detach()) != 0 for g in model.rewiring_preservation.regions.values()):
+    if protected and any(bool(g.coarse_only) or float(g.gate.detach()) != 0 for g in preservation.regions.values()):
         raise ValueError('Fresh native preservation requires unretired zero gates')
     snapshot = [(p, p.detach().cpu().clone()) for p in parameters]
     flags = [(p, p.requires_grad) for p in model.parameters()]
@@ -129,7 +135,14 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
                     actual = predict(model, example.args, example.kwargs)
                     if actual.shape != target.shape:
                         raise ValueError('Student and native target shapes differ')
-                    loss = (actual.float()-target.to(actual.device)).square().mean()
+                    reference = target.to(actual.device)
+                    if prediction_transform is None:
+                        loss = (actual.float()-reference).square().mean()
+                    else:
+                        student, teacher = prediction_transform(actual.float()), prediction_transform(reference)
+                        if student.shape != teacher.shape or student.numel() == 0:
+                            raise ValueError('Transformed native prediction shapes must match and be nonempty')
+                        loss = (student-teacher).square().mean()
                     if not torch.isfinite(loss):
                         raise ValueError('Native U-Net initialization loss is nonfinite')
                     loss.backward()
@@ -139,17 +152,18 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
                         progress(dict(update=index+1, updates=updates, loss=float(loss.detach())))
                 del optimizer, actual, loss
                 after = evaluate(validation)
-                prediction_accepted = max(after) <= max_relative_rms
+                prediction_accepted = max_relative_rms is None or max(after) <= max_relative_rms
                 if review_candidate is not None:
                     review_candidate(model, dict(before=before, after=after, prediction_accepted=prediction_accepted))
                 rollout_accepted = bool(accept_rollout(model)) if prediction_accepted else False
             accepted = prediction_accepted and rollout_accepted
-            if accepted:
+            if accepted and protected:
                 from .preservation import retire_teacher
                 retire_teacher(model)
             return dict(accepted=accepted, updates=updates, held_out_before=before, held_out_after=after,
                         max_relative_rms=max_relative_rms, rollout_accepted=rollout_accepted,
-                        runtime_teacher=not accepted, source_weights_restored=not accepted)
+                        runtime_teacher=protected and not accepted, source_weights_restored=not accepted,
+                        topology_restored=False, approximate_output=True)
     finally:
         if not accepted:
             with torch.no_grad():

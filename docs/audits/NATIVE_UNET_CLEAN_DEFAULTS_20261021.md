@@ -18,14 +18,16 @@ quality is not inferred from parameter or save parity. Other codec ports retain
 their native prediction/noise contracts; R-free clean prediction on every port
 is not claimed.
 
-Native independent-token presets now install zero-gated output preservation,
-including nested regions and custom block layouts. Optional SDXL-like zero
-branches retain that contract. Parent-lifted swap presets retain their existing
-initialization. The generic calibration transaction captures original predictions
-before changing shared weights, fits coarse-only, and retires replay only after
-held-out prediction and mandatory full-generation acceptance. Rejected or
-cancelled fitting restores source weights and the protected path. Initially
-retained replay costs more compute; it is not a fast compression success.
+The owner's clarified criterion is coarse structure and pretrained knowledge,
+allowing subsequent fine tuning. Native presets therefore execute only the
+coarse path by default, including nested regions and custom layouts. Optional
+zero-output SDXL-like branches and saved parent-lifted initialization remain.
+The generic transaction captures original predictions before weight changes,
+fits only the coarse model, and requires separate generation acceptance. A full
+prediction RMS bound is optional and the offline loss may emphasize low-frequency
+features. Rejection restores selected weights, not the original topology of a
+plain candidate; publication must be rejected explicitly. Exact zero-gated replay
+remains opt-in, adds computation and is never reported as a speedup.
 
 The UI removes new legacy layout selection, explains clean calibration and
 exposes the native preservation switch and compute warning. Defaults, schema,
@@ -54,12 +56,14 @@ refresh and optimizer ownership. Browser operation is not tested.
 No serving `.next` directory or
 preexisting `frontend/.package_hash` is changed by this work.
 
-One GPU pause is authorized. The private supervisor will protect current
-production model/optimizer/state, run four fresh clean CUDA contracts and compare
-original Anima with protected one-/two-level U-Nets. Each independent candidate
+GPU pauses are authorized. The private supervisor protects current
+production model/optimizer/state, runs four fresh clean CUDA contracts and compares
+original Anima with fast one-/two-level U-Nets. Each independent candidate
 gets100 offline updates on portrait trajectory inputs; landscape inputs and
-generations are held out. Both accepted and rejected students are retained as
-private matrices, with explicit acceptance/fallback labels. Production must
+generations are held out. Both initial and fitted students are retained as
+private matrices. Provisional numerical outline criteria are 64x64 low-pass RGB
+RMSE<=0.15 and SSIM>=0.50; actual visual review is required separately, and these
+heuristics do not establish generalization. Production must
 resume the pristine source once, with unchanged params/sample and named optimizer
 restoration. A start receipt alone is not accepted recovery.
 
@@ -75,6 +79,15 @@ default-device bug: `torch.eye` inherited CUDA while composed coefficients were
 explicitly CPU. The identity now uses the residual coefficient's actual device.
 The first supervisor requested pristine153785 resume at23:25:11UTC; only normal
 caption initialization occurred, with no new update at the retry decision.
-The owned retry under `attempt2/` repeats the CUDA stage before native U-Net
-generation. Identical protected snapshots share only private hardlinks. GPU
-quality and final training recovery acceptance remain pending.
+The `attempt2/` stop request exceeded its60s client timeout during initialization;
+the server continues waiting for the cooperative stop flag. It ran no GPU child
+and did not issue a second start. `attempt3/` adopts that same pending stop,
+without another stop POST, then repeats the CUDA stage and fast U-Net comparison.
+Identical protected snapshots share only private hardlinks. GPU quality and final
+training recovery acceptance remain pending.
+
+After the clarified criterion,84 targeted CPU cases pass, including plain/coarse
+calibration without replay and optional exact-mode rollback. Changed Python files
+pass syntax and real trainer/API imports with CUDA uninitialized. OpenAPI parses;
+the final fast-defaults isolated TypeScript/build both exit0. These replace the
+earlier exact-default frontend evidence. No browser acceptance is claimed.

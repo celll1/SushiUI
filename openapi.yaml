@@ -3899,7 +3899,7 @@ paths:
                       down_factor: {type: array, items: {type: integer}}
                       temporal_down_factor: {type: array, items: {type: integer}}
                       detail_skip: {type: string, enum: [identity, adaptive_parent_v1], example: adaptive_parent_v1}
-                      native_preserve_output: {type: string, enum: [gated_teacher_v1], description: New independent-token native U-Net initialization retains its source stream until offline acceptance. Saved and parent-lifted topologies retain their declared behavior.}
+                      native_preserve_output: {type: string, nullable: true, enum: [gated_teacher_v1, null], description: Null by default for immediate coarse execution. Optional exact replay retains the source stream at extra compute cost. Saved topologies retain their declared behavior.}
                   initialization_defaults:
                     type: object
                     description: Central defaults for HybridInitializationRequest; includes the ordered fitting phases.
@@ -12633,7 +12633,7 @@ components:
         preserve_output:
           type: string
           enum: [gated_teacher_v1]
-          description: Default for newly built independent-token native presets. Preserve the flat native stream at initialization using a zero gate per region, including nested regions. Both fine and coarse paths run until held-out prediction and generation acceptance allow explicit retirement; initial compute is not reduced. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights. Saved presets and duplicated-parent swap paths retain their declared behavior.
+          description: Optional exact replay, disabled by default. Preserve the flat native stream at initialization using a zero gate per region, including nested regions. Both fine and coarse paths run until held-out generation acceptance allows explicit retirement; initial compute is not reduced. Default native presets run only the coarse path and require approximate output validation and optional calibration. Full-parameter replay training requires Block Swap disabled; gates and retirement flags are structural checkpoint weights. Saved presets and duplicated-parent swap paths retain their declared behavior.
         phase_regions:
           type: array
           maxItems: 64
@@ -30012,7 +30012,7 @@ components:
           enum: [preserve_nd, target_native]
           default: preserve_nd
           example: preserve_nd
-          description: Both policies diffuse in the replacement VAE native channel and W/H compression format. preserve_nd adjusts hidden tokens at the source stride while retaining native hidden widths; uniform parent copies preserve initialization where available. Independent-token native presets retain the original stream until calibration and acceptance permit retirement; their initial compute is not reduced. Explicit approximate and saved parent topologies retain their selected behavior. target_native omits hidden-grid adjustment. New v3 source-grid diffusion states are disabled.
+          description: Both policies diffuse in the replacement VAE native channel and W/H compression format. preserve_nd adjusts hidden tokens at the source stride while retaining native hidden widths; uniform parent copies preserve initialization where available. Independent-token native presets execute the coarse path immediately and use optional offline calibration and held-out generation review for approximate output preservation. Exact replay is explicit opt-in at extra cost. Saved topologies retain their selected behavior. target_native omits hidden-grid adjustment. New v3 source-grid diffusion states are disabled.
         vae_swap_channel_policy:
           type: string
           enum: [auto, target, legacy]

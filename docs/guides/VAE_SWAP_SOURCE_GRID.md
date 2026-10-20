@@ -50,9 +50,10 @@ initial values; a backward/update test verifies that their features diverge.
 When tokens are independent (equal strides, contraction, fractional ratios, or
 pooling below the parent resolution), coarse execution is **approximate**. Pooling
 and a nonlinear attention block do not commute in general. New native presets
-retain the original stream until offline calibration passes held-out prediction
-and generation checks; this initially adds computation. Explicit approximate
-and saved parent topologies retain their selected behavior. See
+execute the coarse path immediately. Optional offline calibration and held-out
+generation review assess preserved outlines and pretrained knowledge, allowing
+subsequent fine tuning. Exact original-stream replay is an explicit, costly
+option rather than the default. Saved topologies retain their selected behavior. See
 [native initialization](../decisions/NATIVE_UNET_OUTPUT_INITIALIZATION.md).
 Codec calibration does not establish original-VAE zero-shot equivalence.
 

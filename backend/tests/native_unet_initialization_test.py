@@ -86,3 +86,26 @@ def test_missing_rollout_acceptance_is_not_implicitly_successful():
     with pytest.raises(ValueError, match='generation acceptance'):
         calibrate_native_unet(Toy(), [], [], lambda *a: None, parameters=[], updates=1,
                               learning_rate=.1, max_relative_rms=.05, accept_rollout=None)
+
+
+def test_fast_native_candidate_needs_no_runtime_teacher_or_exact_rms_bound():
+    model = Toy()
+    model._residual_unet_spec.pop('preserve_output')
+    del model.rewiring_preservation
+    model.forward = lambda x: x if model._residual_unet_spec is None else x*model.weight
+    seen = []
+    receipt = calibrate_native_unet(model, [FitExample((torch.ones(1),), {})],
+        [FitExample((torch.ones(1)*2,), {})], lambda n,a,k:n(*a), parameters=[model.weight],
+        updates=2, learning_rate=.001, max_relative_rms=None,
+        prediction_transform=lambda x:x*.5, accept_rollout=lambda _:True,
+        review_candidate=lambda _,report:seen.append(report))
+    assert receipt['accepted'] and receipt['approximate_output'] and seen
+    assert not receipt['runtime_teacher'] and not receipt['source_weights_restored']
+    assert float(model.weight) > .5
+    assert not hasattr(model, 'rewiring_preservation')
+
+
+def test_default_native_presets_execute_only_coarse_path():
+    from api.param_defaults import DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS
+    assert DIT_REWIRING_REGION_DEFAULTS['native_preserve_output'] is None
+    assert all('preserve_output' not in spec for spec in DIT_REWIRING_PRESETS.values())

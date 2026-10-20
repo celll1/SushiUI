@@ -1,4 +1,4 @@
-"""Opt-in original-codec U-Net initialization and held-out retirement audit."""
+"""Opt-in fast native U-Net initialization and held-out coarse-output audit."""
 import argparse
 import json
 import os
@@ -35,7 +35,7 @@ def main():
     from core.models.anima.anima_pipeline_ops import vae_decode_latents
     from core.models.anima.residual_unet import native_config, restore_topology
     from core.rewiring.spec import build_spec, OPERATORS
-    from core.rewiring.native_initialization import protected_spec, calibrate_native_unet
+    from core.rewiring.native_initialization import calibrate_native_unet
     from core.rewiring.fitting import FitExample, weights_digest
     from examples.vae_swap_token_lift_probe import PROMPTS, generate
     from skimage.metrics import structural_similarity
@@ -46,7 +46,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     report = dict(source=args.original, codec='original Anima16ch / stride8', state='[B,16,1,128,128]',
         D=2048, fine_N=4096, coarse_N=1024, deepest_N=256, Euler_steps=args.steps, CFG=3.5, shift=3,
-        generations={}, preservation={}, production_promoted=False, complete=False)
+        generations={}, preservation={}, production_promoted=False, complete=False,
+        acceptance=dict(lowpass_rgb_rmse_max=.15, lowpass_ssim_min=.50, visual_review_required=True))
     def save():
         (args.output/'report.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
     save()
@@ -70,13 +71,14 @@ def main():
         down_factor=[2,2], **dict(OPERATORS,up='nearest',position_policy='parent_average'))
     inner = dict(id='inner', stream='main', parent='outer', start_block=12,end_block=16,
         down_factor=[2,2], **dict(OPERATORS,up='nearest',position_policy='parent_average'))
-    specs = {name:protected_spec(build_spec('anima',[dict(name='main',block_count=28)],regions,configs))
+    specs = {name:build_spec('anima',[dict(name='main',block_count=28)],regions,configs)
              for name,regions in [('one_level',[outer]),('two_level',[outer,inner])]}
     latents, captures = {}, []
 
     def run(label):
         for case in PROMPTS:
             name = case['name']
+            torch.cuda.reset_peak_memory_stats()
             value, timing = generate(model,noises[name],contexts[name],contexts['uncond'],args,label+'_'+name)
             latents[label,name] = value
             torch.save(value,args.output/f'{label}_{name}.pt')
@@ -85,6 +87,30 @@ def main():
             timing['peak_allocated_GiB'] = torch.cuda.max_memory_allocated()/2**30
             report['generations'][label+'_'+name] = timing
             save()
+
+    images = {}
+    def review_images(label):
+        vae.cuda().float().eval().requires_grad_(False)
+        try:
+            with torch.no_grad():
+                for case in PROMPTS:
+                    name = case['name']
+                    if (label,name) in images: continue
+                    image = vae_decode_latents(vae,latents[label,name].cuda())[0].convert('RGB')
+                    image.save(args.output/f'{label}_{name}.png'); images[label,name]=image
+                    baseline = images['original',name]
+                    actual = np.asarray(image).astype(np.float64)/255
+                    reference = np.asarray(baseline).astype(np.float64)/255
+                    mse = float(((actual-reference)**2).mean())
+                    low = lambda value:np.asarray(value.resize((64,64),Image.Resampling.BOX)).astype(np.float64)/255
+                    a,b = low(image),low(baseline)
+                    report['generations'][label+'_'+name].update(rgb_mse=mse,
+                        psnr_db=None if mse==0 else float(-10*np.log10(mse)),
+                        ssim=float(structural_similarity(actual,reference,data_range=1.,channel_axis=-1)),
+                        lowpass_rgb_rmse=float(np.mean((a-b)**2)**.5),
+                        lowpass_ssim=float(structural_similarity(a,b,data_range=1.,channel_axis=-1)))
+        finally:
+            vae.cpu();gc.collect();torch.cuda.empty_cache();save()
 
     capture_name = {'value':'portrait'}
     def capture(module, positional, keywords, output):
@@ -95,12 +121,15 @@ def main():
     try:
         for case in PROMPTS:
             name = case['name']; capture_name['value'] = name
+            torch.cuda.reset_peak_memory_stats()
             value,timing = generate(model,noises[name],contexts[name],contexts['uncond'],args,'original_'+name)
             latents['original',name] = value
             torch.save(value,args.output/f'original_{name}.pt')
-            report['generations']['original_'+name] = dict(timing,latent_mse_vs_original=0.)
+            report['generations']['original_'+name] = dict(timing,latent_mse_vs_original=0.,
+                peak_allocated_GiB=torch.cuda.max_memory_allocated()/2**30)
     finally:
         handle.remove()
+    review_images('original')
     # Use conditional captures only: CFG inference alternates conditional/unconditional calls.
     examples = {}
     for name in contexts:
@@ -114,7 +143,7 @@ def main():
     for label,spec in specs.items():
         restore_topology(model,spec)
         torch.cuda.reset_peak_memory_stats()
-        run(label+'_protected')
+        run(label+'_initial');review_images(label+'_initial')
         if args.fit_updates:
             model.enable_gradient_checkpointing()
             parameters = [p for name,p in model.named_parameters()
@@ -123,36 +152,26 @@ def main():
                 with torch.autocast('cuda',dtype=torch.bfloat16):
                     return network(*a,**k)
             student_label = label+'_fitted_student'
+            def accept_coarse(network):
+                review_images(student_label)
+                return all(report['generations'][student_label+'_'+case['name']]['lowpass_rgb_rmse']<=.15
+                    and report['generations'][student_label+'_'+case['name']]['lowpass_ssim']>=.50
+                    for case in PROMPTS)
             receipt = calibrate_native_unet(model,examples['portrait'],examples['landscape'],predict,
-                parameters=parameters,updates=args.fit_updates,learning_rate=1e-5,max_relative_rms=.05,
+                parameters=parameters,updates=args.fit_updates,learning_rate=1e-5,max_relative_rms=None,
                 optimizer_factory=lambda ps,lr: bnb.optim.AdamW8bit(ps,lr=lr,weight_decay=0),
                 cancelled=lambda:(args.output.parent/'cancel_probe').exists(),
                 progress=lambda event:print(label,json.dumps(event),flush=True) if event['update']%25==0 else None,
                 review_candidate=lambda network,event:run(student_label),
-                accept_rollout=lambda network:all(
-                    report['generations'][student_label+'_'+case['name']]['latent_mse_vs_original']<.001
-                    for case in PROMPTS))
+                accept_rollout=accept_coarse)
             assert weights_digest(model.llm_adapter) == conditioner_hash
             receipt['conditioner_unchanged'] = True
             receipt['conditioner_optimizer_parameters'] = 0
             report['preservation'][label] = receipt
             save()
-            run(label+'_final')
         restore_topology(model,None)
         model.load_state_dict(baseline_state, strict=True)
     model.cpu(); del model; gc.collect(); torch.cuda.empty_cache()
-    vae.cuda().float().eval().requires_grad_(False)
-    images = {}
-    with torch.no_grad():
-        for (label,name),value in latents.items():
-            image = vae_decode_latents(vae,value.cuda())[0].convert('RGB')
-            image.save(args.output/f'{label}_{name}.png'); images[label,name]=image
-            baseline = np.asarray(images['original',name]).astype(np.float64)/255
-            actual = np.asarray(image).astype(np.float64)/255
-            mse = float(((actual-baseline)**2).mean())
-            report['generations'][label+'_'+name].update(rgb_mse=mse,
-                psnr_db=None if mse==0 else float(-10*np.log10(mse)),
-                ssim=float(structural_similarity(actual,baseline,data_range=1.,channel_axis=-1)))
     columns = list(dict.fromkeys(label for label,name in latents))
     cell,gap,header = 384,12,132
     canvas = Image.new('RGB',(len(columns)*(cell+gap)+gap,header+2*(cell+60+gap)),'#181c22')
@@ -160,7 +179,7 @@ def main():
     for i,line in enumerate(('Original Anima base / original16ch stride8 VAE / no swap, no R, D2048',
         'Original28F(N4096) | 6F16C6F(N1024) | nested6F6C4D6C6F(N256 center)',
         f'Euler{args.steps} CFG3.5 shift3 / same seed+noise / fit:portrait; held-out:landscape',
-        'Protected/final fallback executes original fine blocks; no initial compute saving is claimed')):
+        'Fast coarse path only / original weights, then100 offline fit updates / no runtime teacher replay')):
         draw.text((gap,6+28*i),line,font=font,fill='white')
     for column,label in enumerate(columns):
         for row,case in enumerate(PROMPTS):

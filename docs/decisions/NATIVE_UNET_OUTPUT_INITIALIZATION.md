@@ -1,24 +1,27 @@
 # Independent-token U-Net initialization
 
-New native U-Net presets preserve the original independent-token function with
-`preserve_output: gated_teacher_v1`. This applies to nested regions, unchanged
-latent channels, VAE swaps and optional zero-output SDXL-like modules. Saved
+For compute-reducing transformations, output preservation means retaining coarse
+structure and pretrained knowledge, with subsequent fine tuning allowed. Pixel
+identity, latent equality and fine-pattern equality are stronger optional goals.
+New native U-Net presets execute only the coarse path from the first forward.
+This applies to nested regions, unchanged latent channels, VAE swaps and optional
+zero-output SDXL-like modules. Saved
 topologies retain their saved operators and weights; resuming a run does not
 install this policy. Parent-lifted swaps retain their separate repeated-token
 initialization contract.
 
-The execution port must preserve the original context, positions, prefixes and
+The optional `preserve_output: gated_teacher_v1` port preserves context, positions, prefixes and
 auxiliary state when replaying a region. The shared runtime already has ports
 for13 transformer architectures. Each zero region gate selects the original
 full-grid result; both the pooled and original paths execute. This preserves
 output but adds initial computation. It is not a demonstrated speedup or an
 analytic solution to compressing independent features without loss.
 
-## Offline transition
+## Offline approximate initialization
 
-`core.rewiring.native_initialization.protected_spec` installs the explicit
-contract on an independently specified native topology.
-`calibrate_native_unet` captures the original model predictions before changing
+`core.rewiring.native_initialization.calibrate_native_unet` accepts plain fast
+native topologies and explicit exact-replay topologies. It captures original
+model predictions before changing
 any shared weight, fits only caller-selected image parameters, and evaluates
 separate held-out native inputs. Its prediction callback isolates native model
 signatures from the transaction. The same callbacks support one or more nested
@@ -32,16 +35,20 @@ selection. A fresh optimizer must own exactly that selection. Calibration update
 are not ordinary production updates; touched optimizer moments require a separate
 continuation policy if a candidate is promoted.
 
-Retirement requires both the declared held-out prediction threshold and a
-mandatory caller-supplied generation acceptance check against original cached
-trajectories. Failure or cancellation restores the selected weights, gradient
-flags, modes, RNG and the output-preserving path. No runtime teacher image,
-reference latent or captured prediction is installed. Successful retirement
-uses the coarse graph without replay. Failure is not a successful low-cost
-conversion, even if ordinary training could later recover.
+Acceptance requires a caller-supplied generation check against cached originals,
+including prompts excluded from fitting. Full prediction relative RMS remains
+reported; its bound can be omitted for coarse-output acceptance. An optional
+prediction transform can emphasize low-frequency structure in the offline loss.
+Rejection or cancellation restores selected weights, gradient flags, modes and
+RNG. A plain topology remains plain after rejection: restored weights do not
+imply original output, and callers must reject publication or restore the source
+topology explicitly. With exact replay, rejection retains the protected path and
+acceptance retires it. No runtime teacher image, reference latent or captured
+prediction is installed. Failed outline preservation is not a successful
+conversion merely because further training might recover it.
 
 This API is a shared Python conversion primitive. The existing frontend preset
-and topology inspection expose protected initialization and its compute warning;
+and topology inspection expose fast initialization and optional costly exact replay;
 an unattended retirement service is not claimed. Offline callers remain
 responsible for prompt/data splits, source hashes, output publication, disk
 inventory and full trajectory acceptance.

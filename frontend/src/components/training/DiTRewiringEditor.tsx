@@ -275,7 +275,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
           else delete next.preserve_output;
           onValidated?.(null);
           onChange("configure", next);
-        }} /> Preserve native output during initialization (extra compute)
+        }} /> Exact native replay during initialization (extra compute; optional)
     </label>}
     {current?.preserve_output && <p className="text-gray-400">
       Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.

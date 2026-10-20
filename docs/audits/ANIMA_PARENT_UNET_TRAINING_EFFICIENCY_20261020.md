@@ -277,3 +277,28 @@ regular141307/latest family was accepted at2026-10-20 13:10 JST. At the first
 check the new process was normally reading dataset19; no new update had yet
 occurred. A bounded startup confirmation owns the remaining restore/finite-loss
 gate. The start request alone is not recorded as completed training recovery.
+
+### Production recovery and authorized cleanup
+
+Recovery is complete. The live status passed141307 at141340 with finite
+loss0.5821375847; a later read-only database snapshot of resume attempt19
+contained109 new updates through141416, loss0.3318428993. The entire live
+parameter map still equals the accepted target. The new production log confirms
+757 named optimizer tensors restored,0 fresh, and the token_grid24 mask
+0–17/22–27. Structure, head/loss, data, samples and all other parameters remain
+as described above. The startup follow-up is paused; no additional start or
+server restart was issued during confirmation.
+
+The109-update snapshot records dispatch peaks20.353–37.545GiB. Four updates
+selected offload, totaling26.046GiB D2H; the latest update selected no offload.
+Different buckets/partition layouts occur in this small sample. These values
+confirm that dispatch is active and selective, not a matched end-to-end speedup
+measurement or a guarantee about future buckets.
+
+With owner authorization and a freshly verified deletion manifest, the two raw
+gradient references and the isolated frontend build were removed:15.914338GiB
+of measured physical capacity. Build reports, numerical acceptance receipts
+and reproducing scripts remain. The13.041607GiB source/optimizer/resume backup
+is protected and retained. The build's dependency junction was removed without
+traversal; protected source/dependency hashes were unchanged. The local ledger
+records all three targets cleaned. No other artifact was deleted.

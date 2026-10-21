@@ -142,6 +142,28 @@ arms, not the memorized continuation. Their raw results and any subsequent ident
 16-state readout fits will be reported separately. The batch is running; compressed
 capacity and multi-image learning remain unverified. Production stays stopped.
 
+## Cold compressed controls
+
+The6F16C6F raw1000 arm completed exit0. All three final full/face/clothing
+matrices were viewed. Composition returns, but face/hair/clothing retain block
+artifacts and the fine-pattern gate fails for both primary seeds. It starts from
+the same fresh swap initializer as the two flat controls, not their memorized
+or readout-calibrated final. Actual block grids are6x4096,16x1024,6x4096 atD2048;
+the topology uses residual delta pooling and adaptive_parent_v1, without a CNN.
+
+| Raw1000 model | Full PSNR / SSIM | Face PSNR / SSIM | Clothing PSNR / SSIM | Gate |
+|---|---|---|---|---|
+|6F16C6F|24.078–24.082 /0.83535–0.83540|21.450–21.498 /0.64317–0.64357|26.309–26.359 /0.76878–0.76889|Fail|
+
+Frozen conditioner hash is exact, unchanged VAE pixel error0 and ordinary native
+reload MSE/maxabs0. First-update gradient coverage is100%. This does not establish
+fine-child differentiation; the later readout diagnostic records actual child
+features separately. Median recorded update time from100 onward is0.9316seconds,
+observed training allocated/reserved peaks19.6910/19.8398GiB. These are BS1
+cached-conditioner/nativeSDPA probe observations, not productionBS4 benchmarks
+or generation timing. The CNN raw1000 arm and both compressed readout diagnostics
+are still running under the same supervisor; their quality is not yet accepted.
+
 ## Artifact boundary
 
 Fresh dry runs and process/path checks preceded owner-authorized deletion of15

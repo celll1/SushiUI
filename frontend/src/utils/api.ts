@@ -10344,3 +10344,18 @@ export const startMossDecoderAdapterRebind = async (request: MossDecoderAdapterR
   (await api.post("/models/moss-image/vae-decoder/rebind-adapter", request)).data;
 export const cancelMossDecoderAdapterRebind = async (id: string): Promise<MossDecoderAdapterRebindJob> =>
   (await api.delete(`/models/moss-image/vae-decoder/rebind-adapter/${encodeURIComponent(id)}`)).data;
+
+
+export interface MossMaterializationRequest {
+  checkpoint: string | null;
+  cpu_threads: number;
+}
+export type MossMaterializationStatus = MossNativeIOStatus;
+export const fetchMossMaterializationDefaults = async (): Promise<MossMaterializationRequest> =>
+  (await api.get("/schema/moss-materialization-defaults")).data;
+export const getMossMaterializationStatus = async (id: number): Promise<MossMaterializationStatus> =>
+  (await api.get(`/training/runs/${id}/materialize`)).data;
+export const startMossMaterialization = async (id: number, request: MossMaterializationRequest): Promise<MossMaterializationStatus> =>
+  (await api.post(`/training/runs/${id}/materialize`, request)).data;
+export const cancelMossMaterialization = async (id: number, jobId: string): Promise<MossMaterializationStatus> =>
+  (await api.post(`/training/runs/${id}/materialize/cancel`, { job_id: jobId })).data;

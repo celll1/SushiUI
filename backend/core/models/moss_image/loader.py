@@ -78,6 +78,9 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     from .decoder_rebind import summary as decoder_summary
     rebound=decoder_summary(metadata)
     if rebound is not None:provenance=dict(provenance or {},vae_decoder_rebind=rebound)
+    from .materialization import summary as materialization_summary
+    materialization=materialization_summary(metadata)
+    if materialization is not None:provenance=dict(provenance or {},weight_materialization=materialization)
     depth=describe_depth(transformer)
     if depth is not None:provenance=dict(provenance or {},depth_conversion=depth)
     migration=migration_summary(metadata)

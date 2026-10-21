@@ -7782,6 +7782,85 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ErrorResponse'}
+  /schema/moss-materialization-defaults:
+    get:
+      tags: [schema]
+      summary: Get canonical MOSS floating materialization defaults
+      responses:
+        '200':
+          description: Defaults backed by backend/api/param_defaults.py
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossMaterializationRequest'}
+  /training/runs/{run_id}/materialize:
+    get:
+      tags: [training]
+      summary: Inspect this run's latest MOSS floating materialization
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Persistent result plus verified worker liveness
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '404': {description: Training run not found}
+    post:
+      tags: [training]
+      summary: Materialize packed MOSS Full weights into a separate floating model
+      description: |
+        Isolated CPU conversion preserves source checkpoints and optimizer files.
+        All packed DiT projections and any packed bundled Qwen projections are
+        decoded to FP32. Floating weights and structural/refiner/VAE payloads
+        retain their stored values. External Qwen components remain external.
+        Optimized BF16 kernel execution changes to decoded-weight linear math;
+        numerical equality with the optimized function is not promised. The
+        versioned receipt records original execution, source hashes and targets.
+        Start a new Full or FP32 ReLoRA run with fresh optimizer/run state.
+        Schedule-Free and FP8 sources are refused. Output is a fresh
+        exports/materialize job directory. Training, deletion, configuration
+        changes and other run conversions are blocked until worker exit.
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MossMaterializationRequest'}
+            examples:
+              latest: {value: {}}
+              selected: {value: {checkpoint: run_step_001000.safetensors, cpu_threads: 4}}
+      responses:
+        '202':
+          description: CPU worker queued
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '400': {description: Unsupported source or invalid settings}
+        '404': {description: Training run not found}
+        '409': {description: Run or conversion busy, unknown worker liveness, or incomplete checkpoint}
+        '422': {description: Invalid request fields}
+  /training/runs/{run_id}/materialize/cancel:
+    post:
+      tags: [training]
+      summary: Cooperatively cancel the observed MOSS materialization job
+      description: The job_id must still match. Cancellation checks run between loading and projection-writing units; a completed result remains completed.
+      parameters:
+        - {name: run_id, in: path, required: true, schema: {type: integer}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/MossNativeIOCancelRequest'}
+      responses:
+        '200':
+          description: Current job status
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MossNativeIOStatus'}
+        '404': {description: Training run not found}
+        '409': {description: Job identity changed or documents unavailable}
+        '422': {description: Invalid job_id}
   /schema/moss-native-io-defaults:
     get:
       tags: [schema]
@@ -13525,6 +13604,17 @@ components:
         path: { type: string }
         error: { type: string }
         report: { type: object, additionalProperties: true }
+    MossMaterializationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        checkpoint:
+          type: string
+          nullable: true
+          default: null
+          minLength: 1
+          description: Complete step checkpoint basename inside this run, or null for the latest complete checkpoint.
+        cpu_threads: {type: integer, minimum: 1, maximum: 64, default: 1}
     MossNativeIORequest:
       type: object
       additionalProperties: false

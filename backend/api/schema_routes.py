@@ -218,3 +218,9 @@ def get_ming_image_01_prompt_upsample_defaults():
 @router.get("/schema/moss-native-io-defaults")
 async def get_moss_native_io_defaults():
     return MOSS_NATIVE_IO_DEFAULTS
+
+
+@router.get("/schema/moss-materialization-defaults")
+async def get_moss_materialization_defaults():
+    from api.param_defaults import MOSS_MATERIALIZATION_DEFAULTS
+    return MOSS_MATERIALIZATION_DEFAULTS

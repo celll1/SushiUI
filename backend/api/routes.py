@@ -49,7 +49,7 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
-    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS, MOSS_NATIVE_IO_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS, MOSS_NATIVE_IO_DEFAULTS, MOSS_MATERIALIZATION_DEFAULTS,
     GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
@@ -17340,7 +17340,10 @@ def _require_native_io_idle(run):
     output=getattr(run,"output_dir",None)
     if not output:return
     from api.moss_native_io_job import require_idle
-    try:require_idle(output)
+    from api.moss_materialization_job import require_idle as require_materialization_idle
+    try:
+        require_idle(output)
+        require_materialization_idle(output)
     except (RuntimeError,ValueError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
 
 
@@ -18269,6 +18272,49 @@ async def stop_training_run(run_id: int, db: Session = Depends(get_training_db))
         raise HTTPException(status_code=500, detail=f"Failed to stop training: {str(e)}")
 
 
+class MossNativeIOCancelRequest(BaseModel):
+    model_config={"extra":"forbid"}
+    job_id: str = Field(pattern="^[0-9a-f]{32}$",strict=True)
+
+
+class MossMaterializationRequest(BaseModel):
+    model_config={"extra":"forbid"}
+    checkpoint: Optional[str] = Field(default=MOSS_MATERIALIZATION_DEFAULTS["checkpoint"],min_length=1,strict=True)
+    cpu_threads: int = Field(default=MOSS_MATERIALIZATION_DEFAULTS["cpu_threads"],ge=1,le=64,strict=True)
+
+
+@router.get("/training/runs/{run_id}/materialize")
+async def get_moss_materialization(run_id:int,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_materialization_job import status
+    return status(run.output_dir)
+
+
+@router.post("/training/runs/{run_id}/materialize",status_code=202)
+async def start_moss_materialization(run_id:int,request:MossMaterializationRequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    if run.training_method!="full_finetune":raise HTTPException(status_code=400,detail="Materialization requires a MOSS Full run")
+    if run.status not in {"stopped","completed"} or training_process_manager.is_live(run_id):
+        raise HTTPException(status_code=409,detail="Wait until the training process has exited")
+    from api.training_export_job import job_is_running
+    if job_is_running(run_id):raise HTTPException(status_code=409,detail="Wait for this run's inference export to finish")
+    from api.moss_materialization_job import start
+    try:return start(run_id,run.run_name,run.output_dir,request.model_dump())
+    except (FileNotFoundError,FileExistsError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+    except ValueError as exc:raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+@router.post("/training/runs/{run_id}/materialize/cancel")
+async def cancel_moss_materialization(run_id:int,request:"MossNativeIOCancelRequest",db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_materialization_job import cancel
+    try:return cancel(run.output_dir,request.job_id)
+    except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
 class MossNativeIORequest(BaseModel):
     output_prediction: Literal["velocity","sample"] = MOSS_NATIVE_IO_DEFAULTS["output_prediction"]
     optimizer_state: Literal["fresh","shared"] = MOSS_NATIVE_IO_DEFAULTS["optimizer_state"]
@@ -18309,11 +18355,6 @@ async def start_moss_native_io(run_id:int,request:MossNativeIORequest,db:Session
     except (FileNotFoundError,FileExistsError,RuntimeError) as exc:
         raise HTTPException(status_code=409,detail=str(exc)) from exc
     except ValueError as exc:raise HTTPException(status_code=400,detail=str(exc)) from exc
-
-
-class MossNativeIOCancelRequest(BaseModel):
-    model_config={"extra":"forbid"}
-    job_id: str = Field(pattern="^[0-9a-f]{32}$",strict=True)
 
 
 @router.post("/training/runs/{run_id}/native-io/cancel")

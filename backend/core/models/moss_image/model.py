@@ -154,6 +154,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from .fp8_full import record as fp8_full_record
     frozen_fp8=fp8_full_record(metadata)
     codec_records={}
+    from .materialization import summary as materialization_summary
+    materialization_summary(metadata)
     from .execution import validate_load as validate_execution_load
     validate_execution_load(metadata,dtype)
     state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'),codec_records=codec_records,fp8_record=frozen_fp8)
@@ -226,5 +228,6 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     restore_warmstart(model,metadata)
     from .decoder_rebind import summary as decoder_summary,KEY as decoder_key
     if decoder_summary(metadata) is not None:model._moss_decoder_rebind_raw=metadata[decoder_key]
+    if 'moss_weight_materialization' in metadata:model._moss_weight_materialization_raw=metadata['moss_weight_materialization']
     model._moss_full_dequantized_from_int8=metadata.get('moss_full_dequantized_from_int8')=='true'
     return model.to(device=device)

@@ -2552,3 +2552,20 @@ Loading requires BF16 compute. Auto follows that function in compatible
 Full/LoRA/Control runs; ReLoRA and mutable Full scopes need separate conversion.
 The decoded format remains readable under its previous dtype contract. See
 `docs/audits/MOSS_IMAGE_FULL_CONVROT_2026_10.md` for verification boundaries.
+
+
+### MOSS packed-weight materialization
+
+`POST /api/v1/training/runs/{id}/materialize` accepts canonical `checkpoint`
+(null means latest complete step file) and `cpu_threads` defaults from
+`/api/v1/schema/moss-materialization-defaults`. GET inspects persistent worker
+status; POST `/materialize/cancel` requires the observed `job_id`.
+Only stopped/completed MOSS Full runs with exited training and no competing
+conversion/export can launch. The source and optimizer files remain intact.
+The separate result materializes all packed DiT and bundled Qwen projections
+into decoded FP32 weights for a fresh Full/FP32 ReLoRA run; external Qwen stays
+external. Optimized BF16 kernel math changes deliberately. A versioned receipt
+records source hashes, original execution and converted targets, and flows
+through generation metadata and later Full saves. Cancellation/failed writes
+remove only the new worker's staging/published files. FP8 and Schedule-Free
+sources refuse. See `docs/audits/MOSS_IMAGE_MATERIALIZATION_2026_10.md`.

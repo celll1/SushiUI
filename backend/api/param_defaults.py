@@ -9,6 +9,8 @@ from typing import Any, Dict, Optional
 
 CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
 
+MOSS_MATERIALIZATION_DEFAULTS = {"checkpoint": None, "cpu_threads": 1}
+
 MOSS_NATIVE_IO_DEFAULTS = {"output_prediction": "velocity", "checkpoint": None, "calibration_manifest": None, "ridge": None, "cpu_threads": 1, "optimizer_state": "fresh"}
 
 # Process-local training optimization, not a REST/config parameter.

@@ -268,6 +268,10 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(text_metadata)
         from core.models.moss_image.execution import metadata_for as execution_metadata
         metadata.update(execution_metadata(model))
+        from core.models.moss_image.materialization import KEY as materialization_key,summary as materialization_summary
+        if hasattr(model,'_moss_weight_materialization_raw'):
+            metadata[materialization_key]=model._moss_weight_materialization_raw
+            materialization_summary(metadata)
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         metadata.update(convrot_metadata(self.trainer))
         from core.models.moss_image.partition_global import metadata_for as global_metadata

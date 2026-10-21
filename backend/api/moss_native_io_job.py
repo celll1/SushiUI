@@ -139,6 +139,8 @@ def start(run_id,run_name,output_dir,request):
     root,base=_layout(output_dir)
     with _lock:
         require_idle(root)
+        from api.moss_materialization_job import require_idle as require_materialization_idle
+        require_materialization_idle(root)
         from api.param_defaults import MOSS_NATIVE_IO_DEFAULTS
         output_prediction=request.get('output_prediction',MOSS_NATIVE_IO_DEFAULTS['output_prediction'])
         if output_prediction not in ('velocity','sample'):raise ValueError('Invalid native IO output prediction')

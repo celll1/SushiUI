@@ -6,6 +6,7 @@ pinned revisions remain in the deployed `<PRIVATE_PATH>` artifacts.
 
 | Surface | Implemented / verified | Remaining work / boundary |
 |---|---|---|
+| Independent-source output calibration | Ported main b526374b2 with separate source/candidate predictors and physical contracts, alias refusal, FP32/BF16 selected updates, FP64 held-out metrics and all-owner rollback. Real MOSS depth/operator/Parent/ConvRot and source-generation gate/reload checks are in the [audit](../audits/MOSS_IMAGE_EXPLICIT_CALIBRATION_2026_10.md) | Offline Python primitive; caller owns codec/head mapping, honest held-out data, rollout criteria and separate publication/fresh optimizer. No generic quality guarantee. Parent multiscale main port, GPU and browser acceptance remain pending |
 | Generation refiner compile | Existing use_torch_compile now compiles native local-refiner convolution blocks as well as caption/joint math; per-block status/counts and effective scope persist to PNG/DB. Real CPU AOT FP32/BF16, failure/forward restoration, and physical CPU Inductor (16 graphs/78 kernels) are verified in the [audit](../audits/MOSS_IMAGE_GENERATION_REFINER_COMPILE_2026_10.md) | Refiner assembly remains eager; training compile recipe is unchanged. No physical CUDA performance/quality or browser acceptance; compiler overhead and speed gains remain workload dependent |
 | Refiner generation conditioning | Compatible LoRA/LoHa/LoKr/floating DoRA and native Control now feed conditioned restored features into the refiner in eval/no-grad generation, including source-bound global summaries. CPU numeric, HTTP/PNG/DB, window/cache, transfer simulation, real AOT and failure recovery checks are recorded in the [audit](../audits/MOSS_IMAGE_REFINER_CONDITIONING_2026_10.md) | Refiner training through adapters/Control remains refused; algebra, source, topology, codec and separate packed/offload contracts stay enforced. Official-weight GPU quality/performance, physical CUDA and browser acceptance pending |
 | Refiner inference reuse | Existing Spectrum output forecasts the entire refined velocity; Spectrum block and FBCache recompute the nonzero refiner from current inputs/time and reused restored-grid features. Eval/no-grad guards and per-image PNG/DB policy receipts are wired | Approximate predictions; training reuse remains refused, with separate adapter/Control/offload contracts. CPU FP32/BF16 structural, sampling, HTTP and saved-model evidence is recorded in the [audit](../audits/MOSS_IMAGE_REFINER_CACHE_2026_10.md); official-weight GPU quality/performance and browser acceptance pending |
@@ -588,9 +589,8 @@ GPU/browser acceptance. This supersedes the previous review of main
 
 ### Next main follow-up (2026-10-21)
 
-Main `b526374b2` (independent-source architecture calibration) and `2e811ec57`
-(2D Parent multiscale context/capacity controls) were reviewed after the earlier
-native-initialization port. They require a scoped MOSS follow-up and are not
-part of the generation-refiner compile change. See its
-[audit](../audits/MOSS_IMAGE_GENERATION_REFINER_COMPILE_2026_10.md#read-only-main-follow-up)
-for the pinned review boundary. GPU/browser gates remain separate.
+Main `b526374b2` independent-source architecture calibration is now ported with
+MOSS transaction/numerical safeguards; see the
+[calibration audit](../audits/MOSS_IMAGE_EXPLICIT_CALIBRATION_2026_10.md).
+Main `2e811ec57` 2D Parent multiscale context/capacity controls remain a separate
+MOSS follow-up. GPU/browser gates remain separate.

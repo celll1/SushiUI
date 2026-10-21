@@ -1,5 +1,8 @@
 # MOSS native U-Net initialization (2026-10-21)
 
+Follow-up: the [independent-source calibration audit](MOSS_IMAGE_EXPLICIT_CALIBRATION_2026_10.md)
+adds edited architecture references while retaining the safeguards below.
+
 ## Implemented behavior
 
 New MOSS native-grid inspection templates and the 42-block preset use the fast

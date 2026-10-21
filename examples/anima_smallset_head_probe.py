@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / 'backend')]
 from examples.anima_smallset_head_support import (
     read, save, checksum, schedule, validate_selection, phase_rows, apply_coefficients, error_metrics,
+    state_fingerprint,
 )
 
 SOURCE_SHA = 'bd43b7cffe1ed1153d9c41e7beb2f18cb1273eafbaa3af3edd6a173dc90a006e'
@@ -447,14 +448,7 @@ def calibrate(here):
     contexts, _ = contexts_cuda(cache)
     pair = model.vae_latent_bridge
     def fixed_fingerprint():
-        import hashlib
-        digest = hashlib.sha256()
-        for name, value in model.state_dict().items():
-            if name in ('final_layer.linear.weight', 'vae_latent_bridge.output_time'):
-                continue
-            digest.update(name.encode())
-            digest.update(value.detach().cpu().contiguous().view(torch.uint8).numpy().tobytes())
-        return digest.hexdigest()
+        return state_fingerprint(model, exclude=('final_layer.linear.weight', 'vae_latent_bridge.output_time'))
     fixed_before = fixed_fingerprint()
     original = [model.final_layer.linear.weight.detach().clone(), pair.output_time.detach().clone()]
     features = {}

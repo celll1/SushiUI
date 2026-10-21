@@ -1,7 +1,8 @@
 # Eight-image native64 head diagnosis
 
-Status: original4000 completed and visually reviewed; swap4000 is running.
-Shared-head results are pending. This is an extension of
+Status: original4000 and swap4000 completed and were visually reviewed.
+Shared-head calibration was restarted after a scalar-hash fixture repair;
+its quality results remain pending. This is an extension of
 the fresh native64 one-image result, not of production run184's legacy80 weights.
 See [the fixed protocol](../decisions/ANIMA_SMALLSET_HEAD_PROTOCOL.md).
 
@@ -119,3 +120,55 @@ this incomplete native control. No criteria have been relaxed after observing it
 run184 was read-only checked stopped153785 with no active training at14:59UTC.
 The private swap arm continues under the existing supervisor; no new GPU process
 was started by the review. Original matrices and per-image metrics remain ignored.
+
+## Fresh native64 raw4000 and calibration recovery
+
+The swap arm completed exit0 at2026-10-21T16:31:08UTC. It has the verified
+target64/R-free clean head, flat28/token-lift N4096/D2048, not the old80ch
+production topology. All4000 image/sigma/LR entries match the original arm.
+Conditioner SHA is exactly unchanged; normal native reload MSE/max_abs0 and VAE
+reference/hash checks pass. Final weight SHA256 is
+`99b99e6359370a575eb943bcd85497d863c011869d10df68ab929b0683c72936`.
+Head W0/Wt RMS changes are.00156038/.00176550; gradients at update4000 are
+.0178202/.00828327. Gradient coverage is100%; missing optimizer coverage does
+not explain the remaining readout error. Training-stage6240.843s includes the
+raw2000 evaluation/final save; peak allocated19.6967GiB.
+
+All12 new original-versus-swap matrices were actually viewed, with both seeds
+and full/face/clothing crops. Raw2000 has severe blur, blocks, and incomplete
+structure; raw4000 reproduces the image identity/composition and substantial
+fine hair, eyes, ornament, text and fabric. Remaining differences include
+double/rough line edges and small local shape/texture errors. For example,
+sample05's mouth and outlines differ visibly from its frozen target-VAE reference.
+Do not relabel the earlier raw1000/2000 failures as successful convergence.
+
+| ROI | Swap4000 mean PSNR/SSIM | Passing cases (two seeds) |
+|---|---:|---:|
+| Full |30.1607/.94587|12/16|
+| Content |28.6165/.92681|10/16|
+| Face |27.5627/.91568|6/16|
+| Clothing |28.2871/.92029|10/16|
+
+Strict all-ROI/both-seed acceptance passes3/8 (sample01/04/06), so this is NOT
+complete eight-image numeric memorization. Different images pass than original;
+compare each model to its own frozen codec reconstruction. A direct causal
+original-versus-swap comparison still has the velocity/clean objective confound.
+The native64 architecture can already express substantial fine patterns at this
+budget; neither universal head-capacity failure nor a successful head remedy has
+been established before completing the shared-head intervention.
+
+The first calibration child exited1 before fitting any head, because frozen
+state hashing reinterpreted a0-D floating buffer as bytes without flattening.
+The raw training/optimizer/generation artifacts were untouched. The repair
+flattens before byte reinterpretation and includes tensor name/shape/dtype in the
+digest. A new regression checks scalar float/bool buffers, empty tensors and
+excluding only the selected fitted parameter;13 smallset tests pass, with syntax
+and real imports passing. The empty failed calibration directory was preserved
+under a separate name after verifying its path and contents; nothing was deleted.
+
+After the old supervisor and all children exited, a single continuation owner
+revalidated both raw checkpoint hashes and resumed ONLY calibration at17:01UTC.
+It preserves the failed supervisor report, uses the same raw native64 snapshot,
+and will check fixed non-head hashes, native candidate generation reload parity,
+codec identity and production settings before rendering final matrices. No
+production run/model/head was changed. Calibrated quality is still pending.

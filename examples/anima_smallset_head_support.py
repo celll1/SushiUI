@@ -21,6 +21,19 @@ def checksum(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
+def state_fingerprint(module, *, exclude=()):
+    import torch
+    digest = hashlib.sha256()
+    for name, value in sorted(module.state_dict().items()):
+        if name in exclude:
+            continue
+        digest.update(json.dumps([name, list(value.shape), str(value.dtype)]).encode())
+        # Byte reinterpretation needs a non-scalar final axis.
+        raw = value.detach().cpu().contiguous().reshape(-1).view(torch.uint8).numpy()
+        digest.update(memoryview(raw))
+    return digest.hexdigest()
+
+
 def schedule(count, updates, seed=817263):
     if count < 1 or updates < 1:
         raise ValueError('Positive image/update counts required')

@@ -4,6 +4,7 @@ import pytest
 import torch
 from examples.anima_smallset_head_support import (
     schedule, phase_rows, apply_coefficients, validate_selection, error_metrics,
+    state_fingerprint,
 )
 
 
@@ -95,3 +96,19 @@ def test_shared_regression_transfers_across_images_and_retains_phase_identity():
     for phase, fit in enumerate(fits):
         a, b = phase_rows(heldout_hidden, heldout_target, phase, sigma)
         torch.testing.assert_close(a.double() @ fit.finish(1e-9).T, b.double(), atol=2e-6, rtol=2e-6)
+
+
+def test_frozen_fingerprint_includes_scalar_buffers_but_excludes_only_fitted_parameters():
+    net = torch.nn.Linear(3, 4)
+    net.register_buffer('scalar_float', torch.tensor(1.25))
+    net.register_buffer('scalar_bool', torch.tensor(True))
+    net.register_buffer('empty', torch.empty(0))
+    original = state_fingerprint(net, exclude=('weight',))
+    with torch.no_grad():
+        net.weight.add_(1)
+    assert state_fingerprint(net, exclude=('weight',)) == original
+    net.scalar_float.add_(.25)
+    assert state_fingerprint(net, exclude=('weight',)) != original
+    net.scalar_float.sub_(.25)
+    net.scalar_bool.logical_not_()
+    assert state_fingerprint(net, exclude=('weight',)) != original

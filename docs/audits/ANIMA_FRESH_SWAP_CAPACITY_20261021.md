@@ -124,8 +124,19 @@ match the diagnostic with MSE0. Snapshot metadata and manifest report cumulative
 ordinary raw1000 remains failed. This establishes one-image capacity and further
 training retention with that bootstrap, not a production remedy or vanilla-SGD pass.
 
-The authorized next batch tests the same readout procedure on N1024, then a real
-3-update GPU preflight and matched cold1000-update6F16C6F /6F16C6F+CNN256 controls.
+The same N1024 frozen-body readout diagnostic completed exit0 in72.1seconds. All
+full/face/clothing matrices were viewed; all three strengths pass both primary
+seeds. At ridge0.001, full PSNR37.01–37.03/SSIM0.9883, face34.52–34.57/0.9805–0.9808,
+clothing39.55–39.67/0.9854–0.9856. Clean/velocity contract MSE0 and VAE pixel error0.
+Thus both token layouts can reproduce this image's details with a fitted readout;
+inadequate ordinary readout optimization deserves priority over a hard N-only
+capacity explanation. No multi-image generalization is implied.
+
+The real3-update CNN GPU preflight also completed exit0, ordinary reload MSE0,
+conv2 weight delta0.03037 and feedback delta0.00481. Actual fine/coarse block grids
+and frozen conditioner/VAE passed. Warmup update1 has LR0, so feedback gradient at
+update2 is not required; by final update3 its weights have genuinely changed.
+The next batch now runs matched cold1000-update6F16C6F /6F16C6F+CNN256 controls.
 Those controls start from the same original fresh-swap initializer as the primary
 arms, not the memorized continuation. Their raw results and any subsequent identical
 16-state readout fits will be reported separately. The batch is running; compressed

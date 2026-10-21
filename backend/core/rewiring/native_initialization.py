@@ -1,4 +1,4 @@
-"""Calibrate independent-token pooling against an offline original model."""
+"""Offline output calibration with a transactional, caller-owned candidate."""
 from contextlib import contextmanager
 import math
 
@@ -20,9 +20,9 @@ def protected_spec(spec):
 @contextmanager
 def coarse_execution(model):
     """An offline student pass must not accidentally fit its replayed teacher."""
-    preservation = getattr(model, 'rewiring_preservation', None)
-    gates = {} if preservation is None else preservation.regions
-    previous = [(gate, bool(gate.coarse_only)) for gate in gates.values()]
+    previous = [(gate, bool(gate.coarse_only)) for module in model.modules()
+                if (preservation := getattr(module, 'rewiring_preservation', None)) is not None
+                for gate in preservation.regions.values()]
     try:
         for gate, _ in previous:
             gate.coarse_only.fill_(True)
@@ -35,7 +35,8 @@ def coarse_execution(model):
 def calibrate_native_unet(model, examples, held_out, predict, *,
                           parameters, updates, learning_rate, max_relative_rms,
                           accept_rollout, cancelled=None, progress=None,
-                          optimizer_factory=None, review_candidate=None, prediction_transform=None):
+                          optimizer_factory=None, review_candidate=None, prediction_transform=None,
+                          reference_model=None, reference_predict=None, output_contract=None):
     """Fit a copied candidate; rejection restores its selected weights.
 
     ``predict(model, args, kwargs)`` returns the architecture's physical prediction.
@@ -43,14 +44,29 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
     records. A mandatory caller-owned rollout check compares cached original
     generations; no source model, target latent or teacher output enters inference.
     """
-    spec = validate_spec(model._residual_unet_spec)
-    if spec.get('token_lift') or spec.get('parent_grid') or not spec['regions']:
-        raise ValueError('Install an independent native pooled topology before calibration')
-    preservation = getattr(model, 'rewiring_preservation', None)
-    protected = bool(spec.get('preserve_output'))
-    if protected and preservation is None:
+    explicit = reference_model is not None
+    if explicit:
+        if (reference_model is model or not isinstance(reference_model, torch.nn.Module)
+                or not callable(reference_predict) or not isinstance(output_contract, str)
+                or not output_contract.strip()):
+            raise ValueError('Explicit calibration requires an independent source, predictor and physical output contract')
+    elif reference_predict is not None or output_contract is not None:
+        raise ValueError('A source predictor and output contract require an explicit reference model')
+    declaration = getattr(model, '_residual_unet_spec', None)
+    spec = validate_spec(declaration) if declaration is not None else {}
+    if not explicit:
+        if spec.get('token_lift') or spec.get('parent_grid') or not spec.get('regions'):
+            raise ValueError('Install an independent native pooled topology before calibration')
+        if any(getattr(module, '_block_operators', None) or getattr(module, '_depth_conversion', None)
+               for module in model.modules()):
+            raise ValueError('Operator/depth changes require an explicit unconverted reference model')
+    protected_owners = [module for module in model.modules()
+                        if (getattr(module, '_residual_unet_spec', None) or {}).get('preserve_output')]
+    protected = bool(protected_owners)
+    if any(getattr(module, 'rewiring_preservation', None) is None for module in protected_owners):
         raise ValueError('Declared exact replay requires installed preservation parameters')
-    if getattr(model, '_block_offloader', None) is not None:
+    if any(getattr(module, '_block_offloader', None) is not None
+           for network in (model, reference_model) if network is not None for module in network.modules()):
         raise ValueError('Native initialization requires resident blocks')
     if type(updates) is not int or updates < 1:
         raise ValueError('Native initialization requires a positive update count')
@@ -67,14 +83,24 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
     selected = {id(p) for p in parameters}
     if not selected or len(selected) != len(parameters) or not selected <= owned:
         raise ValueError('Initialization parameters must be distinct parameters of the candidate')
+    if any(p.dtype not in (torch.float32, torch.bfloat16) for p in parameters):
+        raise ValueError('Output calibration requires FP32 or BF16 selected weights')
+    if explicit:
+        storage = lambda p: (p.device, p.untyped_storage().data_ptr())
+        writable = {storage(p) for p in parameters if p.numel()}
+        if any(storage(p) in writable for p in (*reference_model.parameters(), *reference_model.buffers()) if p.numel()):
+            raise ValueError('Reference weights must not alias selected candidate storage')
     if any(p.grad is not None for p in model.parameters()):
         raise ValueError('Initialize at an optimizer boundary without pending gradients')
-    if protected and any(bool(g.coarse_only) or float(g.gate.detach()) != 0 for g in preservation.regions.values()):
+    if protected and any(bool(g.coarse_only) or float(g.gate.detach()) != 0
+                         for module in protected_owners for g in module.rewiring_preservation.regions.values()):
         raise ValueError('Fresh native preservation requires unretired zero gates')
     snapshot = [(p, p.detach().cpu().clone()) for p in parameters]
     flags = [(p, p.requires_grad) for p in model.parameters()]
     modes = [(module, module.training) for module in model.modules()]
-    devices = sorted({p.device.index for p in model.parameters() if p.is_cuda})
+    reference_modes = [] if not explicit else [(module, module.training) for module in reference_model.modules()]
+    devices = sorted({p.device.index for network in (model, reference_model) if network is not None
+                      for p in (*network.parameters(), *network.buffers()) if p.is_cuda})
     accepted, records = False, []
 
     def check_cancel():
@@ -86,7 +112,7 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
         with torch.no_grad():
             for example, target in items:
                 check_cancel()
-                actual = predict(model, example.args, example.kwargs).float()
+                actual = prediction(predict(model, example.args, example.kwargs)).float()
                 if actual.shape != target.shape or not torch.isfinite(actual).all():
                     raise ValueError('Native calibration predictions must remain finite and match the target')
                 error = (actual-target.to(actual)).square().mean()
@@ -96,11 +122,14 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
 
     try:
         with torch.random.fork_rng(devices=devices):
+            from core.depth.examples import prediction
             model.eval()
+            if explicit:
+                reference_model.eval()
             for p in model.parameters():
                 p.requires_grad_(id(p) in selected)
             # Capture all references before changing any shared native weight.
-            owners = [(module, module._residual_unet_spec) for module in model.modules()
+            owners = [] if explicit else [(module, module._residual_unet_spec) for module in model.modules()
                       if getattr(module, '_residual_unet_spec', None) is not None]
             for module, _ in owners:
                 module._residual_unet_spec = None
@@ -108,7 +137,9 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
                 with torch.no_grad():
                     for example in (*examples, *held_out):
                         check_cancel()
-                        target = predict(model, example.args, example.kwargs).detach().float().cpu()
+                        output = (reference_predict(reference_model, example.args, example.kwargs) if explicit
+                                  else predict(model, example.args, example.kwargs))
+                        target = prediction(output).detach().float().cpu().clone()
                         if not torch.isfinite(target).all():
                             raise ValueError('Original native prediction is nonfinite')
                         records.append((example, target))
@@ -120,8 +151,15 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
             fit, validation = records[:len(examples)], records[len(examples):]
             with coarse_execution(model):
                 before = evaluate(validation)
-                optimizer = (torch.optim.AdamW(parameters, lr=learning_rate, weight_decay=0)
-                             if optimizer_factory is None else optimizer_factory(parameters, learning_rate))
+                if optimizer_factory is None:
+                    if any(p.dtype == torch.bfloat16 for p in parameters):
+                        from core.depth.repair_optimizer import StochasticAdamW
+                        factory = StochasticAdamW
+                    else:
+                        factory = torch.optim.AdamW
+                    optimizer = factory(parameters, lr=learning_rate, weight_decay=0)
+                else:
+                    optimizer = optimizer_factory(parameters, learning_rate)
                 if not isinstance(optimizer, torch.optim.Optimizer):
                     raise ValueError('Native calibration requires a fresh torch optimizer')
                 optimizer_ids = [id(p) for group in optimizer.param_groups for p in group['params']]
@@ -132,7 +170,7 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
                     check_cancel()
                     example, target = fit[index % len(fit)]
                     optimizer.zero_grad(set_to_none=True)
-                    actual = predict(model, example.args, example.kwargs)
+                    actual = prediction(predict(model, example.args, example.kwargs))
                     if actual.shape != target.shape:
                         raise ValueError('Student and native target shapes differ')
                     reference = target.to(actual.device)
@@ -160,11 +198,14 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
             accepted = prediction_accepted and rollout_accepted
             if accepted and protected:
                 from .preservation import retire_teacher
-                retire_teacher(model)
+                for module in protected_owners:
+                    retire_teacher(module)
             return dict(accepted=accepted, updates=updates, held_out_before=before, held_out_after=after,
                         max_relative_rms=max_relative_rms, rollout_accepted=rollout_accepted,
                         runtime_teacher=protected and not accepted, source_weights_restored=not accepted,
-                        topology_restored=False, approximate_output=True)
+                        topology_restored=False, approximate_output=True,
+                        reference='explicit_source' if explicit else 'native_topology_bypass',
+                        output_contract=output_contract)
     finally:
         if not accepted:
             with torch.no_grad():
@@ -175,3 +216,20 @@ def calibrate_native_unet(model, examples, held_out, predict, *,
             p.requires_grad_(flag)
         for module, training in modes:
             module.training = training
+        for module, training in reference_modes:
+            module.training = training
+
+
+def calibrate_architecture_output(model, reference_model, examples, held_out, predict, *,
+                                  reference_predict, output_contract, **options):
+    """Calibrate any supported conversion against an independent pre-conversion model.
+
+    Both predictors must return the SAME declared physical output, including VAE
+    coordinates, normalization, shape and prediction target. ``reference_predict``
+    owns any input/output mapping when codecs or heads differ; equal tensor shapes
+    alone do not establish that contract. Parameters may belong to any native port.
+    Cached references are offline only; acceptance still requires held-out rollout.
+    """
+    return calibrate_native_unet(model, examples, held_out, predict,
+        reference_model=reference_model, reference_predict=reference_predict,
+        output_contract=output_contract, **options)

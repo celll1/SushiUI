@@ -55,3 +55,17 @@ versus nonlinear outcomes identify candidates for investigation, not a proof
 that the trunk contains all necessary semantic information. No candidate is
 promoted. Use a quiet scheduled follow-up for long private GPU work and retain
 all evidence outside Git; record results/limitations in an audit document.
+
+The validation condition triggers that extra control: both selected linear fits
+increase adjacent-latent-difference error despite lower overall MSE. Add four
+phase-specific2048->128->64or80 SiLU residual MLPs to the validation-selected
+linear head, with calibration-only fixed feature normalization and zero initial
+output. Train only these extra head parameters for1000 FP32 AdamW updates at
+peak1e-3, warmup20/cosinefloor0.1, weightdecay0.01 and gradientclip1. Match the same
+offline spatial-preimage residual targets. Select among trained250/500/1000
+states using validation velocity MSE only; preserve the raw final1000 and never
+substitute the zero initializer. Test data is not used for model selection.
+The nonlinear head is a private prototype, not a folded linear matrix or a
+shipped production format. Verify actual-forward versus cached-feature parity
+before pure-T2I comparisons at CFG1 and3.5 using the first seed. A negative result
+for this bounded MLP/optimizer does not prove that the trunk lacks fine information.

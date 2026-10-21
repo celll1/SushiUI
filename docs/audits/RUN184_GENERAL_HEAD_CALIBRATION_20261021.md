@@ -57,3 +57,28 @@ were not edited; no API/schema/default changes are introduced. All probe code,
 data, feature caches, generated images, matrices, weights and inventory remain
 in registered ignored storage. Results and causal limits will be appended after
 actual image review; linear denoising improvement alone is not visual acceptance.
+
+## Preliminary held-out linear results
+
+The92-image linear child completed exit0. Both scopes select ridge0.1 on validation;
+weaker ridge strengths worsen validation adjacent-latent-difference error further.
+Percentages below mean error reduction, so negative values are deterioration.
+
+| Existing head scope | Validation velocity / clean / HF | Test velocity / clean / HF |
+|---|---|---|
+|All80|5.430% /21.885% /-4.284%|6.401% /25.075% /-5.336%|
+|Target64 only|5.534% /21.921% /-4.526%|6.541% /25.147% /-5.675%|
+
+HF is mean squared first spatial difference of the clean-latent error inside
+the content region. It is not a standalone pixel-artifact or generation-quality
+score. These conditional denoising results do not establish reduced blur. The
+validation-selected native saved candidate reload matches two actual held-out
+forwards with MSE0. Its generation comparison is still running and has not yet
+received visual acceptance. No production source/configuration has changed.
+
+The validation HF deterioration triggers the already-authorized small nonlinear
+readout control on the same cached features/splits. Its private implementation
+is prepared, with CPU phase-unpacking parity, zero-initial-output and old16-mask
+checks passed plus syntax/real import. It must wait until all current supervisor
+GPU children exit. The protocol records its additional capacity/training and
+selection rules; there is no nonlinear quality result yet.

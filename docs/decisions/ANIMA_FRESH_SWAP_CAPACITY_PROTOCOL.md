@@ -66,7 +66,10 @@ ordinary native reload. Review its final raw state before moving to compression;
 do not select its initial calibrated state if subsequent training degrades it.
 The same per-condition calibration recipe can then be reported separately beside
 raw compressed controls. One-image supervised readout fitting establishes neither
-multi-image training quality nor a production change.
+multi-image training quality nor a production change. The final additional300-update
+N4096 state passed both primary seeds on every ROI and ordinary native reload;
+see the audit for numbers. This permits the compressed capacity controls while
+retaining the failed raw1000 results and explicitly counting the readout bootstrap.
 
 Only one GPU supervisor owns these arms. It never starts/stops production. Use
 cooperative pause requests saving optimizer/RNG at update boundaries; no forced

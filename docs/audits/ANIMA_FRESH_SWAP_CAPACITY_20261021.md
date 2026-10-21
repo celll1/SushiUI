@@ -108,12 +108,28 @@ does not meet the primary face threshold. No production candidate is promoted.
 
 A native ridge0.001 candidate is saved separately; exact comparison finds only
 `final_layer.linear.weight` and `vae_latent_bridge.output_time` changed. This strength
-passes with margin and uses smaller coefficient norm than0.0001. A separate300-update
-continuation at peakLR3e-6, fresh optimizer and frozen conditioner now checks whether
-the fine details survive training and normal reload. Its history is1000 prior SGD
-updates +16 calibration states +300 additional updates. It is not an ordinary
-raw1000 pass. Snapshot metadata records cumulative updates and overlay provenance.
-U-Net/CNN GPU controls remain gated pending this additional review.
+passes with margin and uses smaller coefficient norm than0.0001. The separate300-update
+continuation at peakLR3e-6, fresh optimizer and frozen conditioner completed exit0.
+Its final raw state passes both CFG1 seeds and all ROIs; full/face/clothing matrices
+were viewed and show preserved eyes, hair lines and clothing motifs. Full PSNR
+39.35–39.36/SSIM0.9930–0.9931, face35.91–36.11/0.9861–0.9866, clothing42.24–42.36/
+0.9916–0.9918. Supplementary CFG3.5 reaches full30.28, face28.00 and clothing32.87dB.
+No initialized/best state replaces the final300-update model.
+
+Native reload MSE/maxabs is0, VAE pixel difference0 and conditioner hash exact.
+All three initial generation latents from the separately saved calibrated head
+match the diagnostic with MSE0. Snapshot metadata and manifest report cumulative
+1300 updates and the calibrated source overlay hash. The experiment's history is
+1000 prior SGD updates +16 offline calibration states +300 additional updates;
+ordinary raw1000 remains failed. This establishes one-image capacity and further
+training retention with that bootstrap, not a production remedy or vanilla-SGD pass.
+
+The authorized next batch tests the same readout procedure on N1024, then a real
+3-update GPU preflight and matched cold1000-update6F16C6F /6F16C6F+CNN256 controls.
+Those controls start from the same original fresh-swap initializer as the primary
+arms, not the memorized continuation. Their raw results and any subsequent identical
+16-state readout fits will be reported separately. The batch is running; compressed
+capacity and multi-image learning remain unverified. Production stays stopped.
 
 ## Artifact boundary
 

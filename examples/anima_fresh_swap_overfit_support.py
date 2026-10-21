@@ -114,12 +114,13 @@ def render(directory,report,update):
     layout=structure.get('profile','flat28')
     initial_updates=report.get('initial_updates',0)
     peak_lr=report.get('groups',[dict(lr=3e-5)])[0]['lr']
+    fine_lr=max(g['lr'] for g in report['groups']) if structure.get('fine_width',0) else 0.
     header=[f'Original Anima -> fresh Qwen2.1 swap / {layout} / fineN{report["N"]},D2048 / stage update{update}, totalSGD{initial_updates+update}',
         f'Native64ch stride16 VAE/state[1,64,1,64,64] / patch2 / coarseN{min(report.get("block_N",[report["N"]]))} / CNNwidth{structure.get("fine_width",0)} / no latent refiner or output R',
         'C_after clean head; production native x_clean MSE / FP32 masters,VAE,state; BF16 compute / native SDPA',
         'Frozen TE,LLM adapter,VAE / fixed one-image caption / Euler40 CFG1(two seeds) and CFG3.5 / shift3',
         'Teacher pixels: one audited Lanczos downscale / same posterior,noise,sigma stream / no reference at generation',
-        f'Body/IO peakLR{peak_lr:g},warmup20,cosine floor0.1 / per-parameter clip8 then global1 / fresh AdamW8bit']
+        f'Body/IO peakLR{peak_lr:g},CNN{fine_lr:g}; warmup20/cosine floor0.1 / per-parameter clip8 then global1 / fresh AdamW8bit']
     font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',17)
     for name,box in [('full',None),*regions.items()]:
         size=384 if box is None else 320;gap=12;top=180;caption=48

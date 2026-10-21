@@ -39,11 +39,15 @@ def read(metadata):
     if KEY not in metadata:return None
     try:value=json.loads(metadata[KEY])
     except (TypeError,ValueError) as exc:raise ValueError('Invalid MOSS frozen-refiner JSON') from exc
+    validate_declaration(value)
+    return value
+
+
+def validate_declaration(value):
     if (not isinstance(value,dict) or set(value)!={'format','manifest_sha256','weights_sha256'}
             or value['format']!='moss-frozen-refiner-v1' or any(not isinstance(value[k],str)
             or re.fullmatch('[0-9a-f]{64}',value[k]) is None for k in ('manifest_sha256','weights_sha256'))):
         raise ValueError('Invalid MOSS frozen-refiner declaration')
-    return value
 
 
 def validate_metadata(metadata,model,*,required=False):
@@ -86,10 +90,12 @@ def configure(trainer):
 def permitted(model):
     record=getattr(model,ATTR,None)
     if record is None:return False
+    validate_declaration(record)
     module=getattr(model,'latent_detail_refiner',None)
-    if (module is None or model.local_refiner_training_mode!='base_only'
+    manifest=getattr(model,'local_refiner_manifest',None)
+    if (module is None or getattr(model,'local_refiner_training_mode',None)!='base_only'
             or any(p.requires_grad for p in module.parameters())
-            or canonical_digest(model.local_refiner_manifest)!=record['manifest_sha256']):
+            or manifest is None or manifest_digest(manifest)!=record['manifest_sha256']):
         raise ValueError('MOSS frozen-refiner training ownership or manifest changed')
     from core.adapters import count_quantized_linears
     if count_quantized_linears(model):
@@ -102,6 +108,12 @@ def permitted(model):
             raise ValueError('MOSS frozen-refiner ConvRot storage must remain frozen')
     validate_fp8(model)
     return True
+
+
+def manifest_digest(manifest):
+    try:return canonical_digest(manifest)
+    except (TypeError,ValueError) as exc:
+        raise ValueError('Invalid MOSS frozen-refiner manifest') from exc
 
 
 def metadata(trainer):
@@ -127,12 +139,18 @@ def validate_fp8(model,*,exact=False):
     if exact and record is not None:fp8.read_record({fp8.KEY:json.dumps(record)})
     if (not isinstance(record,dict) or not isinstance(record.get('targets'),dict)
             or not isinstance(record.get('float_targets',[]),list)
-            or set(layers)!=set(record['targets']) or record.get('dtype') not in fp8.DTYPES
+            or any(not isinstance(path,str) for path in (*record['targets'],*record.get('float_targets',[])))
+            or set(layers)!=set(record['targets']) or not isinstance(record.get('dtype'),str) or record['dtype'] not in fp8.DTYPES
             or sorted([*record['targets'],*record.get('float_targets',[])])!=fp8.native_paths(model)):
         raise ValueError('MOSS frozen-refiner FP8 target inventory differs')
     for path,layer in layers.items():
+        entry=record['targets'][path]
+        function=entry.get('function') if isinstance(entry,dict) else None
+        shape=function.get('shape') if isinstance(function,dict) else None
+        if (not isinstance(shape,list) or len(shape)!=2 or any(type(n) is not int or n<1 for n in shape)):
+            raise ValueError('MOSS frozen-refiner FP8 function declaration differs: '+path)
         if (layer.weight.dtype!=fp8.DTYPES[record['dtype']]
-                or list(layer.weight.shape)!=record['targets'][path]['function']['shape']
+                or list(layer.weight.shape)!=shape
                 or layer.weight_scale.dtype!=torch.float32
                 or layer.weight_scale.shape!=(layer.out_features,)
                 or any(value.requires_grad for value in (*layer.parameters(),*layer.buffers()))):

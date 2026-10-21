@@ -94,8 +94,10 @@ def prepare_file(file):
     from .partition_global import read_payload,NAME as GLOBAL_NAME
     global_payload=read_payload(file.metadata,file.tensors)
     groups=normalise_lora_state_dict(file.tensors)
-    if marker and any(group.algorithm!='lora' or group.weight_decompose for group in groups.values()):
-        raise AdapterIncompatible('MOSS materialized ReLoRA requires ordinary LoRA tensors')
+    if marker:
+        from .relora_materialization import FORMAT
+        if any(group.weight_decompose or record['format']==FORMAT and group.algorithm!='lora' for group in groups.values()):
+            raise AdapterIncompatible('MOSS legacy materialization requires ordinary LoRA tensors; additive v2 requires non-decomposed tensors')
     allowed=set(groups)|{block_name(path) for path in groups}
     if global_payload is not None:allowed.add(GLOBAL_NAME)
     for key,value in file.unet_layer_weights.items():

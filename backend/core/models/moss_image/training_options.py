@@ -375,9 +375,9 @@ def preflight_training(config,*,method):
                 if uses_exposure_noise(alignment):raise ValueError('MOSS partitions require estimated-noise codec alignment')
     if config.get('full_finetune_dequantize_int8_base'):
         if method not in ('full_finetune','relora','lora'):
-            raise ValueError('MOSS INT8 materialization requires Full, ReLoRA or ordinary LoRA training')
-        if method=='lora' and (algorithm!='lora' or decompose):
-            raise ValueError('MOSS LoRA materialization requires ordinary LoRA')
+            raise ValueError('MOSS INT8 materialization requires Full, ReLoRA or additive LoRA training')
+        if method=='lora' and decompose:
+            raise ValueError('MOSS LoRA materialization requires additive LoRA/LoHa/LoKr')
         if method=='lora' and (any(config.get(key,D[key])!='fp32' for key in ('weight_dtype','training_dtype','lora_dtype'))
                 or config.get('mixed_precision',D['mixed_precision'])):
             raise ValueError('MOSS LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')

@@ -7493,6 +7493,43 @@ paths:
                   lora_alpha: 8
                   adapter_lr: 0.0002
                   sample_every: 0
+              moss_materialized_loha:
+                summary: FP32 MOSS caption LoHa from INT8 with additive-v2 lineage
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-loha-materialized
+                  dataset_configs: [{dataset_id: 1}]
+                  adapter_algorithm: loha
+                  weight_decompose: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  train_unet: false
+                  train_adapter: true
+                  train_text_encoder: false
+                  sample_every: 0
+              moss_materialized_lokr:
+                summary: FP32 MOSS LoKr with explicit factorization and additive-v2 lineage
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-lokr-materialized
+                  dataset_configs: [{dataset_id: 1}]
+                  adapter_algorithm: lokr
+                  adapter_config: {factor: 4, decompose_both: true}
+                  weight_decompose: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  train_unet: true
+                  train_adapter: true
+                  train_text_encoder: false
+                  sample_every: 0
               moss_fresh_materialized_lora:
                 summary: Fresh FP32 MOSS caption LoRA from an INT8 ConvRot base
                 value:
@@ -30667,14 +30704,17 @@ components:
             materialization requirements. MOSS ReLoRA
             also accepts this opt-in, materializing only owned DiT/caption/Qwen
             ConvRot targets to FP32 before adapter installation. Frozen unowned
-            targets retain packed storage; memory usage increases. MOSS ordinary
-            LoRA may use the same opt-in for a fresh run, decoding only selected
+            targets retain packed storage; memory usage increases. MOSS additive
+            LoRA/LoHa/LoKr may use the same opt-in for a fresh run, decoding only selected
             owned ConvRot targets before installing adapters, or to inherit an initializer
-            or resume checkpoint with a saved owned-convrot-fp32-v1 declaration. It requires
+            or resume checkpoint with its saved materialization declaration. Ordinary LoRA
+            retains owned-convrot-fp32-v1; LoHa/LoKr use owned-convrot-fp32-additive-v2
+            with additive_fp32_v2 export and zero merge history. Decomposed branches
+            with weight_decompose=true remain refused for this opt-in. It requires
             FP32 base/training/LoRA, mixed_precision=false, matching ownership
             and the original frozen-source identity. The declaration persists
             through training saves and generation; no ReLoRA history is imported.
-            Materialized LoRA/ReLoRA generation retains the saved factor precision
+            Generation with materialized LoRA/LoHa/LoKr or ReLoRA retains the saved factor precision
             independently of activation dtype; per-call arithmetic follows the activation dtype.
             Other methods
             and architectures retain their existing restrictions.

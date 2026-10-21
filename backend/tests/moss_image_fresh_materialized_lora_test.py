@@ -100,7 +100,7 @@ def test_fresh_materialized_public_create_edit_params_yaml(tmp_path,monkeypatch,
 
 @pytest.mark.parametrize('changes',[
     dict(weight_dtype='bf16'),dict(training_dtype='bf16'),dict(lora_dtype='bf16'),dict(mixed_precision=True),
-    dict(adapter_algorithm='loha'),dict(adapter_algorithm='lokr'),dict(weight_decompose=True)])
+    dict(weight_decompose=True)])
 def test_fresh_materialized_invalid_public_precision_and_direct_family_refuse_before_load(tmp_path,monkeypatch,changes):
     from core.models.moss_image import loader
     from api.routes import TrainingRunCreateRequest

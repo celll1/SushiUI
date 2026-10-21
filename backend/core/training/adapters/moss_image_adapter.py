@@ -100,9 +100,10 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
         from core.models.moss_image.schedule_free_export import metadata as sf_metadata
         from core.models.moss_image.native_io_adapters import metadata as native_adapter_metadata
         from core.models.moss_image.adapter_initialization import metadata as initialization_metadata
+        from core.models.moss_image.relora_materialization import export_tag
         material=getattr(self.trainer,'_moss_relora_materialization',None)
         material_metadata={} if material is None else dict(moss_relora_materialization=json.dumps(material,sort_keys=True),
-            moss_relora_export='cumulative_fp32_v1',moss_relora_merges='0')
+            moss_relora_export=export_tag(material),moss_relora_merges='0')
         values={**material_metadata,**initialization_metadata(self),**native_adapter_metadata(self.trainer.transformer,dit=dit),**sf_metadata(self.trainer),**fp8_metadata(self.trainer),**convrot_metadata(self.trainer),**(model_topology_metadata(self.trainer.transformer) if dit else {}),RETIRED:json.dumps(retired(self.trainer.transformer) if dit else []),
                 'moss_parent_lora_base_sha256':getattr(self.trainer,'_moss_parent_lora_base_digest',''),
                 'model_type':'moss_image','moss_dit_lora':str(dit).lower(),**global_metadata,

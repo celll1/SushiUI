@@ -4967,7 +4967,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow explicit quantized-base dequantization for Full or ordinary MOSS LoRA/ReLoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS Full DiT/caption materialization follows component ownership; frozen targets stay packed. MOSS ReLoRA expands owned targets to FP32. Ordinary MOSS LoRA can start fresh with selected targets expanded, or inherit the saved declaration from an initializer or resume; it requires FP32 base/training/LoRA and mixed precision off. Starting weights retain quantization loss; memory use increases.</span>
+                <span>Allow explicit quantized-base dequantization for Full or additive MOSS LoRA/LoHa/LoKr and ordinary ReLoRA training. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen and MOSS support ConvRot. MOSS Full DiT/caption materialization follows component ownership; frozen targets stay packed. MOSS ReLoRA expands owned targets to FP32. MOSS additive LoRA/LoHa/LoKr can start fresh with selected targets expanded, or inherit the saved declaration from an initializer or resume; it requires FP32 base/training/LoRA and mixed precision off. Starting weights retain quantization loss; memory use increases.</span>
               </label>
             )}
 

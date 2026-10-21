@@ -1,9 +1,38 @@
 # Original-codec Anima run185
 
+## Initialization retry status
+
+The first complete160-update fit at1e-5 failed its generation screen. Held-out
+portrait/coast low-pass RMSE was.42069/.35963, SSIM.26624/.35537. Images were
+actually viewed: subjects/scenes were recognizable, but colors were washed out
+and the full-body figure lost its head outside the canvas. This condition is
+rejected; no initializer was published and no production run was created.
+The rejection report and generated outputs are preserved separately.
+
+The next private attempt uses320 updates at3e-6, shuffled36 fitting states and
+12 reserved states from the SAME fitting prompts. Selection every40 updates
+uses those reserved native-velocity errors, never the two public holdout prompts.
+The selected trained weights are restored before final prediction/generation
+evaluation. No update0 state is selected. Save selected weights before the
+generation screen so rejection cannot erase useful diagnostic evidence.
+The generation threshold and visual criterion remain unchanged.
+
+A separate short discarded BS4/1536 Flash/token-grid24 smoke is also required
+before starting production. It records finite gradients, unique adapter ownership
+at2e-7 and peak memory, and inspects partition geometry. The compact/hybrid
+preview reports a79-token convolution halo, which may make high-resolution
+partition inputs overlap the full canvas. The copied4096 threshold is retained;
+no performance improvement is claimed before actual measurement. This resident
+smoke does not install production activation offload, so its failures need that
+limitation considered. The older160-update plan below describes the first
+attempt; the320-update procedure above supersedes its budget and selection.
+
 Owner instruction2026-10-22: abandon VAE swap, copy run184's settings into185,
 and start fresh from Original Anima with the new U-Net/compact-CNN conversion.
 Adapter learning is explicitly enabled. Run184 itself remains stopped153785.
-Initialization and startup acceptance are pending; no start is claimed yet.
+Initialization, native reload and both discarded GPU canaries are accepted.
+Run185 was created and its single start request accepted at08:51JST. It is
+initializing; a new finite training update has not yet been confirmed.
 
 The first private initialization stopped BEFORE calibration because its assertion
 assumed the current default preset still meant6F16C6F. The retry builds that
@@ -71,3 +100,80 @@ Private scripts,source snapshots,initializer,latents and matrices live in the
 registered ignored audit root. Only text enters Git; the unrelated frontend
 package hash is untouched. Preserve the initializer for startup/recovery and
 account for the production step0 copy separately, without deleting run184 data.
+
+## Accepted initialization and GPU checks
+
+The320-update3e-6 cohort selected update320 using ONLY the12 reserved states
+from fitting prompts. All five original/fitted1024px images and the full matrix
+were actually viewed. Portrait eyes/hair/clothes/blossoms remain coherent;
+the full-body figure retains its head/boots and park; held-out library/book/
+glasses and lighthouse/cliff/ocean/town remain recognizable. Pose, face, fabric
+detail and the held-out coastline framing change. This passes the owner's
+approximate pretrained-knowledge criterion, not fine or pixel identity.
+No acceptance threshold was relaxed after observing the rejected160 cohort.
+
+| Prompt | Role | Fitted low-pass RMSE | Fitted low-pass SSIM |
+|---|---|---:|---:|
+| Portrait |Fit|.08426|.87054|
+| Village |Fit|.15087|.71070|
+| Full body |Fit|.17594|.65540|
+| Library portrait |Held-out|.17633|.55155|
+| Coast |Held-out|.23546|.45381|
+
+The accepted initializer SHA256 is
+`037bbd9ca6f9f0f6d8fa24678b20643d474f3e6d0d96df4efc4a8409beb3720b`.
+Ordinary native load reproduces the saved held-out portrait generation with
+latent MSE0. No output R, independent VAE bridge, token lift or latent refiner
+exists. Frozen LLM adapter hash remains exactly
+`66e33a8aa2076fa99aa0a1482f059aefbe6ab8c6a223fd60c0a0cbba6dbf76a2`
+through offline fitting. The initializer is saved before any production-style
+canary; its SHA remains unchanged afterward. The raw selected candidate and
+initializer names share storage and must not be counted twice.
+
+The two-update canary includes all134,663,680 LLM adapter parameters exactly
+once at2e-7. Adapter gradient norms.007078/.002861 and CNN norms.0006348/.0001493
+are positive, with finite losses. All canary updates/optimizer state are discarded.
+The complete native+hybrid model has2,140,579,332 parameters;49,510,404 are
+added over the original, including45,117,440 in the narrow multiscale branch.
+SDXL-like local modules are distinct from the disabled VAE latent refiner.
+
+After that GPU owner exited0, a separate real CUDA process executedBS4/1536
+forward+backward+optimizer at FP32 weights/BF16 compute, Flash self-attention
+(masked attention falls back to native), native state `[4,16,1,192,192]`.
+Token-grid24 selects0–17/22–27. Adapter/CNN gradient norms1.06687/.065997
+are positive, loss2.64036 finite. Peak allocated31.5919GiB/reserved34.5605GiB;
+one cold discarded update took7.7079s. No activation offload is installed in
+this conservative smoke, and it is not a matched production-throughput benchmark.
+
+The partition preview concern is confirmed: configured count2 at1536 yields
+TWO identical96x96 full-canvas input grids,9216 tokens each, because halo79
+clips to the full image. Thus this copied partition policy can duplicate compute
+without reducing input memory. Threshold4096 is retained as instructed and
+the owner is informed; the test does not silently change training semantics,
+global-adapter behavior or source settings. Max-bucket smoke weights are discarded.
+
+Only repository-venv private scripts changed; syntax and real-import checks pass
+without CUDA for their import path. GPU checks are separate unstubbed processes.
+No backend/API/frontend implementation changes or serving builds are involved.
+
+## Production creation and pending startup
+
+The copy is run185, `Anima_Original_UNet6F16C6F_CNN256`. All requested settings
+and the sample configuration echo exactly. The response-only `run_id` is excluded
+from the creation body and checked separately as185; an initial clone assertion
+stopped before start because it compared that new ID with184. The recovery reused
+the already-created185 and hash-matched step0 copy; no duplicate run or start
+request occurred. Source184 params/sample remain exact and it stays stopped153785.
+
+The accepted step0 initializer was copied into the new empty production output
+directory with SHA verification and inventory registration before writing. The
+base path remains Original Anima, with topology inheritance and migration off.
+No old model/optimizer/step/data-plan artifact was copied. The start request was
+accepted at2026-10-21T23:51:16UTC (2026-10-22 08:51JST). A read-only snapshot
+confirms active185/running/initializing/step0/lossnull, captions116606/116606,
+exact params/sample and stopped184. This is NOT yet a confirmed new update.
+The startup follow-up is postponed near expected completion; no short polling,
+duplicate lifecycle action or further GPU probe is authorized by that follow-up.
+Actual production adapter optimizer-group and new finite-step evidence remain
+its acceptance conditions. The process's stale step0/null fields do not prove
+success. Initializer/calibration evidence is retained while startup is pending.

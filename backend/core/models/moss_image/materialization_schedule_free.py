@@ -27,7 +27,8 @@ def select(source,metadata):
     y=sf.read_record(training_metadata)
     if y is None or y['weight_mode']!='training_y':raise ValueError('Schedule-Free materialization requires its training-y checkpoint')
     chosen=sf.evaluation_entry(training).resolve();selected=read_metadata(str(chosen));x=sf.read_record(selected)
-    if (x is None or x['weight_mode']!='evaluation_x' or x.get('training_checkpoint')!=training.name or x['policy']!=y['policy']):
+    if (x is None or x['weight_mode']!='evaluation_x' or x.get('training_checkpoint')!=training.name or x['policy']!=y['policy']
+            or x.get('checkpoint_pair')!=y.get('checkpoint_pair')):
         raise ValueError('Schedule-Free evaluation-x policy or training identity differs')
     for key in ('model_type','step','epoch','moss_image_config','moss_full_dequantized_from_int8'):
         if selected.get(key)!=training_metadata.get(key):raise ValueError('Schedule-Free evaluation-x checkpoint metadata differs: '+key)
@@ -59,7 +60,8 @@ def validate_receipt(value):
         if (not isinstance(selection,dict) or set(selection)!={'training_checkpoint','evaluation_entry','requested_weight_mode'}
                 or selection['requested_weight_mode'] not in ('training_y','evaluation_x')
                 or x is None or y is None or x['weight_mode']!='evaluation_x' or y['weight_mode']!='training_y'
-                or x['policy']!=y['policy'] or x.get('training_checkpoint')!=selection['training_checkpoint']):raise ValueError()
+                or x['policy']!=y['policy'] or x.get('checkpoint_pair')!=y.get('checkpoint_pair')
+                or x.get('training_checkpoint')!=selection['training_checkpoint']):raise ValueError()
         training,entry=selection['training_checkpoint'],selection['evaluation_entry']
         if (not isinstance(training,str) or not training or Path(training).name!=training or any(c in training for c in '/\\:')
                 or not isinstance(entry,str) or any(c in entry for c in '\\:') or len(entry.split('/'))!=3

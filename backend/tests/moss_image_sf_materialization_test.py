@@ -179,14 +179,17 @@ def test_v3_png_contains_x_selection_and_no_active_schedule_free_policy(tmp_path
     assert actual['provenance']['weight_materialization']==report and 'schedule_free' not in actual['provenance']
 
 
-@pytest.mark.parametrize('damage',['hash','selection','policy'])
+@pytest.mark.parametrize('damage',['hash','selection','policy','pair'])
 def test_invalid_v3_history_refuses_before_payload_io(tmp_path,monkeypatch,damage):
     from core.models.moss_image import model as module
     _,y,_=prepared(tmp_path,monkeypatch);result,_=conversion.export_checkpoint(y,tmp_path/'floating')
     metadata=read_metadata(str(result));record=conversion.summary(metadata)
     if damage=='hash':record['sources'].pop('evaluation--evaluation.json')
     elif damage=='selection':record['source_execution'][selection.SELECTION]='{}'
-    else:record['source_execution'].pop(selection.TRAINING)
+    elif damage=='policy':record['source_execution'].pop(selection.TRAINING)
+    else:
+        original=json.loads(record['source_execution'][selection.TRAINING]);original['checkpoint_pair']='0'*32
+        record['source_execution'][selection.TRAINING]=json.dumps(original)
     metadata[conversion.KEY]=json.dumps(record)
     broken=tmp_path/'broken.safetensors';save_file(load_file(str(result)),str(broken),metadata=metadata)
     def forbidden(*a,**k):raise AssertionError('Invalid v3 receipt read tensor payloads')

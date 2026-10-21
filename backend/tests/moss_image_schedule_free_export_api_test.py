@@ -90,3 +90,23 @@ def test_http_invalid_bundle_is_hidden_and_refused(tmp_path,monkeypatch):
 
 def test_http_prefix_sibling_traversal_is_refused(tmp_path,monkeypatch):
     asyncio.run(_test_http_prefix_sibling_traversal_is_refused(tmp_path,monkeypatch))
+
+
+@pytest.mark.parametrize('member',['training','manifest'])
+def test_http_stale_checkpoint_pair_is_hidden_and_refused(tmp_path,monkeypatch,member):
+    from core.models.common.single_file_format import read_metadata
+    from safetensors.torch import load_file
+    client,source=client_fixture(tmp_path,monkeypatch)
+    if member=='training':
+        metadata=read_metadata(str(source));record=export.read_record(metadata);record['checkpoint_pair']='0'*32
+        metadata[export.KEY]=json.dumps(record);save_file(load_file(str(source)),str(source),metadata=metadata)
+    else:
+        marker=source.parent/'inference'/source.stem/'evaluation.json'
+        record=json.loads(marker.read_text());record['checkpoint_pair']='0'*32;marker.write_text(json.dumps(record))
+    async def exercise():
+        async with client:
+            base='/api/v1/training/runs/1/checkpoints'
+            assert (await client.get(base)).json()['checkpoints'][0]['evaluation'] is None
+            assert (await client.get(f'{base}/{source.name}?variant=evaluation')).status_code==404
+            assert (await client.get(f'{base}/{source.name}')).status_code==200
+    asyncio.run(exercise())

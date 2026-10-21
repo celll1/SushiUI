@@ -34,7 +34,12 @@ def test_separate_artifacts_contain_independent_x_and_exact_y_with_atomic_retry(
     assert export.read_record(read_metadata(str(source)))['weight_mode']=='training_y'
     assert export.read_record(read_metadata(str(evaluation)))['weight_mode']=='evaluation_x'
     assert torch.equal(p,y) and torch.equal(rng,torch.get_rng_state());same(state,own.optimizer.state_dict())
+    first_pair=manifest['checkpoint_pair']
     export.save(own,source,write)
+    current=json.loads((root/'evaluation.json').read_text())
+    assert current['checkpoint_pair']!=first_pair
+    assert current['checkpoint_pair']==export.read_record(read_metadata(str(source)))['checkpoint_pair']
+    assert not hasattr(own,'_moss_sf_checkpoint_pair')
     assert sorted(p.name for p in (tmp_path/'inference').iterdir())==[source.stem]
     export.refuse_resume(read_metadata(str(source)))
     with pytest.raises(ValueError,match='cannot resume'):export.refuse_resume(read_metadata(str(evaluation)))
@@ -46,7 +51,10 @@ def test_failed_evaluation_preserves_old_export_and_restores_training(tmp_path,m
     def write(path):save_file({'weight':p.detach().clone()},str(path),metadata=export.metadata(own))
     export.save(own,source,write)
     root=tmp_path/'inference'/source.stem
-    old={p.name:p.read_bytes() for p in root.iterdir()};y=p.detach().clone();rng=torch.get_rng_state().clone()
+    old={p.name:p.read_bytes() for p in root.iterdir()}
+    with torch.no_grad():p.add_(.125)
+    y=p.detach().clone();rng=torch.get_rng_state().clone()
+    successful_write=write;original=Path.replace
     if stage=='writer':
         def write(path):
             if getattr(own,'_moss_sf_export_source',None):raise OSError('export failed')
@@ -59,8 +67,15 @@ def test_failed_evaluation_preserves_old_export_and_restores_training(tmp_path,m
         monkeypatch.setattr(Path,'replace',replace)
     with pytest.raises(OSError):export.save(own,source,write)
     assert old=={p.name:p.read_bytes() for p in root.iterdir()}
+    assert export.published(source) is None
+    with pytest.raises(ValueError,match='no complete'):export.evaluation_entry(source)
+    assert not hasattr(own,'_moss_sf_checkpoint_pair')
     assert [p.name for p in root.parent.iterdir()]==[source.stem]
     assert torch.equal(p,y) and torch.equal(rng,torch.get_rng_state()) and own.optimizer.train_mode is True
+    monkeypatch.setattr(Path,'replace',original)
+    export.save(own,source,successful_write)
+    assert export.evaluation_entry(source)==root/source.name
+    assert not hasattr(own,'_moss_sf_checkpoint_pair')
 
 
 @pytest.mark.parametrize('raw',['invalid',json.dumps({}),json.dumps(dict(format=export.FORMAT,weight_mode='other',policy={}))])
@@ -228,3 +243,53 @@ def test_windows_export_lock_retry_is_bounded_and_restores_old_bundle(tmp_path,m
     assert delays==([.05,.1,.2] if stage=='persistent' else [.05,.1])
     assert [path.name for path in root.parent.iterdir()]==[source.stem]
     assert torch.equal(p,y) and torch.equal(rng,torch.get_rng_state()) and own.optimizer.train_mode is True
+
+
+@pytest.mark.parametrize('pair',[None,'','A'*32,'a'*31,'g'*32,1,{},[]])
+def test_malformed_checkpoint_pair_refuses(pair):
+    record=dict(format=export.FORMAT,weight_mode='training_y',policy={},checkpoint_pair=pair)
+    with pytest.raises(ValueError,match='contract'):export.read_record({export.KEY:json.dumps(record)})
+
+
+@pytest.mark.parametrize('member',['training','evaluation','manifest'])
+@pytest.mark.parametrize('damage',['missing','different'])
+def test_mixed_checkpoint_pairs_are_not_published(tmp_path,monkeypatch,member,damage):
+    from core.models.common.single_file_format import read_metadata
+    own,p=fixture(monkeypatch);source=tmp_path/'run_step_000004.safetensors'
+    def write(path):save_file({'weight':p.detach().clone()},str(path),metadata=export.metadata(own))
+    export.save(own,source,write);root=tmp_path/'inference'/source.stem
+    manifest=json.loads((root/'evaluation.json').read_text());path=source if member=='training' else root/source.name
+    if member=='manifest':record=manifest
+    else:
+        metadata=read_metadata(str(path));record=export.read_record(metadata)
+    if damage=='missing':record.pop('checkpoint_pair')
+    else:record['checkpoint_pair']='0'*32
+    if member!='manifest':
+        metadata[export.KEY]=json.dumps(record);save_file(load_file(str(path)),str(path),metadata=metadata)
+        if member=='evaluation':manifest['files'][path.name]=path.stat().st_size
+    (root/'evaluation.json').write_text(json.dumps(manifest))
+    assert export.published(source) is None
+
+
+def test_legacy_unpaired_bundle_remains_readable(tmp_path,monkeypatch):
+    from core.models.common.single_file_format import read_metadata
+    own,p=fixture(monkeypatch);source=tmp_path/'run_step_000004.safetensors'
+    def write(path):save_file({'weight':p.detach().clone()},str(path),metadata=export.metadata(own))
+    export.save(own,source,write);root=tmp_path/'inference'/source.stem
+    manifest=json.loads((root/'evaluation.json').read_text());manifest.pop('checkpoint_pair')
+    for path in (source,root/source.name):
+        metadata=read_metadata(str(path));record=export.read_record(metadata);record.pop('checkpoint_pair')
+        metadata[export.KEY]=json.dumps(record);save_file(load_file(str(path)),str(path),metadata=metadata)
+    manifest['files'][source.name]=(root/source.name).stat().st_size
+    (root/'evaluation.json').write_text(json.dumps(manifest))
+    assert export.evaluation_entry(source)==root/source.name
+
+
+@pytest.mark.parametrize('previous',[None,'f'*32])
+def test_training_write_failure_restores_pair_scope(tmp_path,monkeypatch,previous):
+    own,_=fixture(monkeypatch)
+    if previous is not None:own._moss_sf_checkpoint_pair=previous
+    def fail(path):raise OSError('training write failed')
+    with pytest.raises(OSError):export.save(own,tmp_path/'failed.safetensors',fail)
+    assert getattr(own,'_moss_sf_checkpoint_pair',None)==previous
+    assert hasattr(own,'_moss_sf_checkpoint_pair')==(previous is not None)

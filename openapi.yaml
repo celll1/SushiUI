@@ -7818,7 +7818,10 @@ paths:
         numerical equality with the optimized function is not promised. The
         versioned receipt records original execution, source hashes and targets.
         Start a new Full or FP32 ReLoRA run with fresh optimizer/run state.
-        Schedule-Free training-y sources resolve their verified published evaluation-x
+        New Schedule-Free saves bind training-y, evaluation-x and manifest with
+        one checkpoint-pair ID; mixed or stale pairs refuse. Legacy all-unpaired
+        bundles retain their original weaker checks. Schedule-Free training-y
+        sources resolve their verified published evaluation-x
         bundle; direct CLI evaluation-x inputs must resolve back to that same y.
         Policy, step/epoch, config, INT8-history flags and tensor inventories must match. Floating
         evaluation sources may contain no quantized targets. Both y and x plus

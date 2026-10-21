@@ -1,6 +1,7 @@
 """Separate MOSS Schedule-Free inference artifacts from resumable training y."""
 from pathlib import Path
 import json
+import re
 import shutil
 import tempfile
 import uuid
@@ -17,7 +18,9 @@ def read_record(values):
     except (TypeError,ValueError) as exc:raise ValueError('Invalid MOSS Schedule-Free artifact metadata') from exc
     if (not isinstance(record,dict) or record.get('format')!=FORMAT
             or record.get('weight_mode') not in ('training_y','evaluation_x')
-            or not isinstance(record.get('policy'),dict)):
+            or not isinstance(record.get('policy'),dict)
+            or ('checkpoint_pair' in record and (not isinstance(record['checkpoint_pair'],str)
+                or re.fullmatch('[0-9a-f]{32}',record['checkpoint_pair']) is None))):
         raise ValueError('Invalid MOSS Schedule-Free artifact contract')
     return record
 
@@ -28,6 +31,8 @@ def metadata(trainer):
     if policy is None:return {}
     source=getattr(trainer,'_moss_sf_export_source',None)
     record=dict(format=FORMAT,weight_mode='training_y' if source is None else 'evaluation_x',policy=policy)
+    pair=getattr(trainer,'_moss_sf_checkpoint_pair',None)
+    if pair is not None:record['checkpoint_pair']=pair
     if source is not None:record['training_checkpoint']=source
     return {KEY:json.dumps(record,sort_keys=True)}
 
@@ -73,13 +78,24 @@ def _replace_directory(source,target):
 
 
 def save(trainer,output_path,write):
-    from .schedule_free import selected,evaluation
+    from .schedule_free import selected
     if getattr(trainer,'_moss_sf_evaluation',False):
         raise ValueError('MOSS cannot save training-y while evaluation weights are active')
+    if not selected(trainer):return write(Path(output_path))
+    sentinel=object();previous=getattr(trainer,'_moss_sf_checkpoint_pair',sentinel)
+    trainer._moss_sf_checkpoint_pair=uuid.uuid4().hex
+    try:return _save_pair(trainer,output_path,write)
+    finally:
+        if previous is sentinel:del trainer._moss_sf_checkpoint_pair
+        else:trainer._moss_sf_checkpoint_pair=previous
+
+
+def _save_pair(trainer,output_path,write):
+    from .schedule_free import evaluation
     written=write(Path(output_path))
     source=Path(written) if written is not None else Path(output_path)
     from core.training.base_trainer import QUARANTINE_ENTRY_MARKER
-    if not selected(trainer) or QUARANTINE_ENTRY_MARKER in source.name:return written
+    if QUARANTINE_ENTRY_MARKER in source.name:return written
     root,stem=_location(source);root.mkdir(parents=True,exist_ok=True)
     if root.is_symlink():raise ValueError('MOSS inference export directory must not be a symlink')
     target=root/stem
@@ -96,6 +112,7 @@ def save(trainer,output_path,write):
         if not entry.is_file() or entry.parent.resolve()!=pending.resolve():
             raise ValueError('MOSS evaluation writer did not return its staged artifact')
         manifest=dict(format=FORMAT,entry=entry.name,training_checkpoint=source.name,
+            checkpoint_pair=trainer._moss_sf_checkpoint_pair,
             files={p.name:p.stat().st_size for p in pending.iterdir() if p.is_file()})
         (pending/'evaluation.json').write_text(json.dumps(manifest,sort_keys=True,indent=2)+'\n',encoding='utf-8')
         if target.exists():
@@ -138,7 +155,13 @@ def published(source):
                     or (folder/name).is_symlink() or not (folder/name).is_file() or (folder/name).stat().st_size!=size):return None
         from core.models.common.single_file_format import read_metadata
         metadata=read_record(read_metadata(str(folder/entry)))
-        if metadata is None or metadata['weight_mode']!='evaluation_x':return None
+        training=read_record(read_metadata(str(source)))
+        if (metadata is None or metadata['weight_mode']!='evaluation_x'
+                or training is None or training['weight_mode']!='training_y'
+                or metadata.get('training_checkpoint')!=Path(source).name):return None
+        pairs=[item.get('checkpoint_pair') for item in (training,metadata,record)]
+        if any('checkpoint_pair' in item for item in (training,metadata,record)):
+            if pairs[0] is None or any(pair!=pairs[0] for pair in pairs):return None
         return dict(path=str(folder.resolve()),filename=stem+'.zip',weight_mode='evaluation_x')
     except (OSError,ValueError,TypeError,AttributeError):return None
 

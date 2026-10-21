@@ -114,6 +114,7 @@ class LoRATrainer(BaseTrainer):
             **kwargs: Additional arguments passed to BaseTrainer
         """
         # LoRA-specific settings (set before super().__init__)
+        self._requested_lora_dtype = lora_dtype
         self.lora_rank = lora_rank
         self.lora_alpha = lora_alpha
         self.lora_scale = lora_alpha / lora_rank

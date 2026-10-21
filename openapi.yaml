@@ -7493,6 +7493,24 @@ paths:
                   lora_alpha: 8
                   adapter_lr: 0.0002
                   sample_every: 0
+              moss_fresh_materialized_lora:
+                summary: Fresh FP32 MOSS caption LoRA from an INT8 ConvRot base
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-caption-materialized
+                  dataset_configs: [{dataset_id: 1}]
+                  adapter_algorithm: lora
+                  weight_decompose: false
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  train_unet: false
+                  train_adapter: true
+                  train_text_encoder: false
+                  sample_every: 0
               moss_doha:
                 summary: MOSS dense DoHa on a compatible floating model
                 value:
@@ -30650,8 +30668,9 @@ components:
             also accepts this opt-in, materializing only owned DiT/caption/Qwen
             ConvRot targets to FP32 before adapter installation. Frozen unowned
             targets retain packed storage; memory usage increases. MOSS ordinary
-            LoRA may use the same opt-in to inherit an initializer or resume
-            checkpoint with a saved owned-convrot-fp32-v1 declaration. It requires
+            LoRA may use the same opt-in for a fresh run, decoding only selected
+            owned ConvRot targets before installing adapters, or to inherit an initializer
+            or resume checkpoint with a saved owned-convrot-fp32-v1 declaration. It requires
             FP32 base/training/LoRA, mixed_precision=false, matching ownership
             and the original frozen-source identity. The declaration persists
             through training saves and generation; no ReLoRA history is imported.

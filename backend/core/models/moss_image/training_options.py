@@ -375,10 +375,12 @@ def preflight_training(config,*,method):
                 if uses_exposure_noise(alignment):raise ValueError('MOSS partitions require estimated-noise codec alignment')
     if config.get('full_finetune_dequantize_int8_base'):
         if method not in ('full_finetune','relora','lora'):
-            raise ValueError('MOSS INT8 materialization requires Full, ReLoRA or inherited LoRA training')
+            raise ValueError('MOSS INT8 materialization requires Full, ReLoRA or ordinary LoRA training')
+        if method=='lora' and (algorithm!='lora' or decompose):
+            raise ValueError('MOSS LoRA materialization requires ordinary LoRA')
         if method=='lora' and (any(config.get(key,D[key])!='fp32' for key in ('weight_dtype','training_dtype','lora_dtype'))
                 or config.get('mixed_precision',D['mixed_precision'])):
-            raise ValueError('MOSS inherited LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
+            raise ValueError('MOSS LoRA materialization requires FP32 base/training/LoRA and mixed_precision=false')
     if method!='controlnet' and not config.get('train_unet',D['train_unet']) and config.get('train_adapter') is not True and not config.get('train_text_encoder',D['train_text_encoder']) and not config.get('train_image_encoder',D['train_image_encoder']) and not config.get('train_vision_encoder',D['train_vision_encoder']):
         raise ValueError('MOSS training requires DiT, caption bridge, Qwen or external vision ownership')
     choice=config.get('train_adapter')
@@ -420,7 +422,7 @@ def preflight_trainer(trainer,**overrides):
         attention_backend=trainer.attention_backend,blocks_to_swap=trainer.blocks_to_swap,num_optimizer_groups=groups,
         gradient_checkpointing=trainer.gradient_checkpointing,
         model_path=trainer.model_path,weight_dtype=dtype(trainer.weight_dtype),training_dtype=dtype(trainer.training_dtype),
-        lora_dtype=dtype(getattr(trainer,'lora_dtype',D['lora_dtype'])),mixed_precision=trainer.mixed_precision)
+        lora_dtype=dtype(getattr(trainer,'lora_dtype',getattr(trainer,'_requested_lora_dtype',D['lora_dtype']))),mixed_precision=trainer.mixed_precision)
     from .external_training import resume_source
     values['_moss_reference_resume_pending']=False
     values['_moss_external_reference_source']=resume_source(trainer) if values.get('use_reference_images',D['use_reference_images']) else None

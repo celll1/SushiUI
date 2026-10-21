@@ -140,10 +140,12 @@ def test_parent_scope_inherits_materialization_before_lora_installation(tmp_path
     assert fresh._optimizer_update_step==1
 
 
-def test_optin_without_saved_declaration_is_not_silently_ignored(tmp_path):
+def test_fresh_optin_creates_saved_materialization_without_initializer(tmp_path):
     source(tmp_path)
-    with pytest.raises(ValueError,match='saved declaration'):
-        owner(tmp_path,tmp_path/'new','dit_bridge')
+    trainer=owner(tmp_path,tmp_path/'new','dit_bridge')
+    assert trainer._moss_relora_materialization['targets']
+    assert not hasattr(trainer,'_moss_relora_history')
+    assert trainer._loaded_checkpoint_path is None
 
 
 def test_public_create_edit_yaml_reaches_inherited_materialized_learning(tmp_path,monkeypatch):

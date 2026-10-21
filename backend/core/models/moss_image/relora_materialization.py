@@ -26,7 +26,7 @@ def read_record(metadata):
 
 
 def prepare_lora(trainer,path):
-    """Rebuild declared FP32 bases before ordinary LoRA wraps their Linear slots."""
+    """Prepare explicit FP32 bases for new or inherited ordinary LoRA."""
     if hasattr(trainer,'relora_merge_every'):return
     from api.param_defaults import TRAINING_DEFAULTS as D
     from safetensors import safe_open
@@ -36,19 +36,25 @@ def prepare_lora(trainer,path):
     record=read_record(metadata)
     optin=trainer.config.get('full_finetune_dequantize_int8_base',D['full_finetune_dequantize_int8_base'])
     if record is None:
-        if optin:raise ValueError('MOSS LoRA materialization requires an initializer or resume with a saved declaration')
-        return
-    if metadata.get('model_type')!='moss_image':raise ValueError('MOSS inherited materialization requires a MOSS artifact')
-    if not optin:raise ValueError('MOSS LoRA inherited ConvRot requires explicit floating materialization')
+        if not optin:return
+        if path:raise ValueError('MOSS LoRA materialization requires an initializer or resume with a saved declaration')
+    else:
+        if metadata.get('model_type')!='moss_image':raise ValueError('MOSS inherited materialization requires a MOSS artifact')
+        if not optin:raise ValueError('MOSS LoRA inherited ConvRot requires explicit floating materialization')
     if (not trainer.adapter.adapter_spec.is_ordinary_lora or trainer.weight_dtype!=torch.float32
             or trainer.training_dtype!=torch.float32 or trainer.lora_dtype!=torch.float32 or trainer.mixed_precision):
-        raise ValueError('MOSS inherited materialization requires ordinary FP32 LoRA and mixed_precision=false')
+        raise ValueError('MOSS LoRA materialization requires ordinary FP32 LoRA and mixed_precision=false')
     from .text_adapters import bind_frozen_identity
-    if record['source_sha256']!=bind_frozen_identity(trainer):
+    if record is not None and record['source_sha256']!=bind_frozen_identity(trainer):
         raise ValueError('MOSS inherited materialization frozen-source identity differs')
+    if (getattr(trainer.transformer,'_residual_unet_spec',None) or {}).get('parent_grid') and not hasattr(trainer,'_moss_parent_lora_base_digest'):
+        from .relora import parent_source_digest
+        trainer._moss_parent_lora_base_digest=parent_source_digest(trainer.transformer)
     converted=materialize_owned(trainer)
-    if converted!=record:raise ValueError('MOSS inherited materialization ownership/execution differs')
-    trainer._moss_relora_materialization=converted
+    if record is None and converted is None:
+        raise ValueError('MOSS new LoRA materialization requires packed targets or a decoded execution scope')
+    if record is not None and converted!=record:raise ValueError('MOSS inherited materialization ownership/execution differs')
+    if converted is not None:trainer._moss_relora_materialization=converted
 
 
 

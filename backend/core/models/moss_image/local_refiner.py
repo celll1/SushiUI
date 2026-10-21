@@ -371,9 +371,6 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     source_mode=saved_training_mode(metadata)
     from .frozen_refiner import METHODS
     frozen=method in METHODS
-    from .fp8_base import KEY as fp8_key
-    if frozen and fp8_key in metadata:
-        raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
     if frozen and (manifest is None or config.get('latent_refiner',defaults['latent_refiner'])!='inherit'):
         raise ValueError('MOSS adapter refiner requires an equipped inherit source')
     explicit=config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config)

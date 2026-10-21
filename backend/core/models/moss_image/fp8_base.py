@@ -175,6 +175,9 @@ def configure_training(trainer):
     if owned:record['float_targets']=floating
     record['function_sha256']=function_digest(record)
     trainer._moss_fp8_record=record;model._moss_fp8_record=record
+    if getattr(model,'_moss_dit_execution',None) is not None:
+        from .execution import configure_training as configure_decoded
+        configure_decoded(trainer)
 
 
 def metadata(trainer):

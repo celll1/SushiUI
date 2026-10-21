@@ -6,6 +6,9 @@ The existing ReLoRA opt-in still materializes only owned merge targets; remainin
 ConvRot layers keep packed storage and decoded execution. Refiner creation,
 updates, resizing and removal remain owned by Full training.
 
+FP8 refusal statements below describe this historical ConvRot acceptance and are
+superseded for resident frozen-refiner scopes by [the FP8 follow-up](MOSS_IMAGE_FP8_FROZEN_REFINER_2026_10.md).
+
 ## Contract
 
 The loaded model must already carry a valid `moss_dit_execution` declaration.

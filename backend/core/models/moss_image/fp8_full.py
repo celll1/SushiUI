@@ -142,11 +142,13 @@ def configure_existing(trainer,value,kind):
         return True
     material={torch.float32:'fp32',torch.bfloat16:'bf16',torch.float16:'fp16'}[trainer.weight_dtype]
     same=kind==value['dtype'] and floating==value.get('float_targets') and material==value['material_dtype']
-    if resume and not same:raise ValueError('MOSS FP8 Full ownership/dtype policy differs; start a fresh run')
+    adapter_resume=method in ('lora','controlnet','relora') and getattr(trainer,'_manages_own_resume',False)
+    # Adapter continuation checks the rebuilt FP8 policy before loading saved factors.
+    if resume and not same and not adapter_resume:raise ValueError('MOSS FP8 Full ownership/dtype policy differs; start a fresh run')
     if same:
         trainer._moss_fp8_record=deepcopy(value)
         return True
-    # A fresh scope can expand frozen storage into ordinary optimizer parameters.
+    # Materialize before reapplying the run's native Linear ownership.
     _materialize(trainer.transformer,value['targets'],trainer.weight_dtype)
     trainer.transformer.__dict__.pop('_moss_fp8_record',None)
     trainer.__dict__.pop('_moss_fp8_record',None)

@@ -1,6 +1,7 @@
 """Source-bound frozen local refiners for MOSS adapter and Control training."""
 import json
 import re
+import torch
 from core.models.components.local_refiner import canonical_digest
 
 KEY='moss_frozen_refiner'
@@ -17,8 +18,8 @@ def validate_options(config):
         raise ValueError('MOSS adapter refiner requires frozen base_only mode')
     if config.get('blocks_to_swap',defaults['blocks_to_swap']) or config.get('loras') or config.get('controlnets'):
         raise ValueError('MOSS adapter refiner requires resident execution without auxiliary adapters')
-    if config.get('fp8_base_dtype',defaults['fp8_base_dtype']) not in (None,''):
-        raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
+    from .fp8_base import settings as fp8_settings
+    fp8_settings(config,config.get('training_method',defaults['training_method']))
     if config.get('qwen_convrot_training_forward',defaults['qwen_convrot_training_forward']) not in ('auto','dequant'):
         raise ValueError('MOSS frozen adapter refiner requires decoded ConvRot execution')
     for name in ('fbcache_enable','spectrum_enable'):
@@ -62,6 +63,7 @@ def configure(trainer):
         from .convrot_training import packed
         if count_quantized_linears(model)!=len(packed(model)) or not metadata_for(model):
             raise ValueError('MOSS frozen adapter refiner requires declared decoded ConvRot or a floating DiT')
+    validate_fp8(model,exact=True)
     module=getattr(model,'latent_detail_refiner',None)
     if module is None:raise ValueError('MOSS frozen adapter refiner requires an equipped source')
     from .local_refiner import resolve_profile
@@ -94,6 +96,7 @@ def permitted(model):
             raise ValueError('MOSS frozen-refiner training requires declared decoded ConvRot')
         if any(value.requires_grad for layer in layers.values() for value in (*layer.parameters(),*layer.buffers())):
             raise ValueError('MOSS frozen-refiner ConvRot storage must remain frozen')
+    validate_fp8(model)
     return True
 
 
@@ -101,5 +104,35 @@ def metadata(trainer):
     model=trainer.transformer;record=getattr(model,ATTR,None)
     if record is None:return {}
     permitted(model)
+    validate_fp8(model,exact=True)
+    if getattr(model,'_moss_fp8_record',None)!=getattr(trainer,'_moss_fp8_record',None):
+        raise ValueError('MOSS frozen-refiner FP8 trainer/model declarations differ')
     if record!=declaration(model):raise ValueError('MOSS frozen-refiner weights changed during adapter training')
     return {KEY:json.dumps(record,sort_keys=True)}
+
+
+def validate_fp8(model,*,exact=False):
+    from . import fp8_base as fp8
+    from core.adapters.composite import named_modules_outside_adapters,is_adapter_covered
+    layers={}
+    for name,module in named_modules_outside_adapters(model):
+        base=module.original_module if is_adapter_covered(module) else module
+        if isinstance(base,fp8.FrozenFP8Linear):layers[name]=base
+    record=getattr(model,'_moss_fp8_record',None)
+    if not layers and record is None:return
+    if exact and record is not None:fp8.read_record({fp8.KEY:json.dumps(record)})
+    if (not isinstance(record,dict) or not isinstance(record.get('targets'),dict)
+            or not isinstance(record.get('float_targets',[]),list)
+            or set(layers)!=set(record['targets']) or record.get('dtype') not in fp8.DTYPES
+            or sorted([*record['targets'],*record.get('float_targets',[])])!=fp8.native_paths(model)):
+        raise ValueError('MOSS frozen-refiner FP8 target inventory differs')
+    for path,layer in layers.items():
+        if (layer.weight.dtype!=fp8.DTYPES[record['dtype']]
+                or list(layer.weight.shape)!=record['targets'][path]['function']['shape']
+                or layer.weight_scale.dtype!=torch.float32
+                or layer.weight_scale.shape!=(layer.out_features,)
+                or any(value.requires_grad for value in (*layer.parameters(),*layer.buffers()))):
+            raise ValueError('MOSS frozen-refiner FP8 storage/ownership differs: '+path)
+        if exact:
+            from .fp8_full import validate_function
+            validate_function(layer.weight,layer.weight_scale,layer.bias,record['targets'][path]['function'])

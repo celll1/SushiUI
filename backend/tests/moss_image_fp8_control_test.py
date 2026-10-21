@@ -290,7 +290,7 @@ def test_control_resume_rejects_changed_fp8_before_tensor_loading(tmp_path,monke
     import safetensors.torch
     trained,model=trainer_and_source();path=tmp_path/'control_step_000002.safetensors'
     selected=control(trained);selected.save(path)
-    owner=SimpleNamespace(_moss_fp8_record=deepcopy(trained._moss_fp8_record))
+    owner=SimpleNamespace(transformer=trained.transformer,config={},_moss_fp8_record=deepcopy(trained._moss_fp8_record))
     if change=='disabled':owner._moss_fp8_record=None
     elif change=='dtype':owner=trainer_and_source('fp8_e5m2')[0]
     elif change=='source':

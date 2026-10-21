@@ -143,7 +143,7 @@ def test_public_frozen_refiner_create_edit_yaml_resolves_omission(tmp_path,monke
 
 
 @pytest.mark.parametrize('change',[dict(latent_refiner='attach'),dict(latent_refiner_training_mode='joint'),
-    dict(latent_refiner_training_mode='refiner_only'),dict(blocks_to_swap=1),dict(fbcache_enable=True),dict(spectrum_enable=True),dict(fp8_base_dtype='fp8_e4m3fn')])
+    dict(latent_refiner_training_mode='refiner_only'),dict(blocks_to_swap=1),dict(fbcache_enable=True),dict(spectrum_enable=True),dict(fp8_base_dtype='unsupported')])
 def test_frozen_refiner_invalid_update_and_runtime_options_refuse(change):
     with pytest.raises(ValueError):policy.validate_options({**dict(latent_refiner='inherit',latent_refiner_training_mode='base_only'),**change})
 

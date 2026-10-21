@@ -1,5 +1,8 @@
 # MOSS local refiner and inference reuse (2026-10-21)
 
+Follow-up: compatible generation-time adapters and Control, including source-bound
+global summaries, are now covered by the [conditioning audit](MOSS_IMAGE_REFINER_CONDITIONING_2026_10.md). Training ownership restrictions remain separate.
+
 ## Behavior and scope
 
 Equipped local-refiner models now support the existing Spectrum and FBCache

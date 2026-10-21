@@ -106,6 +106,7 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     cache = inference_cache.get()
     module = getattr(model, MODULE_NAME, None)
     codec = getattr(model, '_moss_refiner_codec', None)
+    inference = not torch.is_grad_enabled() and not model.training and (module is None or not module.training)
     if module is not None and codec is not None:
         expected = make_spec(model.config,codec,module.spec.profile,width=module.spec.width,
             normalization_channels=module.spec.normalization_channels,step_embedding_width=module.spec.step_embedding_width,
@@ -130,15 +131,15 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
         from .execution import metadata_for
         metadata_for(model)
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
-            or control is not None
+            or control is not None and not inference
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
             or packed and (getattr(model,'_moss_dit_execution',None) is None
                 or packed_training and (packed_mode!='refiner_only' or packed_owned))
-            or any(is_adapter_covered(layer) for layer in model.modules())):
-        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without adapters or training reuse")
+            or not inference and any(is_adapter_covered(layer) for layer in model.modules())):
+        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without training-time adapters, Control or reuse")
 
 
 @contextmanager

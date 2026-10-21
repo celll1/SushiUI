@@ -811,7 +811,7 @@ paths:
         `controlnet_item`, `reference_guide` and `style_transfer` contain initial UI entry defaults.
         Style entry defaults also include style_late_release, signed-integer style_rope_offset and style_guidance_scale; zero preserves classic behavior.
         `controlnet_item` mirrors ControlNetConfig optional-field defaults, including range 0-1000.
-        Native MOSS Control uses the existing ControlNet transport with native artifact metadata and MMB block names; artifacts with global summaries also expose GLOBAL to weight their source-bound output difference.
+        Native MOSS Control uses the existing ControlNet transport with native artifact metadata and MMB block names; artifacts with global summaries also expose GLOBAL to weight their source-bound output difference. Equipped local refiners support compatible generation-time adapters and Control in eval/no-grad execution, including source-bound global-summary payloads. The refiner consumes the conditioned restored-grid features; source, topology, codec, algebra and separate training ownership checks remain enforced.
         Style Transfer uses strength 0.75, AdaIN 0.6, range 0-1000 and automatic
         native block ranges; existing ControlNet request-field defaults are unchanged.
         The frontend fetches this at startup and applies it when no localStorage

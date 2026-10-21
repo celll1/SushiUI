@@ -48,7 +48,7 @@ def bind(control,model):
     from .partition import validate_topology
     validate_topology(control.topology)
     from .vae_alignment import codec_contract
-    if control.topology!=getattr(model,'_residual_unet_spec',None) or control.codec_geometry!=codec_contract(model) or getattr(model,'latent_detail_refiner',None) is not None:
+    if control.topology!=getattr(model,'_residual_unet_spec',None) or control.codec_geometry!=codec_contract(model):
         raise ValueError('MOSS Control summaries require matching topology and codec')
     if getattr(control,'_moss_global_codec',None)!=codec_identity(model):raise ValueError('MOSS Control summary frozen codec source differs')
     if module.channels!=model.config.latent_channels or module.hidden!=model.config.dim:raise ValueError('MOSS Control summary dimensions differ')

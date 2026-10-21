@@ -351,8 +351,6 @@ class GenerationTransaction:
         if self.entries or getattr(model,NAME,None) is not None:
             from .partition import validate_topology
             validate_topology(topology)
-        if self.entries and getattr(model,'latent_detail_refiner',None) is not None:
-            raise ValueError('MOSS global summaries do not support a local refiner')
 
     def install(self):
         if not self.entries:return

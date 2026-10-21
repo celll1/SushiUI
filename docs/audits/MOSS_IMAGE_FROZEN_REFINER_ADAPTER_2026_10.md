@@ -8,7 +8,7 @@ ownership of branch creation, parameter updates, resizing and removal.
 
 The decoder-only adapter rebind pending note below is superseded by
 [the decoder binding migration acceptance](MOSS_IMAGE_FROZEN_REFINER_REBIND_2026_10.md).
-Other ownership, packed and streaming boundaries remain separate.
+Declared decoded-weight ConvRot inheritance is subsequently accepted in [the packed follow-up](MOSS_IMAGE_PACKED_FROZEN_REFINER_2026_10.md). Other ownership, optimized quantization and streaming boundaries remain separate.
 
 ## Configuration and artifact contract
 

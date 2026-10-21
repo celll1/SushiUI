@@ -19,6 +19,8 @@ def validate_options(config):
         raise ValueError('MOSS adapter refiner requires resident execution without auxiliary adapters')
     if config.get('fp8_base_dtype',defaults['fp8_base_dtype']) not in (None,''):
         raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
+    if config.get('qwen_convrot_training_forward',defaults['qwen_convrot_training_forward']) not in ('auto','dequant'):
+        raise ValueError('MOSS frozen adapter refiner requires decoded ConvRot execution')
     for name in ('fbcache_enable','spectrum_enable'):
         if config.get(name):raise ValueError('MOSS adapter refiner cannot use training prediction caches')
 
@@ -55,7 +57,11 @@ def configure(trainer):
     model=trainer.transformer
     validate_options(trainer.config)
     from core.adapters import count_quantized_linears
-    if count_quantized_linears(model):raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
+    if count_quantized_linears(model):
+        from .execution import metadata_for
+        from .convrot_training import packed
+        if count_quantized_linears(model)!=len(packed(model)) or not metadata_for(model):
+            raise ValueError('MOSS frozen adapter refiner requires declared decoded ConvRot or a floating DiT')
     module=getattr(model,'latent_detail_refiner',None)
     if module is None:raise ValueError('MOSS frozen adapter refiner requires an equipped source')
     from .local_refiner import resolve_profile
@@ -79,6 +85,15 @@ def permitted(model):
             or any(p.requires_grad for p in module.parameters())
             or canonical_digest(model.local_refiner_manifest)!=record['manifest_sha256']):
         raise ValueError('MOSS frozen-refiner training ownership or manifest changed')
+    from core.adapters import count_quantized_linears
+    if count_quantized_linears(model):
+        from .execution import metadata_for
+        from .convrot_training import packed
+        layers=packed(model)
+        if count_quantized_linears(model)!=len(layers) or not metadata_for(model):
+            raise ValueError('MOSS frozen-refiner training requires declared decoded ConvRot')
+        if any(value.requires_grad for layer in layers.values() for value in (*layer.parameters(),*layer.buffers())):
+            raise ValueError('MOSS frozen-refiner ConvRot storage must remain frozen')
     return True
 
 

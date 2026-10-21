@@ -1418,12 +1418,15 @@ The initial Anima port and strict attach/resume boundary are defined in the
 before optimizer creation. Full FT at an optimizer boundary retains base moments
 and EMA while removing branch state. Explicit `inherit` retains the saved branch.
 MOSS LoRA/ReLoRA/Control can explicitly inherit an equipped frozen refiner with
-a resident floating DiT. Their omitted refiner mode resolves to `base_only`;
-explicit joint/refiner_only, attach/resize/removal and packed/streaming DiT
-execution refuse. Refiner input gradients remain active; branch parameters
+a resident floating or explicitly declared decoded-weight ConvRot DiT. Their
+omitted refiner mode resolves to `base_only`;
+explicit joint/refiner_only, attach/resize/removal and streaming DiT
+execution refuse. Packed ConvRot storage stays frozen; optimized ConvRot modes
+refuse this scope. Refiner input gradients remain active; branch parameters
 are excluded from optimizer/EMA ownership. Adapter/Control exports bind the
 source refiner manifest and exact weights for normal resume and generation.
-See [acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md). Decoder-only
+See [floating acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md)
+and [packed acceptance](../../../docs/audits/MOSS_IMAGE_PACKED_FROZEN_REFINER_2026_10.md). Decoder-only
 adapter rebind migrates its frozen-refiner manifest binding after validating the
 source and exact refiner weights. It retains adapter tensor bytes and requires
 new-run initialization; optimizer/runtime state and ReLoRA companions are not

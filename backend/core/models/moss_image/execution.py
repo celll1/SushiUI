@@ -1,14 +1,14 @@
-"""Full checkpoints retain decoded execution through frozen packed components."""
+"""Stable decoded execution through frozen packed components and adapters."""
 import json
 from copy import deepcopy
-from core.models.common.convrot_int8_linear import ConvRotInt8Linear
 
 KEY='moss_dit_execution'
 FORMAT='convrot-decoded-weight-v1'
 
 
 def _packed(model):
-    return {name:module for name,module in model.named_modules() if isinstance(module,ConvRotInt8Linear)}
+    from .convrot_training import packed
+    return packed(model)
 
 
 def validate_record(record,targets):

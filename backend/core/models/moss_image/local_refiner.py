@@ -139,9 +139,9 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
             or packed and (getattr(model,'_moss_dit_execution',None) is None
-                or packed_training and (packed_mode!='refiner_only' or packed_owned))
+                or packed_training and not inherited and (packed_mode!='refiner_only' or packed_owned))
             or not inference and not inherited and any(is_adapter_covered(layer) for layer in model.modules())):
-        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without training-time adapters, Control or reuse")
+        raise ValueError("MOSS local refiner requires compatible floating or declared decoded ConvRot execution, admitted training ownership and no prediction reuse")
 
 
 @contextmanager
@@ -371,9 +371,8 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     source_mode=saved_training_mode(metadata)
     from .frozen_refiner import METHODS
     frozen=method in METHODS
-    from .execution import KEY as execution_key
     from .fp8_base import KEY as fp8_key
-    if frozen and (execution_key in metadata or fp8_key in metadata):
+    if frozen and fp8_key in metadata:
         raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
     if frozen and (manifest is None or config.get('latent_refiner',defaults['latent_refiner'])!='inherit'):
         raise ValueError('MOSS adapter refiner requires an equipped inherit source')

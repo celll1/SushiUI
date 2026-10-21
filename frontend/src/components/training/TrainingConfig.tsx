@@ -6499,7 +6499,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <option value="attach" disabled>Attach (Full only)</option><option value="detach" disabled>Remove (Full only)</option>
             </select>
             <button type="button" className="text-xs text-blue-400" onClick={inheritFrozenRefiner}>Use source refiner settings</button>
-            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires resident floating DiT weights and the same refiner for continuation and generation. Full training owns branch creation, resizing and updates.</p>
+            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires resident floating or declared decoded-weight INT8 ConvRot DiT execution and the same refiner for continuation and generation. Packed storage stays frozen; optimized ConvRot modes require a separate scope. Full training owns branch creation, resizing and updates.</p>
           </div>
         )}
 

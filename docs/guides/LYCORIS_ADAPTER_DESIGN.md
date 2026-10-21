@@ -29,7 +29,7 @@ all session-backed architectures without an architecture name list.
 
 DoHa and DoKr are enabled on MOSS floating targets and remain refused on other
 architectures. The [MOSS acceptance](../audits/MOSS_IMAGE_DECOMPOSED_LYCORIS_2026_10.md)
-records tested ownership, precision, transfer and continuation boundaries. A generation capability means
+records tested ownership, precision, transfer and continuation boundaries. MOSS also supports explicit owned ConvRot-to-FP32 materialization for DoRA/DoHa/DoKr through its [v3 contract](../audits/MOSS_IMAGE_DECOMPOSED_MATERIALIZATION_2026_10.md): generation installs actual floating bases before branch planning and restores the packed modules on unload. The shared quantized-base and stale-base guards remain unchanged. A generation capability means
 that a checkpoint can be loaded and applied; a training capability additionally
 means that the trainer can construct, save, resume, and reload it through that
 architecture's generation path.

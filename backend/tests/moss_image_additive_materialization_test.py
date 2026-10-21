@@ -10,7 +10,7 @@ from moss_image_relora_materialization_test import source,ROLES
 from moss_image_control_training_test import dataset,train
 
 
-def owner(root,folder,role,algorithm,*,resume=None,initial=None,optimizer='adamw',options=None):
+def owner(root,folder,role,algorithm,*,resume=None,initial=None,optimizer='adamw',options=None,decompose=False):
     from core.training.lora_trainer import LoRATrainer
     dit,bridge,text=ROLES[role]
     config=dict(seed=17,train_adapter=bridge,full_finetune_dequantize_int8_base=True,use_ema=True,
@@ -19,7 +19,7 @@ def owner(root,folder,role,algorithm,*,resume=None,initial=None,optimizer='adamw
     if initial:config['moss_adapter_initialization_path']=str(initial)
     return LoRATrainer(model_path=str(root/'base'),output_dir=str(folder),device='cpu',train_unet=dit,train_text_encoder=text,
         lora_rank=2,lora_alpha=3,lora_dtype='fp32',weight_dtype='fp32',training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
-        adapter_algorithm=algorithm,adapter_config=options or {},resume_from_checkpoint=resume,train_config=config)
+        adapter_algorithm=algorithm,weight_decompose=decompose,adapter_config=options or {},resume_from_checkpoint=resume,train_config=config)
 
 
 def cold(root,trainer,path,*,dtype=torch.float32):

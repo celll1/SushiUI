@@ -7530,6 +7530,24 @@ paths:
                   train_adapter: true
                   train_text_encoder: false
                   sample_every: 0
+              moss_materialized_dokr:
+                summary: FP32 MOSS DoKr from INT8 with decomposed-v3 lineage
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-dokr-materialized
+                  dataset_configs: [{dataset_id: 1}]
+                  adapter_algorithm: lokr
+                  weight_decompose: true
+                  full_finetune_dequantize_int8_base: true
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  lora_dtype: fp32
+                  mixed_precision: false
+                  train_unet: true
+                  train_adapter: true
+                  train_text_encoder: true
+                  sample_every: 0
               moss_fresh_materialized_lora:
                 summary: Fresh FP32 MOSS caption LoRA from an INT8 ConvRot base
                 value:
@@ -29510,8 +29528,9 @@ components:
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
             whose row is open, including MOSS with floating owned targets.
             MOSS checks only selected caption/DiT targets for packed ownership before loading,
-            permitting frozen packed complements. It refuses packed Qwen
-            ownership at TE installation. Native Control decomposed branches target
+            permitting frozen packed complements. Packed owned targets, including Qwen,
+            require explicit FP32 materialization under the decomposed-v3 contract;
+            without that opt-in, packed Qwen ownership refuses at TE installation. Native Control decomposed branches target
             floating caption/Qwen/visual layers; its frozen DiT may remain packed. Full export can
             supply a floating DiT base. MOSS also enables DoHa and DoKr for floating owned
             targets through the shared builder/codec. Other architecture rows retain
@@ -30704,13 +30723,17 @@ components:
             materialization requirements. MOSS ReLoRA
             also accepts this opt-in, materializing only owned DiT/caption/Qwen
             ConvRot targets to FP32 before adapter installation. Frozen unowned
-            targets retain packed storage; memory usage increases. MOSS additive
-            LoRA/LoHa/LoKr may use the same opt-in for a fresh run, decoding only selected
+            targets retain packed storage; memory usage increases. MOSS
+            LoRA/LoHa/LoKr and DoRA/DoHa/DoKr may use the same opt-in for a fresh run, decoding only selected
             owned ConvRot targets before installing adapters, or to inherit an initializer
             or resume checkpoint with its saved materialization declaration. Ordinary LoRA
             retains owned-convrot-fp32-v1; LoHa/LoKr use owned-convrot-fp32-additive-v2
-            with additive_fp32_v2 export and zero merge history. Decomposed branches
-            with weight_decompose=true remain refused for this opt-in. It requires
+            with additive_fp32_v2 export and zero merge history. DoRA/DoHa/DoKr use
+            owned-convrot-fp32-decomposed-v3 with decomposed_fp32_v3 export and zero
+            merge history. Generation temporarily installs owned FP32 base weights
+            for direction/norm evaluation, restores INT8 execution while inactive,
+            and restores original modules on unload. v3 stacks require matching
+            materialization records; incompatible base functions are refused. It requires
             FP32 base/training/LoRA, mixed_precision=false, matching ownership
             and the original frozen-source identity. The declaration persists
             through training saves and generation; no ReLoRA history is imported.

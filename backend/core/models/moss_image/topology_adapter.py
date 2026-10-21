@@ -196,7 +196,15 @@ def load_session(session,configs,model,component,extra_components=()):
     from .partition_global import GenerationTransaction
     global_transaction=GenerationTransaction(session,files,model,transaction.required)
     components=[component,*extra_components]
-    session.load(files,components)
+    from .decomposed_materialization import GenerationBases
+    floating=GenerationBases(session,files,model,components)
+    if hasattr(floating,'record'):session.unload(components)
+    floating.install()
+    try:session.load(files,components)
+    except BaseException:
+        floating.restore();raise
+    for owner in components:
+        session.own_cleanup(owner,lambda name=owner.name:floating.restore(name))
     restore_execution=None;restore_convrot=None;restore_fp8=None;restore_visual=None
     try:
         transaction.install()

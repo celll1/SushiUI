@@ -91,6 +91,7 @@ def load_components(path, *, torch_dtype=torch.bfloat16, text_encoder_path=None,
     from .optimizer_warmstart import ATTR as warmstart_attr
     warmstart=getattr(transformer,warmstart_attr,None)
     if warmstart is not None:provenance=dict(provenance or {},optimizer_warmstart=warmstart)
+    transformer._moss_source_context=dict(model_path=str(path),moss_image_component_paths={key:str(value) for key,value in paths.items()})
     return dict(model_type='moss_image',transformer=transformer.eval(),text_encoder=text_encoder,
                 tokenizer=tokenizer,vae=vae,scheduler=MOSSImageScheduler(),provenance=provenance,declared_vae=declared,codec_identity=declared or native_identity,
                 external_vision_source=str(entry(paths['transformer'])) if external_record is not None else None,external_vision_record=external_record,

@@ -4,10 +4,11 @@ from torch import nn
 
 FORMAT='owned-convrot-fp32-v1'
 ADDITIVE_FORMAT='owned-convrot-fp32-additive-v2'
+DECOMPOSED_FORMAT='owned-convrot-fp32-decomposed-v3'
 
 
 def export_tag(record):
-    return {FORMAT:'cumulative_fp32_v1',ADDITIVE_FORMAT:'additive_fp32_v2'}[record['format']]
+    return {FORMAT:'cumulative_fp32_v1',ADDITIVE_FORMAT:'additive_fp32_v2',DECOMPOSED_FORMAT:'decomposed_fp32_v3'}[record['format']]
 
 
 def read_record(metadata):
@@ -17,9 +18,9 @@ def read_record(metadata):
     try:
         record=json.loads(raw)
         if (not isinstance(record,dict) or set(record)!={'format','source_sha256','targets','execution_targets'}
-                or record['format'] not in (FORMAT,ADDITIVE_FORMAT)
+                or record['format'] not in (FORMAT,ADDITIVE_FORMAT,DECOMPOSED_FORMAT)
                 or metadata.get('moss_relora_export')!=export_tag(record)
-                or record['format']==ADDITIVE_FORMAT and metadata.get('moss_relora_merges')!='0'):
+                or record['format']!=FORMAT and metadata.get('moss_relora_merges')!='0'):
             raise ValueError()
         names=record['targets'];execution=record['execution_targets'];identity=record['source_sha256']
         if not isinstance(names,list) or any(not isinstance(name,str) for name in names) or len(set(names))!=len(names):raise ValueError()
@@ -34,7 +35,7 @@ def read_record(metadata):
 
 
 def prepare_lora(trainer,path):
-    """Prepare explicit FP32 bases for new or inherited additive adapters."""
+    """Prepare explicit FP32 bases for new or inherited adapters."""
     if hasattr(trainer,'relora_merge_every'):return
     from api.param_defaults import TRAINING_DEFAULTS as D
     from safetensors import safe_open
@@ -49,9 +50,9 @@ def prepare_lora(trainer,path):
     else:
         if metadata.get('model_type')!='moss_image':raise ValueError('MOSS inherited materialization requires a MOSS artifact')
         if not optin:raise ValueError('MOSS LoRA inherited ConvRot requires explicit floating materialization')
-    if (trainer.adapter.adapter_spec.weight_decompose or trainer.weight_dtype!=torch.float32
+    if (trainer.weight_dtype!=torch.float32
             or trainer.training_dtype!=torch.float32 or trainer.lora_dtype!=torch.float32 or trainer.mixed_precision):
-        raise ValueError('MOSS LoRA materialization requires additive FP32 LoRA/LoHa/LoKr and mixed_precision=false')
+        raise ValueError('MOSS LoRA materialization requires FP32 base/training/factors and mixed_precision=false')
     from .text_adapters import bind_frozen_identity
     if record is not None and record['source_sha256']!=bind_frozen_identity(trainer):
         raise ValueError('MOSS inherited materialization frozen-source identity differs')
@@ -104,7 +105,7 @@ def materialize_owned(trainer):
     for path,_,_,current in body:
         if path in execution and isinstance(current,ConvRotInt8Linear):current._force_dequant=True
     spec=trainer.adapter.adapter_spec
-    record_format=ADDITIVE_FORMAT if spec.algorithm in ('loha','lokr') else FORMAT
+    record_format=DECOMPOSED_FORMAT if spec.weight_decompose else ADDITIVE_FORMAT if spec.algorithm in ('loha','lokr') else FORMAT
     return dict(format=record_format,source_sha256=identity,targets=sorted(names),execution_targets=sorted(execution))
 
 

@@ -1,7 +1,7 @@
 # Eight-image native64 head diagnosis
 
-Status: real3-update preflights passed; original4000-update arm started. Final
-memorization results are pending. This is an extension of
+Status: original4000 completed and visually reviewed; swap4000 is running.
+Shared-head results are pending. This is an extension of
 the fresh native64 one-image result, not of production run184's legacy80 weights.
 See [the fixed protocol](../decisions/ANIMA_SMALLSET_HEAD_PROTOCOL.md).
 
@@ -78,3 +78,44 @@ children sequentially and has no production start/stop/resume/promotion calls.
 Settings and sample invariants are recorded for final comparison. Private model,
 optimizer, image/crop/matrix, latent, caption manifest and inventory files remain
 ignored. This audit and the protocol contain no teacher artwork or reproductions.
+
+## Original-Anima raw4000 control
+
+Completed exit0 at2026-10-21T14:42:05UTC, with4000 updates/500 exposures per image.
+Conditioner SHA is exactly unchanged; optimizer excludes the adapter. Ordinary
+native reload prediction MSE/max_abs is0. Codec identity and decoded training
+references remain exact. Training-stage time6214.688s includes the raw2000
+evaluation and final snapshot; peak allocated19.4842GiB. The raw final snapshot
+SHA256 is `fe1230c4cba642acf32fbe071e530358a24a1fbcbd5a457da0dc41b1ee7fd1b8`.
+
+All12 matrices were actually viewed: both seeds, first/last four trained images,
+full/face/clothing. At2000, geometry and local patterns are substantially wrong;
+at4000, all eight recover recognizable original composition and much finer
+hair/eyes/fabric/ornament details. Line hatching, fine hair strands, eye highlights,
+braids and clothing folds are reproduced without the previously discussed coarse
+swap-like block artifacts. Some small shifts and residual differences remain.
+
+Numbers below average eight TRAINED images times two seeds, referenced to the
+frozen original VAE reconstruction, without registration or image selection.
+
+| ROI | Raw2000 mean PSNR/SSIM | Raw4000 mean PSNR/SSIM | Raw4000 passing cases |
+|---|---:|---:|---:|
+| Full |11.0053/.56699|31.4551/.97576|10/16|
+| Content |10.2679/.43732|30.1901/.96987|9/16|
+| Face |10.5133/.31011|30.5904/.96493|11/16|
+| Clothing |9.9328/.31409|32.2384/.96229|13/16|
+
+The strict ALL-ROIs/BOTH-seeds28dB/.90 gate passes3/8 images (sample02/04/05),
+so the entire eight-image control is NOT a full numeric memorization pass.
+Worst face PSNR16.4625/SSIM.75580 show why aggregate means cannot establish
+universal success. The visual reproduction is much stronger than at2000, but
+500 exposures/image have not yet established the same complete memorization
+as the earlier1000-update one-image test. Treat remaining optimization/exposure
+budget and pixel alignment as open issues, not evidence of an original-Anima
+capacity limit. Continue the authorized matched swap/raw versus shared-head
+comparison; do not attribute all remaining error uniquely to VAE swap based on
+this incomplete native control. No criteria have been relaxed after observing it.
+
+run184 was read-only checked stopped153785 with no active training at14:59UTC.
+The private swap arm continues under the existing supervisor; no new GPU process
+was started by the review. Original matrices and per-image metrics remain ignored.

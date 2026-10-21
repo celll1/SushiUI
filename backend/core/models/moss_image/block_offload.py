@@ -50,6 +50,11 @@ class FrozenTrainingConductor(LayerOffloadConductor):
         super()._acquire(index)
 
 
+def check_adapter_refiner_ownership(model):
+    from .frozen_refiner import permitted
+    if not permitted(model):raise ValueError('MOSS streamed adapter lost its frozen-refiner binding')
+
+
 def check_refiner_ownership(model):
     if (getattr(model,'latent_detail_refiner',None) is None
             or getattr(model,'local_refiner_training_mode',None)!='refiner_only'
@@ -89,12 +94,21 @@ def setup_training_block_swap(trainer):
     from core.memory_management import LayerOffloadConductor
     conductor_class=(HostGradientConductor if stream_policy=='host-gradients' else RefreshableFrozenConductor
         if stream_policy=='merge-refresh' else RefinerFrozenConductor if refiner_frozen else FrozenTrainingConductor if frozen else LayerOffloadConductor)
+    from .frozen_refiner import ATTR
+    adapter_refiner=getattr(trainer.transformer,ATTR,None) is not None
+    if adapter_refiner:
+        check_adapter_refiner_ownership(trainer.transformer)
+        if not getattr(conductor_class,'frozen_base_only',False) or not getattr(conductor_class,'conventional_backward',False):
+            raise ValueError('MOSS frozen adapter refiner requires conventional frozen streaming')
     conductor=conductor_class(layers=trainer.transformer.layers,
         blocks_to_swap=trainer.blocks_to_swap,device=trainer.device,
         use_pinned_memory=trainer.use_pinned_memory,enable_prefetch=True,
         enable_activation_offload=False,ring_size=trainer.block_swap_ring_size)
     conductor.register_hooks()
     if stream_policy or refiner_frozen:conductor.attach_root(trainer.transformer)
+    if adapter_refiner:
+        conductor.hook_handles.append(trainer.transformer.register_forward_pre_hook(
+            lambda *_:check_adapter_refiner_ownership(trainer.transformer)))
     trainer.layer_offload_conductor=conductor
     trainer.transformer._layer_offload_conductor=conductor
 

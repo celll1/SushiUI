@@ -9,7 +9,7 @@ const tree = ts.createSourceFile('TrainingConfig.tsx', text, ts.ScriptTarget.Lat
 const expressions = {};
 let sanitize;
 function walk(node) {
-  if (ts.isVariableDeclaration(node) && ['mossRefinerChoice','mossFrozenRefiner','mossFrozenAdapterRefiner','mossFrozenBlockSwapAllowed'].includes(node.name.getText(tree))) {
+  if (ts.isVariableDeclaration(node) && ['mossRefinerChoice','mossFrozenRefiner','mossFrozenBlockSwapAllowed'].includes(node.name.getText(tree))) {
     expressions[node.name.getText(tree)] = node.initializer.getText(tree);
   }
   if (ts.isIfStatement(node) && node.expression.getText(tree).includes('mossFrozenBlockSwapAllowed')
@@ -17,7 +17,7 @@ function walk(node) {
   ts.forEachChild(node, walk);
 }
 walk(tree);
-assert.equal(Object.keys(expressions).length, 4);assert(sanitize);
+assert.equal(Object.keys(expressions).length, 3);assert(sanitize);
 function check(method, mode, attach, trainUnet, expected) {
   const writes=[];
   const context={trainingMethod:method,trainUnet,isMossImageModel:true,senseNovaBlockSwap:false,
@@ -37,4 +37,5 @@ for (const method of ['lora','controlnet']) test(`${method} retains existing fro
 test('ReLoRA still clears frozen H2D',()=>check('relora','refiner_only','attach',true,false));
 test('H2D checkbox uses the same eligibility as state sanitation',()=>assert.match(text,/baseModelArch === "flux2".*\|\| mossFrozenBlockSwapAllowed/));
 
-for (const method of ['lora','controlnet','relora']) test(`${method} inherited frozen refiner clears H2D`,()=>check(method,'base_only','inherit',true,false));
+for (const method of ['lora','controlnet']) test(`${method} inherited frozen refiner retains H2D`,()=>check(method,'base_only','inherit',true,true));
+test('ReLoRA frozen refiner still clears H2D',()=>check('relora','base_only','inherit',true,false));

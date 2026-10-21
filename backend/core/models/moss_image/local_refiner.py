@@ -121,10 +121,13 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     capture=repa_capture.get()
     if capture is not None and capture.model is model:
         validate_repa_mode(dict(repa_enable=True),getattr(model,'local_refiner_training_mode',getattr(model,'local_refiner_saved_mode',None)))
-    from .block_offload import RefinerFrozenConductor,check_refiner_ownership
+    from .block_offload import FrozenTrainingConductor,RefinerFrozenConductor,check_refiner_ownership
     conductor=getattr(model,'_layer_offload_conductor',None)
+    if getattr(conductor,'_closed',False):conductor=None
     frozen_refiner=isinstance(conductor,RefinerFrozenConductor) and not getattr(conductor,'_closed',True)
     if frozen_refiner:check_refiner_ownership(model)
+    adapter_stream=(inherited and isinstance(conductor,FrozenTrainingConductor)
+        and conductor.frozen_base_only and conductor.conventional_backward and not conductor._closed)
     packed=count_quantized_linears(model)
     packed_training=torch.is_grad_enabled() or model.training
     packed_owned=any(p.requires_grad for name,p in model.named_parameters() if not name.startswith('latent_detail_refiner.'))
@@ -135,7 +138,7 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
             or control is not None and not inference and not inherited
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
-            or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
+            or conductor is not None and not getattr(conductor,'cpu_gradient_masters',False) and not frozen_refiner and not adapter_stream
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
             or packed and (getattr(model,'_moss_dit_execution',None) is None

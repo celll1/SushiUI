@@ -16,8 +16,9 @@ def validate_options(config):
     explicit=config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config)
     if explicit and config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])!='base_only':
         raise ValueError('MOSS adapter refiner requires frozen base_only mode')
-    if config.get('blocks_to_swap',defaults['blocks_to_swap']) or config.get('loras') or config.get('controlnets'):
-        raise ValueError('MOSS adapter refiner requires resident execution without auxiliary adapters')
+    streaming_policy(config)
+    if config.get('loras') or config.get('controlnets'):
+        raise ValueError('MOSS adapter refiner cannot combine auxiliary adapters')
     from .fp8_base import settings as fp8_settings
     fp8_settings(config,config.get('training_method',defaults['training_method']))
     if config.get('qwen_convrot_training_forward',defaults['qwen_convrot_training_forward']) not in ('auto','dequant'):
@@ -56,7 +57,10 @@ def validate_metadata(metadata,model,*,required=False):
 
 def configure(trainer):
     model=trainer.transformer
-    validate_options(trainer.config)
+    from .partition_offload import trainer_method
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    validate_options(dict(trainer.config,training_method=trainer_method(trainer),
+        blocks_to_swap=getattr(trainer,'blocks_to_swap',trainer.config.get('blocks_to_swap',defaults['blocks_to_swap']))))
     from core.adapters import count_quantized_linears
     if count_quantized_linears(model):
         from .execution import metadata_for
@@ -136,3 +140,14 @@ def validate_fp8(model,*,exact=False):
         if exact:
             from .fp8_full import validate_function
             validate_function(layer.weight,layer.weight_scale,layer.bias,record['targets'][path]['function'])
+
+
+def streaming_policy(config):
+    from api.param_defaults import TRAINING_DEFAULTS as defaults
+    if not config.get('blocks_to_swap',defaults['blocks_to_swap']):return None
+    method=config.get('training_method',defaults['training_method'])
+    frozen=config.get('block_swap_h2d_only',defaults['block_swap_h2d_only'])
+    if method in ('lora','controlnet') and frozen:return 'h2d-only'
+    from .partition_offload import policy
+    if method=='relora' and not frozen and policy(config,method)=='merge-refresh':return 'merge-refresh'
+    raise ValueError('MOSS frozen adapter refiner requires H2D-only LoRA/Control or conventional ReLoRA merge-refresh')

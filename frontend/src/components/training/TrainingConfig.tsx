@@ -532,9 +532,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const mossFrozenRefiner = trainingMethod === "full_finetune" && trainUnet
     && (mossRefinerChoice === "attach" || mossRefinerChoice === "inherit")
     && (params.latent_refiner_training_mode ?? trainingDefaults?.latent_refiner_training_mode) === "refiner_only";
-  const mossFrozenAdapterRefiner = isMossImageModel
-    && ["lora", "relora", "controlnet"].includes(trainingMethod) && mossRefinerChoice === "inherit";
-  const mossFrozenBlockSwapAllowed = isMossImageModel && !mossFrozenAdapterRefiner
+  const mossFrozenBlockSwapAllowed = isMossImageModel
     && (trainingMethod === "lora" || trainingMethod === "controlnet" || mossFrozenRefiner);
   const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
@@ -6499,7 +6497,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <option value="attach" disabled>Attach (Full only)</option><option value="detach" disabled>Remove (Full only)</option>
             </select>
             <button type="button" className="text-xs text-blue-400" onClick={inheritFrozenRefiner}>Use source refiner settings</button>
-            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires resident floating, declared decoded-weight INT8 ConvRot or source-bound frozen FP8 DiT execution and the same refiner for continuation and generation. Packed storage stays frozen; optimized ConvRot modes require a separate scope. Full training owns branch creation, resizing and updates.</p>
+            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires floating, declared decoded-weight INT8 ConvRot or source-bound frozen FP8 DiT execution and the same refiner for continuation and generation. LoRA/Control can use H2D-only Block Swap; ReLoRA can use conventional merge-refresh with H2D-only disabled. The refiner and adapter leaves stay resident. Optimized ConvRot modes require a separate scope. Full training owns branch creation, resizing and updates.</p>
           </div>
         )}
 

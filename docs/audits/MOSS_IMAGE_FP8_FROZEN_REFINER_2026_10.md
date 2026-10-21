@@ -6,6 +6,9 @@ keeps its established floating merge owners and freezes only their complement.
 Refiner parameters remain floating and outside optimizer/EMA ownership; gradients
 cross the current prediction and restored-grid feature branch.
 
+The streaming refusal below is superseded for H2D-only LoRA/Control and
+conventional ReLoRA merge-refresh by [the streamed follow-up](MOSS_IMAGE_STREAMED_FROZEN_REFINER_2026_10.md).
+
 ## Contract
 
 The refiner retains its exact saved profile, codec/clock/tap manifest and weights.

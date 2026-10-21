@@ -145,6 +145,13 @@ class MossImageArchHandler(ArchHandler):
         if converted is not None:value=dict(value or {},relora_materialization=converted)
         frozen=getattr(trainer,'_moss_frozen_text_recipe',None)
         if frozen is not None:value=dict(value or {},qwen_frozen_conditioner=frozen)
+        from core.models.moss_image.frozen_refiner import ATTR,streaming_policy
+        refiner=getattr(trainer.transformer,ATTR,None)
+        if refiner is not None and getattr(trainer,'blocks_to_swap',0):
+            from core.models.moss_image.partition_offload import trainer_method
+            stream=streaming_policy(dict(config,training_method=trainer_method(trainer),blocks_to_swap=trainer.blocks_to_swap))
+            value=dict(value or {},frozen_refiner_stream=dict(format='moss-adapter-frozen-refiner-stream-v1',
+                policy=stream,resident='adapter-leaves-and-frozen-refiner',source=refiner))
         from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
         convrot=convrot_metadata(trainer)
         if convrot:value=dict(value or {},convrot_base_forward=convrot)

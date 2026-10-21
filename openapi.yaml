@@ -7472,6 +7472,27 @@ paths:
                   mixed_precision: false
                   gradient_checkpointing: true
                   sample_every: 0
+              moss_control_partial_initializer:
+                summary: MOSS Control updates caption and retains saved Qwen factors frozen
+                value:
+                  training_method: controlnet
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-control-partial
+                  dataset_configs: [{dataset_id: 1}]
+                  controlnet_type: lllite
+                  controlnet_pretrained_path: <PRIVATE_PATH>
+                  conditioning_mode: preprocessor
+                  bucket_strategy: resize
+                  latent_encoding_mode: swap_onthefly
+                  train_unet: false
+                  train_adapter: true
+                  train_text_encoder: false
+                  train_image_encoder: false
+                  adapter_algorithm: loha
+                  lora_rank: 8
+                  lora_alpha: 8
+                  adapter_lr: 0.0002
+                  sample_every: 0
               moss_caption_full:
                 summary: MOSS Full caption bridge with a frozen packed DiT
                 value:
@@ -30565,10 +30586,16 @@ components:
             adapter_lr controls those branches independently; optional Qwen/vision
             branches retain their own rates. The single artifact carries all branches
             and automatically applies the conditioning adapters globally in generation.
-            Continuation requires the same component ownership and frozen base.
+            Weights-only Control initialization may keep disabled saved caption/Qwen
+            components frozen while selected components train; matching adapter
+            algebra, rank/alpha and target layout are required. Frozen factors stay
+            self-contained and outside optimizer/EMA. Normal continuation requires
+            the saved component ownership and frozen base.
             Automatic generation and PNG moss_image_actual.control_text_adapters
             entries report format, declared components and stored_factor_dtypes;
             these describe stored adapter parameters separately from model dtype.
+            Partial artifacts additionally report component_updates for each stored
+            caption/Qwen-language/Qwen-visual component.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:
@@ -32457,7 +32484,7 @@ components:
         controlnet_pretrained_path:
           type: 'string'
           nullable: true
-          description: "Optional weights-only initialization checkpoint for a new run. MOSS accepts compatible decoder-rebound Control artifacts, retains initialization provenance and starts fresh optimizer/run state. Exact continuation uses resume_from_checkpoint and the saved frozen-base contract."
+          description: "Optional weights-only initialization checkpoint for a new run. MOSS accepts compatible decoder-rebound Control artifacts, retains initialization provenance and starts fresh optimizer/run state. With matching conditioning algorithm, rank, alpha and target layout, a new run can update selected caption/Qwen-language/Qwen-visual components while retaining other saved components frozen in the same artifact, outside optimizer and EMA. Exact continuation uses resume_from_checkpoint and preserves saved component ownership, settings and frozen-base contract."
         controlnet_init_from_unet:
           type: 'boolean'
           default: true

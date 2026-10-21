@@ -54,7 +54,8 @@ def build_branch(request):
     from core.rewiring.spec import META_SPEC
     structural=META_SPEC in request.file.metadata
     fixed_text=request.module_path.startswith('text_encoder.') and request.file.metadata.get('moss_text_update')=='frozen'
-    if branch is not SHAPE_MISMATCH and (structural or fixed_text):
+    from .control_conditioning import KEY as CONDITIONING
+    if branch is not SHAPE_MISMATCH and (structural or fixed_text or CONDITIONING in request.file.metadata):
         from .full_text import align_cpu_storage
         align_cpu_storage(nn.ParameterList(branch.trainable_parameters()))
     weights=request.file.unet_layer_weights

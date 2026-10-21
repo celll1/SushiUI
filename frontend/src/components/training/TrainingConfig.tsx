@@ -3570,7 +3570,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm" />}
               <p className="text-xs text-gray-500 mt-1">Initialize weights from an existing checkpoint. Exact continuation uses the run&apos;s resume setting.</p>
               {isMossImageModel && <p className="text-xs text-gray-500 mt-1">decoder更新後のControlは、対応するdecoder反映済みモデルを選び、変換で作成したpathを指定します。新規学習の初期重みとして使い、optimizerや学習位置は引き継ぎません。</p>}
-              {isMossImageModel && <p className="text-xs text-gray-500 mt-1">Existing Qwen adapters remain active and frozen. Enable Train Text Encoder to update them on a fresh run; exact resume preserves saved ownership.</p>}
+              {isMossImageModel && <p className="text-xs text-gray-500 mt-1">Saved caption/Qwen components stay active when frozen. On a new run, enable the caption bridge, text encoder or visual encoder components to update; disabled saved components remain outside optimizer/EMA. Adapter algebra and rank/alpha must match. Exact resume preserves saved ownership.</p>}
             </div>
 
             {controlnetType === "lllite" && (

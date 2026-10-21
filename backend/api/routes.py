@@ -17194,7 +17194,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
 
         # LoRA-specific fields are None for non-LoRA jobs
         if (field_name in _LORA_ONLY_FIELDS and job not in {"lora","relora"}
-                and not (job=="controlnet" and train.get("train_text_encoder") and "linear" in network)):
+                and not (job=="controlnet" and "linear" in network)):
             result[field_name] = None
             continue
 

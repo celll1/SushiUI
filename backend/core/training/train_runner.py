@@ -1176,6 +1176,16 @@ def _assert_training_scope_is_nonempty(
     )
 
 
+def _control_conditioning_config(network_config,train_config,base_model_path):
+    from core.model_loader import ModelLoader
+    from core.models.moss_image.control_conditioning import selected_config
+    if (train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])
+            or ModelLoader.detect_model_type(base_model_path)=='moss_image' and selected_config(train_config)):
+        from core.models.moss_image.control_text import from_network
+        return from_network(network_config,train_config)
+    return train_config
+
+
 def _assert_adapter_algebra_contract(
     network_type: str, network_config: Dict[str, Any], base_model_path: str,
     train_config: Dict[str, Any]
@@ -1207,8 +1217,9 @@ def _assert_adapter_algebra_contract(
     if spec.is_ordinary_lora:
         return
     from core.model_loader import ModelLoader
-    text_control=(network_type=='controlnet' and train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder'])
-        and ModelLoader.detect_model_type(base_model_path)=='moss_image')
+    from core.models.moss_image.control_conditioning import selected_config
+    text_control=(network_type=='controlnet' and ModelLoader.detect_model_type(base_model_path)=='moss_image'
+        and selected_config(train_config))
     if network_type != 'lora' and not text_control:
         # ReLoRA merges and reinitializes the branch and resets optimizer state;
         # neither is defined for a Hadamard or Kronecker factorization, nor for a
@@ -4828,9 +4839,7 @@ def main():
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
             optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding')
 
-            if train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
-                from core.models.moss_image.control_text import from_network
-                train_config=from_network(network_config,train_config)
+            train_config=_control_conditioning_config(network_config,train_config,run.base_model_path)
             trainer = ControlNetTrainer(
                 model_path=run.base_model_path,
                 output_dir=run.output_dir,

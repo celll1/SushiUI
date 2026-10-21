@@ -29,7 +29,7 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         from core.models.moss_image.control_global import install_training
         install_training(self,control)
         from core.models.moss_image.control_text import install
-        install(self)
+        install(self,getattr(owner,'_controlnet_resume_path',None) or pretrained_path)
         from core.models.moss_image.convrot_training import configure_training
         configure_training(owner)
         control._moss_convrot_record=deepcopy((getattr(owner,'moss_convrot_report',None) or {}).get('record'))
@@ -47,8 +47,9 @@ class MossImageControlAdapter(BaseControlNetAdapter):
 
     def setup_trainable_parameters(self,controlnet):
         from core.training.repa import projector_param_groups
+        from core.models.moss_image.control_conditioning import mutable_layers
         return [dict(params=[parameter for parameter in controlnet.parameters() if parameter.requires_grad],lr=self.trainer.unet_lr,
-            name='controlnet',component='controlnet')]+([] if self.text_adapter is None else self.text_adapter.arch_param_groups(self.text_layers))+projector_param_groups(self.trainer,label='MOSS Control')
+            name='controlnet',component='controlnet')]+([] if self.text_adapter is None else self.text_adapter.arch_param_groups(mutable_layers(self)))+projector_param_groups(self.trainer,label='MOSS Control')
 
     def save_checkpoint(self,controlnet,step,epoch,output_path):
         from core.models.moss_image.schedule_free_export import save

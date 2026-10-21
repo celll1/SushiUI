@@ -141,6 +141,8 @@ class MossImageArchHandler(ArchHandler):
                 topology=getattr(getattr(trainer,'transformer',None),'_residual_unet_spec',None),
                 weight_dtype=str(getattr(trainer,'weight_dtype',None)),lora_dtype=str(getattr(trainer,'lora_dtype',None)),
                 training_dtype=str(getattr(trainer,'training_dtype',None)),mixed_precision=getattr(trainer,'mixed_precision',None)))
+        conditioning=getattr(trainer,'_moss_control_conditioning_recipe',None)
+        if conditioning is not None:value=dict(value or {},control_conditioning=conditioning)
         converted=getattr(trainer,'_moss_relora_materialization',None)
         if converted is not None:value=dict(value or {},relora_materialization=converted)
         frozen=getattr(trainer,'_moss_frozen_text_recipe',None)
@@ -238,6 +240,10 @@ class MossImageArchHandler(ArchHandler):
         queue(trainer,state)
 
     def validate_training_runtime_recipe(self,trainer,saved,current):
+        previous_conditioning=saved.get('control_conditioning') if isinstance(saved,dict) else None
+        active_conditioning=current.get('control_conditioning') if isinstance(current,dict) else None
+        if previous_conditioning!=active_conditioning:
+            raise ValueError('MOSS Control conditioning ownership or settings differ from the saved run')
         if (saved.get('native_references') if isinstance(saved,dict) else None)!=(current.get('native_references') if isinstance(current,dict) else None):
             raise ValueError('MOSS reference conditioning or source manifest differs from the saved run')
         previous=saved.get('schedule_free') if isinstance(saved,dict) else None

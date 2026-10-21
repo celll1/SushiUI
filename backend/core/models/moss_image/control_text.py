@@ -43,10 +43,17 @@ def split(tensors,metadata):
                 or any(key.startswith('lora_unet_') and key not in text for key in tensors)):
             raise ValueError('MOSS Control conditioning adapters require caption/Qwen targets only')
     elif not text_only(metadata,text):raise ValueError('MOSS Control requires TE-only adapter targets')
+    from .control_conditioning import read as read_ownership
+    read_ownership(metadata,text)
     return {key:value for key,value in tensors.items() if key not in text},text
 
 
-def install(adapter):
+def install(adapter,source=None):
+    from .control_conditioning import installation
+    with installation(adapter,source):_install(adapter)
+
+
+def _install(adapter):
     owner=adapter.trainer
     adapter.text_adapter=None;adapter.text_layers={}
     adapter.frozen_text=None;adapter.frozen_session=None
@@ -90,23 +97,26 @@ def export(adapter,step,epoch):
     if adapter.text_adapter is None:return {},{}
     from core.training.adapters.base_adapter import base_latent_metadata
     text=adapter.text_adapter
-    bridge=adapter.trainer.config.get('train_adapter') is True
+    bridge=any(name.startswith(BRIDGE_PREFIX) for name in adapter.text_layers)
     metadata={**text.adapter_spec.metadata(),**base_latent_metadata(adapter.trainer),
         **text.checkpoint_metadata(adapter.text_layers,step,epoch),KEY:BRIDGE_FORMAT if bridge else VISION_FORMAT if getattr(adapter.trainer,'_moss_visual_record',None) else FORMAT,UPDATE:'trainable'}
     if bridge:
         from .text_adapters import bind_frozen_identity,ownership
         metadata.update(moss_lora_layout='paths-v2',moss_text_base_sha256=bind_frozen_identity(adapter.trainer),
             moss_text_scope=json.dumps(ownership(adapter.trainer),sort_keys=True))
-    return metadata,text.export_state_dict(adapter.text_layers)
+    tensors=text.export_state_dict(adapter.text_layers)
+    from .control_conditioning import metadata as ownership_metadata,payload
+    tensors=payload(adapter,tensors)
+    return ownership_metadata(adapter,metadata,tensors),tensors
 
 
 def restore(adapter,tensors,metadata,*,resuming=True,path=None):
     _,text=split(tensors,metadata)
     update=metadata.get(UPDATE,'trainable')
-    if update not in ('trainable','frozen'):raise ValueError('Invalid MOSS Control text update mode')
+    if update not in ('trainable','frozen','mixed'):raise ValueError('Invalid MOSS Control text update mode')
     from .vision_training import active as visual_active
     trainable=bool(adapter.trainer.config.get('train_adapter') is True or adapter.trainer.train_text_encoder or visual_active(adapter.trainer))
-    if resuming and text and (update=='trainable')!=trainable:
+    if resuming and text and (update in ('trainable','mixed'))!=trainable:
         raise ValueError('MOSS Control continuation requires the same text adapter ownership')
     if text and not trainable:
         return inherit_frozen(adapter,path,text,metadata,resuming=resuming)
@@ -123,33 +133,44 @@ def restore(adapter,tensors,metadata,*,resuming=True,path=None):
     from .text_adapters import bind_frozen_identity,ownership
     if resuming and metadata.get('moss_text_base_sha256')!=bind_frozen_identity(owner):
         raise ValueError('MOSS Control text continuation requires the same frozen base and tokenizer')
-    if metadata.get('moss_text_scope')!=json.dumps(ownership(owner),sort_keys=True):
+    if resuming and metadata.get('moss_text_scope')!=json.dumps(ownership(owner),sort_keys=True):
         raise ValueError('MOSS Control text continuation requires the same component scope')
     for key,value in target.adapter_spec.metadata().items():
         if metadata.get(key)!=value:raise ValueError('MOSS Control text adapter specification differs from this run')
     expected=target.export_state_dict(adapter.text_layers)
-    if set(text)!=set(expected):raise ValueError('MOSS Control text adapter target scope differs from this run')
+    from .control_conditioning import component,bind
+    states=getattr(adapter,'conditioning_components',None)
+    if states is None or resuming:
+        valid=set(text)==set(expected)
+    else:
+        supplied={component(key) for key in text}
+        valid=set(text)=={key for key in expected if component(key) in supplied}
+    if not valid:raise ValueError('MOSS Control text adapter target scope differs from this run')
     for key,value in text.items():
         other=expected[key]
         if value.shape!=other.shape or not value.is_floating_point() or not torch.isfinite(value).all():
             raise ValueError('Invalid MOSS Control text tensor: '+key)
         if key.endswith('.alpha') and not torch.equal(value.float(),other.float()):
             raise ValueError('MOSS Control text alpha differs from this run')
-    prepared=[]
-    for name,layer in adapter.text_layers.items():
-        values={key:text[name+'.'+key].to(value) for key,value in layer.branch_tensors().items()}
-        if any(not torch.isfinite(value).all() for value in values.values()):raise ValueError('MOSS Control text tensor overflow')
-        prepared.append((layer,values,{key:value.detach().clone() for key,value in layer.branch_tensors().items()}))
-    try:
-        for layer,values,_ in prepared:layer.load_tensors(values)
-    except BaseException:
-        with torch.no_grad():
-            for layer,_,previous in prepared:
-                constants=layer.spec_constants()
-                for key,value in layer.branch_tensors().items():
-                    if key in constants:layer.load_spec_constant(key,previous[key])
-                    else:value.copy_(previous[key])
-        raise
+    from .control_conditioning import frozen_precision
+    with frozen_precision(adapter,text):
+        prepared=[]
+        for name,layer in adapter.text_layers.items():
+            if not any(key.startswith(name+'.') for key in text):continue
+            values={key:text[name+'.'+key].to(value) for key,value in layer.branch_tensors().items()}
+            if any(not torch.isfinite(value).all() for value in values.values()):raise ValueError('MOSS Control text tensor overflow')
+            prepared.append((layer,values,{key:value.detach().clone() for key,value in layer.branch_tensors().items()}))
+        try:
+            for layer,values,_ in prepared:layer.load_tensors(values)
+            if states is not None:bind(adapter,text)
+        except BaseException:
+            with torch.no_grad():
+                for layer,_,previous in prepared:
+                    constants=layer.spec_constants()
+                    for key,value in layer.branch_tensors().items():
+                        if key in constants:layer.load_spec_constant(key,previous[key])
+                        else:value.copy_(previous[key])
+            raise
 
 
 def payload_digest(tensors,metadata):
@@ -254,6 +275,9 @@ def generation_configs(records,explicit,resolve_lora):
                     details=dict(format=BRIDGE_FORMAT,components=components,
                         stored_factor_dtypes=sorted({handle.get_slice(key).get_dtype() for key in keys if not key.endswith('.alpha')}))
         except (OSError,SafetensorError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
+        from .control_conditioning import read as read_updates
+        updates=read_updates(metadata)
+        if updates is not None:details['component_updates']=updates['components']
         if KEY not in metadata or path in selected or not record.get('strength',D['strength']):continue
         if metadata[KEY] not in (FORMAT,VISION_FORMAT,BRIDGE_FORMAT):raise ValueError('Unsupported MOSS Control text adapter format')
         result.append(dict(path=str(path),apply_to_unet=metadata[KEY]==BRIDGE_FORMAT,apply_to_text_encoder=True))

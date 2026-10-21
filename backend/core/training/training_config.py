@@ -1478,7 +1478,8 @@ class TrainingConfigGenerator:
             },
         }
 
-        if arch=='moss_image' and p.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']):
+        from core.models.moss_image.control_conditioning import selected_config
+        if arch=='moss_image' and selected_config(p):
             network=config['config']['process'][0]['network']
             from core.models.moss_image.control_text import NETWORK_FIELDS
             for param,key in NETWORK_FIELDS:

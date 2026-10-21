@@ -8,9 +8,12 @@ def validate(value, regions):
     items = value.get('multiscale_regions', [])
     if not isinstance(items, list) or len(items) > 64:
         raise ValueError('Multiscale regions require a bounded list')
-    if items and (value['architecture'] not in ARCHITECTURES or value.get('parent_grid')
-                  or value.get('preserve_output')):
+    if items and (value['architecture'] not in ARCHITECTURES or value.get('preserve_output')):
         raise ValueError('Multiscale regions require an explicit image condition port without teacher replay')
+    if items and value.get('parent_grid'):
+        from core.models.components.parent_grid import ParentGrid
+        if ParentGrid.read(value['parent_grid']).dimensions != 2:
+            raise ValueError('Multiscale parent regions require a two-dimensional image grid')
     known = {r['id']: r for r in regions}
     phases = value.get('phase_regions', [])
     if not isinstance(phases, list):

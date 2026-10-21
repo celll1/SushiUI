@@ -186,3 +186,38 @@ def test_phase_and_compact_regions_cannot_overlap():
     model,_=construct(teacher,'anima',dict(remove=[],insert=[],phase_regions=['middle']))
     with pytest.raises(ValueError):construct(model,'anima',dict(remove=[],insert=[],
         multiscale_regions=[dict(region='middle',width=8)]))
+
+
+@pytest.mark.parametrize('checkpoint',[False,True])
+def test_native_parent_grid_keeps_fine_condition_gradients_and_initial_output(checkpoint):
+    from core.models.components.parent_grid import ParentGrid
+    from core.rewiring.parent_grid import install
+    teacher,forward=source()
+    port=port_for('anima').topology_port()
+    spec=validate_spec(dict(teacher._residual_unet_spec,parent_grid=ParentGrid(16,32).declaration()))
+    port.restore_topology(teacher,spec);install(teacher,spec,'anima')
+    with torch.no_grad():teacher.parent_token_io.features.fine_input.weight.normal_(std=.03)
+    student,plan=construct(teacher,'anima',dict(remove=[],insert=[],
+        multiscale_regions=[dict(region='middle',width=8)]))
+    with torch.no_grad():expected,actual=forward(teacher),forward(student)
+    torch.testing.assert_close(actual,expected,rtol=0,atol=0)
+    if checkpoint:
+        student.train()
+        for block in student.blocks:block.gradient_checkpoint_mode='standard'
+    shapes=[];stage=student.rewiring_multiscale.regions['middle']
+    h1=student.blocks[2].register_forward_pre_hook(lambda m,a:shapes.append(tuple(a[0].shape)))
+    h2=stage.steps['2'].register_forward_pre_hook(lambda m,a:shapes.append(tuple(a[0].shape)))
+    try:forward(student).float().square().mean().backward()
+    finally:h1.remove();h2.remove()
+    assert shapes[:2]==[(1,1,4,4,24),(1,8,8,8)]
+    assert stage.steps['2'].conv2.weight.grad.abs().sum()>0
+    assert stage.steps['2'].feedback.weight.grad.abs().sum()>0
+    assert plan['target_topology']['parent_grid']==spec['parent_grid']
+
+
+def test_multiscale_parent_grid_rejects_temporal_only_geometry():
+    from core.models.components.parent_grid import ParentGrid
+    teacher,_=source()
+    with pytest.raises(ValueError,match='two-dimensional'):
+        validate_spec(dict(teacher._residual_unet_spec,parent_grid=ParentGrid(16,32,1).declaration(),
+                           multiscale_regions=[dict(region='middle',width=8)]))

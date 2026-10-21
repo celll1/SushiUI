@@ -6,6 +6,9 @@ selection remain available. This port preserves MOSS-specific depth history,
 operator mappings, lifecycle release, private recipe filtering and explicit
 RoPE token-axis handling rather than replacing those paths with main's versions.
 
+The original Parent refusal below is superseded by the [2026-10-21 Parent
+compact port](MOSS_IMAGE_PARENT_MULTISCALE_2026_10.md); other refusals remain.
+
 ## Execution and artifact contract
 
 A disjoint, unnested 2x2 pooled interval retains its pretrained coarse DiT

@@ -13621,7 +13621,7 @@ components:
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: [], description: 'MOSS joint spatial attention replacements. Native Q/K/V, modulation, caption updates, output projection and FFN stay installed; new spatial operators require calibration.'}
         phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
-        multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Compact high-resolution dense ResNet states beside inherited coarse native blocks; no full-width high-resolution FFN inside the interval}
+        multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Compact high-resolution dense ResNet states beside inherited coarse native blocks, including supported 2D Parent grids; no full-width high-resolution FFN inside the interval}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
       type: object
@@ -13950,7 +13950,7 @@ components:
             properties:
               region: {type: string}
               width: {type: integer, minimum: 1, maximum: 16384}
-          description: Narrow high-resolution ResNet state beside native pooled DiT blocks. Fine state is encoded/decoded once per region; dense FFNs execute on the coarse grid. Requires an explicit timestep condition port. Anima images and MOSS joint streams.
+          description: Narrow high-resolution ResNet state beside native pooled DiT blocks. Fine state is encoded/decoded once per region; dense FFNs execute on the coarse grid. Requires an explicit timestep condition port. Anima images and MOSS joint streams, including 2D Parent image grids with transported condition/checkpoint context. Nested, phase-overlapped, teacher-replay and compressed-skip replay combinations remain refused.
         detail_skip:
           type: string
           enum: [identity, adaptive_parent_v1]

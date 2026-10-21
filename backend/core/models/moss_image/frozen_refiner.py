@@ -21,8 +21,8 @@ def validate_options(config):
         raise ValueError('MOSS adapter refiner cannot combine auxiliary adapters')
     from .fp8_base import settings as fp8_settings
     fp8_settings(config,config.get('training_method',defaults['training_method']))
-    if config.get('qwen_convrot_training_forward',defaults['qwen_convrot_training_forward']) not in ('auto','dequant'):
-        raise ValueError('MOSS frozen adapter refiner requires decoded ConvRot execution')
+    from .convrot_training import settings as convrot_settings
+    convrot_settings(config,config.get('training_method',defaults['training_method']))
     for name in ('fbcache_enable','spectrum_enable'):
         if config.get(name):raise ValueError('MOSS adapter refiner cannot use training prediction caches')
 
@@ -100,10 +100,10 @@ def permitted(model):
     from core.adapters import count_quantized_linears
     if count_quantized_linears(model):
         from .execution import metadata_for
-        from .convrot_training import packed
+        from .convrot_training import packed,refiner_execution
         layers=packed(model)
-        if count_quantized_linears(model)!=len(layers) or not metadata_for(model):
-            raise ValueError('MOSS frozen-refiner training requires declared decoded ConvRot')
+        if count_quantized_linears(model)!=len(layers) or not (metadata_for(model) or refiner_execution(model)):
+            raise ValueError('MOSS frozen-refiner training requires declared decoded or optimized ConvRot')
         if any(value.requires_grad for layer in layers.values() for value in (*layer.parameters(),*layer.buffers())):
             raise ValueError('MOSS frozen-refiner ConvRot storage must remain frozen')
     validate_fp8(model)

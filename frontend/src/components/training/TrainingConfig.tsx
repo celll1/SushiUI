@@ -6497,7 +6497,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <option value="attach" disabled>Attach (Full only)</option><option value="detach" disabled>Remove (Full only)</option>
             </select>
             <button type="button" className="text-xs text-blue-400" onClick={inheritFrozenRefiner}>Use source refiner settings</button>
-            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires floating, declared decoded-weight INT8 ConvRot or source-bound frozen FP8 DiT execution and the same refiner for continuation and generation. LoRA/Control can use H2D-only Block Swap; ReLoRA can use conventional merge-refresh with H2D-only disabled. The refiner and adapter leaves stay resident. Optimized ConvRot modes require a separate scope. Full training owns branch creation, resizing and updates.</p>
+            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires floating, declared decoded-weight INT8 ConvRot or source-bound frozen FP8 DiT execution and the same refiner for continuation and generation. LoRA/Control can use H2D-only Block Swap; ReLoRA can use conventional merge-refresh with H2D-only disabled. The refiner and adapter leaves stay resident. LoRA also supports explicit transient/cached/prefetched ConvRot BF16 with the existing CUDA/BF16 requirements. Cached modes cannot combine with Block Swap. Full training owns branch creation, resizing and updates.</p>
           </div>
         )}
 

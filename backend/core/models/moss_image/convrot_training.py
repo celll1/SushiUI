@@ -117,6 +117,23 @@ def configure_training(trainer):
     return report
 
 
+def refiner_execution(model):
+    report=getattr(model,'_moss_convrot_report',None)
+    if not isinstance(report,dict) or not isinstance(report.get('mode'),str) or report['mode'] not in OPTIMIZED:return False
+    try:record=read_record({KEY:json.dumps(report.get('record'))})
+    except (TypeError,ValueError) as exc:
+        raise ValueError('Invalid MOSS frozen-refiner optimized ConvRot declaration') from exc
+    layers=packed(model);mode=report['mode']
+    if record['base_function']!='convrot_bf16' or set(record['targets'])!=set(layers):
+        raise ValueError('MOSS frozen-refiner optimized ConvRot targets/function changed')
+    for path,child in layers.items():
+        if (child.compute_dtype!=torch.bfloat16 or child._force_dequant or child._frozen_training_fused is not True
+                or child._frozen_training_cached_backward!=(mode=='cached_bf16')
+                or child._frozen_training_prefetch_backward!=(mode=='prefetch_bf16')):
+            raise ValueError('MOSS frozen-refiner optimized ConvRot execution changed: '+path)
+    return True
+
+
 def checkpoint_metadata(trainer):
     report=getattr(trainer,'moss_convrot_report',None)
     return {} if not report or report['record'] is None else {KEY:json.dumps(report['record'],sort_keys=True)}

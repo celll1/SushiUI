@@ -1,5 +1,7 @@
 # MOSS packed frozen-refiner adapter training
 
+The optimized ConvRot refusal recorded here is superseded by [optimized frozen-refiner acceptance](MOSS_IMAGE_OPTIMIZED_FROZEN_REFINER_2026_10.md); other boundaries remain.
+
 Equipped MOSS models with declared decoded-weight ConvRot DiTs can inherit their
 frozen local refiner during resident LoRA/LoHa/LoKr and native Control training.
 The existing ReLoRA opt-in still materializes only owned merge targets; remaining

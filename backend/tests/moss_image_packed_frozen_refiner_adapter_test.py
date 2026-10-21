@@ -172,6 +172,6 @@ def test_packed_refiner_runtime_drift_refuses(tmp_path,damage):
 
 
 @pytest.mark.parametrize('mode',['transient_bf16','cached_bf16','prefetch_bf16'])
-def test_refiner_optimized_convrot_remains_explicitly_refused(mode):
-    with pytest.raises(ValueError,match='decoded ConvRot'):
-        policy.validate_options(dict(latent_refiner='inherit',qwen_convrot_training_forward=mode))
+def test_refiner_optimized_convrot_requires_explicit_bf16(mode):
+    with pytest.raises(ValueError,match='BF16'):
+        policy.validate_options(dict(latent_refiner='inherit',qwen_convrot_training_forward=mode,weight_dtype='fp32',training_dtype='fp32'))

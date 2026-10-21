@@ -141,7 +141,7 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             or conductor is not None and not getattr(conductor,'cpu_gradient_masters',False) and not frozen_refiner and not adapter_stream
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
-            or packed and (getattr(model,'_moss_dit_execution',None) is None
+            or packed and (not inherited and getattr(model,'_moss_dit_execution',None) is None
                 or packed_training and not inherited and (packed_mode!='refiner_only' or packed_owned))
             or not inference and not inherited and any(is_adapter_covered(layer) for layer in model.modules())):
         raise ValueError("MOSS local refiner requires compatible floating or declared decoded ConvRot execution, admitted training ownership and no prediction reuse")

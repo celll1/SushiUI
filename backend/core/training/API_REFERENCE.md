@@ -2517,3 +2517,15 @@ training does not divide by sigma; sigma0 is valid. Fresh local refiners declare
 an x0 port. The new time projection shares `vae_swap_io_lr_factor` with the
 native readout. Fitting is approximate and does not establish image quality;
 see `docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`.
+
+
+MOSS inherited frozen-refiner LoRA also accepts explicit `transient_bf16`,
+`cached_bf16` and `prefetch_bf16` ConvRot execution with CUDA and BF16
+weights/training. Cached modes refuse Block Swap; transient may use the existing
+H2D-only path. The refiner remains frozen and resident. Source/refiner identity
+and the selected base function bind save/resume/generation; live execution drift
+refuses before joint layers. Full/ReLoRA/Control optimized overrides, FP8 with an
+explicit ConvRot override, and refiner creation/updates through LoRA remain
+refused. CPU substitutes exercise the real frozen autograd nodes and artifact
+wiring; physical CUDA performance/quality remains unverified. See
+`docs/audits/MOSS_IMAGE_OPTIMIZED_FROZEN_REFINER_2026_10.md`.

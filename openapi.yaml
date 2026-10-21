@@ -813,7 +813,7 @@ paths:
         `controlnet_item`, `reference_guide` and `style_transfer` contain initial UI entry defaults.
         Style entry defaults also include style_late_release, signed-integer style_rope_offset and style_guidance_scale; zero preserves classic behavior.
         `controlnet_item` mirrors ControlNetConfig optional-field defaults, including range 0-1000.
-        Native MOSS Control uses the existing ControlNet transport with native artifact metadata and MMB block names; artifacts with global summaries also expose GLOBAL to weight their source-bound output difference. Equipped local refiners support compatible generation-time adapters and Control in eval/no-grad execution, including source-bound global-summary payloads. The refiner consumes the conditioned restored-grid features; source, topology, codec, algebra and separate training ownership checks remain enforced.
+        Native MOSS Control replays a declared ConvRot base function during active Control windows and records it in result metadata; incompatible mixed LoRA/Control/FP8 base functions refuse before Control installation. It uses the existing ControlNet transport with native artifact metadata and MMB block names; artifacts with global summaries also expose GLOBAL to weight their source-bound output difference. Equipped local refiners support compatible generation-time adapters and Control in eval/no-grad execution, including source-bound global-summary payloads. The refiner consumes the conditioned restored-grid features; source, topology, codec, algebra and separate training ownership checks remain enforced.
         Style Transfer uses strength 0.75, AdaIN 0.6, range 0-1000 and automatic
         native block ranges; existing ControlNet request-field defaults are unchanged.
         The frontend fetches this at startup and applies it when no localStorage
@@ -7100,6 +7100,28 @@ paths:
                   lora_dtype: fp32
                   optimizer: adamw
                   gradient_checkpointing: true
+                  qwen_convrot_training_forward: prefetch_bf16
+                  qwen_convrot_backward_cache_blocks: 2
+                  qwen_convrot_backward_prefetch_depth: 1
+                  blocks_to_swap: 0
+                  sample_every: 0
+              moss_convrot_control:
+                summary: MOSS native outpaint Control with a bounded frozen ConvRot cache
+                value:
+                  training_method: controlnet
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-convrot-control
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1200
+                  controlnet_type: lllite
+                  conditioning_mode: outpaint
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  optimizer: adamw
+                  gradient_checkpointing: true
+                  gradient_accumulation_steps: 3
+                  multi_noise_timesteps: 2
+                  use_ema: true
                   qwen_convrot_training_forward: prefetch_bf16
                   qwen_convrot_backward_cache_blocks: 2
                   qwen_convrot_backward_prefetch_depth: 1
@@ -29679,12 +29701,12 @@ components:
             Ming includes noise/context refiners and main layers in the bounded
             block mapping. Ming performance is not yet measured. Cached modes
             cannot be combined with block swap; full finetuning uses dequant.
-            MOSS LoRA supports explicit dequant/transient_bf16/cached_bf16/prefetch_bf16.
+            MOSS LoRA/Control support explicit dequant/transient_bf16/cached_bf16/prefetch_bf16.
             MOSS auto preserves existing native behavior. Optimized MOSS overrides
             require a frozen packed DiT, CUDA and BF16 weights/training. Explicit
-            overrides refuse Full/ReLoRA/Control. MOSS artifacts bind the base
+            overrides refuse Full/ReLoRA. MOSS artifacts bind the base
             function across resume/generation; caches are not saved. An equipped frozen
-            refiner may be inherited in base_only mode with these explicit LoRA
+            refiner may be inherited in base_only mode with these explicit LoRA/Control
             overrides. CPU wiring
             acceptance does not establish CUDA speed, VRAM or quality.
         qwen_convrot_backward_cache_blocks:
@@ -32106,7 +32128,7 @@ components:
           enum: [joint, refiner_only, base_only]
           default: joint
           example: refiner_only
-          description: Update both existing scope and branch, only the branch, or only the existing scope. MOSS LoRA/ReLoRA/Control may inherit an equipped frozen refiner in base_only mode with a resident floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT; quantized storage stays frozen. LoRA additionally accepts explicit transient_bf16/cached_bf16/prefetch_bf16 with the existing CUDA/BF16 and cache-versus-swap requirements; the refiner remains frozen and artifacts bind the selected base function. LoRA/Control can use conventional H2D-only Block Swap, and ReLoRA can use conventional merge-refresh with H2D-only disabled; refiner and adapter leaves remain resident. New branches and refiner updates/resizing/removal remain Full contracts. Omitted adapter-mode selection resolves to base_only; explicit joint/refiner_only refuses. Structural/mode transitions require an optimizer boundary and preserve inactive moments. MOSS Full may attach a fresh zero-output branch in base_only mode, retaining it frozen in checkpoints for later joint or refiner_only activation. In refiner_only, a frozen INT8 ConvRot DiT can retain its packed storage under the declared decoded-weight execution contract; resident or frozen H2D streaming keeps refiner and owned conditioners floating. Mutable DiT modes still require explicit materialization. Omitted or internally defaulted MOSS refiner mode inherits the saved header before optimizer/offload admission; an explicit mode overrides it. Generated YAML and edit parameters report the resolved mode while retaining its omission provenance. Repeating an unchanged Parent declaration does not materialize an unowned packed DiT. Codec or structural edits retain their separate floating-source requirements.
+          description: Update both existing scope and branch, only the branch, or only the existing scope. MOSS LoRA/ReLoRA/Control may inherit an equipped frozen refiner in base_only mode with a resident floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT; quantized storage stays frozen. LoRA/Control additionally accept explicit transient_bf16/cached_bf16/prefetch_bf16 with the existing CUDA/BF16 and cache-versus-swap requirements; the refiner remains frozen and artifacts bind the selected base function. LoRA/Control can use conventional H2D-only Block Swap, and ReLoRA can use conventional merge-refresh with H2D-only disabled; refiner and adapter leaves remain resident. New branches and refiner updates/resizing/removal remain Full contracts. Omitted adapter-mode selection resolves to base_only; explicit joint/refiner_only refuses. Structural/mode transitions require an optimizer boundary and preserve inactive moments. MOSS Full may attach a fresh zero-output branch in base_only mode, retaining it frozen in checkpoints for later joint or refiner_only activation. In refiner_only, a frozen INT8 ConvRot DiT can retain its packed storage under the declared decoded-weight execution contract; resident or frozen H2D streaming keeps refiner and owned conditioners floating. Mutable DiT modes still require explicit materialization. Omitted or internally defaulted MOSS refiner mode inherits the saved header before optimizer/offload admission; an explicit mode overrides it. Generated YAML and edit parameters report the resolved mode while retaining its omission provenance. Repeating an unchanged Parent declaration does not materialize an unowned packed DiT. Codec or structural edits retain their separate floating-source requirements.
         latent_refiner_lr_factor:
           type: number
           minimum: 0

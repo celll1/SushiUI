@@ -19,7 +19,7 @@ def settings(config,method):
     if not isinstance(mode,str) or mode not in MODES:raise ValueError('Invalid MOSS ConvRot training forward mode')
     if type(blocks) is not int or not 1<=blocks<=8:raise ValueError('MOSS ConvRot cache blocks must be an integer in [1,8]')
     if type(depth) is not int or not 0<=depth<blocks:raise ValueError('MOSS ConvRot prefetch depth must be an integer smaller than cache blocks')
-    if mode!='auto' and method!='lora':raise ValueError('MOSS ConvRot execution overrides require LoRA training')
+    if mode!='auto' and method not in ('lora','controlnet'):raise ValueError('MOSS ConvRot execution overrides require LoRA or Control training')
     if mode in OPTIMIZED:
         if any(config.get(key,D[key])!='bf16' for key in ('weight_dtype','training_dtype')):
             raise ValueError('MOSS optimized ConvRot training requires BF16 weight and training dtype')

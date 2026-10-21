@@ -35,6 +35,7 @@ def test_optimized_refiner_independent_dense_graph(tmp_path,monkeypatch,mode,pro
             model.train()
         actual.gradient_checkpointing=True
         control=control_model(actual) if controlled else None;other=deepcopy(control)
+        if control is not None:control._moss_convrot_record=deepcopy(trainer.moss_convrot_report['record'])
         x=torch.randn(2,8,4,6,dtype=torch.bfloat16,requires_grad=True);t=torch.tensor([320.,760.],requires_grad=True)
         text=torch.randn(2,5,256,dtype=torch.bfloat16,requires_grad=True);mask=torch.tensor([[1,1,0,0,0],[1,1,1,1,1]],dtype=torch.bool)
         values=[v.detach().clone().requires_grad_() for v in (x,t,text)];pixels=torch.rand(2,3,64,96) if controlled else None

@@ -21,6 +21,7 @@ class MossImageControl(nn.Module):
         self.native_config={key:config[key] for key in CONFIG_FIELDS}
         self.codec_geometry=codec_geometry
         self._moss_fp8_record=None
+        self._moss_convrot_record=None
         self.conditioning_mode=D['conditioning_mode'] if conditioning_mode is None else conditioning_mode
         self.input_channels=input_channels
         if (self.conditioning_mode not in ('preprocessor','outpaint') or type(input_channels) is not int
@@ -75,6 +76,12 @@ class MossImageControl(nn.Module):
         selected=read_refiner(extra_metadata or {})
         if inherited is not None and selected not in (None,inherited):raise ValueError('MOSS Control frozen-refiner binding changed')
         if inherited is not None:extra_metadata={**(extra_metadata or {}),refiner_key:json.dumps(inherited,sort_keys=True)}
+        from .convrot_training import KEY as convrot_key,read_record as read_convrot
+        from .convrot_control import read_live
+        convrot=read_live(getattr(self,'_moss_convrot_record',None))
+        selected=read_convrot(extra_metadata or {})
+        if selected not in (None,convrot):raise ValueError('MOSS Control ConvRot metadata differs from its frozen base')
+        if convrot is not None:extra_metadata={**(extra_metadata or {}),convrot_key:json.dumps(convrot,sort_keys=True)}
         from .fp8_base import metadata as fp8_metadata,read_record
         if read_record(extra_metadata or {}) not in (None,self._moss_fp8_record):raise ValueError('MOSS Control FP8 metadata differs from its frozen base')
         from .external_vision import KEY as EXTERNAL_KEY
@@ -85,6 +92,8 @@ class MossImageControl(nn.Module):
             extra_metadata={**(extra_metadata or {}),**external_metadata}
         metadata=dict(fp8_metadata(self),**(extra_metadata or {}))
         read_record(metadata)
+        if read_convrot(metadata) is not None and read_record(metadata) is not None:
+            raise ValueError('MOSS Control cannot combine FP8 and explicit ConvRot execution')
         from .control_depth import read as read_depth
         read_depth(metadata,self.native_config['num_layers'])
         metadata.update(moss_control_codec=json.dumps(self.codec_geometry,sort_keys=True),moss_control_topology=json.dumps(self.topology,sort_keys=True),format=self.artifact_format,model_type='moss_image',moss_control_config=json.dumps(self.native_config,sort_keys=True),
@@ -115,8 +124,12 @@ class MossImageControl(nn.Module):
 
     @classmethod
     def header_options(cls,metadata,config,*,topology=None,codec_geometry=None):
+        from .convrot_training import read_record as read_convrot
+        read_convrot(metadata)
         from .fp8_base import read_record
         read_record(metadata)
+        if read_convrot(metadata) is not None and read_record(metadata) is not None:
+            raise ValueError('MOSS Control cannot combine FP8 and explicit ConvRot execution')
         from .control_depth import read as read_depth
         read_depth(metadata,config['num_layers'])
         expected={key:config[key] for key in CONFIG_FIELDS}
@@ -158,6 +171,8 @@ class MossImageControl(nn.Module):
         options=cls.header_options(metadata,config,topology=topology,codec_geometry=codec_geometry)
         control=cls(config,**options)
         control._moss_frozen_refiner_record=refiner_record
+        from .convrot_training import read_record as read_convrot
+        control._moss_convrot_record=read_convrot(metadata)
         from core.block_ops.ports import META,HASH,read as read_operators
         if {META,HASH}.intersection(metadata):
             read_operators(metadata,'moss_image')
@@ -244,6 +259,8 @@ def validate_control(model,control,images,strength,height,width,batch):
         validate_binding(getattr(owner,'_block_operator_metadata',{}),model)
     from .fp8_control import validate_base
     validate_base(model,control)
+    from .convrot_control import validate_base as validate_convrot
+    validate_convrot(model,control)
     from .vae_alignment import codec_contract
     if control.codec_geometry!=codec_contract(model):raise ValueError('MOSS Control codec identity mismatch')
     if control.topology!=getattr(model,'_residual_unet_spec',None):

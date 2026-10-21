@@ -45,7 +45,10 @@ class ControlNetTrainer(BaseTrainer):
         finally:
             if getattr(self,"is_moss_image",False):
                 from core.models.moss_image.optimizer_groups import close
-                close(self)
+                try:close(self)
+                finally:
+                    from core.models.moss_image.convrot_training import release_cache
+                    release_cache(self.transformer,'cpu')
 
     def __init__(
         self,
@@ -257,7 +260,12 @@ class ControlNetTrainer(BaseTrainer):
         # and set _loaded_checkpoint_path so base_trainer.train() restores
         # global_step / optimizer / epoch from the matching *_state.json.
         if self.resume_from_checkpoint:
-            self._resume_controlnet_weights()
+            try:self._resume_controlnet_weights()
+            except BaseException:
+                if self.is_moss_image:
+                    from core.models.moss_image.convrot_training import release_cache
+                    release_cache(self.transformer,'cpu')
+                raise
 
         print(f"{self.log_prefix} Initialized")
         print(f"{self.log_prefix} ControlNet type: {self.controlnet_type}")

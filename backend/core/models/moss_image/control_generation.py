@@ -50,6 +50,8 @@ def prepare(model,records,configs,*,height,width,batch):
             conditioning_mode=control.conditioning_mode,input_channels=control.input_channels))
         references=getattr(control,'_moss_reference_training',None)
         if references is not None:metadata[-1]['reference_training']=references
+        convrot=getattr(control,'_moss_convrot_record',None)
+        if convrot is not None:metadata[-1]['convrot_base_forward']=dict(base_function=convrot['base_function'],target_count=len(convrot['targets']))
         fp8=getattr(control,'_moss_fp8_record',None)
         if fp8 is not None:metadata[-1]['fp8_base']=dict(dtype=fp8['dtype'],material_dtype=fp8['material_dtype'],function_sha256=fp8['function_sha256'])
     return MossControlStack(entries),images,metadata

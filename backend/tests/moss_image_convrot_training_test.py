@@ -27,7 +27,7 @@ def test_invalid_settings_refuse_before_devices(field,value):
     with pytest.raises(ValueError):policy.settings({field:value},'lora')
 
 
-@pytest.mark.parametrize('method',['full_finetune','relora','controlnet'])
+@pytest.mark.parametrize('method',['full_finetune','relora'])
 @pytest.mark.parametrize('mode',['dequant','transient_bf16','cached_bf16','prefetch_bf16'])
 def test_non_lora_override_refuses(method,mode):
     with pytest.raises(ValueError,match='LoRA'):policy.settings({'qwen_convrot_training_forward':mode},method)

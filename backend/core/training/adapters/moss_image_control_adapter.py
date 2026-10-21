@@ -1,5 +1,6 @@
 """MOSS Control owns its native residual module, never an SD down/mid adapter."""
 import torch
+from copy import deepcopy
 from pathlib import Path
 from api.param_defaults import TRAINING_DEFAULTS as D
 from core.models.moss_image.control import MossImageControl
@@ -29,11 +30,19 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         install_training(self,control)
         from core.models.moss_image.control_text import install
         install(self)
-        if pretrained_path and getattr(owner,'_controlnet_resume_path',None) is None:self._load(control,pretrained_path,resuming=False)
-        from core.models.moss_image.block_offload import setup_training_block_swap
-        setup_training_block_swap(owner)
-        from core.models.moss_image.control_depth import configure
-        configure(owner,control)
+        from core.models.moss_image.convrot_training import configure_training
+        configure_training(owner)
+        control._moss_convrot_record=deepcopy((getattr(owner,'moss_convrot_report',None) or {}).get('record'))
+        try:
+            if pretrained_path and getattr(owner,'_controlnet_resume_path',None) is None:self._load(control,pretrained_path,resuming=False)
+            from core.models.moss_image.block_offload import setup_training_block_swap
+            setup_training_block_swap(owner)
+            from core.models.moss_image.control_depth import configure
+            configure(owner,control)
+        except BaseException:
+            from core.models.moss_image.convrot_training import release_cache
+            release_cache(owner.transformer,'cpu')
+            raise
         return control.train()
 
     def setup_trainable_parameters(self,controlnet):
@@ -61,6 +70,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata.update(reference_metadata(self.trainer))
         from core.models.moss_image.frozen_refiner import metadata as refiner_metadata
         metadata.update(refiner_metadata(self.trainer))
+        from core.models.moss_image.convrot_training import checkpoint_metadata
+        metadata.update(checkpoint_metadata(self.trainer))
         from core.models.moss_image.external_artifact import payload as external_payload
         external,external_metadata=external_payload(self.trainer)
         tensors={**tensors,**external};metadata.update(external_metadata)
@@ -83,6 +94,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         from core.models.moss_image.frozen_refiner import validate_metadata as validate_refiner
         validate_refiner(metadata,self.trainer.transformer,required=resuming)
+        from core.models.moss_image.convrot_training import validate_resume
+        validate_resume(self.trainer,metadata)
         from core.models.moss_image.control_initialization import prepare,install
         initialization=prepare(metadata,checkpoint_path,resuming=resuming)
         from core.models.moss_image.external_artifact import adopt

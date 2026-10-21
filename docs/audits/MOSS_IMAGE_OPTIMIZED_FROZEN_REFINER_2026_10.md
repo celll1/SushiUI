@@ -1,5 +1,7 @@
 # MOSS optimized ConvRot with an inherited frozen refiner
 
+The Control override refusal recorded below is superseded by [Control ConvRot acceptance](MOSS_IMAGE_CONVROT_CONTROL_2026_10.md); the original LoRA evidence and other boundaries remain.
+
 Baseline `ebbb57e60`, branch `codex/moss-image`. This supersedes the optimized-mode refusal in the earlier packed/frozen-refiner audits; their other boundaries remain.
 
 ## Supported behavior

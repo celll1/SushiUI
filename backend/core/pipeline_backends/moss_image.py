@@ -325,7 +325,10 @@ class MossImageMixin:
             except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
             if control is not None:
                 from core.models.moss_image.fp8_control import install_generation
-                try:install_generation(session,adapter_files,model,control,component(model),control_metadata)
+                try:
+                    from core.models.moss_image.convrot_control import install_generation as install_convrot
+                    install_convrot(session,adapter_files,model,control,component(model),control_metadata)
+                    install_generation(session,adapter_files,model,control,component(model),control_metadata)
                 except (ValueError,OSError,RuntimeError) as exc:raise ValidationError(str(exc)) from exc
                 params['moss_image_actual']['controls']=control_metadata
             if references:

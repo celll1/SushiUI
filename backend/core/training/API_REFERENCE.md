@@ -2519,13 +2519,24 @@ native readout. Fitting is approximate and does not establish image quality;
 see `docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`.
 
 
-MOSS inherited frozen-refiner LoRA also accepts explicit `transient_bf16`,
+MOSS inherited frozen-refiner LoRA/Control also accept explicit `transient_bf16`,
 `cached_bf16` and `prefetch_bf16` ConvRot execution with CUDA and BF16
 weights/training. Cached modes refuse Block Swap; transient may use the existing
 H2D-only path. The refiner remains frozen and resident. Source/refiner identity
 and the selected base function bind save/resume/generation; live execution drift
-refuses before joint layers. Full/ReLoRA/Control optimized overrides, FP8 with an
-explicit ConvRot override, and refiner creation/updates through LoRA remain
+refuses before joint layers. Full/ReLoRA optimized overrides, FP8 with an
+explicit ConvRot override, and refiner creation/updates through LoRA/Control remain
 refused. CPU substitutes exercise the real frozen autograd nodes and artifact
 wiring; physical CUDA performance/quality remains unverified. See
 `docs/audits/MOSS_IMAGE_OPTIMIZED_FROZEN_REFINER_2026_10.md`.
+
+
+MOSS Control records explicit ConvRot base execution in its self-contained
+artifact. Normal resume and weights-only initialization require the same base
+function. Generation registers Control windows on the shared adapter executor;
+zero per-entry strength, inactive windows and cleanup restore the source
+function. Mixed LoRA/Control requests must agree on one base function before
+installation. Control text adapters retain their existing global application;
+a text adapter with a declared base-function request may keep that request
+active outside the spatial Control window. See
+`docs/audits/MOSS_IMAGE_CONVROT_CONTROL_2026_10.md`.

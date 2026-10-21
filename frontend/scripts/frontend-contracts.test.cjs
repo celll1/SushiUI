@@ -1008,3 +1008,33 @@ test('fast native coarse selection stays optional and warns about approximate ou
   assert.match(view.text, /coarse path runs immediately/);
   assert.match(view.text, /output preservation is approximate/);
 });
+
+
+test('MOSS Control caption-only requests retain bridge scope, LR and low-rank settings', () => {
+  const filename = path.join(sourceRoot, 'components/training/TrainingConfig.tsx');
+  const source = ts.createSourceFile(filename, fs.readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const variables = new Map(); const fields = new Map();
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.initializer) variables.set(node.name.getText(source), node.initializer.getText(source));
+    if (ts.isPropertyAssignment(node) && ['train_adapter', 'adapter_lr'].includes(node.name.getText(source))
+        && ts.isConditionalExpression(node.initializer)) fields.set(node.name.getText(source), node.initializer.getText(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  const vm = require('node:vm');
+  for (const bridge of [undefined, null, false, true]) {
+    const context = { trainingMethod: 'controlnet', isMossImageModel: true, trainTextEncoder: false,
+      trainImageEncoder: false, params: { train_adapter: bridge, adapter_lr: 0 },
+      isQwenImage21Model: false, isMingImageModel: false, baseModelPath: '', isAnimaModel: () => false };
+    for (const name of ['controlTextRecipe', 'mossControlText', 'adapterTraining', 'lowRankTraining', 'lowRankRequest']) {
+      context[name] = vm.runInNewContext(variables.get(name), context);
+    }
+    assert.equal(context.controlTextRecipe, bridge === true);
+    assert.equal(context.lowRankRequest, bridge === true);
+    assert.equal(vm.runInNewContext(fields.get('train_adapter'), context), bridge);
+    assert.equal(vm.runInNewContext(fields.get('adapter_lr'), context), 0);
+    context.isMossImageModel = false;
+    assert.equal(vm.runInNewContext(fields.get('train_adapter'), context), null);
+    assert.equal(vm.runInNewContext(fields.get('adapter_lr'), context), null);
+  }
+});

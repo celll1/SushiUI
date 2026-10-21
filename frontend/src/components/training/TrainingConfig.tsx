@@ -538,7 +538,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     && cropSettings?.crop_augment_enable === false;
   const outpaintGeometryAligned = mossOrdinaryCropFit
     || (bucketStrategy === "resize" && (isMossImageModel || !params.crop_augment_enable));
-  const controlTextRecipe = trainingMethod === "controlnet" && (trainTextEncoder || (isMossImageModel && trainImageEncoder));
+  const controlTextRecipe = trainingMethod === "controlnet" && (trainTextEncoder || (isMossImageModel && (trainImageEncoder || params.train_adapter === true)));
   const mossControlText = isMossImageModel && controlTextRecipe;
   const adapterTraining = trainingMethod === "lora" || mossControlText;
   const lowRankTraining = adapterTraining || trainingMethod === "relora";
@@ -1060,9 +1060,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       moss_optimizer_warmstart_path: isMossImageModel && trainingMethod === "full_finetune" ? params.moss_optimizer_warmstart_path : trainingDefaults?.moss_optimizer_warmstart_path,
       ming_conditioner_groups: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_groups : null,
       ming_conditioner_lrs: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_lrs : null,
-      train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && trainingMethod === "relora")) &&
+      train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && (trainingMethod === "relora" || trainingMethod === "controlnet"))) &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.train_adapter : null,
-      adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && trainingMethod === "relora")) &&
+      adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isMossImageModel && (trainingMethod === "relora" || trainingMethod === "controlnet"))) &&
         (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
       full_finetune_dequantize_int8_base: ((isQwenImage21Model || isMingImageModel || isMossImageModel) && trainingMethod === "full_finetune" || isMossImageModel && (trainingMethod === "relora" || trainingMethod === "lora"))
@@ -4926,7 +4926,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {(trainingMethod === "lora" || trainingMethod === "full_finetune") &&
+            {(trainingMethod === "lora" || trainingMethod === "full_finetune" || isMossImageModel && (trainingMethod === "relora" || trainingMethod === "controlnet")) &&
              (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isMossImageModel) && (
               <div className="mb-3 space-y-2 rounded border border-gray-700 p-3">
                 <label className="block text-xs text-gray-300">
@@ -4952,7 +4952,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="text-xs text-gray-500">
                   This is the bridge inside the denoiser, not the text encoder or LoRA algorithm.
-                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune and MOSS LoRA/full inherit DiT trainability unless overridden. Qwen full fine-tune and Anima retain their established adapter policy.
+                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune and MOSS LoRA/full inherit DiT trainability unless overridden. MOSS Control keeps the caption bridge frozen by default; enable it to train caption LoRA with Control. Qwen full fine-tune and Anima retain their established adapter policy.
                 </p>
               </div>
             )}

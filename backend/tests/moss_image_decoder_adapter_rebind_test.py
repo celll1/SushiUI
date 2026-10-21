@@ -136,7 +136,7 @@ def test_convrot_shared_execution_and_codes_remain_unchanged(tmp_path,kind):
     torch.testing.assert_close(output(checkpoint,adapter,x,text,time,kind),output(target,result,x,text,time,kind),rtol=1e-5,atol=1e-6)
 
 
-@pytest.mark.parametrize('kind',['joint','text_only','control','control_frozen'])
+@pytest.mark.parametrize('kind',['joint','text_only','control','control_frozen','control_bridge'])
 def test_actual_trained_qwen_payload_keeps_generation_and_updates_file_identity(tmp_path,kind):
     from core.training.lora_trainer import LoRATrainer
     from core.training.controlnet_trainer import ControlNetTrainer
@@ -150,7 +150,7 @@ def test_actual_trained_qwen_payload_keeps_generation_and_updates_file_identity(
     target,_=export_checkpoint(checkpoint,export,tmp_path/'target')
     options=dict(model_path=str(checkpoint),output_dir=str(tmp_path/'run'),device='cpu',weight_dtype='fp32',
         training_dtype='fp32',vae_dtype='fp32',mixed_precision=False,train_text_encoder=True,
-        train_config=dict(seed=17,train_adapter=kind=='joint',latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu'))
+        train_config=dict(seed=17,train_adapter=kind in ('joint','control_bridge'),latent_encoding_mode='swap_onthefly',text_encoding_mode='onthefly_gpu'))
     if kind.startswith('control'):
         options['train_config'].update(controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)
         owner=ControlNetTrainer(**options,controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4)
@@ -177,6 +177,20 @@ def test_actual_trained_qwen_payload_keeps_generation_and_updates_file_identity(
             return encode_prompts(parts['text_encoder'],parts['tokenizer'],['a cat'],device='cpu',max_sequence_length=32)[0]
         finally:session.release()
     torch.testing.assert_close(generate(before,adapter),generate(after,result),rtol=1e-5,atol=1e-6)
+    if kind=='control_bridge':
+        def velocity(parts,path):
+            session=make_session(lambda value:value,lambda *a:None)
+            try:
+                model=parts['transformer']
+                load_session(session,[dict(path=str(path))],model,component(model),[text_component(parts['text_encoder'])])
+                x=torch.linspace(-1,1,32).reshape(1,8,2,2)
+                text=torch.linspace(-1,1,5*model.config.text_dim).reshape(1,5,model.config.text_dim)
+                control=MossImageControl.load(path,model.config,codec_geometry=codec_contract(model))
+                from core.models.moss_image.vae_alignment import latent_geometry
+                side=2*latent_geometry(model)[1]
+                return model(x,torch.tensor([400.]),text,control=control,control_images=torch.zeros(1,3,side,side)).sample.detach()
+            finally:session.release()
+        torch.testing.assert_close(velocity(before,adapter),velocity(after,result),rtol=1e-5,atol=1e-6)
     assert (TEXT_KEY in read_metadata(str(result)))==kind.startswith('control')
     for name,value in tensors(adapter).items():assert torch.equal(value,tensors(result)[name])
 

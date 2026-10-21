@@ -7447,6 +7447,31 @@ paths:
                   lora_rank: 8
                   lora_alpha: 8
                   sample_every: 0
+              moss_control_caption:
+                summary: MOSS Control with caption LoHa and a frozen DiT/Qwen
+                value:
+                  training_method: controlnet
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-control-caption
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1000
+                  controlnet_type: lllite
+                  conditioning_mode: preprocessor
+                  bucket_strategy: resize
+                  latent_encoding_mode: swap_onthefly
+                  train_unet: false
+                  train_adapter: true
+                  adapter_lr: 0.0002
+                  train_text_encoder: false
+                  adapter_algorithm: loha
+                  lora_rank: 8
+                  lora_alpha: 8
+                  lora_dtype: fp32
+                  weight_dtype: fp32
+                  training_dtype: fp32
+                  mixed_precision: false
+                  gradient_checkpointing: true
+                  sample_every: 0
               moss_caption_full:
                 summary: MOSS Full caption bridge with a frozen packed DiT
                 value:
@@ -30535,6 +30560,12 @@ components:
             txt_in only when true; Ming LoRA similarly targets cap_embedder.1 only
             when true. Ming full fine-tuning null inherits DiT trainability; true/false
             explicitly train/freeze its caption bridge, including normalization.
+            MOSS Control true trains caption projection/refinement LoRA branches
+            alongside the native Control module; null/false keeps the bridge frozen.
+            adapter_lr controls those branches independently; optional Qwen/vision
+            branches retain their own rates. The single artifact carries all branches
+            and automatically applies the conditioning adapters globally in generation.
+            Continuation requires the same component ownership and frozen base.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:

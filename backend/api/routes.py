@@ -16493,7 +16493,7 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
-    if arch=='moss_image' and request.training_method=='controlnet' and request.train_adapter in (None,False) and request.adapter_lr is None:
+    if arch=='moss_image' and request.training_method=='controlnet':
         return
     if arch not in {"qwen_image_21", "anima", "ming_image_01", "moss_image"}:
         raise HTTPException(

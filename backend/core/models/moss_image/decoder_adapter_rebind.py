@@ -86,9 +86,14 @@ def _validate(path,model,latent,*,text_model=None):
     session=make_session(lambda value:value,lambda *a:None,base_latent=lambda:latent)
     try:
         if control:
-            files=session.parse([dict(path=str(path),apply_to_unet=False)])
-            for file in files:file.tensors=text;file.metadata=strip_text_metadata(metadata)
-            session.load(files,[text_component(text_model)])
+            from .control_text import KEY,BRIDGE_FORMAT
+            if metadata.get(KEY)==BRIDGE_FORMAT:
+                extras=[] if text_model is None else [text_component(text_model)]
+                load_session(session,[dict(path=str(path),apply_to_unet=True)],model,component(model),extras)
+            else:
+                files=session.parse([dict(path=str(path),apply_to_unet=False)])
+                for file in files:file.tensors=text;file.metadata=strip_text_metadata(metadata)
+                session.load(files,[text_component(text_model)])
         else:
             extras=[] if text_model is None else [text_component(text_model)]
             load_session(session,[dict(path=str(path))],model,component(model),extras)
@@ -130,7 +135,8 @@ def _metadata(metadata,source,target,old_model,new_model,*,has_text):
         for key in BASE_LATENT_METADATA_KEYS:updated.pop(key,None)
         updated.update(new_latent.to_metadata())
     elif 'moss_control_codec' not in metadata:raise ValueError('LoRA rebind requires a declared source latent identity')
-    if metadata.get('moss_dit_lora')!='false' and 'moss_control_codec' not in metadata:
+    from .control_text import KEY as CONDITIONING,BRIDGE_FORMAT
+    if metadata.get('moss_dit_lora')!='false' and ('moss_control_codec' not in metadata or metadata.get(CONDITIONING)==BRIDGE_FORMAT):
         validate_metadata(metadata,old_model)
         updated.pop(NATIVE,None);updated.update(native_metadata(new_model,dit=True))
     if 'moss_control_codec' in metadata:

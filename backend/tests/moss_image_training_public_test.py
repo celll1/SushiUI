@@ -259,7 +259,7 @@ def test_public_http_create_edit_and_yaml_preflight(tmp_path,monkeypatch,method,
         assert process['network']['adapter_config']==(adapter_options or {})
     assert config['dit_gradient_checkpointing_blocks']==checkpoint_blocks
     if swapped_blocks:assert config['blocks_to_swap']==swapped_blocks and config['block_swap_ring_size']==1
-    assert config.get('adapter_lr')==(None if method=='controlnet' else .0002)
+    assert config.get('adapter_lr')==body['adapter_lr']
     response=asyncio.run(request('GET',f'/api/v1/training/runs/{run_id}/params'))
     assert response.status_code==200,response.text
     assert response.json()['moss_image_max_sequence_length']==512

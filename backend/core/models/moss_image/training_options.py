@@ -142,7 +142,7 @@ def preflight_training(config,*,method):
     if reason:raise ValueError(reason)
     from core.adapters.layers import validate_adapter_options
     validate_adapter_options(algorithm,config.get("adapter_config"))
-    text_control=method=='controlnet' and (config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder']))
+    text_control=method=='controlnet' and (config.get('train_adapter') is True or config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder']))
     if text_control:
         for key in ('lora_rank','lora_alpha'):
             value=D[key] if config.get(key) is None else config[key]
@@ -180,6 +180,10 @@ def preflight_training(config,*,method):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
             raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
+    if decompose and method=='controlnet' and config.get('train_adapter') is True and path:
+        from .owned_weights import artifact_owned_packed
+        if artifact_owned_packed(path,dict(config,train_unet=False),adapter=True):
+            raise ValueError('MOSS Control caption DoRA requires floating caption targets')
     if path and convrot_mode in ('transient_bf16','cached_bf16','prefetch_bf16'):
         from .relora import artifact_is_packed
         if not artifact_is_packed(path):raise ValueError('MOSS optimized ConvRot mode requires a packed DiT artifact')
@@ -199,8 +203,6 @@ def preflight_training(config,*,method):
             raise ValueError('MOSS Control disk latents require offline resize or center crop without epoch crops')
         if config.get('dit_rewiring_mode',D['dit_rewiring_mode'])!='inherit' or config.get('dit_rewiring_spec') not in (None,source):
             raise ValueError('MOSS Control requires the equipped checkpoint U-Net topology without edits')
-        if config.get('train_adapter') is True:
-            raise ValueError('MOSS Control supports its native module and optional Qwen adapters; the caption bridge must stay frozen (train_adapter must not be true)')
         if config.get('conditioning_mode',D['conditioning_mode']) not in ('preprocessor','outpaint'):
             raise ValueError('MOSS conditioning_mode must be preprocessor or outpaint')
         if config.get('conditioning_mode',D['conditioning_mode'])=='outpaint':

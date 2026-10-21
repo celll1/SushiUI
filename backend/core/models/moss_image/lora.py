@@ -42,7 +42,8 @@ def build_branch(request):
     dtype=getattr(request.base,'compute_dtype',lora_branch_dtype(request.base))
     from .convrot_training import KEY as CONVROT_KEY
     from .fp8_base import KEY as FP8_KEY
-    if group.algorithm!='lora' or group.weight_decompose or CONVROT_KEY in getattr(request.file,'metadata',{}) or FP8_KEY in getattr(request.file,'metadata',{}) or 'moss_visual_adapter' in request.file.metadata:
+    materialized='moss_relora_materialization' in request.file.metadata
+    if group.algorithm!='lora' or group.weight_decompose or CONVROT_KEY in getattr(request.file,'metadata',{}) or FP8_KEY in getattr(request.file,'metadata',{}) or 'moss_visual_adapter' in request.file.metadata or materialized:
         # Rounding factors or magnitudes can amplify errors across the deep DiT.
         factor_dtype=None
         for name,value in group.items():
@@ -55,7 +56,7 @@ def build_branch(request):
     structural=META_SPEC in request.file.metadata
     fixed_text=request.module_path.startswith('text_encoder.') and request.file.metadata.get('moss_text_update')=='frozen'
     from .control_conditioning import KEY as CONDITIONING
-    if branch is not SHAPE_MISMATCH and (structural or fixed_text or CONDITIONING in request.file.metadata):
+    if branch is not SHAPE_MISMATCH and (structural or fixed_text or CONDITIONING in request.file.metadata or materialized):
         from .full_text import align_cpu_storage
         align_cpu_storage(nn.ParameterList(branch.trainable_parameters()))
     weights=request.file.unet_layer_weights

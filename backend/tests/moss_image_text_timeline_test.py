@@ -78,7 +78,7 @@ def test_production_switches_actual_context_and_keeps_phase_residency(tmp_path,o
         elif operation=='inpaint':
             work={**deepcopy(INPAINT_DEFAULTS),**values,'denoising_strength':.6};images,_,_=manager.generate_inpaint(work,image,Image.new('L',image.size,255))
         else:
-            work={**deepcopy(OUTPAINT_DEFAULTS),**values,'expand_left':16};images,_,_=manager.generate_outpaint(work,image)
+            work={**deepcopy(OUTPAINT_DEFAULTS),**values,'canvas_width':48,'canvas_height':32,'place_x':16,'place_y':0,'place_width':32,'place_height':32};images,_,_=manager.generate_outpaint(work,image)
     finally:hook.remove();text_hook.remove()
     assert images and seen
     assert not torch.equal(seen[0],seen[-1])

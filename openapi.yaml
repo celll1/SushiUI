@@ -30674,6 +30674,8 @@ components:
             FP32 base/training/LoRA, mixed_precision=false, matching ownership
             and the original frozen-source identity. The declaration persists
             through training saves and generation; no ReLoRA history is imported.
+            Materialized LoRA/ReLoRA generation retains the saved factor precision
+            independently of activation dtype; per-call arithmetic follows the activation dtype.
             Other methods
             and architectures retain their existing restrictions.
         training_export_format:

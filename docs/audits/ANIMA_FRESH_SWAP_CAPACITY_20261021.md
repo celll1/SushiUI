@@ -240,6 +240,35 @@ change. The original velocity objective versus swapped clean objective remains
 a confound. No candidate is promoted; run184 remains stopped153785. The scheduled
 follow-up is stopped after recording these results.
 
+## Why joint training has not reached the calibrated solution
+
+The owner's follow-up asks whether joint body/head learning itself causes the
+failure. The successful post-calibration300 updates argue against inevitable
+destruction by joint training. Frozen-body readout success and raw1000 failure
+identify an optimization gap for this image, but do not isolate its cause.
+
+Read-only CPU comparison at ridge0.001 finds a substantial change in the center
+readout, rather than simple gain suppression: fullN raw/fitted Frobenius norms
+13.4197/20.9832, relative coefficient change1.4456 and flattened-weight cosine0.4333.
+U-Net/CNN cosines are0.3744/0.3889, with relative changes1.7328/1.6867. These are
+weight-space measurements, not feature-covariance condition numbers or proof of
+any particular optimizer defect. No GPU work or production changes were added.
+
+With fixed body features, head regression is a regularized linear least-squares
+problem. Joint training also changes those features; correlated directions can
+make local gradient updates slow while the ridge solve handles the full feature
+covariance. Ill conditioning and feature drift are plausible, unmeasured causes.
+Sparse norm logs consistently rank timestep/final-modulation weights above the
+linear head; this alone cannot establish head gradient starvation, especially
+with Adam's adaptive scaling. Actual head-update trajectories or controlled
+head-only SGD are required before attributing the effect to clipping or LR.
+
+Pure clean MSE also equals sigma-squared times velocity-equivalent MSE at positive
+sigma under the tested conversion; its weighting differs from original Anima.
+This algebra does not establish that objective choice caused the observed fine
+artifacts. A matched frozen-body head-only SGD versus ridge control can separate
+head optimization difficulty from joint feature drift before changing training.
+
 ## Artifact boundary
 
 Fresh dry runs and process/path checks preceded owner-authorized deletion of15

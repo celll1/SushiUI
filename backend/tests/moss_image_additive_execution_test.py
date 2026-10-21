@@ -7,17 +7,17 @@ from moss_image_relora_materialization_test import source
 from moss_image_control_training_test import dataset, train
 
 
-def install_family(monkeypatch, family):
+def install_family(monkeypatch, family, *, decompose=False):
     original = execution.owner
     def seed(root, role, parent=False):
         source(root, parent=parent)
-        trainer = owner(root, root/'seed', role, family)
+        trainer = owner(root, root/'seed', role, family, decompose=decompose)
         train(trainer, dataset(root), total_steps=1, text_encoding_mode='onthefly_gpu' if execution.ROLES[role][2] else 'swap_onthefly')
         path = trainer.output_dir/f'{trainer.run_name}_step_000001.safetensors'
         with safe_open(str(path), framework='pt', device='cpu') as handle: metadata = handle.metadata()
         return trainer, path, metadata
     def configured(*args, **kwargs):
-        return original(*args, **kwargs, adapter_algorithm=family, alpha=3)
+        return original(*args, **kwargs, adapter_algorithm=family, alpha=3, decompose=decompose)
     monkeypatch.setattr(execution, 'seed', seed)
     monkeypatch.setattr(execution, 'owner', configured)
 

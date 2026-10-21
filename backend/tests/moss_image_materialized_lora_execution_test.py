@@ -15,7 +15,7 @@ CASES=[('dit_bridge','cpu','adamw'),('joint','pinned','adamw'),
     ('joint','partition_swap_aot','adamw'),('dit_bridge','parent_swap','adamw'),('joint','parent_partition_swap','adafactor')]
 
 
-def owner(root,folder,role,path,rank,kind,algorithm,*,resume='latest',reference=False,override=None,adapter_algorithm='lora',alpha=None):
+def owner(root,folder,role,path,rank,kind,algorithm,*,resume='latest',reference=False,override=None,adapter_algorithm='lora',alpha=None,decompose=False):
     dit,bridge,text=ROLES[role]
     swapping='swap' in kind and not reference
     flags=dict(training_method='lora',seed=99,train_adapter=bridge,moss_adapter_initialization_path=str(path),
@@ -30,7 +30,7 @@ def owner(root,folder,role,path,rank,kind,algorithm,*,resume='latest',reference=
     flags.update(override or {})
     return LoRATrainer(model_path=str(root/'base'),output_dir=str(folder),device='cpu',blocks_to_swap=3 if swapping else 0,
         weight_dtype='fp32',training_dtype='fp32',lora_dtype='fp32',vae_dtype='fp32',mixed_precision=False,
-        lora_rank=rank,lora_alpha=rank if alpha is None else alpha,adapter_algorithm=adapter_algorithm,train_unet=dit,train_text_encoder=text,
+        lora_rank=rank,lora_alpha=rank if alpha is None else alpha,adapter_algorithm=adapter_algorithm,weight_decompose=decompose,train_unet=dit,train_text_encoder=text,
         resume_from_checkpoint=resume,train_config=flags)
 
 

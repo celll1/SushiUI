@@ -32,6 +32,48 @@ class FloatingDirection(nn.Linear):
         return torch.nn.functional.linear(value.float(), self.weight, self.bias).to(value.dtype)
 
 
+@torch.no_grad()
+def compact_released_cpu_storage(module, released):
+    """Remove released dense directions from surviving frozen CPU master planes."""
+    groups = {}
+    for tensor in (*module.parameters(), *module.buffers()):
+        if tensor.device.type == 'cpu' and tensor.dtype == torch.float32:
+            storage = tensor.untyped_storage()
+            if storage._cdata in released:
+                groups.setdefault(storage._cdata, {})[id(tensor)] = tensor
+    for tensors in groups.values():
+        tensors = list(tensors.values())
+        storage = tensors[0].untyped_storage()
+        spans = []
+        for tensor in tensors:
+            if tensor.numel():
+                start = tensor.storage_offset()
+                end = start + 1 + sum((size - 1) * stride for size, stride in zip(tensor.shape, tensor.stride()))
+                spans.append((start, end))
+        merged = []
+        for start, end in sorted(spans):
+            if merged and start <= merged[-1][1]:
+                merged[-1] = (merged[-1][0], max(end, merged[-1][1]))
+            else:
+                merged.append((start, end))
+        count = max(1, sum(end - start for start, end in merged) + 15 * len(merged))
+        if count * 4 >= storage.nbytes():
+            continue
+        source = torch.empty(0, dtype=torch.float32).set_(storage, 0, (storage.nbytes() // 4,), (1,))
+        compact = torch.empty(count, dtype=torch.float32)
+        mapping, cursor = [], 0
+        for start, end in merged:
+            # Preserve CPU reduction alignment as well as overlapping tensor aliases.
+            cursor += ((source.data_ptr() + start * 4 - compact.data_ptr() - cursor * 4) % 64) // 4
+            compact[cursor:cursor + end - start].copy_(source[start:end])
+            mapping.append((start, end, cursor))
+            cursor += end - start
+        for tensor in tensors:
+            offset = next((new + tensor.storage_offset() - start for start, end, new in mapping
+                           if start <= tensor.storage_offset() < end), 0)
+            tensor.data = compact.as_strided(tensor.shape, tensor.stride(), offset)
+
+
 class GenerationBases:
     def __init__(self, session, files, model, components):
         from core.adapters import AdapterIncompatible
@@ -81,12 +123,17 @@ class GenerationBases:
 
     def restore(self, component=None):
         from core.adapters.composite import get_module_slot, set_module_slot
-        retained = []
+        retained, released = [], {}
         for name, parent, slot, packed, floating in reversed(self.entries):
             if component is not None and component != name:
                 retained.append((name, parent, slot, packed, floating))
                 continue
             if get_module_slot(parent, slot) is not floating:
                 raise RuntimeError('MOSS floating direction must be detached before restoring its packed base')
+            if floating.weight.device.type == 'cpu':
+                released.setdefault(name, set()).add(floating.weight.untyped_storage()._cdata)
             set_module_slot(parent, slot, packed)
+        for owner in getattr(self, 'components', ()):
+            if owner.name in released:
+                compact_released_cpu_storage(owner.module, released[owner.name])
         self.entries = list(reversed(retained))

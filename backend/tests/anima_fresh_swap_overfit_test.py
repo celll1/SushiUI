@@ -65,3 +65,20 @@ def test_fresh_matrix_renderer_accepts_initial_stage_before_shape_receipt(tmp_pa
     receipt=render(tmp_path,dict(N=4096,generation_seeds=[611809507,918273645]),0)
     assert receipt['numeric_pass']
     assert all((tmp_path/f'matrix_{name}_u00000.png').is_file() for name in ('full','face','clothing'))
+
+
+def test_continuation_snapshot_keeps_cumulative_count_and_calibration_provenance(tmp_path):
+    from anima_multiscale_overfit_test import model
+    from examples.anima_fresh_swap_overfit_support import export_metadata
+    from examples.anima_probe_control import save_snapshot
+    from safetensors import safe_open
+    net=model()
+    metadata=export_metadata(net,dict(source_sha256='a'*64,initial_overlay_sha256='b'*64,
+        initial_overlay_metadata=dict(supervised_readout='{"ridge":0.001,"states":16}')))
+    receipt=save_snapshot(tmp_path/'resume',net,torch.optim.AdamW(net.parameters()),
+        update=1300,source_sha256='a'*64,extra={},metadata=metadata)
+    with safe_open(receipt['weights'],framework='pt',device='cpu') as f:
+        saved=f.metadata()
+    assert saved['updates']=='1300' and receipt['update']==1300
+    assert saved['source_sha256']=='a'*64 and saved['source_overlay_sha256']=='b'*64
+    assert saved['offline_supervised_readout']=='{"ridge":0.001,"states":16}'

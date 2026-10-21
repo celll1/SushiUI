@@ -49,20 +49,71 @@ rerunning inside the registered private output root passed. Source/frontend API
 fields were not added; the shared calibration entry is a Python primitive. Existing
 frontend package-hash changes are outside this audit and remain untouched.
 
-## GPU capacity acceptance remains pending
+## Completed raw1000-update controls
 
-One supervisor owns the two1000-update arms, firstN4096 thenN1024. The300-update
-N4096 full/face/clothing matrices have been viewed: only blurred color masses and
-repeated local artifacts are present, so this intermediate state does NOT pass.
-BothCFG1 seeds have full PSNR11.09/11.33dB and SSIM0.567/0.542. It is not a final
-capacity conclusion. Initial output is also visibly poor; changed initialization
-and the clean-versus-original-velocity objective are material confounders to
-investigate if1000 updates fail. Loss decrease alone cannot pass this study.
+Both GPU children and their supervisor completed exit0. All full/face/clothing
+matrices were viewed: composition is reproduced, but faces, hair and clothing
+retain coarse patches. Neither swap passes the PSNR28dB/SSIM0.90 gate. Their frozen
+VAE reconstructions preserve fine details; before/after pixel difference is0.
+Normal native reload prediction MSE/maxabs is0 for both models, frozen conditioner
+hashes match exactly, and the supervisor verifies identical teacher pixels/latents,
+contexts and sigma/noise streams between swap arms. Production params/sample are
+unchanged and run184 remains stopped.
 
-The1000-update generation gate, unchanged conditioner/VAE, native reload, matched
-inputs between arms and any subsequent U-Net/CNN capacity tests are still pending.
-Do not describe GPU capacity or all-architecture real-weight image retention as
-verified by the CPU fixtures or preflight.
+Ranges cover both primary CFG1 seeds against EACH frozen VAE reconstruction.
+Original Anima uses native16ch/stride8 velocity training; swaps use64ch/stride16
+clean-head training. Thus original-versus-swap also changes initialization/objective,
+despite matching dtypes, schedule, image and raw1000 optimizer updates.
+
+| Model | Full PSNR / SSIM | Face PSNR / SSIM | Clothing PSNR / SSIM | Raw gate |
+|---|---|---|---|---|
+| Original Anima N4096 |38.98–39.72 /0.9954–0.9955|36.51–36.82 /0.9920|39.91–40.23 /0.9931–0.9933|Pass|
+| Swap N4096 |24.64–24.66 /0.8622–0.8623|21.90–21.96 /0.6712–0.6715|24.89 /0.7860–0.7866|Fail|
+| Swap N1024 |24.38–24.39 /0.8515–0.8517|21.93–22.00 /0.6844–0.6862|27.48–27.49 /0.7976–0.7981|Fail|
+
+N4096 brings little benefit in these raw controls; this is not a hard capacity
+limit. Initial swap generations are visibly poor regular patterns. N4096's held-out
+clean MSE is0.0170 at sigma0.0625 and0.0121 at sigma0.25. Its center head has full
+row rank256, singular values0.0660–5.2866. Lift input/phase weights have changed
+from zero; actual raw last-block child variation is0.000923 of feature RMS.
+
+## Frozen-body supervised readout diagnostic
+
+The entire raw1000 N4096 body, input mapping, output halos/bias, TE/LLM adapter and
+VAE are fixed. Only center and timestep readout matrices are refitted by ridge
+regression. Four phase-specific systems respect the2x2 lift's output-row selection;
+each receives16384 rows from16 noisy teacher states (8sigmas x2 calibration noises).
+Teacher clean is an OFFLINE regression target only. Evaluation is pure T2I from
+different seeds, without any teacher/reference input, outputR or new module.
+
+All three prespecified strengths pass both CFG1 seeds on every ROI. All matrices
+were viewed: eyes, hair strands and fine clothing motifs reappear. This is a
+separate supervised-calibration condition, NOT a retrospective raw1000 SGD pass.
+
+| Ridge | Full PSNR / SSIM | Face PSNR / SSIM | Clothing PSNR / SSIM |
+|---|---|---|---|
+|0.01|33.33–33.34 /0.9750|29.39–29.46 /0.9311–0.9318|35.78–35.93 /0.9641–0.9648|
+|0.001|38.65–38.66 /0.9916–0.9917|34.97–35.02 /0.9815–0.9817|41.26–41.43 /0.9893–0.9894|
+|0.0001|39.60–39.64 /0.9936|36.65–36.68 /0.9884–0.9885|43.07–43.14 /0.9927–0.9928|
+
+At ridge0.0001, held-out sigma0.0625 clean MSE falls from0.0170 to0.000260 without
+a body update. Clean/velocity paths match the same actual noisy state with MSE0,
+and the reloaded VAE reproduces the reference with pixel error0. The diagnostic
+takes184.1seconds. This refutes an inability of this architecture/frozen feature
+set to represent this image with a suitable readout. It does not prove ordinary
+training had already learned semantic fine features: a high-dimensional positional
+basis can support single-image memorization. Multi-image generalization and a
+production remedy remain unverified. Supplementary CFG3.5 face PSNR26.75–27.50dB
+does not meet the primary face threshold. No production candidate is promoted.
+
+A native ridge0.001 candidate is saved separately; exact comparison finds only
+`final_layer.linear.weight` and `vae_latent_bridge.output_time` changed. This strength
+passes with margin and uses smaller coefficient norm than0.0001. A separate300-update
+continuation at peakLR3e-6, fresh optimizer and frozen conditioner now checks whether
+the fine details survive training and normal reload. Its history is1000 prior SGD
+updates +16 calibration states +300 additional updates. It is not an ordinary
+raw1000 pass. Snapshot metadata records cumulative updates and overlay provenance.
+U-Net/CNN GPU controls remain gated pending this additional review.
 
 ## Artifact boundary
 

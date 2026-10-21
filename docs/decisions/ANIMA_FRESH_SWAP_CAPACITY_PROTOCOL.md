@@ -57,6 +57,17 @@ as a different continuation experiment. New fine CNN weights use3x body LR.
 Do not start these controls automatically merely because a GPU child exited0:
 the full-N visual and numeric review is mandatory.
 
+The raw1000 controls failed the gate. A separate frozen-body, teacher-supervised
+readout regression on16 noisy states produces a CFG1 pass without adding an
+inference teacher or outputR. Record this as an additional calibration condition,
+not a relabeling of the raw SGD result. A300-update peakLR3e-6 continuation with
+a fresh optimizer tests whether the calibrated details survive training and
+ordinary native reload. Review its final raw state before moving to compression;
+do not select its initial calibrated state if subsequent training degrades it.
+The same per-condition calibration recipe can then be reported separately beside
+raw compressed controls. One-image supervised readout fitting establishes neither
+multi-image training quality nor a production change.
+
 Only one GPU supervisor owns these arms. It never starts/stops production. Use
 cooperative pause requests saving optimizer/RNG at update boundaries; no forced
 termination or callback injection. Long waits use quiet scheduled follow-up.

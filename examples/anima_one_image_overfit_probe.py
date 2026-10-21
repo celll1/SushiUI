@@ -364,13 +364,15 @@ def main():
         from safetensors import safe_open
         from safetensors.torch import load_file
         with safe_open(str(args.initial_overlay),framework='pt',device='cpu') as artifact:
-            if artifact.metadata()['source_sha256'] != report['source_sha256']:
+            overlay_metadata=artifact.metadata()
+            if overlay_metadata['source_sha256'] != report['source_sha256']:
                 raise ValueError('Overlay source checkpoint mismatch')
-            if int(artifact.metadata()['updates']) != args.initial_updates:
+            if int(overlay_metadata['updates']) != args.initial_updates:
                 raise ValueError('Overlay update count mismatch')
         model.load_state_dict(load_file(str(args.initial_overlay),device='cpu'),strict=True)
         report['initial_overlay'] = str(args.initial_overlay.resolve())
         report['initial_overlay_sha256'] = checksum(args.initial_overlay)
+        report['initial_overlay_metadata'] = overlay_metadata
     report['groups'] = [{key:value for key,value in group.items() if key != 'params'} |
                        {'parameters':sum(p.numel() for p in group['params'])} for group in groups]
     assert not ({id(p) for group in groups for p in group['params']} & {id(p) for p in vae.parameters()})
@@ -682,7 +684,7 @@ def main():
         if update%args.snapshot_interval==0 or stopping or update==args.updates:
             names={id(p):name for name,p in model.named_parameters()}
             snapshot_arguments=dict(directory=weights_output.parent/(weights_output.stem+'_resume'),
-                model=model,optimizer=optimizer,update=update,source_sha256=report['source_sha256'],extra=dict(
+                model=model,optimizer=optimizer,update=args.initial_updates+update,source_sha256=report['source_sha256'],extra=dict(
                     report=report.copy(),config=config,scaler=scaler.state_dict(),base_lrs=base_lrs,warmup=warmup,
                     training_generator=training_generator.get_state(),noise_generator=noise_generator.get_state(),
                     torch_rng=torch.get_rng_state(),cuda_rng=torch.cuda.get_rng_state_all(),
@@ -756,7 +758,7 @@ def main():
     else:
         if args.structure_profile or args.model_profile=='fresh_swap':
             snapshot=report['latest_training_snapshot']
-            assert snapshot['update']==args.updates
+            assert snapshot['update']==args.initial_updates+args.updates
             os.link(snapshot['weights'],weights_output)
             report['final_weights_share_snapshot_storage']=True
         else:save_file(state,str(weights_output),metadata=metadata)

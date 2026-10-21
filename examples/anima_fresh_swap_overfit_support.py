@@ -53,9 +53,12 @@ def export_metadata(model,report):
     from core.models.anima.residual_unet import native_config,model_topology_metadata
     from core.models.components.spatial_swap import artifact_metadata
     from core.rewiring.spec import canonical_json
+    parent={} if 'initial_overlay_sha256' not in report else dict(
+        source_overlay_sha256=report['initial_overlay_sha256'],
+        offline_supervised_readout=report.get('initial_overlay_metadata',{}).get('supervised_readout',''))
     return dict(transformer_config=canonical_json(native_config(model)),**model_topology_metadata(model),
         **artifact_metadata(model),source_sha256=report['source_sha256'],model_profile='fresh_swap',
-        format='Experimental C_after clean DiT; frozen original TE and declared Qwen codec companion required')
+        format='Experimental C_after clean DiT; frozen original TE and declared Qwen codec companion required',**parent)
 
 
 def configure_structure(model,profile,fine_width):
@@ -109,12 +112,14 @@ def render(directory,report,update):
     (root/f'image_metrics_u{update:05d}.json').write_text(json.dumps(receipt,indent=2),encoding='utf-8')
     structure=report.get('structure',{})
     layout=structure.get('profile','flat28')
-    header=[f'Original Anima -> fresh Qwen2.1 swap / {layout} / fineN{report["N"]},D2048 / raw update{update}',
+    initial_updates=report.get('initial_updates',0)
+    peak_lr=report.get('groups',[dict(lr=3e-5)])[0]['lr']
+    header=[f'Original Anima -> fresh Qwen2.1 swap / {layout} / fineN{report["N"]},D2048 / stage update{update}, totalSGD{initial_updates+update}',
         f'Native64ch stride16 VAE/state[1,64,1,64,64] / patch2 / coarseN{min(report.get("block_N",[report["N"]]))} / CNNwidth{structure.get("fine_width",0)} / no latent refiner or output R',
         'C_after clean head; production native x_clean MSE / FP32 masters,VAE,state; BF16 compute / native SDPA',
         'Frozen TE,LLM adapter,VAE / fixed one-image caption / Euler40 CFG1(two seeds) and CFG3.5 / shift3',
         'Teacher pixels: one audited Lanczos downscale / same posterior,noise,sigma stream / no reference at generation',
-        'Body/IO LR3e-5,warmup20,cosine floor0.1 / per-parameter clip8 then global1 / fresh AdamW8bit']
+        f'Body/IO peakLR{peak_lr:g},warmup20,cosine floor0.1 / per-parameter clip8 then global1 / fresh AdamW8bit']
     font=ImageFont.truetype('C:/Windows/Fonts/arial.ttf',17)
     for name,box in [('full',None),*regions.items()]:
         size=384 if box is None else 320;gap=12;top=180;caption=48

@@ -178,8 +178,8 @@ def preflight_training(config,*,method):
                 raise ValueError('Optimizer warmstart requires a bound plain or clean MOSS checkpoint')
         preflight_source(config,source_metadata,shape)
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
-        from .relora import artifact_is_packed
-        if artifact_is_packed(path):
+        from .owned_weights import artifact_owned_packed
+        if artifact_owned_packed(path,config,adapter=True):
             raise ValueError(f'MOSS {decomposed_family} requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     if decompose and method=='controlnet' and config.get('train_adapter') is True and path:
         from .owned_weights import artifact_owned_packed

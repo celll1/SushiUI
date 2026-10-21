@@ -29454,7 +29454,8 @@ components:
 
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
             whose row is open, including MOSS with floating owned targets.
-            MOSS refuses packed DiT ownership before loading and packed Qwen
+            MOSS checks only selected caption/DiT targets for packed ownership before loading,
+            permitting frozen packed complements. It refuses packed Qwen
             ownership at TE installation. Native Control decomposed branches target
             floating caption/Qwen/visual layers; its frozen DiT may remain packed. Full export can
             supply a floating DiT base. MOSS also enables DoHa and DoKr for floating owned

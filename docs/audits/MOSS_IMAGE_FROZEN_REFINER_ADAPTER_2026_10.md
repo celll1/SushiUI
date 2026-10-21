@@ -6,6 +6,10 @@ through its prediction and restored-grid features remain active. This extends
 the previous generation-only adapter/refiner composition and retains Full
 ownership of branch creation, parameter updates, resizing and removal.
 
+The decoder-only adapter rebind pending note below is superseded by
+[the decoder binding migration acceptance](MOSS_IMAGE_FROZEN_REFINER_REBIND_2026_10.md).
+Other ownership, packed and streaming boundaries remain separate.
+
 ## Configuration and artifact contract
 
 Use `latent_refiner: inherit` with an equipped resident floating DiT. Omitted

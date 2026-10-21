@@ -81,6 +81,8 @@ paths:
       description: |
         Independently verifies the source/target decoder conversion pair before
         rebinding codec and source identities. Adapter tensors are unchanged.
+        Frozen-refiner bindings migrate only after source validation and exact
+        refiner-state equality; the target manifest is bound and revalidated.
         Validates source and target through strict architecture loaders and
         publishes a new directory atomically. Optimizer, ReLoRA companions,
         runtime state and conditioner caches are not migrated. Schedule-Free

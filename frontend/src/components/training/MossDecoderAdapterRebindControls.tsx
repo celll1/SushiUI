@@ -141,7 +141,7 @@ export default function MossDecoderAdapterRebindControls({ runId, runDirectory, 
         <input aria-label="Adapter output directory" className="mt-1 w-full rounded bg-gray-800 p-1.5" value={draft.output_directory} onChange={event => change("output_directory", event.target.value)} placeholder="未作成のフォルダー" />
       </label>
     </fieldset>
-    <p>元のadapterが参照するモデルを指定してください。SFはevaluation-xを選択します。モデルの一致はbackendで検証します。</p>
+    <p>元のadapterが参照するモデルを指定してください。SFはevaluation-xを選択します。モデルの一致はbackendで検証します。 凍結refiner付きadapterも、refiner重みが同一のdecoder-only変換先へ移行できます。</p>
     {candidateError && <p role="alert">候補取得: {candidateError}（pathの手入力は利用できます）</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={busy || exportBusy || Object.values(draft).some(value => !value.trim())} onClick={() => { void start(); }} className="rounded bg-blue-700 px-3 py-1.5 disabled:opacity-40">新しいadapterを作成</button>

@@ -1423,7 +1423,11 @@ explicit joint/refiner_only, attach/resize/removal and packed/streaming DiT
 execution refuse. Refiner input gradients remain active; branch parameters
 are excluded from optimizer/EMA ownership. Adapter/Control exports bind the
 source refiner manifest and exact weights for normal resume and generation.
-See [acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md).
+See [acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md). Decoder-only
+adapter rebind migrates its frozen-refiner manifest binding after validating the
+source and exact refiner weights. It retains adapter tensor bytes and requires
+new-run initialization; optimizer/runtime state and ReLoRA companions are not
+carried. See [migration acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_REBIND_2026_10.md).
 `vae_swap_token_policy` defaults to `preserve_nd`: the diffusion state keeps the
 replacement codec's native channels and W/H compression, while hidden parent
 tokens retain source N and D. `target_native` omits hidden-grid lifting;

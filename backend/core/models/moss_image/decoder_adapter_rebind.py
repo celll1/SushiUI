@@ -117,6 +117,14 @@ def _metadata(metadata,source,target,old_model,new_model,*,has_text):
     from .control import CODEC_FORMAT,OUTPAINT_FORMAT
     from .vae_alignment import codec_contract
     updated=dict(metadata);old_latent,new_latent=_latent(source),_latent(target)
+    from .frozen_refiner import KEY as REFINER,read as read_refiner,validate_metadata as validate_refiner,declaration
+    frozen=read_refiner(metadata)
+    if frozen is not None:
+        validate_refiner(metadata,old_model)
+        rebound=declaration(new_model)
+        if frozen['weights_sha256']!=rebound['weights_sha256']:
+            raise ValueError('Decoder adapter rebind cannot change frozen refiner weights')
+        updated[REFINER]=json.dumps(rebound,sort_keys=True)
     if any(key in metadata for key in BASE_LATENT_METADATA_KEYS):
         if BaseLatentIdentity.from_metadata(metadata)!=old_latent:raise ValueError('Adapter declares a different source latent identity')
         for key in BASE_LATENT_METADATA_KEYS:updated.pop(key,None)
@@ -188,6 +196,9 @@ def _export_adapter(source_path,target_path,adapter_path,output_directory,*,canc
     source_hash=file_digest(adapter)
     receipt=dict(format=FORMAT,source=str(source),target=str(target),adapter=str(adapter),source_adapter_sha256=source_hash,
         optimizer='fresh-run-required',runtime='not-migrated',kind=kind,pair_proof=proof)
+    from .frozen_refiner import read as read_refiner
+    frozen=read_refiner(metadata)
+    if frozen is not None:receipt['frozen_refiner']=dict(source=frozen,target=read_refiner(updated),weights='unchanged')
     if KEY in metadata:receipt['previous_rebind']=json.loads(metadata[KEY])
     updated[KEY]=json.dumps(receipt,sort_keys=True)
     cancel_check();stage=Path(tempfile.mkdtemp(prefix='.'+destination.name+'-',dir=destination.parent))

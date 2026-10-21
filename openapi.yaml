@@ -7818,7 +7818,12 @@ paths:
         numerical equality with the optimized function is not promised. The
         versioned receipt records original execution, source hashes and targets.
         Start a new Full or FP32 ReLoRA run with fresh optimizer/run state.
-        Schedule-Free sources are refused. Output is a fresh
+        Schedule-Free training-y sources resolve their verified published evaluation-x
+        bundle; direct CLI evaluation-x inputs must resolve back to that same y.
+        Policy, step/epoch, config, INT8-history flags and tensor inventories must match. Floating
+        evaluation sources may contain no quantized targets. Both y and x plus
+        the evaluation manifest are hashed, and a versioned receipt records the
+        selection. No optimizer, EMA, gradients or run position is migrated. Output is a fresh
         exports/materialize job directory. Training, deletion, configuration
         changes and other run conversions are blocked until worker exit.
       parameters:

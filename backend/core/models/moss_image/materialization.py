@@ -1,4 +1,4 @@
-"""Explicit CPU FP32 decoded-weight copies for fresh MOSS training runs."""
+"""Explicit CPU decoded-weight copies for fresh MOSS training runs."""
 import hashlib
 import json
 from pathlib import Path
@@ -9,6 +9,7 @@ from safetensors import safe_open
 KEY='moss_weight_materialization'
 FORMAT='convrot-decoded-fp32-v1'
 FP8_FORMAT='quantized-decoded-fp32-v2'
+from .materialization_schedule_free import FORMAT as SF_FORMAT
 
 
 class Cancelled(RuntimeError):pass
@@ -19,14 +20,18 @@ def summary(metadata):
     try:
         value=json.loads(metadata[KEY])
         if (not isinstance(value,dict) or set(value)!={'format','targets','sources','source_execution','optimizer','math'}
-                or value['format'] not in (FORMAT,FP8_FORMAT) or value['optimizer']!='fresh-run-required' or value['math']!='decoded-weight-linear'
-                or not isinstance(value['source_execution'],dict) or not isinstance(value['targets'],list) or not value['targets']
+                or value['format'] not in (FORMAT,FP8_FORMAT,SF_FORMAT) or value['optimizer']!='fresh-run-required' or value['math']!='decoded-weight-linear'
+                or not isinstance(value['source_execution'],dict) or not isinstance(value['targets'],list)
+                or not value['targets'] and value['format']!=SF_FORMAT
                 or any(not isinstance(name,str) or not name or any(not part for part in name.split('.')) for name in value['targets'])
                 or len(set(value['targets']))!=len(value['targets']) or not isinstance(value['sources'],dict) or not value['sources']):raise ValueError()
         for name,digest in value['sources'].items():
             if (not isinstance(name,str) or Path(name).name!=name or any(c in name for c in '/\\:')
                     or not isinstance(digest,str) or len(digest)!=64 or any(c not in '0123456789abcdef' for c in digest)):raise ValueError()
     except (TypeError,ValueError,KeyError) as exc:raise ValueError('Invalid MOSS weight materialization receipt') from exc
+    if value['format']==SF_FORMAT:
+        from .materialization_schedule_free import validate_receipt
+        validate_receipt(value)
     return value
 
 
@@ -37,9 +42,8 @@ def validate_paths(source,output_dir):
         raise ValueError('MOSS materialization requires a checkpoint and a new unlinked output directory with an existing parent')
     from core.models.common.single_file_format import read_metadata
     metadata=read_metadata(str(source))
-    if (metadata.get('model_type')!='moss_image' or not {'moss_image_config','step','epoch','moss_full_dequantized_from_int8'}<=set(metadata)
-            or 'moss_schedule_free_artifact' in metadata):
-        raise ValueError('MOSS materialization requires a ConvRot or FP8 Full checkpoint; Schedule-Free is unsupported')
+    if (metadata.get('model_type')!='moss_image' or not {'moss_image_config','step','epoch','moss_full_dequantized_from_int8'}<=set(metadata)):
+        raise ValueError('MOSS materialization requires a Full checkpoint')
     return source,destination,metadata
 
 
@@ -53,7 +57,10 @@ def source_inventory(source,metadata):
     expected=set() if record is None else {fp8_full.SCALES+name for name in record['targets']}
     if scales!=expected:raise ValueError('MOSS materialization FP8 scales are incomplete or orphaned')
     if record is not None and set(packed)&set(record['targets']):raise ValueError('MOSS materialization has conflicting quantized targets')
-    if not packed and not (record or {}).get('targets'):raise ValueError('MOSS materialization requires packed projections')
+    if not packed and not (record or {}).get('targets'):
+        from .schedule_free_export import read_record
+        sf_record=read_record(metadata)
+        if sf_record is None or sf_record['weight_mode']!='evaluation_x':raise ValueError('MOSS materialization requires packed projections or verified evaluation-x')
     return headers,locations,packed,record
 
 
@@ -70,6 +77,13 @@ def export_checkpoint(source,output_dir,*,cancel_check=None,progress=None):
     update=(lambda value:None) if progress is None else progress
     if not callable(check) or not callable(update):raise ValueError('MOSS materialization callbacks must be callable')
     check();source,destination,metadata=validate_paths(source,output_dir)
+    from .materialization_schedule_free import select,source_files,TRAINING,SELECTION
+    from .schedule_free_export import KEY as SF_KEY
+    requested=source
+    plan=select(source,metadata)
+    if plan is not None:
+        source,metadata=plan['source'],dict(plan['metadata'])
+        if destination.is_relative_to(source.parent):raise ValueError('Schedule-Free materialization output must stay outside the evaluation bundle')
     headers,locations,packed,fp8_record=source_inventory(source,metadata)
     from .execution import KEY as EXECUTION,read as read_execution,OPTIMIZED_FORMAT
     from .convrot_training import KEY as BASE_FUNCTION,packed as packed_layers
@@ -78,7 +92,8 @@ def export_checkpoint(source,output_dir,*,cancel_check=None,progress=None):
     files=sorted({source,*locations.values()})
     sidecar=source.with_name(source.name+'.components.json')
     if sidecar.is_file():files.append(sidecar)
-    identities={path.name:_digest(path,check) for path in files}
+    files=source_files(plan,files)
+    identities={key:_digest(path,check) for key,path in files.items()}
     update(dict(phase='loading'));check()
     from .loader import load_components
     parts=load_components(source,torch_dtype=torch.bfloat16 if execution and execution['format']==OPTIMIZED_FORMAT else torch.float32)
@@ -92,10 +107,12 @@ def export_checkpoint(source,output_dir,*,cancel_check=None,progress=None):
     if set(fp8_layers)!=set((fp8_record or {}).get('targets',{})):
         raise ValueError('MOSS materialization FP8 ownership differs from loaded components')
     from comfy_kitchen.backends.eager.quantization import dequantize_int8_convrot_weight
-    report=dict(format=FP8_FORMAT if fp8_record is not None else FORMAT,targets=sorted([*layers,*fp8_layers]),sources=identities,
-        source_execution={key:metadata[key] for key in (EXECUTION,BASE_FUNCTION,TEXT_EXECUTION,KEY,fp8_base.KEY,fp8_full.KEY,'quant_format','moss_training_export','moss_export_source') if key in metadata},
+    report=dict(format=SF_FORMAT if plan is not None else FP8_FORMAT if fp8_record is not None else FORMAT,targets=sorted([*layers,*fp8_layers]),sources=identities,
+        source_execution={key:metadata[key] for key in (EXECUTION,BASE_FUNCTION,TEXT_EXECUTION,KEY,fp8_base.KEY,fp8_full.KEY,SF_KEY,'quant_format','moss_training_export','moss_export_source') if key in metadata},
         optimizer='fresh-run-required',math='decoded-weight-linear')
-    for key in (EXECUTION,BASE_FUNCTION,TEXT_EXECUTION,KEY,fp8_base.KEY,fp8_full.KEY,'quant_format','moss_training_export','moss_export_source','moss_optimizer_warmstart'):metadata.pop(key,None)
+    for key in (EXECUTION,BASE_FUNCTION,TEXT_EXECUTION,KEY,fp8_base.KEY,fp8_full.KEY,SF_KEY,'quant_format','moss_training_export','moss_export_source','moss_optimizer_warmstart'):metadata.pop(key,None)
+    if plan is not None:
+        report['source_execution'].update({TRAINING:plan['training_record'],SELECTION:json.dumps(plan['selection'],sort_keys=True)})
     metadata[KEY]=json.dumps(report,sort_keys=True);summary(metadata)
     if layers:metadata['moss_full_dequantized_from_int8']='true'
     from core.models.common.quantized_export import ShardWriter,DEFAULT_EXPORT_SHARD_BYTES
@@ -123,7 +140,10 @@ def export_checkpoint(source,output_dir,*,cancel_check=None,progress=None):
         paths=parts['component_paths']
         written.with_name(written.name+'.components.json').write_text(json.dumps(dict(format='moss-components-v2',**{key:paths[key] for key in ('text_encoder','vae','tokenizer')}),indent=2)+'\n',encoding='utf-8')
         update(dict(phase='source_verification'))
-        if identities!={path.name:_digest(path,check) for path in files}:raise ValueError('MOSS source changed during materialization')
+        if identities!={key:_digest(path,check) for key,path in files.items()}:raise ValueError('MOSS source changed during materialization')
+        if plan is not None:
+            from core.models.common.single_file_format import read_metadata
+            select(requested,read_metadata(str(requested)))
         check();destination.mkdir();reserved=True
         for path in sorted(staging.iterdir()):
             target=destination/path.name;path.rename(target);published.append(target)

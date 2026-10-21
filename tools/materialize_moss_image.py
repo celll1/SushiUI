@@ -1,4 +1,4 @@
-"""Offline CPU decoding of packed MOSS Full weights for a fresh training run."""
+"""Offline CPU materialization of MOSS Full weights for a fresh training run."""
 import argparse
 import json
 import os

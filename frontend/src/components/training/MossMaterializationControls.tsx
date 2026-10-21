@@ -92,7 +92,7 @@ export default function MossMaterializationControls({ runId, exportBusy, onBusyC
   return <section className="space-y-2 rounded border border-gray-700 p-3 text-xs text-gray-300">
     <div className="font-medium">MOSS floating weights · CPU</div>
     <p>Create a separate model for a new Full or FP32 ReLoRA run. ConvRot DiT, frozen FP8 Full complements and packed bundled Qwen projections become decoded FP32 weights. U-Net, refiner and VAE payloads retain their stored values. Source checkpoints and optimizer files are preserved.</p>
-    <p>Optimized ConvRot kernel execution changes to decoded-weight linear math. Outputs can change. Start with fresh optimizer and run state; the result records source hashes and the execution change. External Qwen remains external. FP8 function hashes and ownership are validated. Schedule-Free sources are unavailable here.</p>
+    <p>Optimized ConvRot kernel execution changes to decoded-weight linear math. Outputs can change. Start with fresh optimizer and run state; the result records source hashes and the execution change. External Qwen remains external. FP8 function hashes and ownership are validated. Schedule-Free selects the verified published evaluation weights (x) for a fresh base. Training weights (y), evaluation weights and their manifest remain intact; optimizer and run state start fresh.</p>
     {draft && defaults ? <fieldset disabled={disabled} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <label>Checkpoint filename (blank: latest complete)
         <input aria-label="Materialization checkpoint" value={draft.checkpoint} onChange={event => change("checkpoint", event.target.value)} className="mt-1 w-full rounded bg-gray-800 p-1.5" />

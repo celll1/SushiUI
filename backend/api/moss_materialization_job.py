@@ -112,7 +112,9 @@ def _source(root,run_name,checkpoint):
     if source.resolve().parent!=root:raise ValueError('MOSS materialization source must stay inside its run')
     from core.models.moss_image.materialization import validate_paths,source_inventory
     _,_,metadata=validate_paths(source,root/(uuid.uuid4().hex+'-validation'))
-    source_inventory(source,metadata)
+    from core.models.moss_image.materialization_schedule_free import select
+    plan=select(source,metadata)
+    source_inventory(source if plan is None else plan['source'],metadata if plan is None else plan['metadata'])
     return source
 
 

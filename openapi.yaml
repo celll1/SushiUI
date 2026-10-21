@@ -17366,11 +17366,13 @@ components:
           example: true
           description: |
             Enable architecture-owned generation compilation. MOSS compiles native
-            caption/joint block math for this request; U-Net orchestration, Control,
+            caption/joint and equipped local-refiner block math for this request;
+            U-Net orchestration, Control,
             adapter scheduling, text encoding and offload hooks retain their normal execution.
             CUDA graphs and weight freezing are disabled to preserve changing adapter
             windows and streamed storage. Setup/forward failures fall back per block;
-            actual block status is recorded in moss_image_actual.torch_compile.
+            actual block status and effective scope are recorded in
+            moss_image_actual.torch_compile. Refiner orchestration remains eager.
             First use can be slow; no speedup is guaranteed. Defaults to disabled.
         keep_models_hot:
           type: boolean

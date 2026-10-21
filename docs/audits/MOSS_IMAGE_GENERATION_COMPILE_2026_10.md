@@ -1,5 +1,9 @@
 # MOSS generation block compilation
 
+Follow-up: equipped local-refiner convolution blocks now join the generation
+compile scope; see the [refiner audit](MOSS_IMAGE_GENERATION_REFINER_COMPILE_2026_10.md).
+Training compile scope is unchanged.
+
 The existing `use_torch_compile` flag now selects request-scoped MOSS generation
 compilation for txt2img, img2img, inpaint and outpaint. Its default stays false in
 `GENERATION_DEFAULTS`. No new option was added. Capability discovery now exposes

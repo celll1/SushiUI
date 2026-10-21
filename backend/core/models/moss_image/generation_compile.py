@@ -17,9 +17,12 @@ class GenerationCompile:
     def __init__(self,model,record,warn):
         from .training_compile import _install
         from .vendor.pipeline_moss_image import _Block,_TextBlock
+        from core.models.components.local_refiner import LocalBlock
         self.record=record;self.originals=[]
-        blocks=[(path,module) for path,module in model.named_modules() if type(module) in (_Block,_TextBlock)]
+        blocks=[(path,module) for path,module in model.named_modules() if type(module) in (_Block,_TextBlock,LocalBlock)]
         if not blocks:raise ValueError('MOSS generation compile found no native caption/joint blocks')
+        if any(type(module) is LocalBlock for _,module in blocks):
+            record['scope']='caption-joint-and-local-refiner-blocks'
         try:
             for path,module in blocks:
                 self.originals.append((module,'forward' in module.__dict__,module.__dict__.get('forward')))

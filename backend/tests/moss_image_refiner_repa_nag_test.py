@@ -191,7 +191,8 @@ def test_real_shared_training_updates_repa_projector_in_every_method(tmp_path,mo
     assert all(parameter.grad is None and not parameter.requires_grad for parameter in trainer.repa_encoder.parameters())
     from core.training.checkpoint_runtime import RUNTIME_KEY,queue_runtime
     payload=torch.load(next(trainer.output_dir.glob('*_optimizer.pt')),map_location='cpu',weights_only=True)
-    assert payload[RUNTIME_KEY]['recipe']['repa_pixel_transport']=='moss-shared-pixels-v1'
+    transport='moss-control-resized-canvas-v1' if method=='controlnet' else 'moss-shared-pixels-v1'
+    assert payload[RUNTIME_KEY]['recipe']['repa_pixel_transport']==transport
     payload[RUNTIME_KEY]['recipe'].pop('repa_pixel_transport')
     if not payload[RUNTIME_KEY]['recipe']:payload[RUNTIME_KEY]['recipe']=None
     with pytest.raises(ValueError,match='runtime recipe differs'):queue_runtime(trainer,payload)
@@ -223,4 +224,4 @@ def test_disabled_repa_preserves_existing_training_runtime_recipe():
     from core.training.arch.moss_image import MossImageArchHandler
     from core.models.moss_image.training_depth import recipe
     for config in ({},{'repa_enable':False},{'blockskip_enable':True,'blockskip_front':1,'blockskip_back':1}):
-        assert MossImageArchHandler().training_runtime_recipe(SimpleNamespace(config=config))==recipe(config)
+        assert MossImageArchHandler().training_runtime_recipe(SimpleNamespace(config=config,transformer=torch.nn.Identity()))==recipe(config)

@@ -134,11 +134,11 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
             or hasattr(model, "_orig_mod")
-            or cache is not None and cache.model is model
+            or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
             or packed and (getattr(model,'_moss_dit_execution',None) is None
                 or packed_training and (packed_mode!='refiner_only' or packed_owned))
             or any(is_adapter_covered(layer) for layer in model.modules())):
-        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without adapters or reuse")
+        raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without adapters or training reuse")
 
 
 @contextmanager

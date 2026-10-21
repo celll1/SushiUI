@@ -111,7 +111,9 @@ def test_actual_swap_refiner_train_export_and_resume(tmp_path,monkeypatch,scale,
     assert images[0].size==(64,32)
     options=deepcopy(options)
     options['train_config']['latent_refiner_training_mode']='refiner_only'
+    options['train_config'].update(dit_rewiring_mode='inherit',dit_rewiring_spec=None)
     resumed=FullParameterTrainer(resume_from_checkpoint='latest',**options)
+    assert resumed.transformer._residual_unet_spec==restored['transformer']._residual_unet_spec
     resumed.train([dataset(tmp_path)],**dict(args,total_steps=3,resume_from_checkpoint='latest'))
     assert resumed._optimizer_update_step==3
     for name,value in trainer.transformer.named_parameters():

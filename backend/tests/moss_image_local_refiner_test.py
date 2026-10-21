@@ -256,11 +256,12 @@ def test_actual_sampler_calls_branch_once_per_cfg_prediction(cfg,masked):
     dict(spectrum_enable=True,spectrum_feature_mode='block',spectrum_warmup_steps=0),
     dict(fbcache_enable=True,fbcache_threshold=.1),
 ])
-def test_actual_sampler_reuse_rejected_before_any_prediction(options):
+def test_training_refiner_reuse_rejected_before_any_prediction(options):
     from moss_image_runtime_test import fixture,arguments
     from core.models.moss_image.runtime import sample_latents
     model,positive,negative=fixture()
-    attach(model,read_vae_declaration(native_metadata(codec())))
+    branch=attach(model,read_vae_declaration(native_metadata(codec())))
+    branch.train()
     values=arguments(model,positive,negative)
     values.update(uncond_skip_layers=[],cache_params=options)
     calls=[]

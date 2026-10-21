@@ -17558,7 +17558,7 @@ components:
             or ControlNet (per-step conditioning changes) on legacy pipelines.
             MOSS supports Control and immutable block streaming, uses 1-native_flow_sigma
             coordinates, and clears branch-isolated caches when adapter/Control windows
-            change. Fewer than warmup+3 actual steps disables Spectrum. Requested
+            change. Equipped MOSS local refiners are supported in eval/no-grad generation: output mode forecasts the entire refined velocity, while block mode recomputes the refiner from the current input and reused joint features. These are approximate predictions; training reuse remains refused. Fewer than warmup+3 actual steps disables Spectrum. Requested
             Spectrum takes precedence over FBCache even when auto-disabled.
           example: false
         spectrum_w:
@@ -17634,7 +17634,7 @@ components:
         fbcache_enable:
           type: boolean
           default: false
-          description: "First Block Cache (FBCache): dynamic per-step output caching. Spectrum takes precedence. MOSS reuses a complete joint residual with current inputs/heads; image-only FP32 indicators guard both NAG rows, with branch/stage isolation and adapter/Control window invalidation. MOSS official-weight quality remains experimental."
+          description: "First Block Cache (FBCache): dynamic per-step output caching. Spectrum takes precedence. MOSS reuses a complete joint residual with current inputs/heads; image-only FP32 indicators guard both NAG rows, with branch/stage isolation and adapter/Control window invalidation. Equipped MOSS local refiners execute freshly from current inputs and reused joint features in eval/no-grad generation. Training reuse remains refused. MOSS official-weight quality remains experimental."
           example: false
         fbcache_threshold:
           type: number

@@ -78,8 +78,9 @@ class TrajectoryCache:
                 self.mode = 'fbcache'
             else:
                 self.reason = 'zero_threshold'
-        if self.mode != 'off' and getattr(model, 'latent_detail_refiner', None) is not None:
-            raise ValueError('MOSS local refiner does not support inference reuse caches')
+        refiner = getattr(model, 'latent_detail_refiner', None)
+        if self.mode != 'off' and refiner is not None and (refiner.training or torch.is_grad_enabled()):
+            raise ValueError('MOSS local refiner inference caches require eval and no-grad execution')
         if self.mode != 'off' and model.training:
             raise ValueError('MOSS inference caches require model.eval()')
 
@@ -233,6 +234,9 @@ class TrajectoryCache:
             joint_cache_hits=self.joint_hits, block_forecasts=self.block_forecasts,
             block_anchors=self.block_anchors, invalidations=self.invalidations,
             forecast_fallbacks=self.fallbacks, entries_before_cleanup=len(self.banks),
+            local_refiner_policy=(None if getattr(self.model, 'latent_detail_refiner', None) is None else
+                'whole_refined_prediction_forecast' if self.mode == 'spectrum_output' else
+                'fresh_from_reused_joint_features' if self.mode != 'off' else 'fresh'),
         )
 
     def close(self, receipt):

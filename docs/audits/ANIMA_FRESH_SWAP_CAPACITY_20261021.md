@@ -136,11 +136,11 @@ The real3-update CNN GPU preflight also completed exit0, ordinary reload MSE0,
 conv2 weight delta0.03037 and feedback delta0.00481. Actual fine/coarse block grids
 and frozen conditioner/VAE passed. Warmup update1 has LR0, so feedback gradient at
 update2 is not required; by final update3 its weights have genuinely changed.
-The next batch now runs matched cold1000-update6F16C6F /6F16C6F+CNN256 controls.
+The next batch ran matched cold1000-update6F16C6F /6F16C6F+CNN256 controls.
 Those controls start from the same original fresh-swap initializer as the primary
 arms, not the memorized continuation. Their raw results and any subsequent identical
-16-state readout fits will be reported separately. The batch is running; compressed
-capacity and multi-image learning remain unverified. Production stays stopped.
+16-state readout fits are reported separately below. The batch completed with
+production stopped; multi-image learning remains unverified.
 
 ## Cold compressed controls
 
@@ -154,6 +154,7 @@ the topology uses residual delta pooling and adaptive_parent_v1, without a CNN.
 | Raw1000 model | Full PSNR / SSIM | Face PSNR / SSIM | Clothing PSNR / SSIM | Gate |
 |---|---|---|---|---|
 |6F16C6F|24.078–24.082 /0.83535–0.83540|21.450–21.498 /0.64317–0.64357|26.309–26.359 /0.76878–0.76889|Fail|
+|6F16C6F+CNN256|24.330–24.335 /0.83996–0.84003|21.809–21.817 /0.65036–0.65217|26.557–26.566 /0.76765–0.76790|Fail|
 
 Frozen conditioner hash is exact, unchanged VAE pixel error0 and ordinary native
 reload MSE/maxabs0. First-update gradient coverage is100%. This does not establish
@@ -161,8 +162,83 @@ fine-child differentiation; the later readout diagnostic records actual child
 features separately. Median recorded update time from100 onward is0.9316seconds,
 observed training allocated/reserved peaks19.6910/19.8398GiB. These are BS1
 cached-conditioner/nativeSDPA probe observations, not productionBS4 benchmarks
-or generation timing. The CNN raw1000 arm and both compressed readout diagnostics
-are still running under the same supervisor; their quality is not yet accepted.
+or generation timing. The CNN raw1000 arm also completed exit0; all three final
+matrices were viewed and still show distorted fine patterns. CNN gradients are
+nonzero after warmup, including condition, encoder, decoder, conv1/2 and feedback.
+At raw1000, aggregated conv2/feedback weight-change norms are1.6581/3.0219; this
+is actual branch learning, but it did not make the raw control pass. Its native
+reload MSE/maxabs is0 and frozen conditioner/VAE invariants also pass.
+
+## Completed compressed readout controls
+
+Both fixed-body compressed readout diagnostics completed exit0 with the same16
+supervised states and three prespecified ridge strengths as the flat controls.
+All full/face/clothing matrices were viewed. Both primary seeds pass every ROI
+numerically for all three strengths; at0.001/0.0001, eyes, hair strands and fine
+clothing borders/motifs visibly return. The0.01 result is softer. The following
+comparison fixes ridge0.001; values are both-seed PSNR ranges/SSIM ranges.
+
+| Raw1000 +16-state readout fit | Full | Face | Clothing |
+|---|---|---|---|
+|28F N4096|38.65–38.66 /0.9916–0.9917|34.97–35.02 /0.9815–0.9817|41.26–41.43 /0.9893–0.9894|
+|28F N1024|37.01–37.03 /0.9883|34.52–34.57 /0.9805–0.9808|39.55–39.67 /0.9854–0.9856|
+|6F16C6F|35.57–35.61 /0.9847–0.9848|32.86–32.89 /0.9714–0.9716|38.36–38.44 /0.9803–0.9806|
+|6F16C6F+CNN256|36.26–36.29 /0.9863–0.9864|33.89–33.95 /0.9773–0.9780|38.57–38.62 /0.9814–0.9816|
+
+Both compressed diagnostics have clean/velocity contract MSE0 and unchanged VAE
+reconstruction pixel error0. These are additional supervised fits of two existing
+readout tensors; the body and spatial halos remain fixed. Raw1000 failures are
+preserved. Only flatN4096 received the subsequent300-update SGD stability test
+and calibrated native-head save/reload acceptance. The compressed fitted heads
+have generation/metric evidence but no equivalent post-fit SGD/native-candidate
+acceptance. Supplementary CFG3.5 remains weaker: at ridge0.001, face PSNR is26.17
+for U-Net and26.57 for CNN, below the primary face threshold. Pass claims are
+restricted to the predeclared CFG1 tests, not all guidance settings.
+
+Actual raw child-feature RMS difference divided by total feature RMS, measured
+at the end of the held-out sweep (sigma0.95, noise911002), is0.08136% at the last
+U-Net block and0.10857% with CNN; lift-output differences are5.9915%/5.8930%.
+These are nonzero but small last-block differences. They neither prove semantic
+feature disentanglement nor that the CNN caused the calibrated success; phase
+specific readouts and a high-dimensional positional basis can memorize one image.
+
+## Cost and final acceptance boundary
+
+The table uses median adjacent training-record wall intervals after update100
+for all conditions. Occasional save/evaluation intervals remain in this statistic;
+the median avoids presenting total experiment time as pure optimizer time. Direct
+update timers for the original/U-Net/CNN give1.5034/0.9316/0.9963seconds. The two
+primary swap arms predate direct timer/training-peak instrumentation; their
+missing memory entries are not inferred from a later arm or setup peak.
+
+| Condition | Median record interval (s) | Training allocated / reserved peak (GiB) |
+|---|---:|---:|
+|Original native Anima28F|1.500|19.4785 /19.5820|
+|Swap28F N4096|1.516|Not recorded|
+|Swap28F N1024|0.532|Not recorded|
+|Swap6F16C6F|0.937|19.6910 /19.8398|
+|Swap6F16C6F+CNN256|1.000|20.1274 /20.3320|
+
+This is BS1, cached conditioner, nativeSDPA and this1024-square overfit probe,
+not a productionBS4 or generation benchmark. Whole-probe allocated peaks are
+24.8577/24.8568/24.8573/25.1167GiB for fullN/lowN/U-Net/CNN respectively, but include
+fresh swap setup/evaluation and are not substitutes for missing training peaks.
+The narrow CNN is added beside the low-N DiT; it adds cost relative to U-Net alone.
+
+All six stage2 GPU children and the supervisor exited0 by02:27:35UTC. The supervisor
+verifies bit-identical swap teacher pixels/latents and training noise/sigma streams,
+production params/sample unchanged and run184 still stopped. Consolidated raw
+and fitted full/face/clothing matrices were rendered and actually viewed. The
+original reference uses its own frozen native VAE; swap references use Qwen2.1.
+
+The planned one-image study is complete: all four swap raw1000 controls fail fine
+memorization, whereas each can represent this image with the supervised readout
+bootstrap. This supports investigating output optimization/initialization before
+asserting a hard N/D capacity limit. It does not isolate the cause of ordinary
+optimization failure, establish multi-image learning or justify a production
+change. The original velocity objective versus swapped clean objective remains
+a confound. No candidate is promoted; run184 remains stopped153785. The scheduled
+follow-up is stopped after recording these results.
 
 ## Artifact boundary
 
@@ -175,3 +251,12 @@ cleaned states and residual evidence. Current probe finals/optimizer/RNG and the
 production recovery source remain required for acceptance and later comparisons.
 No teacher images or reproductions, generated images, matrices, latent, weights,
 optimizer states or inventory data are included in Git.
+
+Final hardlink-aware root measurement is144.2722GiB, retained for owner review
+and any chosen continuation. Two now-obsolete smoke optimizer states are separately
+marked cleanup_proposed: N4096 one-update3.72165GiB and compact-CNN three-update
+3.80758GiB, total7.52923GiB. Completed full1000-update native reload checks supersede
+their resume purpose; smoke models/reports and all raw finals remain retained.
+These child capacities are included in the root total, not additional usage. No
+further files were deleted; any future deletion requires owner authorization and
+a fresh manifest/path/process check.

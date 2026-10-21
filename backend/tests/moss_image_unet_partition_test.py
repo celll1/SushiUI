@@ -112,7 +112,7 @@ def test_replay_and_all_gradients_match_independent_tile_graph(profile,summary,d
         from core.models.components.parent_grid import ParentGrid
         height,width=ParentGrid.read(spec['parent_grid']).shape(height,width)
     for region in spec['regions']:
-        if region['start_block']<=depth<region['end_block']:
+        if region['start_block']<=depth<region['end_block'] and region['id'] not in spec.get('phase_regions',()):
             height//=region['down_factor'][0];width//=region['down_factor'][1]
     expected_grid=[height,width]
     assert trainer._moss_partition_last_receipt['repa_grid']==expected_grid

@@ -13620,7 +13620,7 @@ components:
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: [], description: 'MOSS joint spatial attention replacements. Native Q/K/V, modulation, caption updates, output projection and FFN stay installed; new spatial operators require calibration.'}
-        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; MOSS supports 2D Parent IO. Other Parent ports, teacher replay and compressed-skip replay remain refused. MOSS preserves caption mass through temporary fourfold token copies.'}
         multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Compact high-resolution dense ResNet states beside inherited coarse native blocks, including supported 2D Parent grids; no full-width high-resolution FFN inside the interval}
       example: {model_path: '<MODEL_ROOT>/source.safetensors', remove: [12], insert: []}
     DepthConversionRequest:
@@ -13634,7 +13634,7 @@ components:
         remove: {type: array, maxItems: 4096, items: {type: integer, minimum: 0}, default: []}
         insert: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/DepthInsertion'}, default: []}
         replace: {type: array, maxItems: 128, items: {$ref: '#/components/schemas/BlockOperatorReplacement'}, default: [], description: 'MOSS joint spatial attention replacements. Native Q/K/V, modulation, caption updates, output projection and FFN stay installed; new spatial operators require calibration.'}
-        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; no generic Parent IO, teacher replay or compressed-skip replay. MOSS preserves caption mass through temporary fourfold token copies.'}
+        phase_regions: {type: array, maxItems: 64, uniqueItems: true, items: {type: string}, default: [], description: 'Anima/MOSS independent 2x2 pooled regions to lift into mean/detail streams. Requires neighbor native-prediction calibration; MOSS supports 2D Parent IO. Other Parent ports, teacher replay and compressed-skip replay remain refused. MOSS preserves caption mass through temporary fourfold token copies.'}
         operator_linear: {type: boolean, default: true, description: Bounded output-projection ridge initialization before native prediction fitting; phase conversion aligns mean and caption coordinates.}
         multiscale_regions: {type: array, maxItems: 64, items: {$ref: '#/components/schemas/MultiscaleRegion'}, default: [], description: Add a narrow fine ResNet state to existing or new pooled regions; coarsening a previously fine interval is approximate}
         keep_best: {type: boolean, default: true, description: Select the best state using fitting-only validation rows; public holdout prompts are never used for checkpoint selection}
@@ -13938,7 +13938,7 @@ components:
           maxItems: 64
           uniqueItems: true
           items: {type: string}
-          description: Independent 2x2 mean/detail regions for Anima or MOSS joint streams; full-grid hidden cost.
+          description: Independent 2x2 mean/detail regions for Anima or MOSS joint streams, including MOSS 2D Parent image grids; full-grid hidden cost. Nested regions, teacher replay and compressed-skip encoder replay remain refused.
           example: [middle]
         multiscale_regions:
           type: array

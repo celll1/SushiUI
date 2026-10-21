@@ -4,6 +4,10 @@ This ports the mean/detail region mechanism from main `152392c9d` to MOSS's
 joint image/caption stream. It does not yet port packed/CNN attention operator
 replacement. A native block still runs at the full fine image grid.
 
+The original generic Parent refusal below is superseded for MOSS 2D image
+grids by [Parent phase acceptance](MOSS_IMAGE_PARENT_PHASE_2026_10.md).
+Other Parent ports and the remaining refusals are unchanged.
+
 ## Public operation
 
 The existing depth conversion preview/job accepts `phase_regions: ["middle"]`.

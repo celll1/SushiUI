@@ -141,8 +141,10 @@ def validate_spec(value):
         raise ValueError('Phase regions must name distinct existing regions')
     if phases:
         from .capability import PHASE_REGION_ARCHITECTURES
-        if value['architecture'] not in PHASE_REGION_ARCHITECTURES or value.get('preserve_output') or value.get('parent_grid'):
+        if value['architecture'] not in PHASE_REGION_ARCHITECTURES or value.get('preserve_output'):
             raise ValueError('Phase regions require an explicit image operator port without teacher replay')
+        if value.get('parent_grid') and (value['architecture']!='moss_image' or ParentGrid.read(value['parent_grid']).dimensions!=2):
+            raise ValueError('Parent phase regions require MOSS two-dimensional image grids')
         for region in regions:
             if region['id'] in phases and (region['down_factor'] != [2, 2] or region['parent'] is not None
                     or any(child['parent']==region['id'] for child in regions)):

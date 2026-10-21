@@ -92,7 +92,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     </label>
     <p className="text-gray-400">remove: 削除番号。insert: before（挿入境界）、donor（同一stageの元層）、count。
       phase_regions: Anima/MOSSの独立2x2領域IDを指定し、平均経路を保ったmean/detail状態へ変換します。
-      MOSSのcaptionはブロック内で複製・集約します。hidden/FFNはfine gridのコストになり、軽量化ではありません。
+      MOSSは2D Parentにも対応し、captionをブロック内で複製・集約します。hidden/FFNはfine gridのコストになり、軽量化ではありません。
       MOSSのreplaceはblock・kind（packed_attention / cnn_attention / phase_cnn_attention）とfactor・rankを指定します。
       operator_linearは出力projectionのridge初期化です。CNNは近似変換で、TREADと参照Styleは併用できません。
       promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>

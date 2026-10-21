@@ -34,7 +34,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
             execute_block, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
             _parent_active=True, _native_prefix=prefix, context_sequence_axis=context_sequence_axis, extension_factory=extension_factory, owner=owner,
-            detail_condition=detail_condition, checkpoint_detail=checkpoint_detail)
+            detail_condition=detail_condition, checkpoint_detail=checkpoint_detail, context_image_first=context_image_first)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
@@ -159,8 +159,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             grid = grid.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
             factor = tuple(region["down_factor"])
             phase = region['id'] in spec.get('phase_regions', ())
-            if phase and (prefix and spec['architecture']!='moss_image' or grid_groups != 1 or _parent_active):
-                raise ValueError('Phase regions require an image-only native stream without generic parent IO')
+            if phase and ((prefix or _parent_active) and spec['architecture']!='moss_image' or grid_groups != 1):
+                raise ValueError('Phase regions require a supported native image condition port')
             if phase:
                 from .phase import mean, broadcast, detail_coefficients, detail_image
                 packed_mean = mean(saved, height, width)

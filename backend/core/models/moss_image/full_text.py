@@ -51,8 +51,10 @@ def read_record(path):
         from .text import eligible_text_linears
         if set(packed)-set(eligible_text_linears(config)):
             raise ValueError('Invalid packed MOSS Qwen targets')
-        from .execution import validate_record
+        from .execution import validate_record,FORMAT as DECODED_FORMAT
         validate_record(execution,packed)
+        if execution['format']!=DECODED_FORMAT:
+            raise ValueError('MOSS packed Qwen requires decoded-weight execution; optimized DiT formats are unsupported')
     elif execution is not None:raise ValueError('Orphan MOSS Qwen execution declaration')
     return dict(format=marker,config=config,scope=scope,source_sha256=identity,
         tokenizer_sha256=metadata['moss_full_text_tokenizer_sha256'],entry=entry,execution=execution)

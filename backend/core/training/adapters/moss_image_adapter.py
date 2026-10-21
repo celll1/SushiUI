@@ -177,7 +177,7 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
             names={id(p):name for name,p in trainer.transformer.named_parameters()}
             trainer.local_refiner_parameter_recipe=[dict(component=group['component'],
                 names=[names[id(p)] for p in group['params']]) for group in self.arch_param_groups()
-                if group['component']!='text_encoder']
+                if group['component'] not in ('text_encoder','vision_encoder')]
         from core.models.moss_image.local_refiner import prepare_training as prepare_refiner
         prepare_refiner(trainer.transformer)
         trainer.vae.requires_grad_(False).eval()

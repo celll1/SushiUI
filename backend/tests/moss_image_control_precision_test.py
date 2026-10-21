@@ -7,7 +7,7 @@ from moss_image_frozen_caption_relora_test import source
 from moss_image_control_training_test import dataset,train
 
 
-def owner(root,folder,*,qwen=False,algorithm='lora',decompose=False,resume=None,extra=None):
+def owner(root,folder,*,qwen=False,algorithm='lora',decompose=False,resume=None,extra=None,**constructor):
     from core.training.controlnet_trainer import ControlNetTrainer
     config=dict(seed=17,train_adapter=True,adapter_lr=.0007,
         train_text_encoder=qwen,lora_rank=2,lora_alpha=2,lora_dtype='fp32',adapter_algorithm=algorithm,
@@ -17,7 +17,7 @@ def owner(root,folder,*,qwen=False,algorithm='lora',decompose=False,resume=None,
     return ControlNetTrainer(model_path=str(root/'base'),output_dir=str(folder),device='cpu',
         controlnet_type='lllite',lllite_rank=2,lllite_conditioning_channels=4,text_encoder_lr=.0003,
         weight_dtype='bf16',training_dtype='bf16',vae_dtype='fp32',mixed_precision=True,
-        resume_from_checkpoint=resume,train_config=config)
+        resume_from_checkpoint=resume,train_config=config,**constructor)
 
 
 def prediction(model,text_encoder,tokenizer,control):

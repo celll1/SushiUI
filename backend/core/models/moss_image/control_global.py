@@ -43,6 +43,9 @@ def validate_training(adapter,control,restored,*,resuming):
 
 
 def bind(control,model):
+    from .frozen_refiner import KEY,validate_metadata
+    record=getattr(control,'_moss_frozen_refiner_record',None)
+    if record is not None:validate_metadata({KEY:json.dumps(record)},model)
     module=getattr(control,NAME,None)
     if module is None:return
     from .partition import validate_topology

@@ -1,5 +1,9 @@
 # MOSS refiner conditioning at generation (2026-10-21)
 
+The original training refusal below is superseded for source-bound, resident
+floating frozen-refiner inheritance by [adapter training acceptance](MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md).
+Other inference, packed and offload contracts remain separate.
+
 ## Implemented scope
 
 Compatible generation-time LoRA/LoHa/LoKr/floating DoRA and native Control can

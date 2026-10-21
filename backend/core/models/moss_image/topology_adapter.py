@@ -46,6 +46,8 @@ def prepare_resume(trainer,path,*,initializing=False):
     with safe_open(str(path),framework='pt',device='cpu') as handle:
         metadata=handle.metadata() or {}
         non_external=tuple(key for key in handle.keys() if not key.startswith(EXTERNAL_PREFIX))
+    from .frozen_refiner import validate_metadata as validate_refiner
+    validate_refiner(metadata,trainer.transformer,required=not initializing)
     if initializing:
         from .adapter_initialization import effective_metadata
         metadata=effective_metadata(metadata)
@@ -167,6 +169,8 @@ def load_session(session,configs,model,component,extra_components=()):
     files=session.parse(configs)
     from .external_artifact import prepare_file
     for file in files:prepare_file(file)
+    from .frozen_refiner import validate_metadata as validate_refiner
+    for file in files:validate_refiner(file.metadata,model)
     from .control_text import KEY,split
     for file in files:
         if KEY in file.metadata:

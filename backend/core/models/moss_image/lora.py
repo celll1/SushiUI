@@ -63,6 +63,8 @@ def build_branch(request):
 
 
 def prepare_file(file):
+    from .frozen_refiner import read as read_refiner
+    read_refiner(file.metadata)
     from .external_artifact import prepare_file as prepare_external
     prepare_external(file)
     from .reference_training import read_conditioning as read_references

@@ -116,6 +116,8 @@ class MossImageLoRAAdapter(BaseLoRAAdapter):
 
         from core.models.moss_image.reference_training import metadata as reference_metadata
         values.update(reference_metadata(self.trainer))
+        from core.models.moss_image.frozen_refiner import metadata as refiner_metadata
+        values.update(refiner_metadata(self.trainer))
         from core.models.moss_image.vision_adapters import metadata as visual_metadata
         from core.training.adapters.base_adapter import BaseLoRAAdapter
         if getattr(self.trainer,'_moss_visual_record',None) or getattr(self.trainer,'_moss_frozen_visual_record',None):

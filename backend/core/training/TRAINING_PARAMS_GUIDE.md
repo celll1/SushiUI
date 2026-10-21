@@ -10,6 +10,9 @@ run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、`l
 `latent_refiner_resize_policy`（preserve/truncate）、
 `latent_refiner_training_mode`（joint/refiner_only/base_only）、`latent_refiner_lr_factor`を使う。
 Animaのv2 full-passthrough Full FTと、MOSS Full FTに対応する。MOSSは`bundle_vae=true`を要し、target-native paired swapと復元格子U-Net/parent/hybridに対応する。
+MOSS LoRA/ReLoRA/Controlはresident floating DiTで保存済み枝を`inherit`し、`base_only`で凍結したまま入力勾配を伝播できる。
+省略modeは`base_only`へ解決し、明示joint/refiner_only、枝の新設・幅変更・削除、packed DiTとstreamingは拒否する。
+保存したmanifest・重みhashを通常resumeと生成で照合する。詳細は[凍結枝adapter受入](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md)。
 MOSSの[受入範囲](../../../docs/audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)を参照する。profileは
 `image_p2_l4`（任意幅）と旧presetの`image_p2_k128_l4` / `image_p2_k256_l4`。
 幅0は保存値を継承し、初回attachだけpresetを使う。正整数はoverrideする。奇数・target channel未満の低rank幅も指定できる。

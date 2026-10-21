@@ -488,8 +488,26 @@ test('MOSS frozen block streaming retains controls and method-specific UI state'
   const output=convert(input);for(const [key,value] of Object.entries(input))assert.deepEqual(output[key],value);
  }
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
- assert.ok(form.includes('isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"'));
- assert.ok(form.includes('MOSS LoRA/Control: frozen base streams, adapters remain resident'));
+ const tree=ts.createSourceFile('TrainingConfig.tsx',form,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+ const expressions={};
+ const visit=node=>{
+  if(ts.isVariableDeclaration(node)&&node.initializer&&['mossFrozenAdapterRefiner','mossFrozenBlockSwapAllowed'].includes(node.name.getText(tree)))
+   expressions[node.name.getText(tree)]=node.initializer.getText(tree);
+  ts.forEachChild(node,visit);
+ };
+ visit(tree);
+ const allowed=(architecture,method,choice,fullRefiner=false)=>{
+  const scope={isMossImageModel:architecture,trainingMethod:method,mossRefinerChoice:choice,mossFrozenRefiner:fullRefiner};
+  scope.mossFrozenAdapterRefiner=vm.runInNewContext(expressions.mossFrozenAdapterRefiner,scope);
+  return vm.runInNewContext(expressions.mossFrozenBlockSwapAllowed,scope);
+ };
+ assert.equal(allowed(true,'lora','off'),true);
+ assert.equal(allowed(true,'controlnet','off'),true);
+ assert.equal(allowed(true,'full_finetune','inherit',true),true);
+ assert.equal(allowed(true,'full_finetune','inherit',false),false);
+ for(const method of ['lora','relora','controlnet'])assert.equal(allowed(true,method,'inherit'),false);
+ assert.equal(allowed(true,'relora','off'),false);
+ assert.equal(allowed(false,'lora','off'),false);
  assert.ok(form.includes('LoRA/Control can combine partitions with H2D-only Block Swap'));
 });
 

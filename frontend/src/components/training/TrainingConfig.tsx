@@ -532,7 +532,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const mossFrozenRefiner = trainingMethod === "full_finetune" && trainUnet
     && (mossRefinerChoice === "attach" || mossRefinerChoice === "inherit")
     && (params.latent_refiner_training_mode ?? trainingDefaults?.latent_refiner_training_mode) === "refiner_only";
-  const mossFrozenBlockSwapAllowed = isMossImageModel
+  const mossFrozenAdapterRefiner = isMossImageModel
+    && ["lora", "relora", "controlnet"].includes(trainingMethod) && mossRefinerChoice === "inherit";
+  const mossFrozenBlockSwapAllowed = isMossImageModel && !mossFrozenAdapterRefiner
     && (trainingMethod === "lora" || trainingMethod === "controlnet" || mossFrozenRefiner);
   const mossOrdinaryCropFit = isMossImageModel && (bucketStrategy === "crop" || bucketStrategy === "random_crop")
     && cropSettings?.crop_augment_enable === false;
@@ -795,6 +797,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const commonRefinerResizeAvailable = typeof commonRefinerDefaults?.latent_refiner_width === "number"
     && commonRefinerDefaults?.latent_refiner_resize_policy !== undefined;
   const commonRefinerEnabled = ["inherit", "attach"].includes(params.latent_refiner ?? commonRefinerDefaults?.latent_refiner ?? "");
+  const inheritFrozenRefiner = useCallback(() => {
+    updateParam("latent_refiner", "inherit");
+    updateParam("latent_refiner_training_mode", "base_only");
+    updateParam("latent_refiner_profile", "");
+    updateParam("latent_refiner_width", 0);
+  }, [updateParam]);
   const fmModulesInertReason: string | undefined =
     !trainUnet
       ? "Train U-Net is off, so this run trains the understanding half only. fm_modules is generation-side: the backend warns and trains the decoder Linears alone."
@@ -6477,6 +6485,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
               );
             })}
+          </div>
+        )}
+
+        {isMossImageModel && commonRefinerAdvisory && ["lora", "relora", "controlnet"].includes(trainingMethod) && (
+          <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
+            <h3 className="text-sm font-medium text-gray-300">Frozen Local Refiner</h3>
+            <select aria-label="Frozen Local Refiner source" value={params.latent_refiner ?? commonRefinerDefaults?.latent_refiner}
+              onChange={event => event.target.value === "inherit" ? inheritFrozenRefiner()
+                : updateParam("latent_refiner", event.target.value as TrainingRunCreateRequest["latent_refiner"])}
+              className="w-full px-2 py-1 bg-gray-700 rounded">
+              <option value="off">Base without refiner</option><option value="inherit">Inherit frozen checkpoint refiner</option>
+              <option value="attach" disabled>Attach (Full only)</option><option value="detach" disabled>Remove (Full only)</option>
+            </select>
+            <button type="button" className="text-xs text-blue-400" onClick={inheritFrozenRefiner}>Use source refiner settings</button>
+            <p className="text-xs text-gray-400">Uses the source refiner without updating it; gradients still reach the selected adapters or Control. Requires resident floating DiT weights and the same refiner for continuation and generation. Full training owns branch creation, resizing and updates.</p>
           </div>
         )}
 

@@ -107,6 +107,8 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
     module = getattr(model, MODULE_NAME, None)
     codec = getattr(model, '_moss_refiner_codec', None)
     inference = not torch.is_grad_enabled() and not model.training and (module is None or not module.training)
+    from .frozen_refiner import permitted
+    inherited=permitted(model)
     if module is not None and codec is not None:
         expected = make_spec(model.config,codec,module.spec.profile,width=module.spec.width,
             normalization_channels=module.spec.normalization_channels,step_embedding_width=module.spec.step_embedding_width,
@@ -131,14 +133,14 @@ def validate_execution(model, *, skip_layers=None, control=None, nag=None):
         from .execution import metadata_for
         metadata_for(model)
     if (skip_layers and model.latent_detail_refiner.training and torch.is_grad_enabled()
-            or control is not None and not inference
+            or control is not None and not inference and not inherited
             or getattr(model,'latent_detail_refiner',None) is not None and model.latent_detail_refiner.spec.feature_tap != feature_tap(getattr(model,'_residual_unet_spec',None))
             or getattr(model, "_layer_offload_conductor", None) is not None and not getattr(model._layer_offload_conductor,'cpu_gradient_masters',False) and not frozen_refiner
             or hasattr(model, "_orig_mod")
             or cache is not None and cache.model is model and (torch.is_grad_enabled() or model.training or module.training)
             or packed and (getattr(model,'_moss_dit_execution',None) is None
                 or packed_training and (packed_mode!='refiner_only' or packed_owned))
-            or not inference and any(is_adapter_covered(layer) for layer in model.modules())):
+            or not inference and not inherited and any(is_adapter_covered(layer) for layer in model.modules())):
         raise ValueError("MOSS local refiner requires floating execution with resident, host-gradient or frozen refiner-only masters, without training-time adapters, Control or reuse")
 
 
@@ -147,7 +149,8 @@ def base_context(model,*,conditioning_requires_grad=False):
     mode = getattr(model, "local_refiner_training_mode", getattr(model, "local_refiner_saved_mode", None))
     # Frozen DiT still needs checkpointed input gradients for owned Qwen weights.
     previous=getattr(model,'_moss_refiner_conditioning_grad',False)
-    model._moss_refiner_conditioning_grad=previous or mode=='refiner_only' and conditioning_requires_grad
+    model._moss_refiner_conditioning_grad=previous or conditioning_requires_grad and (
+        mode=='refiner_only' or getattr(model,'_moss_frozen_refiner',None) is not None)
     try:
         with torch.no_grad() if mode=='refiner_only' and not conditioning_requires_grad else nullcontext():yield
     finally:model._moss_refiner_conditioning_grad=previous
@@ -163,7 +166,8 @@ def refine(model, states, prediction, features, timestep):
         raise ValueError("MOSS local refiner requires the current timestep in [0,1000] for every image")
     hidden = torch.cat(features)
     raw = module.predict(_unpack_2x2(states), _unpack_2x2(prediction), hidden,
-        (times / 1000).reshape(batch, 1), checkpoint_blocks=module.training and model.gradient_checkpointing)
+        (times / 1000).reshape(batch, 1), checkpoint_blocks=model.gradient_checkpointing and (
+            module.training or getattr(model,'_moss_frozen_refiner',None) is not None and torch.is_grad_enabled()))
     return _pack_2x2(raw)
 
 
@@ -217,7 +221,9 @@ def configure_training(trainer):
         return
     from core.training.ops.training_method import is_full_finetune
     if not is_full_finetune(trainer):
-        raise ValueError("MOSS local refiner training requires full_finetune")
+        from .frozen_refiner import configure
+        configure(trainer)
+        return
     if not getattr(trainer, "train_unet", config.get("train_unet", defaults["train_unet"])):
         raise ValueError("MOSS local refiner requires train_unet=true")
     validate_options(dict(config, training_method="full_finetune"))
@@ -306,6 +312,9 @@ def prepare_training(model):
 
 def validate_options(config):
     from api.param_defaults import TRAINING_DEFAULTS as defaults, resolve_bundle_vae
+    from .frozen_refiner import METHODS,validate_options as validate_frozen
+    if config.get('training_method') in METHODS:
+        return validate_frozen(config)
     if config.get('training_method') != 'full_finetune' or not config.get('train_unet', defaults['train_unet']):
         raise ValueError('MOSS local refiner requires full_finetune with train_unet=true')
     if not resolve_bundle_vae(config.get('bundle_vae', defaults['bundle_vae']), 'moss_image'):
@@ -360,11 +369,19 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     from core.rewiring.spec import read_checkpoint_metadata
     from .model import _package_files
     source_mode=saved_training_mode(metadata)
+    from .frozen_refiner import METHODS
+    frozen=method in METHODS
+    from .execution import KEY as execution_key
+    from .fp8_base import KEY as fp8_key
+    if frozen and (execution_key in metadata or fp8_key in metadata):
+        raise ValueError('MOSS frozen adapter refiner requires a floating DiT')
+    if frozen and (manifest is None or config.get('latent_refiner',defaults['latent_refiner'])!='inherit'):
+        raise ValueError('MOSS adapter refiner requires an equipped inherit source')
     explicit=config.get('_local_refiner_mode_explicit','latent_refiner_training_mode' in config)
     config['_local_refiner_mode_explicit']=bool(explicit)
     config['_local_refiner_source_mode']=source_mode
     if not explicit:
-        config['latent_refiner_training_mode']=source_mode or config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
+        config['latent_refiner_training_mode']='base_only' if frozen else source_mode or config.get('latent_refiner_training_mode',defaults['latent_refiner_training_mode'])
     validate_options(dict(config,training_method=method))
     _,native,_=_package_files(Path(model_path))
     alignment,topology = read_declaration(metadata),read_checkpoint_metadata(metadata)
@@ -374,6 +391,8 @@ def preflight_training_config(config, model_path, *, method, metadata, manifest)
     saved=RefinerSpec.from_dict(manifest['entries'][0]['spec']) if manifest else None
     profile,width=resolve_profile(config.get('latent_refiner_profile',defaults['latent_refiner_profile']),
         config.get('latent_refiner_width',defaults['latent_refiner_width']),saved=saved)
+    if frozen and width!=saved.width:
+        raise ValueError('MOSS frozen adapter refiner cannot change its width')
     if saved is not None:
         codec=read_vae_declaration(metadata)
         entry=manifest['entries'][0]

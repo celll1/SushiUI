@@ -59,6 +59,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         metadata.update(depth_metadata(self.trainer))
         from core.models.moss_image.reference_training import metadata as reference_metadata
         metadata.update(reference_metadata(self.trainer))
+        from core.models.moss_image.frozen_refiner import metadata as refiner_metadata
+        metadata.update(refiner_metadata(self.trainer))
         from core.models.moss_image.external_artifact import payload as external_payload
         external,external_metadata=external_payload(self.trainer)
         tensors={**tensors,**external};metadata.update(external_metadata)
@@ -79,6 +81,8 @@ class MossImageControlAdapter(BaseControlNetAdapter):
         source_path=Path(checkpoint_path)
         stamp=(source_path.stat().st_size,source_path.stat().st_mtime_ns)
         with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+        from core.models.moss_image.frozen_refiner import validate_metadata as validate_refiner
+        validate_refiner(metadata,self.trainer.transformer,required=resuming)
         from core.models.moss_image.control_initialization import prepare,install
         initialization=prepare(metadata,checkpoint_path,resuming=resuming)
         from core.models.moss_image.external_artifact import adopt

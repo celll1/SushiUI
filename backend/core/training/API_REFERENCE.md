@@ -1417,6 +1417,13 @@ The initial Anima port and strict attach/resume boundary are defined in the
 `latent_refiner` defaults to `off`; off/detach removes an equipped optional branch
 before optimizer creation. Full FT at an optimizer boundary retains base moments
 and EMA while removing branch state. Explicit `inherit` retains the saved branch.
+MOSS LoRA/ReLoRA/Control can explicitly inherit an equipped frozen refiner with
+a resident floating DiT. Their omitted refiner mode resolves to `base_only`;
+explicit joint/refiner_only, attach/resize/removal and packed/streaming DiT
+execution refuse. Refiner input gradients remain active; branch parameters
+are excluded from optimizer/EMA ownership. Adapter/Control exports bind the
+source refiner manifest and exact weights for normal resume and generation.
+See [acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md).
 `vae_swap_token_policy` defaults to `preserve_nd`: the diffusion state keeps the
 replacement codec's native channels and W/H compression, while hidden parent
 tokens retain source N and D. `target_native` omits hidden-grid lifting;

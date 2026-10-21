@@ -100,6 +100,9 @@ def resume_recipe(trainer):
     from .vision_training import active as visual_active,runtime_recipe
     if visual_active(trainer):
         recipe['visual']=dict(runtime=runtime_recipe(trainer),declaration=trainer._moss_visual_record)
+    from .frozen_refiner import ATTR
+    frozen=getattr(trainer.transformer,ATTR,None)
+    if frozen is not None:recipe['frozen_refiner']=frozen
     return json.dumps(recipe,sort_keys=True)
 
 

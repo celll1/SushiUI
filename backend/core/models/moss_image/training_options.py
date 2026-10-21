@@ -72,7 +72,7 @@ def preflight_training(config,*,method):
     if method=='vae_decoder':return
     method='full_finetune' if method=='full' else method
     path=config.get('base_model_path') or config.get('model_path')
-    if method=='full_finetune' and path and config.get('latent_refiner',D['latent_refiner']) not in ('off','detach'):
+    if path and config.get('latent_refiner',D['latent_refiner']) not in ('off','detach'):
         from core.training.local_refiner import preflight_config
         preflight_config(config,path,method=method)
     from core.rewiring.checkpoint_policy import policy_value

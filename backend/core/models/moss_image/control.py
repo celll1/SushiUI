@@ -70,6 +70,11 @@ class MossImageControl(nn.Module):
         from safetensors.torch import save_file
         if any(value.dtype!=torch.float32 or not torch.isfinite(value).all() for value in self.state_dict().values()):
             raise ValueError('MOSS Control artifacts require finite FP32 parameters')
+        from .frozen_refiner import KEY as refiner_key,read as read_refiner
+        inherited=getattr(self,'_moss_frozen_refiner_record',None)
+        selected=read_refiner(extra_metadata or {})
+        if inherited is not None and selected not in (None,inherited):raise ValueError('MOSS Control frozen-refiner binding changed')
+        if inherited is not None:extra_metadata={**(extra_metadata or {}),refiner_key:json.dumps(inherited,sort_keys=True)}
         from .fp8_base import metadata as fp8_metadata,read_record
         if read_record(extra_metadata or {}) not in (None,self._moss_fp8_record):raise ValueError('MOSS Control FP8 metadata differs from its frozen base')
         from .external_vision import KEY as EXTERNAL_KEY
@@ -148,8 +153,11 @@ class MossImageControl(nn.Module):
         try:
             with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
         except (SafetensorError,OSError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
+        from .frozen_refiner import read as read_refiner
+        refiner_record=read_refiner(metadata)
         options=cls.header_options(metadata,config,topology=topology,codec_geometry=codec_geometry)
         control=cls(config,**options)
+        control._moss_frozen_refiner_record=refiner_record
         from core.block_ops.ports import META,HASH,read as read_operators
         if {META,HASH}.intersection(metadata):
             read_operators(metadata,'moss_image')

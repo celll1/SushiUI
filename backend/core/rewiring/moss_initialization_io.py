@@ -95,9 +95,15 @@ def export_initialized_moss(model,source,destination,info,*,cancelled=lambda:Fal
     if source_info(source,cancelled=cancelled)['sha256']!=info['sha256']:
         raise ValueError('MOSS initialization source changed before publication')
     appended={name:value.detach().cpu().contiguous().clone() for name,value in model.state_dict().items()
-        if name.startswith(('rewiring_modules.','rewiring_detail_gates.','rewiring_phase_lift.'))}
-    if any(value.dtype not in (torch.float32,torch.float16,torch.bfloat16) or not torch.isfinite(value).all() for value in appended.values()):
-        raise ValueError('MOSS initialized modules require finite floating weights')
+        if name.startswith(('rewiring_modules.','rewiring_detail_gates.','rewiring_phase_lift.','rewiring_preservation.'))}
+    for name,value in appended.items():
+        if name.startswith('rewiring_preservation.') and name.endswith('.coarse_only'):
+            if value.dtype!=torch.bool or value.ndim!=0:
+                raise ValueError('MOSS teacher retirement flags must be scalar booleans')
+        elif value.dtype not in (torch.float32,torch.float16,torch.bfloat16) or not torch.isfinite(value).all():
+            raise ValueError('MOSS initialized modules require finite floating weights')
+    from .preservation import validate_loaded as validate_preservation
+    validate_preservation(model)
     from .detail_gate import validate_loaded
     validate_loaded(model)
     from .phase import validate_loaded as validate_phase

@@ -4005,12 +4005,13 @@ paths:
                 properties:
                   region_defaults:
                     type: object
-                    required: [edge_blocks, down_factor, temporal_down_factor, detail_skip]
+                    required: [edge_blocks, down_factor, temporal_down_factor, detail_skip, native_preserve_output]
                     properties:
                       edge_blocks: {type: integer, minimum: 1}
                       down_factor: {type: array, items: {type: integer}}
                       temporal_down_factor: {type: array, items: {type: integer}}
                       detail_skip: {type: string, enum: [identity, adaptive_parent_v1], example: adaptive_parent_v1}
+                      native_preserve_output: {type: string, nullable: true, enum: [gated_teacher_v1, null], description: Null by default for immediate coarse execution. Optional exact replay retains the native stream at extra compute cost. Saved topologies retain their declared behavior.}
                   initialization_defaults:
                     type: object
                     description: Central defaults for HybridInitializationRequest; includes the ordered fitting phases.
@@ -13931,7 +13932,7 @@ components:
         preserve_output:
           type: string
           enum: [gated_teacher_v1]
-          description: Preserve the flat native stream at initialization using a zero gate per region. Both fine and coarse paths run until the teacher is explicitly retired. Includes text, reference prefixes and auxiliary streams. Full-parameter training with Block Swap disabled; gates and retirement flags are structural checkpoint weights.
+          description: Optional zero-gated exact replay for independent-token MOSS regions, including nested regions. Disabled by default so fresh native templates execute the approximate coarse path immediately. Both fine and coarse paths initially run. The offline calibration primitive fits the coarse student and requires held-out prediction plus caller-owned generation acceptance before retirement. Includes text, reference prefixes and auxiliary streams. Full-parameter training requires Block Swap disabled; gates and retirement flags are structural checkpoint weights. Saved and parent-lifted topologies retain their declared behavior.
         phase_regions:
           type: array
           maxItems: 64

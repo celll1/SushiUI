@@ -77,7 +77,8 @@ def swap_topology(config, architecture, declaration, native_config):
         from .hybrid_spec import build_hybrid_spec
         spec = build_hybrid_spec(spec, stream_widths=requested['stream_widths'],
             boundaries=requested['boundaries'], refiners=requested['refiners'], skips=requested['skips'])
-    if requested is not None and requested.get('preserve_output') is not None:
+    if (requested is not None and requested.get('preserve_output') is not None
+            and not (spec.get('token_lift') or spec.get('parent_grid'))):
         from .spec import validate_spec
         spec=validate_spec(dict(spec,preserve_output=requested['preserve_output']))
     source = requested if requested is not None else preset

@@ -423,7 +423,8 @@ def _inspect_moss(path):
     count=config['num_layers']
     initial=build_spec('moss_image',streams,[dict(id='r0',stream='main',parent=None,
         start_block=1,end_block=count-1,down_factor=[2,2],**OPERATORS)],config,
-        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip']) if count>=3 else None
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip'],
+        preserve_output=DIT_REWIRING_REGION_DEFAULTS['native_preserve_output']) if count>=3 else None
     if (spec or {}).get('parent_grid'):
         def parent_template(value):
             return dict({key:part for key,part in value.items() if key!='preserve_output'},

@@ -917,3 +917,94 @@ test('all image panels retain client boundaries and expose the runtime TE contro
     assert.match(source, /runtimeInt8Description\(currentModelInfo/);
   }
 });
+
+function nativePreservationEditor(spec, mode = 'configure', state = {}) {
+  let cursor = 0;
+  const events = [];
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      return [index === 9 ? Boolean(state.pending) : index === 10 ? Boolean(state.hybridEditing) : initial, () => {}];
+    },
+    useRef: value => ({ current: value }),
+    useCallback: callback => callback,
+    useEffect: () => {},
+  };
+  const jsx = (type, props) => ({ type, props });
+  const stubs = { react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, '@/utils/api': {} };
+  for (const name of ['../common/DiTRewiringGraph', '../common/MingGlobalSummary', '../common/DiTParameterSummary',
+      './HybridDiTModuleEditor', './HybridInitializationPanel', './VaeSwapTokenPolicySelector', './DepthConversionPanel']) {
+    stubs[name] = { default: name };
+  }
+  const component = load('components/training/DiTRewiringEditor.tsx', stubs).default;
+  const tree = component({ modelPath: 'native-moss', resolution: 64, mode, spec,
+    onChange: (nextMode, next) => events.push(['change', nextMode, next]),
+    onValidated: value => events.push(['validated', value]),
+  });
+  const labels = [];
+  const texts = [];
+  const visit = node => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (typeof node === 'string') { texts.push(node); return; }
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'label' && (node.props.children || []).some?.(child =>
+      typeof child === 'string' && child.includes('Exact native replay'))) labels.push(node);
+    visit(node.props?.children);
+  };
+  visit(tree);
+  return { control: labels[0]?.props.children.find(child => child?.type === 'input'), events, text: texts.join(' ') };
+}
+
+test('native preservation toggles immutably and invalidates the validated training plan', () => {
+  const spec = Object.freeze({ schema_version: 1, architecture: 'moss_image', method: 'residual_unet_ssdit',
+    streams: [{ name: 'main', block_count: 4 }], regions: [] });
+  const first = nativePreservationEditor(spec);
+  assert.equal(first.control.props.disabled, false);
+  first.control.props.onChange({ target: { checked: true } });
+  assert.deepEqual(first.events[0], ['validated', null]);
+  assert.equal(first.events[1][1], 'configure');
+  const next = first.events[1][2];
+  assert.notEqual(next, spec);
+  assert.equal(next.preserve_output, 'gated_teacher_v1');
+  assert.equal(spec.preserve_output, undefined);
+  const second = nativePreservationEditor(next);
+  assert.equal(second.control.props.checked, true);
+  second.control.props.onChange({ target: { checked: false } });
+  assert.equal(second.events[1][2].preserve_output, undefined);
+  assert.equal(next.preserve_output, 'gated_teacher_v1');
+});
+
+test('native preservation respects inheritance, pending edits and incompatible latent grids', () => {
+  const spec = { schema_version: 1, architecture: 'moss_image', method: 'residual_unet_ssdit',
+    streams: [{ name: 'main', block_count: 4 }], regions: [], preserve_output: 'gated_teacher_v1' };
+  assert.equal(nativePreservationEditor(spec, 'inherit').control.props.disabled, true);
+  assert.equal(nativePreservationEditor(spec, 'configure', { pending: true }).control.props.disabled, true);
+  assert.equal(nativePreservationEditor(spec, 'configure', { hybridEditing: true }).control.props.disabled, true);
+  for (const extra of [{ token_lift: 'anima_parent_2x2_v1' },
+      { parent_grid: { dimensions: 2, source_stride: 16 } },
+      { phase_regions: ['r0'] }, { multiscale_regions: [{ id: 'r0' }] }]) {
+    assert.equal(nativePreservationEditor({ ...spec, ...extra }).control, undefined);
+  }
+});
+
+
+test('saved preservation policy does not claim a checkpoint still runs teacher replay', () => {
+  const view = nativePreservationEditor({ schema_version: 1, architecture: 'moss_image',
+    method: 'residual_unet_ssdit', streams: [{ name: 'main', block_count: 4 }], regions: [],
+    preserve_output: 'gated_teacher_v1' }, 'inherit');
+  assert.match(view.text, /Saved checkpoints keep their gates and retirement flags/);
+  assert.match(view.text, /Active replay runs both grids/);
+  assert.doesNotMatch(view.text, /Native teacher retained:/);
+});
+
+
+test('fast native coarse selection stays optional and warns about approximate output', () => {
+  const view = nativePreservationEditor({ schema_version: 1, architecture: 'moss_image',
+    method: 'residual_unet_ssdit', streams: [{ name: 'main', block_count: 4 }],
+    regions: [{ id: 'r0', stream: 'main', parent: null, start_block: 1, end_block: 3,
+      down_factor: [2, 2], down: 'avg_pool', up: 'nearest', skip: 'add', position_policy: 'parent_average' }] });
+  assert.equal(view.control.props.checked, false);
+  assert.deepEqual(view.events, []);
+  assert.match(view.text, /coarse path runs immediately/);
+  assert.match(view.text, /output preservation is approximate/);
+});

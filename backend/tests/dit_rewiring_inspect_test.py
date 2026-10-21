@@ -106,7 +106,9 @@ class InspectionContracts(unittest.TestCase):
             initial = validate_spec(info["initial_spec"])
             self.assertEqual(initial["regions"][0]["start_block"], 1)
             self.assertEqual(initial["regions"][0]["end_block"], 6)
-            native = SimpleNamespace(config=config)
+            native = torch.nn.Module()
+            native.config = config
+            native.register_parameter('anchor', torch.nn.Parameter(torch.zeros(1)))
             resolved = configure_training_topology(native,
                 {"dit_rewiring_mode": "configure", "dit_rewiring_spec": initial})
             self.assertEqual(resolved, initial)
@@ -237,7 +239,10 @@ class InspectionContracts(unittest.TestCase):
                 save_file(weights,str(custom),metadata={"model_type":"zimage","transformer_config":json.dumps(custom_config)})
                 custom_info=inspect_model(str(custom))
                 self.assertIsNone(custom_info["default_spec"])
-                model=SimpleNamespace(**custom_config,config=custom_config)
+                model=torch.nn.Module()
+                model.config=custom_config
+                model.__dict__.update(custom_config)
+                model.register_parameter('anchor',torch.nn.Parameter(torch.zeros(1)))
                 self.assertEqual(configure_training_topology(model,{"dit_rewiring_mode":"configure",
                     "dit_rewiring_spec":custom_info["initial_spec"]}),custom_info["initial_spec"])
         self.assertFalse(torch.cuda.is_initialized())

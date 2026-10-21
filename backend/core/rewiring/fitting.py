@@ -3,6 +3,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 import hashlib
 import math
+from contextlib import nullcontext
 
 import torch
 
@@ -78,7 +79,9 @@ def fit_teacher_modules(model, phases, predict, optimizer_factory, *, source_sha
             raise InitializationCancelled("Hybrid initialization cancelled")
 
     try:
-        with frozen_native_teacher(model) as teacher:
+        from .native_initialization import coarse_execution
+        student_context = coarse_execution(model) if hasattr(model, 'rewiring_preservation') else nullcontext()
+        with frozen_native_teacher(model) as teacher, student_context:
             snapshot = {name: value.detach().cpu().clone()
                         for name, value in model.rewiring_modules.state_dict().items()}
             check_cancel()

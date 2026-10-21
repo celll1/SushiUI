@@ -15,6 +15,7 @@ from core.rewiring.inspect import inspect_model
 from core.rewiring.moss_initialization import initialize_loaded_moss
 from core.rewiring.moss_initialization_io import source_info
 from core.rewiring.fitting import InitializationCancelled
+from core.rewiring.spec import validate_spec
 from moss_image_reference_generation_test import equipped
 
 
@@ -53,8 +54,11 @@ def fixture(root,packed=False,sharded=False):
 
 @pytest.mark.parametrize('packed',[False,True])
 @pytest.mark.parametrize('sharded',[False,True])
-def test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkeypatch,packed,sharded):
+@pytest.mark.parametrize('protected',[False,True])
+def test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkeypatch,packed,sharded,protected):
     parts,spec,items,options=fixture(tmp_path,packed,sharded)
+    if protected and not spec.get('phase_regions'):
+        spec=validate_spec(dict(spec,preserve_output='gated_teacher_v1'))
     roots=[parts[key] for key in ('transformer','text_encoder','vae')]
     before=[{name:value.clone() for name,value in root.state_dict().items()} for root in roots]
     modes=[(module,module.training) for root in roots for module in root.modules()]
@@ -63,7 +67,18 @@ def test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkey
     original_fit=implementation.fit_teacher_modules;initial={}
     def observe(model,*args,**kwargs):
         initial.update({key:value.clone() for key,value in model.rewiring_modules.state_dict().items()})
-        return original_fit(model,*args,**kwargs)
+        arguments=list(args);predict=arguments[1];student_calls=[]
+        def student(network,*inputs):
+            if network is model:
+                if model._residual_unet_spec.get('preserve_output'):
+                    assert all(bool(gate.coarse_only) for gate in model.rewiring_preservation.regions.values())
+                else:assert not hasattr(model,'rewiring_preservation')
+                student_calls.append(1)
+            return predict(network,*inputs)
+        arguments[1]=student
+        result=original_fit(model,*arguments,**kwargs)
+        assert len(student_calls)==sum(phase['updates'] for phase in options['phases'])
+        return result
     monkeypatch.setattr(implementation,'fit_teacher_modules',observe)
     probe=dict(hidden_states=torch.randn(1,8,4,4,generator=torch.Generator().manual_seed(22)),
         timestep=torch.tensor([500.]),encoder_hidden_states=torch.ones(1,3,256),encoder_attention_mask=torch.ones(1,3,dtype=torch.bool))
@@ -87,6 +102,10 @@ def test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkey
     assert inspect_model(result['model_path'])['initialization']==result['initialization']
     assert loaded._residual_unet_spec==spec
     with torch.no_grad():torch.testing.assert_close(loaded(**probe).sample,expected_prediction['value'],atol=1e-6,rtol=1e-6)
+    if spec.get('preserve_output'):
+        assert all(float(gate.gate.detach())==0. and not bool(gate.coarse_only)
+            for gate in loaded.rewiring_preservation.regions.values())
+    else:assert not hasattr(loaded,'rewiring_preservation')
     assert any(not torch.equal(value,initial[name]) for name,value in loaded.rewiring_modules.state_dict().items())
     assert any(torch.count_nonzero(value) for name,value in loaded.rewiring_modules.state_dict().items() if name.endswith('weight'))
     for name,value in before[0].items():torch.testing.assert_close(loaded.state_dict()[name],value,atol=0,rtol=0)
@@ -306,3 +325,24 @@ def test_direct_checkpoint_and_index_sources(tmp_path,form,packed):
     loaded=load_transformer(result['model_path'],dtype=torch.float32)
     assert loaded._hybrid_initialization==result['initialization']
     assert Path(result['model_path']).parent==folder/'initialized'
+
+@pytest.mark.parametrize('damage',['flag_dtype','flag_shape','gate_nonfinite'])
+def test_protected_export_refuses_corrupted_structural_state_and_restores_native(tmp_path,monkeypatch,damage):
+    parts,spec,items,options=fixture(tmp_path)
+    spec=validate_spec(dict(spec,preserve_output='gated_teacher_v1'))
+    model=parts['transformer'];before={name:value.clone() for name,value in model.state_dict().items()}
+    import core.rewiring.moss_initialization as implementation
+    original=implementation.export_initialized_moss
+    def corrupt(network,*args,**kwargs):
+        gate=next(iter(network.rewiring_preservation.regions.values()))
+        if damage=='flag_dtype':gate.coarse_only=torch.tensor(0.)
+        elif damage=='flag_shape':gate.coarse_only=torch.tensor([False])
+        else:
+            with torch.no_grad():gate.gate.fill_(float('nan'))
+        return original(network,*args,**kwargs)
+    monkeypatch.setattr(implementation,'export_initialized_moss',corrupt)
+    with pytest.raises(ValueError,match='scalar booleans|finite floating weights'):
+        initialize_loaded_moss(parts,tmp_path/'base',spec,items,options,lambda _:None,lambda:False,execution_device='cpu')
+    assert not (tmp_path/options['output_name']).exists() and not list(tmp_path.glob('.moss-hybrid-init-*'))
+    assert not hasattr(model,'rewiring_preservation') and not hasattr(model,'rewiring_modules')
+    for name,value in before.items():assert torch.equal(model.state_dict()[name],value)

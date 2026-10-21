@@ -73,7 +73,8 @@ from core.models.minimax_h3.hybrid_spec import (
 
 # The initial preset is resolved only for the matching native block layout.
 DIT_REWIRING_REGION_DEFAULTS: Dict[str, Any] = {"edge_blocks": 1, "down_factor": [2, 2],
-    "temporal_down_factor": [2, 1], "detail_skip": "adaptive_parent_v1"}
+    "temporal_down_factor": [2, 1], "detail_skip": "adaptive_parent_v1",
+    "native_preserve_output": None}
 
 DIT_HYBRID_DEFAULTS: Dict[str, Any] = {
     "rank": 64, "kernel": 3, "refiner_interval": 4, "skip_interval": 2,
@@ -117,7 +118,7 @@ DIT_HYBRID_INITIALIZATION_DEFAULTS: Dict[str, Any] = {
 }
 
 DIT_REWIRING_PRESETS: Dict[str, Any] = {
-    "moss_image": {"block_count": 42, "preserve_output": "gated_teacher_v1",
+    "moss_image": {"block_count": 42,
         "regions": [{"id": "middle", "stream": "main", "parent": None,
                      "start_block": 10, "end_block": 32, "down_factor": [2, 2]}]},
     "yue2": {

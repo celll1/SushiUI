@@ -322,7 +322,7 @@ def test_phase_native_teacher_initialization_exports_all_structural_gates(tmp_pa
         if (getattr(model,'_residual_unet_spec',None) or {}).get('phase_regions'):seen.append(model)
         return model
     monkeypatch.setattr(helper,'fixture',prepared);monkeypatch.setattr(helper,'load_transformer',capture)
-    helper.test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkeypatch,packed,False)
+    helper.test_native_fitting_preserves_base_and_restores_loaded_model(tmp_path,monkeypatch,packed,False,False)
     assert seen and all(hasattr(model,'rewiring_phase_lift') for model in seen)
 
 

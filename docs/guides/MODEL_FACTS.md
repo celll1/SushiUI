@@ -4075,7 +4075,9 @@ See [audit](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md).
 ### MOSS configured native ReLoRA (2026-10-20)
 
 Ordinary native bases support FP32 ReLoRA with configured residual/gated/hybrid
-native grids, including the 42-layer default gated preset. New gate/hybrid
+native grids, including the historical 42-layer gated preset. New native
+initialization now defaults to fast coarse execution; saved declarations remain
+unchanged. See [native initialization](../audits/MOSS_IMAGE_NATIVE_INITIALIZATION_2026_10.md). New gate/hybrid
 payloads require DiT ownership; Parent and equipped bases inherit without edits.
 Structural weights/moments stay outside Linear merges/resets. Selected floating/
 materialized, live/fixed Qwen, MNT/GAS/EMA, stream/AOT, native-base generation and

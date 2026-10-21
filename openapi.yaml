@@ -30566,6 +30566,9 @@ components:
             branches retain their own rates. The single artifact carries all branches
             and automatically applies the conditioning adapters globally in generation.
             Continuation requires the same component ownership and frozen base.
+            Automatic generation and PNG moss_image_actual.control_text_adapters
+            entries report format, declared components and stored_factor_dtypes;
+            these describe stored adapter parameters separately from model dtype.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:

@@ -242,10 +242,20 @@ def generation_configs(records,explicit,resolve_lora):
     for record in records or []:
         path=Path(controlnet_manager._resolve_controlnet_path(record['model_path'])).resolve()
         try:
-            with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+            with safe_open(str(path),framework='pt',device='cpu') as handle:
+                metadata=handle.metadata() or {};details={}
+                if metadata.get(KEY)==BRIDGE_FORMAT:
+                    keys=[key for key in handle.keys() if key.startswith((PREFIX,BRIDGE_PREFIX))]
+                    visual=PREFIX+'visual__'
+                    components=[]
+                    if any(key.startswith(BRIDGE_PREFIX) for key in keys):components.append('caption')
+                    if any(key.startswith(PREFIX) and not key.startswith(visual) for key in keys):components.append('qwen_language')
+                    if any(key.startswith(visual) for key in keys):components.append('qwen_visual')
+                    details=dict(format=BRIDGE_FORMAT,components=components,
+                        stored_factor_dtypes=sorted({handle.get_slice(key).get_dtype() for key in keys if not key.endswith('.alpha')}))
         except (OSError,SafetensorError) as exc:raise ValueError('Invalid MOSS Control artifact header') from exc
         if KEY not in metadata or path in selected or not record.get('strength',D['strength']):continue
         if metadata[KEY] not in (FORMAT,VISION_FORMAT,BRIDGE_FORMAT):raise ValueError('Unsupported MOSS Control text adapter format')
         result.append(dict(path=str(path),apply_to_unet=metadata[KEY]==BRIDGE_FORMAT,apply_to_text_encoder=True))
-        selected.add(path);automatic.append(dict(file=path.name,scope='global',strength=1.))
+        selected.add(path);automatic.append(dict(file=path.name,scope='global',strength=1.,**details))
     return result,automatic

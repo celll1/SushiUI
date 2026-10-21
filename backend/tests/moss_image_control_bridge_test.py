@@ -50,7 +50,8 @@ def test_bridge_updates_exports_and_production_applies_once(tmp_path,profile,qwe
         return trace,request['moss_image_actual']
     automatic,meta=generate()
     manual,manual_meta=generate([dict(path=str(checkpoint),apply_to_unet=True)])
-    assert meta['control_text_adapters']==[dict(file=checkpoint.name,scope='global',strength=1.)]
+    assert meta['control_text_adapters']==[dict(file=checkpoint.name,scope='global',strength=1.,format='conditioning-adapters-v3',
+        components=['caption','qwen_language'] if qwen else ['caption'],stored_factor_dtypes=['F32'])]
     assert manual_meta['control_text_adapters']==[]
     assert all(torch.equal(a,b) for a,b in zip(automatic,manual))
     disabled,_=generate([dict(path=str(checkpoint),apply_to_unet=False,apply_to_text_encoder=False)])
@@ -197,6 +198,10 @@ def test_frozen_visual_and_caption_install_one_execution_owner(tmp_path,monkeypa
     live.equipped(tmp_path);data=live.dataset(tmp_path)
     seed=visual_owner(tmp_path,tmp_path/'seed','controlnet',language=language,train_adapter=True,adapter_lr=.0007,cfg_uncond_drop_rate=0.)
     run(seed,data,total_steps=2);path=next(seed.output_dir.glob('*step_000002.safetensors'))
+    from core.models.moss_image.control_text import generation_configs
+    _,receipts=generation_configs([dict(model_path=str(path),strength=1.)],[],lambda value:value)
+    assert receipts[0]['components']==(['caption','qwen_language','qwen_visual'] if language else ['caption','qwen_visual'])
+    assert receipts[0]['stored_factor_dtypes']==['F32']
     original=visual.install_generation;calls=[]
     def install(*args):calls.append(True);return original(*args)
     monkeypatch.setattr(visual,'install_generation',install)

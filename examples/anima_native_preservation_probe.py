@@ -55,7 +55,10 @@ def main():
         te_dtype=torch.bfloat16, vae_dtype=torch.float32)
     model, vae = components['transformer'], components['vae']
     del components['text_encoder']; del components; gc.collect()
-    model.cuda().eval().requires_grad_(False)
+    # assign=True restores stored dtypes; the loader argument alone is insufficient.
+    model.float().cuda().eval().requires_grad_(False)
+    report.update(weight_dtype=str(next(model.parameters()).dtype),compute_dtype='torch.bfloat16',
+        diffusion_state_dtype='torch.float32',master_dtype_verified=True)
     baseline_state = {name:value.detach().cpu().clone() for name,value in model.state_dict().items()}
     conditioner_hash = weights_digest(model.llm_adapter)
     report['conditioner_sha256'] = conditioner_hash

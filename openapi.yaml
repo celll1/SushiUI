@@ -29876,7 +29876,10 @@ components:
             MOSS auto preserves existing native behavior. Optimized MOSS overrides
             require a frozen packed DiT, CUDA and BF16 weights/training. Explicit
             overrides refuse ReLoRA and Full scopes other than refiner_only. Full refiner_only keeps the packed DiT frozen and stores the selected base function in the Full artifact. Auto follows an equipped optimized artifact. MOSS artifacts bind the base
-            function across resume/generation; caches are not saved. An equipped frozen
+            function across resume/generation; caches are not saved. Visual conditioning artifacts that request decoded
+            execution on packed DiT targets cannot combine with optimized adapters
+            for those targets; generation refuses conflicting functions before
+            branch installation. An equipped frozen
             refiner may be inherited in base_only mode with these explicit LoRA/Control
             overrides. CPU wiring
             acceptance does not establish CUDA speed, VRAM or quality.

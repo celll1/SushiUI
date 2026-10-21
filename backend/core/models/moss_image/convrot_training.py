@@ -176,8 +176,12 @@ def validate_resume(trainer,metadata):
 
 
 def validate_generation(files,model):
+    from .vision_adapters import KEY as VISUAL,read as read_visual
     layers=packed(model);functions=set()
     for file in files:
+        if VISUAL in file.metadata and file.strength and (file.apply_to_unet or file.apply_to_text_encoder):
+            visual=read_visual(file.metadata)
+            if set(visual['execution_targets']).intersection(layers):functions.add('dequantized')
         record=read_record(file.metadata)
         if record is None:continue
         if set(record['targets'])!=set(layers):raise ValueError('MOSS ConvRot base-forward targets differ from the loaded packed DiT')

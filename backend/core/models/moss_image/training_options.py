@@ -140,6 +140,7 @@ def preflight_training(config,*,method):
     decompose=config.get('weight_decompose',D['weight_decompose'])
     reason=adapter_training_refusal_reason('moss_image',algorithm,decompose)
     if reason:raise ValueError(reason)
+    decomposed_family={'lora':'DoRA','loha':'DoHa','lokr':'DoKr'}[algorithm] if decompose else None
     from core.adapters.layers import validate_adapter_options
     validate_adapter_options(algorithm,config.get("adapter_config"))
     text_control=method=='controlnet' and (config.get('train_adapter') is True or config.get('train_text_encoder',D['train_text_encoder']) or config.get('train_image_encoder',D['train_image_encoder']))
@@ -179,11 +180,11 @@ def preflight_training(config,*,method):
     if decompose and not text_control and path and (config.get('train_unet',D['train_unet']) or config.get('train_adapter') is True):
         from .relora import artifact_is_packed
         if artifact_is_packed(path):
-            raise ValueError('MOSS DoRA requires a floating base checkpoint; ConvRot direction/norm training is not connected')
+            raise ValueError(f'MOSS {decomposed_family} requires a floating base checkpoint; ConvRot direction/norm training is not connected')
     if decompose and method=='controlnet' and config.get('train_adapter') is True and path:
         from .owned_weights import artifact_owned_packed
         if artifact_owned_packed(path,dict(config,train_unet=False),adapter=True):
-            raise ValueError('MOSS Control caption DoRA requires floating caption targets')
+            raise ValueError(f'MOSS Control caption {decomposed_family} requires floating caption targets')
     if path and convrot_mode in ('transient_bf16','cached_bf16','prefetch_bf16'):
         from .relora import artifact_is_packed
         if not artifact_is_packed(path):raise ValueError('MOSS optimized ConvRot mode requires a packed DiT artifact')

@@ -24,10 +24,12 @@ all session-backed architectures without an architecture name list.
 | SD1.5, SDXL | LoRA | LoRA |
 | Z-Image, Lens, MiniT2I | LoRA, LoHa, LoKr, DoRA | LoRA, LoHa, LoKr, DoRA |
 | Anima, Ideogram 4, Krea 2, FLUX.2, LTX-2.3, ACE-Step | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
-| MOSS-Image | LoRA, LoHa, LoKr, dense DoRA | LoRA, LoHa, LoKr, dense DoRA |
+| MOSS-Image | LoRA, LoHa, LoKr, dense DoRA/DoHa/DoKr | LoRA, LoHa, LoKr, dense DoRA/DoHa/DoKr |
 | MiniMax-H3, SenseNova | LoRA, LoHa, LoKr | LoRA |
 
-DoHa and DoKr are refused on every architecture. A generation capability means
+DoHa and DoKr are enabled on MOSS floating targets and remain refused on other
+architectures. The [MOSS acceptance](../audits/MOSS_IMAGE_DECOMPOSED_LYCORIS_2026_10.md)
+records tested ownership, precision, transfer and continuation boundaries. A generation capability means
 that a checkpoint can be loaded and applied; a training capability additionally
 means that the trainer can construct, save, resume, and reload it through that
 architecture's generation path.

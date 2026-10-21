@@ -47,15 +47,17 @@ def test_cuda_extended_shared_mutable_training_preview_and_resume(tmp_path, algo
 def test_capability_tables_are_the_training_preflight_authority(tmp_path):
     from core.adapters.capability import supported_pairs,trainable_pairs,block_swap_strands_branches
     from core.models.moss_image.training_options import preflight_training
-    expected={('lora',False),('loha',False),('lokr',False),('lora',True)}
+    expected={('lora',False),('loha',False),('lokr',False),('lora',True),('loha',True),('lokr',True)}
     assert supported_pairs('moss_image')==trainable_pairs('moss_image')==expected
     assert not block_swap_strands_branches('moss_image')
     for algorithm in ('loha','lokr'):
         preflight_training({'adapter_algorithm':algorithm},method='lora')
         with pytest.raises(ValueError,match='require LoRA training'):
             preflight_training({'adapter_algorithm':algorithm},method='controlnet')
-    with pytest.raises(ValueError,match='not enabled'):
-        preflight_training({'adapter_algorithm':'loha','weight_decompose':True},method='lora')
+    for algorithm in ('loha','lokr'):
+        preflight_training({'adapter_algorithm':algorithm,'weight_decompose':True},method='lora')
+        with pytest.raises(ValueError,match='require LoRA training'):
+            preflight_training({'adapter_algorithm':algorithm,'weight_decompose':True},method='controlnet')
 
 
 @pytest.mark.parametrize("algorithm", ["loha", "lokr"])
@@ -165,7 +167,7 @@ def test_served_capability_and_openapi_include_mutable_adapter_support():
             return response.json()['adapter_families']
     families=asyncio.run(get())
     assert families['moss_image']['training_block_swap_bare_parameters'] is True
-    assert set(families['moss_image']['trainable'])=={'lora','loha','lokr','dora'}
+    assert set(families['moss_image']['trainable'])=={'lora','loha','lokr','dora','doha','dokr'}
     assert families['moss_image']['block_swap']['effect']=='offloaded'
     assert all(value['training_block_swap_bare_parameters'] is False for key,value in families.items() if key!='moss_image')
     spec=yaml.safe_load(Path('openapi.yaml').read_text(encoding='utf-8-sig'))
@@ -197,7 +199,7 @@ def test_file_factor_precision_survives_lower_precision_base(tmp_path,algorithm,
     base(tmp_path,packed)
     model=load_transformer(tmp_path/('packed.safetensors' if packed else 'native.safetensors'),dtype=torch.bfloat16)
     model.requires_grad_(False)
-    trainer=SimpleNamespace(transformer=model,adapter_algorithm=algorithm,config={})
+    trainer=SimpleNamespace(transformer=model,adapter_algorithm=algorithm,train_unet=True,train_text_encoder=False,config={})
     adapter=MossImageLoRAAdapter(trainer,4,4,lora_dtype=factor_dtype)
     original=model.layers[0].proj['q'];stem=flatten_to_key('layers.0.proj.q')
     branch=adapter.build_branch(original,stem)
@@ -231,14 +233,15 @@ def test_catalog_preserves_extended_family_architecture_and_blocks(tmp_path,algo
     manager=LoRAManager(lora_dir=str(tmp_path));manager.seeded_dirs=[]
     entries=manager.get_available_loras(force_rescan=True)
     entry=next(item for item in entries if item['name']=='catalog.safetensors')
-    assert entry['arch']=='moss_image' and entry['adapter_type']==('dora' if decompose else algorithm)
+    from core.adapters.spec import FAMILY_NAMES
+    assert entry['arch']=='moss_image' and entry['adapter_type']==FAMILY_NAMES[(algorithm,decompose)]
     assert entry['adapter_state']=='ok'
     blocks=manager.get_lora_layers(entry['path'])
     assert {'MMB00','MMB01','BASE'}<=set(blocks)
 
 
 @pytest.mark.parametrize("packed", [False,True])
-def test_mixed_family_stack_strength_steps_and_unload(tmp_path,packed,decompose=False):
+def test_mixed_family_stack_strength_steps_and_unload(tmp_path,packed,decompose=False,families_override=None):
     from types import SimpleNamespace
     from core.models.moss_image.lora import make_session,component,flatten_to_key
     from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
@@ -249,8 +252,11 @@ def test_mixed_family_stack_strength_steps_and_unload(tmp_path,packed,decompose=
     frozen={key:value.clone() for key,value in model.state_dict().items()}
     branches=[];configs=[]
     families=(('dora',.8),('loha',.7),('lokr',-.4),('lora',.2)) if decompose else (('loha',.7),('lokr',-.4),('lora',.2))
+    if families_override is not None:families=families_override
+    from core.adapters.spec import FAMILY_NAMES
     for index,(algorithm,strength) in enumerate(families):
-        trainer=SimpleNamespace(transformer=model,adapter_algorithm="lora" if algorithm=="dora" else algorithm,weight_decompose=algorithm=="dora",config={})
+        pair=next(pair for pair,name in FAMILY_NAMES.items() if name==algorithm)
+        trainer=SimpleNamespace(transformer=model,adapter_algorithm=pair[0],weight_decompose=pair[1],train_unet=True,train_text_encoder=False,config={})
         adapter=MossImageLoRAAdapter(trainer,4,4)
         branch=adapter.build_branch(original,stem)
         with torch.no_grad():

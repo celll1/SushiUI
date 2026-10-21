@@ -41,7 +41,8 @@ def install_training(adapter,layers):
     if language and hasattr(trainer,'relora_merge_every') and not getattr(trainer,'_moss_lora_frozen_text',False) and count_quantized_linears(trainer.text_encoder):
         raise ValueError('MOSS Qwen ReLoRA requires floating text weights')
     if language and trainer.weight_decompose and count_quantized_linears(trainer.text_encoder):
-        raise ValueError('MOSS DoRA text training requires a floating Qwen encoder')
+        family={'lora':'DoRA','loha':'DoHa','lokr':'DoKr'}[adapter.adapter_spec.algorithm]
+        raise ValueError(f'MOSS {family} text training requires a floating Qwen encoder')
     for model in (trainer.transformer,trainer.text_encoder):enable_frozen_training_fused(model,label='MOSS TE training')
     trainer.text_encoder.requires_grad_(False).train();trainer.transformer.train()
     if trainer.gradient_checkpointing:

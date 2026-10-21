@@ -119,14 +119,14 @@ def test_dora_catalog_and_mixed_stack(tmp_path):
 
 
 @pytest.mark.parametrize('failure',['ordinary','missing_magnitude','wrong_shape','nan_magnitude','inf_magnitude','nan_factor','overflow_magnitude'])
-def test_dora_resume_refuses_scope_or_magnitude_changes_atomically(tmp_path,failure):
+def test_dora_resume_refuses_scope_or_magnitude_changes_atomically(tmp_path,failure,algorithm="lora"):
     from safetensors import safe_open
     from safetensors.torch import save_file,load_file
     from moss_image_loader_test import saved_components
     from core.training.lora_trainer import LoRATrainer
     saved_components(tmp_path)
     options=dict(model_path=str(tmp_path/'base'),device='cpu',weight_dtype='fp32',
-        training_dtype='fp32',mixed_precision=False,attention_backend='native',lora_rank=2,lora_alpha=2)
+        training_dtype='fp32',mixed_precision=False,attention_backend='native',lora_rank=2,lora_alpha=2,adapter_algorithm=algorithm)
     owner=LoRATrainer(**options,output_dir=str(tmp_path/'source'),weight_decompose=True)
     path=tmp_path/'source.safetensors';owner.adapter.save_checkpoint(owner.lora_layers,1,0,path)
     values=load_file(str(path))
@@ -136,7 +136,7 @@ def test_dora_resume_refuses_scope_or_magnitude_changes_atomically(tmp_path,fail
     elif failure=='wrong_shape':values[key]=torch.zeros(values[key].numel()+1)
     elif failure=='nan_magnitude':values[key].fill_(float('nan'))
     elif failure=='inf_magnitude':values[key].fill_(float('inf'))
-    elif failure=='nan_factor':values[next(key for key in values if key.endswith('.lora_up.weight'))].fill_(float('nan'))
+    elif failure=='nan_factor':values[next(key for key in values if not key.endswith(('.alpha','.dora_scale')))].fill_(float('nan'))
     elif failure=='overflow_magnitude':values[key].fill_(torch.finfo(torch.float32).max)
     if failure!='ordinary':save_file(values,str(path),metadata=metadata)
     target=LoRATrainer(**options,output_dir=str(tmp_path/'target'),weight_decompose=failure!='ordinary',lora_dtype=torch.float16 if failure=='overflow_magnitude' else torch.float32)

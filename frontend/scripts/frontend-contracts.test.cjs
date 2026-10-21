@@ -1038,3 +1038,20 @@ test('MOSS Control caption-only requests retain bridge scope, LR and low-rank se
     assert.equal(vm.runInNewContext(fields.get('adapter_lr'), context), null);
   }
 });
+
+test('MOSS dense decomposed families follow server capabilities and transfer policy', () => {
+  const api = load('utils/trainingCapabilities.ts');
+  const caps = {adapter_families:{
+    moss_image:{trainable:['lora','dora','loha','doha','lokr','dokr'],training_block_swap_bare_parameters:true},
+    zimage:{trainable:['lora','dora','loha','lokr'],training_block_swap_bare_parameters:false},
+  }};
+  assert.deepEqual(api.trainableAdapterAlgorithmsForRun(caps,'moss_image','lora',3),['lora','loha','lokr']);
+  for (const [algorithm,family] of [['lora','dora'],['loha','doha'],['lokr','dokr']]) {
+    assert.equal(api.decomposedAdapterFamily(algorithm),family);
+    assert.equal(api.weightDecomposeTrainable(caps,'moss_image',algorithm),true);
+    assert.equal(api.weightDecomposeTrainable(undefined,'moss_image',algorithm),false);
+  }
+  assert.equal(api.weightDecomposeTrainable(caps,'zimage','loha'),false);
+  assert.equal(api.weightDecomposeTrainable(caps,'zimage','lokr'),false);
+  assert.deepEqual(api.trainableAdapterAlgorithmsForRun(caps,'moss_image','relora',0),['lora']);
+});

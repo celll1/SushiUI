@@ -7493,6 +7493,25 @@ paths:
                   lora_alpha: 8
                   adapter_lr: 0.0002
                   sample_every: 0
+              moss_doha:
+                summary: MOSS dense DoHa on a compatible floating model
+                value:
+                  training_method: lora
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-doha
+                  dataset_configs: [{dataset_id: 1}]
+                  adapter_algorithm: loha
+                  weight_decompose: true
+                  lora_rank: 8
+                  lora_alpha: 8
+                  lora_dtype: fp32
+                  train_unet: true
+                  train_adapter: true
+                  train_text_encoder: false
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  mixed_precision: false
+                  sample_every: 0
               moss_caption_full:
                 summary: MOSS Full caption bridge with a frozen packed DiT
                 value:
@@ -29436,17 +29455,21 @@ components:
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
             whose row is open, including MOSS with floating owned targets.
             MOSS refuses packed DiT ownership before loading and packed Qwen
-            ownership at TE installation. Native Control DoRA targets only
-            floating Qwen; its frozen DiT may remain packed. Full export can
-            supply a floating DiT base. DoHa and DoKr are still refused everywhere.
+            ownership at TE installation. Native Control decomposed branches target
+            floating caption/Qwen/visual layers; its frozen DiT may remain packed. Full export can
+            supply a floating DiT base. MOSS also enables DoHa and DoKr for floating owned
+            targets through the shared builder/codec. Other architecture rows retain
+            their declared decomposition limits. MOSS native Control supports floating
+            caption/Qwen/visual branches; its residual module keeps native algebra.
             Refused together with `blocks_to_swap > 0` unless the architecture
             advertises `training_block_swap_bare_parameters` (MOSS has verified
             mutable magnitude transfers), and with `fp8_base_dtype` (the epilogue reads
             the base weight's direction and norm every forward, and that setting
-            quantizes the base before the adapter is injected). Every refusal is
-            raised from the run's config before the model loads. Query the
+            quantizes the base before the adapter is injected). Configuration-level
+            refusals run before model loading; owned-target checks also run during installation. Query the
             enabled set with `adapter_families[arch].trainable` of
-            `GET /schema/arch-capabilities`, which lists the pair as `dora`.
+            `GET /schema/arch-capabilities`, which lists decomposed pairs as `dora`,
+            `doha` or `dokr` where enabled.
           example: false
         adapter_config:
           type: object

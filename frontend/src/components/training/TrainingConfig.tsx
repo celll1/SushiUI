@@ -3249,7 +3249,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   One magnitude vector per target (dora_scale) on top of the
-                  algebra&apos;s factors. Not available with block swap or an FP8 base.
+                  algebra&apos;s factors. {isMossImageModel
+                    ? "Requires floating trainable targets. Block swap is supported for compatible MOSS runs; quantized targets are refused."
+                    : "Not available with block swap or an FP8 base."}
                 </p>
               </div>
             )}

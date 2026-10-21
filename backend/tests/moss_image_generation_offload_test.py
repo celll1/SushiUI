@@ -74,7 +74,7 @@ def adapters(tmp_path,model,algorithm="lora"):
     if algorithm != 'lora':
         from types import SimpleNamespace
         from core.training.adapters.moss_image_adapter import MossImageLoRAAdapter
-        trainer=SimpleNamespace(adapter_algorithm="lora" if algorithm=="dora" else algorithm,weight_decompose=algorithm=="dora",transformer=model,config={})
+        trainer=SimpleNamespace(adapter_algorithm={"dora":"lora","doha":"loha","dokr":"lokr"}.get(algorithm,algorithm),weight_decompose=algorithm in ("dora","doha","dokr"),transformer=model,config={})
         adapter=MossImageLoRAAdapter(trainer,2,2)
         values={}
         for path,layer in [('layers.2.proj.q',model.layers[2].proj['q']),('text_embedder.proj',model.text_embedder.proj)]:

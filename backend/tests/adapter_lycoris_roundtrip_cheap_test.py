@@ -1055,28 +1055,15 @@ def test_flux2_covers_both_components_at_their_own_strength_rules(
 # The other side of the boundary: the architectures this phase did NOT flip
 # --------------------------------------------------------------------------
 
-#: EMPTY: every architecture that builds an ``AdapterSession`` now takes both
-#: families. SD1.5 and SDXL are absent because they build no session at all --
-#: they load through diffusers, so a kohya LoHa is listed in the UI and reaches
-#: diffusers' loader with no ``lora_incompatible`` refusal anywhere. That is a
-#: known gap, recorded in docs/guides/LYCORIS_ADAPTER_DESIGN.md, not something
-#: this table can express. Kept as a name so a future architecture that lands
-#: unflipped has somewhere to go.
-NOT_ENABLED = ()
+#: Shared session fixtures whose additive families remain closed.
+NOT_ENABLED = ("qwen_image_21",)
 
 
-@pytest.mark.parametrize("unenabled", ("sd15", "sdxl"))
+@pytest.mark.parametrize("unenabled", ("sd15", "sdxl", "qwen_image_21"))
 @pytest.mark.parametrize("algorithm", ALGEBRAS)
 def test_the_capability_gate_still_refuses_a_family_no_row_enables(
         algorithm, unenabled):
-    """``NOT_ENABLED`` is empty, so the discriminating negative is no longer an
-    architecture with a session -- it is the two rows without one. Told it is
-    loading for SD1.5, a real session still refuses, which is what keeps the
-    sibling below from passing on a dead check.
-
-    An unknown NAME would not do: ``AdapterSpec.validate`` refuses that first,
-    with a message about the architecture rather than the family.
-    """
+    """A recognized closed architecture must fail the family gate."""
     import adapter_key_normalization_gate_cheap_test as keys
 
     session = keys._session("zimage")
@@ -1104,23 +1091,23 @@ def test_a_flipped_architectures_session_does_not_refuse(name, algorithm):
 
 
 def test_every_session_architecture_is_on_exactly_one_side_of_the_boundary():
-    """With ``NOT_ENABLED`` empty the boundary is no longer inside the session
-    architectures -- it IS the session. What is still contingent, and what this
-    asserts: every architecture that builds an ``AdapterSession`` is a row in
-    this file AND carries both families, and the only two capability rows
-    without a session are SD1.5 and SDXL, which are still ordinary LoRA because
-    they load through diffusers. A new architecture that lands unflipped fails
-    the second loop; one that lands with no row here fails the first.
-    """
-    from core.adapters.capability import ENABLED_ADAPTER_PAIRS, ORDINARY_LORA
+    """Keep shared fixtures and separately maintained architecture gates exhaustive."""
+    from pathlib import Path
+    from core.adapters.capability import ENABLED_ADAPTER_PAIRS, ORDINARY_LORA, ADAPTER_PAIRS
     import adapter_key_normalization_gate_cheap_test as keys
-
-    assert set(keys.ARCHES) == set(NAMES) | set(NOT_ENABLED)
-    assert set(ENABLED_ADAPTER_PAIRS) - set(keys.ARCHES) == {"sd15", "sdxl"}
+    separate={'ming_image_01':'ming_image_01_lora_resume_test.py',
+        'moss_image':'moss_image_decomposed_lycoris_test.py','yue2':'yue2_training_contract_test.py'}
+    outside={'sd15','sdxl','sensenova_sdxl_chimera'}
+    assert set(keys.ARCHES)==set(NAMES)|set(NOT_ENABLED)
+    assert set(ENABLED_ADAPTER_PAIRS)-set(keys.ARCHES)==set(separate)|outside
+    assert all((Path(__file__).parent/name).is_file() for name in separate.values())
     for name in NAMES:
-        assert {(a, False) for a in ALGEBRAS} <= ENABLED_ADAPTER_PAIRS[name], name
-    for name in ("sd15", "sdxl"):
-        assert ENABLED_ADAPTER_PAIRS[name] == frozenset({ORDINARY_LORA}), name
+        assert {(a,False) for a in ALGEBRAS}<=ENABLED_ADAPTER_PAIRS[name],name
+    for name in ('sd15','sdxl','qwen_image_21','ming_image_01','yue2'):
+        assert ENABLED_ADAPTER_PAIRS[name]==frozenset({ORDINARY_LORA}),name
+    assert not ENABLED_ADAPTER_PAIRS['sensenova_sdxl_chimera']
+    assert ENABLED_ADAPTER_PAIRS['moss_image']==frozenset(ADAPTER_PAIRS)
+
 
 
 def _decomposed_codec(session, algorithm="lora"):
@@ -1304,11 +1291,13 @@ def test_the_block_swap_order_table_covers_every_lycoris_architecture():
     from core.adapters.capability import (BLOCK_SWAP_ADAPTER_ORDER,
                                           ENABLED_ADAPTER_PAIRS, ORDINARY_LORA)
 
-    lycoris = {name for name, pairs in ENABLED_ADAPTER_PAIRS.items()
-               if pairs != frozenset({ORDINARY_LORA})}
-    assert lycoris == set(NAMES)
-    assert lycoris - set(BLOCK_SWAP_ADAPTER_ORDER) == set()
-    assert set(STRANDS) | set(SWEPT) | set(NO_SWAP) == lycoris
+    from core.adapters.capability import PACKED_WITH_BLOCK
+    separate={'moss_image':PACKED_WITH_BLOCK}
+    lycoris={name for name,pairs in ENABLED_ADAPTER_PAIRS.items() if pairs-{ORDINARY_LORA}}
+    assert lycoris==set(NAMES)|set(separate)
+    assert not lycoris-set(BLOCK_SWAP_ADAPTER_ORDER)
+    assert set(STRANDS)|set(SWEPT)|set(NO_SWAP)|set(separate)==lycoris
+    assert all(BLOCK_SWAP_ADAPTER_ORDER[name]==order for name,order in separate.items())
 
 
 def test_exactly_the_stranding_backends_declare_a_block_swap_probe():

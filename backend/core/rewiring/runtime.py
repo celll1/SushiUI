@@ -41,7 +41,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                                     groups=grid_groups, image_first=context_image_first)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
             execute_parent, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
-            _parent_active=True, _native_prefix=prefix, extension_factory=extension_factory, owner=owner)
+            _parent_active=True, _native_prefix=prefix, extension_factory=extension_factory, owner=owner,
+            detail_condition=detail_condition, checkpoint_detail=checkpoint_detail)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
@@ -71,7 +72,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
     from .multiscale import NAME as MULTISCALE_NAME
     multiscale = getattr(owner, MULTISCALE_NAME, None)
     compact_regions = {item['region'] for item in spec.get('multiscale_regions', ())}
-    if compact_regions and (multiscale is None or prefix or grid_groups != 1 or _parent_active):
+    if compact_regions and (multiscale is None or prefix or grid_groups != 1):
         raise ValueError('Multiscale regions require saved modules and an image-only native stream')
     starts = {r["start_block"]: r for r in regions}
     stack = []

@@ -107,7 +107,7 @@ def main():
     parser.add_argument('--compute-precision',choices=('fp32','fp16','bf16'),default='bf16')
     parser.add_argument('--matched-precision-noise',action='store_true')
     parser.add_argument('--optimizer-state-bits',type=int,choices=(8,32),default=8)
-    parser.add_argument('--model-profile',choices=('pinned_swap','original_anima','target_swap','native_random'),default='pinned_swap')
+    parser.add_argument('--model-profile',choices=('pinned_swap','original_anima','target_swap','native_random','fresh_swap'),default='pinned_swap')
     parser.add_argument('--structure-profile',choices=('28f','6f16c6f','2f24c2f','28f_cnn8','6f16c6f_cnn16','2f24c2f_cnn24'))
     parser.add_argument('--fine-width',type=int,default=256)
     parser.add_argument('--fine-lr-factor',type=float,default=3.)
@@ -129,10 +129,10 @@ def main():
         print(json.dumps(vars(args), default=str, indent=2)); return
     if args.updates < 1:
         raise ValueError('Updates must be positive')
-    if args.structure_profile and (args.model_profile!='original_anima' or args.train_llm_adapter
+    if args.structure_profile and (args.model_profile not in ('original_anima','fresh_swap') or args.train_llm_adapter
             or args.initial_overlay is not None or args.fine_width<1 or not args.probe_inventory_id):
         raise ValueError('Structure controls require fresh original Anima with frozen conditioner')
-    if args.structure_profile:
+    if args.structure_profile or args.model_profile=='fresh_swap':
         from urllib.request import urlopen
         with urlopen('http://127.0.0.1:8000/api/v1/training/active',timeout=20) as stream:
             if json.load(stream).get('is_running') is not False:raise RuntimeError('Training is active or unknown')
@@ -148,6 +148,8 @@ def main():
         raise ValueError('Original Anima requires its pinned source SHA256 and native token policy')
     if args.model_profile=='target_swap' and (args.token_policy!='target_native' or not args.expected_source_sha256):
         raise ValueError('Target-channel control requires its converted source SHA256 and native token policy')
+    if args.model_profile=='fresh_swap' and (not args.expected_source_sha256 or args.train_llm_adapter):
+        raise ValueError('Fresh swap requires a pinned original source and frozen conditioner')
     if args.model_profile=='native_random' and (args.token_policy!='target_native' or args.initial_overlay is not None):
         raise ValueError('Random native control requires a fresh native-token model')
     if args.model_profile=='native_random' and (
@@ -165,7 +167,7 @@ def main():
         raise ValueError('The LR control requires a preserved-N experiment')
     if args.initial_updates<0 or ((args.initial_overlay is None)!=(args.initial_updates==0)):
         raise ValueError('An initial overlay and its positive update count must be supplied together')
-    if args.token_policy=='preserve_nd' and (args.comparison_baseline is None or args.initial_overlay is not None):
+    if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap' and (args.comparison_baseline is None or args.initial_overlay is not None):
         raise ValueError('The preserved-N comparison requires a native baseline and starts from the pinned source')
     checkpoint = args.checkpoint.resolve(strict=True)
     weights_output = args.weights_output.resolve()
@@ -225,7 +227,7 @@ def main():
     report['model_profile']=args.model_profile
     report['source_label']='run184 step129000'
     sample_updates={0,args.updates}
-    if args.model_profile in ('original_anima','target_swap','native_random') or args.bridge_legacy_scale!=1.:
+    if args.model_profile in ('original_anima','target_swap','native_random','fresh_swap') or args.bridge_legacy_scale!=1.:
         sample_updates.update(step for step in (300,600,1000,2000) if step<=args.updates)
     report['generation_updates']=[] if args.smoke_no_generations else sorted(sample_updates)
     channels,latent_side=(16,128) if args.model_profile=='original_anima' else (64,64)
@@ -247,17 +249,24 @@ def main():
         report['training_precision']['evaluation']='FP32 weights, forward, state, time, CFG, Euler and VAE; TF32 OFF'
     report['optimizer']=f'fresh AdamW{args.optimizer_state_bits}bit; source optimizer is not modified or imported'
     report['attempts_skipped']=[]
-    expected_source=(args.expected_source_sha256 if args.model_profile in ('original_anima','target_swap') else
+    expected_source=(args.expected_source_sha256 if args.model_profile in ('original_anima','target_swap','fresh_swap') else
                      'e142f88294db794c5e5422cbd7c12fe7f475c0cb881396b43f44810bbb7298ca')
     if report['source_sha256'] != expected_source:
         raise ValueError('The source checkpoint does not match the pinned experiment profile')
     save_report(args.output, report)
     components = load_anima_components(str(checkpoint), companion_path=args.companion,
         dit_dtype=torch.float32, te_dtype=torch.bfloat16, vae_dtype=torch.float32)
+    if args.model_profile=='fresh_swap':
+        from examples.anima_fresh_swap_overfit_support import prepare
+        report['fresh_swap']=prepare(components,config,case,args.token_policy,
+            cancelled=lambda:(args.output/'pause.request.json').exists())
+        report.update(source_step=0,source_label='Original Anima freshly swapped to C_after clean IO',
+            topology=report['fresh_swap']['topology'],loss=report['fresh_swap']['loss'],
+            architecture=f'Anima fresh direct64 clean head / flat28 / N{report["N"]} D2048')
     model, vae, encoder = (components[key] for key in ('transformer','vae','text_encoder'))
     model.float().eval().requires_grad_(False)
     vae.float().eval().requires_grad_(False)
-    assert not getattr(model, '_residual_unet_spec', None)
+    assert not getattr(model, '_residual_unet_spec', None) or args.model_profile=='fresh_swap'
     assert getattr(model, 'latent_detail_refiner', None) is None
     if args.model_profile=='pinned_swap':
         assert model.vae_latent_bridge.declaration['passthrough'] == 'full'
@@ -266,6 +275,8 @@ def main():
         assert model.vae_latent_bridge.declaration['channel_io']=='target_channels_v1'
         assert model.in_channels==model.out_channels==model.vae_latent_bridge.declaration['new_channels']
         report['architecture']='Anima target64 direct IO with spatial halos / flat ssDiT28 / patch2 / N1024 D2048'
+    elif args.model_profile=='fresh_swap':
+        assert model.vae_latent_bridge.ready and not hasattr(model.vae_latent_bridge,'output_noise')
     elif args.model_profile=='native_random':
         from examples.anima_random_native_control import initialize,fingerprint
         model=initialize(model,64,args.random_init_seed).float().eval().requires_grad_(False)
@@ -282,8 +293,14 @@ def main():
     observations=None
     if args.structure_profile:
         from examples.anima_multiscale_overfit_support import configure,FineObservations
-        report['structure']=configure(model,args.structure_profile,args.fine_width)
-        report['architecture']=args.structure_profile+' / native original VAE / D2048 / see block_N and CNN blocks'
+        if args.model_profile=='fresh_swap':
+            from examples.anima_fresh_swap_overfit_support import configure_structure
+            report['structure']=configure_structure(model,args.structure_profile,args.fine_width)
+            codec='Qwen2.1 native64ch stride16, R-free clean head'
+        else:
+            report['structure']=configure(model,args.structure_profile,args.fine_width)
+            codec='native original VAE'
+        report['architecture']=args.structure_profile+' / '+codec+' / D2048 / see block_N and CNN blocks'
         report['topology']=report['structure']['topology']
         observations=FineObservations(model)
         report['fine_gradients']={};report['fine_weight_delta']={}
@@ -385,7 +402,7 @@ def main():
                 context=context['prompt_embeds'].to(dtype),padding_mask=padding.to(dtype),
                 target_input_ids=context['t5_input_ids'],target_attention_mask=context['t5_attn_mask'],
                 source_attention_mask=context['source_mask'])[:, :, 0].float()
-    if args.token_policy=='preserve_nd':
+    if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap':
         baseline=json.loads((args.comparison_baseline/'overfit.json').read_text(encoding='utf-8'))
         assert baseline['complete'] and baseline['source_sha256']==report['source_sha256']
         assert baseline['updates_completed']==args.updates
@@ -456,7 +473,7 @@ def main():
             children=value.reshape(b,t,h//2,2,w//2,2,d).permute(0,1,2,4,3,5,6).reshape(-1,4,d)
             phase_capture['values'][name]=float((children-children.mean(1,keepdim=True)).square().mean().sqrt())
         return capture
-    if args.token_policy=='preserve_nd':
+    if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap':
         model.token_lift_io.register_forward_hook(phase_hook('input_child_difference_rms',True))
         model.blocks[-1].register_forward_hook(phase_hook('last_block_child_difference_rms'))
     @torch.no_grad()
@@ -485,10 +502,10 @@ def main():
                 velocity_mse=sum(row['velocity_mse'] for row in errors)/len(errors),
                 clean_mse=sum(row['clean_mse'] for row in errors)/len(errors)))
         report['evaluations'][str(update)] = rows
-        if args.structure_profile:report['block_N']=block_counts[:len(model.blocks)]
+        if args.structure_profile or args.model_profile=='fresh_swap':report['block_N']=block_counts[:len(model.blocks)]
         if observations is not None:report['fine_weight_delta'][str(update)]=observations.weights()
         if observations is not None:report['fine_activations'][str(update)]=dict(observations.activations)
-        if args.token_policy=='preserve_nd':
+        if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap':
             report['phase_observations'][str(update)]=dict(phase_capture['values'],
                 parameter_norms={name:float(p.detach().float().norm()) for name,p in model.token_lift_io.named_parameters()})
         if generate:
@@ -504,13 +521,13 @@ def main():
                         1024,1024,40,cfg,torch.Generator(device='cuda').manual_seed(seed),
                         'cuda',generation_dtype,spectrum_params={})
                 assert torch.isfinite(value).all()
-                if args.structure_profile:assert value.shape==(1,16,1,128,128) and value.dtype==torch.float32
+                if args.structure_profile:assert value.shape==(1,channels,1,latent_side,latent_side) and value.dtype==torch.float32
                 if args.model_profile=='native_random':assert value.shape==(1,64,1,64,64)
                 stem = f'u{update:05d}_t2i_seed{seed}_cfg{cfg:g}'
                 torch.save(value.cpu(),args.output/(stem+'.pt'))
                 generated.append(stem)
                 report['generations'][stem] = dict(update=update,seed=seed,cfg=cfg,steps=40,shift=3.)
-            if args.model_profile in ('original_anima','native_random') or args.bridge_legacy_scale!=1.:
+            if args.model_profile in ('original_anima','native_random','fresh_swap') or args.bridge_legacy_scale!=1.:
                 vae.cuda()
                 if args.model_profile=='native_random':
                     generated=[path.stem for path in sorted(args.output.glob(f'u{update:05d}*.pt'))]
@@ -519,7 +536,10 @@ def main():
                     ops.vae_decode_latents(vae,value)[0].convert('RGB').save(args.output/(stem+'.png'))
                 vae.cpu();gc.collect();torch.cuda.empty_cache()
         save_report(args.output,report)
-        if args.structure_profile and generate:
+        if args.model_profile=='fresh_swap' and generate:
+            from examples.anima_fresh_swap_overfit_support import render
+            render(args.output,report,update)
+        if args.structure_profile and args.model_profile!='fresh_swap' and generate:
             import subprocess
             subprocess.run([sys.executable,str(root/'examples/anima_multiscale_overfit_report.py'),
                 '--experiment',str(args.output)],check=True,cwd=root)
@@ -623,7 +643,7 @@ def main():
                 report['lr_control_first_training_loss_bit_identical']=True
             report['gradient_coverage_first_update'] = active/sum(p.numel() for p in model.parameters() if p.requires_grad)
             assert report['gradient_coverage_first_update'] > .99
-            if args.token_policy=='preserve_nd':
+            if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap':
                 report['lift_gradient_norms_first_update']={name:float(p.grad.float().norm())
                     for name,p in model.token_lift_io.named_parameters() if p.grad is not None}
                 assert report['lift_gradient_norms_first_update']['fine_input.weight']>0
@@ -644,6 +664,8 @@ def main():
                       clean_mse=float(reconstruction),lr_multiplier=multiplier,
                       global_norm_before_clip=float(norm),clip=summary,elapsed=time.monotonic()-started,
                       scaler_scale=scaler.get_scale())
+        if args.model_profile=='fresh_swap':
+            record['prediction_clean_mse']=record.pop('velocity_mse')
         if args.structure_profile:
             torch.cuda.synchronize()
             record.update(update_seconds=time.perf_counter()-update_started,
@@ -670,6 +692,9 @@ def main():
             if args.structure_profile:
                 from examples.anima_multiscale_overfit_support import native_metadata
                 snapshot_arguments['metadata']=native_metadata(model,report)
+            if args.model_profile=='fresh_swap':
+                from examples.anima_fresh_swap_overfit_support import export_metadata
+                snapshot_arguments['metadata']=export_metadata(model,report)
             while True:
                 try:
                     report['latest_training_snapshot']=save_snapshot(**snapshot_arguments)
@@ -688,7 +713,7 @@ def main():
         if update%10 == 0 or update == 1:
             save_report(args.output,report); print('UPDATE',json.dumps(record),flush=True)
         if update in milestones:
-            generate=(update==args.updates or ((args.model_profile in ('original_anima','target_swap','native_random') or args.bridge_legacy_scale!=1.) and update in (300,600,1000,2000)))
+            generate=(update==args.updates or ((args.model_profile in ('original_anima','target_swap','native_random','fresh_swap') or args.bridge_legacy_scale!=1.) and update in (300,600,1000,2000)))
             evaluate(update,generate=generate and not args.smoke_no_generations)
         if stopping:break
     report['train_elapsed_seconds'] = time.monotonic()-started
@@ -697,7 +722,7 @@ def main():
         for value in state.values() if torch.is_tensor(value) and value.dtype==dtype)
         for dtype in {value.dtype for state in optimizer.state.values() for value in state.values() if torch.is_tensor(value)}}
     report['peak_allocated_gib'] = torch.cuda.max_memory_allocated()/2**30
-    if args.token_policy=='preserve_nd':
+    if args.token_policy=='preserve_nd' and args.model_profile!='fresh_swap':
         assert report['phase_observations'][str(args.updates)]['input_child_difference_rms']>0
         assert [row['sigma'] for row in report['training']]==[row['sigma'] for row in baseline['training'][:args.updates]]
     if args.lr_control_baseline is not None:
@@ -720,13 +745,16 @@ def main():
               'weight_precision':args.weight_precision,'compute_precision':args.compute_precision,
               'optimizer_state_bits':str(args.optimizer_state_bits)}
     metadata['model_profile']=args.model_profile
-    if args.structure_profile:
+    if args.model_profile=='fresh_swap':
+        from examples.anima_fresh_swap_overfit_support import export_metadata
+        metadata.update(export_metadata(model,report))
+    if args.structure_profile and args.model_profile!='fresh_swap':
         metadata.update(native_metadata(model,report))
     if args.weights_format=='torch_gzip':
         with gzip.open(weights_output,'wb',compresslevel=1) as stream:
             torch.save(dict(state_dict=state,metadata=metadata),stream)
     else:
-        if args.structure_profile:
+        if args.structure_profile or args.model_profile=='fresh_swap':
             snapshot=report['latest_training_snapshot']
             assert snapshot['update']==args.updates
             os.link(snapshot['weights'],weights_output)
@@ -751,13 +779,14 @@ def main():
     with Image.open(args.output/'vae_before.png') as before:
         report['vae_before_after_max_pixel_error'] = int(abs(np.asarray(before).astype(int)-np.asarray(image).astype(int)).max())
     assert report['vae_before_after_max_pixel_error'] == 0
-    if args.structure_profile:
+    if args.structure_profile or args.model_profile=='fresh_swap':
         vae.cpu();gc.collect();torch.cuda.empty_cache()
         from core.models.anima.anima_loader import load_anima_dit
         del model
         model=load_anima_dit(str(weights_output),dtype=torch.float32).cuda().eval().requires_grad_(False)
         assert freeze_conditioner(model)==report['conditioner_sha256_before']
-        assert getattr(model,'_residual_unet_spec',None)==report['structure']['topology']
+        assert getattr(model,'_residual_unet_spec',None)==(
+            report['structure']['topology'] if args.structure_profile else report['fresh_swap']['topology'])
         with torch.no_grad():
             sigma=.25
             actual=((1-sigma)*clean+sigma*eval_noises[0])-sigma*forward((1-sigma)*clean+sigma*eval_noises[0],sigma)

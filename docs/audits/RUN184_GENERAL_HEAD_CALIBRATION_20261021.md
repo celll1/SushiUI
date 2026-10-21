@@ -1,5 +1,10 @@
 # Run184 General-only multi-image head calibration
 
+2026-10-21 scope correction: this tested the historical80ch run184 architecture.
+The owner has identified its restoration as contrary to the earlier64ch
+requirement; see [the regression audit](RUN184_NATIVE_CHANNEL_ROLLBACK_AUDIT_20261021.md).
+These results must not be attributed to the intended native64/R-free head.
+
 Status: linear and conditional nonlinear comparisons completed exit0; all
 generation and held-out matrices were visually reviewed. Neither control fixes
 the fine-detail problem. Production is stopped153785 and must remain stopped.
@@ -204,3 +209,11 @@ selected head can reconstruct it. This is an overlapping child, not additional
 storage. No deletion occurred. Other evidence remains retained for owner review.
 Scoped documentation whitespace checks pass; a whole-worktree check still
 reports pre-existing trailing whitespace in frontend/.package_hash, left untouched.
+
+Owner subsequently authorized the proposed duplicate cleanup. The9.070091GiB
+native-format copy was deleted after a fresh path/size/SHA/dependency dry run;
+the protected Original checkpoint, compact head overlay and comparison evidence
+remain. Inventory marks that child cleaned. See
+`QWEN21_ANIMA_HEAD_COMPARISON_20261021.md` for the subsequent Git artwork audit
+and the native-head comparison, including why this velocity80 linear-only test
+does not isolate the earlier fresh64 clean-head one-image calibration result.

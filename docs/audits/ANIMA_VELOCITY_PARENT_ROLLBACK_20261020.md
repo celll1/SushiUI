@@ -1,5 +1,13 @@
 # Run184: velocity checkpoint rollback with parent U-Net
 
+2026-10-21 correction: the owner subsequently confirmed that internal80ch was
+already prohibited by the standing C_after64 requirement. This historical
+recovery restored80ch/bridge/R and explicitly changed the run policy to legacy;
+output/optimizer acceptance did not establish compliance with that requirement.
+Selecting a velocity backup did not authorize that architectural regression.
+See [the regression audit](RUN184_NATIVE_CHANNEL_ROLLBACK_AUDIT_20261021.md).
+The historical measurements below remain valid for the80ch candidate only.
+
 2026-10-20. The owner selected the pre-clean velocity checkpoint after a native64
 clean-to-direct-velocity initializer failed generation preservation. This change
 starts from the saved velocity function and changes only its hidden-grid/topology.

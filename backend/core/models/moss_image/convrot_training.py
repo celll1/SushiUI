@@ -11,6 +11,14 @@ OPTIMIZED=MODES-{'auto','dequant'}
 BLOCK_GROUPS=('text_embedder.blocks','layers')
 
 
+def full_refiner_scope(config,method):
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    from .local_refiner import effective_training_mode
+    return (method in ('full','full_finetune') and config.get('train_unet',D['train_unet']) is True
+        and config.get('latent_refiner',D['latent_refiner']) in ('attach','inherit')
+        and effective_training_mode(config)=='refiner_only')
+
+
 def settings(config,method):
     from api.param_defaults import TRAINING_DEFAULTS as D
     mode=config.get('qwen_convrot_training_forward',D['qwen_convrot_training_forward'])
@@ -19,7 +27,8 @@ def settings(config,method):
     if not isinstance(mode,str) or mode not in MODES:raise ValueError('Invalid MOSS ConvRot training forward mode')
     if type(blocks) is not int or not 1<=blocks<=8:raise ValueError('MOSS ConvRot cache blocks must be an integer in [1,8]')
     if type(depth) is not int or not 0<=depth<blocks:raise ValueError('MOSS ConvRot prefetch depth must be an integer smaller than cache blocks')
-    if mode!='auto' and method not in ('lora','controlnet'):raise ValueError('MOSS ConvRot execution overrides require LoRA or Control training')
+    if mode!='auto' and method not in ('lora','controlnet') and not full_refiner_scope(config,method):
+        raise ValueError('MOSS ConvRot execution overrides require LoRA, Control or frozen refiner-only Full')
     if mode in OPTIMIZED:
         if any(config.get(key,D[key])!='bf16' for key in ('weight_dtype','training_dtype')):
             raise ValueError('MOSS optimized ConvRot training requires BF16 weight and training dtype')
@@ -81,25 +90,44 @@ def _require_bf16(module,args):
 
 def configure_training(trainer):
     from .partition_offload import trainer_method
-    mode,blocks,depth=settings(trainer.config,trainer_method(trainer))
+    method=trainer_method(trainer)
+    mode,blocks,depth=settings(trainer.config,method)
+    model=trainer.transformer
+    source=getattr(model,'_moss_source_convrot_record',None)
+    if (mode=='auto' and source is not None and getattr(model,'_moss_dit_execution',None) is not None
+            and not (source['base_function']=='dequantized' and method in ('full','full_finetune') and not full_refiner_scope(trainer.config,method))):
+        mode='transient_bf16' if source['base_function']=='convrot_bf16' else 'dequant'
+        _,blocks,depth=settings(dict(trainer.config,qwen_convrot_training_forward=mode),method)
     if getattr(trainer.transformer,'_moss_convrot_report',None) is not None:
         raise ValueError('Reload the MOSS model before changing its ConvRot execution policy')
     trainer.moss_convrot_report=None
     if mode=='auto':return None
-    model=trainer.transformer;layers=packed(model)
+    layers=packed(model)
+    full=method in ('full','full_finetune')
+    if full and (not full_refiner_scope(trainer.config,method) or getattr(model,'local_refiner_training_mode',None)!='refiner_only'
+            or getattr(model,'latent_detail_refiner',None) is None
+            or any(p.requires_grad for name,p in model.named_parameters() if not name.startswith('latent_detail_refiner.'))):
+        raise ValueError('MOSS Full ConvRot requires a frozen DiT and refiner_only ownership')
     if mode in OPTIMIZED and (not layers or torch.device(trainer.device).type!='cuda'
             or trainer.weight_dtype!=torch.bfloat16 or trainer.training_dtype!=torch.bfloat16):
         raise ValueError('MOSS optimized ConvRot training requires packed DiT weights, CUDA and BF16')
     for path,child in layers.items():
         if list(child.parameters(recurse=False)) or any(t.requires_grad for t in child.buffers(recurse=False)):
             raise ValueError('MOSS ConvRot base must remain frozen: '+path)
+    for handle in getattr(model,'_moss_saved_convrot_activation_hooks',[]):handle.remove()
+    model._moss_saved_convrot_activation_hooks=[]
     record=None if not layers else dict(format=FORMAT,base_function='dequantized' if mode=='dequant' else 'convrot_bf16',targets=sorted(layers))
     report=dict(mode=mode,record=record,eligible_layers=len(layers),backward_cache_bytes=0)
     trainer.moss_convrot_report=report;model._moss_convrot_report=report
     for child in layers.values():
         child._force_dequant=mode=='dequant'
         child._frozen_training_cached_backward=False;child._frozen_training_prefetch_backward=False
-    if mode=='dequant':return report
+    if mode=='dequant':
+        if full:
+            from .execution import FORMAT as DECODED
+            if layers:model._moss_dit_execution=dict(format=DECODED,targets=sorted(layers))
+            else:model.__dict__.pop('_moss_dit_execution',None)
+        return report
     # An explicit override replaces a decoded checkpoint's inherited execution.
     model.__dict__.pop('_moss_dit_execution',None)
     model._moss_convrot_activation_hooks=[child.register_forward_pre_hook(_require_bf16) for child in layers.values()]
@@ -114,6 +142,9 @@ def configure_training(trainer):
         count=_enable_prefetch(model)
         model._moss_convrot_cache_hook=model.register_forward_pre_hook(_ensure_prefetch)
     if not count:raise ValueError('MOSS optimized ConvRot mode found no eligible frozen layers')
+    if full:
+        from .execution import OPTIMIZED_FORMAT
+        model._moss_dit_execution=dict(format=OPTIMIZED_FORMAT,targets=sorted(layers))
     return report
 
 

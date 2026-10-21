@@ -590,13 +590,14 @@ test('MOSS ConvRot controls allow resetting stale method overrides',()=>{
  const end=form.indexOf(';',form.indexOf('const showConvRotTrainingControls',start))+1;
  const compiled=ts.transpileModule(form.slice(start,end)+';module.exports=showConvRotTrainingControls;',
   {compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2021}}).outputText;
- const evaluate=(trainingMethod,mode,arch='moss',baseModelPath='base')=>{
-  const module={exports:{}};vm.runInNewContext(compiled,{module,trainingMethod,baseModelPath,
+ const evaluate=(trainingMethod,mode,arch='moss',baseModelPath='base',mossFrozenRefiner=false)=>{
+  const module={exports:{}};vm.runInNewContext(compiled,{module,trainingMethod,baseModelPath,mossFrozenRefiner,
    params:mode===undefined?{}:{qwen_convrot_training_forward:mode},trainingDefaults:{qwen_convrot_training_forward:'auto'},
    isMossImageModel:arch==='moss',isMingImageModel:arch==='ming',isQwenImage21Model:arch==='qwen'});return module.exports;
  };
  assert.equal(evaluate('lora',undefined),true);
  assert.equal(evaluate('controlnet','auto'),true);
+ assert.equal(evaluate('full_finetune','auto','moss','base',true),true);
  for(const method of ['full_finetune','relora']){
   assert.equal(evaluate(method,'auto'),false);assert.equal(evaluate(method,'cached_bf16'),true);
  }
@@ -608,10 +609,12 @@ test('MOSS ConvRot controls allow resetting stale method overrides',()=>{
 test('MOSS cache geometry follows explicit prefetch selection',()=>{
  const form=fs.readFileSync(path.join(root,'src/components/training/TrainingConfig.tsx'),'utf8');
  const expression=form.match(/\{(showConvRotTrainingControls && [^\n]+convrotTrainingForward === "prefetch_bf16"[^\n]+) \? \(/)[1];
- const evaluate=(convrotTrainingForward,isMossImageModel,trainingMethod='lora')=>vm.runInNewContext(expression,
-  {showConvRotTrainingControls:true,trainingMethod,convrotTrainingForward,isMossImageModel});
+ const evaluate=(convrotTrainingForward,isMossImageModel,trainingMethod='lora',mossFrozenRefiner=false)=>vm.runInNewContext(expression,
+  {showConvRotTrainingControls:true,trainingMethod,convrotTrainingForward,isMossImageModel,mossFrozenRefiner});
  assert.equal(evaluate('auto',true),false);assert.equal(evaluate('prefetch_bf16',true),true);
  assert.equal(evaluate('prefetch_bf16',true,'controlnet'),true);
+ assert.equal(evaluate('prefetch_bf16',true,'full_finetune',true),true);
+ assert.equal(evaluate('prefetch_bf16',true,'full_finetune'),false);
  assert.equal(evaluate('prefetch_bf16',false,'controlnet'),false);
  assert.equal(evaluate('prefetch_bf16',true,'relora'),false);assert.equal(evaluate('auto',false),true);
  const syntax=ts.transpileModule(form,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2021},reportDiagnostics:true});

@@ -157,6 +157,15 @@ def preflight_training(config,*,method):
         from .partition_global import preflight_source
         _,shape,entry=_package_files(Path(path))
         source_metadata=read_metadata(str(entry))
+        from .execution import read as read_execution,OPTIMIZED_FORMAT,validate_load
+        execution=read_execution(source_metadata)
+        if execution is not None and execution['format']==OPTIMIZED_FORMAT:
+            import torch
+            validate_load(source_metadata,torch.bfloat16 if config.get('weight_dtype',D['weight_dtype'])=='bf16' else torch.float32)
+            if method=='full_finetune':
+                from .convrot_training import full_refiner_scope
+                if not full_refiner_scope(config,method):raise ValueError('MOSS optimized Full source requires refiner_only; convert before changing base ownership')
+            if convrot_mode=='auto':settings(dict(config,qwen_convrot_training_forward='transient_bf16'),method)
         from core.block_ops.ports import read as read_operators
         if read_operators(source_metadata,'moss_image') and config.get('tread_enable',D['tread_enable']) and config.get('tread_drop_ratio',D['tread_drop_ratio'])>0:
             raise ValueError('MOSS spatial operators require complete image grids; active TREAD is unsupported')

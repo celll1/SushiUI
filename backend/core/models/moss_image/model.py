@@ -154,6 +154,8 @@ def load_transformer(path, *, dtype=torch.bfloat16, device="cpu"):
     from .fp8_full import record as fp8_full_record
     frozen_fp8=fp8_full_record(metadata)
     codec_records={}
+    from .execution import validate_load as validate_execution_load
+    validate_execution_load(metadata,dtype)
     state, quant_layers = read_weight_state(entry, dtype=dtype,key_filter=lambda key:not key.startswith('text_encoder.'),codec_records=codec_records,fp8_record=frozen_fp8)
     if not is_moss_signature(state):
         raise ValueError("MOSS-Image native tensor signature missing")

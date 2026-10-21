@@ -1010,7 +1010,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     (trainingDefaults?.qwen_convrot_training_forward as string | undefined);
   const showConvRotTrainingControls = (trainingMethod === "lora" && (isMossImageModel || isMingImageModel
     || (isQwenImage21Model && /int8[_-]convrot/i.test(baseModelPath))))
-    || (isMossImageModel && trainingMethod === "controlnet")
+    || (isMossImageModel && (trainingMethod === "controlnet" || mossFrozenRefiner))
     || (isMossImageModel && convrotTrainingForward !== undefined && convrotTrainingForward !== "auto");
 
   function isSDOrSDXLModel(modelPath: string): boolean {
@@ -7029,21 +7029,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                   >
                     <option value="auto">{isMossImageModel ? "Auto (preserve native MOSS behavior)" : "Auto (bounded prefetch for compatible ConvRot bases)"}</option>
-                    <option value="cached_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"}>Full BF16 backward cache</option>
-                    <option value="prefetch_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"}>Bounded block cache + async prefetch</option>
-                    <option value="transient_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"}>Transient per-layer rebuild (diagnostic)</option>
-                    <option value="dequant" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet"}>Dense dequant forward</option>
+                    <option value="cached_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet" && !mossFrozenRefiner}>Full BF16 backward cache</option>
+                    <option value="prefetch_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet" && !mossFrozenRefiner}>Bounded block cache + async prefetch</option>
+                    <option value="transient_bf16" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet" && !mossFrozenRefiner}>Transient per-layer rebuild (diagnostic)</option>
+                    <option value="dequant" disabled={isMossImageModel && trainingMethod !== "lora" && trainingMethod !== "controlnet" && !mossFrozenRefiner}>Dense dequant forward</option>
                   </select>
                   {isMossImageModel && <p className="mt-1 text-xs text-amber-400">
-                    Auto preserves the existing MOSS path. Explicit overrides require LoRA or Control. Optimized modes require CUDA and BF16 weights/training; cached modes exclude Block Swap. CPU wiring and artifact checks are separate from pending CUDA speed, memory and quality acceptance. Saved adapters bind the base function across resume and generation.
-                    {trainingMethod !== "lora" && trainingMethod !== "controlnet" && " Select Auto to clear this override before starting this method."}
+                    Auto preserves the existing MOSS path. Explicit overrides require LoRA, Control or Full refiner-only with a frozen DiT. Auto retains a saved optimized artifact function. Optimized modes require CUDA and BF16 weights/training; cached modes exclude Block Swap. CPU wiring and artifact checks are separate from pending CUDA speed, memory and quality acceptance. Saved adapters bind the base function across resume and generation.
+                    {trainingMethod !== "lora" && trainingMethod !== "controlnet" && !mossFrozenRefiner && " Select Auto to clear this override before starting this method."}
                   </p>}
                   {isMingImageModel && <p className="mt-1 text-xs text-gray-400">
                     Optimized modes require a ConvRot base, CUDA and BF16 training. Cached modes exclude block swap.
                     Auto keeps dense or incompatible bases on dequant. Ming speed and memory use await hardware validation.
                   </p>}
                 </div>}
-                {showConvRotTrainingControls && (trainingMethod === "lora" || (isMossImageModel && trainingMethod === "controlnet")) && (convrotTrainingForward === "prefetch_bf16" || (!isMossImageModel && convrotTrainingForward === "auto")) ? (
+                {showConvRotTrainingControls && (trainingMethod === "lora" || (isMossImageModel && (trainingMethod === "controlnet" || mossFrozenRefiner))) && (convrotTrainingForward === "prefetch_bf16" || (!isMossImageModel && convrotTrainingForward === "auto")) ? (
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Cache Blocks</label>

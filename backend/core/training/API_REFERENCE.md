@@ -2340,7 +2340,7 @@ Full/ReLoRA select conventional streaming for AdamW, accumulation, EMA, depth tr
 
 ### MOSS explicit ConvRot training modes
 
-The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Overrides are refused for Full/ReLoRA/Control. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.
+The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Mutable Full and ReLoRA overrides are refused; frozen refiner-only Full and Control follow the acceptance sections below. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.
 
 
 ### MOSS block compilation
@@ -2524,7 +2524,7 @@ MOSS inherited frozen-refiner LoRA/Control also accept explicit `transient_bf16`
 weights/training. Cached modes refuse Block Swap; transient may use the existing
 H2D-only path. The refiner remains frozen and resident. Source/refiner identity
 and the selected base function bind save/resume/generation; live execution drift
-refuses before joint layers. Full/ReLoRA optimized overrides, FP8 with an
+refuses before joint layers. Mutable Full/ReLoRA optimized overrides, FP8 with an
 explicit ConvRot override, and refiner creation/updates through LoRA/Control remain
 refused. CPU substitutes exercise the real frozen autograd nodes and artifact
 wiring; physical CUDA performance/quality remains unverified. See
@@ -2540,3 +2540,15 @@ installation. Control text adapters retain their existing global application;
 a text adapter with a declared base-function request may keep that request
 active outside the spatial Control window. See
 `docs/audits/MOSS_IMAGE_CONVROT_CONTROL_2026_10.md`.
+
+
+MOSS Full `latent_refiner_training_mode: refiner_only` may select explicit
+`dequant`, `transient_bf16`, `cached_bf16` or `prefetch_bf16`. The DiT remains
+frozen, the refiner retains FP32 masters, and optional Qwen training retains its
+independent ownership. Optimized modes require CUDA/BF16; cached modes exclude
+Block Swap. Saved optimized Full files contain `moss_dit_execution` with
+`convrot-bf16-kernel-v1` and a matching `moss_convrot_base_forward` record.
+Loading requires BF16 compute. Auto follows that function in compatible
+Full/LoRA/Control runs; ReLoRA and mutable Full scopes need separate conversion.
+The decoded format remains readable under its previous dtype contract. See
+`docs/audits/MOSS_IMAGE_FULL_CONVROT_2026_10.md` for verification boundaries.

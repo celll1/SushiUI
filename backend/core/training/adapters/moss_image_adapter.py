@@ -268,6 +268,8 @@ class MossImageFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(text_metadata)
         from core.models.moss_image.execution import metadata_for as execution_metadata
         metadata.update(execution_metadata(model))
+        from core.models.moss_image.convrot_training import checkpoint_metadata as convrot_metadata
+        metadata.update(convrot_metadata(self.trainer))
         from core.models.moss_image.partition_global import metadata_for as global_metadata
         metadata.update(global_metadata(model))
         from core.models.moss_image.external_artifact import payload as external_payload

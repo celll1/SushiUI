@@ -7105,6 +7105,32 @@ paths:
                   qwen_convrot_backward_prefetch_depth: 1
                   blocks_to_swap: 0
                   sample_every: 0
+              moss_convrot_full_refiner:
+                summary: MOSS Full refiner-only with a frozen optimized ConvRot backbone
+                value:
+                  training_method: full_finetune
+                  base_model_path: <PRIVATE_PATH>
+                  run_name: moss-convrot-full-refiner
+                  dataset_configs: [{dataset_id: 1}]
+                  total_steps: 1200
+                  train_unet: true
+                  latent_refiner: attach
+                  latent_refiner_profile: image_p2_k128_l4
+                  latent_refiner_width: 128
+                  latent_refiner_training_mode: refiner_only
+                  bundle_vae: true
+                  weight_dtype: bf16
+                  training_dtype: bf16
+                  optimizer: adamw
+                  gradient_checkpointing: true
+                  gradient_accumulation_steps: 3
+                  multi_noise_timesteps: 2
+                  use_ema: true
+                  qwen_convrot_training_forward: prefetch_bf16
+                  qwen_convrot_backward_cache_blocks: 2
+                  qwen_convrot_backward_prefetch_depth: 1
+                  blocks_to_swap: 0
+                  sample_every: 0
               moss_convrot_control:
                 summary: MOSS native outpaint Control with a bounded frozen ConvRot cache
                 value:
@@ -29701,10 +29727,10 @@ components:
             Ming includes noise/context refiners and main layers in the bounded
             block mapping. Ming performance is not yet measured. Cached modes
             cannot be combined with block swap; full finetuning uses dequant.
-            MOSS LoRA/Control support explicit dequant/transient_bf16/cached_bf16/prefetch_bf16.
+            MOSS LoRA/Control and Full refiner_only support explicit dequant/transient_bf16/cached_bf16/prefetch_bf16.
             MOSS auto preserves existing native behavior. Optimized MOSS overrides
             require a frozen packed DiT, CUDA and BF16 weights/training. Explicit
-            overrides refuse Full/ReLoRA. MOSS artifacts bind the base
+            overrides refuse ReLoRA and Full scopes other than refiner_only. Full refiner_only keeps the packed DiT frozen and stores the selected base function in the Full artifact. Auto follows an equipped optimized artifact. MOSS artifacts bind the base
             function across resume/generation; caches are not saved. An equipped frozen
             refiner may be inherited in base_only mode with these explicit LoRA/Control
             overrides. CPU wiring
@@ -32128,7 +32154,7 @@ components:
           enum: [joint, refiner_only, base_only]
           default: joint
           example: refiner_only
-          description: Update both existing scope and branch, only the branch, or only the existing scope. MOSS LoRA/ReLoRA/Control may inherit an equipped frozen refiner in base_only mode with a resident floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT; quantized storage stays frozen. LoRA/Control additionally accept explicit transient_bf16/cached_bf16/prefetch_bf16 with the existing CUDA/BF16 and cache-versus-swap requirements; the refiner remains frozen and artifacts bind the selected base function. LoRA/Control can use conventional H2D-only Block Swap, and ReLoRA can use conventional merge-refresh with H2D-only disabled; refiner and adapter leaves remain resident. New branches and refiner updates/resizing/removal remain Full contracts. Omitted adapter-mode selection resolves to base_only; explicit joint/refiner_only refuses. Structural/mode transitions require an optimizer boundary and preserve inactive moments. MOSS Full may attach a fresh zero-output branch in base_only mode, retaining it frozen in checkpoints for later joint or refiner_only activation. In refiner_only, a frozen INT8 ConvRot DiT can retain its packed storage under the declared decoded-weight execution contract; resident or frozen H2D streaming keeps refiner and owned conditioners floating. Mutable DiT modes still require explicit materialization. Omitted or internally defaulted MOSS refiner mode inherits the saved header before optimizer/offload admission; an explicit mode overrides it. Generated YAML and edit parameters report the resolved mode while retaining its omission provenance. Repeating an unchanged Parent declaration does not materialize an unowned packed DiT. Codec or structural edits retain their separate floating-source requirements.
+          description: Update both existing scope and branch, only the branch, or only the existing scope. MOSS LoRA/ReLoRA/Control may inherit an equipped frozen refiner in base_only mode with a resident floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT; quantized storage stays frozen. LoRA/Control and Full refiner_only additionally accept explicit transient_bf16/cached_bf16/prefetch_bf16 with the existing CUDA/BF16 and cache-versus-swap requirements; the refiner remains frozen and artifacts bind the selected base function. LoRA/Control can use conventional H2D-only Block Swap, and ReLoRA can use conventional merge-refresh with H2D-only disabled; refiner and adapter leaves remain resident. New branches and refiner updates/resizing/removal remain Full contracts. Omitted adapter-mode selection resolves to base_only; explicit joint/refiner_only refuses. Structural/mode transitions require an optimizer boundary and preserve inactive moments. MOSS Full may attach a fresh zero-output branch in base_only mode, retaining it frozen in checkpoints for later joint or refiner_only activation. In refiner_only, a frozen INT8 ConvRot DiT can retain its packed storage under the declared decoded-weight execution contract; resident or frozen H2D streaming keeps refiner and owned conditioners floating. Mutable DiT modes still require explicit materialization. Omitted or internally defaulted MOSS refiner mode inherits the saved header before optimizer/offload admission; an explicit mode overrides it. Generated YAML and edit parameters report the resolved mode while retaining its omission provenance. Repeating an unchanged Parent declaration does not materialize an unowned packed DiT. Codec or structural edits retain their separate floating-source requirements.
         latent_refiner_lr_factor:
           type: number
           minimum: 0

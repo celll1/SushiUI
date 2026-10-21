@@ -39,6 +39,8 @@ test('materialization controls preserve uncertain submit, stale responses and ca
  assert.match(ui,/setStatus\(\{ state: "unknown", process_live: null \}\)/);
  assert.match(ui,/cancelMossMaterialization\(runId, jobId\)/);
  assert.match(ui,/fetchMossMaterializationDefaults/);assert.match(ui,/fresh optimizer and run state/);
+ assert.match(ui,/frozen FP8 Full complements/);
+ assert.match(ui,/FP8 function hashes and ownership are validated/);
  const monitor=fs.readFileSync(path.join(root,'src/components/training/TrainingMonitor.tsx'),'utf8');
  assert.match(monitor,/disabled=\{materializationBusy \|\| nativeIOBusy/);
  assert.match(monitor,/onBusyChange=\{setMaterializationBusy\}/);

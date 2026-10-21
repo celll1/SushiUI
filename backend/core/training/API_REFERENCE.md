@@ -2567,5 +2567,7 @@ into decoded FP32 weights for a fresh Full/FP32 ReLoRA run; external Qwen stays
 external. Optimized BF16 kernel math changes deliberately. A versioned receipt
 records source hashes, original execution and converted targets, and flows
 through generation metadata and later Full saves. Cancellation/failed writes
-remove only the new worker's staging/published files. FP8 and Schedule-Free
-sources refuse. See `docs/audits/MOSS_IMAGE_MATERIALIZATION_2026_10.md`.
+remove only the new worker's staging/published files. Schedule-Free sources refuse; frozen FP8 Full complements are decoded after
+code/scale/function and ownership validation, with versioned FP8 lineage. See
+`docs/audits/MOSS_IMAGE_MATERIALIZATION_2026_10.md` and
+`docs/audits/MOSS_IMAGE_FP8_MATERIALIZATION_2026_10.md`.

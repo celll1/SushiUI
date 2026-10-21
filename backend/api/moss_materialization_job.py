@@ -110,10 +110,9 @@ def _source(root,run_name,checkpoint):
         if not source.is_file() or not all((root/(stem+suffix)).is_file() for suffix in ('_state.json','_optimizer.pt')):
             raise FileNotFoundError('Selected checkpoint is incomplete')
     if source.resolve().parent!=root:raise ValueError('MOSS materialization source must stay inside its run')
-    from core.models.moss_image.materialization import validate_paths
-    validate_paths(source,root/(uuid.uuid4().hex+'-validation'))
-    from core.training.moss_full_export import inventory
-    if not inventory(source)[2]:raise ValueError('MOSS materialization requires packed projections')
+    from core.models.moss_image.materialization import validate_paths,source_inventory
+    _,_,metadata=validate_paths(source,root/(uuid.uuid4().hex+'-validation'))
+    source_inventory(source,metadata)
     return source
 
 

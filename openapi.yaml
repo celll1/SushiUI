@@ -7810,14 +7810,15 @@ paths:
       summary: Materialize packed MOSS Full weights into a separate floating model
       description: |
         Isolated CPU conversion preserves source checkpoints and optimizer files.
-        All packed DiT projections and any packed bundled Qwen projections are
-        decoded to FP32. Floating weights and structural/refiner/VAE payloads
+        All ConvRot DiT projections, frozen FP8 Full complements and any packed
+        bundled Qwen projections are decoded to FP32. FP8 codes/scale/function
+        hashes and saved ownership are validated before writing. Floating weights and structural/refiner/VAE payloads
         retain their stored values. External Qwen components remain external.
         Optimized BF16 kernel execution changes to decoded-weight linear math;
         numerical equality with the optimized function is not promised. The
         versioned receipt records original execution, source hashes and targets.
         Start a new Full or FP32 ReLoRA run with fresh optimizer/run state.
-        Schedule-Free and FP8 sources are refused. Output is a fresh
+        Schedule-Free sources are refused. Output is a fresh
         exports/materialize job directory. Training, deletion, configuration
         changes and other run conversions are blocked until worker exit.
       parameters:

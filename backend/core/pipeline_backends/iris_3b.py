@@ -5,7 +5,6 @@ import numpy as np
 from PIL import Image, ImageFilter
 import torch
 
-from api.param_defaults import image_defaults_for_arch
 from core.models.iris_3b.runtime import IrisCancelled, sample
 from core.models.iris_3b.guidance import resolve_guidance
 from core.models.iris_3b.nag import resolve_nag
@@ -34,6 +33,8 @@ def source_pixels(image, width, height, mode, method):
 
 class Iris3BMixin:
     def _iris_3b_preflight(self, params):
+        from api.param_defaults import image_defaults_for_arch
+
         if not self.iris_3b_components:
             raise RuntimeError("Iris-3B is not loaded")
         for key in ("vae_path",

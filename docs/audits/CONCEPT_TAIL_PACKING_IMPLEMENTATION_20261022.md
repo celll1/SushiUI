@@ -69,7 +69,8 @@ interaction was added or tested.
 
 ## GPU and production boundary
 
-**Pending.** The [preregistered protocol](../decisions/CONCEPT_TAIL_PACKING_VALIDATION_PROTOCOL.md)
+**Comparison complete; overall acceptance withheld.** The
+[preregistered protocol](../decisions/CONCEPT_TAIL_PACKING_VALIDATION_PROTOCOL.md)
 defines the44-general-image/608-exposure comparison, fixed-parameter partition
 gradient test and equal-exposure geometry traces. The44-image selection produces
 54 source versus39 packed batches, a deliberately tail-heavy small control.
@@ -108,8 +109,7 @@ corrected; initial reports are preserved. Separately, the measured all/global
 gradient differences were2.40%/5.51%, exceeding the preregistered1% limits with
 matching presence. This is **not a pass** and is not explained away by the scalar
 fixture. Corrected per-image/scalar BF16 measurements and a separate FP32 control
-are being collected before the quality/performance controls. No threshold has
-been relaxed and no loss/gradient or quality retention claim is made yet.
+were collected before the quality/performance controls. No threshold was relaxed.
 
 ## Corrected fixed-parameter diagnosis
 
@@ -134,6 +134,97 @@ The first quality child exited before any training update because its private
 adapter-content check passed GPU tensors to a CPU-only hash helper. The fixture
 now copies detached state to CPU for hashing, preserving parameter residency and
 optimizer ownership. Its failure reports and both parity diagnostics are retained.
-Only unstarted quality/geometry/decode cells are being continued. Equal-exposure
-quality, measured speed/VRAM and actual visual acceptance remain pending; run185
-remains stopped11148 with unchanged parameters and samples.
+Only unstarted quality/geometry/decode cells were continued; completed arms and
+the failed parity diagnostics were not overwritten or retrained.
+
+## Completed equal-exposure quality comparison
+
+All10 comparison children (three quality arms, six geometry traces, decode)
+exited0. The validation-only controller finished on2026-10-23 at00:09:36JST,
+confirming run185 stopped11148, unchanged params/sample and protected source
+hashes. Every arm restored942 named optimizer states with0 fresh, retained the
+same topology/precision/LRs, and had positive LLM-adapter gradients and an actual
+adapter-content change. All reported training losses and evaluation values are
+finite. Each quality arm consumed608 identical occurrence exposures:216 original
+updates versus156 packed updates. Ordinary packed batch means are the candidate;
+the legacy-weighted arm remains a private diagnostic.
+
+All44 trained images were evaluated at three fixed-noise sigmas. Mean velocity
+MSE was0.117177663 for the original,0.117155631 for packed and0.117378697 for
+legacy-weighted. Packed/reference ratio0.999811970 and worst per-image mean
+ratio1.037463616 meet the preregistered1.05/1.10 quality limits. Legacy-weighted
+ratios are1.001715630/1.020071095. These are trained-image denoising controls,
+not a claim of long-run convergence, memorization or unseen-image generalization.
+
+The consolidated matrix and all12 original-resolution PNGs were actually viewed:
+two trained prompts, a separate portrait and a separate full-body prompt,
+seed611809507, Euler40/shift3/CFG3.5. Packed results retain the chibi scene,
+framed line drawing, portrait and full-body scene without a visible new systematic
+block pattern or collapse. Hair/ribbons, face, pose, framing and background
+geometry change between trajectories; pixel identity is not claimed. Thin line
+detail remains legible in the framed drawing. Full-body face/hand imperfections
+remain in all arms. Four samples from one seed do not establish universal visual
+equivalence. The visual smoke gate passes; the failed BF16 gradient gate remains
+failed, so **overall rollout acceptance does not pass**.
+
+Saved private raw finals retain the source's native architecture metadata and
+inherited11148 header step; their actual216/156 probe updates are in the private
+reports. They are not production checkpoints. Generations used the live final
+parameters; a fresh-process reload parity check of these private finals was not
+performed and is not claimed. No extra GPU cases were added for it.
+
+## Measured update cost and memory
+
+Each row compares equal exposures from the same source and saved moments.
+The1024 row is the608-exposure real-image quality run; larger geometries use a
+closed48-exposure trace with synthetic spatial inputs and matched per-occurrence
+draws. Full forward/backward/optimizer/clipping and the production activation
+dispatcher/async2GiB are included. TE/VAE encoding, cache/data IO and sample
+generation are excluded. These are single cold, short measurements, not a
+production wall-time benchmark or a statistical confidence estimate.
+
+| Geometry | Updates original→packed | Mean s/update | Equal-exposure seconds | Time reduction | Images/s |
+|---|---:|---:|---:|---:|---:|
+|1024×1024|216→156|2.329→2.980|502.97→464.95|7.56%|1.209→1.308|
+|1280×1280|16→13|3.766→4.393|60.25→57.11|5.22%|0.797→0.841|
+|1536×1536|16→13|5.288→6.278|84.60→81.61|3.53%|0.567→0.588|
+|2304×960|16→13|4.983→5.833|79.72→75.83|4.89%|0.602→0.633|
+
+| Geometry | Peak allocated GiB original→packed | Peak reserved GiB original→packed |
+|---|---:|---:|
+|1024×1024|24.633→24.635|27.535→26.148|
+|1280×1280|29.373→29.376|32.598→31.852|
+|1536×1536|35.723→35.714|39.471→38.238|
+|2304×960|34.412→34.441|38.289→36.967|
+
+Packed updates are individually slower because they carry more images. Equal
+exposure time improves in these traces, with effectively unchanged allocated
+peaks; lower reserved peaks depend on allocator history and are not a guaranteed
+physical-VRAM saving. The1024 diagnostic legacy-weighted arm took453.24s,
+1.341images/s, peak allocated/reserved24.635/26.148GiB; its different loss weights
+and a single trace do not make it a preferred production optimizer.
+
+The small quality plan reduces updates27.78%, whereas the full epoch plan reduces
+only6.09%. Do not extrapolate the measured7.56% time saving to the whole dataset.
+Private clipping history resets identically for20 warmup updates; production
+does not persist its running clip scales. Private caption/posterior/noise/sigma
+draws are matched per occurrence; production regrouping changes batch RNG draws.
+Fewer Adam updates and changed batch means deliberately change the trajectory.
+
+## GPU handoff and final scope
+
+Comparison GPU work was completed before the separate Iris/MOSS main update.
+The workers read the live checkout, so main was held until all children exited;
+source fingerprints and release criteria are retained privately. This chat has
+no remaining GPU work and does not restart any old controller or stop monitor.
+Another chat reports separate owner authorization for its own GPU window and
+production recovery; this chat does not perform or claim that recovery.
+
+Packing remains unadopted by this work. The BF16/Flash strict parity failure
+requires an explicit future decision or further isolated numerical diagnosis;
+the FP32 and short quality passes must not silently waive it. No run settings,
+production weights or probe updates were published. The scheduled packing-only
+follow-up is stopped after final review. Protected source/raw comparisons and
+corrected gradient references remain retained for owner review. Superseded
+initial gradient output and completed isolated builds are cleanup proposals,
+with measured capacity in the private ledger; no file was deleted.

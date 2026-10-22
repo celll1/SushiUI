@@ -251,3 +251,9 @@ Private numeric evidence is stored under the existing ignored, inventory-account
 probe root: production metrics snapshot, scalar event times, geometry-only
 records and comparison review. No image, caption, latent, weight or raw dataset
 content is committed. The completed startup automation remains paused.
+
+The subsequent [batch-utilization audit](RUN185_BATCH_UTILIZATION_20261022.md)
+reconstructs the exact saved epoch plan and validates702 independent geometry
+records. It supplies complete observed BS distributions and removes the
+spike-only geometry restriction for later timing analysis; the smaller tables
+above remain historical observations from their stated snapshots.

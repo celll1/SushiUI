@@ -31,4 +31,9 @@ Training handler registration does not imply every training method: YuE2 is Phas
 
 [Iris / MOSS feature-by-feature implementation and main compatibility](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) distinguishes CPU, GPU and remaining browser/quality acceptance. Adapter algorithm/decomposition pairs remain owned by `backend/core/adapters/capability.py`.
 
+The merged-main fixed eight-case GPU batch passed: official Iris and MOSS
+generation, Iris Full/LoRA save/latest continuation, MOSS LoRA/native Control
+updates and28 tiny CUDA topology cases. This does not grant GPU acceptance to
+every registered port or option composition in the table.
+
 Sources: `backend/core/model_loader.py::ModelType`, `backend/core/training/arch/__init__.py::ARCH_REGISTRY`, `backend/core/rewiring/capability.py`, the native Control factory, and `/api/v1/schema/arch-capabilities`.

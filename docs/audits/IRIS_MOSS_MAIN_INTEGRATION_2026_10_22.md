@@ -11,8 +11,9 @@ Integration starts at main `fbbabd83b`, Iris `d004b245c` and MOSS `a9390d16d`.
 Main documentation advances through `4a6d70970`, recording the stopped-run185
 diagnostic boundary and completed packing comparison. The candidate was
 fast-forwarded into main, including both architecture branch heads. Follow-up
-fixes `2c858979a` and `3523d6741` defer the Iris defaults import until preflight
-and use the production manager in the MOSS GPU probe. Main is checked again
+fixes `2c858979a`, `3523d6741` and `cea990cb6` defer the Iris defaults import until
+preflight, use the production manager in the MOSS GPU probe and preserve imports
+when the production training worker launches the runner as a file. Main is checked again
 before every fast-forward; owner uncommitted work is preserved.
 
 The shared U-Net implementation keeps main's native channel basis, guarded
@@ -56,7 +57,10 @@ to each native trainer; shared caption conditioning is MOSS-scoped.
   process exits0. Sanitized receipt（非公開証跡）.
 - Follow-up cold-import regression: one pass. Standalone MOSS probe owner:
   two passes with actual CPU sampling/decode and tiling off/on, component
-  cleanup and restored tiling state. Total:865 ordinary tests plus19 subtests.
+  cleanup and restored tiling state. Direct-file worker: two passes covering
+  process preflight and SenseNova timestep diagnostics. The preserved run185
+  YAML also passes preflight in the package-less worker namespace.
+  Total:867 ordinary tests plus19 subtests.
   Compilation and real imports pass without initializing CUDA.
 - Frontend: 568/568 contracts, type-check exit 0 and isolated build exit 0.
   Reviewed types/defaults, method/model resets, cancellation/error paths,
@@ -75,9 +79,31 @@ updates. Fresh processes serialize device ownership. No option cross-product
 expansion or convergence claim is part of this batch.
 
 The other task's packing comparison completed before source publication and
-GPU ownership changed. Main is published. The fixed GPU window is in progress;
-run185 remains stopped until it finishes. Production configuration, source
-checkpoint/optimizer/state and sample configuration are preserved. Resume uses
-the production `latest`, excludes all probe artifacts and must confirm actual
-finite updates plus optimizer restoration. The packing comparison's BF16
-gradient gate did not pass; production tail packing stays off.
+GPU ownership changed. Main is published. All eight cases passed on RTX 6000
+Ada 48 GB, PyTorch 2.10.0+cu130. Times below exclude initial imports and model
+loading; each receipt retains its complete wall time.
+
+| Case | Actual result | GPU measurement |
+|---|---|---|
+| Tiny structural matrix | 28 CUDA cases: MOSS FP32/BF16 native/Parent hybrid, checkpoint off/on, GPU/CPU/recompute skips; Iris FP32/BF16 residual/hybrid | Real allocations, backward and cleanup; CPU transfer simulation is not used for this receipt |
+| Iris official ConvRot generation | 1024px, 100 steps; all predictions finite; PNG inspected | 66.77 s, 8.23 GB peak allocated |
+| MOSS official Base generation | 1024px, 50 Euler steps; PNG inspected; swap4/ring2/pinned, 45.58 GB H2D in 1608 submissions | 268.44 s, 9.92 GB peak allocated |
+| MOSS official SFT generation | 1024px, 50 Euler steps; PNG inspected, topology/state restored | 259.52 s, 9.92 GB peak allocated |
+| Iris official BF16 Full | Two updates, save, exact639 optimizer entries restored at counter2, actual step3; 431 parameter tensors changed after two updates | Finite losses, 30.31 GB peak allocated |
+| Iris official packed LoRA | Two updates, save, exact618 optimizer entries restored at counter2, actual step3; all618 adapter tensors changed | Finite losses, 8.21 GB peak allocated |
+| MOSS official packed LoRA | 512px, two updates, saved adapter; 84 checkpoint calls, frozen base/VAE hashes unchanged | 61.94 s, 9.93 GB peak allocated; 263 learned up tensors nonzero/finite |
+| MOSS official native LLLite | 512px paired condition, two updates, saved Control; 84 checkpoint calls, frozen base/VAE hashes unchanged | 62.25 s, 9.95 GB peak allocated; 42 learned up tensors nonzero/finite |
+
+The original MOSS import failure and the stale standalone probe owner's missing
+shared VAE helper failed before sampling. Both were fixed and CPU checked;
+only the same four MOSS cases were retried within this GPU window. Their logs
+and case histories remain available locally. The first run185 start then found
+package-relative imports in the file-launched worker, before model loading or
+updates; `cea990cb6` fixes both sites and adds direct-entry CPU regression tests.
+The diagnosed retry retains the first failed request and log.
+
+Production recovery is being verified from the protected step11148 `latest`;
+no probe weights are adopted. The packing comparison's BF16 gradient gate did
+not pass; production tail packing stays off. Generation images establish a
+functional smoke check. Browser interaction, long-run quality, official-weight
+ReLoRA and broader option/precision/topology compositions remain separate gates.

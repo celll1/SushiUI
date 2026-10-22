@@ -20,6 +20,14 @@ def owner_state():
     return result
 
 
+def create_owner(device):
+    from core.pipeline import DiffusionPipelineManager
+    owner=DiffusionPipelineManager()
+    owner.device=device
+    owner.cancel_requested=False
+    return owner
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint',required=True)
@@ -62,7 +70,6 @@ def main():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'backend'))
     import torch
     from core.model_loader import ModelLoader
-    from core.pipeline_backends.moss_image import MossImageMixin
     from api.param_defaults import image_defaults_for_arch
     if not torch.cuda.is_available():raise RuntimeError('CUDA unavailable')
     free,total=torch.cuda.mem_get_info()
@@ -70,10 +77,7 @@ def main():
     output=args.output.resolve()
     if output.exists():raise FileExistsError('Use a fresh probe output directory')
     output.mkdir(parents=True)
-    class Owner(MossImageMixin):
-        device='cuda'
-        cancel_requested=False
-    owner=Owner()
+    owner=create_owner('cuda')
     loaded_at=time.monotonic()
     components=ModelLoader.load_from_diffusers(args.checkpoint,device='cpu',torch_dtype=torch.bfloat16)
     load_seconds=time.monotonic()-loaded_at

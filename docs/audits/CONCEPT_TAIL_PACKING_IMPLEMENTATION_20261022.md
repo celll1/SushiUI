@@ -75,13 +75,65 @@ gradient test and equal-exposure geometry traces. The44-image selection produces
 54 source versus39 packed batches, a deliberately tail-heavy small control.
 It must not be presented as the full dataset's6.09% update reduction.
 
-One private supervisor owns normal stop, source/checksum protection, serialized
-unstubbed GPU children, actual matrix review gate and one pristine-source
-restart. It cannot publish comparison weights. Numerical or visual failures keep
-packing off. Adoption requires a source-suffix check and only the four packing
-options changing; all model/data/sample/LR/head/adapter settings remain fixed.
-Start request acceptance alone is not completed recovery. Run184 stays stopped.
+The latest owner instruction limits the remaining work to private comparisons
+with run185 stopped. The replacement supervisor owns serialized unstubbed GPU
+children and cannot publish comparison weights, change configuration or restart
+production. Packing remains off. Source-suffix acceptance alone is not adoption
+or learning-quality acceptance. Run184 stays stopped.
 
 Private source, selection/captions, image/latent/weight/optimizer/gradient/build
 outputs and inventory remain ignored. No teacher/reproduction material enters
 Git. Existing unrelated `frontend/.package_hash` is untouched.
+
+## Owner steering and first GPU diagnostic
+
+The owner subsequently requested leaving run185 stopped after validation to
+allow further work. Automatic recovery/adoption/start is cancelled. The first
+controller had already accepted an OFF recovery at22:30:51JST after its parity
+child failed; a single normal stop was requested at22:32:35JST during initialization
+at11148. The HTTP client timed out while the cooperative flag remained pending;
+no second stop or forced termination was sent. Stopped/idle/unchanged params and
+samples were confirmed at22:42JST. The validation-only continuation has no
+run/config/server write API. Run184 remains stopped, and no candidate was adopted.
+
+Source11148 weights,942 named optimizer states and cursor11150 are protected with
+hashes. The stopped-source suffix check passes, yielding179394 execution batches
+for this migrated epoch while retaining its11150-entry prefix and every remaining
+occurrence. Preparation of44 general images/152 occurrence captions completed.
+
+Initial fixed-theta BF16 diagnostics exposed a private scalar-accounting bug:
+the partition backward correctly applied `backward_scale`, but its returned
+unscaled diagnostic mean was compared without that multiplier. The fixture is
+corrected; initial reports are preserved. Separately, the measured all/global
+gradient differences were2.40%/5.51%, exceeding the preregistered1% limits with
+matching presence. This is **not a pass** and is not explained away by the scalar
+fixture. Corrected per-image/scalar BF16 measurements and a separate FP32 control
+are being collected before the quality/performance controls. No threshold has
+been relaxed and no loss/gradient or quality retention claim is made yet.
+
+## Corrected fixed-parameter diagnosis
+
+Both precision diagnostics completed using the same protected source and942
+restored named optimizer states, with no fresh state. At1280-square, corrected
+BF16/Flash loss sums are10.2278332710 and10.2280292511: absolute difference
+0.0001959801 exceeds the1e-4 limit. All/global gradient relative L2 differences
+are2.38838%/5.51056%, also exceeding1%. Gradient presence matches throughout.
+Per-image loss changes are small (maximum relative change about0.00011), which
+does not satisfy or replace the gradient gate.
+
+The separate FP32/native-SDPA control passes: summed losses10.245001792907715
+and10.245001792907713, all/global gradient relative L2 differences0.000703%/
+0.001774%, with942 matching gradient tensors and positive global reference
+squared norm0.01550918. This supports the intended fixed-parameter batch-weight
+identity. Precision and attention backend changed together, so the comparison
+does not isolate BF16 rounding from Flash/kernel selection. It does not turn
+the failed production-precision gate into a pass, nor imply identical sequential
+Adam updates after regrouping.
+
+The first quality child exited before any training update because its private
+adapter-content check passed GPU tensors to a CPU-only hash helper. The fixture
+now copies detached state to CPU for hashing, preserving parameter residency and
+optimizer ownership. Its failure reports and both parity diagnostics are retained.
+Only unstarted quality/geometry/decode cells are being continued. Equal-exposure
+quality, measured speed/VRAM and actual visual acceptance remain pending; run185
+remains stopped11148 with unchanged parameters and samples.

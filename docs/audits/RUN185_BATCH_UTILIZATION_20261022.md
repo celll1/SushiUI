@@ -153,3 +153,9 @@ multiple differently conditioned/noised exposures of the same image together,
 or redesigning accumulation/update accounting. None was enabled by this audit.
 Run185 continues with its existing settings; the prior completed monitor remains
 paused. The private CPU reports are inventory-accounted and retained for review.
+
+The owner subsequently requested a design for mixing only compatible remainders
+while preserving concept focus. The [bounded tail-packing design](../decisions/CONCEPT_TAIL_PACKING_DESIGN.md)
+contains an eight-condition CPU comparison on this exact plan, exposure/order
+invariants, loss/schedule tradeoffs and future validation gates. It is not enabled
+in run185 and does not replace the measurements or constraints above.

@@ -43,6 +43,11 @@ def test_stochastic_structure_falls_back(key):
     assert not can_share_partition_inputs(nn.Linear(2, 2), {key: .1})
 
 
+def test_distributed_collective_order_is_not_coalesced(monkeypatch):
+    monkeypatch.setattr(torch.distributed, 'is_initialized', lambda: True)
+    assert not can_share_partition_inputs(nn.Linear(2, 2), {})
+
+
 @pytest.mark.parametrize('halo', [0, 2, 32])
 @pytest.mark.parametrize('count', [2, 4])
 def test_grouped_linear_core_gradient_matches_independent_forwards(halo, count):

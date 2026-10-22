@@ -1,7 +1,7 @@
 """Share deterministic forwards only when their expanded inputs are identical."""
 from dataclasses import dataclass
 
-from torch import nn
+from torch import distributed, nn
 
 from .core import PartitionBox, PartitionRegion
 
@@ -24,6 +24,8 @@ def group_partition_inputs(regions, *, share=True):
 
 def can_share_partition_inputs(model, config):
     """Audited adapters also require identical conditioning, positions and state."""
+    if distributed.is_initialized():
+        return False  # Different group counts must not change collective ordering.
     if any(config.get(key) for key in ('block_skip_rate', 'blockskip_enable', 'tread_enable')):
         return False
     model = getattr(model, 'module', model)

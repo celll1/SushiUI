@@ -13,6 +13,8 @@ architecture supplies identical noisy state, conditioning, positions and
 full-canvas context within one conditional or unconditional pass. Different
 passes are never cached together. Active dropout, stochastic block routing,
 random activations and stateful normalizations fall back to independent inputs.
+Initialized distributed training also falls back so rank-dependent group counts
+cannot alter collective ordering.
 New architecture adapters must audit this context contract before using grouping.
 
 Anima, Qwen2.1 and Ming training retain their native partition/global-adapter
@@ -68,3 +70,10 @@ unrelated Qwen checkpoint-export access denial; both export conditions and the
 two final crop/RNG cases pass with required execution permission (4 tests).
 Final syntax and real imports pass without initializing CUDA. Native GPU comparison remains a separate,
 unstubbed process and has not yet run.
+
+The final distributed-admission/crop/RNG subset passes29 tests. The normal-stop
+POST exceeded the client's60-second response deadline, but the single request
+did stop production at7681 and saved checkpoint, optimizer and training state.
+Read-only stopped/idle status and the final save log confirm completion; no
+second stop is sent. The recovery supervisor continues source protection and
+the previously authorized comparison from that stopped state.

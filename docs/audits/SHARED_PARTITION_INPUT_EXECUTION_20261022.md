@@ -4,7 +4,8 @@ The owner authorized removing repeated DiT/CNN work for identical expanded
 partition inputs, preserving global adapters and the objective, and comparing
 the same run185 checkpoint at BS4/1024,1280,1536 before a pristine resume.
 GPU comparison is complete and passes the predeclared acceptance criteria.
-Production resume was requested once; new post-resume updates remain pending.
+Pristine production recovery is confirmed, including new finite updates and
+complete named optimizer restoration.
 
 ## Contract
 
@@ -151,13 +152,32 @@ params/sample before requesting one pristine185/latest resume at
 initializing at the old7681/loss0.1220816001, captions116606/116606. Params and
 sample responses exactly match the pre-stop snapshots. The new log identifies
 the original7681 source, native Anima, token_grid24 mask0-17/22-27 and
-LLM-adapter trainable=True. Named optimizer restoration and a new finite update
-beyond7681 are not yet confirmed; the old loss is not evidence of recovery.
+LLM-adapter trainable=True. At that snapshot named optimizer restoration and a
+new finite update beyond7681 were still pending; the old loss was not evidence
+of recovery.
+
+The startup-only read at2026-10-22T10:45:00Z confirms run185 running/training at
+step8347, loss0.4174843431 and LR7.5e-7:666 production updates beyond the saved
+7681 source. The new training log explicitly reports942 named optimizer tensors
+restored,0 fresh, and the LLM-adapter LR unchanged/reapplied at2.000e-7.
+Params and sample responses still exactly match their pre-stop snapshots.
+The native16ch/stride8 velocity head,6F16C6F+SDXL-like+CNN256,
+adaptive_parent_v1,D2048, global adapter, adapter training and token_grid24
+mask0-17/22-27 are preserved. The protected checkpoint header independently
+records16 input/output channels, native VAE16ch, D2048, the same rewiring spec
+and all five global-adapter tensors. Production initialization/recovery passes.
+
+The scheduler reports total-step remapping warnings during restored batch-plan
+construction, finally3801425 versus the old3801426. Its messages preserve the
+schedule through7681 and remap only the remaining interval; observed LR remains
+7.5e-7 and no run setting was edited. The stale process-status step0 is ignored.
+This check establishes recovery, not an end-to-end speed comparison from mixed
+resolution production updates.
 
 Run184 remains outside this operation. No server restart, model/config change,
-probe promotion or artifact deletion was performed. A startup-only scheduled
-check owns remaining acceptance; repeated start/stop or GPU work is prohibited.
-The protected source remains retained until recovery and owner review complete.
+probe promotion or artifact deletion was performed. Startup-only acceptance is
+complete and its follow-up is paused; no further start/stop or GPU work is needed.
+The protected source remains retained for reproducibility and owner review.
 Only this text is committed with the result; private reports, synthetic test
 exports, checkpoint/optimizer and the inventory stay ignored. No frontend code,
 type-check, build or browser validation was changed or run in this result pass.

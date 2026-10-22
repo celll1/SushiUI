@@ -85,3 +85,29 @@ Start request acceptance alone is not completed recovery. Run184 stays stopped.
 Private source, selection/captions, image/latent/weight/optimizer/gradient/build
 outputs and inventory remain ignored. No teacher/reproduction material enters
 Git. Existing unrelated `frontend/.package_hash` is untouched.
+
+## Owner steering and first GPU diagnostic
+
+The owner subsequently requested leaving run185 stopped after validation to
+allow further work. Automatic recovery/adoption/start is cancelled. The first
+controller had already accepted an OFF recovery at22:30:51JST after its parity
+child failed; a single normal stop was requested at22:32:35JST during initialization
+at11148. The HTTP client timed out while the cooperative flag remained pending;
+no second stop or forced termination was sent. Stopped/idle/unchanged params and
+samples were confirmed at22:42JST. The validation-only continuation has no
+run/config/server write API. Run184 remains stopped, and no candidate was adopted.
+
+Source11148 weights,942 named optimizer states and cursor11150 are protected with
+hashes. The stopped-source suffix check passes, yielding179394 execution batches
+for this migrated epoch while retaining its11150-entry prefix and every remaining
+occurrence. Preparation of44 general images/152 occurrence captions completed.
+
+Initial fixed-theta BF16 diagnostics exposed a private scalar-accounting bug:
+the partition backward correctly applied `backward_scale`, but its returned
+unscaled diagnostic mean was compared without that multiplier. The fixture is
+corrected; initial reports are preserved. Separately, the measured all/global
+gradient differences were2.40%/5.51%, exceeding the preregistered1% limits with
+matching presence. This is **not a pass** and is not explained away by the scalar
+fixture. Corrected per-image/scalar BF16 measurements and a separate FP32 control
+are being collected before the quality/performance controls. No threshold has
+been relaxed and no loss/gradient or quality retention claim is made yet.

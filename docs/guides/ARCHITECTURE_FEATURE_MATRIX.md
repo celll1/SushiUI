@@ -36,4 +36,10 @@ generation, Iris Full/LoRA save/latest continuation, MOSS LoRA/native Control
 updates and28 tiny CUDA topology cases. This does not grant GPU acceptance to
 every registered port or option composition in the table.
 
+Production run185 was resumed from its original step11148 checkpoint and
+optimizer, with942 named entries restored/0fresh and finite updates verified
+through step11150; a later snapshot confirms step11238. Its configuration and
+sample settings are unchanged. The joint audit retains schedule-remapping
+warnings and the precise acceptance boundary.
+
 Sources: `backend/core/model_loader.py::ModelType`, `backend/core/training/arch/__init__.py::ARCH_REGISTRY`, `backend/core/rewiring/capability.py`, the native Control factory, and `/api/v1/schema/arch-capabilities`.

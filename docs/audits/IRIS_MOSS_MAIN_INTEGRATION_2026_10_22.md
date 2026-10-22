@@ -102,8 +102,21 @@ package-relative imports in the file-launched worker, before model loading or
 updates; `cea990cb6` fixes both sites and adds direct-entry CPU regression tests.
 The diagnosed retry retains the first failed request and log.
 
-Production recovery is being verified from the protected step11148 `latest`;
-no probe weights are adopted. The packing comparison's BF16 gradient gate did
+Production recovery is complete from the protected step11148 `latest`:
+step11150 has finite loss0.11038525,942 named optimizer entries restored and0
+start fresh from the original step011148 optimizer. Production parameters and
+sample settings match the protected baseline; no probe weights are adopted.
+A later API snapshot confirms continued training at step11238,loss0.06612382.
+The sanitized GPU and recovery receipt（非公開証跡）
+records all eight final cases, diagnosed failures, learned-payload checks and
+the five follow-up CPU tests. The packing comparison's BF16 gradient gate did
 not pass; production tail packing stays off. Generation images establish a
 functional smoke check. Browser interaction, long-run quality, official-weight
 ReLoRA and broader option/precision/topology compositions remain separate gates.
+
+The run185 resume emitted `lr_schedule_total_steps_changed`: checkpoint3801425
+versus initially reconstructed3797960, then final3801424 scheduler steps after
+the concept plan was rebuilt. The existing scheduler maps the remaining curve
+continuously from step11148 to the reconstructed end; configured parameters
+and sample settings are unchanged. Both warnings are kept in the recovery
+receipt rather than treated as exact remaining-schedule parity.

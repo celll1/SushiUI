@@ -3,7 +3,8 @@
 The owner authorized removing repeated DiT/CNN work for identical expanded
 partition inputs, preserving global adapters and the objective, and comparing
 the same run185 checkpoint at BS4/1024,1280,1536 before a pristine resume.
-GPU comparison and production recovery remain pending.
+GPU comparison is complete and passes the predeclared acceptance criteria.
+Production resume was requested once; new post-resume updates remain pending.
 
 ## Contract
 
@@ -43,7 +44,7 @@ conditioner graphs. Numerical identity is mathematical, not a guarantee of
 bitwise BF16 gradient accumulation: combining upstream core gradients rounds at
 different points from separate backwards.
 
-Private real-checkpoint parity will compare prediction, loss and every gradient
+Private real-checkpoint parity compares prediction, loss and every gradient
 before clipping. Predeclared BF16 acceptance is exact deterministic predictions,
 loss difference below1e-6, identical gradient presence and global/whole-model
 relative gradient L2 <=1%. Timing uses three warmups and ten full updates per
@@ -68,8 +69,8 @@ initializing them as existing native tests do removes that fixture failure
 without relaxing gradient tolerances. An earlier broad unprivileged run hit an
 unrelated Qwen checkpoint-export access denial; both export conditions and the
 two final crop/RNG cases pass with required execution permission (4 tests).
-Final syntax and real imports pass without initializing CUDA. Native GPU comparison remains a separate,
-unstubbed process and has not yet run.
+Final syntax and real imports pass without initializing CUDA. The native GPU
+comparison below ran in separate, unstubbed processes.
 
 The final distributed-admission/crop/RNG subset passes29 tests. The normal-stop
 POST exceeded the client's60-second response deadline, but the single request
@@ -77,3 +78,86 @@ did stop production at7681 and saved checkpoint, optimizer and training state.
 Read-only stopped/idle status and the final save log confirm completion; no
 second stop is sent. The recovery supervisor continues source protection and
 the previously authorized comparison from that stopped state.
+
+## Real-checkpoint GPU results
+
+All nine children exited0 and the recovery supervisor completed at
+2026-10-22T09:49:51Z. They loaded the same normally stopped run185 checkpoint,
+step7681, SHA256
+`63d9fec6ab1faf687a528a5ddba0ca613039d0e3e34a14baa62c2d8e044b792d`.
+The model is native Original Anima16ch/stride8, velocity, D2048,
+6F16C6F+SDXL-like+high-N CNN256+adaptive_parent_v1. Its trained global adapter
+remains enabled, with the LLM adapter trainable exactly once at2e-7.
+The baseline executes the preserved pre-change partition implementation,
+including global context, rather than replacing it with an unpartitioned call.
+
+### Prediction, objective and gradients
+
+| Square resolution / BS4 | Native forwards before / after | Prediction max abs | Maximum loss difference | All-gradient relative L2 | Global-adapter relative L2 |
+|---|---:|---:|---:|---:|---:|
+| 1024 | 1 / 1 | 0 | 0 | 0.3447% | Not used: naturally unsplit |
+| 1280 | 2 / 1 | 0 | 0 | 0.6174% | 0.3558% |
+| 1536 | 2 / 1 | 0 | 0 | 0.6338% | 0.2773% |
+
+Gradient presence matches for every parameter:937 tensors at1024 and942 at
+1280/1536, including all five global-adapter tensors. The latter have positive
+reference squared norms0.00674620 and0.00332208 respectively; matching zero
+gradients cannot explain the global-adapter result. Every comparison passes
+the original exact-prediction, loss<1e-6 and relative-L2<=1% gates.
+
+Gradients are not bitwise identical. Even the1024 control, which executes the
+same unsplit computation twice, varies0.3447% in this BF16/Flash execution.
+The split comparisons additionally change where upstream core gradients are
+summed before BF16 backward. These measurements establish bounded numerical
+agreement for the tested checkpoint and inputs, not exact optimizer trajectory
+identity or cross-architecture GPU acceptance. Qwen/Ming have CPU execution and
+gradient coverage; this real-weight GPU comparison is Anima only.
+
+### Full-update timing and peak memory
+
+Three warmups precede ten measured updates, using BS4, FP32 masters/BF16
+compute, Flash attention, token_grid24 mask0-17/22-27 and fresh AdamW8bit in
+each condition. Each update includes forward, backward, active per-parameter
+clip8, global clip and optimizer step. The private clip warmup is0 to include
+clipping cost; production retains its original200-step warmup.
+
+| Resolution | Median seconds before / after | Update-time reduction | Peak allocated GiB before / after | Peak reserved GiB before / after |
+|---|---:|---:|---:|---:|
+| 1024 | 2.7425 / 2.7806 | -1.39% | 24.63 / 24.63 | 26.53 / 26.53 |
+| 1280 | 8.5624 / 4.4530 | 47.99% | 37.29 / 29.39 | 39.98 / 31.98 |
+| 1536 | 12.9217 / 6.6328 | 48.67% | 43.71 / 35.72 | 46.41 / 38.55 |
+
+The unsplit1024 control has unchanged execution and peak memory, with a small
+timing variation. At1280/1536 both logical loss cores expand to the same full
+canvas:6400/9216 input tokens each. Their native forward/backward is now shared
+once while both core objectives remain. Update speed improves1.923x/1.948x,
+and allocated peak falls7.90/7.99GiB.
+
+The1280 baseline has one23.27-second outlier; its mean is9.9903 seconds versus
+4.4601 after. At1024 the means are2.7365/2.7767, and at1536
+13.0305/6.6336. The table uses medians without discarding observations.
+These are short, sequential resident-activation benchmarks, not repeated
+randomized trials. They exclude production activation dispatch, data handling,
+TE/VAE, sample/debug/cache and checkpoint saving. Production retains dispatch
+and its async2GiB budget; end-to-end training improvement must be measured from
+subsequent real updates. No comparison update or fresh probe optimizer state
+was published to production. No new Original28F speed baseline was measured.
+
+## Production recovery boundary
+
+The supervisor checked protected checkpoint/optimizer/state hashes and unchanged
+params/sample before requesting one pristine185/latest resume at
+2026-10-22T09:49:51Z. The read-only snapshot at09:55:42Z reports run185 active,
+initializing at the old7681/loss0.1220816001, captions116606/116606. Params and
+sample responses exactly match the pre-stop snapshots. The new log identifies
+the original7681 source, native Anima, token_grid24 mask0-17/22-27 and
+LLM-adapter trainable=True. Named optimizer restoration and a new finite update
+beyond7681 are not yet confirmed; the old loss is not evidence of recovery.
+
+Run184 remains outside this operation. No server restart, model/config change,
+probe promotion or artifact deletion was performed. A startup-only scheduled
+check owns remaining acceptance; repeated start/stop or GPU work is prohibited.
+The protected source remains retained until recovery and owner review complete.
+Only this text is committed with the result; private reports, synthetic test
+exports, checkpoint/optimizer and the inventory stay ignored. No frontend code,
+type-check, build or browser validation was changed or run in this result pass.

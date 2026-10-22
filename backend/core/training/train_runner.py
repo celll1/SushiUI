@@ -1027,7 +1027,7 @@ def _sensenova_config_t_eps(base_model_path: str):
 
 def _sensenova_timestep_probe(sampling_config: Dict[str, Any], t_eps):
     """Estimate P(t > 0.9) and, when t_eps is known, E[1/(1-t)^2] for one config."""
-    from .timestep_sampler import TimestepSampler
+    from core.training.timestep_sampler import TimestepSampler
 
     sampler = TimestepSampler.from_config(dict(sampling_config))
     with torch.random.fork_rng(devices=[]):
@@ -1720,7 +1720,7 @@ def _prepare_training_process_config(
     from core.training.training_sample_rpc import sample_filename
     sample_filename(0,0,image_format=process_config.get('sample',{}).get('image_format',TRAINING_DEFAULTS['sample_image_format']))
     train_config = process_config['train']
-    from .activation_dispatch_config import validate_options
+    from core.training.activation_dispatch_config import validate_options
     validate_options(train_config)
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')

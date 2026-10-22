@@ -1,6 +1,6 @@
 # Iris-3B integration
 
-Current acceptance overview (2026-10-22). Later audit sections supersede earlier
+Current acceptance overview (2026-10-23). Later audit sections supersede earlier
 phase-specific pending/refusal notes. CPU receipts cover their stated fixtures
 and combinations; official-weight GPU receipts are separate bounded runs.
 The plan is [IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md).
@@ -9,7 +9,7 @@ records the repaired test contracts, shared guidance migration and current merge
 
 | Surface | Current implementation / acceptance | Authoritative receipt |
 |---|---|---|
-| 2026-10-22 main / MOSS integration | Current main shared inputs, concept packing and native channel-basis contracts preserved; independent Iris/MOSS ports and Control dispatch retained | [Unified feature table and acceptance](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) |
+| 2026-10-23 main / MOSS integration | Merged into main; shared inputs, concept packing and native channel-basis contracts preserved; independent ports and Control dispatch retained; 865 CPU tests, 568 frontend contracts, type-check and isolated build pass | [Unified feature table and bounded GPU acceptance](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md); historical owner build/type-check pending notes are superseded, browser acceptance remains open |
 | Basic generation | Native RGB and INT8 ConvRot, explicit sampler/CFG, image operations | [Official-weight GPU generation](../audits/IRIS_3B_GPU_GENERATION_2026_10.md) |
 | Basic training | Full and LoRA shared-trainer paths with bounded official-weight runs | [Full GPU](../audits/IRIS_3B_GPU_FULL_2026_10.md), [LoRA GPU](../audits/IRIS_3B_GPU_LORA_2026_10.md) |
 | Reference Full | Qwen image prefixes and optional dense Vision/decoder updates; Vision-only and mixed workers retain learned Vision and ve metrics | [Public Full CPU](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md), [dense worker CPU](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md), [Vision-only worker CPU](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) |

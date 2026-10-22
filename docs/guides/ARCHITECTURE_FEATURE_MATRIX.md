@@ -1,6 +1,6 @@
 # Architecture feature / integration matrix
 
-Updated 2026-10-22. Integration candidate source census:20 generation architectures,19 training handlers. Main publication waits for the [existing GPU comparison boundary](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md).
+Updated 2026-10-23. Main source census:20 generation architectures,19 training handlers. Iris and MOSS are merged into main; bounded acceptance is recorded in the [joint integration audit](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md).
 
 The table records registered native execution ports, not blanket GPU acceptance. Per-method precision, ownership, saved-topology and per-run refusals still apply through the API capability tables. Individual generation modes differ for image, video and audio models. See [MODEL_FACTS](MODEL_FACTS.md) for those contracts.
 

@@ -8,10 +8,12 @@ claim that every precision, optimizer and topology composition has GPU acceptanc
 ## Inputs and compatibility
 
 Integration starts at main `fbbabd83b`, Iris `d004b245c` and MOSS `a9390d16d`.
-Main documentation advances through `155db0286`, recording the stopped-run185
-diagnostic boundary and packing comparison scope. These commits are included
-in the candidate before publication. Main is checked again immediately before fast-forwarding;
-owner uncommitted work is preserved.
+Main documentation advances through `4a6d70970`, recording the stopped-run185
+diagnostic boundary and completed packing comparison. The candidate was
+fast-forwarded into main, including both architecture branch heads. Follow-up
+fixes `2c858979a` and `3523d6741` defer the Iris defaults import until preflight
+and use the production manager in the MOSS GPU probe. Main is checked again
+before every fast-forward; owner uncommitted work is preserved.
 
 The shared U-Net implementation keeps main's native channel basis, guarded
 velocity calibration, phase/multiscale contracts, independent-source calibration,
@@ -52,6 +54,10 @@ to each native trainer; shared caption conditioning is MOSS-scoped.
 - Final CPU processes:355 structural,251 public-training,163 optimizer, plus93
   caption/bridge tests all pass (862 total; subtests counted separately). Each
   process exits0. Sanitized receipt（非公開証跡）.
+- Follow-up cold-import regression: one pass. Standalone MOSS probe owner:
+  two passes with actual CPU sampling/decode and tiling off/on, component
+  cleanup and restored tiling state. Total:865 ordinary tests plus19 subtests.
+  Compilation and real imports pass without initializing CUDA.
 - Frontend: 568/568 contracts, type-check exit 0 and isolated build exit 0.
   Reviewed types/defaults, method/model resets, cancellation/error paths,
   restored parameters and mutually exclusive destructive operations.
@@ -68,10 +74,10 @@ plus latest-to-three continuation, and official MOSS packed LoRA/LLLite two
 updates. Fresh processes serialize device ownership. No option cross-product
 expansion or convergence claim is part of this batch.
 
-GPU receipts and run185 restart confirmation are pending. The current main
-packing comparison uses live-source child processes and delayed imports, so its
-owner has explicitly confirmed that both main publication and our GPU window
-must wait until all existing GPU comparisons finish. The validated candidate
-is committed on the integration branch; main is not yet published. Production configuration, source checkpoint/optimizer/state and sample
-configuration are preserved. Resume uses the production `latest`, excludes all
-probe artifacts and must confirm actual finite updates plus optimizer restoration.
+The other task's packing comparison completed before source publication and
+GPU ownership changed. Main is published. The fixed GPU window is in progress;
+run185 remains stopped until it finishes. Production configuration, source
+checkpoint/optimizer/state and sample configuration are preserved. Resume uses
+the production `latest`, excludes all probe artifacts and must confirm actual
+finite updates plus optimizer restoration. The packing comparison's BF16
+gradient gate did not pass; production tail packing stays off.

@@ -7830,6 +7830,10 @@ export interface ConceptBatchOrderConfig {
   batch_multiplier_mode: "fixed" | "uniform_int";
   batch_multiplier_min: number;
   batch_multiplier_max: number;
+  tail_packing_mode: "off" | "bounded_window";
+  tail_packing_window_batches: number;
+  tail_packing_max_focus_boundaries: number | null;
+  tail_packing_resume_policy: "epoch_boundary" | "remaining";
 }
 
 export interface TrainingRunListResponse {

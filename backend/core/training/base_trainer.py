@@ -16163,7 +16163,8 @@ class BaseTrainer(ABC):
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
         self._concept_batch_plan_state = None
-        self._concept_multiplier_active = bool(concept_config and concept_config.multiplied)
+        self._concept_multiplier_active = bool(concept_config and concept_config.occurrences)
+        self._concept_packing_starts = {}
         self._occurrence_pending_gradients = None
         self._concept_order_seed = self.run_seed
         if resume_dataset_change_policy not in ("existing", "strict", "rebase_remaining"):
@@ -16773,7 +16774,7 @@ class BaseTrainer(ABC):
             if self._rc_active:
                 raise ValueError("concept_batch_order does not yet support resolution curriculum")
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
-            _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.multiplied else range(1)
+            _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.occurrences else range(1)
             def _preview_concept_counts(plan_seed):
                 counts = []
                 for _preview_epoch in _preview_epochs:
@@ -16794,7 +16795,8 @@ class BaseTrainer(ABC):
                             continue
                         _prepared.append((_copy, _dataset))
                     counts.append(len(build_concept_batch_plan(
-                        _prepared, batch_size, concept_config, _preview_epoch, plan_seed).batches))
+                        _prepared, batch_size, concept_config, _preview_epoch, plan_seed,
+                        packing_start_batch=self._concept_packing_starts.get(_preview_epoch, 0)).batches))
                 return counts
             _preview_counts = _preview_concept_counts(self._concept_order_seed)
             if self.crop_planner is not None:
@@ -16807,7 +16809,7 @@ class BaseTrainer(ABC):
                 self._batches_per_epoch = batches_per_epoch
                 if total_steps is None:
                     actual_total_steps = (sum(_preview_counts) * multi_noise_timesteps
-                                          if concept_config.multiplied else steps_per_epoch * num_epochs)
+                                          if concept_config.occurrences else steps_per_epoch * num_epochs)
             print(f"{self.log_prefix} [ConceptOrder] Planned batch counts: {_preview_counts[:8]}"
                   f"{'...' if len(_preview_counts) > 8 else ''}")
 
@@ -17300,14 +17302,23 @@ class BaseTrainer(ABC):
         self._resume_structure_changed = False
         _ledger_resume = resume_dataset_change_policy == "rebase_remaining"
         _concept_epoch_transition = False
+        _concept_packing_transition = False
         if concept_config and resume_training_state is not None:
             _saved_plan = resume_training_state.get("concept_batch_plan") or {}
+            if concept_config.packed:
+                from core.training.concept_tail_packing import resume_start
+                _packing_start, _concept_packing_transition = resume_start(
+                    concept_config, _saved_plan, resume_training_state,
+                    gradient_accumulation_steps, multi_noise_timesteps,
+                    ledger=_ledger_resume or resume_dataset_change_policy == "strict",
+                    crop=self.crop_planner is not None)
+                self._concept_packing_starts[resume_training_state["epoch"]] = _packing_start
             _concept_changed = (_saved_plan.get("version") != concept_config.plan_version
                                 or _saved_plan.get("config_hash") != concept_config.fingerprint())
             _saved_count = _saved_plan.get("batch_count")
             # A completed epoch has no cursor to transplant into the new plan.
             if (_concept_changed and resume_dataset_change_policy == "existing"
-                    and _saved_plan.get("version") in (1, 2)
+                    and _saved_plan.get("version") in (1, 2, 3)
                     and type(_saved_count) is int and _saved_count > 0
                     and resume_training_state.get("batch_idx") == _saved_count
                     and resume_training_state.get("batches_per_epoch") == _saved_count
@@ -17354,9 +17365,9 @@ class BaseTrainer(ABC):
             if concept_config:
                 saved_concept = resume_training_state["concept_batch_plan"]
                 if not _ledger_resume:
-                    if not _concept_epoch_transition and saved_concept.get("version") != concept_config.plan_version:
+                    if not (_concept_epoch_transition or _concept_packing_transition) and saved_concept.get("version") != concept_config.plan_version:
                         raise ValueError("Cannot resume concept batch order: unsupported plan version")
-                    if not _concept_epoch_transition and saved_concept.get("config_hash") != concept_config.fingerprint():
+                    if not (_concept_epoch_transition or _concept_packing_transition) and saved_concept.get("config_hash") != concept_config.fingerprint():
                         raise ValueError("Cannot resume concept batch order after changing its configuration")
                     if resume_training_state.get("multi_noise_timesteps") != multi_noise_timesteps:
                         raise ValueError("Cannot resume concept batch order after changing MNT")
@@ -17367,7 +17378,7 @@ class BaseTrainer(ABC):
                           f"{saved_seed} (configured seed={self.config.get('seed', -1)})")
                 self._concept_order_seed = saved_seed
                 self.run_seed = saved_seed
-                if concept_config.multiplied:
+                if concept_config.occurrences:
                     _preview_counts = _preview_concept_counts(saved_seed)
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
@@ -17399,7 +17410,8 @@ class BaseTrainer(ABC):
             fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
             saved_bpe = resume_training_state.get('batches_per_epoch')
             bpe_changed = (saved_bpe is not None and saved_bpe != batches_per_epoch)
-            if (fp_changed or bpe_changed) and not _concept_epoch_transition:
+            if (fp_changed or bpe_changed) and not _concept_epoch_transition and not (
+                    concept_config and concept_config.packed and not fp_changed):
                 if resume_dataset_change_policy == "strict":
                     raise ValueError("Cannot resume: dataset or batch structure changed")
                 if _ledger_resume:
@@ -18135,7 +18147,8 @@ class BaseTrainer(ABC):
                                 if (_item["bucket_width"], _item["bucket_height"]) not in self._unfittable_buckets:
                                     _concept_items.append((_item, _dataset))
                         concept_plan = build_concept_batch_plan(
-                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed)
+                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                            packing_start_batch=self._concept_packing_starts.get(epoch, 0))
                         batches = concept_plan.batches
                     elif priority_config and priority_config.entries:
                         # Priority training: split items, build priority batches first.
@@ -18218,7 +18231,8 @@ class BaseTrainer(ABC):
                                                pair[0].get("bucket_height") or pair[0].get("height"))
                                               not in self._unfittable_buckets)]
                         concept_plan = build_concept_batch_plan(
-                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed)
+                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                            packing_start_batch=self._concept_packing_starts.get(epoch, 0))
                         batches = concept_plan.batches
                     elif priority_config and priority_config.entries:
                         priority_items, normal_items = classify_items(_image_all_items, priority_config)
@@ -18252,10 +18266,10 @@ class BaseTrainer(ABC):
                         target_items = Counter()
                         for group_batch, name, repeated in zip(
                                 concept_plan.batches, concept_plan.labels, concept_plan.replay):
-                            if not repeated:
-                                for item, _dataset in group_batch:
-                                    if item.get("_sample_occurrence", {}).get("kind", "base") == "base":
-                                        target_items.update(item.get("_concept_exposure_groups", ()))
+                            for item, _dataset in group_batch:
+                                if (not item.get("_concept_tail_provenance", {}).get("replay", repeated)
+                                        and item.get("_sample_occurrence", {}).get("kind", "base") == "base"):
+                                    target_items.update(item.get("_concept_exposure_groups", ()))
                         names = {name: name for name in target_items}
                     elif priority_config and priority_config.entries:
                         available = {
@@ -18281,6 +18295,9 @@ class BaseTrainer(ABC):
                 if concept_config:
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
+                    self._batches_per_epoch = len(batches)
+                    if concept_plan.tail_packing:
+                        print(f"{self.log_prefix} [ConceptTailPacking] {concept_plan.tail_packing}")
                     print(f"{self.log_prefix} [ConceptOrder] epoch={epoch + 1} "
                           f"concepts={concept_plan.concept_count} focus={concept_plan.focus_items} "
                           f"background={concept_plan.background_items} batches={len(batches)} "
@@ -18355,6 +18372,13 @@ class BaseTrainer(ABC):
 
                 if concept_config and not _ledger_resume and epoch == start_epoch and resume_training_state is not None:
                     saved_plan = resume_training_state.get("concept_batch_plan")
+                    if _concept_packing_transition:
+                        if saved_plan != self._concept_batch_plan_state["tail_packing"]["source_state"]:
+                            raise ValueError("Cannot pack remaining concept batches: rebuilt source plan changed")
+                        saved_plan = self._concept_batch_plan_state
+                        self._batches_per_epoch = len(batches)
+                        print(f"{self.log_prefix} [ConceptTailPacking] Preserving completed source prefix "
+                              f"{resume_batch_idx}; packing only unprocessed occurrences, optimizer unchanged")
                     if saved_plan != self._concept_batch_plan_state or len(batches) != saved_plan["batch_count"]:
                         changed = sorted(key for key in set(saved_plan) | set(self._concept_batch_plan_state)
                                          if saved_plan.get(key) != self._concept_batch_plan_state.get(key))

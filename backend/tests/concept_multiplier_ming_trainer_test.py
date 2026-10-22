@@ -13,7 +13,8 @@ from core.training.lora_trainer import LoRATrainer
 
 
 @pytest.mark.parametrize("mode,randomized", [("swap_onthefly", False), ("cpu_prefetch", True)])
-def test_real_ming_multiplier_resume_matches_continuous(tmp_path, monkeypatch, mode, randomized):
+@pytest.mark.parametrize("packed", [False, True])
+def test_real_ming_multiplier_resume_matches_continuous(tmp_path, monkeypatch, mode, randomized, packed):
     from core.training import latent_cache
     from core.training.ops import ming_image_01_ops
     monkeypatch.setattr(latent_cache, "get_cache_base_dir", lambda: str(tmp_path / "cache"))
@@ -34,7 +35,8 @@ def test_real_ming_multiplier_resume_matches_continuous(tmp_path, monkeypatch, m
     concept = {"enabled": True, "min_items_per_concept": 1, "focus_batches": 2,
                "local_swap_window": 0, "batch_multiplier": 2,
                "batch_multiplier_mode": "uniform_int" if randomized else "fixed",
-               "batch_multiplier_min": 2, "batch_multiplier_max": 3}
+               "batch_multiplier_min": 2, "batch_multiplier_max": 3,
+               "tail_packing_mode": "bounded_window" if packed else "off"}
     config = {"ming_conditioner_groups": [], "seed": 17, "cfg_uncond_drop_rate": 0.5,
               "latent_encoding_mode": "swap_onthefly", "text_encoding_mode": mode,
               "concept_batch_order": concept}
@@ -62,8 +64,8 @@ def test_real_ming_multiplier_resume_matches_continuous(tmp_path, monkeypatch, m
     train(baseline)
     expected = traces.copy()
     state = json.loads((baseline.output_dir / "run_step_000002_state.json").read_text())
-    assert state["concept_batch_plan"]["version"] == 2
-    assert state["resume_batch_plan"]["version"] == 2
+    assert state["concept_batch_plan"]["version"] == (3 if packed else 2)
+    assert state["resume_batch_plan"]["version"] == (3 if packed else 2)
     destination = tmp_path / "resumed" / "run"
     destination.mkdir(parents=True)
     for path in [*baseline.output_dir.glob("run_step_000002*"), *baseline.output_dir.glob("run_epoch_*batch_plan*.json.gz")]:

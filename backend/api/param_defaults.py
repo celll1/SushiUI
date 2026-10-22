@@ -2614,6 +2614,10 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "batch_multiplier_mode": "fixed",
         "batch_multiplier_min": 1,
         "batch_multiplier_max": 1,
+        "tail_packing_mode": "off",
+        "tail_packing_window_batches": 64,
+        "tail_packing_max_focus_boundaries": 4,
+        "tail_packing_resume_policy": "epoch_boundary",
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

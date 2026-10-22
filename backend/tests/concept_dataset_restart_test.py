@@ -13,6 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from core.training.base_trainer import BaseTrainer, resolve_concept_resume_seed
 
 
+class ConceptFixture(SimpleNamespace):
+    packed = False
+
+    @property
+    def occurrences(self):
+        return self.multiplied
+
+
 @pytest.fixture
 def guard():
     source = inspect.getsource(BaseTrainer.train)
@@ -33,7 +41,7 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                             _resume_plan_signature_data=None, _dataset_fingerprint=current_fp if changed else saved_fp,
                             crop_planner=None, optimizer=object(), _concept_multiplier_active=False)
     owner._check_dataset_fingerprint_changed = BaseTrainer._check_dataset_fingerprint_changed.__get__(owner)
-    return dict(self=owner, resume_training_state=state, concept_config=SimpleNamespace(
+    return dict(self=owner, resume_training_state=state, concept_config=ConceptFixture(
                     fingerprint=lambda: "same", multiplied=False, plan_version=1) if concept else None,
                 priority_training=False, resume_dataset_change_policy=policy,
                 resume_from_checkpoint="latest", global_step=116, multi_noise_timesteps=1,
@@ -66,6 +74,30 @@ def test_same_dataset_keeps_exact_concept_cursor(guard, tmp_path):
     assert scope["resume_training_state"] is state
     assert (scope["start_epoch"], scope["resume_batch_idx"]) == (4, 24)
     assert not scope["self"]._resume_structure_changed
+
+
+def test_explicit_packing_keeps_unprocessed_source_cursor_and_optimizer(guard, tmp_path):
+    from core.training.concept_batch_order import ConceptOrderConfig
+    scope = context(tmp_path, changed=False)
+    c = ConceptOrderConfig.parse({"enabled": True, "tail_packing_mode": "bounded_window",
+                                 "tail_packing_resume_policy": "remaining", "batch_multiplier": 3})
+    scope.update(concept_config=c, gradient_accumulation_steps=1,
+                 update_total_steps_callback=lambda total: None, resume_batch_idx=7)
+    saved = scope["resume_training_state"]
+    saved.update(batch_idx=7, gradient_accumulation_steps=1)
+    saved["concept_batch_plan"].update(version=2, config_hash=c.source_config().fingerprint(), batch_count=24)
+    scope["self"]._concept_packing_starts = {}
+    scope["self"]._reanchor_lr_schedule_total = lambda total, step: None
+    scope["_preview_concept_counts"] = lambda seed: [22]*5
+    scope["self"]._concept_multiplier_active = True
+    optimizer = scope["self"].optimizer
+    exec(guard, scope)
+    assert scope["resume_training_state"] is saved
+    assert scope["resume_batch_idx"] == 7 and scope["start_epoch"] == 4
+    assert not scope["self"]._resume_structure_changed
+    assert scope["self"]._concept_packing_starts == {4: 7}
+    assert scope["self"].optimizer is optimizer
+    assert scope["actual_total_steps"] == 116 + 22 - 7
 
 
 def test_batch_count_only_change_restarts_concept_epoch(guard, tmp_path):

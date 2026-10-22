@@ -42,6 +42,31 @@ not recursively multiply itself.
 
 ## Caption and conditioning ownership
 
+### Bounded focused remainders
+
+Optional `tail_packing_mode: bounded_window` packs compatible focused short batches
+after the complete occurrence/replay/background plan is built. Defaults are off,
+window64 original batches and maximum4 focus-label transitions. Full batches and
+all background batches remain intact. Counts and per-source occurrence order are
+preserved; neither padding nor dropping nor extra repeats fill a batch.
+`tail_packing_max_focus_boundaries: null` is unbounded;0 crosses no label change.
+
+The training form exposes window/cap and `tail_packing_resume_policy`.
+`epoch_boundary` is the default. Explicit `remaining` enables an old v1/v2 plan
+only at a completed GAS1/MNT boundary with unchanged source settings, dataset and
+crop state, no pending gradients or batch-ledger transition. The completed source
+prefix is kept; later v3 resumes rebuild the same migration boundary and execution
+cursor. Existing enabled v3 ledger/GAS continuation remains supported.
+
+Each member keeps its caption/conditioning and replay identity. Plan v3 includes
+per-member provenance and reports source/packed counts, mean BS, moved exposures
+and mixed batches. A mixed batch has explicit member labels, never a fake concept.
+Global steps/save intervals remain update counts; LR and batch-mean loss are not
+automatically rescaled. Fewer Adam updates and different noise/null draws can
+change learning despite equal exposures. See the
+[design](../decisions/CONCEPT_TAIL_PACKING_DESIGN.md) and
+[acceptance protocol](../decisions/CONCEPT_TAIL_PACKING_VALIDATION_PROTOCOL.md).
+
 `sample_occurrence.py` supplies shallow item views and a thread-local caption RNG
 context. Captions resolve lazily from the raw source and its complete processing
 configuration. Each occurrence has a reproducible independent draw for enabled

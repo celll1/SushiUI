@@ -80,7 +80,8 @@ def make_plan(batches: list, datasets: list[Any], mode: str, signature: str,
               epoch: int, priority_keys: set[tuple[str, str]] | None = None,
               batch_size: int = 1, exposure_version: int | None = None) -> dict:
     counts: Counter[tuple[str, str]] = Counter()
-    exposures = exposure_version == 2 or any("_sample_occurrence" in item for batch in batches for item, _ in batch)
+    packed = any("_concept_tail_provenance" in item for batch in batches for item, _ in batch)
+    exposures = exposure_version in (2, 3) or any("_sample_occurrence" in item for batch in batches for item, _ in batch)
     encoded_batches = []
     for batch in batches:
         encoded_batch = []
@@ -97,11 +98,13 @@ def make_plan(batches: list, datasets: list[Any], mode: str, signature: str,
                                   [*key, 0] if kind == "replay" else None]
             if exposures:
                 entry.append(exposure)
+            if packed:
+                entry.append(item.get("_concept_tail_provenance"))
             encoded_batch.append(entry)
         if encoded_batch:
             encoded_batches.append(encoded_batch)
     manifest = dataset_manifest(datasets, mode, exposures=exposures)
-    return {"version": 2 if exposures else VERSION, "epoch": epoch, "revision": 0,
+    return {"version": 3 if packed else 2 if exposures else VERSION, "epoch": epoch, "revision": 0,
             "mode": mode, "signature": signature, "batch_size": batch_size,
             "selected": list(manifest), "history_manifest": manifest,
             "batches": encoded_batches}
@@ -142,7 +145,7 @@ def save_plan(output_dir: Path, run_name: str, plan: dict) -> dict:
 
 
 def load_plan(output_dir: Path, reference: dict) -> dict:
-    if not isinstance(reference, dict) or reference.get("version") not in (1, 2):
+    if not isinstance(reference, dict) or reference.get("version") not in (1, 2, 3):
         raise ValueError("Cannot resume batch plan: unsupported or absent ledger reference")
     name = reference.get("file")
     if not isinstance(name, str) or Path(name).name != name:
@@ -230,7 +233,7 @@ def rebase_plan(old: dict, cursor: int, candidate: dict) -> tuple[dict, dict]:
         entries = [entry for entry in batch if entry[0] in added
                    and _occurrence_key(entry) not in completed_ids
                    and (old["mode"] != "concept" or
-                        (entry[3] != "replay" if old["version"] == 2 else entry[2] == 0))]
+                        (entry[3] != "replay" if old["version"] >= 2 else entry[2] == 0))]
         if entries:
             incoming.append(entries)
     if old["mode"] == "priority":
@@ -274,6 +277,8 @@ def resolve_suffix(plan: dict, cursor: int, candidate_batches: list) -> list:
             pair = lookup[key]
             if len(entry) > 6 and entry[6] is not None:
                 pair = OccurrenceItem(pair[0], pair[1], entry[6]), pair[1]
+            if len(entry) > 7:
+                pair[0]["_concept_tail_provenance"] = entry[7]
             resolved.append(pair)
         result.append(resolved)
     return result

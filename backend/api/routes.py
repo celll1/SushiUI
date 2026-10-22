@@ -15217,6 +15217,10 @@ class ConceptBatchOrderRequest(BaseModel):
     batch_multiplier_mode: Literal["fixed", "uniform_int"] = _CONCEPT_DEFAULTS["batch_multiplier_mode"]
     batch_multiplier_min: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier_min"], ge=1, le=64, strict=True)
     batch_multiplier_max: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier_max"], ge=1, le=64, strict=True)
+    tail_packing_mode: Literal["off", "bounded_window"] = _CONCEPT_DEFAULTS["tail_packing_mode"]
+    tail_packing_window_batches: int = Field(default=_CONCEPT_DEFAULTS["tail_packing_window_batches"], ge=1, le=4096, strict=True)
+    tail_packing_max_focus_boundaries: Optional[int] = Field(default=_CONCEPT_DEFAULTS["tail_packing_max_focus_boundaries"], ge=0, le=4096, strict=True)
+    tail_packing_resume_policy: Literal["epoch_boundary", "remaining"] = _CONCEPT_DEFAULTS["tail_packing_resume_policy"]
 
     @model_validator(mode="after")
     def _multiplier_range(self):

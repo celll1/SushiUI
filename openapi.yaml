@@ -26986,6 +26986,34 @@ components:
           description: Inclusive upper exposure count in uniform_int mode. Background samples are not multiplied.
           example: 3
 
+        tail_packing_mode:
+          type: string
+          enum: ['off', bounded_window]
+          default: 'off'
+          description: Pack only compatible focused remainders; preserve every occurrence and full/background batch.
+          example: bounded_window
+        tail_packing_window_batches:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          default: 64
+          description: Fixed window measured in original source batches, not packed updates.
+          example: 64
+        tail_packing_max_focus_boundaries:
+          type: integer
+          minimum: 0
+          maximum: 4096
+          nullable: true
+          default: 4
+          description: Maximum non-background label transitions crossed; null is unbounded.
+          example: 4
+        tail_packing_resume_policy:
+          type: string
+          enum: [epoch_boundary, remaining]
+          default: epoch_boundary
+          description: Explicit remaining-suffix enablement requires identical source settings and completed GAS1/MNT boundaries. No optimizer-state reset or LR scaling.
+          example: remaining
+
     TrainingRunCreateRequest:
       type: object
       required:

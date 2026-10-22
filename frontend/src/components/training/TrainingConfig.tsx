@@ -2253,7 +2253,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       }
       if (!conceptDefaults || conceptDefaults.batch_multiplier === undefined
           || conceptDefaults.batch_multiplier_min === undefined
-          || conceptDefaults.batch_multiplier_max === undefined) {
+          || conceptDefaults.batch_multiplier_max === undefined
+          || conceptDefaults.tail_packing_mode === undefined) {
         setError("Wait for training defaults to load before saving concept settings.");
         return;
       }
@@ -2265,7 +2266,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       }
       const multiplied = conceptOrder.batch_multiplier_mode === "uniform_int"
         ? conceptOrder.batch_multiplier_max > 1 : conceptOrder.batch_multiplier > 1;
-      if (multiplied && params.text_encoding_mode === "pre_encoded_cache") {
+      const packed = conceptOrder.tail_packing_mode === "bounded_window";
+      if (packed && (!Number.isInteger(conceptOrder.tail_packing_window_batches)
+          || conceptOrder.tail_packing_window_batches < 1 || conceptOrder.tail_packing_window_batches > 4096
+          || (conceptOrder.tail_packing_max_focus_boundaries !== null && (
+            !Number.isInteger(conceptOrder.tail_packing_max_focus_boundaries)
+            || conceptOrder.tail_packing_max_focus_boundaries < 0 || conceptOrder.tail_packing_max_focus_boundaries > 4096)))) {
+        setError("Tail packing needs an integer window 1–4096 and transition cap 0–4096 (or blank).");
+        return;
+      }
+      if ((multiplied || packed) && params.text_encoding_mode === "pre_encoded_cache") {
         setError("Sample exposures need swap_onthefly, cpu_prefetch or onthefly_gpu text encoding.");
         return;
       }
@@ -7928,6 +7938,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   )}
                 </div>
               )}
+              <div className="rounded border border-gray-700 p-3 space-y-2">
+                <label className="text-xs">Focused remainder packing
+                  <select className="ml-2 bg-gray-800 rounded p-1" value={conceptOrder.tail_packing_mode ?? conceptDefaults?.tail_packing_mode}
+                    onChange={e => updateConceptOrder({ tail_packing_mode: e.target.value as "off" | "bounded_window" })}>
+                    <option value="off">Off</option><option value="bounded_window">Bounded window</option>
+                  </select>
+                </label>
+                {conceptOrder.tail_packing_mode === "bounded_window" && <div className="flex flex-wrap gap-3 text-xs">
+                  <label>Source batch window <input type="number" min={1} max={4096} className="w-20 bg-gray-800 p-1"
+                    value={conceptOrder.tail_packing_window_batches} onChange={e => updateConceptOrder({ tail_packing_window_batches: Number(e.target.value) })} /></label>
+                  <label>Max focus transitions (blank: unlimited) <input type="number" min={0} max={4096} className="w-20 bg-gray-800 p-1"
+                    value={conceptOrder.tail_packing_max_focus_boundaries ?? ""} onChange={e => updateConceptOrder({ tail_packing_max_focus_boundaries: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                  <label>Enable on resume <select className="bg-gray-800 p-1" value={conceptOrder.tail_packing_resume_policy}
+                    onChange={e => updateConceptOrder({ tail_packing_resume_policy: e.target.value as "epoch_boundary" | "remaining" })}>
+                    <option value="epoch_boundary">Completed epoch only</option><option value="remaining">Unprocessed suffix (GAS 1)</option>
+                  </select></label>
+                </div>}
+                <p className="text-xs text-gray-400">Preserves image exposures and full/background batches. Compatible focused tails can cross concepts;
+                  optimizer updates and stochastic draws change. LR and batch-mean loss are unchanged. Actual source/packed counts and mixed exposures are logged per epoch.</p>
+              </div>
               <p>{conceptOrder.background_placement === "spread"
                 ? "Spread visits concepts throughout the epoch; stopping early may leave concepts unvisited."
                 : "Front visits concepts early, leaving more background batches after they finish."}</p>

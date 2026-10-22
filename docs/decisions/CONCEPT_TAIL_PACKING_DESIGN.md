@@ -1,7 +1,7 @@
 # Bounded packing of concept-batch remainders
 
-Status: proposed design with an offline CPU prototype; no production implementation
-or run185 configuration change. The owner requested preserving concept-focused
+Status: common implementation added; GPU learning/performance acceptance and
+conditional run185 adoption pending. The owner requested preserving concept-focused
 order as far as possible while combining compatible remainders across concepts.
 
 ## Recommended first candidate
@@ -179,6 +179,16 @@ refusals updated together. The UI should show before/after planned updates,
 mean BS, moved exposures, mixed-concept share and the two progress axes. It must
 state that counts are preserved while optimization order/updates can change.
 No API/frontend/backend production changes are made by this design study.
+
+The follow-on implementation adds these controls to the API, defaults, YAML and
+training panel. `tail_packing_resume_policy` defaults to `epoch_boundary`;
+`remaining` explicitly enables only an unchanged, unprocessed source suffix at a
+completed GAS1 boundary. Plan v3 records both source state and execution digest,
+member labels/replay/original BS/source ordinal and the fixed migration boundary.
+Off still produces the exact saved v1/v2 run185 source state. The
+[acceptance protocol](CONCEPT_TAIL_PACKING_VALIDATION_PROTOCOL.md) owns the GPU
+gates and finite-comparison limitations. The historical prototype table above
+remains a CPU measurement, not a measured learning or wall-time result.
 
 ## Resume, validation and rollout gates
 

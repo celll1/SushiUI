@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import asdict, dataclass, is_dataclass
+from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
 import json
 import random
@@ -64,6 +64,21 @@ class ConceptOrderConfig:
     batch_multiplier_mode: str
     batch_multiplier_min: int
     batch_multiplier_max: int
+    tail_packing_mode: str = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_mode"]
+    tail_packing_window_batches: int = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_window_batches"]
+    tail_packing_max_focus_boundaries: int | None = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_max_focus_boundaries"]
+    tail_packing_resume_policy: str = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_resume_policy"]
+
+    @property
+    def packed(self):
+        return self.tail_packing_mode == "bounded_window"
+
+    @property
+    def occurrences(self):
+        return self.multiplied or self.packed
+
+    def source_config(self):
+        return replace(self, tail_packing_mode="off")
 
     @property
     def multiplied(self):
@@ -72,7 +87,7 @@ class ConceptOrderConfig:
 
     @property
     def plan_version(self):
-        return 2 if self.multiplied else PLAN_VERSION
+        return 3 if self.packed else 2 if self.multiplied else PLAN_VERSION
 
     @classmethod
     def parse(cls, value: dict | None) -> ConceptOrderConfig | None:
@@ -107,6 +122,15 @@ class ConceptOrderConfig:
             raise ValueError("Invalid concept_batch_order batch_multiplier_mode")
         if data["batch_multiplier_min"] > data["batch_multiplier_max"]:
             raise ValueError("concept_batch_order multiplier min must not exceed max")
+        if data["tail_packing_mode"] not in ("off", "bounded_window"):
+            raise ValueError("Invalid concept_batch_order tail_packing_mode")
+        if data["tail_packing_resume_policy"] not in ("epoch_boundary", "remaining"):
+            raise ValueError("Invalid concept_batch_order tail_packing_resume_policy")
+        for key, low in (("tail_packing_window_batches", 1), ("tail_packing_max_focus_boundaries", 0)):
+            if key.endswith("boundaries") and data[key] is None:
+                continue
+            if type(data[key]) is not int or not low <= data[key] <= 4096:
+                raise ValueError(f"concept_batch_order.{key} must be an integer in [{low}, 4096]")
         if not isinstance(data["include"], list) or not isinstance(data["exclude"], list):
             raise ValueError("concept_batch_order include/exclude must be lists")
         if not isinstance(data["caption_aliases"], dict):
@@ -123,10 +147,15 @@ class ConceptOrderConfig:
                    data["background_placement"], data["background_interval"],
                    data["replay_interval"], aliases, bool(data["match_natural_language"]),
                    data["batch_multiplier"], data["batch_multiplier_mode"],
-                   data["batch_multiplier_min"], data["batch_multiplier_max"])
+                   data["batch_multiplier_min"], data["batch_multiplier_max"],
+                   data["tail_packing_mode"], data["tail_packing_window_batches"],
+                   data["tail_packing_max_focus_boundaries"], data["tail_packing_resume_policy"])
 
     def fingerprint(self) -> str:
         data = asdict(self)
+        data.pop("tail_packing_resume_policy")
+        if not self.packed:
+            data = {key: value for key, value in data.items() if not key.startswith("tail_packing_")}
         if not self.multiplied:
             data = {key: value for key, value in data.items() if not key.startswith("batch_multiplier")}
         elif self.batch_multiplier_mode == "fixed":
@@ -139,7 +168,7 @@ class ConceptOrderConfig:
 @dataclass
 class ConceptBatchPlan:
     batches: list[list[tuple[dict, Any]]]
-    labels: list[str | None]
+    labels: list[str | tuple[str, ...] | None]
     replay: list[bool]
     classification_hash: str
     digest: str
@@ -151,6 +180,9 @@ class ConceptBatchPlan:
     missing_tag_data: int
     uncategorized_items: int
     missing_includes: tuple[str, ...]
+    tail_packing: dict | None = None
+    member_labels: list | None = None
+    member_replay: list | None = None
 
     def state(self, config: ConceptOrderConfig, seed: int, crop_fingerprint: str | None) -> dict:
         state = {"version": config.plan_version, "seed": seed,
@@ -158,12 +190,15 @@ class ConceptBatchPlan:
                 "classification_hash": self.classification_hash,
                 "crop_plan_fingerprint": crop_fingerprint,
                 "batch_count": len(self.batches), "digest": self.digest}
-        if config.multiplied:
+        if config.occurrences:
             state["caption_rng_version"] = CAPTION_RNG_VERSION
             state["sample_count"] = sum(map(len, self.batches))
             state["multiplier_samples"] = sum(
                 item.get("_sample_occurrence", {}).get("kind") == "multiplier"
                 for batch in self.batches for item, _ in batch)
+        if self.tail_packing is not None:
+            state["tail_packing"] = {**self.tail_packing, "source_state": {
+                **self.tail_packing["source_state"], "crop_plan_fingerprint": crop_fingerprint}}
         return state
 
 
@@ -286,7 +321,7 @@ def _batch_digest(batches: list[list[tuple[dict, Any]]],
 
 def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
                              config: ConceptOrderConfig, epoch: int,
-                             seed: int) -> ConceptBatchPlan:
+                             seed: int, *, packing_start_batch: int = 0) -> ConceptBatchPlan:
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
     rng = random.Random(int.from_bytes(sha256(
@@ -437,9 +472,35 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
                 labels.append(selected)
                 replay.append(True)
                 last_seen[selected] = idx
-    return ConceptBatchPlan(
+    plan = ConceptBatchPlan(
         batches, labels, replay, classification_hash,
         _batch_digest(batches, labels, replay), len(groups),
         sum(map(len, groups.values())), len(background),
         sum(len(batch) < batch_size for batch in batches), sum(replay),
         missing, uncategorized, missing_includes)
+    if config.packed:
+        from .concept_tail_packing import pack_tails
+        source_state = plan.state(config.source_config(), seed, None)
+        if not config.multiplied:
+            counts = Counter()
+            for rank, (batch, name, repeated) in enumerate(zip(batches, labels, replay)):
+                views = []
+                for pair in batch:
+                    key = _item_id(pair)
+                    kind = "replay" if repeated else "base"
+                    index = counts[(key, kind)]
+                    counts[(key, kind)] += 1
+                    views.append(make_occurrence(pair, epoch=epoch, seed=seed,
+                                 segment=f"source:{rank}", index=index, kind=kind))
+                batches[rank] = views
+        packed, names, repeated, provenance, stats = pack_tails(
+            batches, labels, replay, batch_size, config.tail_packing_window_batches,
+            config.tail_packing_max_focus_boundaries, start=packing_start_batch)
+        plan.batches, plan.member_labels, plan.member_replay = packed, names, repeated
+        plan.labels = [group[0] if len(set(group)) == 1 else tuple(group) for group in names]
+        plan.replay = [all(group) for group in repeated]
+        plan.partial_batches = sum(len(batch) < batch_size for batch in packed)
+        plan.tail_packing = {**stats, "source_state": source_state,
+                             "provenance_digest": _digest(provenance)}
+        plan.digest = _digest([_batch_digest(packed, plan.labels, plan.replay), provenance])
+    return plan

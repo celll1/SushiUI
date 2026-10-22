@@ -35,7 +35,7 @@ def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dat
         raise ValueError(f"concept_batch_order has no declared training contract for {arch}")
     if not support.supported:
         raise ValueError(f"concept_batch_order is unsupported for {arch}: {support.reason}")
-    if config.multiplied and text_encoding_mode == "pre_encoded_cache":
+    if config.occurrences and text_encoding_mode == "pre_encoded_cache":
         raise ValueError("Concept sample multiplier requires per-exposure text encoding; "
                          "use swap_onthefly, cpu_prefetch, or onthefly_gpu")
     if arch == "sensenova" and (

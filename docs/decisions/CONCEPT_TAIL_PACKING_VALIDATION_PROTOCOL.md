@@ -68,20 +68,18 @@ limitations explicit; do not call plan-count reduction a measured wall-time gain
 
 ## Production boundary
 
-After all GPU children exit and actual numerical/visual acceptance, change only
-the nested packing options in run185's saved YAML. Preserve model, optimizer,
-source cursor, datasets, sample config, LR, head, topology and all other settings.
-Use the API backend restart once while all training/generation is idle if its
-loaded schema is stale. New Python training processes load the checked code.
-The common transition checks the rebuilt entire source state before slicing the
-completed prefix. Global steps remain update counts; no automatic LR or moment
-rescaling is performed. Planned future counts may change.
+The latest owner instruction supersedes the original conditional rollout:
+finish the comparisons, leave run185 stopped, and return the results. Do not
+adopt packing, modify its saved configuration, resume production or restart a
+server. The validation-only supervisor has no lifecycle/configuration write
+operation. Run184 also stays stopped. Preserve the stopped source, named
+optimizer, cursor, datasets and sample settings on success and failure.
 
-If comparisons fail, keep packing off and resume the pristine source. Start
-acceptance alone is not completion: require new finite top-level updates beyond
-the stopped step, named optimizer restoration without fresh tensors, intended
-packing receipt and unchanged other settings/samples. Preserve an explicit owner
-cancel/stop instruction. Yield long waits to a verified scheduled follow-up.
+A future rollout requires renewed owner authorization and numerical/visual
+acceptance. The common transition checks the rebuilt entire source state before
+slicing the completed prefix. Global steps remain update counts; no automatic
+LR or moment rescaling is performed. Planned future counts may change. Yield
+long waits to a verified scheduled follow-up without changing the stopped scope.
 
 Only code/text enter Git. Selection, captions/paths, teachers, renders, latent,
 weights, optimizer and inventory remain ignored and disk-accounted.

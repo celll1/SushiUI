@@ -1,13 +1,13 @@
 """
-ControlNet Trainer for Stable Diffusion models.
+Control training for SD and native MOSS image models.
 
 This is a modular implementation using model-specific adapters:
 - ControlNetSD15Adapter: SD1.5 Standard ControlNet / LLLite
-- ControlNetSDXLAdapter: SDXL Standard ControlNet / LLLite [Phase 3]
+- ControlNetSDXLAdapter: SDXL Standard ControlNet / LLLite
+- MossImageControlAdapter: native image-token residuals
 
 Implements the third training mode alongside LoRA and Full Parameter.
-ControlNet training freezes UNet/VAE/TE entirely and only trains
-the ControlNet module.
+Control training freezes the base denoiser and VAE; MOSS can add Qwen adapters.
 
 References:
 - diffusers ControlNetModel (Apache-2 license)
@@ -42,39 +42,50 @@ class ControlNetTrainer(BaseTrainer):
 
     supports_mask_lllite = False
 
+    def train(self,*args,**kwargs):
+        try:return super().train(*args,**kwargs)
+        finally:
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.optimizer_groups import close
+                try:close(self)
+                finally:
+                    from core.models.moss_image.convrot_training import release_cache
+                    release_cache(self.transformer,'cpu')
+
     def __init__(
         self,
-        controlnet_type: str = _TRAINING_DEFAULTS["controlnet_type"],
-        controlnet_pretrained_path: Optional[str] = _TRAINING_DEFAULTS["controlnet_pretrained_path"],
-        init_from_unet: bool = _TRAINING_DEFAULTS["controlnet_init_from_unet"],
+        controlnet_type: str = _TRAINING_DEFAULTS['controlnet_type'],
+        controlnet_pretrained_path: Optional[str] = _TRAINING_DEFAULTS['controlnet_pretrained_path'],
+        init_from_unet: bool = _TRAINING_DEFAULTS['controlnet_init_from_unet'],
         # LLLite parameters (Phase 2)
-        lllite_conditioning_channels: int = _TRAINING_DEFAULTS["lllite_conditioning_channels"],
-        lllite_rank: int = _TRAINING_DEFAULTS["lllite_rank"],
+        lllite_conditioning_channels: int = _TRAINING_DEFAULTS['lllite_conditioning_channels'],
+        lllite_rank: int = _TRAINING_DEFAULTS['lllite_rank'],
         # Condition generation (Phase 4)
-        condition_preprocessors: Optional[List[str]] = _TRAINING_DEFAULTS["condition_preprocessors"],
-        condition_cache_mode: str = _TRAINING_DEFAULTS["condition_cache_mode"],
+        condition_preprocessors: Optional[List[str]] = _TRAINING_DEFAULTS['condition_preprocessors'],
+        condition_cache_mode: str = _TRAINING_DEFAULTS['condition_cache_mode'],
         # Outpaint-native conditioning (PART B): self-supervised crop->full.
         # conditioning_mode="preprocessor" (default) = existing behavior (paired /
         # aux-preprocessor condition images). "outpaint" = build the 4-ch
         # crop+mask conditioning from each item's OWN image (no paired dataset).
-        conditioning_mode: str = _TRAINING_DEFAULTS["conditioning_mode"],
-        outpaint_crop_min_area: float = _TRAINING_DEFAULTS["outpaint_crop_min_area"],
-        outpaint_crop_max_area: float = _TRAINING_DEFAULTS["outpaint_crop_max_area"],
-        outpaint_edge_anchor_prob: float = _TRAINING_DEFAULTS["outpaint_edge_anchor_prob"],
-        outpaint_corner_anchor_prob: float = _TRAINING_DEFAULTS["outpaint_corner_anchor_prob"],
-        outpaint_mask_channel: bool = _TRAINING_DEFAULTS["outpaint_mask_channel"],
-        outpaint_known_loss_weight: float = _TRAINING_DEFAULTS["outpaint_known_loss_weight"],
-        outpaint_seam_loss_boost: float = _TRAINING_DEFAULTS["outpaint_seam_loss_boost"],
-        outpaint_seam_ring_width: int = _TRAINING_DEFAULTS["outpaint_seam_ring_width"],
-        outpaint_seam_grad_lambda: float = _TRAINING_DEFAULTS["outpaint_seam_grad_lambda"],
-        outpaint_loss_normalize: bool = _TRAINING_DEFAULTS["outpaint_loss_normalize"],
+        conditioning_mode: str = _TRAINING_DEFAULTS['conditioning_mode'],
+        outpaint_crop_min_area: float = _TRAINING_DEFAULTS['outpaint_crop_min_area'],
+        outpaint_crop_max_area: float = _TRAINING_DEFAULTS['outpaint_crop_max_area'],
+        outpaint_edge_anchor_prob: float = _TRAINING_DEFAULTS['outpaint_edge_anchor_prob'],
+        outpaint_corner_anchor_prob: float = _TRAINING_DEFAULTS['outpaint_corner_anchor_prob'],
+        outpaint_mask_channel: bool = _TRAINING_DEFAULTS['outpaint_mask_channel'],
+        outpaint_known_loss_weight: float = _TRAINING_DEFAULTS['outpaint_known_loss_weight'],
+        outpaint_seam_loss_boost: float = _TRAINING_DEFAULTS['outpaint_seam_loss_boost'],
+        outpaint_seam_ring_width: int = _TRAINING_DEFAULTS['outpaint_seam_ring_width'],
+        outpaint_seam_grad_lambda: float = _TRAINING_DEFAULTS['outpaint_seam_grad_lambda'],
+        outpaint_loss_normalize: bool = _TRAINING_DEFAULTS['outpaint_loss_normalize'],
         # R1 (scratchpad/outpaint_boundary_structure_fix.md D3-R1): per-sample
         # randomized crop_mask_condition edge softness range, in canvas px. Both
         # default to 0.0 -> OutpaintControlPlanner.feather_for() always returns
         # 0.0 -> build_crop_mask_condition's razor-sharp default path -> byte-
         # identical to before this feature existed unless a run opts in.
-        outpaint_edge_feather_min_px: float = _TRAINING_DEFAULTS["outpaint_edge_feather_min_px"],
-        outpaint_edge_feather_max_px: float = _TRAINING_DEFAULTS["outpaint_edge_feather_max_px"],
+        outpaint_edge_feather_min_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_min_px'],
+        outpaint_edge_feather_max_px: float = _TRAINING_DEFAULTS['outpaint_edge_feather_max_px'],
+        train_text_encoder: bool = _TRAINING_DEFAULTS['train_text_encoder'],
         **kwargs
     ):
         """
@@ -82,7 +93,7 @@ class ControlNetTrainer(BaseTrainer):
 
         Args:
             controlnet_type: "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
-            controlnet_pretrained_path: Path to existing ControlNet checkpoint for resume
+            controlnet_pretrained_path: Weights-only checkpoint for new-run initialization
             init_from_unet: Initialize ControlNet weights from base UNet (standard only)
             lllite_conditioning_channels: Number of conditioning channels for LLLite (Phase 2)
             lllite_rank: Rank for LLLite linear layers (Phase 2)
@@ -156,22 +167,29 @@ class ControlNetTrainer(BaseTrainer):
         # Deterministic per-(item, epoch) crop-rect sampler (built lazily; needs seed).
         self._outpaint_planner = None
 
-        # SD LLLite is RGB-only; native trainers may explicitly support a mask channel.
         if self._is_outpaint_mode and self.controlnet_type == "lllite" and not self.supports_mask_lllite:
-            raise ValueError(
-                f"{self.__class__.__name__}: conditioning_mode='outpaint' requires "
-                f"controlnet_type='standard'. LLLite's conditioning encoder is "
-                f"hardcoded to 3 input channels and is not yet parameterized for "
-                f"the 4-channel (crop RGB + known-mask) outpaint conditioning."
-            )
+            from core.model_loader import ModelLoader
+            model_path=kwargs.get('model_path') or (args[0] if args else None)
+            if not model_path or ModelLoader.detect_model_type(model_path) != 'moss_image':
+                raise ValueError("Outpaint LLLite requires the native MOSS input port; SD outpaint requires standard ControlNet")
 
         # ControlNet module storage (set by _create_controlnet)
         self.controlnet: Optional[nn.Module] = None
 
-        # ControlNet training does NOT train UNet/TE
+        # Only MOSS exposes optional text adapters alongside frozen-base Control.
         self.train_unet = False
-        self.train_text_encoder = False
-        self.train_image_encoder = False
+        self.train_text_encoder = (kwargs.get('train_config') or {}).get('train_text_encoder',train_text_encoder)
+        if type(self.train_text_encoder) is not bool:raise ValueError('train_text_encoder must be boolean')
+        if self.train_text_encoder:
+            from core.model_loader import ModelLoader
+            if ModelLoader.detect_model_type(kwargs.get('model_path'))!='moss_image':
+                raise ValueError('Control text adapter training is currently supported only for MOSS')
+        self.train_image_encoder = (kwargs.get('train_config') or {}).get('train_image_encoder',_TRAINING_DEFAULTS['train_image_encoder'])
+        if type(self.train_image_encoder) is not bool:raise ValueError('train_image_encoder must be boolean')
+        if self.train_image_encoder:
+            from core.model_loader import ModelLoader
+            if ModelLoader.detect_model_type(kwargs.get('model_path'))!='moss_image':
+                raise ValueError('Control visual adapter training is currently supported only for MOSS')
 
         # Flag to signal base_trainer to load condition images
         self.use_condition_images = True
@@ -188,20 +206,15 @@ class ControlNetTrainer(BaseTrainer):
         # Override log prefix
         self.log_prefix = "[ControlNet Trainer]"
 
-        # Outpaint conditioning builds its 4-ch cond by a plain resize of the
-        # FULL image (base_trainer.py build_crop_mask_condition), while the
-        # target latents may instead honor bucket_strategy="crop"/"random_crop"
-        # or crop-augment (_crop_spec) -- either would make the known-region
-        # cond pixels stop corresponding to the teacher latent's actual crop,
-        # breaking the self-supervision the outpaint mode relies on. Only
-        # bucket_strategy="resize" with crop-augment disabled keeps the cond
-        # and latent geometry aligned. Fail fast at construction (self.config
-        # is the full YAML train_config dict, populated by BaseTrainer.__init__
-        # just above) rather than silently training on misaligned pairs.
+        # MOSS aligns recorded crops through its condition provider.
         if self._is_outpaint_mode and not self.is_iris_3b:
             _bucket_strategy = str((self.config or {}).get("bucket_strategy", "resize") or "resize")
             _crop_augment_enable = bool((self.config or {}).get("crop_augment_enable", False))
-            if _bucket_strategy != "resize" or _crop_augment_enable:
+            _moss_aligned_fit = False
+            if self.is_moss_image:
+                from core.models.moss_image.online_crop import control_pixel_fit
+                _moss_aligned_fit = control_pixel_fit(self.config)
+            if (_bucket_strategy != "resize" and not _moss_aligned_fit) or (_crop_augment_enable and not self.is_moss_image):
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' requires "
                     f"bucket_strategy='resize' and crop_augment_enable=False (got "
@@ -212,9 +225,9 @@ class ControlNetTrainer(BaseTrainer):
                     f"desynchronizes the known-region conditioning from the "
                     f"target latent's actual crop, breaking self-supervision."
                 )
-            # VAE disk caches center-crop; native Iris resolves saved modes to live RGB.
+            # Legacy disk producers center-crop independently of the chosen strategy.
             _latent_mode = str((self.config or {}).get("latent_encoding_mode", "swap_onthefly") or "swap_onthefly")
-            if _latent_mode == "pre_encoded_cache" and not self.is_iris_3b:
+            if _latent_mode == "pre_encoded_cache" and not (self.is_moss_image or self.is_iris_3b):
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' does not "
                     f"support latent_encoding_mode='pre_encoded_cache': the disk "
@@ -236,9 +249,13 @@ class ControlNetTrainer(BaseTrainer):
         # Freeze all base model components
         self._freeze_base_models()
 
+        self._controlnet_resume_path = None
+        if self.is_moss_image and self.resume_from_checkpoint:
+            self._controlnet_resume_path = self._resolve_controlnet_resume_request()
         self._create_adapter()
-
         self._create_controlnet()
+        if not self.is_moss_image and self.resume_from_checkpoint:
+            self._controlnet_resume_path = self._resolve_controlnet_resume_request()
 
         # Resume: load the ControlNet adapter weights from its own checkpoint.
         # base_trainer.__init__'s resume path only recognizes *.safetensors FILE
@@ -248,11 +265,16 @@ class ControlNetTrainer(BaseTrainer):
         # and set _loaded_checkpoint_path so base_trainer.train() restores
         # global_step / optimizer / epoch from the matching *_state.json.
         if self.resume_from_checkpoint:
-            self._resume_controlnet_weights()
+            try:self._resume_controlnet_weights()
+            except BaseException:
+                if self.is_moss_image:
+                    from core.models.moss_image.convrot_training import release_cache
+                    release_cache(self.transformer,'cpu')
+                raise
 
         print(f"{self.log_prefix} Initialized")
         print(f"{self.log_prefix} ControlNet type: {self.controlnet_type}")
-        print(f"{self.log_prefix} Model type: {'Iris-3B' if self.is_iris_3b else 'SDXL' if self.is_sdxl else 'SD1.5'}")
+        print(f"{self.log_prefix} Model type: {self.arch.name}")
 
     def _freeze_base_models(self):
         """Freeze all base model components (UNet, VAE, TE)."""
@@ -282,7 +304,10 @@ class ControlNetTrainer(BaseTrainer):
         """Create model-specific ControlNet adapter based on detected model type."""
         if getattr(self, "is_iris_3b", False):
             raise ValueError("Use Iris3BControlTrainer for native Iris control training")
-        if self.is_sdxl:
+        if getattr(self,'is_moss_image',False):
+            from .adapters.moss_image_control_adapter import MossImageControlAdapter
+            self.adapter=MossImageControlAdapter(self,self.controlnet_type,self.conditioning_channels)
+        elif self.is_sdxl:
             self.adapter = ControlNetSDXLAdapter(self, self.controlnet_type, self.conditioning_channels)
             print(f"{self.log_prefix} Using ControlNetSDXLAdapter ({self.controlnet_type}, {self.conditioning_channels}ch cond)")
         else:
@@ -362,7 +387,7 @@ class ControlNetTrainer(BaseTrainer):
         if self.controlnet_type == "standard":
             candidates = [p for p in self.output_dir.glob(f"{self.run_name}_controlnet_step_*") if p.is_dir()]
         else:
-            candidates = list(self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors"))
+            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if not p.name.endswith(".repa.safetensors")]
         steps = []
         for p in candidates:
             m = re.search(r"_step_(\d+)", p.stem)
@@ -388,6 +413,20 @@ class ControlNetTrainer(BaseTrainer):
         checkpoint fails loud (that IS a user error worth aborting on, and avoids
         silently discarding the run the user meant to continue).
         """
+        ckpt=getattr(self,'_controlnet_resume_path',None)
+        if ckpt is None:
+            ckpt=self._resolve_controlnet_resume_request()
+        if ckpt is None:
+            print(f"{self.log_prefix} No ControlNet checkpoint; starting from pretrained or fresh weights")
+            return
+
+        self.load_checkpoint(str(ckpt))
+        # Signal base_trainer.train() to restore step/optimizer/epoch state from
+        # the matching *_state.json (it extracts the step from this path's name).
+        self._loaded_checkpoint_path = str(ckpt)
+        print(f"{self.log_prefix} Resume: ControlNet weights loaded from {ckpt.name}")
+
+    def _resolve_controlnet_resume_request(self):
         req = str(self.resume_from_checkpoint)
         is_latest = req.lower() == "latest"
         if is_latest:
@@ -398,23 +437,9 @@ class ControlNetTrainer(BaseTrainer):
                 cand = Path(req)
             ckpt = cand if cand.exists() else None
 
-        if ckpt is None:
-            if is_latest:
-                # First run / auto-resume with nothing to resume from -> start fresh.
-                print(f"{self.log_prefix} Resume: no ControlNet checkpoint under "
-                      f"{self.output_dir}; starting from scratch")
-                return
-            raise RuntimeError(
-                f"{self.log_prefix} resume_from_checkpoint={self.resume_from_checkpoint!r} "
-                f"was requested but that ControlNet checkpoint was not found under "
-                f"{self.output_dir}. Aborting to avoid silently restarting from scratch."
-            )
-
-        self.load_checkpoint(str(ckpt))
-        # Signal base_trainer.train() to restore step/optimizer/epoch state from
-        # the matching *_state.json (it extracts the step from this path's name).
-        self._loaded_checkpoint_path = str(ckpt)
-        print(f"{self.log_prefix} Resume: ControlNet weights loaded from {ckpt.name}")
+        if ckpt is None and not is_latest:
+            raise RuntimeError(f"ControlNet checkpoint {req!r} was not found under {self.output_dir}")
+        return ckpt
 
     def get_outpaint_planner(self) -> OutpaintControlPlanner:
         """Lazily build the deterministic crop-rect sampler for outpaint conditioning
@@ -506,7 +531,7 @@ class ControlNetTrainer(BaseTrainer):
         if self.controlnet_type == "standard":
             candidates = [p for p in self.output_dir.glob(f"{self.run_name}_controlnet_step_*") if p.is_dir()]
         else:
-            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if p.is_file()]
+            candidates = [p for p in self.output_dir.glob(f"{self.run_name}_lllite_step_*.safetensors") if p.is_file() and not p.name.endswith(".repa.safetensors")]
 
         def get_step(path):
             m = re.search(r"_step_(\d+)", path.stem if path.is_file() else path.name)
@@ -526,6 +551,9 @@ class ControlNetTrainer(BaseTrainer):
                     shutil.rmtree(entry, ignore_errors=True)
                 else:
                     self._safe_unlink(entry)
+                    from core.training.repa import repa_sidecar_path
+                    projector=Path(repa_sidecar_path(str(entry)))
+                    if projector.is_file():self._safe_unlink(projector)
             except Exception as e:
                 print(f"{self.log_prefix} WARNING: could not delete {entry.name} ({e}); leaving it (non-fatal)")
 
@@ -702,6 +730,18 @@ class ControlNetTrainer(BaseTrainer):
         LLLite: Applies patches to UNet before sampling, removes after
         """
         # Load condition image (per-prompt path or fallback to dataset)
+        if getattr(self,'is_moss_image',False):
+            from .arch.base_arch import SampleContext
+            return self.arch.sample(self,SampleContext(prompt=prompt,height=height,width=width,
+                num_inference_steps=num_inference_steps,guidance_scale=guidance_scale,seed=seed,
+                negative_prompt=negative_prompt,current_step=current_step,sampler=sampler,schedule_type=schedule_type,
+                cfg_schedule_type=cfg_schedule_type,cfg_schedule_min=cfg_schedule_min,cfg_schedule_max=cfg_schedule_max,
+                cfg_schedule_power=cfg_schedule_power,cfg_rescale_snr_alpha=cfg_rescale_snr_alpha,
+                dynamic_threshold_percentile=dynamic_threshold_percentile,dynamic_threshold_mimic_scale=dynamic_threshold_mimic_scale,
+                nag_enable=nag_enable,nag_scale=nag_scale,nag_tau=nag_tau,nag_alpha=nag_alpha,
+                nag_sigma_end=nag_sigma_end,nag_negative_prompt=nag_negative_prompt,
+                condition_image_path=condition_image_path,reference_image_path=reference_image_path,
+                step_progress_callback=step_progress_callback))
         loaded_condition = self._load_sample_condition_image(condition_image_path)
 
         # No condition image available: fall back to base (no ControlNet)

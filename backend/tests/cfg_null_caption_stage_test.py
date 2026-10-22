@@ -36,7 +36,7 @@ def test_caption_stage_uses_empty_prompt_and_preserves_qwen_mask():
         name = "qwen_image_21"
         cfg_null_stage = "caption"
 
-        def encode_prompt(self, trainer, prompt):
+        def encode_prompt(self, trainer, prompt, *, requires_grad=False):
             trainer.seen = prompt
             return torch.ones(1, 2, 3), torch.ones(2, dtype=torch.bool)
 
@@ -90,6 +90,7 @@ def test_qwen_cfg_with_blank_negative_is_not_disabled():
     pipe = Pipe()
     backend = SimpleNamespace(
         device=torch.device("cpu"),
+        qwen_image_21_components={"transformer":SimpleNamespace()},
         cancel_requested=False,
         _qwen21_lora_session=SimpleNamespace(set_step=lambda *_: None),
         _qwen_image_21_pipe=lambda: pipe,

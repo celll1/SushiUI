@@ -23,6 +23,10 @@ import type { TrainingRunCreateRequest } from "@/utils/api";
  * writes them; applyParamsToState() forwards each one that is present.
  */
 export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
+  "iris_reference_max_tokens",
+  "blockskip_enable", "blockskip_front", "blockskip_back",
+  "tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block",
+  "block_skip_rate", "block_skip_protect_start", "block_skip_protect_end",
   "lora_rank", "lora_alpha", "lora_dtype", "adapter_algorithm",
   "weight_decompose", "adapter_config",
   "total_steps", "epochs",
@@ -41,7 +45,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "save_every", "save_every_unit", "max_step_saves_to_keep",
   "max_optimizer_saves_to_keep", "resume_from_checkpoint", "resume_dataset_change_policy",
   "train_unet", "train_text_encoder", "train_image_encoder",
-  "ming_conditioner_groups", "ming_conditioner_lrs",
+  "moss_image_max_sequence_length", "moss_optimizer_warmstart_path", "moss_adapter_initialization_path", "ming_conditioner_groups", "ming_conditioner_lrs",
   "full_finetune_dequantize_int8_base", "training_export_format",
   "unet_lr", "train_adapter", "adapter_lr", "text_encoder_lr", "text_encoder_1_lr", "text_encoder_2_lr", "image_encoder_lr",
   "weight_dtype", "training_dtype", "output_dtype", "vae_dtype",
@@ -148,6 +152,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "outpaint_edge_anchor_prob", "outpaint_corner_anchor_prob", "outpaint_mask_channel",
   "outpaint_known_loss_weight", "outpaint_seam_loss_boost", "outpaint_seam_ring_width",
   "outpaint_seam_grad_lambda", "outpaint_loss_normalize",
+  "outpaint_edge_feather_min_px", "outpaint_edge_feather_max_px",
   "sample_every", "sample_prompts", "sample_width", "sample_height",
   "ming_image_01_sample_layers", "sample_steps", "sample_image_format", "sample_cfg_scale", "sample_sampler", "sample_schedule_type", "sample_seed",
   "sample_cfg_schedule_type", "sample_cfg_schedule_min", "sample_cfg_schedule_max", "sample_cfg_schedule_power",
@@ -195,6 +200,7 @@ const COMPUTED_REQUEST_KEYS = new Set<string>([
   "outpaint_crop_max_area", "outpaint_edge_anchor_prob", "outpaint_corner_anchor_prob",
   "outpaint_mask_channel", "outpaint_known_loss_weight", "outpaint_seam_loss_boost",
   "outpaint_seam_ring_width", "outpaint_seam_grad_lambda", "outpaint_loss_normalize",
+  "outpaint_edge_feather_min_px", "outpaint_edge_feather_max_px",
   "bucket_strategy", "multi_resolution_mode", "crop_augment_enable",
   "crop_smaller_scale_range",
   "force", "rescan_before_training", "use_reference_images",
@@ -368,4 +374,21 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
     incoming.use_flash_attention = !["native", "normal", "sdpa", "none"].includes(incoming.attention_backend);
   }
   return incoming;
+}
+
+
+export function trainingSampleOptions(choices: string[] | undefined, values: { id: string; name: string }[], selected: string) {
+  const options = (choices ?? values.map(value => value.id)).map(id => ({
+    id, name: values.find(value => value.id === id)?.name ?? id, unsupported: false,
+  }));
+  if (choices && !choices.includes(selected)) options.unshift({ id: selected, name: `${selected} (unsupported)`, unsupported: true });
+  return options;
+}
+
+
+export function toggleMossRegularization(current: string | null | undefined, kind: "snr" | "energy", enabled: boolean): string | null {
+  current = (current ?? "").trim().toLowerCase();
+  const selected = new Set(current === "both" ? ["snr", "energy"] : current === "snr" || current === "energy" ? [current] : []);
+  if (enabled) selected.add(kind); else selected.delete(kind);
+  return selected.size === 2 ? "both" : selected.values().next().value ?? null;
 }

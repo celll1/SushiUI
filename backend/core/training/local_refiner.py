@@ -14,6 +14,9 @@ def preflight_config(config, model_path, *, method):
     path = Path(model_path)
     metadata = (read_metadata(str(path)) if path.suffix == ".safetensors" or str(path).endswith(".safetensors.index.json")
                 or Path(str(path)+".index.json").is_file() else {})
+    if path.is_dir() and ModelLoader.detect_model_type(model_path) == "moss_image":
+        from core.models.moss_image.model import _package_files
+        metadata = read_metadata(str(_package_files(path)[2]))
     manifest = read_manifest(metadata)
     request = config.get("latent_refiner", DEFAULTS["latent_refiner"])
     profile = config.get("latent_refiner_profile", DEFAULTS["latent_refiner_profile"])
@@ -34,8 +37,11 @@ def preflight_config(config, model_path, *, method):
         if (profile or width or mode != DEFAULTS["latent_refiner_training_mode"]) and not config.get("resume_from_checkpoint"):
             raise ValueError("Local refiner options require an attached branch")
         return
+    if ModelLoader.detect_model_type(model_path) == "moss_image":
+        from core.models.moss_image.local_refiner import preflight_training_config
+        return preflight_training_config(config, model_path, method=method, metadata=metadata, manifest=manifest)
     if ModelLoader.detect_model_type(model_path) != "anima" or method != "full_finetune":
-        raise ValueError("The local refiner prediction port currently supports Anima full_finetune only")
+        raise ValueError("The local refiner prediction port supports Anima or native MOSS full_finetune only")
     from core.models.anima.local_refiner import validate_options, resolve_profile
     from core.models.components.local_refiner import RefinerSpec
     validate_options(dict(config, training_method=method))
@@ -151,6 +157,10 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             for parameter in module.parameters():
                 if id(parameter) in names:
                     all_parameters[names[id(parameter)]] = parameter
+    from core.rewiring.transition import model_receipt,branch_name
+    transition=model_receipt(trainer)
+    source_shapes=(transition or {}).get("source_structural_shapes",{})
+    active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
     records = dict((parked or {}).get("entries", {}))
     for saved in states:
         saved_names = saved.get("_sushi_param_names")
@@ -166,15 +176,33 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                 parameter = all_parameters.get(name)
                 if parameter is None:
                     raise ValueError(f"Saved local-refiner optimizer parameter disappeared: {name}")
-                records[name] = dict(shape=list(resize_names.get(name, parameter.shape)), optimizer_class=saved.get("_sushi_opt_class"),
+                source_shape=resize_names.get(name,parameter.shape)
+                if name not in active and branch_name(name):
+                    source_shape=source_shapes.get(name.removeprefix('transformer.'),source_shape)
+                records[name] = dict(shape=list(source_shape), optimizer_class=saved.get("_sushi_opt_class"),
                     group={k: v for k, v in group.items() if k != "params"},
                     state=saved.get("state", {}).get(parameter_id))
-    active = {names[id(p)] for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]}
     optimizer_classes = {type(optimizer).__name__ for optimizer in optimizers}
-    for name, record in records.items():
+    unowned = {name for name, record in records.items()
+               if record.get("state") is None and set(record.get("group", {})) <= {"component"}}
+    for name, record in list(records.items()):
         if record.get("optimizer_class") not in optimizer_classes:
             raise ValueError("Local refiner continuation cannot change optimizer algorithm")
         parameter = all_parameters.get(name)
+        fresh=bool(transition) and any(name==key or name.endswith('.'+key) for key in transition.get('fresh_parameters',()))
+        rebuilt=(fresh and name in active and record.get('state') is None and parameter is not None
+            and record.get('shape')==list(parameter.shape))
+        if source_shapes and branch_name(name) and not rebuilt:
+            original=source_shapes.get(name.removeprefix('transformer.'))
+            if original is None or record.get('shape')!=original:
+                raise ValueError(f'Parked MOSS structural source shape differs: {name}')
+            state=record.get('state')
+            if state is not None and not trainer._optimizer_state_entry_fits_param(state,torch.empty(original,device='meta')):
+                raise ValueError(f'Parked MOSS structural source moments differ: {name}')
+            if parameter is None or list(parameter.shape)!=original or fresh:
+                records.pop(name)
+                transition.setdefault('retired_parked_structural_owners',[]).append(name)
+                continue
         shape = resize_names.get(name, parameter.shape if parameter is not None else ())
         if parameter is None or list(shape) != record.get("shape"):
             raise ValueError(f"Parked optimizer parameter shape changed: {name}")
@@ -188,8 +216,9 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
             if migration.get("source_mode") != "base_only" or len(optimizer_classes) != 1:
                 raise ValueError(f"Resized optimizer parameter is missing its source record: {name}")
             records[name] = dict(optimizer_class=next(iter(optimizer_classes)), group={}, state=None)
+            unowned.add(name)
         records[name] = dict(records[name], shape=list(all_parameters[name].shape), state=None)
-    trainer._local_refiner_parked = dict(version=1,
+    pending_parked = dict(version=1,
         entries={name: _cpu(record) for name, record in records.items() if name not in active})
     restored = []
     for optimizer in optimizers:
@@ -214,12 +243,20 @@ def prepare_optimizer_states(trainer, optimizers, states, parked=None):
                     continue
                 if record["optimizer_class"] != type(optimizer).__name__:
                     raise ValueError("Local refiner mode transitions cannot change optimizer algorithm")
-                for key in ("component", "betas", "eps", "weight_decay"):
+                group_keys = ("component", "betas", "eps", "weight_decay")
+                if type(optimizer).__name__ == "Adafactor" and name not in unowned:
+                    factored_keys = ("beta1", "clip_threshold", "decay_rate", "scale_parameter",
+                                     "relative_step", "warmup_init", "beta2_decay", "d")
+                    if any((key in record["group"]) != (key in live_group) for key in factored_keys):
+                        raise ValueError("Local refiner continuation changed optimizer group setting keys")
+                    group_keys += factored_keys
+                for key in group_keys:
                     if key in record["group"] and key in live_group and record["group"][key] != live_group[key]:
                         raise ValueError(f"Local refiner continuation changed optimizer group setting: {key}")
                 if record["state"] is not None:
                     state["state"][parameter_id] = record["state"]
         restored.append(state)
+    trainer._local_refiner_parked = pending_parked
     return restored
 
 
@@ -248,13 +285,19 @@ def guard_resume_state(trainer, state):
         return
     old = state.get("local_refiner_state")
     migration = getattr(trainer, "local_refiner_resize", None)
-    expected_manifest = migration["source_manifest"] if migration else model.local_refiner_manifest
+    from core.rewiring.transition import model_receipt
+    transition=(model_receipt(trainer) or {}).get("moss_refiner")
+    if transition and model.local_refiner_manifest!=transition["target_manifest"]:
+        raise ValueError("MOSS retained refiner target changed before restoration")
+    expected_manifest = transition["source_manifest"] if transition else migration["source_manifest"] if migration else model.local_refiner_manifest
+    if transition and old is None:
+        raise ValueError("Retained MOSS refiner transition requires its saved training state")
     if old is not None and old.get("manifest") != expected_manifest:
         raise ValueError("Local refiner structure changed on resume")
     if migration and old is None:
         raise ValueError("Local refiner width change requires its saved training state")
     changing = (getattr(trainer, "local_refiner_newly_attached", False) or migration is not None
-                or old is None or old.get("mode") != model.local_refiner_training_mode)
+                or transition is not None or old is None or old.get("mode") != model.local_refiner_training_mode)
     if changing:
         gas = state.get("gradient_accumulation_steps", 1)
         if state.get("occurrence_gradients") or state.get("global_step", 0) % max(1, gas):
@@ -301,3 +344,30 @@ def restore_ema(trainer, shadow):
         if name not in trainer.ema_shadow:
             trainer.ema_shadow[name] = value.to(device="cpu", dtype=torch.float32)
             trainer._ema_param_order.append((name, parameters[name]))
+
+
+def seed_inactive_state(trainer, optimizers):
+    """Retain declared inactive ownership even before its first optimizer update."""
+    model = active_model(trainer)
+    recipe = getattr(trainer, 'local_refiner_parameter_recipe', ())
+    if model is None or not recipe or not optimizers:
+        return
+    classes = {type(optimizer).__name__ for optimizer in optimizers}
+    if len(classes) != 1:
+        raise ValueError('Local refiner inactive ownership requires one optimizer algorithm')
+    names = trainer._build_ema_param_name_map()
+    active = {id(p) for optimizer in optimizers for group in optimizer.param_groups for p in group['params']}
+    records = dict(getattr(trainer, '_local_refiner_parked', {}).get('entries', {}))
+    for group in recipe:
+        for path in group['names']:
+            parameter = model.get_parameter(path)
+            if id(parameter) in active:
+                continue
+            name = names[id(parameter)]
+            records.setdefault(name, dict(shape=list(parameter.shape), optimizer_class=next(iter(classes)),
+                group=dict(component=group['component']), state=None))
+            if getattr(trainer, 'use_ema', False) and name not in trainer.ema_shadow:
+                device = parameter.device if trainer.ema_device == 'cuda' else torch.device('cpu')
+                trainer.ema_shadow[name] = parameter.detach().to(device=device, dtype=torch.float32, copy=True)
+                trainer._ema_param_order.append((name, parameter))
+    trainer._local_refiner_parked = dict(version=1, entries=records)

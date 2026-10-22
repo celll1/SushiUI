@@ -54,6 +54,8 @@ def inspect_model(model_path):
     initialization = None
     from core.models.iris_3b.loader import is_iris_package
     if path.suffix.lower()!=".gguf" and is_iris_package(path):return _inspect_iris(path)
+    from core.models.moss_image.discovery import is_moss_artifact
+    if is_moss_artifact(path):return _inspect_moss(path)
     ming_marker = path / "transformer" / "config.json" if path.is_dir() else None
     if ming_marker is not None and ming_marker.is_file():
         with ming_marker.open(encoding="utf-8") as handle:
@@ -435,3 +437,37 @@ def _inspect_iris(path):
         default_spec=default,initial_spec=initial,
         hybrid_default_spec=default_hybrid_spec(default or initial,adapter.stream_widths(config)) if default or initial else None,
         latent_scale_factor=config['patch_size'],pixel_alignment=config['patch_size'])
+def _inspect_moss(path):
+    from api.param_defaults import DIT_REWIRING_REGION_DEFAULTS
+    from core.models.moss_image.model import _package_files
+    from core.models.moss_image import residual_unet as adapter
+    from .spec import read_checkpoint_metadata
+    root,config,entry=_package_files(path)
+    if entry.name.endswith('.index.json'):
+        metadata=json.loads(entry.read_text(encoding='utf-8-sig')).get('metadata',{})
+    else:
+        with safe_open(str(entry),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+    spec=read_checkpoint_metadata(metadata)
+    if spec is not None:spec=adapter.validate_topology_identity(spec,config)
+    streams=[dict(name='main',block_count=config['num_layers'])]
+    default=adapter.default_topology(config)
+    count=config['num_layers']
+    initial=build_spec('moss_image',streams,[dict(id='r0',stream='main',parent=None,
+        start_block=1,end_block=count-1,down_factor=[2,2],**OPERATORS)],config,
+        detail_skip=DIT_REWIRING_REGION_DEFAULTS['detail_skip'],
+        preserve_output=DIT_REWIRING_REGION_DEFAULTS['native_preserve_output']) if count>=3 else None
+    if (spec or {}).get('parent_grid'):
+        def parent_template(value):
+            return dict({key:part for key,part in value.items() if key!='preserve_output'},
+                regions=[dict(region,down='avg_pool',up='nearest') for region in value['regions']],parent_grid=spec['parent_grid'])
+        if initial is not None:initial=parent_template(initial)
+        if default is not None:default=parent_template(default)
+    from .hybrid_spec import default_hybrid_spec
+    from .provenance import read_checkpoint_metadata as read_initialization
+    hybrid=default_hybrid_spec(spec or default or initial,{'main':config['dim']}) if spec or default or initial else None
+    from core.block_ops.ports import read as read_operators
+    return dict(architecture='moss_image',streams=streams,base_config_sha256=digest(config),
+        block_layout_sha256=digest(streams),topology=spec,topology_sha256=None if spec is None else digest(spec),
+        default_spec=default,initial_spec=initial,hybrid_default_spec=hybrid,latent_scale_factor=16,pixel_alignment=16,
+        initialization=read_initialization(metadata,spec),
+        parameter_counts=adapter.parameter_counts(config,spec,read_operators(metadata,'moss_image')))

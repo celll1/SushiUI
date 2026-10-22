@@ -4,7 +4,7 @@ from copy import deepcopy
 import pytest
 import torch
 
-from phase_region_test import source
+from multiscale_test_models import source
 from core.depth.conversion import construct
 from core.depth.ports import port_for
 from core.rewiring.spec import preview_plan, validate_spec
@@ -196,13 +196,14 @@ def test_native_parent_grid_keeps_fine_condition_gradients_and_initial_output(ch
     port=port_for('anima').topology_port()
     spec=validate_spec(dict(teacher._residual_unet_spec,parent_grid=ParentGrid(16,32).declaration()))
     port.restore_topology(teacher,spec);install(teacher,spec,'anima')
+    with torch.no_grad():teacher.parent_token_io.features.fine_input.weight.normal_(std=.03)
     student,plan=construct(teacher,'anima',dict(remove=[],insert=[],
         multiscale_regions=[dict(region='middle',width=8)]))
     with torch.no_grad():expected,actual=forward(teacher),forward(student)
     torch.testing.assert_close(actual,expected,rtol=0,atol=0)
     if checkpoint:
         student.train()
-        for block in student.blocks:block.gradient_checkpointing='standard'
+        for block in student.blocks:block.gradient_checkpoint_mode='standard'
     shapes=[];stage=student.rewiring_multiscale.regions['middle']
     h1=student.blocks[2].register_forward_pre_hook(lambda m,a:shapes.append(tuple(a[0].shape)))
     h2=stage.steps['2'].register_forward_pre_hook(lambda m,a:shapes.append(tuple(a[0].shape)))

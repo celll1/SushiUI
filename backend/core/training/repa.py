@@ -599,7 +599,8 @@ def preprocess_for_repa(images_m1p1: torch.Tensor, size: int) -> torch.Tensor:
     SigLIP2 normalization is mean=std=0.5, i.e. exactly the [-1,1] range MiniT2I
     uses, so no channel re-normalization is required — only a spatial resize.
     """
-    x = images_m1p1
+    # Antialiased bicubic resize has no half-precision kernel.
+    x = images_m1p1.float() if images_m1p1.dtype in (torch.float16, torch.bfloat16) else images_m1p1
     if x.shape[-1] != size or x.shape[-2] != size:
         x = F.interpolate(x, size=(size, size), mode="bicubic", align_corners=False, antialias=True)
     return x.clamp(-1.0, 1.0)
@@ -775,7 +776,7 @@ _REPA_UNWIRED = (
     "forward that stashes the aligned hidden state. REPA is architecture-neutral "
     "by design, but each architecture is wired one at a time; 'minit2i', 'anima', "
     "'lens', 'krea2', 'ideogram4', 'sensenova', 'sd15', 'sdxl' and "
-    "'sensenova_sdxl_chimera' are wired today. "
+    "'sensenova_sdxl_chimera' and 'moss_image' are wired today. "
     "Either set repa_enable=false or wire {arch}'s tap first."
 )
 
@@ -787,14 +788,9 @@ def refuse_repa(arch_name: str):
 
 
 def latent_source_strategy(latent_encoding_mode: str, bucket_strategy: str) -> str:
-    """The bucket strategy the latent a run consumes was ACTUALLY encoded with.
+    """Shared disk producers center-crop; on-the-fly producers honor the fit.
 
-    The disk latent cache is written by ``encode_image`` calls that pass no
-    ``bucket_strategy`` (``_validate_and_generate_latent_caches``,
-    ``_regenerate_single_latent``), i.e. by its default center crop, whatever the
-    config asks for. ``controlnet_trainer`` refuses outpaint on
-    ``pre_encoded_cache`` over this same fact. The two on-the-fly modes pass the
-    configured strategy through.
+    MOSS Control overrides this through its versioned disk producer.
     """
     mode = str(latent_encoding_mode or "swap_onthefly")
     if mode == "pre_encoded_cache":
@@ -803,18 +799,10 @@ def latent_source_strategy(latent_encoding_mode: str, bucket_strategy: str) -> s
 
 
 def assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy) -> None:
-    """Refuse a preprocessing configuration whose latent crop the teacher cannot follow.
+    """Validate shared producers that lack saved crop metadata before encoding.
 
-    REPA aligns student tokens to teacher patches position by position, so the
-    teacher has to encode the same pixels the latent did. A ``random_crop``
-    window is drawn inside ``encode_image`` and recorded nowhere, so it can only
-    be followed when the encode runs in the same batch-loop iteration that reads
-    it -- which is ``onthefly_gpu`` and nothing else.
-
-    Takes the values ``train()`` was handed rather than the config: train_runner
-    passes ``bucket_strategy="resize"`` whatever the config holds, so a
-    config-based check would refuse runs that align perfectly. Still called
-    before the first encode.
+    Recorded MOSS Control windows validate their own pixel transport separately.
+    Use actual train() arguments because worker policies may override the config.
     """
     mode = str(latent_encoding_mode or "swap_onthefly")
     strategy = latent_source_strategy(mode, str(bucket_strategy or "resize"))
@@ -851,15 +839,10 @@ def injected_batch_skip_notice(
     injection_active: bool,
     inject_batch_size: int,
     inject_interval: int,
+    *, persistent_sources: bool = False,
 ) -> Optional[str]:
-    """The start-of-run notice for a combination whose injected batches get no REPA.
-
-    ``None`` when it does not arise. Said once, before the first step: the
-    per-item paths can only report the same fact as a load failure, which reads
-    as breakage. Kept a decision rather than a refusal because ``swap_onthefly``
-    is the mode large datasets run in, and kept a skip rather than holding the
-    pixels because holding them costs host RAM proportional to the refill window.
-    """
+    """Explain missing teacher pixels for ephemeral swap buffers; retained pixels stay readable."""
+    if persistent_sources:return None
     if str(latent_encoding_mode or "") != "swap_onthefly":
         return None
     if not repa_enable or not injection_active:
@@ -1119,15 +1102,27 @@ def save_projector_sidecar(trainer, checkpoint_path, *, label: str) -> None:
     """
     if not repa_enabled(trainer):
         return
+    temporary = None
     try:
         from safetensors.torch import save_file as _save_file
         sib = repa_sidecar_path(checkpoint_path)
         sd = {k: v.detach().cpu().contiguous().float()
               for k, v in trainer.repa_projector.state_dict().items()}
-        _save_file(sd, sib)
+        hook=getattr(getattr(trainer,'arch',None),'repa_checkpoint_metadata',None)
+        metadata=hook(trainer,checkpoint_path) if callable(hook) else None
+        temporary = sib + ".tmp"
+        _save_file(sd, temporary, metadata=metadata)
+        os.replace(temporary, sib)
         print(f"[{label}] Saved REPA projector -> {sib}")
     except Exception as _e:
         print(f"[{label}] WARNING: REPA projector save failed: {_e}")
+        if getattr(getattr(trainer,'arch',None),'repa_sidecar_required',False):
+            raise RuntimeError('Required REPA projector sidecar save failed') from _e
+
+    finally:
+        if temporary and os.path.isfile(temporary):
+            try:os.unlink(temporary)
+            except OSError:pass
 
 
 

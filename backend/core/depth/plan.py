@@ -35,7 +35,7 @@ def _multiscale(topology, items, architecture, config, count):
         if not isinstance(raw,dict) or not {'region'} <= set(raw) or set(raw)-{'region','width','start_block','end_block'}:
             raise ValueError('Multiscale conversion requires region, width and optional interval bounds')
         item = dict(MULTISCALE_REGION_DEFAULTS,**raw)
-        if type(item['width']) is not int or not 1 <= item['width'] <= config['model_channels']:
+        if type(item['width']) is not int or not 1 <= item['width'] <= config['dim' if architecture=='moss_image' else 'model_channels']:
             raise ValueError('Multiscale fine width must be within the native stream width')
         name = item['region']
         if not isinstance(name,str) or name in used:
@@ -46,14 +46,15 @@ def _multiscale(topology, items, architecture, config, count):
             if start is None or end is None:
                 raise ValueError('New multiscale regions require both interval bounds')
             region = dict(id=name,stream='main',parent=None,start_block=start,end_block=end,
-                          down_factor=[2,2],**dict(OPERATORS,up='nearest',position_policy='parent_average'))
+                          down_factor=[2,2],**dict(OPERATORS,up='nearest',position_policy='coarse_integer' if architecture=='moss_image' else 'parent_average'))
             target['regions'].append(region)
             known[name] = region
         elif start is not None or end is not None:
             if (start,end) != (known[name]['start_block'],known[name]['end_block']):
                 raise ValueError('Existing multiscale region bounds must remain unchanged')
-        selected.append(dict(region=name,width=item['width']))
-    target['multiscale_regions'] = list(target.get('multiscale_regions', ())) + selected
+        selected.append(deepcopy(item))
+    target['multiscale_regions'] = list(target.get('multiscale_regions', ())) + [
+        dict(region=item['region'],width=item['width']) for item in selected]
     return validate_spec(target), selected
 
 
@@ -64,13 +65,14 @@ def build_plan(architecture, config, count, operations, topology=None, operators
             or set(operations)-{'remove', 'insert', 'replace', 'phase_regions', 'multiscale_regions'}):
         raise ValueError('Depth operations require remove/insert and optional replace lists')
     from core.block_ops.ports import normalize
-    replaced = normalize(operations.get('replace', []), architecture, count)
+    replaced=normalize(operations.get('replace',[]),architecture,count)
+    source_operators=normalize(list(operators),architecture,count)
     removed, insertions = operations['remove'], operations['insert']
     if (not isinstance(removed, list) or any(type(i) is not int for i in removed) or len(removed) != len(set(removed))
             or not isinstance(insertions, list) or len(insertions) > 128):
         raise ValueError('Invalid depth edit lists')
     removed = sorted(_index(i, count) for i in removed)
-    if any(item['block'] in removed or item['block'] in {old['block'] for old in operators} for item in replaced):
+    if architecture != 'moss_image' and any(item['block'] in removed or item['block'] in {old['block'] for old in operators} for item in replaced):
         raise ValueError('A replacement cannot remove or replace an already converted block')
     if len(removed) == count:
         raise ValueError('Depth conversion must retain at least one original block')
@@ -112,8 +114,7 @@ def build_plan(architecture, config, count, operations, topology=None, operators
     target_config = dict(config, **{port.count: len(entries)})
     target_topology = expanded
     if target_topology is not None:
-        if phases:
-            target_topology['phase_regions'] = sorted(set(topology.get('phase_regions', ())) | set(phases))
+        if phases:target_topology['phase_regions']=sorted(set(topology.get('phase_regions',()))|set(phases))
         for region in target_topology['regions']:
             for key in ('start_block', 'end_block'):
                 region[key] = sum(e['anchor'] < region[key] for e in entries)
@@ -158,6 +159,7 @@ def build_plan(architecture, config, count, operations, topology=None, operators
     if any(stage(topology, lo) != stage(topology, hi) for lo, hi in windows):
         raise ValueError('Local depth repair cannot cross a stage transition')
     for item in replaced:
+        if item['block'] not in mapping:raise ValueError('Cannot replace a removed block')
         if not any(lo <= item['block'] <= hi for lo, hi in windows):
             windows.append((item['block'], item['block']))
     if phases:
@@ -173,7 +175,7 @@ def build_plan(architecture, config, count, operations, topology=None, operators
         item = next((item for item in replaced if item['block'] == original), old_operators.get(original))
         if item is not None:
             target_operators.append(dict(item, block=index))
-    return dict(version=1, architecture=architecture, source_count=count, target_count=len(entries),
+    return dict(version=1, source_operators=source_operators, architecture=architecture, source_count=count, target_count=len(entries),
                 source_config=deepcopy(config), target_config=target_config,
                 source_topology=topology, target_topology=target_topology,
                 entries=entries, removed=removed, replaced=replaced, phase_regions=phases,
@@ -189,18 +191,17 @@ def parameter_map(plan, source_names, target_names):
     result = {}
     for name in source_names:
         if name.startswith('rewiring_multiscale.regions.') and '.steps.' in name:
-            stem,tail = name.split('.steps.',1)
-            index,suffix = tail.split('.',1)
-            target = mapping.get(index)
-            result[name] = None if target is None else f'{stem}.steps.{target}.{suffix}'
+            stem,tail=name.split('.steps.',1);index,suffix=tail.split('.',1)
+            target=mapping.get(index)
+            result[name]=None if target is None else f'{stem}.steps.{target}.{suffix}'
         elif name.startswith('rewiring_phase_lift.inputs.'):
-            index = name.rsplit('.',1)[1]
-            target = mapping.get(index)
-            result[name] = None if target is None else f'rewiring_phase_lift.inputs.{target}'
+            target=mapping.get(name.rsplit('.',1)[1])
+            result[name]=None if target is None else f'rewiring_phase_lift.inputs.{target}'
         elif name.startswith(prefix):
             index, suffix = name[len(prefix):].split('.', 1)
             target = mapping.get(index)
-            result[name] = None if target is None else f'{prefix}{target}.{suffix}'
+            fresh_operator=suffix.startswith('spatial_operator.') and any(item['block']==int(index) for item in plan.get('replaced',()))
+            result[name] = None if target is None or fresh_operator else f'{prefix}{target}.{suffix}'
         else:
             result[name] = name
         if result[name] is not None and result[name] not in target_names:

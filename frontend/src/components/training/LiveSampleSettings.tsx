@@ -16,6 +16,8 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   const [draft, setDraft] = useState<TrainingLiveSampleConfig | null>(null);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
+  const scopeRef = useRef(0);
+  const editSerialRef = useRef(0);
   const editRevisionRef = useRef(0);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(0);
@@ -25,12 +27,16 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    scopeRef.current += 1;
+    setSaving(false);
+    setError(null);
     dirtyRef.current = false;
     setDirty(false);
     setDraft(null);
     setStatus(null);
     uploads.current.clear();
     setUploading(0);
+    return () => { scopeRef.current += 1; };
   }, [runId]);
 
   useEffect(() => {
@@ -57,6 +63,7 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   }, [runId]);
 
   const edit = (next: TrainingLiveSampleConfig) => {
+    editSerialRef.current += 1;
     if (!dirtyRef.current) editRevisionRef.current = status?.desired_revision ?? 0;
     dirtyRef.current = true;
     setDirty(true);
@@ -65,19 +72,25 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
 
   const save = async () => {
     if (!draft || !status || uploading > 0) return;
+    const scope = scopeRef.current;
+    const editSerial = editSerialRef.current;
     setSaving(true);
     setError(null);
     try {
       const next = await updateTrainingLiveSampleConfig(runId, draft, editRevisionRef.current);
+      if (scope !== scopeRef.current) return;
       setStatus(next);
-      setDraft(next.config);
-      dirtyRef.current = false;
-      setDirty(false);
+      if (editSerial === editSerialRef.current) {
+        setDraft(next.config);
+        dirtyRef.current = false;
+        setDirty(false);
+      }
       editRevisionRef.current = next.desired_revision;
     } catch (err: any) {
+      if (scope !== scopeRef.current) return;
       setError(err?.response?.data?.detail || "Could not save sample settings");
     } finally {
-      setSaving(false);
+      if (scope === scopeRef.current) setSaving(false);
     }
   };
 

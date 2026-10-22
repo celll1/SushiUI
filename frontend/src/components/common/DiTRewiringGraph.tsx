@@ -34,14 +34,16 @@ function ActivationSummary({ layout, stream }: {
   const entries = layout.entries.filter(item => item.stream === stream);
   const mib = (elements: number, bytes: number) => (elements * bytes / 2 ** 20).toFixed(2);
   const labels = { bypass: "Region bypass", low_input: "Region low input", compressed_skip: "Compressed skip",
-    encoder_replay_input: "Shared encoder replay input" };
+    encoder_replay_input: "Shared encoder replay input", phase_initial_detail: "Initial phase detail (FP32)",
+    phase_live_detail: "Live phase detail (FP32)" };
   return <details className="rounded border border-gray-700 p-2">
     <summary className="cursor-pointer text-gray-300">Retained forward payload: {peak ? `${mib(peak.peak_elements, 2)} MiB BF16 / ${mib(peak.peak_elements, 4)} MiB FP32` : "unavailable"}</summary>
     <p className="my-2 text-gray-400">Per image grid and batch item; multiply by batch size and ordered layer grids.
       Logical payload excludes autograd, shared storage, prefix tokens, temporary tensors, weights and optimizer; this is not peak VRAM.
+      Phase details remain FP32; BF16 figures are size equivalents, including in the summary.
       {peak && <> Peak ownership {peak.peak_phase} block {peak.peak_block}.</>}</p>
     <div className="overflow-x-auto"><table className="w-full text-left text-gray-300">
-      <thead><tr><th>Tensor</th><th>Training storage</th><th>Lifetime</th><th>BF16 MiB</th><th>FP32 MiB</th></tr></thead>
+      <thead><tr><th>Tensor</th><th>Training storage</th><th>Lifetime</th><th>BF16 equivalent MiB</th><th>FP32 MiB</th></tr></thead>
       <tbody>{entries.map(item => <tr key={`${item.kind}/${item.id}`}>
         <td>{item.id} / {labels[item.kind]}</td>
         <td>{item.training_storage?.toUpperCase() ?? (item.kind === "compressed_skip" ? "Schema default" : "Execution device")}</td>

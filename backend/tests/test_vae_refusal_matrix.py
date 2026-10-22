@@ -1473,7 +1473,7 @@ class VaeCropScalePolicyTest(unittest.TestCase):
         # for a caller to make it follow crop_scale_policy.
         import inspect
         self.assertEqual(list(inspect.signature(make_validation_batch).parameters),
-                         ["items", "resolution", "count"])
+                         ["items", "resolution", "count", "channels"])
 
 
 class VaeLossBankKlTest(unittest.TestCase):

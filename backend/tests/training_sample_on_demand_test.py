@@ -563,7 +563,7 @@ def test_endpoints_are_documented_in_openapi():
     assert schemas["TrainingCfgProbePayload"]["properties"]["samples"]
 
 
-@pytest.mark.parametrize("arch", ["minimax_h3", "acestep"])
+@pytest.mark.parametrize("arch", ["minimax_h3", "acestep", "yue2"])
 def test_architectures_that_cannot_sample_are_refused(arch):
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason(arch, "training_samples", "lora")
@@ -608,6 +608,10 @@ def test_cfg_probe_support_requires_chimera_and_cfg(monkeypatch):
     assert "only for sensenova_sdxl_chimera" in reason
 
 
-def test_ideogram_native_sample_handler_is_available():
+@pytest.mark.parametrize("arch", ["ideogram4", "moss_image"])
+def test_wired_native_samples_are_not_refused(arch):
     from api.arch_capabilities import training_feature_unsupported_reason
-    assert training_feature_unsupported_reason("ideogram4", "training_samples", "lora") is None
+    from core.training.arch import ARCH_REGISTRY
+    from core.training.arch.base_arch import ArchHandler
+    assert training_feature_unsupported_reason(arch,"training_samples","lora") is None
+    assert ARCH_REGISTRY[arch].sample is not ArchHandler.sample

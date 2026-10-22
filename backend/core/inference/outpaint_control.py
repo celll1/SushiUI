@@ -43,12 +43,13 @@ class _Crossing:
         self.depth = float(depth)                  # extrapolation depth D_k (px)
 
 
-def _run_detector(placed_np: np.ndarray, detector: str) -> np.ndarray:
+def _run_detector(placed_np: np.ndarray, detector: str, receipt=None) -> np.ndarray:
     """Edge/lineart map (uint8 [h,w], 0..255, high = edge) over the placed pixels.
     canny = cv2 only (no model download). lineart/lineart_anime = controlnet_aux
     (opt-in). Falls back to canny if the aux detector is unavailable."""
     import cv2
 
+    if receipt is not None:receipt.update(requested_detector=detector,actual_detector="canny")
     if detector in ("lineart", "lineart_anime"):
         try:
             from controlnet_aux import LineartDetector, LineartAnimeDetector
@@ -56,9 +57,10 @@ def _run_detector(placed_np: np.ndarray, detector: str) -> np.ndarray:
             det = cls.from_pretrained("lllyasviel/Annotators")
             out = np.asarray(det(Image.fromarray(placed_np)).convert("L"))
             # controlnet_aux lineart is black-on-white; invert to high=edge like Canny
+            if receipt is not None:receipt["actual_detector"]=detector
             return (255 - out).astype(np.uint8)
-        except Exception:
-            pass  # model unavailable/offline -> fall through to canny (no download needed)
+        except Exception as exc:
+            if receipt is not None:receipt.update(actual_detector="canny",detector_fallback_reason=type(exc).__name__)
     gray = cv2.cvtColor(placed_np, cv2.COLOR_RGB2GRAY)
     gray = cv2.bilateralFilter(gray, d=5, sigmaColor=40, sigmaSpace=5)
     return cv2.Canny(gray, 80, 160)
@@ -215,6 +217,7 @@ def build_outpaint_control_image(
     max_depth_fraction: float = 0.35,
     conf_thr: float = 0.30,
     supersample: int = 2,
+    receipt=None,
 ) -> Optional[Tuple[Image.Image, np.ndarray]]:
     """Build the outpaint ControlNet control image + confidence gate.
 
@@ -228,7 +231,8 @@ def build_outpaint_control_image(
     W, H = canvas_size
     x0, y0, x1, y1 = rect
     placed_np = np.asarray(placed_img.convert("RGB"))
-    edge_rect = _run_detector(placed_np, detector)  # [rh, rw]
+    edge_rect = (_run_detector(placed_np, detector) if receipt is None
+                 else _run_detector(placed_np, detector, receipt))
 
     edges = _gen_adjacent_edges(rect, canvas_size)
     all_cross: List[_Crossing] = []
@@ -238,6 +242,7 @@ def build_outpaint_control_image(
             support_px, min_support_px, cross_min,
             depth_px, max_depth_fraction, canvas_size, conf_thr,
         )
+    if receipt is not None:receipt["crossings"]=len(all_cross)
     if not all_cross:
         return None
 

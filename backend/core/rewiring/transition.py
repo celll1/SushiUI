@@ -5,7 +5,7 @@ from math import isqrt
 import torch
 
 
-BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.', 'rewiring_detail_gates.')
+BRANCHES = ('token_lift_io.', 'parent_token_io.', 'rewiring_modules.', 'rewiring_preservation.', 'rewiring_detail_gates.', 'rewiring_phase_lift.', 'rewiring_multiscale.')
 
 
 def _native(model, architecture, port):
@@ -133,21 +133,24 @@ def _rebind_alignment(model, declaration):
     from core.models.components.target_channel_io import TargetChannelIO
     if isinstance(pair, TargetChannelIO):
         pair.rebind_hidden_grid(declaration)
-    else:
-        from core.models.components.latent_adapter import SpatialAlignmentPair
-        replacement = SpatialAlignmentPair(declaration)
-        # Geometry rebinding preserves calibrated and learned coefficients.
-        noise = getattr(pair, 'noise_alignment', None)
-        if noise is not None:
-            noise._identity = replacement.noise_alignment._identity
-            noise.identity.copy_(replacement.noise_alignment.identity.to(noise.identity.device))
-        pair.declaration = deepcopy(declaration)
+        if hasattr(model, 'register_to_config') and 'vae_alignment' in model.config:
+            model.register_to_config(vae_alignment=deepcopy(declaration))
+        return
+    from core.models.components.latent_adapter import SpatialAlignmentPair
+    replacement = SpatialAlignmentPair(declaration)
+    # Only declaration identities change; calibrated and learned coefficients stay intact.
+    noise = getattr(pair, 'noise_alignment', None)
+    if noise is not None:
+        noise._identity = replacement.noise_alignment._identity
+        noise.identity.copy_(replacement.noise_alignment.identity.to(noise.identity.device))
+    pair.declaration = deepcopy(declaration)
     if hasattr(model, 'register_to_config') and 'vae_alignment' in model.config:
         model.register_to_config(vae_alignment=deepcopy(declaration))
 
 
 def convert(model, config, architecture, spec, *, install=True, native=None):
     from importlib import import_module
+    from api.param_defaults import TRAINING_DEFAULTS
     port = import_module('core.models.zimage_residual_unet' if architecture == 'zimage'
                          else f'core.models.{architecture}.residual_unet')
     validate(config, architecture)
@@ -157,13 +160,18 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
     resolved, declaration = target(model, config, architecture, port, spec, native)
     pair = getattr(model, 'vae_latent_bridge', None)
     if (pair is not None and declaration != pair.declaration and getattr(model, 'latent_detail_refiner', None) is not None
-            and config.get('latent_refiner') not in ('off', 'detach')):
+            and config.get('latent_refiner',TRAINING_DEFAULTS['latent_refiner']) not in ('off', 'detach') and architecture!='moss_image'):
         raise ValueError('Changing the hidden grid of an equipped refiner requires explicit latent_refiner=off')
+    retained=None
+    if architecture=='moss_image':
+        from core.models.moss_image.structure_transition import retained_refiner
+        retained=retained_refiner(model,resolved,config,alignment=declaration)
     if not install:
         return resolved
     if any(parameter.grad is not None for parameter in model.parameters()):
         raise ValueError('DiT structure transition requires an optimizer boundary without live gradients')
     previous = deepcopy(getattr(model, '_residual_unet_spec', None))
+    source_alignment=deepcopy(_pair(model).declaration) if _pair(model) is not None else None
     before = dict(model.named_parameters())
     branch_state = {name: value.detach().clone() for name, value in model.state_dict().items() if branch_name(name)}
     _rebind_alignment(model, declaration)
@@ -171,7 +179,7 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
         model.__dict__.pop('_hybrid_initialization', None)
         # Ports reject implicit module-layout replacement; the explicit conversion owns it.
         for owner in list(model.modules()):
-            for name in ('rewiring_modules', 'rewiring_preservation', 'rewiring_detail_gates'):
+            for name in ('rewiring_modules', 'rewiring_preservation', 'rewiring_detail_gates', 'rewiring_phase_lift', 'rewiring_multiscale'):
                 if hasattr(owner, name):
                     delattr(owner, name)
     from .parent_grid import install as install_parent
@@ -193,8 +201,16 @@ def convert(model, config, architecture, spec, *, install=True, native=None):
     reset = sorted(name for name in after if branch_name(name) and name not in kept)
     removed = sorted(set(before)-set(after))
     receipt = dict(version=1, architecture=architecture, source=previous, target=resolved,
+                   source_alignment=source_alignment,target_alignment=deepcopy(declaration),
                    token_policy=config.get('vae_swap_token_policy'), shared_parameters=sum(not branch_name(n) for n in after),
                    kept_branches=kept, fresh_parameters=reset, removed_parameters=removed)
+    if retained is not None:
+        receipt['moss_refiner'],model.latent_detail_refiner.spec=retained
+        model.local_refiner_manifest=deepcopy(receipt['moss_refiner']['target_manifest'])
+    if architecture=='moss_image':
+        receipt['source_structural_shapes']={name:list(p.shape) for name,p in before.items() if branch_name(name)}
+        from core.models.moss_image.depth_conversion import rebind_transition
+        rebind_transition(model,receipt)
     model._dit_structure_transition = receipt
     config['dit_rewiring_spec'] = resolved
     return resolved
@@ -242,7 +258,7 @@ def _live_name(name, live, receipt):
     return name
 
 
-def prepare_optimizer(trainer, optimizers, states):
+def prepare_optimizer(trainer, optimizers, states, *, parked=None):
     """Validate all shared entries before the existing named-state loader touches them."""
     receipt = model_receipt(trainer)
     if receipt is None:
@@ -252,17 +268,30 @@ def prepare_optimizer(trainer, optimizers, states):
     live = {name_map[id(p)]: p for p in parameters}
     if len(live)!=len(parameters):
         raise ValueError('DiT structure transition requires unique live optimizer names')
+    from core.training.local_refiner import _resize_names
+    resized_refiner=_resize_names(trainer,name_map)
+    retained=receipt.get('moss_refiner') is not None
+    known=dict(live);parked_names=set()
+    if retained:
+        from core.training.local_refiner import active_model
+        known.update({name_map[id(p)]:p for p in active_model(trainer).parameters() if id(p) in name_map})
+        if parked is not None:
+            if not isinstance(parked,dict) or parked.get('version')!=1 or not isinstance(parked.get('entries'),dict):
+                raise ValueError('Unsupported parked local-refiner optimizer state')
+            parked_names=set(parked['entries'])
     saved = {}
     result = []
     reset_moments=[]
     if getattr(trainer, 'local_refiner_detached', None):
         from core.training.local_refiner import _without_branch
         states = _without_branch(states)
-    from core.training.optimizers.optimizer_state_convert import incompatible_optimizer_algorithm
+    from core.training.optimizers.optimizer_state_convert import incompatible_optimizer_algorithm,detect_state_format,_target_format
     for state in states:
         if not state.get('_sushi_opt_class'):
             raise ValueError('DiT structure transition requires the saved optimizer class')
         for optimizer in optimizers:
+            if state['_sushi_opt_class']!=type(optimizer).__name__ and (detect_state_format(state) is None or _target_format(optimizer) is None):
+                raise ValueError('DiT structure transition cannot verify optimizer algorithm identity')
             reason = incompatible_optimizer_algorithm(state, optimizer)
             if reason is not None:
                 raise ValueError(f'DiT structure transition cannot change optimizer algorithm: {reason}')
@@ -287,13 +316,20 @@ def prepare_optimizer(trainer, optimizers, states):
                 entry = state['state'].get(key)
                 saved[name] = entry
                 if name not in live:
+                    if retained and name in known:
+                        kept_names.append(name);kept_ids.append(key)
+                        continue
                     if not branch_name(name):
                         raise ValueError(f'Transition removed a non-structural optimizer parameter: {name}')
                     state['state'].pop(key, None)
                     continue
                 initialized = branch_name(name) and any(name==fresh or name.endswith('.'+fresh)
                     for fresh in receipt.get('fresh_parameters',()))
-                if entry is not None and (initialized or not trainer._optimizer_state_entry_fits_param(entry, live[name])):
+                if name in resized_refiner and entry is not None:
+                    if not trainer._optimizer_state_entry_fits_param(entry,torch.empty(resized_refiner[name],device='meta')):
+                        raise ValueError(f'Transition refiner source moments do not fit: {name}')
+                    state['state'].pop(key,None);saved[name]=None;reset_moments.append(name)
+                elif entry is not None and (initialized or not trainer._optimizer_state_entry_fits_param(entry, live[name])):
                     if not branch_name(name):
                         raise ValueError(f'Transition changed shared optimizer tensor shape: {name}')
                     state['state'].pop(key, None)
@@ -304,12 +340,13 @@ def prepare_optimizer(trainer, optimizers, states):
             group['params'] = kept_ids
             state['_sushi_param_names'].append(kept_names)
         result.append(state)
-    missing = [name for name in live if name not in saved and not branch_name(name)]
+    missing = [name for name in live if name not in saved and name not in parked_names and not branch_name(name)]
     if missing:
         raise ValueError(f'Transition is missing shared optimizer parameters: {missing[:3]}')
     receipt['optimizer'] = dict(saved_records=len(saved), kept_moments=sum(saved.get(n) is not None for n in live),
-        removed_records=sum(n not in live for n in saved), fresh_records=sum(n not in saved for n in live),
+        removed_records=sum(n not in known for n in saved), fresh_records=sum(n not in saved for n in live),
         reset_moments=reset_moments)
+    if retained:receipt['optimizer']['parked_source_records']=sum(n in known and n not in live for n in saved)
     return result
 
 
@@ -318,6 +355,9 @@ def restore_ema(trainer, shadow):
     if receipt is None:
         return
     live = trainer.ema_shadow
+    from core.training.local_refiner import _resize_names
+    resized_refiner=(_resize_names(trainer,trainer._build_ema_param_name_map())
+                     if getattr(trainer,'local_refiner_resize',None) else {})
     for name in list(shadow):
         mapped=_live_name(name,live,receipt)
         if mapped!=name:
@@ -325,6 +365,7 @@ def restore_ema(trainer, shadow):
                 raise ValueError('Duplicate EMA wrapper aliases')
             shadow[mapped]=shadow.pop(name)
     for name in list(shadow):
+        if name in resized_refiner:continue
         if name not in live or shadow[name].shape != live[name].shape:
             detached = getattr(trainer,'local_refiner_detached',None) and 'latent_detail_refiner.' in name
             if not branch_name(name) and not detached:

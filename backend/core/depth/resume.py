@@ -27,9 +27,14 @@ def validate_request(options,stem):
         raise ValueError('Resumed depth output name must include its saved _step_<global_step>')
 
 
-def sidecar_writer(options, plan, student, stem):
+def sidecar_writer(options, plan, student, stem,*,source=None,teacher=None):
     paths = {key:Path(options[key]).resolve(strict=True) for key in
              ('resume_optimizer','resume_ema','resume_state') if options.get(key)}
+    if paths and plan['architecture']=='moss_image':
+        if source is None or teacher is None:raise ValueError('MOSS depth resume requires its verified source model')
+        validate_request(options,stem)
+        from core.models.moss_image.depth_resume import create_writer
+        return create_writer(options,plan,student,stem,source,teacher)
     if paths and 'resume_state' not in paths:
         raise ValueError('Optimizer or EMA continuation requires the matching training state JSON')
     state = json.loads(paths['resume_state'].read_text(encoding='utf-8')) if paths else None

@@ -28,7 +28,7 @@ def test_gated_ridge_recovers_linear_delta_without_gate_division():
     assert float(torch.linalg.matrix_norm(c,ord=2))<=.010001
 
 
-@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2'])
+@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2','moss_image'])
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 def test_native_terminal_gate_and_fold_are_the_declared_affine_map(architecture,dtype):
     torch.manual_seed(19)
@@ -111,19 +111,19 @@ def test_first_block_removal_uses_following_survivor_and_disallows_cross_stage()
     with pytest.raises(ValueError,match='inserted'):intervals(plan)
 
 
-@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2'])
+@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2','moss_image'])
 def test_fold_stays_inside_a_native_unet_stage(architecture):
     _fit_native(architecture,torch.float32,'cpu',rewired=True)
 
 
-@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2'])
+@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2','moss_image'])
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 def test_linear_fit_never_uses_optimizer_and_keeps_native_state_keys(architecture,dtype):
     _fit_native(architecture,dtype,'cpu')
 
 
 @pytest.mark.skipif(__import__('os').environ.get('SUSHI_DEPTH_LINEAR_GPU')!='1',reason='Explicit idle GPU acceptance only')
-@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2'])
+@pytest.mark.parametrize('architecture',['anima','qwen_image_21','krea2','moss_image'])
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 def test_cuda_analytical_fold(architecture,dtype):
     _fit_native(architecture,dtype,'cuda')

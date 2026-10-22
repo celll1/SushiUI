@@ -109,7 +109,8 @@ __global__ void lion_8bit_blockwise_update_kernel(
 ) {
     int tid = blockIdx.x * blockDim.x + threadIdx.x;
 
-    if (tid >= N) return;
+    // Padded lanes must participate in the block reduction.
+    const bool active = tid < N;
 
     // Calculate block index for blockwise quantization
     int block_idx = tid / QUANTIZATION_BLOCKSIZE;
@@ -120,24 +121,24 @@ __global__ void lion_8bit_blockwise_update_kernel(
     // Convert gradient to FP32 (handles FP32/FP16/BF16)
     float g;
     if constexpr (std::is_same<T, float>::value) {
-        g = grad[tid] * gnorm_scale;
+        g = active ? grad[tid] * gnorm_scale : 0.0f;
     } else if constexpr (std::is_same<T, __half>::value) {
-        g = __half2float(grad[tid]) * gnorm_scale;
+        g = active ? __half2float(grad[tid]) * gnorm_scale : 0.0f;
     } else if constexpr (std::is_same<T, __nv_bfloat16>::value) {
-        g = __bfloat162float(grad[tid]) * gnorm_scale;
+        g = active ? __bfloat162float(grad[tid]) * gnorm_scale : 0.0f;
     }
 
     // Dequantize momentum (m_{t-1})
-    float m_prev = dequantize_code(exp_avg[tid], current_absmax);
+    float m_prev = active ? dequantize_code(exp_avg[tid], current_absmax) : 0.0f;
 
     // Convert parameter to FP32 first (needed for weight decay calculation)
     float param_val;
     if constexpr (std::is_same<T, float>::value) {
-        param_val = param[tid];
+        param_val = active ? param[tid] : 0.0f;
     } else if constexpr (std::is_same<T, __half>::value) {
-        param_val = __half2float(param[tid]);
+        param_val = active ? __half2float(param[tid]) : 0.0f;
     } else if constexpr (std::is_same<T, __nv_bfloat16>::value) {
-        param_val = __bfloat162float(param[tid]);
+        param_val = active ? __bfloat162float(param[tid]) : 0.0f;
     }
 
     // ============================================================
@@ -159,7 +160,7 @@ __global__ void lion_8bit_blockwise_update_kernel(
     }
 
     // 2. Sign-based update with weight decay
-    float update = (c_t > 0.0f ? 1.0f : -1.0f) + weight_decay * param_val;
+    float update = (c_t > 0.0f ? 1.0f : (c_t < 0.0f ? -1.0f : 0.0f)) + weight_decay * param_val;
 
     // 3. Apply update to parameter
     param_val -= lr * update;
@@ -187,6 +188,8 @@ __global__ void lion_8bit_blockwise_update_kernel(
     }
 
     __syncthreads();
+
+    if (!active) return;
 
     // Reload updated absmax
     float new_absmax = absmax[block_idx];

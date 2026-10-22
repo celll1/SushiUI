@@ -99,6 +99,9 @@ class FullParameterTrainer(BaseTrainer):
         self._create_adapter()
 
         self._prepare_models()
+        if self.is_moss_image:
+            from core.models.moss_image.convrot_training import configure_training
+            configure_training(self)
 
         # Anima block swap is deferred until after adapter sets requires_grad
         # / freezes-the-right-things. For Full FT this isn't strictly required
@@ -160,6 +163,12 @@ class FullParameterTrainer(BaseTrainer):
                     kwargs["resume_from_checkpoint"] = requested
             return super().train(*args, **kwargs)
         finally:
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.optimizer_groups import close
+                try:close(self)
+                finally:
+                    from core.models.moss_image.convrot_training import release_cache
+                    release_cache(self.transformer,'cpu')
             four_phase = getattr(self, "sensenova_four_phase", None)
             if four_phase is not None:
                 four_phase.discard()
@@ -201,7 +210,10 @@ class FullParameterTrainer(BaseTrainer):
 
     def _create_adapter(self):
         """Create model-specific Full Parameter adapter based on detected model type."""
-        if getattr(self, "is_ming_image_01", False):
+        if getattr(self, "is_moss_image", False):
+            from core.training.adapters.moss_image_adapter import MossImageFullParameterAdapter
+            self.adapter=MossImageFullParameterAdapter(self)
+        elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_options import resolve_ownership
             self.ming_conditioner_trainable_groups, self.ming_conditioner_lrs = resolve_ownership(self.config)
             self.adapter = MingImage01FullParameterAdapter(self,

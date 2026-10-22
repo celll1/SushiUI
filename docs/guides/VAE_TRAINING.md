@@ -22,10 +22,10 @@ that is *not* a drop-in replacement — see
 | `backend/core/training/vae/vae_trainer.py` | `VaeTrainer` — load, freeze, train loop, EMA, checkpoints, validation, export. |
 | `backend/core/training/vae/vae_config.py` | `resolve_vae_training_config` + the refusal gate. |
 | `backend/core/training/vae/vae_losses.py` | `VaeLossBank`, `PatternLoss`, `psnr`, `blockiness`. |
-| `backend/core/training/vae/vae_dataset.py` | Raw-pixel dataset (random square crop to `resolution`, `[-1,1]`, `[B,3,H,W]`) + the [crop scale policy](#crop-scale-policy-which-pixels-the-decoder-sees). |
+| `backend/core/training/vae/vae_dataset.py` | Raw-pixel dataset (random square crop to `resolution`, `[-1,1]`, `[B,C,H,W]` (RGB/RGBA)) + the [crop scale policy](#crop-scale-policy-which-pixels-the-decoder-sees). |
 | `backend/core/training/train_runner.py` | The `network_type == 'vae_decoder'` branch that dispatches to it. |
 | `backend/core/training/training_config.py` | `TrainingConfigGenerator.generate_vae_config` — request dict to YAML. |
-| `backend/api/param_defaults.py` | `VAE_TRAINING_DEFAULTS` (42 keys, the SSOT). |
+| `backend/api/param_defaults.py` | `VAE_TRAINING_DEFAULTS` (47 keys, the SSOT). |
 | `frontend/src/components/training/vae/VaeTrainingConfig.tsx` | The config panel. |
 | `backend/tests/test_vae_refusal_matrix.py` | Executable form of the toggle matrix — every accepted and refused combination. |
 
@@ -44,6 +44,88 @@ So `backend/core/training/vae/` is a standalone package. It does not edit
 `TrainingRun`, the subprocess launch, the `.stop_training` sentinel + SIGTERM
 handling, checkpoint listing/resume, and the `TrainingMetrics.extra_metrics`
 chart channel unchanged.
+
+## MOSS model sources
+
+`vae_source: model` supports MOSS Base/SFT packages (including their shared
+codec), transformer directories, embedded single/sharded Full checkpoints and
+saved component locators. A declared swapped codec remains the target; its
+existing identity checks apply. Loading the raw codec does not load DiT/Qwen or
+apply the generation pipeline's normalization/2x2 packing to reconstruction
+latents. Native FLUX.2 encoder and BN state stay frozen during decoder training.
+
+All VAE configurations now pass the same resolver when generating run YAML, so
+invalid create/update requests return 400 before training. FLUX.2 cannot export
+bare LDM weights; that request fails before updates. Diffusers directory exports
+retain class/config and BN state. A decoder export can override a native MOSS
+Base/SFT VAE. A saved Full artifact's hash-bound codec cannot be replaced by an
+arbitrary override; rebinding requires the explicit artifact workflow.
+See [base CPU acceptance](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md).
+
+### Single-frame Qwen and alpha supervision
+
+Raw 2-D RGB/RGBA and `AutoencoderKLQwenImage` / `AutoencoderKLQwenImage21`
+static-image codecs are supported. Qwen receives exactly one frame; encode or
+decode returning more frames is refused. This is not video-sequence training.
+Explicit raw Qwen directories and MOSS-owned declared codecs use the actual
+class, including Ming's RGBA variant. Other model-owned extraction paths retain
+their existing restrictions.
+
+Channels come from the codec config, without a new API option. RGBA PNG alpha
+is preserved through crop/resize/validation and normalized to [-1,1]; RGB images
+provide opaque alpha. MSE, L1 and pattern loss include alpha. LPIPS, YCbCr and
+invented-HF terms use RGB only. A positive MSE or L1 weight is required for RGBA.
+Validation PSNR/blockiness include all active channels. Encoder training keeps
+the double gate and decoder requirement. Qwen's 5-D posterior KL sums all
+latent elements per image before pixel-count normalization. Training and
+validation dimensions must be divisible by the loaded codec's spatial scale.
+
+Diffusers exports retain the raw class/state and record the image contract in
+`base_vae.image_contract`; no extra frame wrapper enters the state dict. Both
+Qwen classes use their native output normalization module for `conv_out` scope.
+See [single-frame/alpha acceptance](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md).
+
+### Rebind a decoder export to a saved MOSS Full
+
+The explicit CPU workflow accepts a single/sharded MOSS Full and a raw VAE
+export directory, then writes a new model directory. It proves identical raw
+class/config and all state outside `decoder.*` / `post_quant_conv.*`, including
+encoder, quant-conv and BN. Encoder-trained exports, changed normalization,
+nonfinite weights and unchanged decoders are refused. Sources are never
+modified. Shared model weights and quantization codes/scales are copied without
+loading DiT/Qwen; only identity buffers are rebound.
+
+Use the repo virtualenv interpreter with
+`tools/rebind_moss_image_vae_decoder.py --source-path <full-file-or-index>
+--vae-path <decoder-export> --output-directory <new-directory>`, or POST the
+same three fields (`source_path`, `vae_path`, `output_directory`) to
+`/api/v1/models/moss-image/vae-decoder/rebind`. GET that endpoint for progress;
+DELETE its `/{job_id}` child to cancel the matching job before publication.
+All fields are required; there are no new defaults. Output includes the Full,
+component locators and `decoder_rebind.json`.
+
+A native FLUX.2 replacement is structurally native but has different weights;
+its declaration sets `identity_native=false` and uses the existing plain
+native-codec IO. Rebound Fulls retain bridge/refiner weights and record new
+codec identities. Original refiner resize lineage is archived in the receipt
+rather than relabelled as history against the new codec. New Full training and
+Full resave are CPU verified; optimizer/RNG/source-bound adapter histories are
+not migrated. Select an SF evaluation-x artifact instead of training-y.
+
+Jobs operate offline and leave loaded pipelines untouched. Status is scoped to
+the backend session; successful artifacts/receipts persist, while crash/restart
+recovery is not implemented. Completed/stopped VAE runs and completed/stopped
+MOSS Full runs expose **MOSS decoder反映 · CPU** in the training monitor. Full
+runs offer checkpoint candidates (SF evaluation-x when available); the VAE
+picker offers exports explicitly recorded as encoder-frozen, including EMA/live
+variants. Manual paths remain available. Enter a new output directory, start,
+then copy the verified output path. The global job card shows its input paths
+and ID; cancellation targets that observed ID. Runs whose output directories
+contain active job paths are protected from start/delete/export in this panel.
+Unrelated runs remain operable. Status failures hold actions until verification;
+candidate-list failures still permit manual entry. See
+[decoder rebind acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md)
+and [UI acceptance](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md).
 
 ## Running one
 

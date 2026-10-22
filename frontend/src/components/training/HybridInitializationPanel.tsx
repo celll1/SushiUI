@@ -88,12 +88,13 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
   const busy = pending || active(job);
   const ownJob = samePath(job?.model_path, modelPath);
   const percent = job?.total ? Math.min(100, 100 * (job.completed ?? 0) / job.total) : 0;
-  const packageOutput = architecture === "qwen_image_21" || architecture === "ming_image_01";
+  const packageOutput = architecture === "qwen_image_21" || architecture === "ming_image_01" || architecture === "moss_image";
   if (!supported && settings) return null;
   return <details className="rounded border border-gray-700 p-3 text-xs">
     <summary className="cursor-pointer text-sky-300">Initialize hybrid modules with the native teacher</summary>
     <p className="my-2 text-gray-400">Load this native model in Generate first, with adapters and VAE swap disabled.
       Initialization freezes its existing weights and writes a new checkpoint beside the source.
+      {architecture === "moss_image" && " MOSS writes a new package; original tokenizer, text encoder and VAE assets must remain available. Native floating and INT8 ConvRot sources are supported."}
       {architecture === "qwen_image_21" && " Qwen writes a package directory with this name; original TE/VAE assets must remain available."}
       {architecture === "ming_image_01" && " Ming copies native assets into a new package. Layer initialization uses a native-generated canvas and one layer with the calibration image as reference."}
       {architecture === "iris_3b" && " Iris accepts a native single file or shard index and writes a standalone checkpoint; its text-encoder assets must remain available."}

@@ -659,7 +659,7 @@ def quantile_table(sampler: 'TimestepSampler', points: int = 1025,
         pass
     rng_state = torch.random.get_rng_state()
     try:
-        torch.manual_seed(seed)
+        torch.random.default_generator.manual_seed(seed)
         draws = sampler.sample(_FLATTEN_SAMPLES, torch.device("cpu")).to(torch.float64)
     finally:
         torch.random.set_rng_state(rng_state)

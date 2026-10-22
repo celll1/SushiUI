@@ -51,6 +51,7 @@ N_PARAMS = 6
 class _Probe:
     save_optimizer_state = BaseTrainer.save_optimizer_state
     load_optimizer_state = BaseTrainer.load_optimizer_state
+    _resume_sidecar_path = BaseTrainer._resume_sidecar_path
     _split_saved_optimizer_states = staticmethod(BaseTrainer._split_saved_optimizer_states)
     _merge_named_optimizer_states = staticmethod(BaseTrainer._merge_named_optimizer_states)
     _repartition_optimizer_states = BaseTrainer._repartition_optimizer_states

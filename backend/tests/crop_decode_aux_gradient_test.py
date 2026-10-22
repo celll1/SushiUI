@@ -54,6 +54,8 @@ def _load_prefix(rel_path: str, mod_name: str, tmp_dir: Path):
 
 @pytest.fixture(scope="module")
 def prefix_ops(tmp_path_factory):
+    baseline = subprocess.run(["git", "cat-file", "-e", PRE_FIX_COMMIT + "^{commit}"], cwd=REPO, capture_output=True)
+    if baseline.returncode:pytest.skip("Historical pre-fix commit is absent from this repository history")
     tmp_dir = tmp_path_factory.mktemp("prefix_ops")
     mods = {
         "zimage": _load_prefix("backend/core/training/ops/zimage_ops.py",
@@ -123,9 +125,11 @@ def _trainer(net_attr: str, net, vae, *, crop_on: bool, recon_weight: float = 0.
         crop_decode_loss_snr_range="",
         log_prefix="[test]",
         metrics={},
+        config={},
         **extra,
     )
     setattr(trainer, net_attr, net)
+    if net_attr == "transformer":trainer.transformer_original = net
     trainer.log_extra_metric = lambda k, v: trainer.metrics.__setitem__(k, v)
     return trainer
 

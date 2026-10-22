@@ -226,7 +226,7 @@ def _tiny_vae():
 def _stamp_trainer(vae, dtype=torch.float16):
     stub = SimpleNamespace(
         log_prefix="[Trainer]", model_path="M:/model/sdxl/base_a.safetensors",
-        vae=vae, training_dtype=dtype, arch=SimpleNamespace(name="sdxl"),
+        vae=vae, training_dtype=dtype, arch=SimpleNamespace(name="sdxl"), is_qwen_image_21=False,
     )
     stub._build_cache_namespace = lambda: NAMESPACE
     stub._run_vae_identity = MethodType(BaseTrainer._run_vae_identity, stub)

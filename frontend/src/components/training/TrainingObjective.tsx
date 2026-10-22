@@ -11,7 +11,7 @@ type Props = {
 export default function TrainingObjective({ arch, archLabel, params, defaults, onChange }: Props) {
   const ming = arch === "ming_image_01";
   const iris = arch === "iris_3b";
-  const sigmaNullOption = ming || iris || arch === "qwen_image_21";
+  const sigmaNullOption = ming || iris || arch === "moss_image" || arch === "qwen_image_21";
   if (!defaults) return <p className="text-xs text-gray-500">Loading training objective defaults…</p>;
   const low = params.guidance_loss_weight ?? Number(defaults.guidance_loss_weight);
   const schedule = params.guidance_loss_weight_schedule ??

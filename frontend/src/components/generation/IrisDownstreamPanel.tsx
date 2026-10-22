@@ -85,7 +85,7 @@ export default function IrisDownstreamPanel() {
       </>}
       <label className="block">Attention backend<input className="block bg-gray-800 p-2" value={params.attention_type} onChange={event => update("attention_type", event.target.value)} /></label>
       <button className="rounded bg-blue-600 px-4 py-2 disabled:opacity-50" disabled={!input || !params.model_path.trim()}
-        onClick={() => { if (input) { addToQueue({ type: "iris_downstream", panel: "iris_downstream", params: { ...params, model_path: params.model_path.trim() }, inputImage: input }); setError(null); } }}>Add to queue</button>
+        onClick={() => { if (input) { addToQueue({ type: "iris_downstream", panel: "iris_downstream", prompt: `Iris ${params.task}`, params: { ...params, model_path: params.model_path.trim() }, inputImage: input }); setError(null); } }}>Add to queue</button>
       {active && <button className="ml-2 rounded bg-red-700 px-4 py-2 disabled:opacity-50" disabled={cancelling} onClick={async () => {
         setCancelling(true);
         try { await cancelGeneration(); } catch (reason) { setError(String(reason)); setCancelling(false); }

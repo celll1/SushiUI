@@ -353,7 +353,7 @@ REFUSAL_MARKERS = {
 # text-prefix architectures, repa_sensenova_tap_test.py for the MoT decoder);
 # here they are only excluded from the refusal sweep.
 WIRED_ARCHS = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-               "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b"}
+               "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b", "moss_image"}
 
 
 @pytest.mark.parametrize("arch_name", sorted(ARCH_REGISTRY))

@@ -20,7 +20,7 @@ class ParentAxis(int):
         return value
 
 
-def configure_swap(model, config, architecture, declaration, native_config):
+def configure_swap(model, config, architecture, declaration, native_config, *, install=True):
     """Install the hidden contract after native latent IO has been resized."""
     spec = swap_topology(config, architecture, declaration, native_config)
     if spec is None:
@@ -28,8 +28,10 @@ def configure_swap(model, config, architecture, declaration, native_config):
     from importlib import import_module
     port = import_module('core.models.zimage_residual_unet' if architecture == 'zimage'
                          else f'core.models.{architecture}.residual_unet')
-    port.restore_topology(model, spec)
-    config['dit_rewiring_spec'] = spec
+    if install:
+        port.restore_topology(model, spec)
+        config['dit_rewiring_spec'] = spec
+    return spec
 
 
 def swap_topology(config, architecture, declaration, native_config):
@@ -43,7 +45,7 @@ def swap_topology(config, architecture, declaration, native_config):
                          else f'core.models.{architecture}.residual_unet')
     resolved = native_config()
     counts = {
-        'anima': ('num_blocks',), 'zimage': ('n_layers',), 'ming_image_01': ('n_layers',),
+        'anima': ('num_blocks',), 'zimage': ('n_layers',), 'ming_image_01': ('n_layers',),'moss_image':('num_layers',),
         'qwen_image_21': ('num_layers',), 'krea2': ('num_layers',), 'lens': ('num_layers',),
         'ideogram4': ('num_layers',), 'minit2i': ('depth_double',), 'ltx2': ('num_layers',),
         'minimax_h3': ('num_layers',), 'acestep': ('num_hidden_layers',),
@@ -109,7 +111,7 @@ def resize_tokens(value, height, width, new_height, new_width, *, groups=1):
     return value.reshape(b, groups, d, new_height, new_width).permute(0, 1, 3, 4, 2).flatten(1, 3)
 
 
-def resize_prefix(value, count):
+def resize_prefix(value, count, *, token_count=None):
     old = value.shape[1]
     if old == count:
         return value
@@ -121,10 +123,20 @@ def resize_prefix(value, count):
         return value.repeat_interleave(count//old, 1)
     if old % count == 0:
         return value.reshape(value.shape[0], count, old//count, value.shape[-1]).mean(2)
+    if type(token_count) is int and token_count>0 and old%token_count==count%token_count==0:
+        before,after=old//token_count,count//token_count
+        source=torch.arange(before,device=value.device,dtype=torch.float32)
+        edge=torch.arange(after+1,device=value.device,dtype=torch.float32)*before/after
+        weights=(torch.minimum(source[None]+1,edge[1:,None])-torch.maximum(source[None],edge[:-1,None])).clamp_min(0)/(before/after)
+        # Copy resampling stays within each original condition token.
+        result=torch.einsum('oi,bnid->bnod',weights,value.reshape(value.shape[0],token_count,before,-1).float())
+        return result.reshape(value.shape[0],count,-1).to(value.dtype)
     raise ValueError('Condition copies must align with the parent lattice')
 
 
-def transport_context(value, height, width, prefix, new_height, new_width, new_prefix, *, groups=1, image_first=False):
+def transport_context(value, height, width, prefix, new_height, new_width, new_prefix, *, groups=1, image_first=False, sequence_axis=None):
+    if sequence_axis is not None and (type(sequence_axis) is not int or sequence_axis<0):
+        raise ValueError('Parent context sequence axis must be a nonnegative integer')
     image_count = groups*height*width
     def indices(device, kind):
         if kind == 'prefix':
@@ -140,7 +152,7 @@ def transport_context(value, height, width, prefix, new_height, new_width, new_p
     def visit(item):
         if torch.is_tensor(item):
             shape = item.shape
-            # Positional matrices use their first sequence axis; score masks use both.
+            # Explicit token axes disambiguate square rotary matrices from score masks.
             score_mask = item.ndim >= 3 and shape[-2:] == (prefix+image_count, prefix+image_count)
             sizes = [(prefix+image_count, 'joint'), (image_count, 'image')]
             if prefix:
@@ -150,7 +162,9 @@ def transport_context(value, height, width, prefix, new_height, new_width, new_p
                 if count == 0:
                     continue
                 axes = [axis for axis, size in enumerate(shape) if size == count]
-                if score_mask:
+                if sequence_axis is not None:
+                    axes = [sequence_axis] if sequence_axis<len(shape) and shape[sequence_axis]==count else []
+                elif score_mask:
                     axes = [axis for axis in axes if axis >= item.ndim-2]
                 elif item.ndim == 2 and item.dtype == torch.bool:
                     axes = [1] if shape[1] == count else []
@@ -214,7 +228,12 @@ class ParentTokenIO(nn.Module):
         else:
             image = packet.reshape(b, groups, height, width, p, p, -1).permute(0, 1, 2, 4, 3, 5, 6)
         image = image.reshape(b, groups, height*p, width*p, -1)[..., :self.features.fine_input.in_features]
-        local = self.features.fine_input(image).reshape(b, groups*height*p*width*p, -1)
+        local = self.features.fine_input(image)
+        correction=_state(self).get('local_correction') if _active(self) else None
+        if correction is not None:
+            if correction.shape!=local.shape:raise ValueError('Parent local correction differs from the native pixel grid')
+            local=local+correction.to(local)
+        local=local.reshape(b, groups*height*p*width*p, -1)
         local = resize_tokens(local, height*p, width*p, new_height, new_width, groups=groups)
         factor = self.features.factor
         y = torch.arange(new_height, device=packet.device) % factor
@@ -314,7 +333,7 @@ def install(model, spec, architecture):
             module = ParentTokenIO(incoming, outgoing, layout, grid).to(device=reference.device, dtype=reference.dtype)
         model.add_module(NAME, module)
     module = getattr(model, NAME)
-    module.image_first = architecture in ('zimage', 'ming_image_01')
+    module.image_first = architecture in ('zimage', 'ming_image_01','moss_image')
     if module.grid != grid:
         raise ValueError('Changing parent IO requires a fresh model')
 
@@ -335,7 +354,10 @@ def install(model, spec, architecture):
                              padding=layer.padding, stride=layer.stride).transpose(1, 2)
         elif value.ndim > 3:
             value = value.reshape(value.shape[0], -1, value.shape[-1])
-        _state(module)['packets'].append(value)
+        state=_state(module)
+        if architecture=='moss_image':
+            state['packets']=[value]  # MOSS embeds each batch item separately inside one model call.
+        else:state['packets'].append(value)
 
     def prepare_head(layer, args):
         if not _active(module):

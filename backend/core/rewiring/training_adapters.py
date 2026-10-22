@@ -13,6 +13,9 @@ def register_hybrid_payload(adapter, layers):
     modules = getattr(model, "rewiring_modules", None)
     if modules is None or modules.declaration != spec:
         raise ValueError("Hybrid adapter training requires the resolved structural modules")
+    if not getattr(adapter,'owns_hybrid_payload',True):
+        modules.requires_grad_(False).eval()
+        return
     if "rewiring_modules" in layers:
         raise ValueError("Hybrid structural payload was registered twice")
     from core.training.adapters.base_adapter import LORA_COMPONENT_UNET
@@ -21,6 +24,7 @@ def register_hybrid_payload(adapter, layers):
 
 
 def hybrid_payload_metadata(trainer, layers):
+    if not getattr(getattr(trainer,'adapter',None),'owns_hybrid_payload',True):return {}
     model = getattr(trainer, "transformer", None)
     spec = getattr(model, "_residual_unet_spec", None)
     payload = layers.get("rewiring_modules")

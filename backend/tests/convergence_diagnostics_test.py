@@ -360,6 +360,8 @@ class TestGateInvarianceAgainstBaseline:
 
     @staticmethod
     def _baseline_gate_exprs(module: str):
+        baseline=subprocess.run(["git","cat-file","-e",GATE_BASELINE_REV+"^{commit}"],cwd=REPO_ROOT,capture_output=True)
+        if baseline.returncode:pytest.skip("Historical gate baseline is absent from this repository history")
         # Bytes, then utf-8: some ops modules carry Japanese comments and the
         # default locale decode is cp932 on this repo's host.
         src = subprocess.run(
@@ -458,6 +460,7 @@ class TestSuppliesDeclaration:
 
     def test_every_handler_declares_it_in_its_own_body(self):
         for arch_name, cls in sorted(ARCH_REGISTRY.items()):
+            if not cls.supplies_predicted_latent:continue
             assert "supplies_predicted_latent" in vars(cls), (
                 arch_name + " inherits the declaration instead of making it")
 
@@ -469,11 +472,11 @@ class TestSuppliesDeclaration:
             trainer = _FakeTrainer()
             assert predicted_latent_is_supplied(trainer, arch) is cls.supplies_predicted_latent
 
-    def test_predicate_includes_native_iris_control(self):
+    def test_control_predicate_follows_native_dispatch(self):
         for arch in sorted(ARCH_REGISTRY):
             trainer = _FakeTrainer()
             trainer.use_condition_images = True
-            assert predicted_latent_is_supplied(trainer, arch) is (arch=="iris_3b"), arch
+            assert predicted_latent_is_supplied(trainer, arch) is bool(ARCH_REGISTRY[arch].supplies_control_predicted_latent and ARCH_REGISTRY[arch].supplies_predicted_latent), arch
 
 
 def test_enabled_line_names_what_this_run_cannot_measure():

@@ -61,6 +61,11 @@ class ReLoRATrainer(LoRATrainer):
             raise RuntimeError("ReLoRA resume requires training state to verify merged base history")
         with state_path.open("r", encoding="utf-8") as handle:
             state = json.load(handle)
+        restored=getattr(self,'_moss_relora_restored_merges',None)
+        if getattr(self,'is_moss_image',False) and restored is not None:
+            if restored!=int(state.get('merge_count',0)):
+                raise ValueError('MOSS ReLoRA training state and merged-base companion disagree')
+            return
         if int(state.get("merge_count", 0)) > 0 and not getattr(self,"_iris_relora_resume_base",None):
             raise RuntimeError(
                 "ReLoRA cannot resume after a merge: the checkpoint contains adapter weights "
@@ -148,6 +153,7 @@ class ReLoRATrainer(LoRATrainer):
         quantized_targets = sum(
             count_quantized_linears(getattr(layer, "original_module", None))
             for layer in self.lora_layers.values()
+            if not (getattr(self,'is_moss_image',False) and getattr(layer,'_moss_frozen_qwen',False))
         )
         if quantized_targets:
             raise ValueError(
@@ -229,6 +235,9 @@ class ReLoRATrainer(LoRATrainer):
         Returns:
             True if merge should occur
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_accumulation import recipe,should_merge
+            if recipe(self) is not None:return should_merge(self,global_step,epoch)
         if self.relora_merge_unit == "steps":
             # Step-based: merge at multiples of merge_every
             # Guard: don't merge at step 0 or before first full cycle
@@ -268,16 +277,23 @@ class ReLoRATrainer(LoRATrainer):
         self._save_pre_merge_checkpoint(global_step, epoch)
 
         self._flush_layer_offload_conductors()
-        merged_count = merge_lora_into_base(self.lora_layers)
-        print(f"{self.log_prefix} Merged {merged_count}/{len(self.lora_layers)} LoRA layers into base model")
+        merge_layers=self.lora_layers
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora import collect_merge,commit_merge
+            from core.models.moss_image.relora_structural import split_layers
+            merge_layers,_=split_layers(self.lora_layers)
+            moss_merge=collect_merge(self)
+        merged_count = merge_lora_into_base(merge_layers)
+        if getattr(self,'is_moss_image',False):commit_merge(self,moss_merge,merged_count)
+        print(f"{self.log_prefix} Merged {merged_count}/{len(merge_layers)} LoRA layers into base model")
 
-        reinitialize_lora(self.lora_layers)
+        reinitialize_lora(merge_layers)
         if getattr(self,"is_iris_3b",False):
-            for conductor in self._layer_offload_conductors():
-                conductor.invalidate_cached_weights()
+            for conductor in self._layer_offload_conductors(): conductor.invalidate_cached_weights()
         print(f"{self.log_prefix} Reinitialized LoRA layers (A=kaiming, B=zeros)")
 
-        trainable_param_ids = self._get_trainable_param_ids()
+        trainable_param_ids = ({id(p) for layer in merge_layers.values() for p in layer.parameters() if p.requires_grad}
+            if getattr(self,'is_moss_image',False) else self._get_trainable_param_ids())
         optimizers=[self.optimizer]
         if self.fused_optimizer_groups is not None:
             optimizers.extend(optimizer for optimizer in self.fused_optimizer_groups.optimizers
@@ -326,6 +342,8 @@ class ReLoRATrainer(LoRATrainer):
 
         if self.relora_merge_unit == "epochs":
             self._last_merge_epoch = epoch
+
+        if getattr(self,'is_moss_image',False):self._moss_relora_last_merge_step=global_step
 
         # Free CUDA cache after merge cycle
         torch.cuda.empty_cache()
@@ -573,6 +591,10 @@ class ReLoRATrainer(LoRATrainer):
                 device=torch.device(self.device)
                 state["relora_rng_state"]={"cpu":torch.random.get_rng_state().tolist(),
                     "cuda":torch.cuda.get_rng_state(device).tolist() if device.type=="cuda" else None}
+            if getattr(self,'is_moss_image',False):
+                from core.models.moss_image.relora_accumulation import capture
+                value=capture(self)
+                if value is not None:state['moss_relora_accumulation']=value
 
             with open(state_file, 'w') as f:
                 json.dump(state, f, indent=2)
@@ -600,6 +622,9 @@ class ReLoRATrainer(LoRATrainer):
         self._relora_optimizer_reset = state.get('relora_optimizer_reset')
         if getattr(self, "is_iris_3b", False):
             self._iris_relora_completed_batch = (state['global_step'], state['epoch'], state['batch_idx'])
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_accumulation import restore
+            restore(self,state)
 
         if self.merge_count > 0:
             print(f"{self.log_prefix} Restored ReLoRA state: merge_count={self.merge_count}")

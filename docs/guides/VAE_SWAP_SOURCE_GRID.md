@@ -62,6 +62,7 @@ Codec calibration does not establish original-VAE zero-shot equivalence.
 | Port | Native state / hidden transport |
 |---|---|
 | Anima, Flux2, Krea2, Lens, Ideogram4, Z-Image, Qwen-Image 2.1, Ming | Native latent IO, parent image grid, joint condition copies and native patch readout |
+| MOSS-Image | C-outer packed 2x2 native target latents, calibrated flow boundaries, parent image grid with image-first RoPE and variable text-prefix transport; tiny Full export/reload/resume and adapter inheritance verified on CPU/CUDA; official-weight swap quality remains unaccepted |
 | MiniT2I | Migrated native patch convolution, parent coordinates inside image/text RoPE, native output patches |
 | SenseNova | Generation decoder hidden lift; immutable understanding KV copied per parent phase; understanding execution remains native |
 | SD1.5, SDXL, Chimera | Fine outer convolutional features, phase-wise convolution, native coarse middle and native output grid |

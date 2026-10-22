@@ -1,0 +1,28 @@
+# MOSS Full training inference export (2026-10-18)
+
+The existing `training_export_format=int8_convrot` now accepts MOSS Full runs. It uses the existing normal-completion job hook and stopped/completed-run manual REST API. No new default was added. GPU was unavailable and neither polled nor used.
+
+| Surface | Implemented / CPU evidence | Boundary |
+|---|---|---|
+| API / configuration | Real ASGI create, params, edit and YAML preflight; manual export route and asynchronous job; Full-only strict enum | No live-run export; automatic hook remains after normal completion, with retryable separate status on failure |
+| Conversion | Eligible DiT/caption-block Linear weights, K divisible by 256; tensor-at-a-time reads and common sharded writer; reconstructed relative L2 <=0.05 gate | Quantization loss remains; this is a weight reconstruction bound, not output quality acceptance |
+| Source retention | Source weights, optimizer/state sidecars retained bytewise; replacement restores the prior published export on conversion/publication failure | Original download weights are not reintroduced; trained floating checkpoints remain the continuation source |
+| Existing packed layers | Frozen ConvRot codes/scales/markers retained bytewise; decoded execution policy is preserved | Full TE-only can export its packed body without re-quantizing it |
+| Companions | Bundled Full Qwen and native VAE retain stored tensors/precision; external component locators become absolute; tokenizer identity checked | This export compresses DiT/caption blocks, not bundled Qwen; external components remain required when unbundled |
+| Structure | Native/gated/parent/hybrid/parent-hybrid metadata and extra floating payload preserved; single/sharded input/output reload | Existing codec/topology contracts remain enforced; no migration is performed |
+| Refiner | FP32 refiner payload retained; packed inference requires a validated decoded-weight declaration; fresh-loader dense-weight oracle and actual generation in five layouts | Grad-enabled packed refiner execution remains refused; Full training must explicitly materialize owned weights; adapters/reuse/block swap retain their prior refusals |
+| Full TE + refiner | Joint, refiner-only and base-only ownership, Qwen updates and correct body/refiner freezing; checkpointed ordinary continuation and subsequent export | Base-only starts from an equipped trained refiner, never a newly attached zero branch; other dtype/MNT/GAS combinations remain separately bounded |
+| Metadata / UI | Format/source/step/epoch flow into generation provenance; existing image-detail JSON displays it; export selector, config transport, manual action and status polling expose MOSS | Owner build/type-check and live UI acceptance pending |
+
+Before publication the exporter checks shard locality/map completeness, quantization markers/scales, the meta-constructed transformer tensor shapes, complete bundled Qwen shapes and component/tokenizer locators. Conversion is staged under the run output and published as a separate `exports/int8_convrot` directory containing a selectable safetensors file or index and its component sidecar. Linked destinations and an unfinished prior replacement are refused. A failure aborts the staged writer and leaves the resumable checkpoint unchanged.
+
+The export also exposed two previously untested Full TE/refiner defects. The model-only parked-parameter recipe attempted to resolve Qwen parameter IDs through the transformer; it now excludes the independently owned TE group. Refiner-only mode previously wrapped the entire backbone in no-grad, cutting explicitly owned Qwen gradients. It now retains autograd only when conditioning requires gradients, keeping all DiT parameters frozen. A scoped execution flag lets the existing gradient-checkpointing option work through that frozen backbone and restores the previous flag on exit. The legacy frozen-conditioner route retains its no-grad behavior.
+
+Refiner quantized inference is deliberately decoded-weight execution. The same saved packed weights are independently loaded into a second model and physically materialized for an ordinary Linear oracle; parent IO is freshly installed on both models. A Python deepcopy of the parent-hook context does not establish an independent native forward context and is not used as the oracle.
+
+The frontend review covers existing API types/defaults, preset/edit restoration, Full-only submission, architecture discovery, manual export busy/error handling and poll teardown. No server was started/restarted, and no frontend build/type-check was run. Overall MOSS integration remains active; official-size GPU performance, quantization quality, convergence and remaining option combinations are pending.
+
+
+Verification: **249 CPU passes**, including **31 dedicated export cases**, in 158.58 seconds. A follow-up of the three source/precision variants verifies the newly added generation provenance (3 passes). Frontend helpers pass **29 tests** and **12 TS/TSX syntax transpiles**; these are not owner build/type-check. Changed Python compiles and all changed production modules plus API/BaseTrainer import with CUDA untouched. The new official SFT API example passes header-only public/direct preflight; no official-weight training was started. OpenAPI/default checks and `git diff --check` pass.
+
+See the machine-readable receipt（非公開証跡） and regenerated [405-default / 445-row implementation table](data/moss_training_options_2026-10.md). The export field moves from pending/refused to conditional acceptance; remaining pending/refused rows are 58, while shared but unexhausted rows remain 89.

@@ -282,6 +282,14 @@ class Lion8bit_RingBuffer(Optimizer):
             print(f"[Lion8bit_RingBuffer] Allocated unquantized {p.dtype} state for {p.shape} "
                   f"({state_mem_mb:.2f} MB on GPU)")
 
+        state['step'] = 0
+
+    def _advance_param_step(self, state: dict, *, fallback=None) -> int:
+        """Legacy owners use the pre-update global clock until first anchored."""
+        previous = self.step_count if fallback is None else fallback
+        state['step'] = int(state.get('step', previous)) + 1
+        return state['step']
+
     def _load_state_dict_uint8(self, state_dict):
         """
         Load optimizer state while preserving UINT8 dtypes.
@@ -384,13 +392,9 @@ class Lion8bit_RingBuffer(Optimizer):
         self.__setstate__({"state": state, "param_groups": param_groups})
 
     def state_dict(self):
-        """
-        Override state_dict to include Schedule-Free/RAdam specific state.
-
-        PyTorch's default Optimizer.state_dict() only saves state and param_groups,
-        but Schedule-Free and RAdam need additional counters (k, weight_sum, lr_max).
-        """
+        """Persist optimizer clocks alongside parameter state."""
         state_dict = super().state_dict()
+        state_dict['step_count'] = self.step_count
 
         if self.schedule_free or self.use_radam:
             state_dict['k'] = self.k
@@ -402,14 +406,20 @@ class Lion8bit_RingBuffer(Optimizer):
         return state_dict
 
     def load_state_dict(self, state_dict):
-        """
-        Override load_state_dict to restore Schedule-Free/RAdam specific state.
-
-        This calls our custom UINT8-preserving load_state_dict
-        and then restores our additional counters.
-        """
-        # First, call our custom load_state_dict for UINT8 preservation
+        """Restore UINT8 state and anchor legacy owner clocks before updates."""
         self._load_state_dict_uint8(state_dict)
+
+        # Old native Lion saves had no global clock; explicit owner ages bound it.
+        if 'step_count' in state_dict:
+            self.step_count = int(state_dict['step_count'])
+        else:
+            self.step_count = max(
+                (int(state.get('step', 0)) for state in self.state.values() if isinstance(state, dict)),
+                default=0,
+            )
+        for state in self.state.values():
+            if isinstance(state, dict) and state:
+                state.setdefault('step', self.step_count)
 
         # Restore Schedule-Free/RAdam specific state
         if 'k' in state_dict:
@@ -537,6 +547,7 @@ class Lion8bit_RingBuffer(Optimizer):
                     self._init_param_state(p)
 
                 state = self.state[p]
+                param_step = self._advance_param_step(state, fallback=self.step_count - 1)
 
                 # ============================================================
                 # Stochastic Rounding for BF16 Parameters
@@ -591,7 +602,7 @@ class Lion8bit_RingBuffer(Optimizer):
                             state['absmax'],
                             beta1, beta2, 0.0,          # eps unused in Lion
                             lr, weight_decay, 1.0,      # gnorm_scale
-                            self.step_count,
+                            param_step,
                             self.cautious               # Cautious masking
                         )
 
@@ -602,6 +613,7 @@ class Lion8bit_RingBuffer(Optimizer):
                     # Interpolate: c_t = β1 * m_{t-1} + (1 - β1) * g_t
                     c_t = beta1 * exp_avg + (1 - beta1) * grad
 
+                    if self.cautious:c_t = c_t * (c_t * grad > 0)
                     update = torch.sign(c_t)
                     p_for_update.mul_(1 - lr * weight_decay).add_(update, alpha=-lr)
 
@@ -703,6 +715,7 @@ def register_lion8bit_fused_backward(optimizer, model):
             else:
                 p_fp32 = None
 
+            param_step = optimizer._advance_param_step(state)
             optimizer.ext.lion_8bit_update(
                 p_fp32 if p_fp32 is not None else param,
                 grad,
@@ -710,7 +723,7 @@ def register_lion8bit_fused_backward(optimizer, model):
                 state['absmax'],
                 beta1, beta2, 0.0,  # eps unused
                 lr, weight_decay, 1.0,  # gnorm_scale
-                optimizer.step_count + 1,  # +1 because hook runs before step()
+                param_step,
                 optimizer.cautious          # cautious masking (matches step())
             )
 

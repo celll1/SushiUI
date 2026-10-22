@@ -3,6 +3,10 @@ import OrderedSampleReferences from "../training/OrderedSampleReferences";
 import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
 
+import RuntimeTextQuantization from "./RuntimeTextQuantization";
+import { runtimeInt8Description } from "@/utils/archConstraints";
+
+
 import type { Img2ImgParams as ApiImg2ImgParams } from "@/utils/api";
 
 import { useState, useEffect, useCallback, useRef } from "react";
@@ -48,6 +52,8 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import MossImageCacheControls from "../common/MossImageCacheControls";
+import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
@@ -121,6 +127,7 @@ interface Img2ImgParams extends ApiImg2ImgParams {
 const DEFAULT_PARAMS: Img2ImgParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -314,9 +321,11 @@ const IMG2IMG_OPTIONS_TAB_KEYS: Record<Img2ImgOptionsTabId, (keyof Img2ImgParams
     "spectrum_window_size",
     "spectrum_flex_window",
     "spectrum_tail",
+    "spectrum_max_cache",
     "fbcache_enable",
     "fbcache_threshold",
     "fbcache_warmup_steps",
+    "fbcache_cache_branch",
   ],
   post_process: [
     "color_flatten_strength",
@@ -440,6 +449,11 @@ interface Img2ImgPanelProps {
 export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   const { modelInfo, isBackendReady, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, videoFrameSliderMax, sliderBounds } = useStartup();
   const [params, setParams] = useState<Img2ImgParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type, params.moss_image_options]);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
   // Video output (produced when a video model is loaded / img2vid queue item).
@@ -551,6 +565,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   const [isMounted, setIsMounted] = useState(false);
   // Keep the legacy response shape locally while reading the shared SSOT. This
   // panel no longer issues its own GET /models/current on mount or model change.
+  const mossSwapMaximum = useMossImageBlockSwap(modelInfo, params, setParams);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
   useEffect(() => {
     setParams((prev) => {
@@ -788,6 +803,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   // SENSENOVA_MAX_REFERENCE_IMAGES (backend/core/pipeline_backends/sensenova.py).
   // FLUX.2 has no backend-enforced cap; 10 is this UI's own upload-grid limit.
   const isSenseNovaModel = currentModelInfo?.model_info?.type === "sensenova";
+  const isMossImageModel = currentModelInfo?.model_info?.type === "moss_image";
   const isQwenImage21Model = currentModelInfo?.model_info?.type === "qwen_image_21";
   const isMingImageModel = currentModelInfo?.model_info?.type === "ming_image_01";
   // Qwen accepts ten images total; Img2Img already consumes one primary image.
@@ -2973,6 +2989,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         sensenova_mot_phase_eviction: mainParams.sensenova_mot_phase_eviction, // Inherit SenseNova U1.5 per-phase weight-half CPU eviction
         sensenova_kv_cache_streaming: mainParams.sensenova_kv_cache_streaming, // Inherit SenseNova U1.5 per-layer KV cache CPU streaming
         ming_image_01_layers: mainParams.ming_image_01_layers,
+        moss_image_options: mainParams.moss_image_options,
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
@@ -2995,6 +3012,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         fbcache_enable: mainParams.fbcache_enable, // Inherit First Block Cache
         fbcache_threshold: mainParams.fbcache_threshold,
         fbcache_warmup_steps: mainParams.fbcache_warmup_steps,
+        fbcache_cache_branch: mainParams.fbcache_cache_branch,
         spectrum_w: mainParams.spectrum_w,
         spectrum_w_decay: mainParams.spectrum_w_decay,
         spectrum_delta_cap: mainParams.spectrum_delta_cap,
@@ -3479,7 +3497,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
 
     acceleration: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {supportsSpectrum && (
+        {loadedArch === "moss_image" && <MossImageCacheControls value={params} defaults={generationDefaults?.img2img}
+          maximumJointBlock={mossSwapMaximum} supportsSpectrum={supportsSpectrum} supportsFbcache={supportsFbcache}
+          onChange={patch => setParams(previous => ({ ...previous, ...patch }))} />}
+        {supportsSpectrum && loadedArch !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2">
           <input
@@ -3568,7 +3589,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </div>
         )}
 
-        {supportsFbcache && (
+        {supportsFbcache && loadedArch !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2 mt-2">
           <input
@@ -3628,7 +3649,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             onChange={(e) => setParams({ ...params, flatten_in_loop: e.target.checked })}
             className="rounded"
           />
-          <label htmlFor="flatten_in_loop_i2i" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; SD/SDXL only for now.">
+          <label htmlFor="flatten_in_loop_i2i" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; Supported by SD/SDXL and MOSS.">
             In-loop background flatten（背景ベタ塗り化）
           </label>
         </div>
@@ -3637,7 +3658,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Number of final denoise steps to apply the correction on; more = flatter background but more subject-detail change and +decode/encode cost per step.">
               Flatten last N steps
               <NumberInput min={1} max={16} step={1}
-                value={params.flatten_in_loop_last_steps ?? 3}
+                value={params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps}
                 defaultValue={3}
                 placeholder="3"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_last_steps: v })}
@@ -3646,7 +3667,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Minimum fraction of the image the detected flat region must cover; below it the feature is a no-op (protects textured backgrounds).">
               Min region fraction
               <NumberInput min={0.005} max={0.5} step="any" parse="float"
-                value={params.flatten_in_loop_min_region ?? 0.02}
+                value={params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region}
                 defaultValue={0.02}
                 placeholder="0.02"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_min_region: v })}
@@ -3732,19 +3753,19 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 ]}
               />
             </div>
-            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
+            {((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 {currentModelInfo?.model_info?.type === "flux2" ? "FLUX.2" : "Z-Image"} quantization can reduce VRAM significantly. Text encoder ({currentModelInfo?.model_info?.type === "flux2" ? "Qwen3" : "Gemma2 3.4B"}) is particularly large.
                 </p>
-                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     Transformer FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+                {!isIrisGeneration && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
-                    INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                    {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                   </p>
                 )}
               </div>
@@ -3765,17 +3786,17 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 options={unetQuantizationOptions(archCapabilities, currentModelInfo?.model_info?.type as string | undefined)}
               />
             </div>
-            {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+            {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
               <div className="bg-yellow-900/20 border border-yellow-600/30 rounded-lg p-3">
                 <p className="text-xs text-yellow-200">
                   ⚠️ Quantization reduces VRAM but may affect quality. FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization. Original model kept on CPU.
                 </p>
               </div>
             )}
-            {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+            {!isIrisGeneration && params.unet_quantization === "int8" && (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                 <p className="text-xs text-blue-200">
-                  INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                  {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                 </p>
               </div>
             )}
@@ -3792,6 +3813,13 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.unet_quantization ?? null}
           textValue={params.text_encoder_quantization ?? null}
+        />
+        <RuntimeTextQuantization
+          caps={archCapabilities}
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          value={params.text_encoder_quantization}
+          transformerValue={params.unet_quantization}
+          onChange={(value) => setParams({ ...params, text_encoder_quantization: value })}
         />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}
@@ -3826,6 +3854,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </div>
         {params.vae_tiling && (
           <>
+          {modelInfo?.type === "moss_image" && <p className="text-xs text-gray-500 ml-6">MOSS rounds budgets down to its tile grid; context uses Blend when the budget is too small. Actual settings are saved with the image.</p>}
           <div className="flex items-center gap-2 mt-1 ml-6">
             <label htmlFor="vae_tile_threshold" className="text-xs text-gray-400">Tile threshold (px)</label>
             <NumberInput
@@ -3955,10 +3984,10 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
               <div className="space-y-3 mt-2 p-3 bg-blue-900/20 border border-blue-600/30 rounded-lg">
                 <Slider
                   label="Blocks to Swap"
-                  min={1}
-                  max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
+                  min={mossSwapMaximum === undefined ? 1 : 0}
+                  max={mossSwapMaximum ?? currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                   step={1}
-                  value={params.blocks_to_swap || 20}
+                  value={params.blocks_to_swap ?? 20}
                   onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
                 />
                 <div className="flex items-center gap-2">
@@ -4228,6 +4257,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <MossImageControls mode="img2img" value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArch === "qwen_image_21" && (
@@ -4664,7 +4695,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         </Card>}
 
         {/* Native edit / reference-conditioning images. */}
-        {!isIrisGeneration && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isMossImageModel || isQwenImage21Model || isMingImageModel || isMossImageModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"
@@ -4673,6 +4704,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 ? "Ming Image 0.1 (Reference Images)"
                 : isQwenImage21Model
                 ? "Qwen-Image 2.1 (Reference Images)"
+                : isMossImageModel
+                ? "MOSS-Image (Reference Images, Experimental)"
                 : isSenseNovaModel
                 ? "SenseNova U1.5 (Reference Images)"
                 : "Vision Encoder (Reference Images)"
@@ -4689,6 +4722,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             }
           >
             <div className="space-y-3">
+              {isMossImageModel && <p className="text-xs text-gray-400">References condition the positive branch through a saved or resident SigLIP2 asset, otherwise native Qwen. Resident selections must match saved assets. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

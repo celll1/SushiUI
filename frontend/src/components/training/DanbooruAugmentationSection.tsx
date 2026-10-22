@@ -12,12 +12,18 @@ interface DanbooruAugmentationSectionProps {
   params: TrainingRunCreateRequest;
   updateParam: UpdateParam;
   notice?: string | null;
+  journaledCrops?: boolean;
+  journaledConcept?: boolean;
+  retainedPixels?: boolean;
 }
 
 export default function DanbooruAugmentationSection({
   params,
   updateParam,
   notice,
+  journaledCrops,
+  journaledConcept,
+  retainedPixels,
 }: DanbooruAugmentationSectionProps) {
   return (
     <div className="border border-gray-700 rounded p-4 space-y-3">
@@ -31,9 +37,19 @@ export default function DanbooruAugmentationSection({
       </label>
       <p className="text-xs text-gray-500">
         Fetch extra training images from Danbooru during training and inject them as samples
-        (interrupt-batch). No vocabulary expansion. Requires an effective Latent Encoding Mode
-        swap_onthefly or onthefly_gpu.
+        (interrupt-batch). No vocabulary expansion. {journaledCrops || journaledConcept
+          ? (journaledCrops ? "MOSS epoch crops encode latents on the fly. " : "MOSS online concepts use ordinary bucket or area-fit geometry and on-the-fly latents. Control accepts resize, center-crop or random-crop pixel fitting. ") + " Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup counts recorded complete-epoch batches; future step totals are estimates until collection. Concept ordering uses ordinary plus captured sources for classification, replay and exposure multipliers. Collection intervals count ordinary-only concept batches; regrouping can increase or decrease the final batch count."
+          : "Requires Latent Encoding Mode swap_onthefly or onthefly_gpu."}
       </p>
+      {params.danbooru_aug_enable && params.repa_enable && params.latent_encoding_mode === "swap_onthefly" && (
+        <p className="text-xs text-gray-400">
+          {journaledCrops || journaledConcept
+            ? "REPA reads the saved online source images. Keep .moss-online with checkpoints when moving the run."
+            : retainedPixels
+              ? "Outpaint keeps source pixels available for REPA until conditioning is built. Online scheduling remains volatile without a journal."
+              : "Ephemeral injected images train without REPA in buffered latent mode; ordinary dataset images retain REPA."}
+        </p>
+      )}
 
       {params.danbooru_aug_enable && notice && <p className="text-xs text-blue-300">{notice}</p>}
       {params.danbooru_aug_enable && (
@@ -88,13 +104,13 @@ export default function DanbooruAugmentationSection({
               onChange={(v) => updateParam("danbooru_aug_injection_interval", v)} step={1} />
             <NumField label="Injection ratio (x batch)" value={params.danbooru_aug_injection_ratio}
               onChange={(v) => updateParam("danbooru_aug_injection_ratio", v)} step={0.1} />
-            <NumField label="Min score" value={params.danbooru_aug_min_score}
+            <NumField label="Min score (0=unfiltered)" value={params.danbooru_aug_min_score}
               onChange={(v) => updateParam("danbooru_aug_min_score", v)} step={1} />
-            <NumField label="Max posts / query" value={params.danbooru_aug_max_posts_per_query}
+            <NumField label="Max candidates / query / cycle" value={params.danbooru_aug_max_posts_per_query}
               onChange={(v) => updateParam("danbooru_aug_max_posts_per_query", v)} step={1} />
             <NumField label="API interval (s)" value={params.danbooru_aug_api_interval}
               onChange={(v) => updateParam("danbooru_aug_api_interval", v)} step={0.1} />
-            <NumField label="DL speed (KB/s)" value={params.danbooru_aug_dl_speed_kbps}
+            <NumField label="DL cap (KiB/s; 0=off)" value={params.danbooru_aug_dl_speed_kbps}
               onChange={(v) => updateParam("danbooru_aug_dl_speed_kbps", v)} step={1} />
             <div>
               <label className="block text-xs text-gray-400 mb-1">Buffer size (blank=auto)</label>
@@ -111,6 +127,10 @@ export default function DanbooruAugmentationSection({
             <NumField label="Max caption tags (0=all)" value={params.danbooru_aug_max_caption_tags}
               onChange={(v) => updateParam("danbooru_aug_max_caption_tags", v)} step={1} />
           </div>
+
+          <p className="text-xs text-gray-500">
+            Candidate limits include invalid and duplicate posts. Filters and buffer capacity can reduce downloads.
+          </p>
 
           {/* Download-speed safety (throttle/ban avoidance) */}
           <div className="border-t border-gray-700 pt-3 mt-1 space-y-2">
@@ -129,7 +149,7 @@ export default function DanbooruAugmentationSection({
             </p>
             {params.danbooru_speed_check_enable && (
               <div className="grid grid-cols-2 gap-2">
-                <NumField label="Degraded below (KB/s)" value={params.danbooru_speed_degraded_kbps}
+                <NumField label="Degraded below (KiB/s)" value={params.danbooru_speed_degraded_kbps}
                   onChange={(v) => updateParam("danbooru_speed_degraded_kbps", v)} step={1} />
                 <NumField label="Slow streak to trip" value={params.danbooru_speed_min_slow_streak}
                   onChange={(v) => updateParam("danbooru_speed_min_slow_streak", v)} step={1} />
@@ -190,7 +210,9 @@ export default function DanbooruAugmentationSection({
               per-dataset caption processing). */}
           <div className="border-t border-gray-700 pt-3 mt-1 space-y-3">
             <p className="text-xs text-gray-400">
-              Caption tag shuffle / dropout for injected samples (separate from per-dataset caption processing)
+              Caption tag shuffle / dropout for injected samples (separate from per-dataset caption processing).
+              The larger protected-prefix setting keeps category-ordered tags from tag dropout.
+              Whole-caption dropout can still remove the entire caption.
             </p>
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -203,7 +225,7 @@ export default function DanbooruAugmentationSection({
             <div className="grid grid-cols-2 gap-3">
               <NumField label="Shuffle keep first N" value={params.danbooru_aug_shuffle_keep_first_n}
                 onChange={(v) => updateParam("danbooru_aug_shuffle_keep_first_n", v)} step={1} />
-              <NumField label="Keep tokens (token dropout)" value={params.danbooru_aug_keep_tokens}
+              <NumField label="Protect first N tags" value={params.danbooru_aug_keep_tokens}
                 onChange={(v) => updateParam("danbooru_aug_keep_tokens", v)} step={1} />
               <NumField label="Tag dropout rate (0-1)" value={params.danbooru_aug_tag_dropout_rate}
                 onChange={(v) => updateParam("danbooru_aug_tag_dropout_rate", v)} step={0.05} />

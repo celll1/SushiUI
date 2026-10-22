@@ -415,7 +415,7 @@ export const archSupportsFeature = (
 // layout AT RUNTIME, in place, from an ordinary bf16 checkpoint.
 //
 // Read from the capability payload's `runtime_int8_archs`, which the backend
-// serves straight from RUNTIME_INT8_ARCHS — the tuple the converter itself
+// serves straight from runtime_int8_archs() — the tuple the converter itself
 // gates on. There is deliberately no fallback list here: a hardcoded copy is
 // exactly what went stale as architectures were added. While the matrix has not
 // loaded (or on an older backend that does not send the field) the value is not
@@ -462,7 +462,7 @@ export const unetQuantizationOptions = (
   if (archSupportsRuntimeInt8(caps, arch) && allow("int8")) {
     options.push({
       value: "int8",
-      label: "INT8 (in-place, applied once per model load)",
+      label: arch === "moss_image" ? "INT8 ConvRot (CPU, applied once)" : "INT8 (in-place, applied once per model load)",
     });
   }
   return options;
@@ -509,3 +509,25 @@ export const normalizeIrisGenerationSwap = (
     blocks_to_swap: maximum === 0 ? 0 : amount == null ? amount : Math.max(0, Math.min(maximum, amount)),
   };
 };
+
+export const runtimeTextQuantizationOptions = (
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined,
+  value?: string | null,
+): { value: string; label: string; disabled?: boolean }[] => {
+  if (!arch || !caps?.runtime_int8_archs?.includes(arch)
+      || !caps.supported_values?.[arch]?.text_encoder_quantization?.includes("int8")) return [];
+  const options: { value: string; label: string; disabled?: boolean }[] = [
+    { value: "none", label: "None" },
+    { value: "int8", label: arch === "moss_image" ? "INT8 ConvRot (CPU, applied once)" : "INT8" },
+  ];
+  if (value && !options.some(option => option.value === value)) {
+    options.push({ value, label: `${value} (unsupported for this model)`, disabled: true });
+  }
+  return options;
+};
+
+export const runtimeInt8Description = (arch: string | null | undefined): string =>
+  arch === "moss_image"
+    ? "CPU converts each requested floating component to INT8 ConvRot once. Converted weights persist until a forced model reload; None does not restore full precision. Existing quantized checkpoints keep their layout."
+    : "INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint's original precision.";

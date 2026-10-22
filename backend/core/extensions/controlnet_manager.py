@@ -132,6 +132,7 @@ class ControlNetManager:
 
                 with safe_open(file_path, framework="pt", device="cpu") as f:
                     keys = list(f.keys())
+                    is_moss_control=(f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1','moss-image-control-outpaint-v1') and any(key.startswith('encoder.layers.') for key in keys)
 
                     # ControlNet architecture detection based on actual model structures
                     #
@@ -151,7 +152,7 @@ class ControlNetManager:
                     is_t2i_adapter_diffusers = any('adapter.body' in k for k in keys)
                     is_t2i_adapter_original = any(k.startswith('body.') for k in keys)
 
-                    is_controlnet = (is_standard_cn_sd15 or is_standard_cn_sdxl or
+                    is_controlnet = (is_moss_control or is_standard_cn_sd15 or is_standard_cn_sdxl or
                                     is_lllite or is_lllite_checkpoint or
                                     is_ip_adapter or is_t2i_adapter_diffusers or
                                     is_t2i_adapter_original)
@@ -321,6 +322,7 @@ class ControlNetManager:
                 from safetensors import safe_open
                 with safe_open(str(full_path), framework="pt", device="cpu") as f:
                     keys = list(f.keys())
+                    if (f.metadata() or {}).get('format') in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1','moss-image-control-outpaint-v1'):return True
             else:
                 import torch
                 state_dict = torch.load(str(full_path), map_location="cpu")
@@ -351,16 +353,20 @@ class ControlNetManager:
             traceback.print_exc()
             return False
 
+    def get_moss_control_config(self,controlnet_path):
+        path=self._resolve_controlnet_path(controlnet_path)
+        if path is None or not path.is_file() or path.suffix!='.safetensors':return None
+        from safetensors import safe_open
+        try:
+            with safe_open(str(path),framework='pt',device='cpu') as handle:metadata=handle.metadata() or {}
+            if metadata.get('format') not in ('moss-image-control-v1','moss-image-control-unet-v1','moss-image-control-codec-v1','moss-image-control-outpaint-v1'):return None
+            import json
+            config=json.loads(metadata['moss_control_config'])
+            return config if type(config.get('num_layers')) is int and config['num_layers']>0 else None
+        except (OSError,ValueError,KeyError):return None
+
     def get_controlnet_layers(self, controlnet_path: str) -> List[str]:
-        """Get layer structure for a ControlNet model
-
-        ControlNet uses Zero Convolution and has:
-        - down_blocks (IN00-IN11): Input blocks
-        - mid_block (MID): Middle block
-        - NO up_blocks: ControlNet doesn't have output blocks (zero convolution ends at mid)
-
-        Returns list like: ['IN00', 'IN01', ..., 'IN11', 'MID']
-        """
+        """Return native MOSS block/summary or standard ControlNet port labels."""
         full_path = self._resolve_controlnet_path(controlnet_path)
 
         if full_path is None:
@@ -372,6 +378,11 @@ class ControlNetManager:
             return control_layers(inspect_control(full_path))
 
         try:
+            native=self.get_moss_control_config(controlnet_path)
+            if native is not None:
+                from safetensors import safe_open
+                with safe_open(str(full_path),framework='pt',device='cpu') as handle:has_global='moss_control_global' in (handle.metadata() or {})
+                return [f'MMB{index:02d}' for index in range(native['num_layers'])]+(['GLOBAL'] if has_global else [])
             # Standard ControlNet has 12 input blocks + 1 middle block
             # IN00-IN11 correspond to down_blocks.0-11
             # MID corresponds to mid_block

@@ -15,7 +15,7 @@ CONCEPT_ORDER_SUPPORT = {
     arch: _IMAGE for arch in (
         "iris_3b", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
         "minit2i", "krea2", "qwen_image_21", "ming_image_01", "sensenova",
-        "sensenova_sdxl_chimera",
+        "sensenova_sdxl_chimera", "moss_image",
     )
 }
 for _arch in ("ltx2", "minimax_h3", "acestep"):
@@ -23,6 +23,7 @@ for _arch in ("ltx2", "minimax_h3", "acestep"):
         "Concept ordering requires image samples; clip/audio duration batching is not supported")
 CONCEPT_ORDER_SUPPORT["yue2"] = ConceptOrderSupport(False,
     "YuE2's token-native ABC loop has no occurrence-aware concept batch plan or caption encoder")
+
 
 
 def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dataset_configs=(), training_method=None):

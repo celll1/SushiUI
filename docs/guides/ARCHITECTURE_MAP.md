@@ -1,15 +1,15 @@
 # Architecture Map
 
-The backend drives **18 architectures**: 13 image (SD1.5, SDXL, Z-Image, Flux2,
+The backend drives **19 architectures**: 14 image (SD1.5, SDXL, Z-Image, Flux2,
 Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5,
-SenseNova SDXL Chimera, Ming-Image 0.1), 2 video that also
+SenseNova SDXL Chimera, Ming-Image 0.1, MOSS-Image), 2 video that also
 generate audio jointly (LTX-2.3, MiniMax-H3) and 3 audio (ACE-Step 1.5,
 MiniMax Music 3, YuE2). `ModelType` in `backend/core/model_loader.py` is the
 authoritative generation list. `ARCH_REGISTRY` in
 `backend/core/training/arch/__init__.py` is the authoritative
 *training-capable* list (a module-level assertion pins it against the
-trainer's cache-namespace keys) — it has 17 entries; MiniMax Music 3 is
-generation-only, while YuE2 exposes ABC-planner LoRA only. See
+trainer's cache-namespace keys) — it has 18 entries, including MOSS; MiniMax Music 3 is
+generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA, while YuE2 exposes ABC-planner LoRA only. See
 `docs/guides/MINIMAX_MUSIC3_DESIGN.md` and the
 `yue2` row in `docs/guides/MODEL_FACTS.md` for those boundaries.
 `docs/guides/MODEL_FACTS.md` holds the
@@ -17,10 +17,10 @@ per-architecture facts.
 Ming has a staged native training handler; shared dataset/loop/resume integration remains pending and its training methods are unavailable.
 
 Ming-Image 0.1 has native Design/Layer generation and package inspection
-(`ModelType` has 18 entries). Native CPU integration is verified; official-weight
+(`ModelType` has 19 entries). Native CPU integration is verified; official-weight
 GPU acceptance and the common trainer remain pending. See
 `docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered RGBA
-image layers, not video; the training registry still has 16 handlers.
+image layers, not video; the training registry has 18 handlers, including MOSS.
 
 ## Directory tree (top 2 levels + key `backend/core` modules)
 

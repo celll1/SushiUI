@@ -14,11 +14,13 @@ class DepthPort:
     zero_outputs: tuple[str, ...]
 
     def linear_projection(self, block):
-        if self.architecture not in ('anima', 'qwen_image_21', 'krea2'):
+        if self.architecture not in ('anima', 'qwen_image_21', 'krea2', 'moss_image'):
             raise ValueError(f'Analytical folding is unsupported for {self.architecture}: terminal output has nonlinear normalization')
         return self.zero_outputs[-1], block.get_submodule(self.zero_outputs[-1])
 
     def terminal_gate(self, block, arguments):
+        if self.architecture == 'moss_image':
+            return arguments['modulation'].unbind(1)[5][:, None]
         if self.architecture == 'anima':
             modulation = block.adaln_modulation_mlp(arguments['emb_B_T_D'])
             if block.use_adaln_lora:
@@ -77,6 +79,9 @@ class DepthPort:
         if any(p.device.type == 'meta' or p.dtype not in (torch.float32, torch.float16, torch.bfloat16)
                for p in model.parameters()):
             raise ValueError('Depth conversion requires materialized floating native weights')
+        if self.architecture=='moss_image':
+            from core.models.moss_image.depth_conversion import validate_source
+            validate_source(model)
         for block in blocks:
             for path in self.zero_outputs:
                 if not isinstance(block.get_submodule(path), nn.Linear):
@@ -85,6 +90,7 @@ class DepthPort:
 
 
 PORTS = {p.architecture: p for p in (
+    DepthPort('moss_image', 'layers', 'num_layers', 'x', ('proj.o', 'proj.ffn_down')),
     DepthPort('anima', 'blocks', 'num_blocks', 'x_B_T_H_W_D',
               ('self_attn.output_proj', 'cross_attn.output_proj', 'mlp.layer2')),
     DepthPort('qwen_image_21', 'transformer_blocks', 'num_layers', 'hidden_states',

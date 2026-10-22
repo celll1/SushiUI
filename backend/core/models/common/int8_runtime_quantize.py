@@ -82,6 +82,8 @@ __all__ = [
     "INT8_MIN_WORK_N",
     "ARCH_QUANT_POLICY",
     "RUNTIME_INT8_ARCHS",
+    "CONVROT_RUNTIME_INT8_ARCHS",
+    "runtime_int8_archs",
     "QUANTIZED_LINEAR_ARCHS",
     "ARCH_DISPLAY_NAMES",
     "arch_names",
@@ -430,7 +432,30 @@ ARCH_QUANT_POLICY: Dict[str, Dict[str, object]] = {
 RUNTIME_INT8_ARCHS = ("anima", "krea2", "flux2", "ideogram4", "ltx2", "acestep",
                       "zimage", "ming_image_01", "iris_3b")
 
-# Packed loaders can precede runtime conversion; Iris owns a strict native loader/writer.
+# Native ConvRot uses a separate converter and fixed GEMM, not mixed int8/e4m3.
+CONVROT_RUNTIME_INT8_ARCHS = ("moss_image",)
+
+
+def runtime_int8_archs():
+    return (*RUNTIME_INT8_ARCHS, *CONVROT_RUNTIME_INT8_ARCHS)
+
+
+# Architectures whose LOADERS swap in the weight-only quantized Linear classes
+# (``Fp8Linear`` / ``Int8Linear``), i.e. the archs where a quantized-GEMM path
+# exists to select at all. Kept as a SUPERSET expression rather than collapsed
+# into the tuple above: it was a strict superset while Ideogram 4 had no in-place
+# runtime conversion (its checkpoints ship FP8/nf4 quantized, so it owned
+# quantized Linears all the same), the two sets coincide today, and the next arch
+# whose loader reads a quantized file before its runtime path is wired will make
+# them differ again. Consumed by ``backend/api/quantized_gemm.py``.
+#
+# ``minimax_h3`` is that next arch: its loader swaps 200 ``nn.Linear`` for
+# ``Fp8Linear`` from the released `*_pruned_fp8_scaled` file, and it has no
+# runtime int8 path (see RUNTIME_INT8_ARCHS above). So the two sets are a strict
+# superset relation again, which is why this stays an expression.
+#
+# ``sensenova`` swaps 588 ``nn.Linear`` for ``Int8Linear`` from its own
+# pre-quantized checkpoint and has no runtime int8 path either -- same relation.
 QUANTIZED_LINEAR_ARCHS = tuple(sorted({"iris_3b", "ideogram4", "minimax_h3", "sensenova", *RUNTIME_INT8_ARCHS}))
 
 # Display spelling of an arch id, for user-facing prose only. Every arch that
@@ -455,6 +480,7 @@ ARCH_DISPLAY_NAMES: Dict[str, str] = {
     "sensenova_sdxl_chimera": "SenseNova SDXL Chimera",
     "qwen_image_21": "Qwen-Image 2.1",
     "ming_image_01": "Ming-Image 0.1",
+    "moss_image": "MOSS-Image",
 }
 
 

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const ts = require('../node_modules/typescript');
+const ts = require(process.env.SUSHIUI_TEST_TYPESCRIPT_PATH || '../node_modules/typescript');
 const root = path.resolve(__dirname, '../src/components/training');
 const formText = fs.readFileSync(path.join(root, 'TrainingConfig.tsx'), 'utf8');
 const form = ts.createSourceFile('TrainingConfig.tsx', formText, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -55,7 +55,7 @@ test('the full API request surface has a restore path or explicit separate owner
 
 test('edit restoration and preset transport preserve nondefault Full and Chimera fields', () => {
   const incoming = {
-    full_finetune_dequantize_int8_base: true, training_export_format: 'int8_convrot',
+    full_finetune_dequantize_int8_base: true, training_export_format: 'int8_convrot', vae_swap_token_policy: 'preserve_nd',
     chimera_flow_version: 'v2', chimera_v2_parameterization: 'centered',
     chimera_v2_latent_mean: [0.1, 0.2], chimera_v2_latent_centered_second_moment: [1.1, 1.2],
     chimera_v2_calibration: { source: 'saved' }, qwen_convrot_training_forward: 'dequant',
@@ -100,5 +100,25 @@ test('late capability and optimizer effects cannot rewrite a restored recipe', (
       updateParam: () => assert.fail('saved parameter was rewritten'),
     };
     vm.runInNewContext(transpile(`const effect = ${effect.getText(form)}; effect();`), context);
+  }
+});
+
+
+test('Control TE branch recipe survives delayed architecture discovery in request construction', () => {
+  const callback=declaration(form,'getRequestData').arguments[0];
+  const keys=['lora_rank','lora_alpha','lora_dtype','adapter_algorithm','weight_decompose','adapter_config'];
+  const expressions={};
+  function walk(node) {
+    if(ts.isPropertyAssignment(node) && keys.includes(node.name.getText(form))) expressions[node.name.getText(form)]=node.initializer.getText(form);
+    ts.forEachChild(node,walk);
+  }
+  walk(callback);
+  const input={lora_rank:7,lora_alpha:5,lora_dtype:'fp32',adapter_algorithm:'lokr',weight_decompose:false,adapter_config:{factor:4}};
+  for(const isMossImageModel of [false,true]) for(const trainTextEncoder of [false,true]) for(const trainImageEncoder of [false,true]) {
+    const context={trainingMethod:'controlnet',isMossImageModel,trainTextEncoder,trainImageEncoder,params:input};
+    const declarations=['controlTextRecipe','mossControlText','adapterTraining','lowRankTraining','lowRankRequest'].map(name=>`const ${name}=${declaration(form,name).getText(form)};`).join('\n');
+    const properties=keys.map(key=>`${key}:(${expressions[key]})`).join(',');
+    vm.runInNewContext(transpile(declarations+`\n result={${properties}};`),context);
+    for(const key of keys) assert.deepEqual(context.result[key],(trainTextEncoder || isMossImageModel && trainImageEncoder)?input[key]:undefined,key);
   }
 });

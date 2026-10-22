@@ -4,7 +4,11 @@ New pooled training presets preserve the initial flat prediction through saved
 region gates and native-stream replay. The replay initially adds compute and is
 retired explicitly after evaluating the coarse-only output. See the current
 [source-grid and preservation contract](VAE_SWAP_SOURCE_GRID.md). Existing saved
-topologies retain their operators and hashes.
+topologies retain their operators and hashes. New presets additionally use
+[adaptive parent-detail gates](DIT_ADAPTIVE_DETAIL_SKIP.md): four learned
+coefficients per boundary start as an exact identity correction. Older specs
+without this declaration retain their hashes and behavior; introduction into a
+saved run requires an explicit structure transition.
 
 New presets also select [adaptive detail skips](DIT_ADAPTIVE_DETAIL_SKIP.md).
 Their zero-initialized coefficients preserve the current boundary output while
@@ -396,3 +400,14 @@ The owner accepts inference/training/save-restore functional verification for
 this delivery. The checks above remain the owner's consolidated manual pass;
 quality-recovery training is a separate deferred evaluation. This guide does
 not claim calibrated quality or production acceptance for every architecture/format.
+
+
+### Runtime callback geometry
+
+`run_rewired_stream` passes optional `prefix`, `height` and `width` keywords to
+block callbacks that explicitly declare them. These are the current coarse or
+restored grid, including teacher replay; height includes `grid_groups`.
+Three-argument callbacks remain valid. MOSS Control uses this contract to resize
+native condition features on equipped residual and parent-token grids without
+embedding geometry inside its rotary context. The nested replay oracle lives in
+`backend/tests/dit_rewiring_runtime_test.py`.

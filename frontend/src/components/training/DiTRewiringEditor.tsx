@@ -280,7 +280,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
           onValidated?.(null);
           onChange("configure", { ...current, detail_skip: event.target.value as "identity" | "adaptive_parent_v1" });
         }}>
-        <option value="adaptive_parent_v1">Adaptive parent detail (full parameter)</option>
+        <option value="adaptive_parent_v1">{current.architecture === "moss_image" ? "Adaptive parent detail (structural weights)" : "Adaptive parent detail (full parameter)"}</option>
         <option value="identity">Fixed identity (legacy)</option>
       </select>
     </label>}
@@ -291,7 +291,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
       {" "}Existing checkpoints require an explicit structure transition. Quality improvement requires training.
     </p>}
     <MingGlobalSummary info={info?.ming_partition_global} />
-    {current && !current.token_lift && !current.parent_grid && <label className="block">
+    {current && !current.token_lift && !current.parent_grid && !current.phase_regions?.length && !current.multiscale_regions?.length && <label className="block">
       <input type="checkbox" checked={Boolean(current.preserve_output)}
         disabled={!configuring || pending || hybridEditing}
         onChange={event => {
@@ -302,10 +302,14 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
           onChange("configure", next);
         }} /> Exact native replay during initialization (extra compute; optional)
     </label>}
+    {current && current.regions.length > 0 && !current.token_lift && !current.parent_grid && !current.preserve_output && <p className="text-gray-400">
+      The native coarse path runs immediately. Pooling independent tokens changes the original function;
+      output preservation is approximate and needs calibration and held-out generation review.
+    </p>}
     {current?.preserve_output && <p className="text-gray-400">
-      Native teacher retained: zero region gates preserve the initial prediction, including text and audio paths.
-      Both grids run until held-out prediction and generation checks allow teacher retirement, so this mode initially adds computation.
-      This also applies to nested pooling. Full-parameter training requires Block Swap off.
+      Zero region gates preserve the initial native prediction, including text and audio paths.
+      Active replay runs both grids and adds computation, including nested pooling. Retirement requires held-out prediction and generation checks.
+      Saved checkpoints keep their gates and retirement flags. Full-parameter teacher replay requires Block Swap off.
     </p>}
     {current?.token_lift && <p className="text-gray-400">
       Parent-token lift: fine blocks keep the original Anima token density; the middle region processes parent tokens.
@@ -347,7 +351,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         ? `Checkpoint initialized with a native teacher: ${info.initialization.sample_count} samples, ${info.initialization.phases.reduce((total, phase) => total + phase.updates, 0)} updates, seed ${info.initialization.seed}. This records its origin; weights may have been fine-tuned since initialization.`
         : "Checkpoint initialization lineage is unknown."}
     </p>}
-    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.token_lift || current.parent_grid || current.detail_skip === "adaptive_parent_v1" ? "Parent-token and adaptive detail-skip topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : current.architecture === "iris_3b" ? "Training Block Swap supports Full/LoRA and inherited Standard/LLLite Control full-frame or region training with conventional backward and zero optimizer groups. Encoder replay and ReLoRA/fused updates are refused." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
+    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.architecture === "moss_image" && (current.parent_grid || current.detail_skip === "adaptive_parent_v1") ? "MOSS supports full-parameter training and complete structural LoRA/ReLoRA weights; parent IO requires equipped inheritance, and Control keeps base gates fixed." : current.token_lift || current.parent_grid || current.detail_skip === "adaptive_parent_v1" ? "Parent-token and adaptive detail-skip topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "moss_image" ? "Conventional MOSS block streaming supports partitions, accumulation, EMA and replay; plain fused paths retain their checkpoint and optimizer restrictions. Structural corrections stay resident." : current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : current.architecture === "iris_3b" ? "Training Block Swap supports Full/LoRA and inherited Standard/LLLite Control full-frame or region training with conventional backward and zero optimizer groups. Encoder replay and ReLoRA/fused updates are refused." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
     {info && <DiTParameterSummary counts={info.parameter_counts} plan={plan} spec={current} />}
     {current && <>
       {info?.video_geometry && <p className="my-2 text-gray-400">Spatial grids and skip connections apply independently to each video frame. Frame count and audio tokens stay at native resolution.</p>}

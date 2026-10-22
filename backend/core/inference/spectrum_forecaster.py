@@ -185,12 +185,12 @@ class SpectrumForecaster:
             return 0.0
         return -1.0 + 2.0 * (step_idx - lo) / (hi - lo)
 
-    def record(self, step_idx: int, output: torch.Tensor):
-        """Record an actual-pass output and refit the Chebyshev coefficients (Eq.13)."""
+    def record(self, step_idx: int, output: torch.Tensor, *, coordinate: float | None = None):
+        """Refit using optional physical time; anchor selection still uses step_idx."""
         self._shape = output.shape
         self._dtype = output.dtype
         self._device = output.device
-        self._steps.append(int(step_idx))
+        self._steps.append(int(step_idx) if coordinate is None else float(coordinate))
         # Store in the source dtype (e.g. fp16) to halve memory; the fit casts to fp32.
         self._H.append(output.detach().reshape(-1))
         # Sliding window: drop the oldest anchors beyond max_cache.
@@ -232,11 +232,12 @@ class SpectrumForecaster:
         alpha = (step_idx - s1) / (s1 - s0)
         return h1 + alpha * (h1 - h0)
 
-    def forecast(self, step_idx: int) -> torch.Tensor:
+    def forecast(self, step_idx: int, *, coordinate: float | None = None) -> torch.Tensor:
         """Forecast the denoiser output at a skipped step (Eq.14), mixed with linear."""
         if self._coeffs is None:
             raise RuntimeError("SpectrumForecaster.forecast called before any record()")
-        tau = self._window_tau(step_idx)
+        point = step_idx if coordinate is None else float(coordinate)
+        tau = self._window_tau(point)
         phi = _cheb_row(tau, self._cur_basis, self._device, torch.float32)  # [M1]
         cheb = phi @ self._coeffs                                           # [F] float32
         # OPT-IN per-step decay of the spectral mix weight. When w_decay > 0 the Chebyshev
@@ -251,7 +252,7 @@ class SpectrumForecaster:
         if w_eff >= 0.999:
             out = cheb
         else:
-            lin = self._linear_extrap(step_idx)
+            lin = self._linear_extrap(point)
             out = w_eff * cheb + (1.0 - w_eff) * lin
         # OPT-IN delta-cap (trajectory speed limiter). Bounds how far the forecast may
         # ADVANCE past the last real anchor relative to the actually-observed trajectory
@@ -263,7 +264,7 @@ class SpectrumForecaster:
             s0, s1 = self._steps[-2], self._steps[-1]
             if s1 != s0:
                 v = (self._H[-1].float() - self._H[-2].float()).norm() / abs(s1 - s0)
-                dist = step_idx - s1
+                dist = point - s1
                 if dist > 0 and v > 0:
                     max_delta = float(v) * dist * self.delta_cap
                     h_last = self._H[-1].float()

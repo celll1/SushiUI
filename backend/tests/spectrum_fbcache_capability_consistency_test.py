@@ -20,6 +20,7 @@ def _read(relpath: str) -> str:
 
 # Arch -> implementation file.
 _COMMON_SPECTRUM_FBCACHE_IMPL_FILES = {
+    "moss_image": "backend/core/models/moss_image/inference_cache.py",
     "sd15": "backend/core/pipeline.py",
     "sdxl": "backend/core/pipeline.py",
     "zimage": "backend/core/pipeline_backends/zimage.py",
@@ -73,7 +74,7 @@ def test_no_arch_that_implements_spectrum_is_declared_unsupported():
     from api.arch_capabilities import ARCH_UNSUPPORTED
 
     implementing = _archs_implementing(
-        ('"spectrum_enable"', "build_output_forecaster("), _SPECTRUM_IMPL_FILES)
+        ('"spectrum_enable"', "'spectrum_enable'", "build_output_forecaster("), _SPECTRUM_IMPL_FILES)
     bad = _falsely_unsupported(ARCH_UNSUPPORTED, implementing, "spectrum")
     assert not bad, (
         f"{sorted(bad)} genuinely read spectrum_enable (build_output_forecaster is "
@@ -87,7 +88,7 @@ def test_no_arch_that_implements_fbcache_is_declared_unsupported():
     from api.arch_capabilities import ARCH_UNSUPPORTED
 
     implementing = _archs_implementing(
-        ('"fbcache_enable"', "fbcache_active("), _FBCACHE_IMPL_FILES)
+        ('"fbcache_enable"', "'fbcache_enable'", "fbcache_active("), _FBCACHE_IMPL_FILES)
     bad = _falsely_unsupported(ARCH_UNSUPPORTED, implementing, "fbcache")
     assert not bad, (
         f"{sorted(bad)} genuinely read fbcache_enable (fbcache_active/build_fbcache "

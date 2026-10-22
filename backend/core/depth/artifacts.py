@@ -25,7 +25,10 @@ DTYPES = {torch.float32:'F32', torch.float16:'F16', torch.bfloat16:'BF16', torch
 def describe_source(path, architecture):
     path = Path(path).resolve(strict=True)
     result = dict(root=path, files=[], package=None, metadata={}, config=None, external={})
-    if architecture == 'qwen_image_21' and (path.is_dir() or path.name == 'manifest.json'):
+    if architecture=='moss_image':
+        from core.models.moss_image.depth_conversion import source_description
+        result.update(source_description(path))
+    elif architecture == 'qwen_image_21' and (path.is_dir() or path.name == 'manifest.json'):
         from core.models.qwen_image_21.artifact import load_manifest
         manifest = load_manifest(str(path))
         result.update(root=path if path.is_dir() else path.parent, files=[Path(manifest.transformer)], package='qwen_image_21', manifest=manifest,
@@ -48,7 +51,7 @@ def describe_source(path, architecture):
         result['metadata'] = h.metadata() or {}
     result['config_key'] = {'anima':'transformer_config', 'zimage':'transformer_config',
                             'krea2':'krea2_config', 'qwen_image_21':'config',
-                            'ming_image_01':'transformer_config'}[architecture]
+                            'ming_image_01':'transformer_config','moss_image':'moss_image_config'}[architecture]
     if result['config'] is None:
         raw = result['metadata'].get(result['config_key'])
         result['config'] = json.loads(raw) if raw else None
@@ -107,8 +110,7 @@ def load_exact(template, architecture, source):
     """Restore checkpoint precision instead of cloning rounded inference weights."""
     port = port_for(architecture)
     from core.block_ops.ports import read as read_operators
-    if read_operators(source['metadata'], architecture) != getattr(template, '_block_operators', []):
-        raise ValueError('Loaded block operators differ from the source checkpoint')
+    if read_operators(source['metadata'],architecture)!=getattr(template,'_block_operators',[]):raise ValueError('Loaded block operators differ from source metadata')
     if source['config'] is not None:
         declared = port.topology_port().native_config(source['config'])
         if canonical_json(declared) != canonical_json(port.config(template)):
@@ -147,11 +149,10 @@ def load_exact(template, architecture, source):
 
 def model_metadata(model):
     record=getattr(model,'_depth_conversion',None)
-    result = {} if record is None else {META:canonical_json(record),META_HASH:digest(record)}
-    if getattr(model, '_block_operators', None):
+    result={} if record is None else {META:canonical_json(record),META_HASH:digest(record)}
+    if getattr(model,'_block_operators',None):
         from core.block_ops.ports import metadata
-        architecture = record['architecture'] if record else model._block_operator_architecture
-        result.update(metadata(model, architecture))
+        result.update(metadata(model,model._block_operator_architecture))
     return result
 
 
@@ -169,8 +170,7 @@ def restore_metadata(model,metadata):
     port=port_for(record.get('architecture'))
     if type(record.get('target_count')) is not int or record['target_count']!=len(getattr(model,port.blocks)):
         raise ValueError('Depth record differs from the loaded native block count')
-    if record.get('target_operators', []) != getattr(model, '_block_operators', []):
-        raise ValueError('Depth record differs from the loaded block operators')
+    if record.get('target_operators',[])!=getattr(model,'_block_operators',[]):raise ValueError('Depth record differs from block operator declaration')
     model._depth_conversion=record
 
 
@@ -184,6 +184,9 @@ def _write_component(model, teacher, source, plan, output, cancelled):
             del md[key]
     if plan['target_topology'] is not None:
         md.update(checkpoint_metadata(plan['target_topology']))
+    if plan['architecture']=='moss_image':
+        from core.models.moss_image.depth_conversion import export_metadata
+        md=export_metadata(model,md,source["metadata"])
     config = deepcopy(source['config'] or port.config(teacher))
     config[port.count] = plan['target_count']
     md[source['config_key']] = canonical_json(config)
@@ -192,10 +195,11 @@ def _write_component(model, teacher, source, plan, output, cancelled):
     record['source_digest_method']='named_files_sha256_v1'
     if META_HASH in md:
         record['parent_record_sha256'] = md[META_HASH]
-    md.update({META:canonical_json(record), META_HASH:digest(record)})
-    from core.block_ops.ports import metadata as operator_metadata, META as OP_META, HASH as OP_HASH
-    md.pop(OP_META, None); md.pop(OP_HASH, None)
-    md.update(operator_metadata(model, plan['architecture']))
+    encoded_record=canonical_json(record)
+    if len(encoded_record.encode('utf-8'))>4*1024*1024:raise ValueError('Depth conversion record exceeds its size limit')
+    md.update({META:encoded_record, META_HASH:digest(record)})
+    from core.block_ops.ports import metadata as operator_metadata,META as OP_META,HASH as OP_HASH
+    md.pop(OP_META,None);md.pop(OP_HASH,None);md.update(operator_metadata(model,plan['architecture']))
     state = {n:v for n,v in model.state_dict().items() if not any(n.startswith(p) for p in source['external'])}
     prefix = source.get('prefix', '')
     with ExitStack() as stack:
@@ -288,6 +292,9 @@ def publish(model, teacher, source, plan, output_name, *, cancelled=lambda: Fals
             for name in ('LICENSE','LICENSE.md','LICENSE.txt','NOTICE','training.json'):
                 if (artifact.root/name).is_file():_copy_asset(artifact.root/name,target/name,cancelled)
             write_manifest(target,source=artifact.source)
+        if plan['architecture']=='moss_image':
+            locator=target/(output_name+'.components.json')
+            locator.write_text(json.dumps(dict(format='moss-components-v2',**source['moss_components']),indent=2),encoding='utf-8')
         if sidecars is not None:
             sidecars(staging)
         if cancelled():

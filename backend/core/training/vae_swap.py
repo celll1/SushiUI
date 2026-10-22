@@ -25,6 +25,7 @@ VAE_SWAP_ALIGNMENT = {
     "acestep": "paired_temporal",
     "yue2": None,
     "iris_3b": None,
+    "moss_image":"paired_spatial",
 }
 
 
@@ -259,7 +260,7 @@ def preflight_vae_swap(
         count = config.get("vae_swap_calibration_samples", TRAINING_DEFAULTS["vae_swap_calibration_samples"])
         if type(count) is not int or not 2 <= count <= 256:
             raise ValueError("ACE audio calibration sample count must be an integer from 2 to 256")
-    if arch in ("ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "minimax_h3") and mode != "paired_spatial":
+    if arch in ("moss_image", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "minimax_h3") and mode != "paired_spatial":
         raise ValueError(f"{arch} VAE swaps require paired_spatial initialization")
     if arch in ("ltx2", "minimax_h3"):
         from api.param_defaults import TRAINING_DEFAULTS

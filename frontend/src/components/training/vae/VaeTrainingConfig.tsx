@@ -32,24 +32,8 @@ interface ModelListEntry {
   is_video?: boolean;
 }
 
-/**
- * Architectures whose VAE this trainer cannot consume, so they are not offered
- * as a base model while the base VAE comes from the model itself.
- *
- * The trainer's forward is a 4-D `[B, 3, H, W]` `encode().latent_dist` ->
- * `decode().sample` on a module with a `.decoder`
- * (core/training/vae/vae_trainer.py). Per the per-arch VAE class table in
- * api/generation_overrides.py `VAE_CLASS_BY_ARCH`:
- *   - anima / krea2  -> AutoencoderKLQwenImage, whose `_encode` unpacks
- *                       `(B, C, num_frames, H, W)`, i.e. 5-D;
- *   - ltx2           -> AutoencoderKLLTXVideo, also 5-D;
- *   - minit2i / sensenova -> no VAE at all (pixel space).
- * Everything else (sd15 / sdxl / zimage -> AutoencoderKL, flux2 / lens /
- * ideogram4 -> AutoencoderKLFlux2) is 4-D and exposes the required interface.
- * Unknown/new architectures are NOT hidden: the loader is generic over any
- * diffusers `Autoencoder*` class, so only the known-incompatible ones are
- * excluded here.
- */
+// These model-source extraction paths remain unavailable. Explicit Qwen image
+// codec directories and MOSS-owned single-frame RGB/RGBA codecs are supported.
 const NON_TRAINABLE_VAE_ARCHS = new Set(["anima", "krea2", "ltx2", "minit2i", "sensenova"]);
 
 /**
@@ -325,7 +309,7 @@ export default function VaeTrainingConfig({
     if (selectedModelIsUntrainable) {
       setError(
         `${selectedModel?.architecture?.toUpperCase() || "The selected model"} does not have a VAE ` +
-        "this trainer can fine-tune (video/5-D autoencoder, or pixel-space with no VAE). Pick " +
+        "this trainer can resolve from this model. Pick " +
         "another base model, or set Base VAE source to 'Explicit path' / 'Shared VAE store'."
       );
       return;
@@ -551,13 +535,15 @@ export default function VaeTrainingConfig({
           />
           <p className="text-xs text-gray-500 mt-1">
             The run&apos;s base model. With Base VAE source set to &quot;Model&quot;, this model&apos;s VAE
-            is the one that gets fine-tuned.
+            is the one that gets fine-tuned. MOSS Base/SFT and Full checkpoints resolve their
+            own RGB/RGBA codec without loading the DiT or text encoder. Qwen codecs train one
+            still image per frame axis and preserve source alpha. RGBA requires MSE or L1. FLUX.2 and Qwen codecs export as
+            Diffusers directories; leave bare LDM export disabled.
           </p>
           {cfg.vae_source === "model" && hiddenModelCount > 0 && (
             <p className="text-xs text-gray-500 mt-1">
               {hiddenModelCount} model{hiddenModelCount === 1 ? " is" : "s are"} not listed: their
-              VAE is a video/5-D autoencoder or the model is pixel-space, which this trainer&apos;s
-              4-D encode/decode step cannot consume. Set Base VAE source to &quot;Explicit path&quot; or
+              model-owned VAE extraction is unavailable, or the model is video/pixel-space. Set Base VAE source to &quot;Explicit path&quot; or
               &quot;Shared VAE store&quot; to train a different VAE with one of them as the run&apos;s base
               model.
             </p>
@@ -565,7 +551,7 @@ export default function VaeTrainingConfig({
           {selectedModelIsUntrainable && (
             <p className="text-xs text-red-400 mt-1">
               {selectedModel?.architecture?.toUpperCase() || "This model"} does not have a VAE this
-              trainer can fine-tune (video/5-D autoencoder, or pixel-space with no VAE). Pick
+              trainer can resolve from this model. Pick
               another model, or set Base VAE source to &quot;Explicit path&quot; / &quot;Shared VAE store&quot;.
             </p>
           )}

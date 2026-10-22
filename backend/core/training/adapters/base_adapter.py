@@ -232,7 +232,8 @@ class TrainingAdapterSpec:
 
 def refuse_untrainable_algebra(spec: TrainingAdapterSpec, capability,
                                blocks_to_swap: int = 0,
-                               fp8_base_dtype: Optional[str] = None) -> None:
+                               fp8_base_dtype: Optional[str] = None, *,
+                               architecture: Optional[str] = None) -> None:
     """Refuse an algebra this architecture cannot train, and the two run
     settings that contradict it.
 
@@ -244,10 +245,9 @@ def refuse_untrainable_algebra(spec: TrainingAdapterSpec, capability,
         return
     capability.require(spec.algorithm, spec.weight_decompose, AXIS_TRAINING)
     family = FAMILY_NAMES[(spec.algorithm, spec.weight_decompose)]
-    if blocks_to_swap:
-        # No offloader moves a bare parameter -- they select modules whose class
-        # name ends in "Linear" -- and what that costs a training step is
-        # unmeasured. A decomposed branch owns one either way: dora_scale.
+    from core.adapters.capability import training_block_swap_moves_bare_parameters
+    if blocks_to_swap and not training_block_swap_moves_bare_parameters(architecture):
+        # Legacy offloaders select Linear modules and miss bare adapter factors.
         bare = ("dora_scale" if spec.weight_decompose
                 else f"a {spec.algorithm} branch's factors")
         raise ValueError(
@@ -593,6 +593,11 @@ class BaseLoRAAdapter(ABC):
         # Training-only state, next to the checkpoint rather than inside it: the
         # inference loader must not see the projector.
         save_projector_sidecar(self.trainer, output_path, label=type(self).__name__)
+        self.after_checkpoint_saved(lora_layers,step,epoch,output_path)
+
+    def after_checkpoint_saved(self,lora_layers,step,epoch,output_path):
+        """Architecture-owned companions follow the common adapter/projector save."""
+        pass
 
 
 class BaseFullParameterAdapter(ABC):

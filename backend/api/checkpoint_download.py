@@ -39,7 +39,7 @@ def _iris_bundle_adapter(path):
     return path
 
 
-def checkpoint_response(output_dir, filename):
+def checkpoint_response(output_dir, filename, *, variant="training"):
     output_dir = Path(output_dir).resolve()
     if (not filename or filename in {".", ".."}
             or any(character in filename for character in "/\\:")):
@@ -54,6 +54,14 @@ def checkpoint_response(output_dir, filename):
         raise HTTPException(status_code=404, detail="Checkpoint file not found")
     if not path.is_file() and not path.is_dir():
         raise HTTPException(status_code=400, detail="Not a file or directory")
+    if variant == "evaluation":
+        from core.models.moss_image.schedule_free_export import published
+        artifact = published(path)
+        if artifact is None:
+            raise HTTPException(status_code=404, detail="Evaluation checkpoint not found")
+        path = Path(artifact["path"]).resolve()
+        if not path.is_relative_to(output_dir):
+            raise HTTPException(status_code=403, detail="Access denied")
     adapter = None if path.is_dir() else _iris_bundle_adapter(path)
     if adapter is None and path.is_file():
         return FileResponse(str(path), filename=path.name, media_type="application/octet-stream")

@@ -72,7 +72,7 @@ function latentRefusalReason(
 // (backend/core/extensions/lora_manager.py). "unknown" stays last.
 const LORA_ARCH_GROUP_ORDER = [
   "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
-  "minit2i", "krea2", "sensenova", "ltx2", "minimax_h3", "acestep", "unknown",
+  "minit2i", "krea2", "moss_image", "sensenova", "ltx2", "minimax_h3", "acestep", "unknown",
 ];
 
 interface LoRASelectorProps {
@@ -335,9 +335,6 @@ function LoRALayerWeights({ loraPath, weights, onChange, disabled, loadLoraInfo 
 }
 
 export default function LoRASelector({ value, onChange, disabled = false, storageKey = "lora_panel_collapsed", simpleMode = false, loadedArch = null, onApplyRecommended }: LoRASelectorProps) {
-  // `modelInfo` is read here for its LATENT IDENTITY only. Taken from the
-  // shared context rather than a prop so no call site can forget it and
-  // silently lose the gate's advance notice.
   const { isBackendReady, modelLoaded, archCapabilities, generationDefaults, modelInfo } = useStartup();
   const [availableLoras, setAvailableLoras] = useState<Array<LoRAListEntry>>([]);
   const [loraInfoCache, setLoraInfoCache] = useState<Map<string, LoRAInfo>>(new Map());
@@ -583,7 +580,7 @@ export default function LoRASelector({ value, onChange, disabled = false, storag
 
                 {/* Right Column: Block Weights Graph */}
                 <div>
-                  {lora.apply_to_unet && (
+                  {(lora.apply_to_unet || (modelInfo?.type === "moss_image" && lora.apply_to_text_encoder)) && (
                     <LoRALayerWeights
                       loraPath={lora.path}
                       weights={lora.unet_layer_weights}

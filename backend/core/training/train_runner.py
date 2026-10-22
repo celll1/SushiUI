@@ -1143,7 +1143,7 @@ def _assert_training_scope_is_nonempty(
 ) -> None:
     """Refuse a run that would train nothing, from the config and before the load.
 
-    Ming and Iris bridge-only training have explicit adapter scopes. SenseNova names this case itself
+    Ming and MOSS caption-only training have explicit adapter scopes. SenseNova names this case itself
     (``resolve_full_finetune_branch``), but sd15/sdxl/krea2 collect no parameters
     and hand the optimizer an empty list minutes later, with the checkpoint
     already resident.
@@ -1165,10 +1165,11 @@ def _assert_training_scope_is_nonempty(
         return
     on = [name for name in _TRAINING_SCOPE_FLAGS
           if _normalize_scope_flag(train_config, name, name == "train_unet")]
-    # A trained vision encoder is a fourth component, and the only one that is
-    # not one of the flags above (it needs its weights named too).
+    if architecture == "moss_image" and train_config.get("train_adapter") is True:
+        on.append("train_adapter")
+    # MOSS can restore VE weights from its primary artifact without a raw path.
     if _normalize_scope_flag(train_config, "train_vision_encoder", False) \
-            and train_config.get("vision_encoder_path"):
+            and (train_config.get("vision_encoder_path") or architecture == "moss_image"):
         on.append("train_vision_encoder")
     if on:
         return
@@ -1178,6 +1179,16 @@ def _assert_training_scope_is_nonempty(
         + ". Set at least one of them (or train_vision_encoder together with "
         "vision_encoder_path)."
     )
+
+
+def _control_conditioning_config(network_config,train_config,base_model_path):
+    from core.model_loader import ModelLoader
+    from core.models.moss_image.control_conditioning import selected_config
+    if ModelLoader.detect_model_type(base_model_path)=='moss_image' and (
+            train_config.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']) or selected_config(train_config)):
+        from core.models.moss_image.control_text import from_network
+        return from_network(network_config,train_config)
+    return train_config
 
 
 def _assert_adapter_algebra_contract(
@@ -1210,7 +1221,11 @@ def _assert_adapter_algebra_contract(
                                options=network_config.get('adapter_config') or {})
     if spec.is_ordinary_lora:
         return
-    if network_type != 'lora':
+    from core.model_loader import ModelLoader
+    from core.models.moss_image.control_conditioning import selected_config
+    text_control=(network_type=='controlnet' and ModelLoader.detect_model_type(base_model_path)=='moss_image'
+        and selected_config(train_config))
+    if network_type != 'lora' and not text_control:
         # ReLoRA merges and reinitializes the branch and resets optimizer state;
         # neither is defined for a Hadamard or Kronecker factorization, nor for a
         # magnitude vector whose meaning depends on the base it was merged into.
@@ -1220,15 +1235,14 @@ def _assert_adapter_algebra_contract(
             f"network.type='lora' only, not '{network_type}'. ReLoRA's merge / "
             f"reinitialize and optimizer reset are defined for the ordinary "
             f"low-rank branch alone.")
-    from core.model_loader import ModelLoader
-
     architecture = ModelLoader.detect_model_type(base_model_path)
     handler = ARCH_REGISTRY.get(architecture)
     if handler is None:
         return  # the trainer's own backstop answers for an unknown name
     refuse_untrainable_algebra(spec, handler.adapter_capability,
                                int(train_config.get('blocks_to_swap', 0) or 0),
-                               train_config.get('fp8_base_dtype') or None)
+                               None if text_control else train_config.get('fp8_base_dtype') or None,
+                               architecture=handler.name)
 
 
 def _apply_reference_training_contract(
@@ -1249,22 +1263,22 @@ def _apply_reference_training_contract(
     ve_path = train_config.get("vision_encoder_path")
     is_sd_ve = model_type in ("sd15", "sdxl")
 
-    if ve_path and not is_sd_ve:
+    if ve_path and not (is_sd_ve or model_type=="moss_image"):
         raise ValueError(
             "vision_encoder_path is supported only for SD1.5/SDXL training; "
             f"selected architecture is {model_type}"
         )
-    if train_ve and not ve_path:
+    if train_ve and not ve_path and model_type!="moss_image":
         raise ValueError("train_vision_encoder=true requires vision_encoder_path")
-    if is_sd_ve and ve_path:
+    if (is_sd_ve or model_type=="moss_image") and ve_path:
         train_config["use_reference_images"] = True
     elif is_sd_ve and use_references:
         raise ValueError(
             "SD1.5/SDXL use_reference_images=true requires vision_encoder_path"
         )
-    elif use_references and model_type not in ("flux2", "sensenova", "ming_image_01"):
+    elif use_references and model_type not in ("flux2", "sensenova", "ming_image_01", "moss_image"):
         raise ValueError(
-            "use_reference_images is supported only for FLUX.2, SenseNova, Ming, "
+            "use_reference_images is supported only for FLUX.2, SenseNova, Ming, MOSS, "
             "and SD1.5/SDXL with a SigLIP2 vision encoder"
         )
 
@@ -1667,6 +1681,14 @@ def _apply_dit_checkpoint_contract(
         block_limit(train_config, depth)
         block_limit(train_config, depth, partition=True)
         validate_training_options(train_config)
+    if architecture == "moss_image":
+        from pathlib import Path
+        from core.models.moss_image.model import _package_files
+        from core.models.moss_image.training_options import checkpoint_block_count
+        depth = _package_files(Path(base_model_path))[1]["num_layers"]
+        checkpoint_block_count(train_config, depth)
+        from core.models.moss_image.partition import block_limit
+        block_limit(train_config,depth,partition=True)
     supports_partition = bool(
         getattr(handler, "supports_dit_partition_training", False)) if handler else False
     if canonical_base is not None and depth is None:
@@ -1695,11 +1717,15 @@ def _prepare_training_process_config(
 ):
     """Extract and preflight the process block before dataset work begins."""
     process_config = config['config']['process'][0]
+    from core.training.training_sample_rpc import sample_filename
+    sample_filename(0,0,image_format=process_config.get('sample',{}).get('image_format',TRAINING_DEFAULTS['sample_image_format']))
     train_config = process_config['train']
     from .activation_dispatch_config import validate_options
     validate_options(train_config)
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
+    from core.models.moss_image.initialization_scope import validate
+    validate(train_config,model_path=base_model_path)
     train_config['_rewiring_training_method'] = network_type
     from core.training.concept_batch_order import ConceptOrderConfig
     concept_order = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))
@@ -1721,6 +1747,30 @@ def _prepare_training_process_config(
         for key in _TRAINING_SCOPE_FLAGS:
             _normalize_scope_flag(train_config, key, key == "train_unet")
         preflight_training(train_config, method=network_type)
+    if ModelLoader.detect_model_type(base_model_path)=='moss_image':
+        from core.models.moss_image.training_options import preflight_training
+        dtype=process_config.get('dtype',{})
+        control=network_config.get('controlnet',{}) if network_type=='controlnet' else {}
+        from core.models.moss_image.guidance import KEYS as guidance_keys
+        from core.models.moss_image.nag import KEYS as nag_keys
+        sample=process_config.get('sample',{})
+        sample_options={'sample_'+key:value for key,value in sample.items() if key in (*guidance_keys,*nag_keys,'sampler','schedule_type')}
+        from core.models.moss_image.external_training import request_source
+        external_source=request_source(model_path=base_model_path,method=network_type,
+            requested=train_config.get('resume_from_checkpoint'),output_dir=process_config.get('training_folder'),
+            run_name=config['config'].get('name'),controlnet_type=control.get('type',TRAINING_DEFAULTS['controlnet_type'])) if any(train_config.get(key) for key in ('use_reference_images','vision_encoder_path','train_vision_encoder','gradient_routing_ve')) else None
+        preflight_training(dict(train_config,**sample_options,base_model_path=base_model_path,
+            _moss_external_reference_source=external_source,_moss_reference_resume_pending=False,
+            sample_every=sample.get('sample_every',TRAINING_DEFAULTS['sample_every']),
+            **{('controlnet_type' if key=='type' else key):value for key,value in control.items()},
+            weight_dtype=dtype.get('weight',TRAINING_DEFAULTS['weight_dtype']),
+            training_dtype=dtype.get('training',TRAINING_DEFAULTS['training_dtype']),
+            lora_dtype=network_config.get('lora_dtype',TRAINING_DEFAULTS['lora_dtype']),
+            lora_rank=network_config.get('linear',TRAINING_DEFAULTS['lora_rank']),
+            lora_alpha=network_config.get('linear_alpha',TRAINING_DEFAULTS['lora_alpha']),
+            adapter_algorithm=network_config.get('adapter_algorithm',TRAINING_DEFAULTS['adapter_algorithm']),
+            adapter_config=network_config.get('adapter_config',TRAINING_DEFAULTS['adapter_config']),
+            weight_decompose=network_config.get('weight_decompose',TRAINING_DEFAULTS['weight_decompose'])),method=network_type)
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)
@@ -1744,11 +1794,10 @@ def _prepare_training_process_config(
         train_config, ModelLoader.detect_model_type(base_model_path))
     train_config["dit_rewiring_mode"] = mode
     train_config["dit_rewiring_spec"] = topology
-    rewiring_methods = {"lora", "full_finetune"}
-    if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
-        rewiring_methods.add("controlnet")
-    if (mode == "configure" or topology is not None) and network_type not in rewiring_methods:
-        raise ValueError("Residual rewiring currently supports lora and full_finetune training")
+    from core.rewiring.training import supports_configured_training
+    inherited_control=(ModelLoader.detect_model_type(base_model_path)in {"moss_image", "iris_3b"} and network_type=="controlnet" and mode=="inherit")
+    if (mode == "configure" or topology is not None) and not inherited_control and not supports_configured_training(ModelLoader.detect_model_type(base_model_path),network_type):
+        raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
     _apply_dit_checkpoint_contract(base_model_path, train_config)
     _apply_yue2_training_contract(base_model_path, network_type, train_config)
     is_chimera = _apply_chimera_training_contract(
@@ -2837,6 +2886,10 @@ def _apply_training_progress(run, phase, step, total, epoch=0, loss=None,
         run.phase_detail = f"Assigning buckets: {step}/{total} images"
     elif phase == "crop_precompute":
         run.phase_detail = f"Planning crop schedule: {step}/{total} images"
+    elif phase == "resolution_precompute":
+        run.phase_detail = f"Planning resolution curriculum: {step}/{total}"
+    elif phase == "condition_cache":
+        run.phase_detail = f"Generating condition images: {step}/{total} items"
     elif phase == "latent_cache":
         run.phase_detail = f"Encoding latents: {step}/{total} items"
     elif phase == "condition_cache":
@@ -3029,6 +3082,21 @@ def create_controlnet_trainer(**kwargs):
         return Iris3BControlTrainer(**kwargs)
     from core.training.controlnet_trainer import ControlNetTrainer
     return ControlNetTrainer(**kwargs)
+def _training_geometry_kwargs(trainer,train_config):
+    """Forward configured geometry for MOSS workers."""
+    names=("bucket_strategy","multi_resolution_mode")
+    if getattr(trainer,"is_moss_image",False) or getattr(trainer,"is_iris_3b",False):
+        return {key:train_config.get(key,TRAINING_DEFAULTS[key]) for key in names}
+    return {key:TRAINING_DEFAULTS[key] for key in names}
+
+
+def _training_order_kwargs(trainer,train_config,*,control=False):
+    priority=train_config.get('priority_training')
+    if control and not (getattr(trainer,'is_moss_image',False) or getattr(trainer,'is_iris_3b',False)):
+        return dict(concept_batch_order=train_config.get('concept_batch_order',TRAINING_DEFAULTS['concept_batch_order']))
+    if isinstance(priority,str):priority={'_legacy_path':priority}
+    return dict(priority_training=priority,
+        concept_batch_order=train_config.get('concept_batch_order',TRAINING_DEFAULTS['concept_batch_order']))
 
 
 def main():
@@ -3474,7 +3542,7 @@ def main():
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding')
 
             # Prompt chunking settings (SD/SDXL only, for long prompts >75 tokens)
             prompt_chunking_mode = train_config.get('prompt_chunking_mode', 'a1111')
@@ -3538,6 +3606,8 @@ def main():
                 # Training scope control
                 train_unet=train_unet,
                 train_text_encoder=train_text_encoder,
+                train_image_encoder=train_config.get('train_image_encoder',TRAINING_DEFAULTS['train_image_encoder']),
+                image_encoder_lr=train_config.get('image_encoder_lr',TRAINING_DEFAULTS['image_encoder_lr']),
                 # Full YAML train_config — must reach BaseTrainer.__init__
                 # BEFORE _load_*_components runs, so arch-specific setup
                 # (Anima FP8 base / checkpointing / LoRA scope / LR factors)
@@ -3617,8 +3687,12 @@ def main():
                 trainer.prediction_target = training_prediction_target
                 _validate_latent_io(trainer, train_config)
 
-            from core.training.losses.regularization import setup_regularization_losses
-            setup_regularization_losses(trainer, train_config)
+            if getattr(trainer,"is_moss_image",False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+            else:
+                from core.training.losses.regularization import setup_regularization_losses
+                setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -3659,10 +3733,10 @@ def main():
                     print(f"    Prompt {i}: positive={prompt.get('positive', '')[:50]}..., negative={prompt.get('negative', '')[:50]}...")
             print(f"  sample_config: {sample_config}")
 
-            debug_latents = train_config.get('debug_latents', False)
-            debug_latents_every = train_config.get('debug_latents_every', 50)
-            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', False)
-            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', 100)
+            debug_latents = train_config.get('debug_latents', TRAINING_DEFAULTS['debug_latents'])
+            debug_latents_every = train_config.get('debug_latents_every', TRAINING_DEFAULTS['debug_latents_every'])
+            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', TRAINING_DEFAULTS['convergence_diagnostics_enable'])
+            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', TRAINING_DEFAULTS['convergence_diagnostics_interval'])
             crop_decode_loss_enable = train_config.get('crop_decode_loss_enable', False)
             crop_decode_loss_weight = train_config.get('crop_decode_loss_weight', 0.0)
             crop_decode_loss_margin_cells = train_config.get('crop_decode_loss_margin_cells', 16)
@@ -3723,13 +3797,12 @@ def main():
             timestep_sampling_config = train_config.get('timestep_sampling', None)
 
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
             gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
-
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
             # Get priority training settings (inline dict or legacy file path)
             priority_training = train_config.get('priority_training', None)
             concept_batch_order = train_config.get('concept_batch_order', None)
@@ -3775,8 +3848,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -3811,8 +3883,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=concept_batch_order,
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -3900,7 +3971,7 @@ def main():
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding')
 
             # Prompt chunking settings (SD/SDXL only, for long prompts >75 tokens)
             prompt_chunking_mode = train_config.get('prompt_chunking_mode', 'a1111')
@@ -3969,6 +4040,8 @@ def main():
                 # Training scope control
                 train_unet=train_unet,
                 train_text_encoder=train_text_encoder,
+                train_image_encoder=train_config.get('train_image_encoder',TRAINING_DEFAULTS['train_image_encoder']),
+                image_encoder_lr=train_config.get('image_encoder_lr',TRAINING_DEFAULTS['image_encoder_lr']),
                 # ReLoRA-specific settings
                 relora_merge_every=relora_merge_every,
                 relora_merge_unit=relora_merge_unit,
@@ -4042,8 +4115,12 @@ def main():
             # ============================================================
             # Setup Regularization Loss (same as LoRA)
             # ============================================================
-            from core.training.losses.regularization import setup_regularization_losses
-            setup_regularization_losses(trainer, train_config)
+            if getattr(trainer,"is_moss_image",False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+            else:
+                from core.training.losses.regularization import setup_regularization_losses
+                setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -4072,10 +4149,10 @@ def main():
             sample_config = _resolve_training_sample_config(process_config, model_type)
             sample_prompts = sample_config["prompts"]
 
-            debug_latents = train_config.get('debug_latents', False)
-            debug_latents_every = train_config.get('debug_latents_every', 50)
-            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', False)
-            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', 100)
+            debug_latents = train_config.get('debug_latents', TRAINING_DEFAULTS['debug_latents'])
+            debug_latents_every = train_config.get('debug_latents_every', TRAINING_DEFAULTS['debug_latents_every'])
+            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', TRAINING_DEFAULTS['convergence_diagnostics_enable'])
+            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', TRAINING_DEFAULTS['convergence_diagnostics_interval'])
             crop_decode_loss_enable = train_config.get('crop_decode_loss_enable', False)
             crop_decode_loss_weight = train_config.get('crop_decode_loss_weight', 0.0)
             crop_decode_loss_margin_cells = train_config.get('crop_decode_loss_margin_cells', 16)
@@ -4133,12 +4210,12 @@ def main():
 
             # Reference image settings
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
             gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
             priority_training = train_config.get('priority_training', TRAINING_DEFAULTS['priority_training'])
             concept_batch_order = train_config.get('concept_batch_order', TRAINING_DEFAULTS['concept_batch_order'])
@@ -4182,8 +4259,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -4218,8 +4294,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=train_config.get('concept_batch_order'),
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -4355,7 +4430,7 @@ def main():
             # keep the configured weight dtype (fp16 by default). fp16 has the
             # same failure with a threshold of |w| <= 2048*lr, but stochastic
             # rounding as implemented applies to bf16 parameters only.
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding')
 
             trainer = FullParameterTrainer(
                 model_path=run.base_model_path,
@@ -4491,8 +4566,12 @@ def main():
             if model_type != "yue2":
                 _validate_latent_io(trainer, train_config)
 
-            from core.training.losses.regularization import setup_regularization_losses
-            setup_regularization_losses(trainer, train_config)
+            if getattr(trainer,"is_moss_image",False):
+                from core.models.moss_image.regularization import configure as configure_regularization
+                configure_regularization(trainer,train_config)
+            else:
+                from core.training.losses.regularization import setup_regularization_losses
+                setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -4531,10 +4610,10 @@ def main():
                     print(f"    Prompt {i}: positive={prompt.get('positive', '')[:50]}..., negative={prompt.get('negative', '')[:50]}...")
             print(f"  sample_config: {sample_config}")
 
-            debug_latents = train_config.get('debug_latents', False)
-            debug_latents_every = train_config.get('debug_latents_every', 50)
-            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', False)
-            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', 100)
+            debug_latents = train_config.get('debug_latents', TRAINING_DEFAULTS['debug_latents'])
+            debug_latents_every = train_config.get('debug_latents_every', TRAINING_DEFAULTS['debug_latents_every'])
+            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', TRAINING_DEFAULTS['convergence_diagnostics_enable'])
+            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', TRAINING_DEFAULTS['convergence_diagnostics_interval'])
             crop_decode_loss_enable = train_config.get('crop_decode_loss_enable', False)
             crop_decode_loss_weight = train_config.get('crop_decode_loss_weight', 0.0)
             crop_decode_loss_margin_cells = train_config.get('crop_decode_loss_margin_cells', 16)
@@ -4595,20 +4674,12 @@ def main():
             timestep_sampling_config = train_config.get('timestep_sampling', None)
 
             use_reference_images = train_config.get('use_reference_images', False)
-            vision_encoder_path = train_config.get('vision_encoder_path', None)
-            train_vision_encoder = train_config.get('train_vision_encoder', False)
-            vision_encoder_lr = train_config.get('vision_encoder_lr', None)
+            vision_encoder_path = train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path'])
+            train_vision_encoder = train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder'])
+            vision_encoder_lr = train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr'])
             gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
-            param_tracking = train_config.get('param_tracking', False)
-            param_tracking_interval = train_config.get('param_tracking_interval', 100)
-
-            # Get priority training settings (inline dict or legacy file path)
-            priority_training = train_config.get('priority_training', None)
-            concept_batch_order = train_config.get('concept_batch_order', None)
-            # Legacy support: if it's a string path, load from file
-            if isinstance(priority_training, str):
-                from core.training.priority_training import PriorityTrainingConfig
-                priority_training = {"_legacy_path": priority_training}
+            param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
+            param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
             trainer.train(
                 datasets=training_datasets,
@@ -4647,8 +4718,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -4683,8 +4753,7 @@ def main():
                 gradient_routing_ve=gradient_routing_ve,
                 param_tracking=param_tracking,
                 param_tracking_interval=param_tracking_interval,
-                priority_training=priority_training,
-                concept_batch_order=concept_batch_order,
+                **_training_order_kwargs(trainer,train_config),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 
@@ -4738,20 +4807,20 @@ def main():
             condition_cache_mode = controlnet_config.get('condition_cache_mode', 'on_the_fly')
 
             # Outpaint-native conditioning (PART B)
-            conditioning_mode = controlnet_config.get('conditioning_mode', 'preprocessor')
-            outpaint_crop_min_area = controlnet_config.get('outpaint_crop_min_area', 0.15)
-            outpaint_crop_max_area = controlnet_config.get('outpaint_crop_max_area', 0.8)
-            outpaint_edge_anchor_prob = controlnet_config.get('outpaint_edge_anchor_prob', 0.34)
-            outpaint_corner_anchor_prob = controlnet_config.get('outpaint_corner_anchor_prob', 0.33)
-            outpaint_mask_channel = controlnet_config.get('outpaint_mask_channel', True)
-            outpaint_known_loss_weight = controlnet_config.get('outpaint_known_loss_weight', 0.3)
-            outpaint_seam_loss_boost = controlnet_config.get('outpaint_seam_loss_boost', 0.0)
-            outpaint_seam_ring_width = controlnet_config.get('outpaint_seam_ring_width', 1)
-            outpaint_seam_grad_lambda = controlnet_config.get('outpaint_seam_grad_lambda', 0.0)
-            outpaint_loss_normalize = controlnet_config.get('outpaint_loss_normalize', False)
+            conditioning_mode = controlnet_config.get('conditioning_mode', TRAINING_DEFAULTS['conditioning_mode'])
+            outpaint_crop_min_area = controlnet_config.get('outpaint_crop_min_area', TRAINING_DEFAULTS['outpaint_crop_min_area'])
+            outpaint_crop_max_area = controlnet_config.get('outpaint_crop_max_area', TRAINING_DEFAULTS['outpaint_crop_max_area'])
+            outpaint_edge_anchor_prob = controlnet_config.get('outpaint_edge_anchor_prob', TRAINING_DEFAULTS['outpaint_edge_anchor_prob'])
+            outpaint_corner_anchor_prob = controlnet_config.get('outpaint_corner_anchor_prob', TRAINING_DEFAULTS['outpaint_corner_anchor_prob'])
+            outpaint_mask_channel = controlnet_config.get('outpaint_mask_channel', TRAINING_DEFAULTS['outpaint_mask_channel'])
+            outpaint_known_loss_weight = controlnet_config.get('outpaint_known_loss_weight', TRAINING_DEFAULTS['outpaint_known_loss_weight'])
+            outpaint_seam_loss_boost = controlnet_config.get('outpaint_seam_loss_boost', TRAINING_DEFAULTS['outpaint_seam_loss_boost'])
+            outpaint_seam_ring_width = controlnet_config.get('outpaint_seam_ring_width', TRAINING_DEFAULTS['outpaint_seam_ring_width'])
+            outpaint_seam_grad_lambda = controlnet_config.get('outpaint_seam_grad_lambda', TRAINING_DEFAULTS['outpaint_seam_grad_lambda'])
+            outpaint_loss_normalize = controlnet_config.get('outpaint_loss_normalize', TRAINING_DEFAULTS['outpaint_loss_normalize'])
             # R1 (scratchpad/outpaint_boundary_structure_fix.md D3-R1)
-            outpaint_edge_feather_min_px = controlnet_config.get('outpaint_edge_feather_min_px', 0.0)
-            outpaint_edge_feather_max_px = controlnet_config.get('outpaint_edge_feather_max_px', 0.0)
+            outpaint_edge_feather_min_px = controlnet_config.get('outpaint_edge_feather_min_px', TRAINING_DEFAULTS['outpaint_edge_feather_min_px'])
+            outpaint_edge_feather_max_px = controlnet_config.get('outpaint_edge_feather_max_px', TRAINING_DEFAULTS['outpaint_edge_feather_max_px'])
 
             # Prompt chunking settings
             prompt_chunking_mode = train_config.get('prompt_chunking_mode', 'a1111')
@@ -4772,8 +4841,9 @@ def main():
             optimizer_schedule_free_weight_lr_power = train_config.get('optimizer_schedule_free_weight_lr_power', 2.0)
             optimizer_use_radam = train_config.get('optimizer_use_radam', False)
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
-            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
+            optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding')
 
+            train_config=_control_conditioning_config(network_config,train_config,run.base_model_path)
             trainer = create_controlnet_trainer(
                 model_path=run.base_model_path,
                 output_dir=run.output_dir,
@@ -4814,8 +4884,13 @@ def main():
                 attention_backend=attention_backend,
                 attention_impl=attention_impl,
                 min_snr_gamma=min_snr_gamma,
+                reconstruction_loss_weight=train_config.get('reconstruction_loss_weight',TRAINING_DEFAULTS['reconstruction_loss_weight']),
+                blocks_to_swap=train_config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']),
+                use_pinned_memory=train_config.get('use_pinned_memory',TRAINING_DEFAULTS['use_pinned_memory']),
+                num_optimizer_groups=train_config.get('num_optimizer_groups',TRAINING_DEFAULTS['num_optimizer_groups']),
                 # Component-specific learning rates
                 unet_lr=unet_lr,
+                text_encoder_lr=train_config.get('text_encoder_lr',TRAINING_DEFAULTS['text_encoder_lr']),
                 # Optimizer options and hyperparameters
                 optimizer_cautious=optimizer_cautious,
                 optimizer_beta1=optimizer_beta1,
@@ -4910,10 +4985,10 @@ def main():
             sensenova_sample_cfg_norm = sample_config["sensenova_cfg_norm"]
             print(f"[TrainRunner] Sample generation config: width={sample_width}, height={sample_height}, guidance_scale={sample_guidance_scale}, sample_steps={sample_steps}, sampler={sample_sampler}, schedule_type={sample_schedule_type}, seed={sample_seed}")
 
-            debug_latents = train_config.get('debug_latents', False)
-            debug_latents_every = train_config.get('debug_latents_every', 50)
-            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', False)
-            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', 100)
+            debug_latents = train_config.get('debug_latents', TRAINING_DEFAULTS['debug_latents'])
+            debug_latents_every = train_config.get('debug_latents_every', TRAINING_DEFAULTS['debug_latents_every'])
+            convergence_diagnostics_enable = train_config.get('convergence_diagnostics_enable', TRAINING_DEFAULTS['convergence_diagnostics_enable'])
+            convergence_diagnostics_interval = train_config.get('convergence_diagnostics_interval', TRAINING_DEFAULTS['convergence_diagnostics_interval'])
             crop_decode_loss_enable = train_config.get('crop_decode_loss_enable', False)
             crop_decode_loss_weight = train_config.get('crop_decode_loss_weight', 0.0)
             crop_decode_loss_margin_cells = train_config.get('crop_decode_loss_margin_cells', 16)
@@ -4996,8 +5071,7 @@ def main():
                 lr_scheduler_type=lr_scheduler_type,
                 enable_bucketing=enable_bucketing,
                 base_resolutions=base_resolutions,
-                bucket_strategy="resize",
-                multi_resolution_mode="max",
+                **_training_geometry_kwargs(trainer,train_config),
                 gradient_accumulation_steps=train_config.get('gradient_accumulation_steps', 1),
                 max_grad_norm=train_config.get('max_grad_norm', 1.0),
                 debug_latents=debug_latents,
@@ -5033,7 +5107,15 @@ def main():
                 multi_noise_mode=multi_noise_mode,
                 trajectory_blend_alpha=trajectory_blend_alpha,
                 timestep_sampling_config=timestep_sampling_config,
-                concept_batch_order=train_config.get('concept_batch_order'),
+                **_training_order_kwargs(trainer,train_config,control=True),
+                **(dict(use_reference_images=train_config.get('use_reference_images',TRAINING_DEFAULTS['use_reference_images']),
+                    train_vision_encoder=train_config.get('train_vision_encoder',TRAINING_DEFAULTS['train_vision_encoder']),
+                    vision_encoder_path=train_config.get('vision_encoder_path',TRAINING_DEFAULTS['vision_encoder_path']),
+                    vision_encoder_lr=train_config.get('vision_encoder_lr',TRAINING_DEFAULTS['vision_encoder_lr']),
+                    gradient_routing_ve=train_config.get('gradient_routing_ve',TRAINING_DEFAULTS['gradient_routing_ve']),
+                    param_tracking=train_config.get('param_tracking',TRAINING_DEFAULTS['param_tracking']),
+                    param_tracking_interval=train_config.get('param_tracking_interval',TRAINING_DEFAULTS['param_tracking_interval']))
+                    if getattr(trainer,'is_moss_image',False) else {}),
                 resume_dataset_change_policy=train_config.get("resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"]),
             )
 

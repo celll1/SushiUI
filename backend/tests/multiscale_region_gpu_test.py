@@ -15,7 +15,7 @@ pytestmark=pytest.mark.skipif(os.environ.get('SUSHI_MULTISCALE_GPU_SMOKE')!='1',
 def test_native_cuda_compact_identity_and_growth(dtype,checkpoint):
     with urlopen('http://127.0.0.1:8000/api/v1/training/active',timeout=15) as stream:
         assert json.load(stream).get('is_running') is False
-    from phase_region_test import source
+    from multiscale_test_models import source
     from core.depth.conversion import construct
     torch.manual_seed(96)
     teacher,forward=source(dtype,hybrid=True,device='cuda')

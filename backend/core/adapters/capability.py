@@ -42,6 +42,10 @@ _ADDITIVE_LYCORIS: FrozenSet[AdapterPair] = frozenset(
 _ADDITIVE_LYCORIS_WITH_DORA: FrozenSet[AdapterPair] = (
     _ADDITIVE_LYCORIS | frozenset({("lora", True)}))
 
+#: All audited dense decompositions; quantized targets keep their separate gate.
+_ADDITIVE_LYCORIS_WITH_DECOMPOSITION: FrozenSet[AdapterPair] = (
+    _ADDITIVE_LYCORIS_WITH_DORA | frozenset({("loha", True), ("lokr", True)}))
+
 #: THE capability flip point, keyed by the ``ARCH_REGISTRY`` spelling. Enabling
 #: LoHa on one architecture is an edit to its row and nothing else: training
 #: reads it through ``declare_adapter_capability``, generation through
@@ -66,6 +70,7 @@ ENABLED_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType({
     "krea2": _ADDITIVE_LYCORIS,
     "qwen_image_21": _ORDINARY_ONLY,
     "ming_image_01": _ORDINARY_ONLY,
+    "moss_image": _ADDITIVE_LYCORIS_WITH_DECOMPOSITION,
     "flux2": _ADDITIVE_LYCORIS,
     "ltx2": _ADDITIVE_LYCORIS,
     "minimax_h3": _ADDITIVE_LYCORIS,
@@ -79,9 +84,8 @@ ENABLED_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType({
 #: checkpoint no loader accepts is not a trained adapter -- and asserted as one
 #: at import (below).
 #:
-#: Each open row is gated by
-#: ``backend/tests/adapter_lycoris_training_roundtrip_cheap_test.py`` (trainer
-#: save -> real generation loader -> same delta, plus resume).
+#: Shared rows use ``adapter_lycoris_training_roundtrip_cheap_test.py``; MOSS
+#: uses ``moss_image_decomposed_lycoris_test.py`` for real trainer round trips.
 #: SD1.5/SDXL train through the same adapters but load through diffusers, which
 #: does not understand ``hada_*``. MiniMax-H3 and SenseNova generate a LoHa/LoKr
 #: but do not train one: their Tier-3 training gate (fused-QKV row splitting,
@@ -99,6 +103,7 @@ TRAINABLE_ADAPTER_PAIRS: Mapping[str, FrozenSet[AdapterPair]] = MappingProxyType
     "krea2": _ADDITIVE_LYCORIS,
     "qwen_image_21": _ORDINARY_ONLY,
     "ming_image_01": _ORDINARY_ONLY,
+    "moss_image": _ADDITIVE_LYCORIS_WITH_DECOMPOSITION,
     "flux2": _ADDITIVE_LYCORIS,
     "ltx2": _ADDITIVE_LYCORIS,
     "minimax_h3": _ORDINARY_ONLY,
@@ -259,6 +264,7 @@ BLOCK_SWAP_ADAPTER_ORDER: Mapping[str, str] = MappingProxyType({
     # The hook conductor snapshots every recursive parameter after adapter
     # installation, including bare LyCORIS factors, into the block bundle.
     "krea2": PACKED_WITH_BLOCK,
+    "moss_image": PACKED_WITH_BLOCK,
     "acestep": PACKED_WITH_BLOCK,
     "sensenova": PACKED_WITH_BLOCK,
     "yue2": NO_BLOCK_SWAP,
@@ -273,6 +279,14 @@ BLOCK_SWAP_ADAPTER_ORDER: Mapping[str, str] = MappingProxyType({
     "lens": AFTER_SPLIT,
     "ideogram4": AFTER_SPLIT,
 })
+
+# Verified recursive mutable transfers, independent of generation install order.
+BARE_PARAMETER_TRAINING_SWAP_ARCHS = frozenset({'moss_image'})
+
+
+def training_block_swap_moves_bare_parameters(architecture: Optional[str]) -> bool:
+    return architecture in BARE_PARAMETER_TRAINING_SWAP_ARCHS
+
 
 #: The refusal, and the advisory. Both name the mechanism, because "not
 #: supported" without it reads as a policy choice rather than a missing move.
@@ -296,6 +310,8 @@ __all__ = [
     "AFTER_SPLIT",
     "BEFORE_SPLIT",
     "BLOCK_SWAP_ADAPTER_ORDER",
+    "BARE_PARAMETER_TRAINING_SWAP_ARCHS",
+    "training_block_swap_moves_bare_parameters",
     "BLOCK_SWAP_REFUSAL_CODE",
     "BLOCK_SWAP_WARNING_CODE",
     "NO_BLOCK_SWAP",

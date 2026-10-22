@@ -64,6 +64,8 @@ def resolved_partition_halo(declaration, stream, configured, *, codec_radius=(0,
 def spatial_codec_radius(pair, patch_size):
     if pair is None:
         return (0, 0)
+    if getattr(pair,'declaration',{}).get('channel_io')=='target_channels_v1':
+        return (2,2)
     radius = [0, 0]
     for name, pack_name in (("input", "source_pack"), ("output", "target_pack")):
         bridge = getattr(pair, name)

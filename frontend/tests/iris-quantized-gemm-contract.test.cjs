@@ -83,8 +83,8 @@ test('all image panels expose the native lifetime notice without mixed-INT8 clai
     assert.match(file, /<IrisRuntimeQuantizationNotice/);
     assert.match(file, /<IrisTextEncoderQuantizationSelect/);
     assert.match(file, /textValue=\{params.text_encoder_quantization \?\? null\}/);
-    assert.match(file, /type !== "iris_3b" && params.unet_quantization === "int8"/);
-    assert.match(file, /type !== "iris_3b" && params.unet_quantization &&/);
+    assert.match(file, /!isIrisGeneration && params.unet_quantization === "int8"/);
+    assert.match(file, /!isIrisGeneration && params.unet_quantization &&/);
     assert.match(file, /unetQuantizationOptions\(archCapabilities/);
   }
 });
@@ -140,7 +140,7 @@ test('Iris block-swap settings follow loaded execution-unit bounds in all panels
   for (const panel of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel','OutpaintPanel']) {
     const file=fs.readFileSync(path.resolve(__dirname,`../src/components/generation/${panel}.tsx`),'utf8');
     assert.match(file,/normalizeIrisGenerationSwap\(currentModelInfo/);
-    assert.match(file,/max=\{currentModelInfo\?\.model_info\?\.generation_block_swap_max \?\? 29\}/);
+    assert.match(file,/max=\{mossSwapMaximum \?\? currentModelInfo\?\.model_info\?\.generation_block_swap_max \?\? 29\}/);
     assert.match(file,/generation_block_swap_max !== 0 &&/);
   }
 });
@@ -149,7 +149,7 @@ test('served Iris style support reaches common selector and all image operation 
   assert.equal(helpers.archSupportsFeature(caps,'iris_3b','style_transfer'),true);
   const selector=fs.readFileSync(path.resolve(__dirname,'../src/components/common/ControlNetSelector.tsx'),'utf8');
   assert.match(selector,/conditionalStyleOnly = mingNativeConditioning \|\| irisNativeConditioning/);
-  assert.match(selector,/disabled=\{disabled \|\| conditionalStyleOnly\}/);
+  assert.match(selector,/disabled=\{disabled \|\| conditionalStyleOnly \|\| !generationDefaults\?\.style_transfer\}/);
   assert.doesNotMatch(selector,/!irisNativeConditioning && <Button/);
   assert.match(selector,/modelInfo\?\.generation_style_block_max/);
   assert.match(selector,/style_rope_offset: 0/);
@@ -170,7 +170,7 @@ test('Iris Reference Guide uses served defaults, source reuse and common image t
   assert.match(file,/!hideImageInput && !\(irisNativeConditioning && cn\.use_input_image\)/);
   assert.match(file,/alt="Generation input reference"/);
   assert.match(file,/Reference Guide blends ordered RGB trajectories/);
-  assert.match(file,/cn\.is_reference_guide && !mingNativeConditioning \? -2/);
+  assert.match(file,/cn\.is_reference_guide && !mingNativeConditioning && !mossNativeConditioning \? -2/);
   assert.doesNotMatch(file,/Reference Guide, independent Style Guidance/);
   assert.equal(ts.createSourceFile('ControlNetSelector.tsx',file,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX).parseDiagnostics.length,0);
 });

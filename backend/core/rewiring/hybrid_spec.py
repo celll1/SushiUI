@@ -48,8 +48,8 @@ def validate_hybrid_spec(value):
     base = legacy_topology(value)
     if base.get('phase_regions') and any(skip_storage(item)=='recompute' for item in value.get('skips', ())):
         raise ValueError('Phase regions do not support compressed-skip encoder replay')
-    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21", "iris_3b"):
-        raise ValueError("Hybrid native integration currently supports Anima, Ming, Qwen 2.1 and Iris only")
+    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21", "iris_3b", "moss_image"):
+        raise ValueError("Hybrid native integration currently supports Anima, Ming, Qwen 2.1 and MOSS")
     if set(value) != set(base) | EXTRA_KEYS:
         raise ValueError("Hybrid topology has missing or unsupported fields")
     result = deepcopy(value)
@@ -237,6 +237,12 @@ def read_hybrid_metadata(metadata):
     return value
 
 
+def _stored_tokens(value, blocks, stream, index):
+    tokens=blocks[stream,index]['tokens']
+    phase=any(r['id'] in value.get('phase_regions',()) and r['stream']==stream and r['start_block']<=index<r['end_block'] for r in value['regions'])
+    return tokens//4 if phase else tokens
+
+
 def hybrid_preview(value, height, width, *, batch_size, element_bytes):
     value = validate_hybrid_spec(value)
     _integer(batch_size, "preview batch", 1, 65536)
@@ -244,7 +250,7 @@ def hybrid_preview(value, height, width, *, batch_size, element_bytes):
     preview = preview_plan(legacy_topology(value), height, width)
     blocks = {(block["stream"], block["index"]): block for block in preview["blocks"]}
     preview["learned_skip_edges"] = [dict(item, stored_bytes=(0 if skip_storage(item) == "recompute" else batch_size * item["rank"] * element_bytes *
-        blocks[item["stream"], item["source_after"]]["tokens"])) for item in value["skips"]]
+        _stored_tokens(value,blocks,item["stream"],item["source_after"]))) for item in value["skips"]]
     preview["feature_fusion_workspace"] = feature_fusion_workspace(value, preview, height, width)
     return preview
 
@@ -269,12 +275,18 @@ def activation_layout(value, preview, height, width):
         parent = levels.get(region["parent"])
         parent_tokens = parent["tokens"] if parent else height*width
         channels = value["stream_widths"][region["stream"]]
-        for kind, tokens in (("bypass", parent_tokens), ("low_input", levels[region["id"]]["tokens"])):
+        phase=region["id"] in value.get("phase_regions",())
+        region_tokens=levels[region["id"]]["tokens"]
+        low_tokens=region_tokens//4 if phase else region_tokens
+        retained=[("bypass",parent_tokens),("low_input",low_tokens)]
+        if phase:retained.extend((("phase_initial_detail",3*low_tokens),("phase_live_detail",3*low_tokens)))
+        for kind, tokens in retained:
             entries.append(dict(id=region["id"], kind=kind, stream=region["stream"],
                 elements=tokens*channels, capture_block=region["start_block"], capture_phase="before",
                 release_before_block=region["end_block"]))
     for item in value["skips"]:
-        elements = blocks[item["stream"], item["source_after"]]["tokens"]*item["rank"]
+        tokens=_stored_tokens(value,blocks,item["stream"],item["source_after"])
+        elements = tokens*item["rank"]
         entries.append(dict(id=item["id"], kind="compressed_skip", stream=item["stream"],
             training_storage=skip_storage(item),
             elements=0 if skip_storage(item) == "recompute" else elements,

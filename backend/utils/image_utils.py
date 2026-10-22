@@ -87,9 +87,10 @@ def save_image_with_metadata(
     metadata.add_text("cfg_scale", str(params.get("cfg_scale", settings.default_cfg_scale)))
     metadata.add_text("seed", str(seed))
 
-    # Add ancestral_seed only for stochastic samplers (euler_a, dpm2_a, etc.)
-    # These samplers add randomness at each step, so ancestral_seed controls that randomness
-    stochastic_samplers = ["euler_a", "dpm2_a"]
+    stochastic_samplers = {"euler_a", "dpm2_a"}
+    if (model_info or {}).get("type") == "moss_image" or isinstance(params.get("moss_image_actual"), dict):
+        from core.models.moss_image.sampling import STOCHASTIC
+        stochastic_samplers = STOCHASTIC
     ancestral_seed = params.get("ancestral_seed", -1)
     if ancestral_seed != -1 and sampler in stochastic_samplers:
         metadata.add_text("ancestral_seed", str(ancestral_seed))
@@ -99,15 +100,24 @@ def save_image_with_metadata(
     metadata.add_text("generation_type", generation_type)
 
     # Post-decode options (only when applied, to keep metadata lean).
-    color_flatten_strength = params.get("color_flatten_strength", 0) or 0
-    if color_flatten_strength and int(color_flatten_strength) > 0:
+    from api.param_defaults import GENERATION_DEFAULTS
+    color_flatten_strength = params.get("color_flatten_strength")
+    actual = params.get("moss_image_actual")
+    post = actual.get("postprocessing") if isinstance(actual, dict) else None
+    flatten_record = post.get("color_flatten") if isinstance(post, dict) else None
+    applied = not isinstance(flatten_record, dict) or flatten_record.get("applied") is not False
+    if color_flatten_strength and int(color_flatten_strength) > 0 and applied:
         metadata.add_text("color_flatten_strength", str(int(color_flatten_strength)))
-    if params.get("vae_drift_correction"):
+    drift_record = post.get("vae_drift_correction") if isinstance(post, dict) else None
+    drift_applied = not isinstance(drift_record, dict) or drift_record.get("applied") is not False
+    if params.get("vae_drift_correction") and drift_applied:
         metadata.add_text("vae_drift_correction", "true")
-    if params.get("flatten_in_loop"):
+    inloop_record = post.get("flatten_in_loop") if isinstance(post, dict) else None
+    inloop_applied = not isinstance(inloop_record, dict) or inloop_record.get("applied") is not False
+    if params.get("flatten_in_loop") and inloop_applied:
         metadata.add_text("flatten_in_loop", "true")
-        metadata.add_text("flatten_in_loop_last_steps", str(int(params.get("flatten_in_loop_last_steps", 3) or 3)))
-        metadata.add_text("flatten_in_loop_min_region", str(params.get("flatten_in_loop_min_region", 0.02)))
+        metadata.add_text("flatten_in_loop_last_steps", str(int(params.get("flatten_in_loop_last_steps") or GENERATION_DEFAULTS["flatten_in_loop_last_steps"])))
+        metadata.add_text("flatten_in_loop_min_region", str(params.get("flatten_in_loop_min_region", GENERATION_DEFAULTS["flatten_in_loop_min_region"])))
 
     nag_enable = params.get("nag_enable", False)
     if nag_enable:
@@ -318,9 +328,6 @@ def save_image_with_metadata(
     # architecture ignores the field entirely).
     timestep_shift = params.get("timestep_shift")
     if timestep_shift is not None:
-        # Local import: param_defaults is the single source of truth for the
-        # default, and importing it at module scope would couple utils -> api.
-        from api.param_defaults import GENERATION_DEFAULTS
         if float(timestep_shift) != float(GENERATION_DEFAULTS["timestep_shift"]):
             metadata.add_text("timestep_shift", str(timestep_shift))
 
@@ -328,7 +335,6 @@ def save_image_with_metadata(
     # only; inert without ref_images, ignored by every other architecture).
     img_cfg_scale = params.get("img_cfg_scale")
     if img_cfg_scale is not None:
-        from api.param_defaults import GENERATION_DEFAULTS
         if float(img_cfg_scale) != float(GENERATION_DEFAULTS["img_cfg_scale"]):
             metadata.add_text("img_cfg_scale", str(img_cfg_scale))
 
@@ -336,7 +342,6 @@ def save_image_with_metadata(
     # other architecture).
     cfg_norm = params.get("cfg_norm")
     if cfg_norm is not None:
-        from api.param_defaults import GENERATION_DEFAULTS
         if str(cfg_norm) != str(GENERATION_DEFAULTS["cfg_norm"]):
             metadata.add_text("cfg_norm", str(cfg_norm))
 
@@ -353,7 +358,7 @@ def save_image_with_metadata(
     if (model_info or {}).get("type") == "ming_image_01" and params.get("ming_image_01_layers") is not None:
         metadata.add_text("ming_image_01_layers", str(params["ming_image_01_layers"]))
 
-    for key in ("anima_partition", "anima_partition_actual", "ming_image_01_partition", "ming_image_01_partition_actual", "qwen_image_21_partition", "qwen_image_21_partition_actual", "dit_rewiring_actual", "ming_image_01_actual"):
+    for key in ("moss_image_options", "moss_image_actual", "anima_partition", "anima_partition_actual", "ming_image_01_partition", "ming_image_01_partition_actual", "qwen_image_21_partition", "qwen_image_21_partition_actual", "dit_rewiring_actual", "ming_image_01_actual"):
         if params.get(key) is not None:
             import json
             metadata.add_text(key, json.dumps(params[key], ensure_ascii=False))

@@ -2,6 +2,10 @@
 import OrderedSampleReferences from "../training/OrderedSampleReferences";
 import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 
+import RuntimeTextQuantization from "./RuntimeTextQuantization";
+import { runtimeInt8Description } from "@/utils/archConstraints";
+
+
 import type { InpaintParams as ApiInpaintParams } from "@/utils/api";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -40,6 +44,8 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import MossImageCacheControls from "../common/MossImageCacheControls";
+import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import MingOutputGroups from "../common/MingOutputGroups";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
@@ -136,6 +142,7 @@ interface InpaintParams extends ApiInpaintParams {
 const DEFAULT_PARAMS: InpaintParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -424,9 +431,11 @@ const INPAINT_OPTIONS_TAB_KEYS: Record<InpaintOptionsTabId, (keyof InpaintParams
     "spectrum_window_size",
     "spectrum_flex_window",
     "spectrum_tail",
+    "spectrum_max_cache",
     "fbcache_enable",
     "fbcache_threshold",
     "fbcache_warmup_steps",
+    "fbcache_cache_branch",
   ],
   post_process: [
     "color_flatten_strength",
@@ -476,7 +485,7 @@ function isInpaintOptionsTabActive(tabId: InpaintOptionsTabId, params: InpaintPa
     case "seam":
       return (
         (params.seam_structure_strength ?? 0) > 0 ||
-        (params.boundary_relax_strength ?? 0) > 0
+        Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0
       );
     case "cfg":
       return (
@@ -541,6 +550,11 @@ interface InpaintPanelProps {
 export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   const { modelInfo, isBackendReady, generationDefaults, archCapabilities, isVideo, resolveModality } = useStartup();
   const [params, setParams] = useState<InpaintParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<InpaintParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -747,6 +761,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   const [isMounted, setIsMounted] = useState(false);
   // Keep the legacy response shape locally while reading the shared SSOT. This
   // panel no longer issues its own GET /models/current on mount or model change.
+  const mossSwapMaximum = useMossImageBlockSwap(modelInfo, params, setParams);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
   useEffect(() => {
     setParams((prev) => {
@@ -1072,6 +1087,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // SENSENOVA_MAX_REFERENCE_IMAGES (backend/core/pipeline_backends/sensenova.py).
   // FLUX.2 has no backend-enforced cap; 10 is this UI's own upload-grid limit.
   const isSenseNovaModel = currentModelInfo?.model_info?.type === "sensenova";
+  const isMossImageModel = currentModelInfo?.model_info?.type === "moss_image";
   const maxRefImages = isSenseNovaModel ? 5 : 10;
   const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
   const irisReferences = useIrisGenerationReferences("inpaint_iris_reference_images");
@@ -3584,6 +3600,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         sensenova_mot_phase_eviction: mainParams.sensenova_mot_phase_eviction, // Inherit SenseNova U1.5 per-phase weight-half CPU eviction
         sensenova_kv_cache_streaming: mainParams.sensenova_kv_cache_streaming, // Inherit SenseNova U1.5 per-layer KV cache CPU streaming
         ming_image_01_layers: mainParams.ming_image_01_layers,
+        moss_image_options: mainParams.moss_image_options,
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
@@ -3606,6 +3623,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         fbcache_enable: mainParams.fbcache_enable, // Inherit First Block Cache
         fbcache_threshold: mainParams.fbcache_threshold,
         fbcache_warmup_steps: mainParams.fbcache_warmup_steps,
+        fbcache_cache_branch: mainParams.fbcache_cache_branch,
         spectrum_w: mainParams.spectrum_w,
         spectrum_w_decay: mainParams.spectrum_w_decay,
         spectrum_delta_cap: mainParams.spectrum_delta_cap,
@@ -3863,7 +3881,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               min={0}
               max={1}
               step={0.05}
-              value={params.inpaint_fill_strength || 1.0}
+              value={params.inpaint_fill_strength ?? DEFAULT_PARAMS.inpaint_fill_strength}
               onChange={(e) => setParams({ ...params, inpaint_fill_strength: parseFloat(e.target.value) })}
             />
             {params.inpaint_fill_mode === "blur" && (
@@ -3872,7 +3890,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0.1}
                 max={5.0}
                 step={0.1}
-                value={params.inpaint_blur_strength || 1.0}
+                value={params.inpaint_blur_strength ?? DEFAULT_PARAMS.inpaint_blur_strength}
                 onChange={(e) => setParams({ ...params, inpaint_blur_strength: parseFloat(e.target.value) })}
               />
             )}
@@ -3911,7 +3929,9 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             See backend/api/routes.py generate_inpaint region_* Form params. */}
         <p className="text-xs text-gray-500">
           Conditions only the repaint mask region — the main prompt above and the preserved (unmasked) pixels are unaffected.
-          Cost: &quot;cfg&quot; runs an extra regional denoise branch (up to ~2x U-Net forwards). &quot;attention&quot; adds no extra forward pass.
+          {loadedArchType === "moss_image"
+            ? "MOSS Spatial CFG blends extra predictions. Attention appends read-only caption K/V with a spatial log-bias and no extra DiT forward."
+            : 'Spatial CFG adds regional prediction calls. SD/SDXL Attention appends cross-attention tokens.'}
         </p>
         <TextareaWithTagSuggestions
           label="Generated-region positive prompt"
@@ -3947,16 +3967,16 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             min={0}
             max={2}
             step={0.05}
-            value={params.region_prompt_strength ?? 1.0}
+            value={params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength}
             onChange={(e) => setParams({ ...params, region_prompt_strength: parseFloat(e.target.value) })}
           />
           <Select
             label="Regional Prompt Method"
             options={[
               { value: "cfg", label: "Spatial CFG (stronger, ~2x slower)" },
-              { value: "attention", label: "Attention (free, softer)" },
+              { value: "attention", label: "Attention (no extra prediction)" },
             ]}
-            value={params.region_prompt_method || "cfg"}
+            value={params.region_prompt_method ?? DEFAULT_PARAMS.region_prompt_method}
             onChange={(e) => setParams({ ...params, region_prompt_method: e.target.value })}
           />
           <Slider
@@ -3964,7 +3984,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             min={0}
             max={8}
             step={0.5}
-            value={params.region_mask_feather ?? 0.0}
+            value={params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather}
             onChange={(e) => setParams({ ...params, region_mask_feather: parseFloat(e.target.value) })}
           />
         </div>
@@ -3980,15 +4000,15 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Seam Structure Continuity</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated/repainted region.
-            x0-space, no extra U-Net forwards. 0 = off.
+            SD/SDXL and MOSS. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated/repainted region.
+            Clean prediction space, no extra model forwards. MOSS depth counts packed latent cells (normally 16 pixels). Experimental; 0 = off.
           </p>
           <Slider
             label="Seam Structure Strength"
             min={0}
             max={1.5}
             step={0.05}
-            value={params.seam_structure_strength ?? 0.0}
+            value={params.seam_structure_strength ?? DEFAULT_PARAMS.seam_structure_strength}
             onChange={(e) => setParams({ ...params, seam_structure_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -3998,7 +4018,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={1}
                 max={24}
                 step={1}
-                value={params.seam_structure_depth ?? 6.0}
+                value={params.seam_structure_depth ?? DEFAULT_PARAMS.seam_structure_depth}
                 onChange={(e) => setParams({ ...params, seam_structure_depth: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4006,7 +4026,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0.45}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_end ?? 0.70}
+                value={params.seam_structure_end ?? DEFAULT_PARAMS.seam_structure_end}
                 onChange={(e) => setParams({ ...params, seam_structure_end: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4014,7 +4034,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={6}
                 step={0.5}
-                value={params.seam_structure_saliency ?? 2.0}
+                value={params.seam_structure_saliency ?? DEFAULT_PARAMS.seam_structure_saliency}
                 onChange={(e) => setParams({ ...params, seam_structure_saliency: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4022,7 +4042,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0.05}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_max_area ?? 0.25}
+                value={params.seam_structure_max_area ?? DEFAULT_PARAMS.seam_structure_max_area}
                 onChange={(e) => setParams({ ...params, seam_structure_max_area: parseFloat(e.target.value) })}
               />
             </>
@@ -4036,15 +4056,15 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Boundary Relaxation</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
-            Most effective with Seam Structure Continuity &gt; 0. 0 = off.
+            SD/SDXL/MOSS. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
+            Most effective with Seam Structure Continuity &gt; 0. 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
           </p>
           <Slider
             label="Boundary Relax Strength"
             min={0.0}
             max={0.5}
             step={0.05}
-            value={params.boundary_relax_strength ?? 0.0}
+            value={params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength}
             onChange={(e) => setParams({ ...params, boundary_relax_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -4054,7 +4074,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={1}
                 max={6}
                 step={1}
-                value={params.boundary_relax_width ?? 3.0}
+                value={params.boundary_relax_width ?? DEFAULT_PARAMS.boundary_relax_width}
                 onChange={(e) => setParams({ ...params, boundary_relax_width: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4062,7 +4082,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_noise ?? 0.35}
+                value={params.boundary_relax_noise ?? DEFAULT_PARAMS.boundary_relax_noise}
                 onChange={(e) => setParams({ ...params, boundary_relax_noise: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4070,7 +4090,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_full_until ?? 0.37}
+                value={params.boundary_relax_full_until ?? DEFAULT_PARAMS.boundary_relax_full_until}
                 onChange={(e) => setParams({ ...params, boundary_relax_full_until: parseFloat(e.target.value) })}
               />
               <Slider
@@ -4078,7 +4098,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_end ?? 0.55}
+                value={params.boundary_relax_end ?? DEFAULT_PARAMS.boundary_relax_end}
                 onChange={(e) => setParams({ ...params, boundary_relax_end: parseFloat(e.target.value) })}
               />
             </>
@@ -4312,7 +4332,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
 
     acceleration: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {supportsSpectrum && (
+        {loadedArchType === "moss_image" && <MossImageCacheControls value={params} defaults={generationDefaults?.inpaint}
+          maximumJointBlock={mossSwapMaximum} supportsSpectrum={supportsSpectrum} supportsFbcache={supportsFbcache}
+          onChange={patch => setParams(previous => ({ ...previous, ...patch }))} />}
+        {supportsSpectrum && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2">
           <input
@@ -4401,7 +4424,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         </div>
         )}
 
-        {supportsFbcache && (
+        {supportsFbcache && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2 mt-2">
           <input
@@ -4463,7 +4486,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             onChange={(e) => setParams({ ...params, flatten_in_loop: e.target.checked })}
             className="rounded"
           />
-          <label htmlFor="flatten_in_loop_inpaint" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; SD/SDXL only for now.">
+          <label htmlFor="flatten_in_loop_inpaint" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; Supported by SD/SDXL and MOSS.">
             In-loop background flatten（背景ベタ塗り化）
           </label>
         </div>
@@ -4472,7 +4495,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Number of final denoise steps to apply the correction on; more = flatter background but more subject-detail change and +decode/encode cost per step.">
               Flatten last N steps
               <NumberInput min={1} max={16} step={1}
-                value={params.flatten_in_loop_last_steps ?? 3}
+                value={params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps}
                 defaultValue={3}
                 placeholder="3"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_last_steps: v })}
@@ -4481,7 +4504,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Minimum fraction of the image the detected flat region must cover; below it the feature is a no-op (protects textured backgrounds).">
               Min region fraction
               <NumberInput min={0.005} max={0.5} step="any" parse="float"
-                value={params.flatten_in_loop_min_region ?? 0.02}
+                value={params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region}
                 defaultValue={0.02}
                 placeholder="0.02"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_min_region: v })}
@@ -4567,19 +4590,19 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 ]}
               />
             </div>
-            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
+            {((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 {currentModelInfo?.model_info?.type === "flux2" ? "FLUX.2" : "Z-Image"} quantization can reduce VRAM significantly. Text encoder ({currentModelInfo?.model_info?.type === "flux2" ? "Qwen3" : "Gemma2 3.4B"}) is particularly large.
                 </p>
-                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     Transformer FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+                {!isIrisGeneration && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
-                    INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                    {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                   </p>
                 )}
               </div>
@@ -4600,17 +4623,17 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 options={unetQuantizationOptions(archCapabilities, currentModelInfo?.model_info?.type as string | undefined)}
               />
             </div>
-            {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+            {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
               <div className="bg-yellow-900/20 border border-yellow-600/30 rounded-lg p-3">
                 <p className="text-xs text-yellow-200">
                   ⚠️ Quantization reduces VRAM but may affect quality. FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization. Original model kept on CPU.
                 </p>
               </div>
             )}
-            {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+            {!isIrisGeneration && params.unet_quantization === "int8" && (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                 <p className="text-xs text-blue-200">
-                  INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                  {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                 </p>
               </div>
             )}
@@ -4627,6 +4650,13 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.unet_quantization ?? null}
           textValue={params.text_encoder_quantization ?? null}
+        />
+        <RuntimeTextQuantization
+          caps={archCapabilities}
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          value={params.text_encoder_quantization}
+          transformerValue={params.unet_quantization}
+          onChange={(value) => setParams({ ...params, text_encoder_quantization: value })}
         />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}
@@ -4661,6 +4691,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         </div>
         {params.vae_tiling && (
           <>
+          {modelInfo?.type === "moss_image" && <p className="text-xs text-gray-500 ml-6">MOSS rounds budgets down to its tile grid; context uses Blend when the budget is too small. Actual settings are saved with the image.</p>}
           <div className="flex items-center gap-2 mt-1 ml-6">
             <label htmlFor="vae_tile_threshold" className="text-xs text-gray-400">Tile threshold (px)</label>
             <NumberInput
@@ -4790,10 +4821,10 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               <div className="space-y-3 mt-2 p-3 bg-blue-900/20 border border-blue-600/30 rounded-lg">
                 <Slider
                   label="Blocks to Swap"
-                  min={1}
-                  max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
+                  min={mossSwapMaximum === undefined ? 1 : 0}
+                  max={mossSwapMaximum ?? currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                   step={1}
-                  value={params.blocks_to_swap || 20}
+                  value={params.blocks_to_swap ?? 20}
                   onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
                 />
                 <div className="flex items-center gap-2">
@@ -4884,6 +4915,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <MossImageControls mode="inpaint" value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="inpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArchType === "qwen_image_21" && (
@@ -5513,11 +5546,13 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         </Card>}
 
         {/* FLUX.2 Image Edit / SenseNova U1.5 / Vision Encoder: Reference Images */}
-        {!isIrisGeneration && !isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && !isVideo && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isMossImageModel || params.vision_encoder_path) && (
           <Card
             title={
               currentModelInfo?.model_info?.type === "flux2"
                 ? "FLUX.2 Image Edit (Reference Images)"
+                : isMossImageModel
+                ? "MOSS-Image (Reference Images, Experimental)"
                 : isSenseNovaModel
                 ? "SenseNova U1.5 (Reference Images)"
                 : "Vision Encoder (Reference Images)"
@@ -5534,6 +5569,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             }
           >
             <div className="space-y-3">
+              {isMossImageModel && <p className="text-xs text-gray-400">References condition the positive branch through a saved or resident SigLIP2 asset, otherwise native Qwen. Resident selections must match saved assets. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>}
               {/* Upload section */}
               <div className="flex gap-2">
                 <input

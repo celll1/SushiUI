@@ -191,6 +191,7 @@ def _build_train_section(
     include_param_tracking: bool = True,
     include_reference_images: bool = True,
     include_priority_training: bool = True,
+    include_concept_order: Optional[bool] = None,
     include_image_encoder_lr: bool = True,
     include_te_split_lrs: bool = True,
     arch: Optional[str] = None,
@@ -209,10 +210,24 @@ def _build_train_section(
     """
     from api.param_defaults import TRAINING_DEFAULTS as _TD
 
+    from core.models.moss_image.initialization_scope import validate
+    validate(p,arch=arch)
+    if p.get('moss_adapter_initialization_path',_TD['moss_adapter_initialization_path']):
+        if arch!='moss_image' or p.get('training_method','lora') not in ('lora','relora'):
+            raise ValueError('MOSS adapter initialization requires MOSS LoRA or ReLoRA')
+    refiner_mode=p.get('latent_refiner_training_mode',_TD['latent_refiner_training_mode'])
+    refiner_mode_explicit='latent_refiner_training_mode' in (p['_explicit_fields'] if p.get('_explicit_fields') is not None else p.keys())
+    if arch=='moss_image':
+        from core.models.moss_image.training_options import preflight_training
+        checked=dict(p,train_unet=train_unet,train_text_encoder=train_text_encoder,_local_refiner_mode_explicit=refiner_mode_explicit)
+        preflight_training(checked,method=p.get('training_method','lora'))
+        refiner_mode=checked.get('latent_refiner_training_mode',refiner_mode)
     lr = learning_rate if learning_rate is not None else p.get("learning_rate", 1e-4)
     train: Dict[str, Any] = {
-        # Consumed at spawn time (TrainingProcess -> CUDA_VISIBLE_DEVICES), not
-        # by the trainer: the child always sees its GPU as cuda:0.
+        "moss_image_max_sequence_length": p.get("moss_image_max_sequence_length",_TD["moss_image_max_sequence_length"]),
+        "moss_adapter_initialization_path": p.get("moss_adapter_initialization_path",_TD["moss_adapter_initialization_path"]),
+        "moss_optimizer_warmstart_path": p.get("moss_optimizer_warmstart_path",_TD["moss_optimizer_warmstart_path"]),
+        # Consumed at spawn time; the trainer sees its GPU as cuda:0.
         "gpu_index": p.get("gpu_index"),
         "batch_size": p.get("batch_size", 1),
         **({"steps": total_steps} if total_steps else {"epochs": epochs}),
@@ -250,9 +265,8 @@ def _build_train_section(
         "latent_refiner_profile": p.get("latent_refiner_profile", _TD["latent_refiner_profile"]),
         "latent_refiner_width": p.get("latent_refiner_width", _TD["latent_refiner_width"]),
         "latent_refiner_resize_policy": p.get("latent_refiner_resize_policy", _TD["latent_refiner_resize_policy"]),
-        "latent_refiner_training_mode": p.get("latent_refiner_training_mode", _TD["latent_refiner_training_mode"]),
-        "_local_refiner_mode_explicit": "latent_refiner_training_mode" in (
-            p["_explicit_fields"] if p.get("_explicit_fields") is not None else p.keys()),
+        "latent_refiner_training_mode": refiner_mode,
+        "_local_refiner_mode_explicit": refiner_mode_explicit,
         "latent_refiner_lr_factor": p.get("latent_refiner_lr_factor", _TD["latent_refiner_lr_factor"]),
         "sensenova_latent_refiner": p.get(
             "sensenova_latent_refiner", _TD["sensenova_latent_refiner"]),
@@ -420,7 +434,7 @@ def _build_train_section(
             train["bucket_strategy"] = p.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
             train["multi_resolution_mode"] = p.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"])
 
-    # Epoch-dynamic crop augmentation (SDXL and Iris RGB). Emit the switch always; emit details
+    # Epoch-dynamic crop augmentation (SDXL and MOSS). Emit the switch always; emit details
     # only when enabled (the trainer falls back to TRAINING_DEFAULTS for absent keys).
     train["crop_augment_enable"] = p.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"])
     if train["crop_augment_enable"]:
@@ -431,7 +445,7 @@ def _build_train_section(
         train["crop_aspect_mode"] = p.get("crop_aspect_mode", TRAINING_DEFAULTS["crop_aspect_mode"])
         train["crop_position_mode"] = p.get("crop_position_mode", TRAINING_DEFAULTS["crop_position_mode"])
         train["crop_smaller_bucket_mode"] = p.get("crop_smaller_bucket_mode", TRAINING_DEFAULTS["crop_smaller_bucket_mode"])
-        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or TRAINING_DEFAULTS["crop_smaller_scale_range"]
+        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or list(TRAINING_DEFAULTS["crop_smaller_scale_range"])
         train["full_crop_position_mode"] = p.get("full_crop_position_mode", TRAINING_DEFAULTS["full_crop_position_mode"])
         train["crop_microcond_mode"] = p.get("crop_microcond_mode", TRAINING_DEFAULTS["crop_microcond_mode"])
         train["crop_plan_seed"] = p.get("crop_plan_seed", TRAINING_DEFAULTS["crop_plan_seed"])
@@ -631,9 +645,9 @@ def _build_train_section(
         "chimera_clip_pooled_weight",
     ):
         train[key] = p.get(key, _TD[key])
-    train["gradient_checkpointing"] = p.get("gradient_checkpointing", True)
-    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", TRAINING_DEFAULTS["cpu_offload_checkpointing"])
-    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", TRAINING_DEFAULTS["async_cpu_offload_checkpointing"])
+    train["gradient_checkpointing"] = p.get("gradient_checkpointing", _TD["gradient_checkpointing"])
+    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", _TD["cpu_offload_checkpointing"])
+    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", _TD["async_cpu_offload_checkpointing"])
     train["fp8_base_dtype"] = p.get("fp8_base_dtype", _TD["fp8_base_dtype"])
     # MiniMax-H3 joint video+audio objective weight. Read unconditionally; every
     # other architecture ignores it. SSoT: api/param_defaults.TRAINING_DEFAULTS.
@@ -787,27 +801,28 @@ def _build_train_section(
     if include_vision_encoder:
         if p.get("vision_encoder_path"):
             train["vision_encoder_path"] = p["vision_encoder_path"]
-        train["train_vision_encoder"] = p.get("train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"])
+        train["train_vision_encoder"] = p.get("train_vision_encoder", _TD["train_vision_encoder"])
         if p.get("vision_encoder_lr") is not None:
             train["vision_encoder_lr"] = p["vision_encoder_lr"]
-        train["gradient_routing_ve"] = p.get("gradient_routing_ve", TRAINING_DEFAULTS["gradient_routing_ve"])
+        train["gradient_routing_ve"] = p.get("gradient_routing_ve", _TD["gradient_routing_ve"])
 
     # Param tracking
     if include_param_tracking:
-        train["param_tracking"] = p.get("param_tracking", TRAINING_DEFAULTS["param_tracking"])
-        train["param_tracking_interval"] = p.get("param_tracking_interval", TRAINING_DEFAULTS["param_tracking_interval"])
+        train["param_tracking"] = p.get("param_tracking", _TD["param_tracking"])
+        train["param_tracking_interval"] = p.get("param_tracking_interval", _TD["param_tracking_interval"])
 
-    # Priority training
+    # Batch ordering
     if include_priority_training and p.get("priority_training"):
         train["priority_training"] = p["priority_training"]
-    if include_priority_training and p.get("concept_batch_order") is not None:
+    concept_order_allowed=include_priority_training if include_concept_order is None else include_concept_order
+    if concept_order_allowed and p.get("concept_batch_order") is not None:
         train["concept_batch_order"] = p["concept_batch_order"]
 
     train["latent_encoding_mode"] = p.get("latent_encoding_mode", "swap_onthefly")
     train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", TRAINING_DEFAULTS["latent_encoding_swap_interval"])
 
-    train["debug_latents"] = p.get("debug_latents", False)
-    train["debug_latents_every"] = p.get("debug_latents_every", 50)
+    train["debug_latents"] = p.get("debug_latents", TRAINING_DEFAULTS["debug_latents"])
+    train["debug_latents_every"] = p.get("debug_latents_every", TRAINING_DEFAULTS["debug_latents_every"])
     train["qwen_debug_latent_view"] = p.get(
         "qwen_debug_latent_view", TRAINING_DEFAULTS["qwen_debug_latent_view"])
     train["convergence_diagnostics_enable"] = bool(
@@ -1099,6 +1114,7 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )
@@ -1187,6 +1203,7 @@ class TrainingConfigGenerator:
         ReLoRA-specific settings (merge_every, restart_warmup_steps, etc.).
         """
         p = _prepare_params(p, legacy_kwargs)
+        p['training_method']='relora'
 
         from core.training.relora_utils import validate_pruning_ratio
         pruning_ratio = validate_pruning_ratio(p.get("optimizer_pruning_ratio", TRAINING_DEFAULTS["optimizer_pruning_ratio"]))
@@ -1242,7 +1259,9 @@ class TrainingConfigGenerator:
         - Bucketing only emitted if enable_bucketing
         """
         p = _prepare_params(p, legacy_kwargs)
+        p['training_method']='full_finetune'
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )
@@ -1261,7 +1280,7 @@ class TrainingConfigGenerator:
             "train_text_encoder": resolve_full_finetune_train_text_encoder(
                 None, arch
             ),
-            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch in {"ming_image_01", "iris_3b"} else "add_noise",
+            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch in {"ming_image_01","moss_image","iris_3b"} else "add_noise",
             "strict_validation": True,
         }
         for k, v in full_ft_defaults.items():
@@ -1331,8 +1350,8 @@ class TrainingConfigGenerator:
     ) -> str:
         """Generate ControlNet training configuration YAML.
 
-        ControlNet freezes the denoiser; Iris optionally trains its dense text
-        decoder. The Control branch uses unet_lr; Iris preserves decoder LRs.
+        Control uses unet_lr with a frozen denoiser. MOSS can also train
+        Qwen adapters with text_encoder_lr and supports native block swap.
 
         ControlNet-specific params (in p):
         - controlnet_type: "standard" or "lllite"
@@ -1343,6 +1362,7 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        if arch=='moss_image':p=dict(p,base_model_path=base_model_path,training_method='controlnet')
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
         )
@@ -1414,17 +1434,18 @@ class TrainingConfigGenerator:
                             total_steps=total_steps,
                             epochs=epochs,
                             train_unet=False,
-                            train_text_encoder=p.get("train_text_encoder", TRAINING_DEFAULTS["train_text_encoder"]) if arch == "iris_3b" else False,
-                            train_image_encoder=False,
+                            train_text_encoder=arch in {'moss_image','iris_3b'} and p.get('train_text_encoder',TRAINING_DEFAULTS['train_text_encoder']),
+                            train_image_encoder=arch=='moss_image' and p.get('train_image_encoder',TRAINING_DEFAULTS['train_image_encoder']),
                             component_lr_always_emit=False,
-                            bucketing_always_emit=arch == "iris_3b",
-                            include_block_swap=arch == "iris_3b",
-                            include_vision_encoder=arch == "iris_3b",
-                            include_param_tracking=arch == "iris_3b",
-                            include_reference_images=arch == "iris_3b",
-                            include_priority_training=arch == "iris_3b",
-                            include_image_encoder_lr=False,
-                            include_te_split_lrs=arch == "iris_3b",
+                            bucketing_always_emit=arch=="iris_3b",
+                            include_block_swap=arch in {"moss_image","iris_3b"},
+                            include_vision_encoder=arch in {"moss_image","iris_3b"},
+                            include_param_tracking=arch in {"moss_image","iris_3b"},
+                            include_reference_images=arch in {"moss_image","iris_3b"},
+                            include_priority_training=arch in {"moss_image","iris_3b"},
+                            include_concept_order=arch in {"moss_image","iris_3b"},
+                            include_image_encoder_lr=arch=="moss_image",
+                            include_te_split_lrs=arch=="iris_3b",
                             arch=arch,
                         ),
                         "model": {
@@ -1438,6 +1459,12 @@ class TrainingConfigGenerator:
             },
         }
 
+        from core.models.moss_image.control_conditioning import selected_config
+        if arch=='moss_image' and selected_config(p):
+            network=config['config']['process'][0]['network']
+            from core.models.moss_image.control_text import NETWORK_FIELDS
+            for param,key in NETWORK_FIELDS:
+                network[key]=TRAINING_DEFAULTS[param] if p.get(param) is None else p[param]
         return yaml.dump(config, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     @staticmethod
@@ -1582,6 +1609,12 @@ class TrainingConfigGenerator:
                 ],
             },
         }
+
+        from core.training.vae.vae_config import resolve_vae_training_config, VaeConfigError
+        try:
+            resolve_vae_training_config(config["config"]["process"][0], base_model_path=base_model_path)
+        except VaeConfigError as error:
+            raise ValidationError(str(error)) from error
 
         return yaml.dump(config, default_flow_style=False, sort_keys=False,
                          allow_unicode=True)

@@ -90,6 +90,8 @@ def _make_vocab(tags: List[str], category: str = "General") -> TagVocabulary:
 def _make_mock_processor(is_naflex: bool = False):
     """Return a mock AutoProcessor that returns plausible tensor dicts."""
     proc = MagicMock()
+    proc.is_native_fovea_processor = False
+    proc.max_source_pixels = None
 
     def side_effect(images, return_tensors="pt"):
         result = {

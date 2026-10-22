@@ -26,7 +26,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
   const version = useRef(0), mounted = useRef(true), action = useRef(false);
   useEffect(() => {
     let cancelled = false;
-    mounted.current = true; version.current++; setPlan(null); setError(null); setSupported(false);
+    mounted.current = true; version.current++; setPlan(null); setError(null); setSupported(false); setPending(false);
     getDepthConversionSchema().then(value => {
       if (!cancelled) { setSupported(value.architectures.includes(architecture)); setSettings(JSON.stringify(value.defaults,null,2)); }
     }).catch(failure => { if (!cancelled) setError(message(failure)); });
@@ -81,6 +81,7 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     <p className="my-2 text-gray-400">変換元を生成用モデルとしてロードし、学習を停止してから実行します。
       層番号は変換前の0始まりです。追加は恒等初期化、削除は補償方式を選び、未使用promptで誤差を検査します。
       削除・演算置換は近似変換で、誤差基準を満たした候補だけ保存します。VAEとブロック前後のN/Dは保持します。</p>
+    {architecture==="moss_image" && <p className="my-2 text-gray-400">MOSSは新規runのほか、Full学習のoptimizer更新境界からの継続に対応します。resume_optimizerとresume_stateに同じcheckpointのsidecarを指定し、EMAがある場合はresume_emaも指定してください。保存名には元の_step_番号が必要です。継続時の学習設定・所有権は照合されます。Schedule-Freeはtraining-y checkpointと対応するoptimizer/stateで継続します。evaluation-xからの継続はできません。</p>}
     <label className="block">保存名（単一ファイルは .safetensors、Qwen/Ming packageは新しいフォルダ名）
       <input aria-label="Depth conversion output name" value={name} disabled={pending || active(job)}
         className="my-1 block w-full rounded bg-gray-800 p-2" onChange={e=>setName(e.target.value)} />
@@ -103,12 +104,23 @@ export default function DepthConversionPanel({ modelPath, architecture, onUse }:
     <p className="my-1 text-gray-400">multiscale_regions: {'[{"region":"middle","width":256}]'} は低NのDiTと高N・狭幅のResNetを組み合わせます。
       新しい領域にはstart_block/end_blockも指定します。領域の出口まで高N側を全幅へ戻しません。
       既存の縮小領域への追加は初期出力を保持し、新しい縮小は近似です。現在はAnima画像に対応します。</p>
+    <p className="my-1 text-gray-400">MOSS phase_regions: Anima/MOSSの独立2x2領域IDを指定し、平均経路を保ったmean/detail状態へ変換します。
+      MOSSは2D Parentにも対応し、captionをブロック内で複製・集約します。hidden/FFNはfine gridのコストになり、軽量化ではありません。
+      MOSSのreplaceはblock・kind（packed_attention / cnn_attention / phase_cnn_attention）とfactor・rankを指定します。
+      operator_linearは出力projectionのridge初期化です。CNNは近似変換で、TREADと参照Styleは併用できません。
+      promptsの末尾holdout_prompts件は評価専用です。保存後に実生成の品質も確認してください。</p>
+    <p className="my-1 text-gray-400">compensation: neighbor（近傍層調整）、linear_fold（解析的補償を既存MLP重みに統合）、none（補償なし）。
+      linear_foldはAnima・Qwen2.1・Krea2・MOSSに対応し、更新回数・LRの設定を使用しません。</p>
+    <p className="my-1 text-gray-400">multiscale_regions: {'[{"region":"middle","width":256}]'} は低NのDiTと高N・狭幅のResNetを組み合わせます。
+      新しい領域にはstart_block/end_blockも指定します。領域の出口まで高N側を全幅へ戻しません。
+      既存の縮小領域への追加は初期出力を保持し、新しい縮小は近似です。Anima画像・MOSSのjoint streamに対応します。</p>
     <div className="my-2 flex flex-wrap gap-3">
       <button type="button" disabled={pending || active(job)} onClick={()=>void perform("preview")}>構造を検証</button>
       <button type="button" disabled={pending || active(job) || !name.trim()} onClick={()=>void perform("start")}>変換を開始</button>
       <button type="button" disabled={pending || !active(job)} onClick={()=>void perform("cancel")}>キャンセル</button>
     </div>
     {plan && <p>{plan.architecture}: {plan.source_count}層 → {plan.target_count}層。削除: {plan.removed.join(", ") || "なし"}</p>}
+    {!!plan?.target_operators?.length && <p>Attention operators: {plan.target_operators.map(item => `${item.block}: ${item.kind}`).join(", ")}</p>}
     {plan?.replaced?.map(item=><p key={item.block}>層 {item.block}: {item.kind} / packing {item.factor ?? "既定"} / local rank {item.rank ?? "既定"}</p>)}
     {job && job.state!=="idle" && <p>{samePath(job.model_path,modelPath) ? "このモデル" : "別モデル"}: {job.state} / {job.stage} {job.completed}/{job.total}</p>}
     {job?.error && <p role="alert" className="text-red-400">{job.error}</p>}

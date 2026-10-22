@@ -15,7 +15,8 @@ def validate(value):
         raise ValueError('Unsupported native codec IO declaration')
     d = dict(value)
     if (any(type(d[k]) is not int or d[k] < 1 for k in ('channels', 'scale', 'norm_pack'))
-            or d['ndim'] not in (4, 5) or d['input_channels'] not in (3, 4)
+            or type(d['ndim']) is not int or d['ndim'] not in (4, 5)
+            or type(d['input_channels']) is not int or d['input_channels'] not in (3, 4)
             or not isinstance(d['source'], str) or not d['source']
             or not isinstance(d['target_identity'], str) or len(d['target_identity']) not in (16, 64)
             or any(c not in '0123456789abcdef' for c in d['target_identity'])):
@@ -61,7 +62,9 @@ def install(model, value):
     d = validate(value)
     if getattr(model, 'vae_latent_bridge', None) is not None:
         raise ValueError('Native codec IO cannot coexist with a latent bridge')
-    if (model.in_channels, model.out_channels) != (d['channels'], d['channels']):
+    geometry = getattr(model, '_native_codec_channel_geometry', None)
+    channels = geometry() if geometry is not None else (model.in_channels, model.out_channels)
+    if channels != (d['channels'], d['channels']):
         raise ValueError('Native codec IO disagrees with model channel geometry')
     setattr(model, ATTR, d)
 

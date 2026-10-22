@@ -14,6 +14,7 @@ import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loop
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
+import { outpaintQueueParams } from "@/utils/outpaintQueueParams";
 import { EMPTY_MINIMAX_H3_REFERENCES } from "../common/MiniMaxH3ReferenceSelector";
 import {
   generateAud2Aud,
@@ -400,7 +401,7 @@ export default function GenerationQueueProcessor() {
 
   const runOutpaintImage = useCallback(async (item: QueueItem) => {
     try {
-      const itemParams = item.params as OutpaintParams;
+      const itemParams = outpaintQueueParams(item.params as OutpaintParams, item.hasNextQueuedItem, modelInfo?.type);
       const result = await generateOutpaint(itemParams, item.inputImage!);
       if (!result.success) {
         throw new Error("Outpaint generation did not succeed");
@@ -432,7 +433,7 @@ export default function GenerationQueueProcessor() {
         ? error.message
         : `Outpaint generation failed: ${errorDetail(error)}`);
     }
-  }, [publishCompletedResult, appendImageResults, completeCurrentItem, failCurrentItem, scheduleNext]);
+  }, [modelInfo?.type, publishCompletedResult, appendImageResults, completeCurrentItem, failCurrentItem, scheduleNext]);
 
   const runInpaintVideo = useCallback(async (item: QueueItem) => {
     try {

@@ -21,7 +21,7 @@ function find(node) {
 find(source);
 function render(name, iris, mode = 'preprocessor') {
   assert.ok(selects[name]); const updates = [];
-  const scope = { exports: {}, controlnetType: 'lllite', conditioningMode: mode, isIris3BModel: iris,
+  const scope = { exports: {}, controlnetType: 'lllite', conditioningMode: mode, isIris3BModel: iris, isMossImageModel: false,
     updateParam: (...args) => updates.push(args), require: () => ({ jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) }) };
   const compiled = ts.transpileModule('exports.tree = ' + selects[name] + ';', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }, reportDiagnostics: true });
@@ -31,7 +31,7 @@ function render(name, iris, mode = 'preprocessor') {
 test('Iris type choices expose native Standard and LLLite', () => {
   const { tree } = render('controlnetType', true, 'outpaint');
   const options = tree.props.children;
-  assert.equal(options[0].props.disabled, undefined); assert.equal(options[1].props.disabled, false);
+  assert.equal(options[0].props.disabled, false); assert.equal(options[1].props.disabled, false);
   assert.match(options[0].props.children, /Native Iris Standard DiT/);
   assert.match(options[1].props.children.join(''), /Native Iris LLLite/);
 });
@@ -82,7 +82,7 @@ findEffect(source); assert.ok(processorEffect);
 function processorLookup(iris = true, ready = true) {
   let resolve, reject; const pending = new Promise((yes, no) => { resolve = yes; reject = no; });
   const names = [], errors = []; let calls = 0;
-  const scope = { exports: {}, isIris3BModel: iris, capabilitiesReady: ready,
+  const scope = { exports: {}, isIris3BModel: iris, isMossImageModel: false, capabilitiesReady: ready,
     getAvailablePreprocessors: () => { calls++; return pending; },
     setNativeConditionProcessors: value => names.push(JSON.parse(JSON.stringify(value))),
     setNativeConditionProcessorError: value => errors.push(value) };
@@ -169,12 +169,12 @@ test('Iris non-control swap help retains the fused update requirement', () => {
 let geometryNotice;
 function findGeometryNotice(node) {
   if (ts.isJsxElement(node) && node.openingElement.tagName.getText(source) === 'div'
-    && node.getText(source).startsWith('<div className={`text-xs rounded p-2 border ${isIris3BModel || bucketStrategy')) geometryNotice = node.getText(source);
+    && node.getText(source).startsWith('<div className={`text-xs rounded p-2 border ${isIris3BModel || outpaintGeometryAligned')) geometryNotice = node.getText(source);
   ts.forEachChild(node, findGeometryNotice);
 }
 findGeometryNotice(source); assert.ok(geometryNotice);
 function geometryHelp(iris) {
-  const scope = { exports: {}, isIris3BModel: iris, bucketStrategy: 'crop', params: { crop_augment_enable: true },
+  const scope = { exports: {}, isIris3BModel: iris, isMossImageModel: false, outpaintGeometryAligned: false, bucketStrategy: 'crop', params: { crop_augment_enable: true },
     require: () => ({ jsx: (tag, props) => ({ tag, props }), jsxs: (tag, props) => ({ tag, props }) }) };
   vm.runInNewContext(ts.transpileModule('exports.result = (' + geometryNotice + ');', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }
@@ -209,7 +209,7 @@ for (const [method, iris, unsupported, expected] of [
   ['controlnet', true, true, false], ['relora', true, false, false],
 ]) {
   test(`TREAD visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
-    assert.equal(vm.runInNewContext(treadGate, { trainingMethod: method, isIris3BModel: iris,
+    assert.equal(vm.runInNewContext(treadGate, { trainingMethod: method, isIris3BModel: iris, isMossImageModel: false,
       tokenRoutingUnsupported: unsupported }), expected);
   });
 }
@@ -220,7 +220,7 @@ test('Iris Control TREAD toggle persists its checked value', () => {
   vm.runInNewContext(ts.transpileModule('exports.result = (' + treadInput + ');', {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX }
   }).outputText, scope);
-  assert.equal(scope.exports.result.props.disabled, false);
+  assert.equal(Boolean(scope.exports.result.props.disabled), false);
   scope.exports.result.props.onChange({ target: { checked: true } });
   assert.deepEqual(updates, [['tread_enable', true]]);
 });
@@ -239,7 +239,7 @@ for (const [method, iris, unsupported, expected] of [
   ['controlnet', true, true, false], ['relora', true, false, false],
 ]) {
   test(`Stochastic depth visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
-    assert.equal(vm.runInNewContext(depthGate, { trainingMethod: method, isIris3BModel: iris,
+    assert.equal(vm.runInNewContext(depthGate, { trainingMethod: method, isIris3BModel: iris, isMossImageModel: false,
       stochasticDepthUnsupported: unsupported }), expected);
   });
 }
@@ -258,7 +258,7 @@ for (const [method, iris, unsupported, expected] of [
   ['controlnet', true, true, false], ['relora', true, false, false],
 ]) {
   test(`Folded BlockSkip visibility ${method} Iris=${iris} refused=${unsupported}`, () => {
-    assert.equal(vm.runInNewContext(foldedGate, { trainingMethod: method, isIris3BModel: iris,
+    assert.equal(vm.runInNewContext(foldedGate, { trainingMethod: method, isIris3BModel: iris, isMossImageModel: false,
       foldedBlockskipUnsupported: unsupported }), expected);
   });
 }

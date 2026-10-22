@@ -98,7 +98,7 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
         if method != 'neighbor':
             raise ValueError('Unknown depth compensation method')
         from api.param_defaults import DEPTH_CONVERSION_DEFAULTS
-        if plan.get('replaced') and options.get('operator_linear', DEPTH_CONVERSION_DEFAULTS['operator_linear']):
+        if plan.get('replaced') and options.get('operator_linear',DEPTH_CONVERSION_DEFAULTS['operator_linear']):
             from core.block_ops.calibration import initialize
             operator_options = dict(options, max_cache_bytes=options['max_cache_bytes']-byte_size(holdout))
             fitted.update(initialize(teacher, student, plan, training, operator_options, call,
@@ -126,17 +126,18 @@ def fit(teacher, student, plan, training, holdout, options, call, *, progress=la
             active = set(range(len(blocks))) if phase != 'local' and options['global_scope']=='all' else {
                 index for index, entry in enumerate(plan['entries'])
                 if any(lo <= entry['anchor'] <= hi for lo, hi in (local_windows if phase=='local' else plan['windows']))}
-            if plan.get('phase_regions') and options['global_scope'] != 'all':
-                active = {plan['source_to_target'][str(item['block'])] for item in plan['replaced']}
+            if plan.get('phase_regions') and not plan['removed'] and options['global_scope']!='all':active={plan['source_to_target'][str(item['block'])] for item in plan.get('replaced',())}
             student.requires_grad_(False)
             parameters = []
             for index in sorted(active):
-                selected = blocks[index]
-                if not plan['removed'] and plan.get('replaced') and options['global_scope'] != 'all':
-                    from core.block_ops.ports import PORTS
-                    selected = getattr(selected, PORTS[plan['architecture']][1])
-                selected.requires_grad_(True)
-                parameters.extend(selected.parameters())
+                if not plan['removed'] and plan.get('replaced') and options['global_scope']!='all':
+                    from core.block_ops.calibration import attention_parameters
+                    selected=attention_parameters(blocks[index])
+                    for p in selected:p.requires_grad_(True)
+                    parameters.extend(selected)
+                else:
+                    blocks[index].requires_grad_(True)
+                    parameters.extend(blocks[index].parameters())
             if plan.get('phase_regions'):
                 gates = getattr(student, 'rewiring_phase_lift')
                 gates.requires_grad_(True)

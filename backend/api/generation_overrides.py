@@ -5,7 +5,7 @@ overrides that swap a single component of the LOADED model without a full
 reload:
 
   * ``vae_path``          -> swap the decode/encode VAE
-  * ``text_encoder_path`` -> swap the text encoder (SD1.5 / SDXL / Iris-3B)
+  * ``text_encoder_path`` -> compatible SD, Iris or MOSS text encoder
 
 The authoritative rules are the "RP2b — FABLE-DECIDED override rules" section of
 ``model_registry_spec.md``. This module implements the compatibility gate:
@@ -43,6 +43,7 @@ VAE_CLASS_BY_ARCH: Dict[str, Optional[str]] = {
     "sdxl": "AutoencoderKL",
     "zimage": "AutoencoderKL",
     "flux2": "AutoencoderKLFlux2",
+    "moss_image": "AutoencoderKLFlux2",
     "lens": "AutoencoderKLFlux2",
     "ideogram4": "AutoencoderKLFlux2",
     "anima": "AutoencoderKLQwenImage",
@@ -407,6 +408,21 @@ def classify_vae_candidate(path: str, source_type: Optional[str] = None) -> Opti
 def classify_te_candidate(path: str, source_type: Optional[str] = None) -> Optional[Dict[str, Any]]:
     """Return a TE candidate descriptor, or None when ``path`` is not a
     standalone text encoder."""
+    from pathlib import Path
+    candidate=Path(path)
+    supported=candidate.is_dir() or candidate.suffix=='.safetensors' or candidate.name.endswith('.safetensors.index.json')
+    folder=_te_config_dir(str(candidate.parent if candidate.is_file() else candidate)) if supported else None
+    config=_read_json(os.path.join(folder,'config.json')) if folder else None
+    if isinstance(config,dict) and config.get('model_type')=='qwen3_5':
+        text=config.get('text_config') or {}
+        width=text.get('hidden_size') if isinstance(text,dict) else None
+        if type(width) is not int or width<=0:return None
+        if candidate.is_file() and candidate.suffix=='.safetensors':
+            for index in Path(folder).glob('*.safetensors.index.json'):
+                record=_read_json(str(index)) or {}
+                shards=set((record.get('weight_map') or {}).values())
+                if len(shards)>1 and candidate.name in shards:return None
+        return dict(name=_friendly_component_name(path),path=path,arch='moss_image',out_dim=width,te_type='qwen3_5')
     d = describe_te(path, source_type)
     is_standalone = _te_config_dir(path) is not None and _vae_config_dir(path) is None
     if not (is_standalone or (d["present"] and not d["has_backbone"])):
@@ -616,13 +632,16 @@ def check_override_compat(pipeline_manager, apply_vae_path: Optional[str],
     loaded_st = info.get("source_type")
 
     if apply_vae_path:
-        loaded_vae = describe_vae(loaded_path, loaded_st) if loaded_path else describe_vae("")
-        # The loader's resolved channel count wins over the file scan's: the VAE
-        # a swapped checkpoint runs with is decided at load time.
-        resolved_lc = info.get("latent_channels")
-        if resolved_lc is not None:
-            loaded_vae["latent_channels"] = int(resolved_lc)
-        cand_vae = describe_vae(apply_vae_path)
+        if info.get('type')=='moss_image':
+            from core.models.moss_image.vae_override import compatibility
+            try:loaded_vae,cand_vae=compatibility(pipeline_manager,apply_vae_path)
+            except (ValueError,OSError) as exc:raise ValidationError(str(exc)) from exc
+        else:
+            loaded_vae = describe_vae(loaded_path, loaded_st) if loaded_path else describe_vae("")
+            resolved_lc = info.get("latent_channels")
+            if resolved_lc is not None:
+                loaded_vae["latent_channels"] = int(resolved_lc)
+            cand_vae = describe_vae(apply_vae_path)
         _check_vae_compat(loaded_vae, cand_vae)
         _warn_vae_training_provenance(apply_vae_path)
 
@@ -633,9 +652,14 @@ def check_override_compat(pipeline_manager, apply_vae_path: Optional[str],
         except ValueError as exc:
             raise ValidationError("Text-encoder override is incompatible with Iris-3B", detail=str(exc)) from exc
     elif apply_te_path:
-        loaded_te = describe_te(loaded_path, loaded_st) if loaded_path else describe_te("")
-        cand_te = describe_te(apply_te_path)
-        _check_te_compat(loaded_te, cand_te)
+        if info.get('type')=='moss_image':
+            from core.models.moss_image.text_override import validate_request
+            try:validate_request(pipeline_manager,apply_te_path)
+            except (ValueError,OSError,TypeError,KeyError) as exc:raise ValidationError(str(exc)) from exc
+        else:
+            loaded_te = describe_te(loaded_path, loaded_st) if loaded_path else describe_te("")
+            cand_te = describe_te(apply_te_path)
+            _check_te_compat(loaded_te, cand_te)
 
 
 # ---------------------------------------------------------------------------

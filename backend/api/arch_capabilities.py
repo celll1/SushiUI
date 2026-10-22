@@ -1,24 +1,11 @@
-"""Per-architecture generation-parameter capability table.
+"""Architecture-owned generation warnings and client feature gates.
 
-Several generation parameters are silently ignored by some model
-architectures (e.g. ``use_torch_compile`` has no effect on the DiT archs,
-the advanced-CFG block is a U-Net-only feature, etc.). Historically these
-were dropped with no feedback to the API caller. This module records which
-parameters/features a given architecture does NOT honor, together with a
-short factual reason, so the generation routes can surface a warning when a
-user explicitly set one of them.
-
-The table doubles as documentation: each entry's value is a one-line,
-factual explanation of why the parameter has no effect on that arch.
-
-``check_arch_capabilities(params, arch)`` is called once per generation
-(after ``start_generation``); for every feature the loaded architecture
-ignores, it emits ONE ``add_warning`` when the user set a related parameter
-to a non-default value (compared against ``GENERATION_DEFAULTS``).
+Missing entries mean supported; value-specific exceptions live in
+ARCH_SUPPORTED_VALUES. Generation routes and the schema endpoint share this table.
 """
 from typing import Any, Dict, List, Optional, Tuple
 
-from api.param_defaults import GENERATION_DEFAULTS, TRAINING_DEFAULTS
+from api.param_defaults import GENERATION_DEFAULTS, TRAINING_DEFAULTS, OUTPAINT_DEFAULTS
 from core.training.concept_support import CONCEPT_ORDER_SUPPORT
 
 # Text-result generation is a positive capability axis. It cannot live in
@@ -32,7 +19,7 @@ TEXT_OUTPUT_MODES: Dict[str, Tuple[str, ...]] = {
 # is wired, without a second hardcoded arch list in the frontend. The tuple is
 # owned by the module that implements the conversion.
 from core.models.common.int8_runtime_quantize import (
-    ARCH_DISPLAY_NAMES, QUANTIZED_LINEAR_ARCHS, RUNTIME_INT8_ARCHS, arch_names,
+    ARCH_DISPLAY_NAMES, QUANTIZED_LINEAR_ARCHS, RUNTIME_INT8_ARCHS, arch_names, runtime_int8_archs,
 )
 
 # ---------------------------------------------------------------------------
@@ -80,6 +67,15 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
         "h3_sol_attention_kv_splits",
     ],
     "vae_drift_correction": ["vae_drift_correction"],
+    "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
+    "outpaint_reference": ["outpaint_reference_strength"],
+    "outpaint_commit_front": ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"],
+    "outpaint_resampling": ["outpaint_resample_count","outpaint_jump_length"],
+    "outpaint_continuity": ["outpaint_boundary_color_strength","outpaint_preview_unpinned_x0"],
+    "outpaint_reconciliation": ["outpaint_seam_fix","outpaint_seam_membrane","outpaint_seam_membrane_band","outpaint_seam_tone_strength","outpaint_seam_tone_band","outpaint_seam_offset_prop","outpaint_paste_feather_px","outpaint_preserve_mode"],
+    "boundary_relax": ["boundary_relax_strength"],
+    "seam_structure": ["seam_structure_strength"],
+    "regional_prompt": ["region_prompt", "region_negative_prompt", "region_prompt_strength", "region_prompt_method", "region_mask_feather"],
     "flatten_in_loop": ["flatten_in_loop"],
     "te_override": ["text_encoder_path"],
     "vae_override": ["vae_path"],
@@ -143,6 +139,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     # architecture has an equivalent knob at the API layer.
     "sensenova_kv_cache_streaming": ["sensenova_kv_cache_streaming"],
     "qwen_image_21_kv_cache": ["qwen_image_21_kv_cache"],
+    "moss_image_options": ["moss_image_options"],
     "ming_image_01_partition": ["ming_image_01_partition"],
     "qwen_image_21_partition": ["qwen_image_21_partition"],
     # Per-block CPU offload swap count. Enable-gated (see the file-header
@@ -179,6 +176,15 @@ FEATURE_LABELS: Dict[str, str] = {
     "attention_type": "attention_type (attention backend)",
     "attention_method": "attention_method (semantic connectivity)",
     "vae_drift_correction": "vae_drift_correction (VAE DC-drift correction)",
+    "inpaint_fill": "masked latent initialization (inpaint_fill_*)",
+    "outpaint_reconciliation": "outpaint pixel reconciliation",
+    "outpaint_continuity": "outpaint B1 and raw clean preview",
+    "outpaint_resampling": "outpaint B2 RePaint",
+    "outpaint_commit_front": "outpaint commitment front",
+    "outpaint_reference": "outpaint B3 known-image reference",
+    "boundary_relax": "boundary determinism relaxation",
+    "seam_structure": "seam structure continuity",
+    "regional_prompt": "generated-region additional prompts (region_*)",
     "flatten_in_loop": "flatten_in_loop (in-loop hard background flatten)",
     "te_override": "text_encoder_path (text-encoder override)",
     "vae_override": "vae_path (VAE override)",
@@ -197,6 +203,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
     "sensenova_kv_cache_streaming": "sensenova_kv_cache_streaming (SenseNova U1.5 per-layer prefix KV cache CPU streaming)",
     "qwen_image_21_kv_cache": "qwen_image_21_kv_cache (Qwen-Image 2.1 condition KV cache)",
+    "moss_image_options": "MOSS-Image native sampling",
     "ming_image_01_partition": "Ming-Image 0.1 partition generation",
     "qwen_image_21_partition": "Qwen-Image 2.1 partition generation",
     "block_swap": "enable_block_swap/blocks_to_swap (per-block CPU offload)",
@@ -210,7 +217,7 @@ FEATURE_LABELS: Dict[str, str] = {
 # ARCH_UNSUPPORTED[arch][feature] = short factual reason the feature has no
 # effect on that architecture.
 # ---------------------------------------------------------------------------
-_DIT_ARCHS = ["iris_3b", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
+_DIT_ARCHS = ["iris_3b", "moss_image", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
               "minimax_h3", "minimax_music3", "sensenova", "yue2"]
 # Both Spectrum and FBCache are wired for every image DiT arch through the
 # same shared pattern (spectrum_params=params -> build_output_forecaster() /
@@ -261,7 +268,7 @@ for _method in ("relora", "controlnet"):
 TRAINING_DECLARED_ARCHS = frozenset({
     "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
-    "sensenova_sdxl_chimera", "yue2", "ming_image_01",
+    "sensenova_sdxl_chimera", "yue2", "ming_image_01", "moss_image",
 })
 
 # ---------------------------------------------------------------------------
@@ -288,6 +295,7 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "stochastic_depth": ["block_skip_rate", "block_skip_protect_start", "block_skip_protect_end"],
     "token_routing": ["tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block"],
     "folded_blockskip": ["blockskip_enable", "blockskip_front", "blockskip_back"],
+    "dit_blockskip": ["blockskip_enable"],
     "block_swap": ["blocks_to_swap", "use_pinned_memory", "block_swap_h2d_only",
                    "block_swap_ring_size"],
     "fused_optimizer_groups": ["num_optimizer_groups"],
@@ -359,6 +367,9 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 }
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
+    "token_routing": "TREAD token routing",
+    "stochastic_depth": "Stochastic depth",
+    "dit_blockskip": "DiT-BlockSkip",
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
     "stochastic_depth": "training-only patch-trunk stochastic depth",
     "token_routing": "TREAD image-token routing",
@@ -395,7 +406,7 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
-for _fold_arch in TRAINING_DECLARED_ARCHS - {"anima", "ltx2", "iris_3b"}:
+for _fold_arch in TRAINING_DECLARED_ARCHS - {"anima", "ltx2", "iris_3b", "moss_image"}:
     _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
         "This architecture does not consume folded BlockSkip settings")
 
@@ -406,7 +417,7 @@ for _fold_arch in {"anima", "ltx2", "iris_3b"}:
         methods=["relora"] if _fold_arch=="iris_3b" else ["relora", "controlnet"])
 
 
-for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
+for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b", "moss_image"}:
     _add_training_feature_unsupported(_depth_arch, "stochastic_depth",
         "This architecture does not consume the shared block dropout settings")
     _add_training_feature_unsupported(_depth_arch, "token_routing",
@@ -416,6 +427,15 @@ for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
 _add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
+
+for _feature, _wired in (("token_routing", {"anima","ltx2","moss_image","iris_3b"}),
+                         ("stochastic_depth", {"anima","moss_image","iris_3b"}),
+                         ("dit_blockskip", {"anima","ltx2","moss_image","iris_3b"})):
+    for _arch in TRAINING_DECLARED_ARCHS - _wired:
+        _add_training_feature_unsupported(_arch,_feature,"This architecture has no training block-loop consumer for this feature")
+for _arch in ('anima','ltx2'):
+    _add_training_feature_unsupported(_arch,'dit_blockskip','DiT-BlockSkip ReLoRA is supported only for MOSS',methods=['relora'])
+
 
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
@@ -432,6 +452,13 @@ for _concept_arch, _concept_support in CONCEPT_ORDER_SUPPORT.items():
 TRAINING_SAMPLE_SUPPORTED_PARAMS: Dict[str, List[str]] = {
     arch: [] for arch in TRAINING_DECLARED_ARCHS
 }
+from core.models.moss_image.sampling import SAMPLERS as MOSS_SAMPLERS,SCHEDULES as MOSS_SCHEDULES
+TRAINING_SAMPLE_CHOICES={"moss_image":{"sample_sampler":list(MOSS_SAMPLERS),"sample_schedule_type":list(dict.fromkeys((TRAINING_DEFAULTS["sample_schedule_type"],*MOSS_SCHEDULES)))}}
+TRAINING_SAMPLE_SUPPORTED_PARAMS["moss_image"]=["sample_sampler","sample_schedule_type",
+    "sample_cfg_schedule_type","sample_cfg_schedule_min","sample_cfg_schedule_max",
+    "sample_cfg_schedule_power","sample_cfg_rescale_snr_alpha",
+    "sample_dynamic_threshold_percentile","sample_dynamic_threshold_mimic_scale",
+    "sample_nag_enable","sample_nag_scale","sample_nag_tau","sample_nag_alpha","sample_nag_sigma_end","sample_nag_negative_prompt"]
 for _arch in ("sd15", "sdxl"):
     TRAINING_SAMPLE_SUPPORTED_PARAMS[_arch] = [
         "sample_sampler", "sample_schedule_type",
@@ -526,6 +553,7 @@ def training_sample_key_supported(arch: Optional[str], key: str) -> bool:
 # Supported sample paths whose output contract is narrower than the image
 # preview section suggests.
 TRAINING_SAMPLE_NOTES: Dict[str, str] = {
+    "moss_image": "All twelve shared samplers with explicit native-flow semantics; uniform/Karras/exponential grids (preview sgm_uniform aliases native uniform), CFG and negative-branch block skipping, native-sigma CFG curves and per-image SNR adaptation; final-velocity quantile clipping after CFG/SLG. Heun correctors use their actual sigma. NAG pairs independently refined positive/negative text with true per-branch rotary positions and guides joint image-attention outputs; sigma cutoff uses noise/signal sigma: cutoff3 maps to native0.75, zero keeps all stages active. CFG null remains unguided; positive SLG uses the same NAG. Control training previews consume paired condition images; LoRA/Full previews honor native U-Net gates. Equipped residual and parent-token U-Net Control require matching saved topology. All twelve shared sampler IDs have explicit native-flow semantics, including Euler-equivalent DDIM eta0, fixed-small DDPM and native PRK4/variable-PLMS PNDM. Training previews do not yet consume native reference-image tokens; standalone MOSS generation supports experimental native Qwen reference conditioning with a verified local processor. Generation Reference Guide uses active-codec post-step latent blending with independent guide seeds, inclusive local windows, protected pins and history/cache invalidation. Preview stochastic noise uses an independent generator derived from the sample seed. Preview restores residency, training modes and RNG. Native VAE executes in FP32.",
     "ideogram4": "Native resolution-aware logit-normal Euler sampling with separate conditional/unconditional DiTs. Negative prompts, NAG and reference/condition images are refused. Supports plain and weight-only FP8/NF4 components, including mixed-dtype LoRA. Small native GPU tests cover VAE swap, U-net and mutable block swap; official full-weight quality and throughput acceptance remain pending.",
     "ltx2": (
         "LTX-2.3 generates a fixed 9-frame validation clip, saves only its "
@@ -585,6 +613,27 @@ def _add_training_required_value(arch: str, param: str, value: Any, reason: str,
     if unless:
         entry["unless"] = dict(unless)
     TRAINING_REQUIRED_VALUES.setdefault(arch, {})[param] = entry
+
+for _param,_value in (('weight_dtype','fp32'),('training_dtype','fp32'),('lora_dtype','fp32'),('mixed_precision',False)):
+    _add_training_required_value('moss_image',_param,_value,
+        'MOSS ReLoRA requires FP32 weights/computation/factors and no mixed precision; owned ConvRot targets need explicit materialization',methods=['relora'])
+
+for _arch in TRAINING_DECLARED_ARCHS:
+    _add_training_required_value(_arch,'moss_optimizer_warmstart_path',TRAINING_DEFAULTS['moss_optimizer_warmstart_path'],
+        'Named plain-codec optimizer warmstart is available only for MOSS Full training',
+        methods=['lora','relora','controlnet'] if _arch=='moss_image' else list(TRAINING_METHODS))
+
+_add_training_required_value('moss_image','controlnet_type','lllite',
+    'MOSS uses its native image-token Control module',methods=['controlnet'])
+_add_training_required_value('moss_image','bucket_strategy',TRAINING_DEFAULTS['bucket_strategy'],
+    'MOSS Control uses resize, aligned epoch crops, or ordinary center/random crop; offline resize/center fits also support versioned disk latents, while random-crop geometry follows live latent windows',
+    methods=['controlnet'],values=['resize','crop','random_crop'])
+_add_training_required_value('moss_image','conditioning_mode',TRAINING_DEFAULTS['conditioning_mode'],
+    'MOSS Control accepts paired RGB or native crop-mask outpaint conditioning',methods=['controlnet'],
+    values=['preprocessor','outpaint'])
+_add_training_required_value('moss_image','latent_encoding_mode',TRAINING_DEFAULTS['latent_encoding_mode'],
+    'MOSS Control disk latents support offline resize/center crops with reproducible transform-specific caches; online, epoch and random crops require on-the-fly latents',
+    methods=['controlnet'],values=['swap_onthefly','onthefly_gpu','pre_encoded_cache'])
 
 # ---------------------------------------------------------------------------
 # TRAINING_FEATURE_ADVISORY[arch][feature] = {"level": ..., "reason": ...,
@@ -663,10 +712,10 @@ _add_supported_values("iris_3b", "unet_quantization", list(_IRIS_RUNTIME_FORMATS
 _add("iris_3b", "text_encoder_quantization", "Iris Qwen3-VL decoder supports FP8 E4M3/E5M2 weight-only conversion once per load; reload original weights to change precision")
 _add_supported_values("iris_3b", "text_encoder_quantization", list(_IRIS_TEXT_RUNTIME_FORMATS))
 
-# Iris owns request-scoped block compilation; other DiT samplers remain eager.
-for _a in [arch for arch in _DIT_ARCHS if arch != "iris_3b"]:
+# MOSS compiles block math; other DiTs do not consult the generation flag.
+for _a in [a for a in _DIT_ARCHS if a not in {"moss_image", "iris_3b"}]:
     _add(_a, "use_torch_compile",
-         "This DiT sampler has no generation compile lifecycle and ignores use_torch_compile")
+         "generation torch.compile is not wired for this architecture")
 
 # Dynamic thresholding and CFG rescale remain U-Net-only. CFG scheduling is a
 # separate capability because classic cond/uncond guidance is also used by
@@ -940,12 +989,25 @@ _add("minimax_music3", "unet_quantization",
 # Int8Linear/Fp8Linear swap and it joined RUNTIME_INT8_ARCHS, and the next arch
 # to be wired must not need an edit here to stop lying to the panels.
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
+
+for _feature in FEATURE_PARAMS:
+    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill"}:
+        _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
+for _arch in _ALL_ARCHS:
+    if _arch != "moss_image":
+        _add(_arch, "moss_image_options", "MOSS native sampling options require MOSS-Image")
+
 _QUANTIZED_GEMM_SUPPORTED = set(QUANTIZED_LINEAR_ARCHS)
 for _a in [a for a in _ALL_ARCHS if a not in _QUANTIZED_GEMM_SUPPORTED]:
     _add(_a, "quantized_gemm",
          "this architecture's checkpoints hold plain floating-point Linear weights; the "
          "quantized-GEMM path selection applies only to the weight-only quantized Linear "
          f"layers used by {arch_names(QUANTIZED_LINEAR_ARCHS)}")
+
+for _feature in ("unet_quantization", "text_encoder_quantization"):
+    _add("moss_image", _feature, "MOSS runtime conversion supports int8 ConvRot only; other precision modes are checkpoint-owned")
+    _add_supported_values("moss_image", _feature, ["int8"])
+_add("moss_image", "quantized_gemm", "MOSS ConvRot uses its fixed native kernel or saved decoded execution contract; generic GEMM selection is not applied")
 
 # timestep_shift: a SenseNova/Chimera flow-matching time-shift; every other
 # architecture's sampler has no equivalent knob and ignores it.
@@ -1034,26 +1096,41 @@ for _a in ["sd15", "sdxl", "zimage", "ideogram4", "lens", "minit2i", "anima", "k
     _add(_a, "attention_impl",
          "attention_impl is only consumed by the FLUX.2 inference path; this architecture is conduit-only or ignores it")
 
-# VAE DC-drift correction (img2img/inpaint): the reference round-trip decode is
-# implemented in the SD1.5/SDXL custom img2img/inpaint sampling loops. The DiT
-# archs use bespoke, PIL-returning decode funnels with arch-specific latent
-# normalization, so the correction is accepted but not applied there.
-for _a in _DIT_ARCHS:
+# SD/SDXL and MOSS measure source-codec RGB drift before protected composition.
+for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "vae_drift_correction",
-         "VAE DC-drift correction is only implemented for the SD1.5/SDXL img2img/inpaint decode path")
+         "VAE DC-drift correction is only implemented for SD1.5/SDXL and MOSS image editing")
 
-# In-loop hard-flatten: the decode -> flat-region hard-replace -> encode -> latent
-# injection is implemented in the SD1.5/SDXL custom sampling loops (Euler-validated
-# x0 injection). The DiT archs use bespoke flow-matching samplers and PIL-returning
-# decode funnels, so the flag is accepted but not applied there.
-for _a in _DIT_ARCHS:
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "inpaint_fill", "Masked latent initialization is only wired for SD1.5/SDXL and MOSS image editing")
+
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "regional_prompt", "generated-region additional prompts are not wired for this architecture")
+
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "seam_structure", "seam structure continuity is not wired for this architecture")
+
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+    _add(_a, "boundary_relax", "boundary relaxation is not wired for this architecture")
+
+for _a in [a for a in _ALL_ARCHS if a not in ('sd15','sdxl','moss_image')]:
+    _add(_a, 'outpaint_continuity', 'B1 and raw clean preview are not wired for this architecture')
+    _add(_a, 'outpaint_resampling', 'B2 RePaint is not wired for this architecture')
+    _add(_a, 'outpaint_commit_front', 'commit-front is not wired for this architecture')
+    _add(_a, 'outpaint_reference', 'B3 known-image attention reference is not wired for this architecture')
+
+for _a in ('ltx2','minimax_h3','acestep','minimax_music3','yue2'):
+    _add(_a, 'outpaint_reconciliation', 'image outpaint reconciliation is not wired for this architecture')
+
+# MOSS applies the shared pixel correction in its native flow coordinates.
+for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
     _add(_a, "flatten_in_loop",
-         "in-loop hard background flatten is only implemented for the SD1.5/SDXL sampling loops")
+         "in-loop hard background flatten is not wired for this architecture")
 
 # Iris validates local Qwen3-VL width and selected-layer availability.
 # Other DiT encoders remain paired with their architecture-specific connectors.
 for _a in _DIT_ARCHS:
-    if _a == "iris_3b":
+    if _a in {"iris_3b", "moss_image"}:
         continue
     _add(_a, "te_override",
          "text-encoder override is only supported on SD1.5/SDXL; this architecture's text encoder feeds arch-specific fusion trained for that exact geometry")
@@ -1222,8 +1299,8 @@ _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")
 
-# Native Iris uses its dedicated trainer; the generic control trainer owns SD adapters.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3b"}):
+# Other DiTs must never fall through to an SD adapter; MOSS owns native Control.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3b", "moss_image"}):
     _add_training_unsupported(
         _a, "controlnet",
         "ControlNet training implements SD1.5 and SDXL adapters only "
@@ -1241,6 +1318,9 @@ _add_training_required_value("iris_3b", "latent_encoding_mode", TRAINING_DEFAULT
     methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu", "pre_encoded_cache"])
 
 # --- Block Swap -------------------------------------------------------------
+_add_training_feature_advisory(
+    "moss_image", "block_swap", "experimental",
+    "MOSS legacy fused full-frame mutable joint-block swap requires CUDA, checkpointing, a fused-backward optimizer and GAS1. Native/parent/plain residual and hybrid grids support Full, LoRA/LoHa/LoKr and Control; native/parent FP32 ReLoRA is supported. Swapped tails always checkpoint. Hybrid corrections stay resident and GPU/CPU skips are supported. Hybrid ReLoRA, gated teacher replay, compressed-skip replay, EMA and fused optimizer groups remain refused on the mutable path. Tiny CUDA continuation/previews are verified; official-weight throughput is pending. Separately, LoRA/Control can select frozen H2D-only streaming with resident trainable leaves, conventional backward, partitions, accumulation and EMA. Frozen slots distinguish tile replay from block backward recomputation; GPU acceptance of this new mode is pending. Full partitions use CPU parameter/gradient masters and CPU-compatible AdamW/Adafactor; ReLoRA partitions keep factors resident and refresh CPU merges. These conventional routes support multi-use gated/encoder replay and accumulation, with Full EMA. They cost host RAM and synchronous gradient transfers; actual CUDA acceptance is pending. Full-frame Full/ReLoRA also select conventional transfer with AdamW, accumulation, EMA, depth transforms or a refiner. Full requires AdamW/Adafactor; ordinary unadorned fused requests retain their path. Full-frame depth/refiner composition and optional native full-canvas summaries retain strict source/codec continuation.")
 # `blocks_to_swap` is consumed on the training path by the per-arch
 # `ops/<arch>_ops.setup_block_swap` (anima, lens, ideogram4, krea2, minit2i,
 # ltx2, acestep, minimax_h3, sensenova) or inside the loader (zimage, flux2).
@@ -1277,10 +1357,8 @@ _add_training_feature_unsupported(
     methods=["full_finetune"])
 
 # --- Reference-image conditioning -------------------------------------------
-# Three unrelated mechanisms, one run-global arm. FLUX.2 concatenates reference
-# latents; SenseNova splices understanding-tower tokens into its prompt prefix;
-# SD1.5/SDXL append SigLIP2 VE tokens when a vision_encoder_path is selected.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl", "iris_3b"}):
+# Native image contexts, latent concatenation and external SigLIP2 are separate paths.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "iris_3b", "moss_image", "sd15", "sdxl"}):
     _add_training_feature_unsupported(
         _a, "reference_images",
         "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder")
@@ -1288,6 +1366,9 @@ for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01
 _add_training_feature_unsupported(
     "sensenova_sdxl_chimera", "text_encoder_training",
     "Chimera keeps the SenseNova understanding tower frozen; bridge_align and joint train the separate conditioning bridge")
+
+_add_training_feature_advisory('moss_image','reference_images','experimental',
+    'Native Qwen image references support LoRA/Full/FP32 ReLoRA/Control with live onthefly_gpu encoding or frozen-Qwen pre_encoded_cache/swap_onthefly/cpu_prefetch and static paired datasets. Full, LoRA, FP32 ReLoRA and Control may independently update native Qwen vision with train_image_encoder/image_encoder_lr and live references. Visual adapters own native Linear layers through the shared adapter factory and declare reversible decoded-base execution; patch convolution, position embeddings and norms remain frozen. Visual ReLoRA uses ordinary FP32 factors/computation/merge targets and exact merged-base companions; frozen packed language remains supported when unowned. Optional language training remains available. CFG null removes caption and image references together. Processor identity and decoded RGB contents bind exact continuation. Online collection records owned media/geometry/captions in epoch journals; collected items remain unpaired for native Qwen, while static explicit references stay bound. Dataset rebase remains restricted to collection-disabled runs. Dataset-selection rebase_remaining is supported from a checkpoint saved in that mode; retained/reselected datasets preserve ordered reference paths and decoded RGB identities through the shared batch ledger. Swap buffers bind exact occurrences; bounded CPU prefetch shares Qwen with serialized previews and propagates worker failures. Content-bound atomic reference caches preserve ordered images, caption/null labels and frozen conditioner identity. Tiny CPU training/continuation is verified; official GPU quality is pending.')
 
 # --- Text-encoder training --------------------------------------------------
 # Declared where the text encoder is frozen by the adapter regardless of the
@@ -1386,7 +1467,10 @@ _add_training_feature_unsupported(
     methods=["lora", "relora", "controlnet"])
 
 # --- SenseNova latent refiner ----------------------------------------------
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima"}):
+_add_training_feature_advisory('moss_image','fused_optimizer_groups','experimental',
+    'Mutable Block Swap with native AdamW/Adafactor, GAS1 and no EMA. Physical block boundaries preserve caption/Qwen learning rates and schedules; actual group count can be lower than requested. The live layout checks ring capacity. Every MNT backward updates weights. Frozen swap, partitions and depth transforms refuse. Block-math compile keeps residency eager and disables CUDA graphs/weight freezing. CPU transfer-stub continuation is separate from pending GPU memory/speed acceptance.')
+_add_training_feature_advisory('moss_image','text_encoder_training','experimental','Qwen3.5 uses live prompt encoding and independent TE learning rate. LoRA/Control/ReLoRA own language Linear adapters with frozen vision/embeddings/norms. Control saves its TE adapters in the same artifact and generation applies them globally; explicit LoRA settings override the automatic TE application. ReLoRA supports ordinary FP32 targets with its exact resume companion; owned ConvRot targets accept explicit materialization, with increased memory and saved decoded-base execution scope. Full owns the language model including embeddings/norms, bundles Qwen weights and requires explicit materialization for owned ConvRot targets; vision is independently selectable for Full, LoRA, FP32 ReLoRA and Control using train_image_encoder with live image references; visual ReLoRA retains FP32 merge and exact-companion requirements.',methods=['lora','controlnet','relora','full_finetune'])
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"anima", "moss_image"}):
     _add_training_feature_unsupported(_a, "latent_refiner",
         "the common refiner's prediction/feature port is not integrated for this architecture")
 _add_training_feature_unsupported("anima", "latent_refiner",
@@ -1394,6 +1478,12 @@ _add_training_feature_unsupported("anima", "latent_refiner",
     methods=["lora", "relora", "controlnet"])
 _add_training_feature_advisory("anima", "latent_refiner", "experimental",
     "Optional and off by default. Supports v2 full-passthrough and v3 source-grid swaps; matched quality acceptance remains pending.",
+    methods=["full_finetune"])
+_add_training_feature_advisory("moss_image", "latent_refiner", "experimental",
+    "LoRA/ReLoRA/Control may inherit an equipped frozen refiner in base_only mode with a floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT. Gradients cross the frozen prediction branch; quantized storage stays frozen. Artifacts bind its manifest and exact weights; LoRA/Control may stream H2D-only and ReLoRA may use conventional merge-refresh; refiner and adapter leaves stay resident. Attach, resize, removal and refiner updates remain Full contracts. LoRA/Control also support explicit transient/cached/prefetched ConvRot BF16 under the existing CUDA/BF16 and cache-versus-swap requirements; artifacts bind the selected base function.",
+    methods=["lora", "relora", "controlnet"])
+_add_training_feature_advisory("moss_image", "latent_refiner", "experimental",
+    "Floating Full FT with resident or CPU host-gradient masters; bundle_vae=true. Full refiner_only may retain packed ConvRot with explicit transient/cached/prefetched BF16 execution; CUDA/BF16 and cache-versus-swap gates apply. Full artifacts declare the selected kernel function, and Auto inherits it for compatible continuation. Other Full base ownership scopes require a separate conversion. Supports leak-free target-native codec swaps, restored-grid U-Net/parent/hybrid, all update modes and boundary width/removal changes. Codec/topology are immutable while equipped; partition training with optional global summaries applies the refiner across the whole canvas. NAG previews/generation and pixel REPA in joint/base_only mode are supported; refiner_only REPA is refused. Native flat TREAD, stochastic depth and folded BlockSkip compose with all refiner modes, full-frame or partitioned; refiner_only retains its depth plan with a frozen/evaluated DiT. U-Net TREAD, stochastic depth and folded BlockSkip support all refiner modes. Folded U-Net execution keeps dense teacher values, identity joint-block surrogate gradients and live structural gradients; corrected features feed the refiner once. Per-grid token plans restore complete grids before structural operators; native-block drop masks and token plans remain fixed across teacher/encoder replay. Full host-gradient streaming supports full-frame and partitioned refiner/depth execution with AdamW/Adafactor; other mutable updates, legacy source-grid views and reuse caches remain refused. Real CUDA and quality acceptance are pending.",
     methods=["full_finetune"])
 for _a in sorted(TRAINING_DECLARED_ARCHS - {"sensenova"}):
     _add_training_feature_unsupported(
@@ -1423,6 +1513,10 @@ _add_training_feature_unsupported(
 # --- VAE swap ---------------------------------------------------------------
 # Evidence and remaining limits: VAE_SWAP_MIGRATION_DESIGN.md.
 _add_training_feature_advisory(
+    "moss_image", "vae_swap", "experimental",
+    "MOSS paired Full VAE swaps require an unequipped native base and train_unet=true; packed weights need explicit materialization. Tiny CPU/CUDA tests cover calibration, parent IO, bundled/locator codec restoration, generation, continuation and inherited adapters. Legacy zero is refused. Official-weight swap quality and convergence remain unverified.",
+    methods=["full_finetune"])
+_add_training_feature_advisory(
     "ltx2", "vae_swap", "experimental",
     "LTX defaults to paired_spatial on the target spatial/temporal grid. Full fine-tuning requires an unquantized DiT, train_unet=true and a bundled RGB codec. Official full-weight training, optimizer continuation to step 5, codec/bridge and U-net restoration, and repeated API generation are verified. Image codecs use independent frames; supported video codecs have a causal first-frame contract. The audio codec is retained. The tested H3-codec swap produced a blue grid rather than recognizable objects; quality recovery and long-run throughput remain unverified.",
     methods=["full_finetune"])
@@ -1446,7 +1540,7 @@ _add_training_feature_advisory(
     "sensenova", "vae_swap", "experimental",
     "SenseNova defaults to paired_spatial on the target-native grid, retaining the decoder, understanding tower and reference path. Full fine-tuning requires generation fm_modules enabled, including the learned bridges. Token width is checkpoint patch size times VAE scale. Official full-weight paired training, step-2 resume with 567 optimizer states and none fresh, bundled restoration, U-net coexistence and API generation are verified. Dense patched generation retains coarse objects with blur; U-net initial quality remains degraded. This does not establish quality recovery or sustained throughput. Legacy zero remains explicit; evidence is recorded in VAE_SWAP_MIGRATION_DESIGN.md.",
     methods=["full_finetune"])
-for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "acestep", "minimax_h3"):
+for _a in ("sd15", "sdxl", "zimage", "krea2", "anima", "flux2", "lens", "minit2i", "sensenova", "ming_image_01", "qwen_image_21", "ideogram4", "sensenova_sdxl_chimera", "ltx2", "acestep", "minimax_h3", "moss_image"):
     _add_training_feature_unsupported(
         _a, "vae_swap",
         "a VAE swap resizes the backbone's latent input/output layers; LoRA trains neither and its save path persists neither, so the trained pieces would be lost (core/training/vae_swap.check_swap_method)",
@@ -1560,7 +1654,7 @@ for _a, _marker in _REPA_REFUSAL_MARKERS.items():
 
 for _a in sorted(TRAINING_DECLARED_ARCHS
                  - {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-                    "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b"}):
+                    "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b", "moss_image"}):
     _add_training_feature_unsupported(
         _a, "repa",
         _REPA_UNSUPPORTED_REASONS.get(_a) or
@@ -1587,7 +1681,7 @@ _CFG_NULL_STAGES: Dict[str, str] = {
     # prompt path as a nonempty one. Distilled variants are refused at run start.
     **{arch: "caption" for arch in (
         "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-        "qwen_image_21", "ltx2", "iris_3b",
+        "qwen_image_21", "ltx2", "iris_3b", "moss_image",
     )},
     # MiniT2I's inference uncond branch is `u_text=text, u_mask=zeros_like(mask)`
     # and MMJiT.forward replaces every masked text row with the learned
@@ -1626,7 +1720,7 @@ for _a, _stage in CFG_NULL_STAGE_BY_ARCH.items():
         _add_training_feature_unsupported(_a, "cfg_uncond_drop",
                                           _CFG_NULL_ABSENT_REASON)
 
-GUIDANCE_LOSS_ARCHS = frozenset({"iris_3b", "qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
+GUIDANCE_LOSS_ARCHS = frozenset({"iris_3b", "moss_image", "qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
                                  "sensenova_sdxl_chimera", "ltx2", "lens", "minit2i",
                                  "sd15", "sdxl", "ideogram4", "sensenova"})
 _GUIDANCE_LOSS_REFUSALS = {
@@ -2048,7 +2142,8 @@ def adapter_families_payload() -> Dict[str, Dict[str, Any]]:
                                           ENABLED_ADAPTER_PAIRS,
                                           TRAINABLE_ADAPTER_PAIRS,
                                           adapter_refusal_reason,
-                                          adapter_training_refusal_reason)
+                                          adapter_training_refusal_reason,
+                                          training_block_swap_moves_bare_parameters)
     from core.adapters.spec import FAMILY_NAMES
 
     # Legacy Linear-selective offloaders can strand bare LyCORIS factors; the
@@ -2065,6 +2160,7 @@ def adapter_families_payload() -> Dict[str, Dict[str, Any]]:
     payload: Dict[str, Dict[str, Any]] = {}
     for arch, supported in ENABLED_ADAPTER_PAIRS.items():
         entry: Dict[str, Any] = {
+            "training_block_swap_bare_parameters": training_block_swap_moves_bare_parameters(arch),
             "supported": [FAMILY_NAMES[pair] for pair in ADAPTER_PAIRS
                           if pair in supported],
             "unsupported": {
@@ -2405,6 +2501,21 @@ def check_arch_capabilities(params: Dict[str, Any], arch: str,
             # but is armed by the OPPOSITE entries (is_style_transfer=True),
             # so it cannot use the generic per-key _is_user_set check.
             if not _is_style_transfer_set(params):
+                continue
+        elif feature == "regional_prompt":
+            region = {**GENERATION_DEFAULTS, **(defaults or {}), **params}
+            if not (region['region_prompt_strength'] > 0 and any(
+                    isinstance(region[key], str) and region[key].strip() for key in ('region_prompt', 'region_negative_prompt'))):
+                continue
+        elif feature == "inpaint_fill":
+            fill = {**GENERATION_DEFAULTS, **(defaults or {}), **params}
+            if (fill["inpaint_fill_mode"] == "original" or fill["inpaint_fill_strength"] == 0
+                    or fill["inpaint_fill_mode"] == "blur" and fill["inpaint_blur_strength"] == 0
+                    or not any(_is_user_set(params, k, defaults) for k in trigger_keys)):
+                continue
+        elif feature == "outpaint_commit_front":
+            key="outpaint_commit_strength"
+            if params.get(key,(defaults or {}).get(key,OUTPAINT_DEFAULTS[key]))==0:
                 continue
         elif feature == "ming_image_01_partition":
             from core.models.ming_image_01.partition_generation import normalize_partition_config

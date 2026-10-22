@@ -79,6 +79,18 @@ class ConvRotInt8Linear(Int8Linear):
             torch.empty(marker_numel, dtype=torch.uint8, device=device),
         )
 
+    def _apply(self, fn, recurse=True):
+        scale = self.weight_scale
+
+        def preserve_scale(value):
+            moved = fn(value)
+            # Casting back cannot recover scale bits rounded by a dtype move.
+            if value is scale and moved.dtype != torch.float32:
+                return value.to(device=moved.device)
+            return moved
+
+        return super()._apply(preserve_scale, recurse=recurse)
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         if self._force_dequant or (torch.is_grad_enabled() and x.requires_grad):
             if self._frozen_training_fused and not self._force_dequant:
@@ -101,6 +113,15 @@ class ConvRotInt8Linear(Int8Linear):
             convrot=True,
             convrot_groupsize=self.convrot_groupsize,
         )
+
+    def forward_adapter_base(self,x:torch.Tensor,policy:str)->torch.Tensor:
+        if policy=='convrot_bf16':
+            if x.dtype!=torch.bfloat16:raise ValueError('ConvRot BF16 adapter base requires BF16 activations')
+            from comfy_kitchen import int8_linear
+            return int8_linear(x,self.weight,self.weight_scale,bias=self.bias,out_dtype=x.dtype,
+                convrot=True,convrot_groupsize=self.convrot_groupsize)
+        if policy!='dequantized':raise ValueError('Unsupported ConvRot adapter base execution policy')
+        return self._dequant_forward(x)
 
     def _dequant_forward(self, x: torch.Tensor) -> torch.Tensor:
         """Recover the quantized weight's original basis for an autograd-visible matmul."""

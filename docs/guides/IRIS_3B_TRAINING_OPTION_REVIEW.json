@@ -1988,5 +1988,75 @@
     "status": "他architecture専用（静的評価）",
     "evidence": "backend/core/models/iris_3b/training_contract.py",
     "scope": "Iris uses native RGB and refuses VAE swap. Target-codec I/O and latent-bridge learning rates have no Iris component to update."
+  },
+  "moss_image_max_sequence_length": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "MOSS専用。Irisの300-token設定やcheckpoint初期化には適用しない。非空warmstart/adapter seedはMOSS identity guardで拒否する。"
+  },
+  "moss_optimizer_warmstart_path": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "MOSS専用。Irisの300-token設定やcheckpoint初期化には適用しない。非空warmstart/adapter seedはMOSS identity guardで拒否する。"
+  },
+  "moss_adapter_initialization_path": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "MOSS専用。Irisの300-token設定やcheckpoint初期化には適用しない。非空warmstart/adapter seedはMOSS identity guardで拒否する。"
+  },
+  "latent_refiner": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "latent_refiner_profile": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "latent_refiner_width": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "latent_refiner_resize_policy": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "latent_refiner_training_mode": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "latent_refiner_lr_factor": {
+    "status": "静的拒否確認",
+    "evidence": "backend/api/arch_capabilities.py",
+    "scope": "共通latent refinerはAnima/MOSSのprediction/feature port専用。Iris RGBには未接続であり、非default指定は能力検証で拒否する。"
+  },
+  "vae_swap_channel_policy": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/iris_3b/training_contract.py",
+    "scope": "Irisはnative RGBでVAEを持たずswapを拒否する。VAE channel/token layoutは非適用。"
+  },
+  "vae_swap_token_policy": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/models/iris_3b/training_contract.py",
+    "scope": "Irisはnative RGBでVAEを持たずswapを拒否する。VAE channel/token layoutは非適用。"
+  },
+  "dit_gradient_checkpointing_policy": {
+    "status": "静的拒否確認",
+    "evidence": "backend/core/training/training_config.py",
+    "scope": "Irisはprefix checkpoint countのみ。supports_grid_checkpointing宣言がないため非prefixを拒否する。実行範囲は既存Iris checkpoint監査を参照。"
+  },
+  "dit_structure_transition": {
+    "status": "静的接続確認・個別受入保留",
+    "evidence": "backend/core/rewiring/transition.py",
+    "scope": "Irisは共通runtime architectureに含まれるためFullの明示構造変換検証に接続される。native/residual/hybridの復元はCPU確認済みだが、新規hidden-grid変換の全交差条件や元runのoptimizer移行を受入済みとはしない。"
+  },
+  "sample_image_format": {
+    "status": "共有実装・静的確認",
+    "evidence": "backend/core/training/base_trainer.py",
+    "scope": "共通sample writerがschema既定webpと明示png/jpegを消費し、live sample変更も同じ検証を通る。Iris個別の全format GPU検証は行っていない。"
   }
 }

@@ -26,6 +26,16 @@ import torch.nn as nn
 from .base_trainer import BaseTrainer
 
 
+def _with_moss_asset_transaction(function):
+    from functools import wraps
+    @wraps(function)
+    def wrapped(trainer,*args,**kwargs):
+        if not getattr(trainer,'is_moss_image',False):return function(trainer,*args,**kwargs)
+        from core.models.moss_image.external_artifact import checkpoint_scope
+        with checkpoint_scope(trainer):return function(trainer,*args,**kwargs)
+    return wrapped
+
+
 def require_trainable_algebra(trainer, arch) -> None:
     """The backstop for ``_create_adapter``: ``train_runner`` refuses the same
     thing from the config, before the model loads. A function, not a method, so
@@ -37,7 +47,8 @@ def require_trainable_algebra(trainer, arch) -> None:
     refuse_untrainable_algebra(resolve_training_adapter_spec(trainer),
                                arch.adapter_capability,
                                getattr(trainer, "blocks_to_swap", 0) or 0,
-                               config.get("fp8_base_dtype") or None)
+                               config.get("fp8_base_dtype") or None,
+                               architecture=getattr(arch, "name", None))
 
 
 def resolve_lora_resume_checkpoint(trainer, requested):
@@ -103,6 +114,7 @@ class LoRATrainer(BaseTrainer):
             **kwargs: Additional arguments passed to BaseTrainer
         """
         # LoRA-specific settings (set before super().__init__)
+        self._requested_lora_dtype = lora_dtype
         self.lora_rank = lora_rank
         self.lora_alpha = lora_alpha
         self.lora_scale = lora_alpha / lora_rank
@@ -138,8 +150,35 @@ class LoRATrainer(BaseTrainer):
             if checkpoint is not None:
                 from core.rewiring.training_adapters import prepare_hybrid_resume
                 prepare_hybrid_resume(self, checkpoint)
+                if getattr(self,'is_moss_image',False):
+                    from core.models.moss_image.topology_adapter import prepare_resume
+                    prepare_resume(self,checkpoint)
                 self._resolved_resume_adapter_path = checkpoint
+        initialization = None
+        if getattr(self,'is_moss_image',False) and not getattr(self,'_resolved_resume_adapter_path',None):
+            from api.param_defaults import TRAINING_DEFAULTS
+            initialization=self.config.get('moss_adapter_initialization_path',TRAINING_DEFAULTS['moss_adapter_initialization_path'])
+            if initialization:
+                from core.models.moss_image.adapter_initialization import snapshot
+                self._moss_initialization_snapshot=snapshot(initialization)
+                from core.rewiring.training_adapters import prepare_hybrid_resume
+                from core.models.moss_image.topology_adapter import prepare_resume
+                prepare_hybrid_resume(self,initialization)
+                prepare_resume(self,initialization,initializing=True)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.relora_materialization import prepare_lora
+            prepare_lora(self,getattr(self,'_resolved_resume_adapter_path',None) or initialization)
         self._apply_lora()
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.lora_frozen_text import install as install_frozen_text
+            install_frozen_text(self)
+            if hasattr(self,'relora_merge_every'):
+                from core.models.moss_image.relora import initialize
+                initialize(self)
+            from core.models.moss_image.convrot_training import configure_training
+            configure_training(self)
+        if initialization:
+            self.load_checkpoint(initialization,_moss_initialization=True)
         if not getattr(self, "is_yue2", False):
             self._load_resume_adapter(resume_request)
 
@@ -194,6 +233,11 @@ class LoRATrainer(BaseTrainer):
                 kwargs["resume_from_checkpoint"] = requested
             return super().train(*args, **kwargs)
         finally:
+            if getattr(self, "is_moss_image", False):
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
+                from core.models.moss_image.convrot_training import release_cache
+                release_cache(getattr(self, "transformer", None), "cpu")
             evictor = getattr(self, "sensenova_phase_evictor", None)
             if evictor is not None:
                 try:
@@ -240,16 +284,17 @@ class LoRATrainer(BaseTrainer):
         """Apply LoRA to U-Net/Transformer and Text Encoders using adapter."""
         print(f"{self.log_prefix} Applying LoRA layers...")
 
-        adapter_only = (self.config.get("train_adapter") is True
+        adapter_only = ((self.config.get("train_adapter") is True
+                         or getattr(self.adapter,"carries_native_structure",False))
                         and getattr(getattr(self, "arch", None), "name", None)
-                        in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"})
+                        in {"qwen_image_21", "anima", "ming_image_01", "moss_image", "iris_3b"})
         if self.train_unet or adapter_only:
             unet_count = self.adapter.apply_lora_to_unet(self.lora_layers)
             print(f"{self.log_prefix} Injected {unet_count} LoRA layers into U-Net/Transformer")
         else:
             print(f"{self.log_prefix} U-Net/Transformer LoRA skipped (train_unet=False)")
 
-        if self.train_text_encoder:
+        if self.train_text_encoder or (getattr(self,'is_moss_image',False) and self.train_image_encoder):
             te_count = self.adapter.apply_lora_to_text_encoders(self.lora_layers)
             print(f"{self.log_prefix} Injected {te_count} LoRA layers into Text Encoder(s)")
         else:
@@ -284,7 +329,8 @@ class LoRATrainer(BaseTrainer):
         self.adapter.save_checkpoint(self.lora_layers, step, epoch, checkpoint_path)
         self._save_vision_encoder_checkpoint(step, epoch)
 
-    def load_checkpoint(self, checkpoint_path: str) -> int:
+    @_with_moss_asset_transaction
+    def load_checkpoint(self, checkpoint_path: str, *, _moss_initialization=False) -> int:
         """
         Load LoRA checkpoint for resuming training.
 
@@ -305,6 +351,43 @@ class LoRATrainer(BaseTrainer):
             metadata = f.metadata() or {}
             if 'step' in metadata:
                 step = int(metadata['step'])
+
+        initialization_record = None
+        if _moss_initialization and not getattr(self,'is_moss_image',False):
+            raise ValueError('Weights-only adapter initialization requires MOSS')
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.external_artifact import adopt
+            adopt(self,checkpoint_path,initializing=_moss_initialization)
+            from core.models.moss_image.adapter_initialization import prepare,effective_metadata,validate_source,snapshot
+            initialization_record=prepare(metadata,checkpoint_path,resuming=not _moss_initialization)
+            if _moss_initialization:
+                validate_source(self,metadata)
+                if snapshot(checkpoint_path)!=self._moss_initialization_snapshot:
+                    raise ValueError('MOSS initializer changed while preparing adapters')
+                metadata=effective_metadata(metadata)
+                step=0
+            else:
+                from core.models.moss_image.schedule_free_export import refuse_resume
+                refuse_resume(metadata)
+            from core.models.moss_image.reference_training import validate_resume as validate_references
+            validate_references(self,metadata,initializing=_moss_initialization)
+            from core.models.moss_image.convrot_training import validate_resume
+            validate_resume(self,metadata)
+            from core.models.moss_image.fp8_base import validate_resume as validate_fp8_resume
+            validate_fp8_resume(self,metadata)
+            from core.models.moss_image.partition_global import prepare_resume as prepare_global_resume
+            prepare_global_resume(self,checkpoint_path)
+        if getattr(self,'is_moss_image',False) and int(metadata.get('moss_relora_merges','0'))>0:
+            if not hasattr(self,'relora_merge_every'):
+                raise ValueError('Merged MOSS ReLoRA checkpoints require the ReLoRA trainer for continuation')
+            from core.models.moss_image.relora import restore_resume
+            step=restore_resume(self,checkpoint_path,metadata)
+            from core.models.moss_image.lora_frozen_text import bind as bind_frozen_text
+            bind_frozen_text(self)
+            self.arch.restore_repa_checkpoint(self,checkpoint_path)
+            from core.models.moss_image.adapter_initialization import install
+            install(self.adapter,initialization_record)
+            return step
 
         if getattr(self, "is_yue2", False):
             from core.training.ops.yue2_ops import YUE2_TRAINING_PROTOCOL_VERSION
@@ -353,7 +436,15 @@ class LoRATrainer(BaseTrainer):
                 raise ValueError("Iris adapter resume metadata does not match this run")
 
         configure_topology = None
-        if getattr(self, "is_qwen_image_21", False):
+        moss_text_only = False
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.topology_adapter import text_only
+            with safe_open(str(checkpoint_path),framework='pt',device='cpu') as handle:
+                moss_text_only=text_only(metadata,list(handle.keys()))
+            if not moss_text_only:
+                from core.models.moss_image.residual_unet import configure_training_topology
+                configure_topology=configure_training_topology
+        elif getattr(self, "is_qwen_image_21", False):
             from core.models.qwen_image_21.residual_unet import configure_training_topology
             configure_topology = configure_training_topology
         elif getattr(self, "is_ming_image_01", False):
@@ -430,6 +521,17 @@ class LoRATrainer(BaseTrainer):
         if getattr(self,"is_iris_3b",False):
             from core.models.iris_3b.lora import validate_text_adapter_resume
             validate_text_adapter_resume(self,metadata,checkpoint)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.external_artifact import split_payload
+            checkpoint,_,_=split_payload(checkpoint,metadata,target_dim=self.transformer.config.text_dim)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.lora_frozen_text import validate as validate_frozen_text,mode as text_update_mode
+            validate_frozen_text(checkpoint,metadata)
+            if _moss_initialization:
+                from core.models.moss_image.lora_frozen_text import initialize_trainable
+                checkpoint=initialize_trainable(self,checkpoint,metadata)
+            if not _moss_initialization and (text_update_mode(metadata)=='frozen')!=bool(getattr(self,'_moss_lora_frozen_text',False)):
+                raise ValueError('MOSS continuation requires the same Qwen adapter ownership')
         from core.rewiring.training_adapters import validate_hybrid_payload_resume
         hybrid_record = validate_hybrid_payload_resume(self, self.lora_layers, metadata, checkpoint)
 
@@ -498,6 +600,22 @@ class LoRATrainer(BaseTrainer):
             if set(checkpoint)!=expected_keys:
                 raise ValueError("Iris adapter resume target scope does not match this run")
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.topology_adapter import retired,validate_retired
+            if not moss_text_only and validate_retired(metadata,resume_topology)!=retired(self.transformer):
+                raise ValueError('MOSS retired U-Net state differs from this run')
+            if _moss_initialization:
+                if any(not torch.isfinite(value).all() for value in checkpoint.values()):
+                    raise ValueError('MOSS initializer tensors must be finite')
+                for name,layer in self.lora_layers.items():
+                    if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True):
+                        alpha=checkpoint.get(f'{name}.alpha')
+                        expected_alpha=self._moss_frozen_text_alpha if getattr(layer,'_moss_frozen_qwen',False) else self.lora_alpha
+                        if alpha is None or alpha.numel()!=1 or float(alpha)!=float(expected_alpha):
+                            raise ValueError('MOSS initializer alpha tensor differs')
+            expected_keys={f'{name}.{key}' for name,layer in self.lora_layers.items() for key in layer.branch_tensors()}
+            expected_keys.update(f'{name}.alpha' for name,layer in self.lora_layers.items() if getattr(layer,'CHECKPOINT_WRITES_ALPHA',True))
+            if set(checkpoint)!=expected_keys:raise ValueError('MOSS LoRA resume target scope differs from this run')
         prepared = []
         from core.adapters.full_module import FullModulePayload
         for lora_name, lora_layer in self.lora_layers.items():
@@ -511,6 +629,8 @@ class LoRATrainer(BaseTrainer):
                 if isinstance(lora_layer, FullModulePayload) and (
                         not value.is_floating_point() or not torch.isfinite(value).all()):
                     raise ValueError(f"Invalid resume structural tensor {key!r}")
+                if not torch.isfinite(value).all():
+                    raise ValueError(f"LoRA checkpoint tensor {key!r} contains non-finite values")
                 if value.shape != target.shape:
                     raise ValueError(
                         f"LoRA checkpoint tensor {key!r} has shape "
@@ -524,8 +644,8 @@ class LoRATrainer(BaseTrainer):
                 try:
                     slice_[tensor_name] = value.to(
                         device=target.device, dtype=target.dtype)
-                    if isinstance(lora_layer, FullModulePayload) and not torch.isfinite(slice_[tensor_name]).all():
-                        raise ValueError(f"Resume structural tensor {key!r} overflows target dtype")
+                    if not torch.isfinite(slice_[tensor_name]).all():
+                        raise ValueError(f"Resume tensor {key!r} overflows target dtype")
                 except (RuntimeError, TypeError, ValueError) as exc:
                     raise ValueError(
                         f"LoRA checkpoint tensor {key!r} cannot be prepared for "
@@ -533,6 +653,10 @@ class LoRATrainer(BaseTrainer):
                     ) from exc
             prepared.append((lora_layer, targets, slice_))
 
+        if _moss_initialization:
+            from core.models.moss_image.adapter_initialization import snapshot
+            if snapshot(checkpoint_path)!=self._moss_initialization_snapshot:
+                raise ValueError('MOSS initializer changed while reading weights')
         snapshots = [
             {name: tensor.detach().clone() for name, tensor in targets.items()}
             for _layer, targets, _slice in prepared
@@ -560,5 +684,12 @@ class LoRATrainer(BaseTrainer):
         if "rewiring_modules" in self.lora_layers:
             from core.rewiring.provenance import restore_record
             restore_record(self.transformer, hybrid_record)
+        restore_aux=getattr(getattr(self,'arch',None),'restore_repa_checkpoint',None)
+        if callable(restore_aux) and not _moss_initialization:restore_aux(self,checkpoint_path)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.adapter_initialization import install
+            install(self.adapter,initialization_record)
+            from core.models.moss_image.lora_frozen_text import bind as bind_frozen_text
+            bind_frozen_text(self)
         print(f"{self.log_prefix} Loaded LoRA checkpoint from step {step}")
         return step

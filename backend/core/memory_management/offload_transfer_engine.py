@@ -378,6 +378,17 @@ class MutableLruTransferEngine:
         self.point_bundle(key, self.masters[key])
         self.active.discard(key)
 
+    def invalidate(self) -> None:
+        """Discard idle cached values after host-side master updates."""
+        if self.active:
+            raise RuntimeError('cannot invalidate offload cache during active layers')
+        self.synchronize()
+        for key in self.keys:self.point_bundle(key,self.masters[key])
+        self.key_slot.clear()
+        self.slot_key=[None]*self.ring_size
+        self.ready_event=[None]*self.ring_size
+        self.lru=list(range(self.ring_size))
+
     def synchronize(self) -> None:
         if self.cuda_available:
             self.stream.synchronize()

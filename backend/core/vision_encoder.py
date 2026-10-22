@@ -241,7 +241,7 @@ class SigLIP2VisionEncoderWrapper:
 
     HEADER_KEY = "header_token"
 
-    def __init__(self, safetensors_path: str, device: str = "cpu"):
+    def __init__(self, safetensors_path: str, device: str = "cpu", *, local_files_only: bool = False, state_prefix: str = ""):
         from safetensors.torch import load_file
         from transformers import Siglip2VisionModel, Siglip2VisionConfig, AutoProcessor
 
@@ -251,8 +251,14 @@ class SigLIP2VisionEncoderWrapper:
         print(f"[VisionEncoder] Loading from: {safetensors_path}")
 
         # Load raw state dict
-        raw_sd = load_file(safetensors_path, device="cpu")
-
+        if state_prefix:
+            from core.models.common.vision_processor_artifact import read_prefixed_tensors
+            raw_sd,saved_metadata=read_prefixed_tensors(safetensors_path,state_prefix)
+        else:
+            from safetensors import safe_open
+            raw_sd = load_file(safetensors_path, device="cpu")
+            with safe_open(safetensors_path,framework='pt',device='cpu') as handle:
+                saved_metadata=handle.metadata() or {}
         # Separate header_token from model weights
         header_tensor = raw_sd.pop(self.HEADER_KEY, None)
 
@@ -284,12 +290,18 @@ class SigLIP2VisionEncoderWrapper:
                 torch.zeros(1, 1, self.hidden_size, device=device)
             )
 
-        # Load processor (uses HuggingFace cache)
+        from core.models.common.vision_processor_artifact import restore
+        self.processor=restore(saved_metadata,self.model.config.patch_size)
+        if self.processor is not None:return
+        processor_options={'local_files_only':True} if local_files_only else {}
+
+        # Legacy files use the matching cached processor, or the existing download path.
         try:
             from transformers import AutoProcessor
-            self.processor = AutoProcessor.from_pretrained(processor_repo)
+            self.processor = AutoProcessor.from_pretrained(processor_repo, **processor_options)
             print(f"[VisionEncoder] Processor loaded from '{processor_repo}'")
         except Exception as e:
+            if local_files_only:raise ValueError("Matching local SigLIP2 processor is unavailable; use a portable checkpoint or cache its processor") from e
             print(f"[VisionEncoder] Warning: Could not load processor from '{processor_repo}': {e}")
             print(f"[VisionEncoder] Falling back to google/siglip2-base-patch16-naflex")
             from transformers import AutoProcessor
@@ -387,6 +399,10 @@ class SigLIP2VisionEncoderWrapper:
 
 
         return pos_embeds, neg_embeds
+
+    def artifact_metadata(self) -> Dict[str, str]:
+        from core.models.common.vision_processor_artifact import metadata
+        return metadata(self.processor,self.model.config.patch_size)
 
     def state_dict_for_save(self) -> Dict[str, torch.Tensor]:
         """

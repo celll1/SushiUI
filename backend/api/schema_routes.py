@@ -30,9 +30,10 @@ from api.param_defaults import (
     OUTPAINT_VIDEO_DEFAULTS,
     PARAM_BOUNDS,
     PROMPT_ASSIST_DEFAULTS,
-    REFERENCE_GUIDE_DEFAULTS, STYLE_TRANSFER_UI_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, REFERENCE_GUIDE_DEFAULTS, STYLE_TRANSFER_UI_DEFAULTS,
     QWEN_IMAGE_21_PROMPT_UPSAMPLE_DEFAULTS,
     MING_IMAGE_01_PROMPT_UPSAMPLE_DEFAULTS,
+    MOSS_NATIVE_IO_DEFAULTS,
     REF2VID_DEFAULTS,
     STUDIO_RENDER_DEFAULTS,
     STYLE_TRAINING_DEFAULTS,
@@ -165,7 +166,7 @@ async def get_arch_capabilities():
         FEATURE_LABELS,
         FEATURE_PARAMS,
         QUANTIZED_LINEAR_ARCHS,
-        RUNTIME_INT8_ARCHS,
+        runtime_int8_archs,
         TEXT_OUTPUT_MODES,
         TRAINING_FEATURE_ADVISORY,
         TRAINING_FEATURE_LABELS,
@@ -173,6 +174,7 @@ async def get_arch_capabilities():
         TRAINING_FEATURE_UNSUPPORTED,
         TRAINING_REQUIRED_VALUES,
         TRAINING_SAMPLE_NOTES,
+        TRAINING_SAMPLE_CHOICES,
         TRAINING_SAMPLE_SUPPORTED_PARAMS,
         TRAINING_UNSUPPORTED,
         adapter_families_payload,
@@ -194,13 +196,14 @@ async def get_arch_capabilities():
         "training_feature_advisory": TRAINING_FEATURE_ADVISORY,
         "training_sample_supported_params": TRAINING_SAMPLE_SUPPORTED_PARAMS,
         "training_sample_notes": TRAINING_SAMPLE_NOTES,
+        "training_sample_choices": TRAINING_SAMPLE_CHOICES,
         "adapter_families": adapter_families_payload(),
         "arch_display_names": ARCH_DISPLAY_NAMES,
         "cfg_null_stage": CFG_NULL_STAGE_BY_ARCH,
         "cfg_uncond_drop_defaults": CFG_UNCOND_DROP_DEFAULTS_BY_ARCH,
         "video_constraints": video_constraints_payload(),
         "chain_context": chain_context_payload(),
-        "runtime_int8_archs": list(RUNTIME_INT8_ARCHS),
+        "runtime_int8_archs": list(runtime_int8_archs()),
         "quantized_linear_archs": list(QUANTIZED_LINEAR_ARCHS),
         "audio_outpaint_placements": {
             key: list(value) for key, value in AUDIO_OUTPAINT_PLACEMENTS.items()
@@ -214,3 +217,14 @@ async def get_arch_capabilities():
 @router.get("/schema/ming-image-01-prompt-upsample-defaults")
 def get_ming_image_01_prompt_upsample_defaults():
     return MING_IMAGE_01_PROMPT_UPSAMPLE_DEFAULTS
+
+
+@router.get("/schema/moss-native-io-defaults")
+async def get_moss_native_io_defaults():
+    return MOSS_NATIVE_IO_DEFAULTS
+
+
+@router.get("/schema/moss-materialization-defaults")
+async def get_moss_materialization_defaults():
+    from api.param_defaults import MOSS_MATERIALIZATION_DEFAULTS
+    return MOSS_MATERIALIZATION_DEFAULTS

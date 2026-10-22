@@ -685,10 +685,12 @@ class FlagWiringTest(unittest.TestCase):
 
     def test_base_trainer_accepts_the_constructor_argument(self):
         from core.training.base_trainer import BaseTrainer
+        from api.param_defaults import TRAINING_DEFAULTS
 
         signature = inspect.signature(BaseTrainer.__init__)
         self.assertIn("optimizer_stochastic_rounding", signature.parameters)
-        self.assertIs(signature.parameters["optimizer_stochastic_rounding"].default, True)
+        self.assertIs(signature.parameters["optimizer_stochastic_rounding"].default,
+                      TRAINING_DEFAULTS["optimizer_stochastic_rounding"])
 
     def test_factory_forwards_it_to_both_ringbuffer_optimizers(self):
         from core.training.optimizer_factory import OptimizerFactory

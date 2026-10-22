@@ -21,6 +21,7 @@ from typing import Any, Dict, Type
 
 from core.training.arch.base_arch import ArchHandler
 from core.training.concept_support import CONCEPT_ORDER_SUPPORT
+from core.training.arch.moss_image import MossImageArchHandler
 from core.training.arch.sd15 import SD15ArchHandler
 from core.training.arch.sdxl import SDXLArchHandler
 from core.training.arch.zimage import ZImageArchHandler
@@ -41,6 +42,7 @@ from core.training.arch.sensenova_sdxl_chimera import SenseNovaSDXLChimeraArchHa
 from core.training.arch.yue2 import YuE2ArchHandler
 
 ARCH_REGISTRY: Dict[str, Type[ArchHandler]] = {
+    "moss_image": MossImageArchHandler,
     "sd15": SD15ArchHandler,
     "sdxl": SDXLArchHandler,
     "zimage": ZImageArchHandler,
@@ -66,7 +68,7 @@ assert set(ARCH_REGISTRY) == set(CONCEPT_ORDER_SUPPORT), (
     "Every training architecture must declare its concept-order contract"
 )
 _EXPECTED_ARCH_KEYS = {
-    "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens",
+    "iris_3b", "moss_image", "sd15", "sdxl", "zimage", "anima", "lens",
     "ideogram4", "minit2i", "krea2", "qwen_image_21", "flux2", "ltx2", "acestep",
     "minimax_h3", "sensenova", "sensenova_sdxl_chimera", "yue2", "ming_image_01",
 }
@@ -84,6 +86,8 @@ def resolve_arch_name(trainer: Any) -> str:
     flag set; ``is_sdxl`` distinguishes SDXL, everything else is SD1.5)."""
     if getattr(trainer, "is_iris_3b", False):
         return "iris_3b"
+    if getattr(trainer, "is_moss_image", False):
+        return "moss_image"
     if getattr(trainer, "is_ming_image_01", False):
         return "ming_image_01"
     if getattr(trainer, "is_acestep", False):

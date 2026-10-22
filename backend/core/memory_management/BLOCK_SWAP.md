@@ -20,7 +20,16 @@ streams frozen base bundles while adapters stay resident, and full fine-tuning
 writes updated bundles back. Its phase evictor may additionally manage the
 layers left resident by block swap.
 
-Generation covers every architecture. SD1.5/SDXL stream top-level U-Net stages;
+MOSS generation combines phase offload with immutable joint-block streaming through
+`FrozenModuleOffloadConductor`. It installs after LoRA/structural adapters and
+cleans up before adapter rollback, covering all four image operations and
+native/gated/parent and learned hybrid grids. Hybrid corrections remain resident
+in immutable generation and mutable training streaming. CUDA and a count below native depth are required;
+zero is a no-op. Official SFT 1024px/50-step generation with 32 swapped blocks
+produced the resident PNG hash; the text-encoder phase still sets whole-run peak
+memory. See `docs/audits/MOSS_IMAGE_GPU_GENERATION_2026_10.md`.
+Other supported generation architectures use the common immutable engine.
+SD1.5/SDXL stream top-level U-Net stages;
 Krea 2 and ACE-Step stream their native block/layer lists; SenseNova streams
 branch-qualified MoT layers; MiniMax Music 3 independently streams its AR and
 flow stages. The other generation backends retain their explicit-loop drivers,
@@ -131,3 +140,58 @@ in an isolated process; after its normal exit, backend RSS was 4.65GiB and
 system available RAM was 59.52GiB. Process isolation avoided leaving these
 verification allocations in the serving backend; it is not a fix for the
 unresolved in-process model-switch retention.
+
+### MOSS joint blocks
+
+MOSS uses the mutable conductor after Full/LoRA preparation and after freezing
+the backbone for Control. Swapped tail blocks always use non-reentrant
+checkpointing, independently of the requested resident prefix. Preview and
+encoder-refill residency preserve CPU masters through the shared residency
+helper; closed conductors no longer force checkpointing or intercept moves.
+
+Native, parent-token, plain residual and learned hybrid U-Net grids are supported.
+Hybrid corrections remain resident; GPU/CPU saved skips are supported and
+compressed-skip replay is refused before weight loading and conductor allocation.
+Output
+preservation with gated teacher replay remains refused: repeated use of the
+same layer in one backward graph needs multi-use fence accounting. CUDA,
+checkpointing, a fused-backward optimizer and GAS1 are required. EMA, optimizer
+groups and H2D-only mode remain refused. Tiny actual CUDA probes cover packed
+LoRA, FP32 Full/LoRA/Control/ReLoRA, paired Full VAE swap, pinned/ring1/2,
+previews and uninterrupted-versus-resumed weights. Official-weight throughput
+remains pending; see `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+
+
+### MOSS frozen training mode
+
+MOSS LoRA/Control can select `block_swap_h2d_only=true`. The existing bounded
+transfer engine streams only frozen joint tensors; adapter/structural/Control/TE
+trainable leaves stay resident and use the conventional optimizer. The mode
+supports complete-coverage partitions, accumulation, MNT and EMA. Block-level
+checkpoint contexts distinguish tile/encoder replay from actual block backward
+recomputation, so a tile prefix does not hold every GPU slot active. Gated teacher
+and compressed-skip encoder replay have CPU numerical acceptance on this mode.
+Full/ReLoRA still use mutable writeback and refuse H2D-only. Refiner and training
+depth combinations remain refused. CPU transfer emulation verifies ownership,
+replay and numerical semantics; real CUDA transfer acceptance remains pending.
+See `docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md`.
+
+
+MOSS Full/ReLoRA partitions now support conventional block streaming with
+H2D-only false. Full retains stable CPU weight/gradient masters and requires
+CPU-compatible AdamW/Adafactor; ReLoRA retains resident factors and refreshes CPU
+merge targets before root calls. Complete accumulation precedes optimizer steps;
+Full EMA, Qwen, GAS/MNT, artifacts and strict continuation have CPU acceptance.
+Host RAM/gradient-transfer costs increase. Actual CUDA, refiner/depth compositions
+and further ownership/optimizer combinations remain pending. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md).
+
+
+### MOSS partition depth/refiner streaming follow-up
+
+Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. Control depth transforms and mutable fused streaming remain refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
+
+
+### MOSS full-frame conventional streaming
+
+Full/ReLoRA select conventional streaming for AdamW, accumulation, EMA, depth transforms or a local refiner, as well as partition requests. Full host-gradient masters require AdamW/Adafactor; unchanged plain fused requests retain their path. Full-frame TREAD/stochastic/folded depth, H2D-only LoRA and all Full refiner modes are supported. Optional global summaries can train on the full canvas in Full/LoRA/ReLoRA/Control with strict saved dimensions/source/codec identity. Full-frame and partition continuation have distinct recipes. CPU acceptance and limits: `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`.

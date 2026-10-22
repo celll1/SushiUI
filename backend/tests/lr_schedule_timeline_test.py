@@ -690,6 +690,8 @@ class _StateHarness:
 
     save_training_state = _B.save_training_state
     load_training_state = _B.load_training_state
+    _timestep_sampler_state = _B._timestep_sampler_state
+    _timestep_morph_state = _B._timestep_morph_state
     del _B
 
     def __init__(self, output_dir, T=1000):

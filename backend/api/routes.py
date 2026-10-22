@@ -1,4 +1,4 @@
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body, Query
 from fastapi.responses import Response, StreamingResponse, FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
@@ -50,7 +50,8 @@ from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
     CONTROLNET_PREPROCESSOR_DEFAULTS, CONTROLNET_PREVIEW_DEFAULTS,
-    CONTROLNET_ITEM_DEFAULTS, GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, CHECKPOINT_DOWNLOAD_DEFAULTS, MOSS_NATIVE_IO_DEFAULTS, MOSS_MATERIALIZATION_DEFAULTS,
+    GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
     TXT2AUD_DEFAULTS, AUD2AUD_DEFAULTS, YUE2_REQUEST_DEFAULT,
@@ -309,9 +310,9 @@ class AuthStatusResponse(BaseModel):
     authenticated: bool = False
 class LoRAConfig(BaseModel):
     path: str
-    strength: float = 1.0
-    apply_to_text_encoder: bool = True
-    apply_to_unet: bool = True
+    strength: float = LORA_ITEM_DEFAULTS["strength"]
+    apply_to_text_encoder: bool = LORA_ITEM_DEFAULTS["apply_to_text_encoder"]
+    apply_to_unet: bool = LORA_ITEM_DEFAULTS["apply_to_unet"]
     unet_layer_weights: Optional[dict] = None  # Per-layer weights
     step_range: Optional[List[int]] = [0, 1000]
     # An ASSERTION about the file's adapter algebra, checked by
@@ -337,29 +338,29 @@ class ControlNetConfig(BaseModel):
     # When true, this entry is NOT a real ControlNet: image_base64 is the style
     # reference image, strength maps to ref_k_strength, start_step/end_step gate
     # the denoise-loop step range. See core.inference.reference_style.
-    is_style_transfer: Optional[bool] = CONTROLNET_ITEM_DEFAULTS["is_style_transfer"]
-    style_transfer_type: Optional[str] = None  # "style" (default) or "character"; see StyleTransferConfig
+    is_style_transfer: Optional[bool] = CONTROLNET_ITEM_DEFAULTS['is_style_transfer']
+    style_transfer_type: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_transfer_type']  # "style" (default) or "character"; see StyleTransferConfig
     # Multi-reference combine mode ("stack" / "common_concept"); read off the
     # FIRST style entry by process_controlnet_configs.
-    style_combine_mode: Optional[str] = None
-    style_adain_strength: Optional[float] = None
-    style_blocks: Optional[str] = None  # "lo-hi" block range string; None = all blocks
+    style_combine_mode: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_combine_mode']
+    style_adain_strength: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_adain_strength']
+    style_blocks: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_blocks']  # "lo-hi" block range string; None = all blocks
     # RoPE-frequency-scale curve endpoints. No literal fallback: None propagates so
     # style_config_from_dict applies the StyleTransferConfig dataclass default
     # (a literal here would be a second, stale source of truth).
-    style_high_scale_start: Optional[float] = None
-    style_high_scale_end: Optional[float] = None
-    style_low_scale_start: Optional[float] = None
+    style_high_scale_start: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_high_scale_start']
+    style_high_scale_end: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_high_scale_end']
+    style_low_scale_start: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_low_scale_start']
     # Deferred/advanced knobs (carried for parity; no-op at these defaults).
-    style_low_scale_end: Optional[float] = None
-    style_beta: Optional[float] = None
-    style_value_mode: Optional[str] = None
-    style_value_adain_strength: Optional[float] = None
-    style_ref_value_mix: Optional[float] = None
-    style_late_release: Optional[float] = None
-    style_rope_offset: Optional[int] = None
+    style_low_scale_end: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_low_scale_end']
+    style_beta: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_beta']
+    style_value_mode: Optional[str] = CONTROLNET_ITEM_DEFAULTS['style_value_mode']
+    style_value_adain_strength: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_value_adain_strength']
+    style_ref_value_mix: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_ref_value_mix']
+    style_late_release: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_late_release']
+    style_rope_offset: Optional[int] = CONTROLNET_ITEM_DEFAULTS['style_rope_offset']
     # CFG-decoupled style guidance (SDXL/SD1.5 prototype only). None/<=0 = disabled.
-    style_guidance_scale: Optional[float] = None
+    style_guidance_scale: Optional[float] = CONTROLNET_ITEM_DEFAULTS['style_guidance_scale']
 
 class AddTagRequest(BaseModel):
     tag: str
@@ -576,6 +577,7 @@ class GenerationParams(BaseModel):
     sensenova_kv_cache_streaming: bool = GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]
     qwen_image_21_kv_cache: bool = GENERATION_DEFAULTS["qwen_image_21_kv_cache"]
     ming_image_01_layers: int = Field(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1, strict=True)
+    moss_image_options: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["moss_image_options"]
     ming_image_01_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["ming_image_01_partition"]
     anima_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["anima_partition"]
     qwen_image_21_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["qwen_image_21_partition"]
@@ -626,7 +628,7 @@ class GenerationParams(BaseModel):
     # CPU text encoding: keep text encoder on CPU during prompt encode (saves VRAM, slower)
     cpu_text_encoding: bool = GENERATION_DEFAULTS["cpu_text_encoding"]
     # torch.compile optimization
-    use_torch_compile: bool = False  # Enable torch.compile for U-Net (1.3-2x speedup)
+    use_torch_compile: bool = GENERATION_DEFAULTS["use_torch_compile"]
     # Keep-models-hot (queue optimization; SD1.5/SDXL only in this phase)
     keep_models_hot: bool = GENERATION_DEFAULTS["keep_models_hot"]
     vae_tiling: bool = GENERATION_DEFAULTS["vae_tiling"]  # Tiled VAE decode for large images
@@ -634,7 +636,7 @@ class GenerationParams(BaseModel):
     vae_tile_mode: str = GENERATION_DEFAULTS["vae_tile_mode"]  # "blend" | "context"
     vae_tile_global_norm: bool = GENERATION_DEFAULTS["vae_tile_global_norm"]  # two-pass whole-image GroupNorm stats
     color_flatten_strength: int = GENERATION_DEFAULTS["color_flatten_strength"]  # 0-100 chroma smoothing; 0=off
-    flatten_in_loop: bool = GENERATION_DEFAULTS["flatten_in_loop"]  # in-loop hard-flatten of flat bg (SD1.5/SDXL)
+    flatten_in_loop: bool = GENERATION_DEFAULTS["flatten_in_loop"]  # in-loop hard-flatten of flat background
     flatten_in_loop_last_steps: int = GENERATION_DEFAULTS["flatten_in_loop_last_steps"]  # inject on last N actual steps
     flatten_in_loop_min_region: float = GENERATION_DEFAULTS["flatten_in_loop_min_region"]  # flat-region area gate
     # Spectrum (Adaptive Spectral Feature Forecasting) acceleration
@@ -667,6 +669,12 @@ class GenerationParams(BaseModel):
         from core.models.anima.partition_generation import normalize_partition_config
         return normalize_partition_config(value)
 
+    @field_validator("moss_image_options", mode="before")
+    @classmethod
+    def validate_moss_image_options(cls,value):
+        from core.models.moss_image.options import normalize_options
+        return normalize_options(value)
+
     @field_validator("ming_image_01_partition", mode="before")
     @classmethod
     def _ming_partition_config(cls, value):
@@ -694,6 +702,18 @@ def _parse_anima_partition(value, *, arch=None):
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     if arch is not None and config["mode"] != "off" and arch != "anima":
         raise HTTPException(status_code=400, detail="Partitioned generation requires Anima")
+    return config
+
+
+def _parse_moss_image_options(value, *, arch=None):
+    from core.models.moss_image.options import normalize_options
+    from api.param_defaults import MOSS_IMAGE_OPTIONS
+    try:
+        config=normalize_options(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400,detail=str(exc)) from exc
+    if arch is not None and arch!="moss_image" and config!=MOSS_IMAGE_OPTIONS:
+        raise HTTPException(status_code=400,detail="MOSS options require MOSS-Image")
     return config
 
 
@@ -1311,6 +1331,7 @@ async def generate_txt2img(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
@@ -1320,7 +1341,7 @@ async def generate_txt2img(
     ancestral_seed: int = Form(-1),
     width: int = Form(1024),
     height: int = Form(1024),
-    batch_size: int = Form(1),
+    batch_size: int = Form(GENERATION_DEFAULTS["batch_size"]),
     prompt_chunking_mode: str = Form("a1111"),
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
@@ -1346,7 +1367,7 @@ async def generate_txt2img(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),
@@ -1546,6 +1567,7 @@ async def generate_txt2img(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -1681,6 +1703,7 @@ async def generate_txt2img(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -1735,6 +1758,18 @@ async def generate_txt2img(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(image, db=db, params=params,
+                generation_type="txt2img", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested)
 
         if isinstance(image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -2319,19 +2354,20 @@ async def generate_img2img(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
-    img2img_fix_steps: bool = Form(True),
+    img2img_fix_steps: bool = Form(GENERATION_DEFAULTS["img2img_fix_steps"]),
     sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
     width: int = Form(1024),
     height: int = Form(1024),
-    resize_mode: str = Form("image"),
-    resampling_method: str = Form("lanczos"),
+    resize_mode: str = Form(IMG2IMG_DEFAULTS["resize_mode"]),
+    resampling_method: str = Form(IMG2IMG_DEFAULTS["resampling_method"]),
     prompt_chunking_mode: str = Form("a1111"),
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
@@ -2357,7 +2393,7 @@ async def generate_img2img(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),
@@ -2580,6 +2616,7 @@ async def generate_img2img(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -2594,8 +2631,8 @@ async def generate_img2img(
             "resize_mode": resize_mode,
             "resampling_method": resampling_method,
             "loras": lora_configs,  # FLUX.2 needs this in params
-            "controlnet_images": controlnet_images,
             "controlnets": controlnet_configs,
+            "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -2693,6 +2730,7 @@ async def generate_img2img(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -2748,6 +2786,18 @@ async def generate_img2img(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="img2img", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image if not input_latent_id else None)
 
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -7798,11 +7848,14 @@ async def generate_inpaint(
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
-    img2img_fix_steps: bool = Form(True),
+    resize_mode: str = Form(INPAINT_DEFAULTS["resize_mode"]),
+    resampling_method: str = Form(INPAINT_DEFAULTS["resampling_method"]),
+    img2img_fix_steps: bool = Form(GENERATION_DEFAULTS["img2img_fix_steps"]),
     sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
@@ -7812,15 +7865,15 @@ async def generate_inpaint(
     mask_blur: int = Form(4),
     inpaint_full_res: bool = Form(False),
     inpaint_full_res_padding: int = Form(32),
-    inpaint_fill_mode: str = Form("original"),
-    inpaint_fill_strength: float = Form(1.0),
-    inpaint_blur_strength: float = Form(1.0),
-    region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional additional prompt (SD/SDXL): conditions ONLY the generated/repaint region
+    inpaint_fill_mode: str = Form(INPAINT_DEFAULTS["inpaint_fill_mode"]),
+    inpaint_fill_strength: float = Form(INPAINT_DEFAULTS["inpaint_fill_strength"]),
+    inpaint_blur_strength: float = Form(INPAINT_DEFAULTS["inpaint_blur_strength"]),
+    region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional prompt for the generated/repaint region
     region_negative_prompt: str = Form(GENERATION_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(GENERATION_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
-    region_prompt_method: str = Form(GENERATION_DEFAULTS["region_prompt_method"]),  # "cfg" | "attention" (not yet implemented)
+    region_prompt_method: str = Form(GENERATION_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(GENERATION_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
-    seam_structure_strength: float = Form(GENERATION_DEFAULTS["seam_structure_strength"]),  # SSC: continue structures across the mask boundary (SD/SDXL); 0 = off
+    seam_structure_strength: float = Form(GENERATION_DEFAULTS["seam_structure_strength"]),  # SSC: continue structures across the mask boundary (SD/SDXL/MOSS); 0 = off
     seam_structure_depth: float = Form(GENERATION_DEFAULTS["seam_structure_depth"]),  # SSC repaint-side collar depth (latent cells)
     seam_structure_end: float = Form(GENERATION_DEFAULTS["seam_structure_end"]),  # SSC schedule progress at which the effect decays to 0
     seam_structure_saliency: float = Form(GENERATION_DEFAULTS["seam_structure_saliency"]),  # SSC saliency-gate midpoint (x boundary-ribbon median)
@@ -7856,7 +7909,7 @@ async def generate_inpaint(
     text_encoder_quantization: Optional[str] = Form(None),
     quantized_gemm_mode: Optional[str] = Form(GENERATION_DEFAULTS["quantized_gemm_mode"]),
     cpu_text_encoding: bool = Form(GENERATION_DEFAULTS["cpu_text_encoding"]),
-    use_torch_compile: bool = Form(False),
+    use_torch_compile: bool = Form(GENERATION_DEFAULTS["use_torch_compile"]),
     keep_models_hot: bool = Form(GENERATION_DEFAULTS["keep_models_hot"]),
     vae_tiling: bool = Form(GENERATION_DEFAULTS["vae_tiling"]),
     vae_tile_threshold: int = Form(GENERATION_DEFAULTS["vae_tile_threshold"]),
@@ -8092,10 +8145,13 @@ async def generate_inpaint(
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
             "denoising_strength": denoising_strength,
+            "resize_mode": resize_mode,
+            "resampling_method": resampling_method,
             "img2img_fix_steps": img2img_fix_steps,
             "sampler": sampler,
             "schedule_type": schedule_type,
@@ -8126,8 +8182,8 @@ async def generate_inpaint(
             "boundary_relax_end": boundary_relax_end,
             "boundary_relax_paste": boundary_relax_paste,
             "loras": lora_configs,  # FLUX.2 needs this in params
-            "controlnet_images": controlnet_images,
             "controlnets": controlnet_configs,
+            "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8232,6 +8288,7 @@ async def generate_inpaint(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -8287,6 +8344,18 @@ async def generate_inpaint(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="inpaint", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image, mask_image=mask_image)
 
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -8423,6 +8492,7 @@ async def generate_outpaint(
     cfg_scale: Optional[float] = Form(None),
     qwen_image_21_kv_cache: bool = Form(OUTPAINT_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(OUTPAINT_DEFAULTS["ming_image_01_layers"], ge=1),
+    moss_image_options: str = Form(json.dumps(OUTPAINT_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["qwen_image_21_partition"])),
@@ -8459,12 +8529,12 @@ async def generate_outpaint(
     inpaint_fill_mode: str = Form(OUTPAINT_DEFAULTS["inpaint_fill_mode"]),
     inpaint_fill_strength: float = Form(OUTPAINT_DEFAULTS["inpaint_fill_strength"]),
     inpaint_blur_strength: float = Form(OUTPAINT_DEFAULTS["inpaint_blur_strength"]),
-    region_prompt: str = Form(OUTPAINT_DEFAULTS["region_prompt"]),  # Regional additional prompt (SD/SDXL): conditions ONLY the generated region
+    region_prompt: str = Form(OUTPAINT_DEFAULTS["region_prompt"]),  # Regional prompt for the generated region
     region_negative_prompt: str = Form(OUTPAINT_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(OUTPAINT_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
-    region_prompt_method: str = Form(OUTPAINT_DEFAULTS["region_prompt_method"]),  # "cfg" | "attention" (not yet implemented)
+    region_prompt_method: str = Form(OUTPAINT_DEFAULTS["region_prompt_method"]),  # Spatial CFG or architecture-owned regional attention
     region_mask_feather: float = Form(OUTPAINT_DEFAULTS["region_mask_feather"]),  # Gaussian sigma (latent cells); 0 = hard mask
-    seam_structure_strength: float = Form(OUTPAINT_DEFAULTS["seam_structure_strength"]),  # SSC: continue thin structures across the boundary (SD/SDXL); 0 = off
+    seam_structure_strength: float = Form(OUTPAINT_DEFAULTS["seam_structure_strength"]),  # SSC: continue thin structures across the boundary (SD/SDXL/MOSS); 0 = off
     seam_structure_depth: float = Form(OUTPAINT_DEFAULTS["seam_structure_depth"]),  # SSC generate-side collar depth (latent cells)
     seam_structure_end: float = Form(OUTPAINT_DEFAULTS["seam_structure_end"]),  # SSC schedule progress at which the effect decays to 0
     seam_structure_saliency: float = Form(OUTPAINT_DEFAULTS["seam_structure_saliency"]),  # SSC saliency-gate midpoint (x boundary-ribbon median)
@@ -8484,15 +8554,15 @@ async def generate_outpaint(
     outpaint_paste_feather_px: int = Form(OUTPAINT_DEFAULTS["outpaint_paste_feather_px"]),  # Option E paste-band reconciliation feather (px); 0 = off (byte-identical), independent of/takes precedence over BDR's feather paste
     outpaint_preserve_mode: str = Form(OUTPAINT_DEFAULTS["outpaint_preserve_mode"]),  # "exact" (byte-exact paste, default) | "vae_reconstruct" | "vae_reconstruct_hf" (seamless, NOT byte-identical -- see param_defaults.py)
     outpaint_preview_unpinned_x0: bool = Form(OUTPAINT_DEFAULTS["outpaint_preview_unpinned_x0"]),  # Display-only: send the unpinned model x0 prediction to the mid-sampling preview decoder instead of the pinned composite; final saved image unaffected
-    outpaint_boundary_color_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_boundary_color_strength"]),  # B1 continuity fix: in-loop low-freq boundary color proximal strength (SD/SDXL only, 0=off)
-    outpaint_resample_count: int = Form(OUTPAINT_DEFAULTS["outpaint_resample_count"]),  # B2 continuity fix: RePaint-style time-travel resample count (SD/SDXL only, 1=off)
+    outpaint_boundary_color_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_boundary_color_strength"]),  # SD/SDXL/MOSS boundary color correction; 0 disables color only.
+    outpaint_resample_count: int = Form(OUTPAINT_DEFAULTS["outpaint_resample_count"]),  # SD/SDXL/MOSS RePaint traversals; 1 disables revisits.
     outpaint_jump_length: int = Form(OUTPAINT_DEFAULTS["outpaint_jump_length"]),  # B2 continuity fix: time-travel jump-back length in step indices
-    outpaint_reference_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_reference_strength"]),  # B3 continuity fix: masked self-attention KV injection strength (SD/SDXL only, 0=off)
-    outpaint_commit_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_strength"]),  # Boundary-outward commitment front (SD/SDXL only, EXPERIMENTAL, 0=off): augments B1's x0-projection
+    outpaint_reference_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_reference_strength"]),  # SD/SDXL/MOSS known-image attention reference; 0 disables capture.
+    outpaint_commit_strength: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_strength"]),  # SD/SDXL/MOSS experimental commitment; 0 disables the proximal.
     outpaint_commit_near: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_near"]),  # commit-front: schedule progress at which boundary-touching cells commit
     outpaint_commit_far: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_far"]),  # commit-front: schedule progress at which the farthest generate cells commit
     outpaint_commit_distance: float = Form(OUTPAINT_DEFAULTS["outpaint_commit_distance"]),  # commit-front: distance (latent cells) at which the commit schedule saturates
-    outpaint_controlnet_enable: bool = Form(OUTPAINT_DEFAULTS["outpaint_controlnet_enable"]),  # PART A edge-extrapolation ControlNet (SD/SDXL only); 0/False = off (byte-identical)
+    outpaint_controlnet_enable: bool = Form(OUTPAINT_DEFAULTS["outpaint_controlnet_enable"]),  # Automatic outpaint Control for SD/SDXL or native MOSS; False = off
     outpaint_controlnet_mode: str = Form(OUTPAINT_DEFAULTS["outpaint_controlnet_mode"]),  # "edge_extrapolate" (PART A, anytest) | "crop_mask" (PART B, trained 4-ch outpaint-native CN)
     outpaint_controlnet_model: str = Form(OUTPAINT_DEFAULTS["outpaint_controlnet_model"]),  # ControlNet model checkpoint path (required when enabled)
     outpaint_controlnet_detector: str = Form(OUTPAINT_DEFAULTS["outpaint_controlnet_detector"]),  # "canny" | "lineart" | "lineart_anime"
@@ -8781,6 +8851,7 @@ async def generate_outpaint(
             "cfg_scale": cfg_scale,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
+            "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
@@ -8859,8 +8930,8 @@ async def generate_outpaint(
             "outpaint_pin_corner_relax_radius_px": outpaint_pin_corner_relax_radius_px,
             "outpaint_pin_corner_relax_min": outpaint_pin_corner_relax_min,
             "loras": lora_configs,  # FLUX.2 needs this in params
-            "controlnet_images": controlnet_images,
             "controlnets": controlnet_configs,
+            "controlnet_images": controlnet_images,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8968,6 +9039,7 @@ async def generate_outpaint(
 
         # Warn about parameters the loaded architecture silently ignores
         _current_arch = pipeline_manager.current_model_info.get("type") if pipeline_manager.current_model_info else None
+        _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
@@ -9024,6 +9096,18 @@ async def generate_outpaint(
 
         params["seed"] = actual_seed
         params["ancestral_seed"] = actual_ancestral_seed
+
+        if isinstance(result_image, list) and "moss_image_actual" in params:
+            from api.moss_image_results import finish_moss_generation
+            record_attention_backend(params, _gen_id)
+            if fp8_gemm:
+                params["fp8_gemm"] = fp8_gemm
+            return finish_moss_generation(result_image, db=db, params=params,
+                generation_type="outpaint", generation_id=_gen_id,
+                model_info=pipeline_manager.current_model_info,
+                vae_info=extract_vae_info(pipeline_manager),
+                lora_configs=lora_configs, skip_gallery=skip_gallery,
+                cancelled=lambda: pipeline_manager.cancel_requested, source_image=init_image)
 
         if isinstance(result_image, MingGenerationOutput):
             from api.ming_image_results import finish_ming_generation
@@ -9847,18 +9931,11 @@ def _training_vae_export_dirs() -> List[str]:
 _COMPONENT_SUBDIRS = ("vae", "text_encoders")
 
 
-def _offer_component_dir(item_path: str, consider) -> None:
-    """Offer a directory, and the component files one and two levels inside it.
-
-    A model tree keeps its components in ``vae/`` and ``text_encoders/``, and a
-    tree can itself sit inside a collection directory, so both depths have to
-    be walked to reach a standalone component either way.
-
-    Only directories and model files are offered. Handing the classifier a
-    stray file -- the sample .png images a training run leaves next to its
-    exports, say -- makes it attempt a safetensors header read on each and fail
-    noisily.
-    """
+def _offer_component_dir(item_path: str, consider, *, include_te: bool = False) -> None:
+    """Offer component assets at two depths; TE scans also include shard indexes."""
+    component_subdirs = _COMPONENT_SUBDIRS + (("text_encoder",) if include_te else ())
+    def model_file(name):
+        return name.endswith(".safetensors") or (include_te and name.endswith(".safetensors.index.json"))
     consider(item_path)
     try:
         children = os.listdir(item_path)
@@ -9867,24 +9944,25 @@ def _offer_component_dir(item_path: str, consider) -> None:
     for sub in children:
         sub_path = os.path.join(item_path, sub)
         is_dir = os.path.isdir(sub_path)
-        if not (is_dir or sub.endswith(".safetensors")
+        if not (is_dir or model_file(sub)
                 or (sub.startswith("PiD_") and sub.endswith(".pth"))):
             continue
         consider(sub_path)
         if not is_dir:
             continue
         try:
-            if sub in _COMPONENT_SUBDIRS:
+            if sub in component_subdirs:
                 for nested in os.listdir(sub_path):
-                    if nested.endswith(".safetensors"):
+                    if model_file(nested):
                         consider(os.path.join(sub_path, nested))
             else:
-                for nested in _COMPONENT_SUBDIRS:
+                for nested in component_subdirs:
                     nested_dir = os.path.join(sub_path, nested)
                     if not os.path.isdir(nested_dir):
                         continue
+                    if include_te:consider(nested_dir)
                     for filename in os.listdir(nested_dir):
-                        if filename.endswith(".safetensors"):
+                        if model_file(filename):
                             consider(os.path.join(nested_dir, filename))
         except OSError:
             continue
@@ -9979,12 +10057,7 @@ def list_vaes(db: Session = Depends(get_gallery_db)):
 
 @router.get("/models/text_encoders")
 def list_text_encoders(db: Session = Depends(get_gallery_db)):
-    """List standalone text-encoder candidates usable as a TE override.
-
-    Same scan surface as ``/models/vaes``; a candidate is a standalone TE dir or
-    a model whose registry record has a text encoder present and no backbone.
-    Dims (out_dim/te_type) come from the component registry. Best-effort.
-    """
+    """List standalone TE candidates, including config-described local MOSS Qwen."""
     from api.generation_overrides import classify_te_candidate
 
     results: List[Dict[str, Any]] = []
@@ -10023,8 +10096,8 @@ def list_text_encoders(db: Session = Depends(get_gallery_db)):
         for name in entries:
             item_path = os.path.join(scan_dir, name)
             if os.path.isdir(item_path):
-                _offer_component_dir(item_path, _consider)
-            elif name.endswith(".safetensors"):
+                _offer_component_dir(item_path, _consider, include_te=True)
+            elif name.endswith((".safetensors", ".safetensors.index.json")):
                 _consider(item_path)
 
     return {"text_encoders": results}
@@ -10226,6 +10299,8 @@ from api.rewiring_routes import router as rewiring_router
 router.include_router(rewiring_router)
 from api.depth_routes import router as depth_router
 router.include_router(depth_router)
+from api.moss_decoder_rebind_routes import router as moss_decoder_rebind_router
+router.include_router(moss_decoder_rebind_router)
 
 
 @router.post("/models/load")
@@ -10711,6 +10786,10 @@ async def switch_current_model_component(
 async def get_samplers():
     """Get samplers compatible with the currently loaded model."""
     try:
+        if getattr(pipeline_manager,"is_moss_image_model",False):
+            from core.models.moss_image.sampling import SAMPLERS
+            from core.inference.schedulers import SAMPLER_NAMES
+            return {"samplers": [{"id": name,"name": SAMPLER_NAMES[name]+" (MOSS flow)"} for name in SAMPLERS], "is_flow_matching": True}
         # Check if current model is Flow Matching (Z-Image, FLUX.2)
         is_flow_matching = (
             pipeline_manager.is_zimage_model or
@@ -10894,7 +10973,7 @@ async def get_controlnet_info(controlnet_path: str):
                 spec = inspect_control(path, include_components=True)
                 return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True, spec["has_text_encoder"]
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
-            layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
+            layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite or controlnet_manager.get_moss_control_config(controlnet_path) else []
             return is_lllite, layers, None, None, not is_lllite, False
 
         is_lllite, layers, architecture, input_channels, supports_layer_weights, has_text_encoder = await asyncio.to_thread(inspect_controlnet)
@@ -15266,6 +15345,20 @@ class ConceptBatchOrderRequest(BaseModel):
 
 class TrainingRunCreateRequest(BaseModel):
     """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
+    @model_validator(mode="after")
+    def validate_moss_training(self):
+        from core.models.moss_image.discovery import is_moss_artifact
+        if self.training_method != "vae_decoder" and is_moss_artifact(self.base_model_path):
+            from core.models.moss_image.training_options import preflight_training
+            self._checkpoint_aliases_agree()
+            self._guidance_loss_valid()
+            values=self.model_dump()
+            values['_local_refiner_mode_explicit']='latent_refiner_training_mode' in self.model_fields_set
+            if self.resume_from_checkpoint and (self.use_reference_images or self.vision_encoder_path or self.train_vision_encoder or self.gradient_routing_ve):
+                values['_moss_reference_resume_pending']=True
+            preflight_training(values,method=self.training_method)
+        return self
+
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15274,6 +15367,25 @@ class TrainingRunCreateRequest(BaseModel):
     training_method: Literal["lora", "relora", "full_finetune", "controlnet",
                              "vae_decoder"]
     base_model_path: str
+    moss_adapter_initialization_path: str = Field(default=TRAINING_DEFAULTS["moss_adapter_initialization_path"],strict=True)
+
+    @model_validator(mode="after")
+    def validate_moss_adapter_initialization_method(self):
+        if self.moss_adapter_initialization_path and self.training_method not in ("lora","relora"):
+            raise ValueError("MOSS adapter initialization requires lora or relora")
+        return self
+
+    moss_optimizer_warmstart_path: str = Field(default=TRAINING_DEFAULTS["moss_optimizer_warmstart_path"],strict=True)
+
+    @model_validator(mode="after")
+    def validate_moss_optimizer_warmstart_method(self):
+        if self.moss_optimizer_warmstart_path and self.training_method!="full_finetune":
+            raise ValueError("MOSS optimizer warmstart requires full_finetune")
+        from core.models.moss_image.initialization_scope import validate
+        validate(self.model_dump(),model_path=self.base_model_path)
+        return self
+
+    moss_image_max_sequence_length: int = Field(default=TRAINING_DEFAULTS["moss_image_max_sequence_length"],ge=1,le=4096,strict=True)
     # Physical GPU index to pin this run's training subprocess to. None keeps
     # the previous behaviour (inherit the backend's visible devices). Validated
     # against the machine's device count at start time, not here: a run may be
@@ -15405,10 +15517,10 @@ class TrainingRunCreateRequest(BaseModel):
     # declare the field and Pydantic's default extra="ignore" drops it.
     optimizer: str = "adamw8bit"
     optimizer_cautious: bool = False
-    optimizer_beta1: Optional[float] = None
-    optimizer_beta2: Optional[float] = None
-    optimizer_epsilon: Optional[float] = None
-    optimizer_weight_decay: Optional[float] = None
+    optimizer_beta1: Optional[float] = TRAINING_DEFAULTS["optimizer_beta1"]
+    optimizer_beta2: Optional[float] = TRAINING_DEFAULTS["optimizer_beta2"]
+    optimizer_epsilon: Optional[float] = TRAINING_DEFAULTS["optimizer_epsilon"]
+    optimizer_weight_decay: Optional[float] = TRAINING_DEFAULTS["optimizer_weight_decay"]
     optimizer_schedule_free: bool = False  # Enable Schedule-Free optimizer (adamw8bit_ringbuffer, lion8bit_ringbuffer)
     optimizer_schedule_free_r: float = 0.0  # Schedule-Free r parameter (default: 0.0)
     optimizer_schedule_free_weight_lr_power: float = 2.0  # Schedule-Free weight lr power (default: 2.0)
@@ -15464,7 +15576,7 @@ class TrainingRunCreateRequest(BaseModel):
         TRAINING_DEFAULTS["resume_dataset_change_policy"])
 
     # Debug
-    debug_latents: bool = False
+    debug_latents: bool = TRAINING_DEFAULTS["debug_latents"]
     debug_latents_every: int = Field(default=TRAINING_DEFAULTS["debug_latents_every"], ge=0)
     qwen_debug_latent_view: Literal["latent", "pixel"] = TRAINING_DEFAULTS[
         "qwen_debug_latent_view"
@@ -15517,7 +15629,7 @@ class TrainingRunCreateRequest(BaseModel):
     train_unet: bool = True
     train_text_encoder: bool = Field(TRAINING_DEFAULTS["train_text_encoder"],
         description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora and relora. Full and native Control checkpoints bundle the decoder; ReLoRA requires its companion merged base and complete continuation bundle. Retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while trainable. Official-weight GPU acceptance remains pending.')
-    train_image_encoder: bool = False  # Reserved for future image encoder training
+    train_image_encoder: bool = TRAINING_DEFAULTS["train_image_encoder"]  # Reserved for future image encoder training
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as
     # configured, zero included); only a negative rate -- which would ascend
@@ -15896,6 +16008,9 @@ class TrainingRunCreateRequest(BaseModel):
             self.use_flash_attention = normalize_backend(self.attention_backend) != "native"
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
+        values=self.model_dump()
+        if architecture=='moss_image':
+            values['_local_refiner_mode_explicit']='latent_refiner_training_mode' in self.model_fields_set
         if self.dit_structure_transition and self.training_method != "full_finetune":
             raise ValueError("DiT structure transitions require full_finetune")
         if any(prompt.get("reference_image_paths") for prompt in self.sample_prompts):
@@ -15929,10 +16044,12 @@ class TrainingRunCreateRequest(BaseModel):
                 raise ValueError("Iris Control requires inherited topology; save a new Full base before Control training")
             inherited_iris_control = (architecture == "iris_3b" and self.training_method == "controlnet"
                                       and self.dit_rewiring_mode == "inherit")
-            if self.training_method not in {"lora", "full_finetune"} and not inherited_iris_control:
-                raise ValueError("Residual rewiring currently supports lora and full_finetune training")
+            from core.rewiring.training import supports_configured_training
+            inherited_control=(architecture=="moss_image" and self.training_method=="controlnet" and self.dit_rewiring_mode=="inherit")
+            if not (inherited_control or inherited_iris_control) and not supports_configured_training(architecture,self.training_method):
+                raise ValueError("Residual rewiring supports LoRA/Full and MOSS ReLoRA training")
             from core.rewiring.training import validate_training_features
-            validate_training_features(self.model_dump(exclude_unset=architecture == "iris_3b"), architecture)
+            validate_training_features(values, architecture)
         return self
 
     dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Native Iris Standard/LLLite Control also supports aligned condition fields, ring-weighted outpaint maps and full-image loss normalization. Control outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame. Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused. Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual/hybrid Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap supports full-frame and region training through host gradient accumulation with a conventional CPU-capable optimizer (including non-fused Adafactor) and zero optimizer groups; encoder replay, ReLoRA and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.')
@@ -16130,9 +16247,11 @@ class TrainingRunCreateRequest(BaseModel):
 
     @field_validator("dit_partition_halo_tokens", "qwen_partition_halo_tokens")
     @classmethod
-    def _qwen_partition_halo_is_even(cls, value):
+    def _qwen_partition_halo_is_even(cls, value, info):
         if value is not None and value % 2:
-            raise ValueError("dit_partition_halo_tokens must be even")
+            from core.training.training_config import _detect_arch
+            if _detect_arch(info.data.get("base_model_path", "")) != "moss_image":
+                raise ValueError("dit_partition_halo_tokens must be even")
         return value
 
     # Multi Noise-Timestep (MNT) settings
@@ -16256,13 +16375,13 @@ class TrainingRunCreateRequest(BaseModel):
     sdxl_te_max_len: int = TRAINING_DEFAULTS["sdxl_te_max_len"]
     sdxl_te_train_encoder: bool = TRAINING_DEFAULTS["sdxl_te_train_encoder"]
 
-    # Reference image conditioning (FLUX.2, SenseNova, or SD/SDXL with SigLIP2 VE)
-    use_reference_images: bool = False
+    # Native references or explicit/inherited SigLIP2 conditioning.
+    use_reference_images: bool = TRAINING_DEFAULTS["use_reference_images"]
 
     # Architecture-specific Vision source
     vision_encoder_path: Optional[str] = Field(TRAINING_DEFAULTS["vision_encoder_path"], description="SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true. Full resume retains checkpoint Vision weights and validates source compatibility. Frozen adapter/Control resume requires matching Vision weight identity.")
-    train_vision_encoder: bool = False  # Train vision encoder weights
-    vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
+    train_vision_encoder: bool = TRAINING_DEFAULTS["train_vision_encoder"]  # Train vision encoder weights
+    vision_encoder_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["vision_encoder_lr"], ge=0, strict=True)  # Learning rate for vision encoder (defaults to text_encoder_lr)
     gradient_routing_ve: bool = Field(default=TRAINING_DEFAULTS["gradient_routing_ve"], description=(
         "Block text-encoder parameter gradients for batches with active reference images. "
         "Iris requires use_reference_images and preserves Vision and RGB-model gradients through the Qwen decoder; "
@@ -16310,14 +16429,14 @@ class TrainingRunCreateRequest(BaseModel):
     relora_merge_every: int = Field(
         default=TRAINING_DEFAULTS["relora_merge_every"], ge=1
     )  # Steps/epochs between merge-reinit cycles
-    relora_merge_unit: str = "steps"  # "steps" or "epochs"
-    restart_warmup_steps: int = 100  # Warmup steps after each merge cycle
-    optimizer_reset_strategy: str = "full_reset"  # "full_reset", "magnitude_pruning", "random_pruning"
+    relora_merge_unit: str = TRAINING_DEFAULTS["relora_merge_unit"]  # "steps" or "epochs"
+    restart_warmup_steps: int = TRAINING_DEFAULTS["restart_warmup_steps"]  # Warmup steps after each merge cycle
+    optimizer_reset_strategy: str = TRAINING_DEFAULTS["optimizer_reset_strategy"]  # "full_reset", "magnitude_pruning", "random_pruning"
     optimizer_pruning_ratio: float = Field(default=TRAINING_DEFAULTS["optimizer_pruning_ratio"], ge=0, le=1, allow_inf_nan=False, description="ReLoRA moment pruning fraction. Zero preserves moments; one clears them. Magnitude ties at the threshold are removed, so the exact removed count may differ from the requested fraction. Unused with full_reset.")
 
     # ControlNet-specific parameters
     controlnet_type: str = "standard"  # "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
-    controlnet_pretrained_path: Optional[str] = None  # Path to existing ControlNet checkpoint for resume
+    controlnet_pretrained_path: Optional[str] = TRAINING_DEFAULTS["controlnet_pretrained_path"]  # New-run weight initialization
     controlnet_init_from_unet: bool = True  # Initialize ControlNet from base UNet weights (standard only)
     lllite_conditioning_channels: int = 32  # Conditioning channels for LLLite
     lllite_rank: int = 64  # Rank for LLLite linear layers
@@ -16480,17 +16599,21 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
-    if arch not in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"}:
+    if arch=='moss_image' and request.training_method=='controlnet':
+        return
+    if arch not in {"qwen_image_21", "anima", "ming_image_01", "moss_image", "iris_3b"}:
         raise HTTPException(
             status_code=400,
             detail=f"train_adapter/adapter_lr are not supported for {arch}",
         )
-    if request.training_method not in {"lora", "full_finetune"}:
+    if request.training_method not in {"lora", "full_finetune"} and not (arch=="moss_image" and request.training_method=="relora"):
         raise HTTPException(
             status_code=400,
             detail="train_adapter/adapter_lr require LoRA or full fine-tuning",
         )
     if not request.train_unet and request.train_adapter is not True:
+        if arch == "moss_image" and request.training_method in ("lora","relora","full_finetune") and (request.train_text_encoder or request.train_image_encoder or request.train_vision_encoder):
+            return
         if arch == "ming_image_01" and request.training_method == "full_finetune":
             from core.models.ming_image_01.training_options import resolve_ownership
             if resolve_ownership(request.model_dump())[0]:
@@ -16517,18 +16640,18 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
 
     arch = _detect_arch(request.base_model_path)
     if request.full_finetune_dequantize_int8_base and (
-        arch not in {"qwen_image_21", "ming_image_01", "iris_3b"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "moss_image", "iris_3b"} or (request.training_method != "full_finetune" and not (arch=="moss_image" and request.training_method in ("relora","lora")))
     ):
         raise HTTPException(
             status_code=400,
-            detail="full_finetune_dequantize_int8_base requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
+            detail="full_finetune_dequantize_int8_base requires Qwen/Ming/MOSS Full or MOSS ReLoRA/inherited LoRA training",
         )
     if request.training_export_format == "int8_convrot" and (
-        arch not in {"qwen_image_21", "ming_image_01", "iris_3b"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "moss_image", "iris_3b"} or request.training_method != "full_finetune"
     ):
         raise HTTPException(
             status_code=400,
-            detail="INT8 ConvRot training export requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
+            detail="INT8 ConvRot training export requires Qwen-Image 2.1, Ming or MOSS full fine-tuning",
         )
     if arch == "qwen_image_21" and request.train_text_encoder \
             and request.training_method != "full_finetune":
@@ -16536,6 +16659,22 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
             status_code=400,
             detail="Qwen-Image 2.1 text-encoder training requires full fine-tuning",
         )
+
+
+def _check_moss_reference_resume(request,output_dir,run_name):
+    if not request.resume_from_checkpoint or not (request.use_reference_images or request.vision_encoder_path or request.train_vision_encoder or request.gradient_routing_ve):return
+    from core.models.moss_image.discovery import is_moss_artifact
+    if request.training_method=='vae_decoder' or not is_moss_artifact(request.base_model_path):return
+    from core.models.moss_image.external_training import request_source
+    from core.models.moss_image.training_options import preflight_training
+    from safetensors import SafetensorError
+    try:
+        source=request_source(model_path=request.base_model_path,method=request.training_method,
+            requested=request.resume_from_checkpoint,output_dir=output_dir,run_name=run_name,
+            controlnet_type=request.controlnet_type)
+        preflight_training(dict(request.model_dump(),_moss_external_reference_source=source),method=request.training_method)
+        return source
+    except (ValueError,RuntimeError,OSError,SafetensorError) as exc:raise HTTPException(status_code=422,detail=str(exc)) from exc
 
 
 @router.post("/training/runs", status_code=201)
@@ -16641,6 +16780,7 @@ async def create_training_run(
             training_base_dir = project_root / training_base_dir
 
         output_dir = training_base_dir / run_name
+        moss_resume_source=_check_moss_reference_resume(request,output_dir,run_name)
         output_dir.mkdir(parents=True, exist_ok=True)
         output_dir_str = str(output_dir)
 
@@ -16682,6 +16822,7 @@ async def create_training_run(
         config_generator = TrainingConfigGenerator()
 
         params_dict = request.model_dump()
+        if moss_resume_source is not None:params_dict['_moss_external_reference_source']=str(moss_resume_source)
         params_dict["resume_from_checkpoint"] = resume_from_checkpoint
         # Which fields the caller ACTUALLY sent. model_dump() materialises every
         # Pydantic default as non-None, so a generator cannot otherwise tell
@@ -16752,6 +16893,9 @@ async def create_training_run(
 
     except HTTPException:
         raise
+    except CustomValidationError as error:
+        training_db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
     except Exception as e:
         print(f"[Training] ERROR: {type(e).__name__}: {str(e)}")
         import traceback
@@ -17153,7 +17297,8 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             continue
 
         # LoRA-specific fields are None for non-LoRA jobs
-        if field_name in _LORA_ONLY_FIELDS and job not in ("lora", "relora"):
+        if (field_name in _LORA_ONLY_FIELDS and job not in {"lora","relora"}
+                and not (job=="controlnet" and "linear" in network)):
             result[field_name] = None
             continue
 
@@ -17298,6 +17443,17 @@ async def get_training_run_params(
     print(f"[get_training_run_params] Total time: {time.time() - start_time:.3f}s")
     return params
 
+def _require_native_io_idle(run):
+    output=getattr(run,"output_dir",None)
+    if not output:return
+    from api.moss_native_io_job import require_idle
+    from api.moss_materialization_job import require_idle as require_materialization_idle
+    try:
+        require_idle(output)
+        require_materialization_idle(output)
+    except (RuntimeError,ValueError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
 @router.put("/training/runs/{run_id}")
 async def update_training_run(
     run_id: int,
@@ -17312,10 +17468,13 @@ async def update_training_run(
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
 
+    _require_native_io_idle(run)
+
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot update config while training is running")
 
     try:
+        moss_resume_source=_check_moss_reference_resume(request,run.output_dir,run.run_name)
         # Get dataset configs
         # NOTE: caption_processing is NOT saved to YAML - read from database at training time
         dataset_configs = []
@@ -17363,6 +17522,7 @@ async def update_training_run(
         config_generator = TrainingConfigGenerator()
 
         params_dict = request.model_dump()
+        if moss_resume_source is not None:params_dict['_moss_external_reference_source']=str(moss_resume_source)
         # See the create route: model_dump() cannot distinguish "sent" from
         # "Pydantic default", and generate_vae_config needs that distinction.
         params_dict["_explicit_fields"] = sorted(request.model_fields_set)
@@ -17447,6 +17607,9 @@ async def update_training_run(
 
     except HTTPException:
         raise
+    except CustomValidationError as error:
+        db.rollback()
+        raise HTTPException(status_code=error.status_code, detail=error.message) from error
     except Exception as e:
         db.rollback()
         print(f"[Training] Error updating run: {str(e)}")
@@ -17466,6 +17629,8 @@ async def delete_training_run(run_id: int, db: Session = Depends(get_training_db
         from api.training_export_job import job_is_running as training_export_running
         if training_export_running(run_id):
             raise HTTPException(status_code=409, detail="Wait for this run's export to finish")
+
+        _require_native_io_idle(run)
 
         from database.training_cleanup import delete_training_run_record
         delete_training_run_record(db, run)
@@ -17596,6 +17761,8 @@ async def start_training_run(run_id: int, db: Session = Depends(get_training_db)
             detail=f"Training run {run_id} already has a live training process; "
                    f"stop it before starting the run again.",
         )
+    _require_native_io_idle(run)
+
     if training_process_manager.get_process(run_id) is not None:
         # Finished/never-spawned entry: reap it so create_process starts clean.
         await training_process_manager.remove_process(run_id)
@@ -18207,6 +18374,100 @@ async def stop_training_run(run_id: int, db: Session = Depends(get_training_db))
         raise HTTPException(status_code=500, detail=f"Failed to stop training: {str(e)}")
 
 
+class MossNativeIOCancelRequest(BaseModel):
+    model_config={"extra":"forbid"}
+    job_id: str = Field(pattern="^[0-9a-f]{32}$",strict=True)
+
+
+class MossMaterializationRequest(BaseModel):
+    model_config={"extra":"forbid"}
+    checkpoint: Optional[str] = Field(default=MOSS_MATERIALIZATION_DEFAULTS["checkpoint"],min_length=1,strict=True)
+    cpu_threads: int = Field(default=MOSS_MATERIALIZATION_DEFAULTS["cpu_threads"],ge=1,le=64,strict=True)
+
+
+@router.get("/training/runs/{run_id}/materialize")
+async def get_moss_materialization(run_id:int,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_materialization_job import status
+    return status(run.output_dir)
+
+
+@router.post("/training/runs/{run_id}/materialize",status_code=202)
+async def start_moss_materialization(run_id:int,request:MossMaterializationRequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    if run.training_method!="full_finetune":raise HTTPException(status_code=400,detail="Materialization requires a MOSS Full run")
+    if run.status not in {"stopped","completed"} or training_process_manager.is_live(run_id):
+        raise HTTPException(status_code=409,detail="Wait until the training process has exited")
+    from api.training_export_job import job_is_running
+    if job_is_running(run_id):raise HTTPException(status_code=409,detail="Wait for this run's inference export to finish")
+    from api.moss_materialization_job import start
+    try:return start(run_id,run.run_name,run.output_dir,request.model_dump())
+    except (FileNotFoundError,FileExistsError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+    except ValueError as exc:raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+@router.post("/training/runs/{run_id}/materialize/cancel")
+async def cancel_moss_materialization(run_id:int,request:"MossNativeIOCancelRequest",db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_materialization_job import cancel
+    try:return cancel(run.output_dir,request.job_id)
+    except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
+class MossNativeIORequest(BaseModel):
+    output_prediction: Literal["velocity","sample"] = MOSS_NATIVE_IO_DEFAULTS["output_prediction"]
+    optimizer_state: Literal["fresh","shared"] = MOSS_NATIVE_IO_DEFAULTS["optimizer_state"]
+    model_config={"extra":"forbid"}
+    checkpoint: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["checkpoint"],min_length=1,strict=True)
+    calibration_manifest: Optional[str] = Field(default=MOSS_NATIVE_IO_DEFAULTS["calibration_manifest"],min_length=1,strict=True)
+    ridge: Optional[float] = Field(default=MOSS_NATIVE_IO_DEFAULTS["ridge"],gt=0,le=1,allow_inf_nan=False,strict=True)
+    cpu_threads: int = Field(default=MOSS_NATIVE_IO_DEFAULTS["cpu_threads"],ge=1,le=64,strict=True)
+
+    @model_validator(mode="after")
+    def validate_calibration_pair(self):
+        if (self.calibration_manifest is None)!=(self.ridge is None):
+            raise ValueError("Supply calibration_manifest and ridge together")
+        if self.output_prediction=="sample" and self.calibration_manifest is None:
+            raise ValueError("Clean prediction requires a calibration manifest/ridge")
+        return self
+
+
+@router.get("/training/runs/{run_id}/native-io")
+async def get_moss_native_io(run_id:int,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_native_io_job import status
+    return status(run.output_dir)
+
+
+@router.post("/training/runs/{run_id}/native-io",status_code=202)
+async def start_moss_native_io(run_id:int,request:MossNativeIORequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    if run.training_method!="full_finetune":raise HTTPException(status_code=400,detail="Native IO migration requires a MOSS Full run")
+    if run.status not in {"stopped","completed"} or training_process_manager.is_live(run_id):
+        raise HTTPException(status_code=409,detail="Wait until the training process has exited")
+    from api.training_export_job import job_is_running
+    if job_is_running(run_id):raise HTTPException(status_code=409,detail="Wait for this run's inference export to finish")
+    from api.moss_native_io_job import start
+    try:return start(run_id,run.run_name,run.output_dir,request.model_dump())
+    except (FileNotFoundError,FileExistsError,RuntimeError) as exc:
+        raise HTTPException(status_code=409,detail=str(exc)) from exc
+    except ValueError as exc:raise HTTPException(status_code=400,detail=str(exc)) from exc
+
+
+@router.post("/training/runs/{run_id}/native-io/cancel")
+async def cancel_moss_native_io(run_id:int,request:MossNativeIOCancelRequest,db:Session=Depends(get_training_db)):
+    run=db.query(TrainingRun).filter(TrainingRun.id==run_id).first()
+    if run is None:raise HTTPException(status_code=404,detail="Training run not found")
+    from api.moss_native_io_job import cancel
+    try:return cancel(run.output_dir,request.job_id)
+    except (ValueError,OSError,RuntimeError) as exc:raise HTTPException(status_code=409,detail=str(exc)) from exc
+
+
 class TrainingExportRequest(BaseModel):
     format: Literal["int8_convrot"] = "int8_convrot"
     overwrite: bool = False
@@ -18232,10 +18493,11 @@ async def start_training_export(
     if run.training_method != "full_finetune":
         raise HTTPException(status_code=400, detail="Training export requires full fine-tuning")
     from core.training.training_config import _detect_arch
-    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01", "iris_3b"}:
+    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01", "moss_image", "iris_3b"}:
         raise HTTPException(status_code=400, detail="INT8 ConvRot training export is not available for this architecture")
     if run.status not in {"stopped", "completed"} or training_process_manager.is_live(run_id):
         raise HTTPException(status_code=409, detail="Wait until the training process has exited")
+    _require_native_io_idle(run)
     from api.training_export_job import start_export
     try:
         return start_export(run_id, run.run_name, run.output_dir, overwrite=request.overwrite)
@@ -18278,6 +18540,8 @@ async def update_training_config(
     if not run:
         print(f"[Training] ERROR: Run ID {run_id} not found in database")
         raise HTTPException(status_code=404, detail="Training run not found")
+
+    _require_native_io_idle(run)
 
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot update config while training is running")
@@ -18324,6 +18588,8 @@ async def reload_training_config(
     if not run:
         print(f"[Training] ERROR: Run ID {run_id} not found in database")
         raise HTTPException(status_code=404, detail="Training run not found")
+
+    _require_native_io_idle(run)
 
     if run.status in ["running", "starting"]:
         raise HTTPException(status_code=400, detail="Cannot reload config while training is running")
@@ -18529,7 +18795,9 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
         checkpoints = []
         for ckpt in rows:
             from pathlib import Path
+            from core.models.moss_image.schedule_free_export import published
             checkpoints.append({
+                "evaluation": published(Path(ckpt.file_path)),
                 "step": ckpt.step,
                 "epoch": ckpt.epoch,
                 "filename": Path(ckpt.file_path).name,
@@ -18544,7 +18812,8 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
     return {"checkpoints": checkpoints}
 
 @router.get("/training/runs/{run_id}/checkpoints/{checkpoint_filename}")
-async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db)):
+async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db),
+        variant: Literal["training", "evaluation"] = Query(CHECKPOINT_DOWNLOAD_DEFAULTS["variant"])):
     """Download a checkpoint or a complete resumable archive."""
     from starlette.concurrency import run_in_threadpool
     from api.checkpoint_download import checkpoint_response
@@ -18552,7 +18821,7 @@ async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
-    return await run_in_threadpool(checkpoint_response, run.output_dir, checkpoint_filename)
+    return await run_in_threadpool(checkpoint_response, run.output_dir, checkpoint_filename, variant=variant)
 
 @router.get("/training/runs/{run_id}/debug-latents")
 async def get_debug_latents(

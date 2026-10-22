@@ -96,6 +96,12 @@ def detect_state_format(
         source_identity = hint_identity
     claims_torch_adamw = source_identity == "torch_adamw"
     st = _first_param_state(state_dict)
+    if source_identity in {"bnb_adamw8bit", "bnb_lion8bit", "rb_adamw8bit", "rb_lion8bit"}:
+        primary = "state1" if source_identity.startswith("bnb_") else "exp_avg"
+        for entry in state_dict.get("state", {}).values():
+            if isinstance(entry, dict) and isinstance(entry.get(primary), torch.Tensor) and entry[primary].dtype == torch.uint8:
+                st = entry
+                break
     if st is None:
         # A checkpoint taken before the first optimizer step legitimately has
         # no per-parameter state. The class/config identity plus a structurally
@@ -164,6 +170,15 @@ def _target_format(optimizer) -> Optional[str]:
     return None
 
 
+def requires_optimizer_state_conversion(saved_state_dict: dict, target_optimizer) -> bool:
+    """Known foreign layouts must not reach a native loader unconverted."""
+    tag = saved_state_dict.get("_sushi_opt_class")
+    source = _SOURCE_IDENTITY_ALIASES.get(str(tag).strip().lower()) if tag is not None else None
+    source = source or detect_state_format(saved_state_dict)
+    target = _target_format(target_optimizer)
+    return source is not None and target is not None and source != target
+
+
 def incompatible_optimizer_algorithm(saved_state_dict: dict, target_optimizer) -> Optional[str]:
     """Describe a known Lion/AdamW algorithm change that requires fresh state."""
     source = detect_state_format(saved_state_dict)
@@ -227,13 +242,13 @@ def _convert_param_state(src: dict, src_fmt: str, dst_fmt: str) -> Optional[dict
     # canonical pull from source (m = first moment, a = its absmax)
     if si == "bnb":
         m1, a1 = src["state1"], src["absmax1"]
-        m2 = src.get("state2") if is_adam else None
-        a2 = src.get("absmax2") if is_adam else None
+        m2 = src["state2"] if is_adam else None
+        a2 = src["absmax2"] if is_adam else None
     else:  # ring buffer
         m1 = src["exp_avg"]
         a1 = src["absmax1"] if is_adam else src["absmax"]
-        m2 = src.get("exp_avg_sq") if is_adam else None
-        a2 = src.get("absmax2") if is_adam else None
+        m2 = src["exp_avg_sq"] if is_adam else None
+        a2 = src["absmax2"] if is_adam else None
 
     # push into destination layout
     if di == "bnb":
@@ -266,8 +281,8 @@ def _as_non_negative_step(value) -> int:
             raise ValueError("AdamW step must be a scalar")
         value = value.detach().cpu().item()
     step = int(value)
-    if step < 0:
-        raise ValueError(f"AdamW step must be non-negative, got {step}")
+    if isinstance(value, bool) or step < 0 or value != step:
+        raise ValueError(f"Optimizer step must be a non-negative integer, got {value!r}")
     return step
 
 
@@ -426,8 +441,9 @@ def maybe_convert_optimizer_state(
 ) -> Tuple[Optional[dict], int]:
     """If the saved optimizer state comes from a compatible-but-different 8-bit
     implementation than the target, return a converted state dict (using the
-    TARGET's param_groups) plus the step counter to carry. Otherwise return
-    (None, 0) and the caller should load the saved dict directly.
+    target or named-source param_groups) plus the step counter to carry.
+    A None result also covers failed conversion: callers must check
+    requires_optimizer_state_conversion before loading the original layout.
 
     Returns:
         (converted_state_dict_or_None, carry_step)
@@ -473,22 +489,22 @@ def maybe_convert_optimizer_state(
     carry_step = 0
     skipped = 0
     try:
+        source_step = _as_non_negative_step(saved_state_dict.get("step_count", 0))
+        carry_step = source_step
         for pid, st in saved_state.items():
             if not isinstance(st, dict):
                 continue
             conv = _convert_param_state(st, src_fmt, dst_fmt)
+            age = _as_non_negative_step(st.get("step", source_step))
             if conv is None:
-                # non-8-bit (small) param -> let the target fresh-init it
+                # Floating source owners still follow the explicit fresh-init policy.
                 skipped += 1
             else:
+                conv["step"] = age
                 converted_state[pid] = conv
-            if "step" in st:
-                try:
-                    carry_step = max(carry_step, int(st["step"]))
-                except Exception:
-                    pass
-    except KeyError as e:
-        print(f"{log_prefix} [OptConvert] missing key {e} converting {src_fmt} -> "
+            carry_step = max(carry_step, age)
+    except (KeyError, TypeError, ValueError, OverflowError) as e:
+        print(f"{log_prefix} [OptConvert] invalid state {e} converting {src_fmt} -> "
               f"{dst_fmt}; optimizer state will reset")
         return None, 0
 
@@ -505,6 +521,8 @@ def maybe_convert_optimizer_state(
     }
     if "_sushi_param_names" in saved_state_dict:
         converted["_sushi_param_names"] = saved_state_dict["_sushi_param_names"]
+    if _impl(dst_fmt) == "rb":
+        converted["step_count"] = carry_step
     print(f"{log_prefix} [OptConvert] converted optimizer state {src_fmt} -> {dst_fmt} "
           f"({len(converted_state)} 8-bit params converted, {skipped} small params "
           f"fresh-init, carry step={carry_step})")

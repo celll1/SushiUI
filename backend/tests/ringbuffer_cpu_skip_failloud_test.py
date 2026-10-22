@@ -32,6 +32,7 @@ import unittest
 from pathlib import Path
 
 import torch
+import pytest
 import torch.nn as nn
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
@@ -40,6 +41,15 @@ if str(BACKEND_ROOT) not in sys.path:
 
 from core.training.optimizers.adamw8bit_ringbuffer import AdamW8bit_RingBuffer  # noqa: E402
 from core.training.optimizers.lion8bit_ringbuffer import Lion8bit_RingBuffer  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def cpu_extension(monkeypatch):
+    from types import SimpleNamespace
+    from core.training.optimizers import adamw8bit_ringbuffer as adam, lion8bit_ringbuffer as lion
+    for module in (adam, lion):
+        monkeypatch.setattr(module, 'get_extension',
+            lambda: SimpleNamespace(init_quantization_maps=lambda *a: None))
 
 class StepRaisesOnCpuEightBitTest(unittest.TestCase):
     """The 8-bit branch cannot update a CPU parameter, and says so."""

@@ -322,3 +322,16 @@ tiling penalty (0.31–0.77 → 0.06–0.17 mean |Δ|).
   non-reproductions, not as proofs of error, and do not let the numbers *here*
   lose their conditions the same way.
 
+
+
+## MOSS request-scoped codec tiling
+
+MOSS uses these same Context/Blend and global-GroupNorm kernels for native and
+normalized codecs. Its transaction keeps native encoder tiling active while
+Context decode disables nested tiling, and restores prior methods/settings after
+every request. Square-codec budgets align down to four native latent cells so
+the native 25% overlap grid preserves output dimensions; smaller positive budgets
+refuse. Effective codec budgets, actual modes, fallback and decoder counts are
+recorded in `moss_image_actual.vae_tiling`. CPU numerical/composition evidence and
+remaining official-weight GPU/browser limits are in the
+[MOSS tiling audit](../audits/MOSS_IMAGE_TILING_2026_10.md).

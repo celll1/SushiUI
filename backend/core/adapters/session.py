@@ -284,7 +284,7 @@ class AdapterSession:
                 if current is not composite or not composite.has_branch(owned.branch_name):
                     continue
                 composite.remove_branch(owned.branch_name)
-                if len(composite) == 0:
+                if len(composite) == 0 and not composite._base_execution_requests:
                     composite.detach(parent, owned.slot)
                     restored += 1
             except Exception as e:
@@ -707,7 +707,7 @@ class AdapterSession:
                     # attach() already mutated the slot; this pair has to undo
                     # itself, because it is not yet in ``done`` for the rollback
                     # below to reach.
-                    if created and len(composite) == 0:
+                    if created and len(composite) == 0 and not composite._base_execution_requests:
                         composite.detach(item.parent, item.slot)
                     raise
                 state = self.state(item.component.name)
@@ -737,7 +737,7 @@ class AdapterSession:
             state = self.state(item.component.name)
             try:
                 composite.remove_branch(item.file.branch_name)
-                if created and len(composite) == 0:
+                if created and len(composite) == 0 and not composite._base_execution_requests:
                     composite.detach(item.parent, item.slot)
             except Exception as e:
                 self._log(f"[{self._label}] rollback failed at {item.module_path} "
@@ -879,3 +879,17 @@ class AdapterSession:
                     is_active = (start_step <= current_step <= end_step)
                     if composite.has_branch(owned.branch_name):
                         composite.set_active(owned.branch_name, is_active)
+
+    def file_active(self,file) -> bool:
+        """Whether this file currently contributes a nonzero owned branch."""
+        return any(owned.file is file and (composite:=owned.composite()) is not None
+            and composite.has_branch(owned.branch_name) and composite.is_active(owned.branch_name)
+            and composite.get_strength(owned.branch_name)!=0
+            for state in self._states.values() for owned in state.owned)
+
+    def execution_signature(self, component_names=None) -> tuple:
+        """Current branch activity for inference-cache invalidation."""
+        return tuple((id(composite), owned.branch_name, composite.is_active(owned.branch_name))
+            for name,state in self._states.items() if component_names is None or name in component_names
+            for owned in state.owned
+            if (composite := owned.composite()) is not None and composite.has_branch(owned.branch_name))

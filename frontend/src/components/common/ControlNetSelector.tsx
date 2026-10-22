@@ -7,6 +7,7 @@ import { createPortal } from "react-dom";
 import Card from "./Card";
 import Select from "./Select";
 import Slider from "./Slider";
+import NumberInput from "./NumberInput";
 import Button from "./Button";
 import ImageEditor from "./ImageEditor";
 import LayerWeightGraph from "./LayerWeightGraph";
@@ -99,7 +100,7 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
     );
   }
 
-  if (isLllite) {
+  if (isLllite && !layers.some((layer) => layer.startsWith("MMB"))) {
     return (
       <div className="p-4 bg-gray-800 rounded border border-blue-500">
         <div className="text-sm text-blue-400 font-medium mb-1">
@@ -156,12 +157,10 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   }
 
   return (
-    <LayerWeightGraph
-      layers={layers}
-      weights={weights}
-      onChange={onChange}
-      disabled={disabled}
-    />
+    <>
+      <LayerWeightGraph layers={layers} weights={weights} onChange={onChange} disabled={disabled} />
+      {layers.includes("GLOBAL") && <p className="mt-2 text-xs text-gray-400">GLOBAL adjusts the MOSS summary difference; Control strength, step range and spatial mask also apply.</p>}
+    </>
   );
 }
 
@@ -169,6 +168,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const { isBackendReady, modelLoaded, modelInfo, generationDefaults } = useStartup();
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
   const irisNativeConditioning = modelInfo?.type === "iris_3b";
+  const mossNativeConditioning = modelInfo?.type === "moss_image";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
   const conditionalStyleOnly = mingNativeConditioning || irisNativeConditioning;
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
@@ -413,7 +413,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     try {
       const info = await loadControlNetInfo(controlnetPath, true);
       if (info?.exists && mountedRef.current && latestValueRef.current[index]?.model_path === controlnetPath) {
-        const modelType = info.architecture === "iris_3b" ? (info.is_lllite ? "Iris LLLite" : "Iris Standard") : info.is_lllite ? "LLLite" : "Standard";
+        const modelType = info.layers?.some(layer => layer.startsWith("MMB")) ? "MOSS native" : info.architecture === "iris_3b" ? (info.is_lllite ? "Iris LLLite" : "Iris Standard") : info.is_lllite ? "LLLite" : "Standard";
         setModelTypes((prev) => new Map(prev).set(index, modelType));
       }
     } catch (error) {
@@ -422,7 +422,8 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const addControlNet = () => {
-    if (availableControlNets.length === 0) return;
+    const defaults = generationDefaults?.controlnet_item;
+    if (availableControlNets.length === 0 || !defaults) return;
 
     const newControlNet = createControlNetItem(generationDefaults?.controlnet_item, availableControlNets[0]?.path || "", generationDefaults?.controlnet_preprocessor_ui);
     if (!newControlNet) return;
@@ -920,7 +921,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
                 <Slider
                   label={cn.is_style_transfer ? "Style Strength" : "Strength"}
-                  min={cn.is_reference_guide && !mingNativeConditioning ? -2 : 0}
+                  min={cn.is_reference_guide && !mingNativeConditioning && !mossNativeConditioning ? -2 : 0}
                   max={2}
                   step={0.05}
                   value={cn.strength}
@@ -983,6 +984,26 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                       />
                     </div>
+                    {mossNativeConditioning && generationDefaults?.style_transfer && (
+                      <div className="grid grid-cols-2 gap-2">
+                        <label className="text-xs text-gray-400">Reference Spatial Offset
+                          <NumberInput label="Reference Spatial Offset" parse="int" step={1}
+                            min={-2147483648} max={2147483647}
+                            value={cn.style_rope_offset ?? generationDefaults.style_transfer.style_rope_offset}
+                            defaultValue={generationDefaults.style_transfer.style_rope_offset}
+                            onCommit={(value) => updateControlNet(index, { style_rope_offset: value })}
+                            disabled={disabled} />
+                        </label>
+                        <label className="text-xs text-gray-400">Late Release Start
+                          <NumberInput label="Late Release Start" parse="float" step="any" min={0} max={1}
+                            value={cn.style_late_release ?? generationDefaults.style_transfer.style_late_release}
+                            defaultValue={generationDefaults.style_transfer.style_late_release}
+                            onCommit={(value) => updateControlNet(index, { style_late_release: value })}
+                            disabled={disabled} />
+                        </label>
+                        <p className="col-span-2 text-xs text-gray-400">Offset shifts both spatial axes of the reference. Release 0 stays active; a positive start fades toward removal at the final step.</p>
+                      </div>
+                    )}
                     <div>
                       {irisNativeConditioning && cn.style_rope_offset != null && cn.style_rope_offset !== 0 && (
                         <button type="button" disabled={disabled} className="text-sm text-amber-300"
@@ -996,15 +1017,25 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                           Clear unsupported Style Guidance from this entry
                         </button>
                       )}
+                      {mossNativeConditioning ? (
+                        <label className="text-xs text-gray-400">Style Guidance
+                          <NumberInput label="Style Guidance" parse="float" step="any" min={0}
+                            value={cn.style_guidance_scale ?? generationDefaults?.style_transfer?.style_guidance_scale}
+                            defaultValue={generationDefaults?.style_transfer?.style_guidance_scale}
+                            onCommit={(value) => updateControlNet(index, { style_guidance_scale: value })}
+                            disabled={disabled || !generationDefaults?.style_transfer} />
+                        </label>
+                      ) : (
                       <Slider
                         label="Style Guidance"
                         min={0}
                         max={15}
                         step={0.5}
-                        value={cn.style_guidance_scale ?? 0}
+                        value={cn.style_guidance_scale ?? generationDefaults?.style_transfer?.style_guidance_scale}
                         onChange={(e) => updateControlNet(index, { style_guidance_scale: parseFloat(e.target.value) })}
-                        disabled={disabled || conditionalStyleOnly}
+                        disabled={disabled || conditionalStyleOnly || !generationDefaults?.style_transfer}
                       />
+                      )}
                       <p className="text-xs text-gray-400 mt-1">
                         {conditionalStyleOnly ? `${irisNativeConditioning ? "Iris" : "Ming"} uses conditional-branch style injection; independent Style Guidance is unavailable.` : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
                         Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content.
@@ -1186,7 +1217,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
             {!cn.is_reference_guide && !cn.is_style_transfer &&
             <div className="mt-3">
               <label className="block text-sm font-medium text-gray-300 mb-1">
-                Optional Prompt (for this ControlNet only)
+                {modelTypes.get(index) === "MOSS native" ? 'MOSS Control uses the main prompt; leave this empty' : 'Optional Prompt (for this ControlNet only)'}
               </label>
               <input
                 type="text"
@@ -1232,6 +1263,12 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           </p>
         )}
 
+        {mossNativeConditioning && <p className="text-xs text-amber-300">
+          MOSS Reference Guide blends RGB reference latents after each step. The
+          range applies to the remaining trajectory; protected pixels stay fixed.
+          Style Transfer uses normal attention and bypasses active positive caches.
+          Learned reference-image tokens are unavailable.
+        </p>}
         {mingNativeConditioning && <p className="text-xs text-amber-300">
           Ming Reference Guide blends native RGBA target latents. Style Transfer
           captures target K/V with normal attention; Layer frame zero is excluded

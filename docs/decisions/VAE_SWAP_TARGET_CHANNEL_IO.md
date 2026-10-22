@@ -251,3 +251,42 @@ not imply that an arbitrary architecture can adopt Anima's execution hooks.
 
 See the [implementation audit](../audits/ANIMA_TARGET_CHANNEL_IO_20261019.md)
 for measured preservation and the learning control's limits.
+
+## MOSS packed execution port
+
+MOSS folds both patch projections in channel-outer 2x2 order. It retains native
+input bias and modulated final-normalization features; output spatial heads use
+the same parent fine-grid features and phase readout as the center head. The
+shared normalized codec still owns W/H compression and external channel count.
+Existing full-canvas summary key/value/query projections are also folded into
+target-width centers, halos, bias and estimated-noise coefficients. Their saved
+payloads declare the coefficient layout and remain source/codec-bound.
+
+Fresh Full swaps preallocate all native IO, spatial and summary coefficients
+before optimizer construction. Paired calibration fills existing Parameters;
+source IO weights and summary modules are then released. Native IO/spatial
+halos use the IO LR factor and correction coefficients use the bridge LR factor.
+The new codec optimizer policy is bound on resume; historical MOSS optimizer
+layouts that ignored these factors require a fresh run. Saved legacy model
+weights still restore and generate in their declared layout.
+
+See [MOSS acceptance](../audits/MOSS_IMAGE_TARGET_CHANNEL_IO_2026_10.md) for
+numerical, actual-training and continuation scope. Official-weight GPU quality,
+memory and throughput acceptance are pending.
+
+## Optional exact-zero output R retirement
+
+A calibrated Gaussian target-channel artifact may declare
+`output_noise_disabled=true` after `remove_output_noise()` verifies its R is
+exactly zero, frozen and has no pending gradient. Absence of the flag retains
+R; any explicit value other than true is invalid. The declaration digest
+changes and strict reload must find no R tensor. Input noise, its prior and
+spatial halos remain; this is not plain bridge-free native IO.
+
+MOSS's model-level offline helper also guards pending gradients, live swap
+and adapters, invalidates cached codec identity, and rebinds an equipped
+refiner without changing its parameter objects or values. Original resize
+history stays intact; a same-width preserve event records the spec change.
+Serialize updated metadata and reload before fresh training. Pre-edit
+optimizer state is not migrated. See [MOSS CPU acceptance](../audits/MOSS_IMAGE_OUTPUT_R_RETIREMENT_2026_10.md);
+nonzero-R annealing and official-weight quality remain unaccepted.

@@ -16,6 +16,7 @@ Architecture:
 
 import sys
 import os
+from core.training.execution_context import architecture_execution_context
 import torch
 import torch.nn.functional as F
 from contextlib import nullcontext
@@ -46,7 +47,7 @@ from core.attention import (
 )
 from core.training import training_control_rpc as control_rpc
 from core.training.debug_decode_residency import DebugDecodeRestorationError
-from core.training.sample_occurrence import text_buffer_key, occurrence_batches
+from core.training.sample_occurrence import text_buffer_key, occurrence_batches, source_identity
 from core.training.encoder_reuse import (
     reuse_vae_posterior, reuse_caption_encoding, reuse_caption_batch, log_reuse,
 )
@@ -515,7 +516,7 @@ def apply_layer_lr_decay(trainer, param_groups):
             f"lr_layer_decay must be in (0, 1] (got {factor}): it is the factor "
             f"each step UP the block stack multiplies the learning rate by, and "
             f"1.0 means no decay.")
-    if fused_optimizer_groups_active(trainer):
+    if fused_optimizer_groups_active(trainer) and not getattr(trainer,"is_moss_image",False):
         raise ValueError(_FUSED_GROUPS_REFUSAL.format(
             groups=trainer.num_optimizer_groups, swap=trainer.blocks_to_swap,
             feature="layer-wise LR decay", key="lr_layer_decay"))
@@ -573,7 +574,7 @@ def resolve_lr_group_specs(trainer, spec, total_steps):
         raise ValueError(
             f"lr_group_schedules must be a mapping of component name -> schedule "
             f"name (got {type(mapping).__name__}).")
-    if fused_optimizer_groups_active(trainer):
+    if fused_optimizer_groups_active(trainer) and not getattr(trainer,"is_moss_image",False):
         raise ValueError(_FUSED_GROUPS_REFUSAL.format(
             groups=trainer.num_optimizer_groups, swap=trainer.blocks_to_swap,
             feature="per-component LR schedules", key="lr_group_schedules"))
@@ -1317,6 +1318,8 @@ def setup_fused_grad_clip(trainer, optimizers, *, monitor_only=False):
     if factor is None:
         factor = TRAINING_DEFAULTS["fused_grad_clip_factor"]
     factor = float(factor or 0.0)
+    if getattr(trainer,'is_moss_image',False):
+        monitor_only=monitor_only or bool(config.get('per_parameter_grad_probe',TRAINING_DEFAULTS['per_parameter_grad_probe']))
     monitor_only = monitor_only and factor <= 0
     if factor <= 0 and not monitor_only:
         trainer._fused_grad_clipper = None
@@ -1862,7 +1865,8 @@ def _interrupted_save_steps(output_dir: Path) -> Dict[int, int]:
 def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     """All on-disk files that make up a checkpoint entry (delete as a unit).
 
-    Single-file entry -> just itself. Shard-index entry -> the index plus every
+    Single-file entries include optional MOSS resume and REPA projector companions.
+    Shard-index entry -> the index plus every
     distinct shard listed in its ``weight_map`` (read from the index), falling
     back to the ``<stem>-NNNNN-of-NNNNN.safetensors`` glob for orphan tolerance.
     """
@@ -1874,6 +1878,8 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
     if not name.endswith(_INDEX_SUFFIX):
         companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
         files = [entry_path, companion] if companion.is_file() else [entry_path]
+        moss_companion = entry_path.with_suffix('.moss-resume')
+        if moss_companion.is_file(): files.append(moss_companion)
         if projector.is_file():files.append(projector)
         for suffix in ("_relora_bundle.json", "_control_bundle.json"):
             manifest = entry_path.with_name(entry_path.stem + suffix)
@@ -1882,6 +1888,7 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
         return files
 
     files: List[Path] = [entry_path]
+    projector=entry_path.parent / f"{_checkpoint_aux_base(entry_path)}.repa.safetensors"
     if projector.is_file():files.append(projector)
     directory = entry_path.parent
     seen: set = set()
@@ -2430,25 +2437,24 @@ def _repa_pixel_cache_entries(size: int) -> int:
 
 
 def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
-    """Iris control dispatches native ops; SD-style control bypasses this producer."""
-    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
-        return False
-    arch_handler = getattr(trainer, "arch", None)
+    """Whether this run's actual training forward folds crop-decode loss in."""
+    arch_handler=getattr(trainer,'arch',None)
     if arch_handler is None:
         from core.training.arch import ARCH_REGISTRY
-        arch_handler = ARCH_REGISTRY.get(arch_name)
-    return bool(getattr(arch_handler, "consumes_crop_decode_loss", False))
-
-
-def predicted_latent_is_supplied(trainer, arch_name: str) -> bool:
-    """Iris control dispatches native ops; SD-style control bypasses this producer."""
-    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
+        arch_handler=ARCH_REGISTRY.get(arch_name)
+    if bool(getattr(trainer,'use_condition_images',False)) and not getattr(arch_handler,'consumes_control_crop_decode_loss',False):
         return False
-    arch_handler = getattr(trainer, "arch", None)
+    return bool(getattr(arch_handler,'consumes_crop_decode_loss',False))
+
+
+def predicted_latent_is_supplied(trainer,arch_name: str) -> bool:
+    """Whether this run's actual forward supplies a decoder-domain x0."""
+    arch_handler=getattr(trainer,'arch',None)
     if arch_handler is None:
         from core.training.arch import ARCH_REGISTRY
-        arch_handler = ARCH_REGISTRY.get(arch_name)
-    return bool(getattr(arch_handler, "supplies_predicted_latent", False))
+        arch_handler=ARCH_REGISTRY.get(arch_name)
+    if bool(getattr(trainer,'use_condition_images',False)) and not getattr(arch_handler,'supplies_control_predicted_latent',False):return False
+    return bool(getattr(arch_handler,'supplies_predicted_latent',False))
 
 
 def resolve_run_seed(configured: Any) -> Tuple[int, bool]:
@@ -2612,7 +2618,7 @@ class BaseTrainer(ABC):
         optimizer_schedule_free_weight_lr_power: float = 2.0,
         optimizer_use_radam: bool = False,
         # Stochastic rounding for BF16 parameter updates; None (unset) means on
-        optimizer_stochastic_rounding: Optional[bool] = True,
+        optimizer_stochastic_rounding: Optional[bool] = _TRAINING_DEFAULTS["optimizer_stochastic_rounding"],
         # Resume training
         resume_from_checkpoint: Optional[str] = None,
         # The full train_config dict from the YAML. Stored as self.config so
@@ -2802,17 +2808,19 @@ class BaseTrainer(ABC):
                       "dropout - the skip pattern varies each step (dynamic control "
                       "flow), causing recompiles; prefer torch_compile=off.")
 
-        # Folded spans carry detached residuals; skipped parameters remain owned.
+        # Folded BlockSkip keeps detached boundaries and trains the middle span.
+        # Adapters exclude skipped targets; block loops own the approximate Jacobian.
         self.blockskip_config = None
         if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # Native Iris Control owns matching folded base/branch spans.
-            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "Iris3BControlTrainer"):
+            from core.models.moss_image.discovery import is_moss_artifact
+            moss_control=trainer_cls=='ControlNetTrainer' and is_moss_artifact(self.model_path)
+            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "ReLoRATrainer", "Iris3BControlTrainer") and not moss_control:
                 raise ValueError(
-                    "blockskip_enable is supported only for LoRA and full "
-                    f"fine-tune training (trainer is {trainer_cls}). BlockSkip "
+                    "blockskip_enable requires LoRA, full fine-tuning or MOSS ReLoRA "
+                    f"(trainer is {trainer_cls}). BlockSkip "
                     "freezes the first/last blocks and trains only the middle "
-                    "blocks; ReLoRA and ControlNet are unsupported. Disable "
+                    "blocks; other ControlNet architectures are unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
             _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))
@@ -2839,7 +2847,11 @@ class BaseTrainer(ABC):
                 if ModelLoader.detect_model_type(self.model_path) == "iris_3b":
                     from core.models.iris_3b.partition_training import config_value
                     _folded_region_swap = config_value(_tc,"training_enabled")
-            if self.blocks_to_swap > 0 and not _folded_region_swap:
+            from core.models.moss_image.partition_offload import depth_streaming,trainer_method
+            from core.models.moss_image.discovery import is_moss_artifact
+            _moss_depth_swap=(self.blocks_to_swap > 0 and is_moss_artifact(self.model_path)
+                and depth_streaming(dict(_tc,model_path=self.model_path,blocks_to_swap=self.blocks_to_swap),trainer_method(self)))
+            if self.blocks_to_swap > 0 and not (_moss_depth_swap or _folded_region_swap):
                 raise ValueError(
                     "blockskip_enable requires blocks_to_swap=0. BlockSkip already "
                     "removes the skipped blocks from the backward graph; the "
@@ -2854,7 +2866,7 @@ class BaseTrainer(ABC):
                   f"trainer={trainer_cls}): skip first {_bs_front} + last {_bs_back} "
                   f"blocks; only the middle blocks train under grad (LoRA or full "
                   f"parameters); skipped blocks run no_grad only (no backward "
-                  f"activations, gradient-starved - not optimizer-excluded); span "
+                  f"activations; adapters own optimizer exclusion); span "
                   f"residuals kept in memory per step (training-only; sampling runs "
                   f"the full network).")
             if str(_tc.get("torch_compile", "off")).lower() not in ("off", "", "none"):
@@ -2965,6 +2977,13 @@ class BaseTrainer(ABC):
 
         # Resume training
         self.resume_from_checkpoint = resume_from_checkpoint
+        if _tc.get('moss_optimizer_warmstart_path',_TRAINING_DEFAULTS['moss_optimizer_warmstart_path']):
+            from core.models.moss_image.discovery import is_moss_artifact
+            if not is_moss_artifact(self.model_path):raise ValueError('Optimizer warmstart is available only for MOSS plain-codec Full training')
+        if _tc.get('moss_adapter_initialization_path',_TRAINING_DEFAULTS['moss_adapter_initialization_path']):
+            from core.models.moss_image.discovery import is_moss_artifact
+            if not is_moss_artifact(self.model_path) or not any(cls.__name__=='LoRATrainer' for cls in type(self).__mro__):
+                raise ValueError('Adapter initialization is available only for MOSS LoRA or ReLoRA')
         self._loaded_checkpoint_path = None  # Actual checkpoint path loaded (may differ from requested if fallback occurred)
 
         # Convert dtype strings to torch.dtype
@@ -3107,7 +3126,8 @@ class BaseTrainer(ABC):
         # FP16 + a Block Swap fused path: refuse here, before the model load and
         # the latent/text caching that setup_optimizer sits behind. The calls in
         # the two _setup_fused_* methods stay as the backstop.
-        if self.use_grad_scaler and self.blocks_to_swap > 0:
+        from core.models.moss_image.partition_offload import preload_conventional_swap
+        if self.use_grad_scaler and self.blocks_to_swap > 0 and not preload_conventional_swap(self):
             _optimizer_type = str(self.config.get("optimizer", _TRAINING_DEFAULTS["optimizer"])).lower()
             _iris_accumulated_adafactor = False
             if _optimizer_type == 'adafactor' and not self.num_optimizer_groups:
@@ -3348,11 +3368,16 @@ class BaseTrainer(ABC):
         # is bound, and no optimizer exists yet.
         self._setup_repa()
         self._persist_attention_impl()
+        restore_aux=getattr(self.arch,'restore_repa_checkpoint',None)
+        if self._loaded_checkpoint_path and callable(restore_aux):
+            restore_aux(self,self._loaded_checkpoint_path)
 
     def _load_model_components(self):
         """Load model components (dispatcher for different model types)."""
         from core.model_loader import ModelLoader
         model_type = ModelLoader.detect_model_type(self.model_path)
+        if getattr(self,'blockskip_config',None) is not None and hasattr(self,'relora_merge_every') and model_type!='moss_image':
+            raise ValueError('DiT-BlockSkip ReLoRA is supported only for MOSS')
         self.is_zimage = (model_type == "zimage")
         self.is_flux2 = (model_type == "flux2")
         self.is_anima = (model_type == "anima")
@@ -3363,6 +3388,7 @@ class BaseTrainer(ABC):
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
+        self.is_moss_image = (model_type == "moss_image")
         self.is_ltx2 = (model_type == "ltx2")
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
@@ -3387,6 +3413,9 @@ class BaseTrainer(ABC):
         if self.is_iris_3b:
             from core.training.ops import iris_3b_ops
             iris_3b_ops.load_components(self)
+        elif self.is_moss_image:
+            from core.training.ops.moss_image_ops import load_components
+            load_components(self)
         elif self.is_ming_image_01:
             from core.training.ops import ming_image_01_ops
             ming_image_01_ops.load_components(self)
@@ -4315,6 +4344,10 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} Using pre-loaded dataset {dataset.unique_id} for "
                       f"epoch {epoch + 1} ({len(dataset.items)} items)")
 
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.reference_training import refresh
+            refresh(self,datasets)
+
         if getattr(self, "is_ming_image_01", False) and any(
                 "_ming_record" not in item for dataset in datasets for item in dataset.items):
             self._annotate_ming_items(datasets)
@@ -4521,6 +4554,7 @@ class BaseTrainer(ABC):
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
+        self.is_moss_image = (model_type == "moss_image")
         self.is_ltx2 = (model_type == "ltx2")
         self.is_minimax_h3 = (model_type == "minimax_h3")
         self.is_acestep = (model_type == "acestep")
@@ -4539,6 +4573,17 @@ class BaseTrainer(ABC):
             self.model_path = checkpoint_path
             from core.training.ops import ideogram4_ops
             ideogram4_ops.load_components(self)
+            return
+
+        if self.is_moss_image:
+            from core.models.common.single_file_format import read_metadata
+            from core.models.moss_image.schedule_free_export import refuse_resume
+            refuse_resume(read_metadata(checkpoint_path))
+            self.model_path=checkpoint_path
+            from core.training.ops.moss_image_ops import load_components
+            self._moss_loading_checkpoint=checkpoint_path
+            try:load_components(self)
+            finally:del self._moss_loading_checkpoint
             return
 
         if self.is_ming_image_01:
@@ -5265,7 +5310,7 @@ class BaseTrainer(ABC):
         '_vision_encoder_step_XXXXXX.safetensors', independent of the main model format.
         """
         ve_obj = getattr(self, 'vision_encoder', None)
-        if ve_obj is None:
+        if getattr(self,'is_moss_image',False) or ve_obj is None:
             return
 
         try:
@@ -5277,6 +5322,7 @@ class BaseTrainer(ABC):
                 "epoch": str(epoch),
                 "model_type": "siglip2_vision_encoder",
             }
+            if hasattr(ve_obj,'artifact_metadata'):metadata.update(ve_obj.artifact_metadata())
             save_file(ve_sd, ve_path, metadata=metadata)
             print(f"{self.log_prefix} Saved Vision Encoder checkpoint: {ve_path}")
         except Exception as e:
@@ -5371,10 +5417,11 @@ class BaseTrainer(ABC):
 
     def _warn_unused_loss_weighting_keys(self, arch_name: str) -> None:
         """Report actual loss consumption; Iris control uses the native RGB ops."""
-        use_condition_images = bool(getattr(self, "use_condition_images", False))
+        use_condition_images = bool(getattr(self, "use_condition_images", False)) and arch_name != "moss_image"
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
         regularization_archs = {"iris_3b"} if use_condition_images else {"sd15", "sdxl", "flux2", "zimage", "iris_3b"}
+        if arch_name == "moss_image": regularization_archs.add(arch_name)
 
         unused = []
         if self.min_snr_gamma > 0:
@@ -5550,6 +5597,7 @@ class BaseTrainer(ABC):
             # Crop-plan fingerprint: a change in crop augmentation params (or num_epochs)
             # invalidates the saved shuffle/crop reproducibility -> fresh fallback on resume.
             "crop_plan_fingerprint": getattr(self, '_crop_plan_fingerprint', None),
+            "moss_online_plan": getattr(self, '_moss_online_ref', None),
             "concept_batch_plan": getattr(self, '_concept_batch_plan_state', None),
             "concept_exposure": (
                 self._concept_exposure.state()
@@ -5882,6 +5930,8 @@ class BaseTrainer(ABC):
         # Tag the optimizer class so a resume that switches optimizer (e.g. bnb
         # AdamW8bit -> AdamW8bit_RingBuffer) can detect the source format and
         # convert the state instead of crashing.
+        from core.training.local_refiner import seed_inactive_state
+        seed_inactive_state(self, optimizers)
         states = []
         name_builder = getattr(self, "_build_ema_param_name_map", None)
         parameter_names = name_builder() if callable(name_builder) else {}
@@ -5906,9 +5956,17 @@ class BaseTrainer(ABC):
                 FUSED_GROUP_STATES_KEY: states,
                 "_sushi_opt_class": states[0].get("_sushi_opt_class"),
             }
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.optimizer_groups import empty_reset_marker
+            payload.update(empty_reset_marker(self,step,states))
+            from core.models.moss_image.relora_optimizer_reset import capture as capture_named_reset
+            payload.update(capture_named_reset(self,step,states))
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_resume import capture_runtime, RUNTIME_KEY
             payload[RUNTIME_KEY] = capture_runtime(self)
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):
+            payload[checkpoint_runtime.RUNTIME_KEY]=checkpoint_runtime.capture_runtime(self,step=step)
         if getattr(self, "_local_refiner_parked", None) is not None:
             from core.training.local_refiner import PARKED_KEY
             payload[PARKED_KEY] = self._local_refiner_parked
@@ -5950,6 +6008,9 @@ class BaseTrainer(ABC):
         """
         import re
 
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):self._pending_training_runtime={'loading':True}
+
         self._optimizer_state_partially_fresh = False
         self._optimizer_fresh_param_group_indices = {}
         self._optimizer_fresh_param_ids = {}
@@ -5973,6 +6034,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Using legacy optimizer state file: {optimizer_file.name}")
 
         if not optimizer_file.exists():
+            if checkpoint_runtime.enabled(self):raise ValueError('Stochastic continuation requires its optimizer checkpoint')
             print(f"{self.log_prefix} No optimizer state file found: {optimizer_file.name}")
             from core.rewiring.transition import model_receipt
             if model_receipt(self) is not None:
@@ -6026,11 +6088,24 @@ class BaseTrainer(ABC):
             from core.models.ming_image_01.training_resume import queue_runtime
             queue_runtime(self, payload)
 
+        from core.training import checkpoint_runtime
+        if checkpoint_runtime.enabled(self):checkpoint_runtime.queue_runtime(self,payload)
+
         saved_states, fused_save = self._split_saved_optimizer_states(payload)
         from core.rewiring.transition import prepare_optimizer
-        saved_states = prepare_optimizer(self, optimizers, saved_states)
         from core.training.local_refiner import prepare_optimizer_states, PARKED_KEY
+        saved_states = prepare_optimizer(self, optimizers, saved_states, parked=payload.get(PARKED_KEY))
         saved_states = prepare_optimizer_states(self, optimizers, saved_states, payload.get(PARKED_KEY))
+
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.relora_optimizer_reset import restore as restore_named_reset
+            if restore_named_reset(self,payload,saved_states,optimizers):return True
+            from core.models.moss_image.optimizer_groups import restore_empty_reset
+            if restore_empty_reset(self,payload,saved_states,optimizers):return True
+            from core.models.moss_image.depth_resume import restore_empty as restore_depth_empty
+            if restore_depth_empty(self,payload,saved_states,optimizers):return True
+            from core.models.moss_image.schedule_free import restore_empty as restore_sf_empty
+            if restore_sf_empty(self,saved_states,optimizers):return True
 
         if len(optimizers) == 1 and len(saved_states) == 1:
             return self._load_one_optimizer_state(
@@ -6231,14 +6306,7 @@ class BaseTrainer(ABC):
 
     @staticmethod
     def _optimizer_state_entry_fits_param(entry: Any, param) -> bool:
-        """Whether a saved state entry was written for a parameter this size.
-
-        Positional remapping cannot recover parameter identity, so size is the
-        only check available. Every optimizer here keeps at least one
-        parameter-sized buffer (uint8 for the 8-bit ones; absmax*/step are
-        strictly smaller) except factored Adafactor, whose row/col shapes are
-        derived from the parameter's shape instead.
-        """
+        """Check named full-size moments or Adafactor's shape-derived factors."""
         if not isinstance(entry, dict):
             return True
         # torch.optim.Adafactor spells the same two buffers row_var/col_var and
@@ -6247,12 +6315,21 @@ class BaseTrainer(ABC):
         col = entry.get("exp_avg_sq_col", entry.get("col_var"))
         if isinstance(row, torch.Tensor) or isinstance(col, torch.Tensor):
             shape = tuple(param.shape)
+            if len(shape) < 2 or not all(isinstance(v, torch.Tensor) for v in (row, col)):
+                return False
+            if "exp_avg" in entry and (not isinstance(entry["exp_avg"], torch.Tensor)
+                                       or tuple(entry["exp_avg"].shape) != shape):
+                return False
             squeeze = lambda s: tuple(d for d in s if d != 1)
             if isinstance(row, torch.Tensor) and squeeze(row.shape) != squeeze(shape[:-1]):
                 return False
             if isinstance(col, torch.Tensor) and squeeze(col.shape) != squeeze(shape[:-2] + shape[-1:]):
                 return False
             return True
+        moments = [entry[key] for key in ("exp_avg", "exp_avg_sq", "max_exp_avg_sq", "momentum_buffer",
+                                          "variance", "state1", "state2") if key in entry]
+        if moments:
+            return all(isinstance(value, torch.Tensor) and value.numel() == param.numel() for value in moments)
         tensors = [v for v in entry.values() if isinstance(v, torch.Tensor)]
         if not tensors:
             return True
@@ -6353,13 +6430,17 @@ class BaseTrainer(ABC):
                         raise RuntimeError(f"duplicate optimizer parameter name {name!r}")
                     saved_by_name[name] = saved_state[saved_id]
 
-        if (getattr(self, "_concept_multiplier_active", False) and not saved_state
+        from core.training.local_refiner import active_model
+        unchanged_refiner = ((active_model(self) is not None or getattr(self, "local_refiner_detached", None))
+            and getattr(self, "_empty_runtime_optimizer_verified", False)
+            and not getattr(self, "local_refiner_resize", None) and not getattr(self, "local_refiner_newly_attached", False))
+        if ((getattr(self, "_concept_multiplier_active", False) or unchanged_refiner) and not saved_state
                 and saved_names == current_names
                 and optimizer_state.get("_sushi_opt_class") == type(optimizer).__name__):
             # Before the first GAS update, empty moments still have a valid owner.
             optimizer.load_state_dict({key: value for key, value in optimizer_state.items()
                                        if key != "_sushi_param_names"})
-            print(f"{self.log_prefix} Restored empty pre-update exposure optimizer from {label}")
+            print(f"{self.log_prefix} Restored empty pre-update named optimizer from {label}")
             return True
 
         live = optimizer.state_dict()
@@ -6406,12 +6487,12 @@ class BaseTrainer(ABC):
         )
         if kept == 0:
             from core.training.local_refiner import active_model
-            if active_model(self) is not None:
-                optimizer.load_state_dict({"state": {}, "param_groups": live["param_groups"]})
-                return True
-            print(f"{self.log_prefix} Named optimizer state load from {label}: "
-                  f"no tensor matched; {fresh} start fresh")
-            return False
+            from core.rewiring.transition import model_receipt
+            transition=model_receipt(self)
+            if not (active_model(self) is not None or (transition is not None and 'optimizer' in transition and not saved_state)):
+                print(f"{self.log_prefix} Named optimizer state load from {label}: "
+                      f"no tensor matched; {fresh} start fresh")
+                return False
 
         partial = {"state": remapped, "param_groups": live["param_groups"]}
         partial.update({
@@ -6472,10 +6553,12 @@ class BaseTrainer(ABC):
             # state (key remap + absmax copy; the quantization scheme is identical)
             # so momentum/variance carry over instead of crashing or resetting.
             _carry_step = 0
+            _needs_conversion = False
             try:
                 from core.training.optimizers.optimizer_state_convert import (
                     incompatible_optimizer_algorithm,
                     maybe_convert_optimizer_state,
+                    requires_optimizer_state_conversion,
                 )
                 _algorithm_change = incompatible_optimizer_algorithm(
                     optimizer_state, optimizer
@@ -6489,11 +6572,17 @@ class BaseTrainer(ABC):
                         "optimizer moments start fresh and warmup is re-armed"
                     )
                     return False
+                _needs_conversion = requires_optimizer_state_conversion(optimizer_state, optimizer)
                 _converted, _carry_step = maybe_convert_optimizer_state(
                     optimizer_state, optimizer, log_prefix=self.log_prefix
                 )
                 if _converted is not None:
                     optimizer_state = _converted
+                elif _needs_conversion:
+                    if transitioning:
+                        raise ValueError('DiT structure transition requires a valid optimizer format conversion')
+                    print(f"{self.log_prefix} [OptConvert] refusing unconverted foreign optimizer state")
+                    return False
                 elif type(optimizer).__name__ in {"AdamW8bit", "PagedAdamW8bit"} and any(
                     isinstance(entry, dict) and "exp_avg" in entry and "state1" not in entry
                     for entry in optimizer_state.get("state", {}).values()
@@ -6505,6 +6594,8 @@ class BaseTrainer(ABC):
                 if transitioning:
                     raise
                 print(f"{self.log_prefix} [OptConvert] conversion skipped: {_conv_err}")
+                if _needs_conversion:
+                    return False
 
             host_resident = optimizer_state_is_host_resident(optimizer)
 
@@ -6550,8 +6641,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Moved {moved_count} optimizer state tensors to {self.device}")
 
                 # Carry the step counter across a cross-implementation conversion
-                # so AdamW bias correction continues from the right step (bnb keeps
-                # step per-param; Ring Buffer uses a global step_count).
+                # Keep RingBuffer's global fallback beside the converted owner ages.
                 if _carry_step > 0 and hasattr(optimizer, "step_count"):
                     optimizer.step_count = _carry_step
                     print(f"{self.log_prefix} [OptConvert] carried step_count={_carry_step}")
@@ -6876,6 +6966,8 @@ class BaseTrainer(ABC):
                 self._safe_unlink(gradient_pt_path)
 
             self._delete_checkpoint_db_row(step_num)
+            cleanup=getattr(getattr(self,'arch',None),'prune_checkpoint_companions',None)
+            if callable(cleanup) and not checkpoint_path.exists():cleanup(self,checkpoint_path)
 
             # Also delete VE checkpoint for this step if it exists
             ve_pattern = f"*_vision_encoder_step_{step_num:06d}.safetensors"
@@ -7679,7 +7771,7 @@ class BaseTrainer(ABC):
         # step 0 -- which read as both a mismatch and a dead group.
         effective = [g.get('initial_lr', g.get('lr')) for g in groups]
 
-        if fused_optimizers and requested_group_lrs and len(set(requested_group_lrs)) > 1:
+        if fused_optimizers and not getattr(self,"is_moss_image",False) and requested_group_lrs and len(set(requested_group_lrs)) > 1:
             emit_training_warning(
                 f"num_optimizer_groups={self.num_optimizer_groups} rebuilt the optimizer "
                 f"from a flat parameter list at the run's base learning rate, so the "
@@ -7748,6 +7840,9 @@ class BaseTrainer(ABC):
         previous = getattr(self, "_grad_t_cos_probe", None)
         if previous is not None:
             previous.close()
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.gradient_cosine import configure
+            return configure(self,timestep_sampler,multi_noise_timesteps,batch_size)
         self._grad_t_cos_probe = None
         if not self.config.get(
             "grad_timestep_cosine_probe",
@@ -8544,10 +8639,10 @@ class BaseTrainer(ABC):
         are the ones this method has always applied.
         """
         return {
-            "weight_decay": self.optimizer_weight_decay if self.optimizer_weight_decay is not None else 0.01,
-            "beta1": self.optimizer_beta1 if self.optimizer_beta1 is not None else 0.9,
-            "beta2": self.optimizer_beta2 if self.optimizer_beta2 is not None else 0.999,
-            "eps": self.optimizer_epsilon if self.optimizer_epsilon is not None else 1e-8,
+            "weight_decay": self.optimizer_weight_decay if self.optimizer_weight_decay is not None else _TRAINING_DEFAULTS["optimizer_weight_decay"],
+            "beta1": self.optimizer_beta1 if self.optimizer_beta1 is not None else _TRAINING_DEFAULTS["optimizer_beta1"],
+            "beta2": self.optimizer_beta2 if self.optimizer_beta2 is not None else _TRAINING_DEFAULTS["optimizer_beta2"],
+            "eps": self.optimizer_epsilon if self.optimizer_epsilon is not None else _TRAINING_DEFAULTS["optimizer_epsilon"],
         }
 
     # Options only the RingBuffer optimizers implement, with the value that
@@ -8764,6 +8859,12 @@ class BaseTrainer(ABC):
                         or optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS and not _iris_conventional_adafactor):
                     raise ValueError('Iris hybrid Block Swap requires a conventional CPU-capable optimizer and zero groups')
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.block_offload import validate_optimizer_mode
+            validate_optimizer_mode(self,optimizer_type)
+            from core.models.moss_image.optimizer_options import validate_trainer
+            validate_trainer(self,optimizer_type)
+
         param_groups = self.setup_trainable_parameters()
 
         # The base adapters append the REPA projector's group; this is the
@@ -8908,6 +9009,8 @@ class BaseTrainer(ABC):
                 **optimizer_kwargs,
             )
         except (ValueError, ImportError) as e:
+            if getattr(self,"is_moss_image",False):
+                raise ValueError(f"MOSS optimizer '{optimizer_type}' could not be constructed; refusing an implicit AdamW fallback: {e}") from e
             print(f"{self.log_prefix} ERROR: {e}")
             print(f"{self.log_prefix} Falling back to AdamW")
             self.optimizer = torch.optim.AdamW(
@@ -8955,8 +9058,8 @@ class BaseTrainer(ABC):
         # optimizer (and therefore the trainable param groups) exists.
         self._setup_ema()
 
-        # Setup fused backward/optimizer groups if Block Swap is enabled
-        if self.blocks_to_swap > 0:
+        # Conventional streaming updates resident leaves or host masters after backward.
+        if self.blocks_to_swap > 0 and getattr(getattr(self, "layer_offload_conductor", None), "conventional_backward", False) is not True:
             if self.num_optimizer_groups > 0:
                 # Validate compatibility: Block Swap + Fused Optimizer Groups + 8bit optimizer.
                 # 8-bit optimizers (bitsandbytes and our ring-buffer variants) require the
@@ -9091,6 +9194,9 @@ class BaseTrainer(ABC):
         # replace self.optimizer: stochastic rounding has to wrap whatever
         # actually ends up performing the update.
         self._attach_stochastic_rounding(optimizer_type)
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.schedule_free import initialize
+            initialize(self)
 
         # After every path that can replace the optimizer or its LRs.
         self._record_configured_group_lrs(requested_group_lrs)
@@ -9598,6 +9704,9 @@ class BaseTrainer(ABC):
             total_steps: Total training steps
             lr_scheduler_type: LR scheduler type
         """
+        if getattr(self,"is_moss_image",False):
+            from core.models.moss_image.optimizer_groups import setup
+            return setup(self,optimizer_type,total_steps,lr_scheduler_type)
         refuse_grad_scaler_under_fused_path(self, optimizer_type, "fused optimizer groups")
 
         print(f"{self.log_prefix} Setting up fused optimizer groups...")
@@ -9721,37 +9830,16 @@ class BaseTrainer(ABC):
         return name_map
 
     def _setup_ema(self):
-        """Initialize the weight-EMA shadow (opt-in via config `use_ema`).
+        """Build FP32 shadows for optimizer-owned trainable tensors.
 
-        Must be called after self.optimizer exists (i.e. from setup_optimizer,
-        after the optimizer/param groups are built), so the trainable
-        parameter set (LoRA adapter params / full-FT params / ControlNet
-        params -- whatever setup_trainable_parameters() registered into the
-        optimizer) is known.
-
-        Each trainable tensor is keyed by its REAL dotted parameter name
-        (via _build_ema_param_name_map(), which walks the actual model
-        object(s) this trainer owns), not a synthetic "group{g}.param{i}"
-        placeholder -- this is what lets _save_ema_checkpoint() swap EMA
-        values directly into the live model objects and reuse the normal,
-        arch-specific save_checkpoint() to produce a real, loadable
-        checkpoint (see _save_ema_checkpoint).
-
-        Config knobs:
-        - ema_decay (float, default 0.9999): per-*applied-update* decay.
-        - ema_update_every (int, default 1): only apply the EMA update every
-          N optimizer steps (see _update_ema for the decay-power correction
-          this implies).
-        - ema_device ("cpu" default | "cuda"): where the shadow tensors live.
-          "cpu" avoids extra VRAM (adds one GPU->CPU sync per applied
-          update); "cuda" keeps the shadow on the parameter's own device
-          (no sync, costs ~one extra copy of the trainable params in VRAM).
+        Real parameter names let EMA export reuse each architecture's writer.
+        Call after optimizer setup; ema_device selects CPU or the live device.
         """
         self.use_ema = bool(self.config.get("use_ema", _TRAINING_DEFAULTS["use_ema"]))
         self.ema_decay = float(self.config.get("ema_decay", _TRAINING_DEFAULTS["ema_decay"]))
         self.ema_update_every = max(1, int(self.config.get("ema_update_every", _TRAINING_DEFAULTS["ema_update_every"])))
         ema_device = str(self.config.get("ema_device", _TRAINING_DEFAULTS["ema_device"])).lower()
-        self.ema_device = ema_device if ema_device in ("cpu", "cuda") else "cpu"
+        self.ema_device = ema_device if ema_device in ("cpu", "cuda") else _TRAINING_DEFAULTS["ema_device"]
         self.ema_shadow: Dict[str, torch.Tensor] = {}
         self._ema_param_order: List[Tuple[str, torch.Tensor]] = []
         self._ema_step_counter = 0
@@ -9785,6 +9873,8 @@ class BaseTrainer(ABC):
                 shadow_device = param.device if self.ema_device == "cuda" else torch.device("cpu")
                 self.ema_shadow[name] = param.detach().to(dtype=torch.float32, device=shadow_device, copy=True)
 
+        from core.training.local_refiner import seed_inactive_state
+        seed_inactive_state(self, all_optimizers(self))
         if unnamed:
             print(f"{self.log_prefix} WARNING: {unnamed} trainable EMA tensor(s) could not be matched "
                   f"to a real parameter name; using fallback synthetic names for those only")
@@ -9841,24 +9931,11 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Saved EMA shadow state to {ema_state_file.name}")
 
     def load_ema_state(self, step: int) -> bool:
-        """Restore the EMA shadow on resume.
+        """Restore named shadows and the optimizer-step cadence counter.
 
-        Design choice: the EMA shadow is resumed from its own dedicated
-        state file (`*_ema_state.pt`, written by save_ema_state next to the
-        optimizer state), keyed by the same real parameter names
-        _setup_ema() just built -- NOT by re-parsing the `_ema`-suffixed
-        checkpoint written by _save_ema_checkpoint(). This is the simpler,
-        more robust option: the shadow-state file is a flat name->tensor
-        dict that trivially round-trips through _ema_param_order, whereas
-        reloading a full arch-specific checkpoint would require re-running
-        each adapter's load path a second time (once for live weights, once
-        for the shadow) purely to recover tensors this dedicated file
-        already stores directly.
-
-        If use_ema is on but no saved shadow is found (e.g. EMA was just
-        enabled on a run that didn't have it before), the shadow stays at
-        its _setup_ema()-time initialization (a fresh copy of the current,
-        already-resumed live weights) instead of crashing.
+        The dedicated state file accompanies the live checkpoint. Missing state
+        keeps freshly initialized shadows; the averaged export is not a resume
+        source for the live optimizer.
         """
         if not getattr(self, "use_ema", False):
             return False
@@ -9882,6 +9959,10 @@ class BaseTrainer(ABC):
             restore_structure_ema(self, shadow)
             from core.training.local_refiner import restore_ema
             restore_ema(self, shadow)
+            counter = saved.get("step_counter", 0)
+            if type(counter) is not int or counter < 0:
+                raise ValueError("EMA step counter must be a nonnegative integer")
+            self._ema_step_counter = counter
             restored = 0
             for name, param in self._ema_param_order:
                 if name in shadow:
@@ -10200,6 +10281,8 @@ class BaseTrainer(ABC):
             return self.arch.encode_prompt(
                 self, caption, requires_grad=requires_grad
             )
+        elif self.is_moss_image:
+            return self.arch.encode_prompt(self,caption,requires_grad=requires_grad)
         elif self.is_lens:
             return self.encode_prompt_lens(caption)
         elif self.is_ideogram4:
@@ -10444,6 +10527,9 @@ class BaseTrainer(ABC):
             if reference_capable(self.iris_3b_encoder):
                 self.iris_3b_encoder.to(self.device)
                 return
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import worker_active
+            if worker_active(self):return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.stage(self.device)
@@ -10502,6 +10588,9 @@ class BaseTrainer(ABC):
             if reference_capable(self.iris_3b_encoder):
                 self.iris_3b_encoder.to("cpu")
                 return
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import worker_active
+            if worker_active(self):return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.park()
@@ -10546,7 +10635,7 @@ class BaseTrainer(ABC):
         if move_with_mutable_conductors(
                 self._main_model_module(), self.device, self._layer_offload_conductors()):
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to(self.device)
         else:
@@ -10572,7 +10661,7 @@ class BaseTrainer(ABC):
                 self._main_model_module(), "cpu", self._layer_offload_conductors()):
             torch.cuda.empty_cache()
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to("cpu")
         else:
@@ -10592,38 +10681,18 @@ class BaseTrainer(ABC):
         torch.cuda.empty_cache()
 
     def _ve_set_device(self, device):
-        """Move the Vision Encoder model AND its AdamW optimizer state to `device` together,
-        so optimizer steps stay device-consistent.
-
-        Used to offload the trained VE (params + state) during reference-free batches and
-        reload it before a reference batch's step. The optimizer-state move is a no-op until
-        the VE has actually been stepped (AdamW allocates exp_avg/exp_avg_sq lazily on the
-        first gradient), so a run that never uses the VE pays nothing — and for it the state
-        offload below frees the ~743MB (92.9M params x 2 x fp32) it would otherwise hold once
-        the VE is exercised.
-        """
+        """Temporarily park VE state while preserving its original placement."""
         ve = getattr(self, "vision_encoder", None)
         if ve is None:
             return
-        ve.to(device if isinstance(device, str) else str(device))
-        opt = getattr(self, "optimizer", None)
-        if opt is None:
-            return
-        try:
-            ve_params = set(ve.parameters())
-            for p, st in opt.state.items():
-                if p in ve_params:
-                    for k, v in list(st.items()):
-                        if isinstance(v, torch.Tensor):
-                            st[k] = v.to(device)
-        except Exception:
-            pass
+        ve.to(str(device))
+        self._park_component_optimizer_state("vision", ve.parameters(), device)
 
     def _main_model_module(self):
         """Return the main module for device and optimizer-state ownership."""
         if getattr(self, "is_ming_image_01", False):
             return self.ming_image_01_components.transformer
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             return getattr(self, "transformer_original", None)
         return getattr(self, "unet", None)
 
@@ -10812,6 +10881,10 @@ class BaseTrainer(ABC):
         )
         # Read (and cleared) per item by _repa_source_region, on the same
         # consume-once contract as _last_micro_cond above.
+        if getattr(self,"is_moss_image",False) and crop_box is None and bucket_strategy == "random_crop":
+            from core.models.moss_image.dynamic_crop import FORMAT
+            self._moss_last_pixel_fit = dict(policy=FORMAT,source_size=[orig_w,orig_h],
+                resized_size=[img_width,img_height],box=[crop_left,crop_top,width,height])
         self._last_source_region = _src_region
         # _src_region's pixels, at the bucket the VAE is about to see them at: REPA's
         # teacher square comes from here rather than from another downscale of the
@@ -12468,6 +12541,7 @@ class BaseTrainer(ABC):
             + f" The out-of-memory error was: {str(exc)[:200]}"
         )
 
+    @architecture_execution_context
     def _execute_forward_backward(
         self,
         mnt_latents: torch.Tensor,
@@ -12528,7 +12602,14 @@ class BaseTrainer(ABC):
                     cfg_drop_mask=cfg_drop_mask,
                 )
         # Forward pass (architecture-specific)
-        if getattr(self, "is_ming_image_01", False):
+        if getattr(self, "is_moss_image", False):
+            from core.training.arch.base_arch import TrainStepContext
+            ctx=TrainStepContext(latents=mnt_latents,text_embeddings=mnt_text_embeddings,
+                attention_mask=mnt_attention_mask,timesteps=timesteps,cfg_drop_mask=cfg_drop_mask,repa_pixels=mnt_repa_pixels,
+                use_condition_images=use_condition_images,condition_images=condition_images_batch,loss_weight_map=loss_weight_maps_batch,
+                debug_save_path=debug_save_path,debug_captions=batch_captions,debug_reference_image_paths=batch_reference_paths)
+            loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
+        elif getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_data import native_step_batch
             from core.training.arch.base_arch import TrainStepContext
             native_batch = native_step_batch(mnt_latents, mnt_text_embeddings,
@@ -12919,7 +13000,10 @@ class BaseTrainer(ABC):
         # Free computation graph
         del loss, loss_for_backward, pred_loss, recon_loss
 
-        if getattr(self, "is_minit2i", False):
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_debug import flush
+            flush(self)
+        elif getattr(self, "is_minit2i", False):
             try:
                 from core.training.ops.minit2i_ops import flush_pending_debug_previews
                 flush_pending_debug_previews(self)
@@ -13243,6 +13327,9 @@ class BaseTrainer(ABC):
 
     def _refuse_save_before_ming_runtime_restore(self) -> bool:
         """Keep the source checkpoint intact until its pending runtime is restored."""
+        if getattr(self,'_pending_training_runtime',None) is not None:
+            print(f"{self.log_prefix} [FAILED] Training runtime is not restored; checkpoint saves refused")
+            return True
         if (not getattr(self, "is_ming_image_01", False)
                 or getattr(self, "_ming_pending_runtime", None) is None):
             return False
@@ -13958,6 +14045,18 @@ class BaseTrainer(ABC):
         Returns:
             PIL Image
         """
+        if self.is_moss_image:
+            from .arch.base_arch import SampleContext
+            return self.arch.sample(self,SampleContext(prompt=prompt,height=height,width=width,
+                num_inference_steps=num_inference_steps,guidance_scale=guidance_scale,seed=seed,
+                negative_prompt=negative_prompt,current_step=current_step,sampler=sampler,schedule_type=schedule_type,
+                cfg_schedule_type=cfg_schedule_type,cfg_schedule_min=cfg_schedule_min,cfg_schedule_max=cfg_schedule_max,
+                cfg_schedule_power=cfg_schedule_power,cfg_rescale_snr_alpha=cfg_rescale_snr_alpha,
+                dynamic_threshold_percentile=dynamic_threshold_percentile,dynamic_threshold_mimic_scale=dynamic_threshold_mimic_scale,
+                nag_enable=nag_enable,nag_scale=nag_scale,nag_tau=nag_tau,nag_alpha=nag_alpha,
+                nag_sigma_end=nag_sigma_end,nag_negative_prompt=nag_negative_prompt,
+                condition_image_path=condition_image_path,reference_image_path=reference_image_path,
+                step_progress_callback=step_progress_callback))
         from core.training.ops import sd_sdxl_ops
         return sd_sdxl_ops.generate_sample(
             self,
@@ -14118,6 +14217,9 @@ class BaseTrainer(ABC):
           - diag_cell_periodicity_power: Spatial autocorrelation at lag 8 (grid artifact)
           - diag_trajectory_gap: Discrepancy between single-step and rollout errors
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_debug import run
+            return run(self,current_step,rollout_sample,reference_image_path)
         try:
             import torchvision.transforms.functional as TF
             from core.training.diagnostics.convergence_stats import (
@@ -14443,6 +14545,9 @@ class BaseTrainer(ABC):
             metadata.add_text("reference_image_paths", json.dumps([str(path) for path in reference_image_paths]))
             metadata.add_text("iris_reference_recipe_sha256", sample._iris_reference_recipe_sha256)
         metadata.add_text("sample_settings_revision", str(getattr(self, "_live_sample_revision", 0)))
+        extra_metadata=getattr(getattr(self,"arch",None),"sample_metadata",None)
+        if extra_metadata is not None:
+            for key,value in extra_metadata(self,sample).items():metadata.add_text(key,value)
         if getattr(sample, "_ming_result_group", None) is not None:
             from core.models.ming_image_01.training_sampling import publish_training_sample
             from core.models.ming_image_01.residual_unet import model_topology_metadata
@@ -14663,6 +14768,12 @@ class BaseTrainer(ABC):
         namespace = self._build_cache_namespace()
         vae_hash, vae_family = self._run_vae_identity()
         vae_namespace = vae_cache_namespace(vae_hash)
+        if getattr(self,'is_moss_image',False) and getattr(self,'use_condition_images',False):
+            from core.models.moss_image.disk_latents import namespace as moss_disk_namespace
+            _moss_disk_namespace=moss_disk_namespace(self)
+            if _moss_disk_namespace and vae_hash is None:
+                raise ValueError('MOSS Control disk latents require a verified VAE identity')
+            vae_namespace += _moss_disk_namespace
         if self.is_qwen_image_21:
             from core.training.image_preprocessing import QWEN_RGBA_PREPROCESSING_VERSION
             vae_namespace += f"__{QWEN_RGBA_PREPROCESSING_VERSION}"
@@ -15068,11 +15179,7 @@ class BaseTrainer(ABC):
                     try:
                         image = Image.open(image_path)
 
-                        latent = self.encode_image(
-                            image=image,
-                            target_width=width,
-                            target_height=height,
-                        )
+                        latent = BaseTrainer._encode_disk_latent(self,image,width,height)
 
                         # skip_existing defaults to True, which would encode and
                         # then discard the result on a force pass.
@@ -15407,6 +15514,12 @@ class BaseTrainer(ABC):
         generate an identical list under any of 8/16/32 in any case.
         """
         alignment = int(getattr(getattr(self, "arch", None), "pixel_align", 8))
+        if getattr(self, 'is_moss_image', False):
+            import math
+            from core.models.moss_image.residual_unet import spatial_alignment
+            from core.models.moss_image.vae_alignment import latent_geometry
+            h,w=spatial_alignment(self.transformer)
+            alignment = latent_geometry(self.transformer)[1]*math.lcm(h,w)
         if getattr(self, "is_anima", False):
             import math
             from core.models.anima.vae_alignment import generation_token_stride
@@ -15451,6 +15564,12 @@ class BaseTrainer(ABC):
         if int(height) % lh or int(width) % lw:
             return False
         return (int(height) // lh) == (int(width) // lw)
+
+    def _encode_disk_latent(self,image,width,height):
+        if getattr(self,'is_moss_image',False) and getattr(self,'use_condition_images',False):
+            from core.models.moss_image.disk_latents import encode
+            return encode(self,image,width,height)
+        return self.encode_image(image=image,target_width=width,target_height=height)
 
     def _regenerate_single_latent(
         self,
@@ -15540,11 +15659,7 @@ class BaseTrainer(ABC):
 
             print(f"{self.log_prefix} [Latent Regeneration] Encoding image: {image_path}")
             image = Image.open(image_path)
-            latent = self.encode_image(
-                image=image,
-                target_width=width,
-                target_height=height,
-            )
+            latent = BaseTrainer._encode_disk_latent(self,image,width,height)
             image.close()
 
             # Save to cache
@@ -15690,22 +15805,17 @@ class BaseTrainer(ABC):
         return text_encoder_caches
 
     def _text_cache_key(self, caption: str, lyrics: str = "") -> str:
-        """Compute the on-disk text-embedding cache hash for one (caption,
-        lyrics) pair.
+        """Hash caption/lyrics with an optional frozen-conditioner identity.
 
-        ``lyrics`` is ACE-Step ONLY (see ``ops/acestep_ops.py``'s module
-        docstring); every other arch always calls this with ``lyrics=""``.
-        When lyrics is empty this returns EXACTLY the historical
-        ``md5(caption)`` key (so every existing cache entry, and every
-        non-ACE-Step arch, is byte-identical / fully backward compatible).
-        A non-empty lyrics string folds into the hash so two items sharing a
-        caption but differing in lyrics never collide on the same cache file
-        (the critical correctness point for per-item lyrics support).
+        No identity or lyrics retains the historical md5(caption) key.
         """
         import hashlib
         if getattr(self, "is_iris_3b", False):
             payload = self.iris_text_cache_identity + "\0" + caption
             return hashlib.sha256(payload.encode()).hexdigest()
+        conditioner=getattr(self,'_text_conditioner_cache_signature',None)
+        if conditioner:
+            return hashlib.md5(f"{conditioner}\x1e{caption}\x1e{lyrics}".encode()).hexdigest()
         if lyrics:
             return hashlib.md5(f"{caption}\x1elyrics:{lyrics}".encode()).hexdigest()
         return hashlib.md5(caption.encode()).hexdigest()
@@ -15732,6 +15842,10 @@ class BaseTrainer(ABC):
                      ("SDXL" if self.is_sdxl else "SD1.5"))
         epoch_info = f" (Epoch {epoch_num + 1})" if epoch_num is not None else ""
         print(f"{self.log_prefix} Validating and generating text encoder caches ({arch_name}){epoch_info}...")
+
+        if self.is_moss_image and self.config.get('use_reference_images', _TRAINING_DEFAULTS['use_reference_images']):
+            from core.models.moss_image.reference_cache import generate
+            return generate(self,datasets,text_encoder_caches,progress_callback)
 
         # Collect captions per dataset
         dataset_captions = {}
@@ -15791,7 +15905,7 @@ class BaseTrainer(ABC):
                     caption_hash = self._text_cache_key(caption, lyrics)
                     embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
+                    if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
                     elif self.is_ltx2:
                         # LTX-2.3 aux is a dict {audio_text_embedding, mask, fps};
@@ -15851,7 +15965,7 @@ class BaseTrainer(ABC):
                         try:
                             torch.save(embeds_cpu, embeds_path)
 
-                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
+                            if (getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
                                 mask_path = cache_dir / f"{caption_hash}_mask.pt"
                                 torch.save(auxiliary_cpu, mask_path)
                             elif self.is_ltx2 and auxiliary_cpu is not None:
@@ -15923,7 +16037,7 @@ class BaseTrainer(ABC):
         caption_hash = self._text_cache_key(caption, lyrics)
         embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
+        if getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
             auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
         elif self.is_ltx2:
             auxiliary_path = cache_dir / f"{caption_hash}_ltx2aux.pt"
@@ -16016,6 +16130,9 @@ class BaseTrainer(ABC):
         Forward fallback restores Iris Torch RNG, not arbitrary module side effects.
         AOT backward errors propagate outside this guard.
         """
+        if getattr(self, "is_moss_image", False):
+            from core.models.moss_image.training_compile import configure
+            return configure(self)
         mode = getattr(self, "torch_compile", "off") or "off"
         if mode == "off":
             return
@@ -16126,10 +16243,10 @@ class BaseTrainer(ABC):
         multi_noise_mode: str = "independent",
         trajectory_blend_alpha: float = 0.7,
         timestep_sampling_config: Optional[Dict[str, Any]] = None,
-        debug_latents: bool = False,
-        debug_latents_every: int = 50,
-        convergence_diagnostics_enable: bool = False,
-        convergence_diagnostics_interval: int = 100,
+        debug_latents: bool = _TRAINING_DEFAULTS["debug_latents"],
+        debug_latents_every: int = _TRAINING_DEFAULTS["debug_latents_every"],
+        convergence_diagnostics_enable: bool = _TRAINING_DEFAULTS["convergence_diagnostics_enable"],
+        convergence_diagnostics_interval: int = _TRAINING_DEFAULTS["convergence_diagnostics_interval"],
         crop_decode_loss_enable: bool = False,
         crop_decode_loss_weight: float = 0.0,
         crop_decode_loss_margin_cells: int = 16,
@@ -16149,9 +16266,9 @@ class BaseTrainer(ABC):
         latent_encoding_mode: str = "swap_onthefly",
         latent_encoding_swap_interval: int = _TRAINING_DEFAULTS["latent_encoding_swap_interval"],
         use_reference_images: bool = False,
-        train_vision_encoder: bool = False,
-        vision_encoder_path: Optional[str] = None,
-        vision_encoder_lr: Optional[float] = None,
+        train_vision_encoder: bool = _TRAINING_DEFAULTS["train_vision_encoder"],
+        vision_encoder_path: Optional[str] = _TRAINING_DEFAULTS["vision_encoder_path"],
+        vision_encoder_lr: Optional[float] = _TRAINING_DEFAULTS["vision_encoder_lr"],
         gradient_routing_ve: bool = _TRAINING_DEFAULTS["gradient_routing_ve"],
         param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
         param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
@@ -16210,6 +16327,21 @@ class BaseTrainer(ABC):
         convergence_diagnostics_interval = normalize_interval(convergence_diagnostics_interval)
         gradient_accumulation_steps = normalize_interval(gradient_accumulation_steps, minimum=1)
 
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.training_options import preflight_trainer
+            preflight_trainer(self,gradient_accumulation_steps=gradient_accumulation_steps,
+                param_tracking=param_tracking,param_tracking_interval=param_tracking_interval,
+                latent_encoding_mode=latent_encoding_mode,text_encoding_mode=text_encoding_mode,
+                debug_latents=debug_latents,debug_latents_every=debug_latents_every,
+                convergence_diagnostics_interval=convergence_diagnostics_interval,sample_steps=sample_steps,crop_decode_loss_enable=crop_decode_loss_enable,
+                crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_metric=crop_decode_loss_metric,
+                crop_decode_loss_margin_cells=crop_decode_loss_margin_cells,crop_decode_loss_out_cells=crop_decode_loss_out_cells,
+                crop_decode_loss_snr_range=crop_decode_loss_snr_range,
+                convergence_diagnostics_enable=convergence_diagnostics_enable,
+                regularization_type=getattr(self,'regularization_type',None),
+                use_reference_images=use_reference_images,train_vision_encoder=train_vision_encoder,
+                vision_encoder_path=vision_encoder_path,vision_encoder_lr=vision_encoder_lr,gradient_routing_ve=gradient_routing_ve)
+
         from core.training.mnt import MNTNoiseWindow, normalize_mnt_noise_mode
 
         multi_noise_timesteps = max(1, int(multi_noise_timesteps or 1))
@@ -16217,6 +16349,9 @@ class BaseTrainer(ABC):
         trajectory_blend_alpha = float(trajectory_blend_alpha)
         if not 0.0 <= trajectory_blend_alpha <= 1.0:
             raise ValueError("trajectory_blend_alpha must be between 0 and 1")
+        if self.is_moss_image:
+            from core.models.moss_image.mnt_training import configure as configure_mnt
+            configure_mnt(self,multi_noise_timesteps,multi_noise_mode,trajectory_blend_alpha)
         if multi_noise_timesteps > 1 and multi_noise_mode != "independent" and self.is_minimax_h3:
             raise ValueError(
                 "MiniMax-H3 couples video and audio noise streams; non-independent "
@@ -16256,6 +16391,9 @@ class BaseTrainer(ABC):
             self.bucket_strategy = bucket_strategy
 
         self._training_datasets = datasets
+        if self.is_moss_image:
+            from core.models.moss_image.reference_training import configure as configure_references
+            configure_references(self,datasets,use_reference_images,resume_policy=resume_dataset_change_policy)
         self._annotate_ming_items(datasets, progress_callback=progress_callback)
         sample_rpc.sample_filename(0, 0, image_format=sample_image_format)
         self._sample_image_format = sample_image_format
@@ -16287,6 +16425,11 @@ class BaseTrainer(ABC):
         self._diag_gt_img: Optional[Image.Image] = None
         self._diag_gt_latent: Optional[torch.Tensor] = None
         self._last_predicted_latent: Optional[torch.Tensor] = None
+        if getattr(self,"is_moss_image",False):
+            self._moss_diagnostic_pair=None
+            self._moss_diagnostic_last_due=0
+            self._pending_moss_debug=None
+            self._moss_diagnostic_steps=sample_steps
         _arch_name = getattr(getattr(self, "arch", None), "name", "")
         if self.convergence_diagnostics_enable:
             # The rollout-side metrics run on any run that samples; the two that
@@ -16300,7 +16443,7 @@ class BaseTrainer(ABC):
                        else f"architecture '{_arch_name or 'unknown'}' reaches no x0 producer")
                     + ")")
             _diag_p0 = self._sample_prompts[0] if self._sample_prompts else {}
-            if not (_diag_p0.get("condition_image_path") or _diag_p0.get("reference_image_path")):
+            if not getattr(self,"is_moss_image",False) and not (_diag_p0.get("condition_image_path") or _diag_p0.get("reference_image_path")):
                 _diag_missing.append(
                     "GT roundtrip companion + diag_pixel_luminance_err + diag_latent_* "
                     "(the first sample prompt carries no condition/reference image to "
@@ -16339,6 +16482,8 @@ class BaseTrainer(ABC):
 
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
+        _moss_online_concept = bool(self.is_moss_image and concept_config and self.config.get('danbooru_aug_enable'))
+        if _moss_online_concept:self.config['concept_batch_order']=concept_batch_order
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.occurrences)
         self._concept_packing_starts = {}
@@ -16377,7 +16522,7 @@ class BaseTrainer(ABC):
                 "bucket_strategy": bucket_strategy,
                 "multi_resolution_mode": multi_resolution_mode,
                 "use_reference_images": use_reference_images,
-                "vision_encoder_path": vision_encoder_path,
+                "vision_encoder_path": None if self.is_moss_image else vision_encoder_path,
                 "crop": {key: value for key, value in self.config.items()
                          if key.startswith("crop_") or key.startswith("full_crop_")},
             }
@@ -16391,12 +16536,12 @@ class BaseTrainer(ABC):
                                    text_encoding_mode=text_encoding_mode, datasets=datasets)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
-            if self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]):
-                raise ValueError("concept_batch_order does not support online Danbooru augmentation")
+            if self.config.get("danbooru_aug_enable") and not _moss_online_concept:
+                raise ValueError("concept_batch_order online augmentation requires MOSS source journals")
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
-        if vision_encoder_path and not (_sd_ve_arch or self.is_iris_3b):
+        if vision_encoder_path and not (_sd_ve_arch or self.is_moss_image or self.is_iris_3b):
             raise ValueError(
                 "vision_encoder_path requires SD1.5/SDXL or Iris reference training; "
                 f"selected architecture is {_arch_name or 'unknown'}"
@@ -16407,7 +16552,7 @@ class BaseTrainer(ABC):
                 raise ValueError("Iris Vision training was not selected during model preparation")
             if vision_encoder_lr is not None:
                 self.config['vision_encoder_lr'] = vision_encoder_lr
-        elif train_vision_encoder and not vision_encoder_path:
+        elif train_vision_encoder and not vision_encoder_path and not self.is_moss_image:
             raise ValueError("train_vision_encoder=True requires vision_encoder_path")
         if _sd_ve_arch and vision_encoder_path and not use_reference_images:
             print(
@@ -16436,7 +16581,7 @@ class BaseTrainer(ABC):
                     "SD1.5/SDXL use_reference_images=True requires "
                     "vision_encoder_path"
                 )
-            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch or
+            elif not (self.is_flux2 or self.is_sensenova or self.is_moss_image or _sd_ve_arch or
                       (self.is_iris_3b and hasattr(self.iris_3b_encoder, "reference_model"))):
                 print(
                     f"{self.log_prefix} WARNING: use_reference_images is supported "
@@ -16444,7 +16589,11 @@ class BaseTrainer(ABC):
                     "vision encoder; it will be ignored"
                 )
 
-        if vision_encoder_path and _sd_ve_arch:
+        if self.is_moss_image:
+            from core.models.moss_image.external_training import prepare
+            prepare(self,train_vision_encoder=train_vision_encoder,vision_encoder_path=vision_encoder_path,
+                vision_encoder_lr=vision_encoder_lr,gradient_routing_ve=gradient_routing_ve)
+        elif vision_encoder_path and _sd_ve_arch:
             print(f"{self.log_prefix} Vision Encoder: Loading from {vision_encoder_path}")
             try:
                 from core.vision_encoder import SigLIP2VisionEncoderWrapper
@@ -16522,6 +16671,9 @@ class BaseTrainer(ABC):
         ):
             text_encoder_trainable = True
             print(f"{self.log_prefix}   Chimera bridge trainable -> recompute conditioning each step")
+
+        if self.is_moss_image and train_vision_encoder:
+            text_encoder_trainable=True
 
         # Log trainable parameter counts (U-Net + Text Encoders)
         unet_obj = getattr(self, 'unet', None) or getattr(self, 'transformer', None)
@@ -16653,11 +16805,12 @@ class BaseTrainer(ABC):
         # SDXL consumes crop time_ids; Iris consumes the same planned RGB window.
         self.crop_planner = None
         if bool(self.config.get("crop_augment_enable", _TRAINING_DEFAULTS["crop_augment_enable"])):
-            if not (self.is_sdxl or self.is_iris_3b):
-                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL and Iris-3B")
+            if not (self.is_sdxl or self.is_iris_3b or self.is_moss_image):
+                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL, Iris-3B and MOSS")
             elif bucket_manager is None and self.is_iris_3b:
                 raise ValueError("Iris epoch-dynamic crop augmentation requires enable_bucketing")
             elif bucket_manager is None:
+                if self.is_moss_image:raise ValueError('MOSS crop augmentation requires enable_bucketing=true')
                 print(f"{self.log_prefix} crop_augment_enable ignored: requires enable_bucketing")
             else:
                 from core.training.crop_planner import CropPlanner
@@ -16769,9 +16922,9 @@ class BaseTrainer(ABC):
             "qwen_cfg_null_sigma_schedule", _TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
         ))
         if self._qwen_sigma_null_enabled:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b) or not _guidance_active or not _cfg_null_rate:
+            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_moss_image or self.is_iris_3b) or not _guidance_active or not _cfg_null_rate:
                 raise ValueError(
-                    "Qwen sigma-dependent CFG-null drop requires Qwen, Ming or Iris training, "
+                    "Qwen sigma-dependent CFG-null drop requires Qwen, Ming, Iris or MOSS training, "
                     "positive guidance loss weight, and positive cfg_uncond_drop_rate"
                 )
             if _guidance.mix_mode(self.config) != "stochastic":
@@ -16786,18 +16939,19 @@ class BaseTrainer(ABC):
             from api.arch_capabilities import training_feature_unsupported_reason
             _guidance_refusal = (training_feature_unsupported_reason(self.arch.name, "guidance_loss")
                                  or ("ControlNet training runs its own step without a guidance teacher"
-                                     if getattr(self, "use_condition_images", False) and not self.is_iris_3b else None)
+                                     if getattr(self, "use_condition_images", False) and not (self.is_iris_3b or self.is_moss_image) else None)
                                  or self.arch.guidance_loss_refusal(self))
             if _guidance_refusal:
                 raise ValueError(f"Guidance loss is not available for {self.arch.name}: {_guidance_refusal}")
             _guidance_mode = (_guidance.mix_mode(self.config)
                               if self.is_iris_3b or _guidance._has_mode(self.config) else "blend")
-            if text_encoder_trainable and not self.is_iris_3b:
+            if text_encoder_trainable and not (self.is_iris_3b or getattr(self.arch,"guidance_loss_live_text_encoder",False)):
                 raise ValueError("Guidance loss requires a frozen text encoder")
             _guidance_scale, _guidance_schedule = _guidance.scale_and_schedule(self.config)
             _weight_schedule = _guidance.resolve_weight_schedule(self.config, _guidance_weight)
             _guidance.extrapolation_cap(self.config)
-            if not (self.is_qwen_image_21 or self.is_iris_3b) and self.arch.cfg_null_stage in ("caption", "encode"):
+            if (not (self.is_qwen_image_21 or self.is_iris_3b) and self.arch.cfg_null_stage in ("caption", "encode")
+                    and not (text_encoder_trainable and getattr(self.arch,"guidance_loss_live_text_encoder",False))):
                 self._guidance_null_encoding = self._encode_cfg_null_on_gpu()
             if self.is_qwen_image_21 or self.is_iris_3b:
                 blank_emb, blank_mask = self.encode_caption("")
@@ -16807,8 +16961,15 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} Guidance loss: mode={_guidance_mode}, weight={_guidance_weight}, "
                   f"scale={_guidance_scale}, schedule={_guidance_schedule}, "
                   f"weight_schedule={_weight_schedule}")
+        _sigma_caption_null=bool(self._qwen_sigma_null_enabled and self.is_moss_image)
+        self._caption_null_per_mnt=bool(_cfg_null_rate and getattr(self.arch,'caption_null_per_mnt',False)
+            and (_sigma_caption_null or multi_noise_timesteps>1
+                 and self.config.get('cfg_uncond_drop_per_mnt',_TRAINING_DEFAULTS['cfg_uncond_drop_per_mnt'])))
+        if self._caption_null_per_mnt and not text_encoder_trainable:
+            self._cfg_null_blank_encoding=self._encode_cfg_null_on_gpu()
         if _cfg_null_rate:
             if (self.arch.cfg_null_stage == "caption" and multi_noise_timesteps > 1
+                    and not self._caption_null_per_mnt
                     and not self._qwen_sigma_null_enabled
                     and self.config.get("cfg_uncond_drop_per_mnt", _TRAINING_DEFAULTS["cfg_uncond_drop_per_mnt"])):
                 raise ValueError(
@@ -16873,6 +17034,8 @@ class BaseTrainer(ABC):
         # Persist for save_training_state() so a batch_size-only change (which the dataset
         # fingerprint does NOT capture) is detectable by the resume structure-change guard.
         self._batches_per_epoch = batches_per_epoch
+        _moss_online_source_batches = batches_per_epoch
+        self._grad_mnt_online = multi_noise_timesteps
 
         # If total_steps is specified, calculate num_epochs; otherwise use num_epochs
         if total_steps is not None:
@@ -16911,7 +17074,7 @@ class BaseTrainer(ABC):
         _rc_enable = bool(self.config.get("res_curriculum_enable", _TRAINING_DEFAULTS["res_curriculum_enable"]))
         _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", _TRAINING_DEFAULTS["res_curriculum_warmup_steps"]) or 0)
         _rc_scale = float(self.config.get("res_curriculum_warmup_scale", _TRAINING_DEFAULTS["res_curriculum_warmup_scale"]) or _TRAINING_DEFAULTS["res_curriculum_warmup_scale"])
-        if _rc_enable and self.crop_planner is not None:
+        if _rc_enable and self.crop_planner is not None and not self.is_moss_image:
             # Crop planning owns the resolution grid in both SDXL and Iris.
             print(f"{self.log_prefix} [ResCurriculum] DISABLED: crop augmentation is "
                   f"active and owns per-epoch bucketing - the two features do not combine.")
@@ -16934,11 +17097,14 @@ class BaseTrainer(ABC):
                 self._rc_warmup_res = _rc_warmup_res
                 self._rc_switch_epoch = _rc_switch_epoch
                 _rc_effective_warmup_steps = _rc_switch_epoch * steps_per_epoch
-                print(f"{self.log_prefix} [ResCurriculum] ENABLED: warmup {_rc_warmup_res} "
-                      f"(target {_rc_normal_res}), scale={_rc_scale}. Switch at epoch "
-                      f"{_rc_switch_epoch + 1} (warmup_steps={_rc_warmup_steps} rounds up to "
-                      f"{_rc_effective_warmup_steps} steps = epoch end).")
-                if _rc_switch_epoch >= num_epochs:
+                if self.is_moss_image and self.crop_planner is not None:
+                    print(f"{self.log_prefix} [ResCurriculum] Preparing crop grids; exact boundary follows batch planning")
+                else:
+                    print(f"{self.log_prefix} [ResCurriculum] ENABLED: warmup {_rc_warmup_res} "
+                          f"(target {_rc_normal_res}), scale={_rc_scale}. Switch at epoch "
+                          f"{_rc_switch_epoch + 1} (warmup_steps={_rc_warmup_steps} rounds up to "
+                          f"{_rc_effective_warmup_steps} steps = epoch end).")
+                if _rc_switch_epoch >= num_epochs and not (self.is_moss_image and self.crop_planner is not None):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: switch epoch "
                           f"({_rc_switch_epoch}) >= num_epochs ({num_epochs}) - the entire "
                           f"run stays in warmup (never reaches the target resolution).")
@@ -16956,6 +17122,20 @@ class BaseTrainer(ABC):
         # resume epoch lookup. Header sizes are read once (cached for the encode pass).
         self._crop_step_offsets = None
         self._crop_plan_fingerprint = None
+        self._moss_crop_priority = None
+        self._moss_control_priority = None
+        _moss_crop_priority_config = None
+        _moss_priority_config = None
+        _moss_priority_config_owned = bool(self.is_moss_image and priority_training and (
+            self.crop_planner is not None or getattr(self,'use_condition_images',False)))
+        if _moss_priority_config_owned:
+            from core.models.moss_image.priority_crop import parse, contract
+            _moss_priority_config = parse(priority_training)
+            if self.crop_planner is not None:
+                _moss_crop_priority_config = _moss_priority_config
+                self._moss_crop_priority = contract(_moss_crop_priority_config)
+            elif _moss_priority_config is not None:
+                self._moss_control_priority = dict(reference_policy='retained-paired-v1',priority=contract(_moss_priority_config))
         if self.crop_planner is not None:
             print(f"{self.log_prefix} [crop] Precomputing step plan: reading {total_items} "
                   f"image sizes + sampling per-epoch bucket distribution...")
@@ -16989,10 +17169,42 @@ class BaseTrainer(ABC):
             )
             _crop_total = self._crop_step_offsets[-1]
             print(f"{self.log_prefix} [crop] Per-epoch step accounting (sampled): "
-                  f"total_steps {actual_total_steps} -> {_crop_total} "
+                  f"planned_steps={_crop_total}, requested_limit={actual_total_steps} "
                   f"(batches/epoch: {[self.crop_planner.batches_per_epoch(e) for e in range(min(num_epochs, 8))]}"
                   f"{'...' if num_epochs > 8 else ''})")
-            actual_total_steps = _crop_total
+            if not self.is_moss_image or total_steps is None:
+                actual_total_steps = _crop_total
+
+        if _moss_crop_priority_config is not None:
+            from core.models.moss_image.priority_crop import counts as priority_crop_counts
+            _priority_crop_counts = priority_crop_counts(self,datasets,num_epochs,_moss_crop_priority_config,batch_size,progress_callback)
+            self.crop_planner._batches_per_epoch = _priority_crop_counts
+            self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+            actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+            print(f"{self.log_prefix} [crop] Priority batch counts: {_priority_crop_counts[:8]}")
+
+        self._moss_online_ref = None
+        self._moss_online_resume_ref = None
+        _moss_online_journal = False
+        if self.is_moss_image:
+            from core.models.moss_image.online_crop import policy as moss_online_policy
+            _moss_online_journal = moss_online_policy(self.config) is not None
+        self._moss_crop_curriculum = None
+        if self.is_moss_image and self.crop_planner is not None:
+            from core.models.moss_image.curriculum_crop import prepare as prepare_crop_curriculum
+            _curriculum_counts = prepare_crop_curriculum(self,datasets,num_epochs,batch_size,
+                multi_noise_timesteps,_moss_crop_priority_config,progress_callback,concept=concept_config)
+            if _curriculum_counts is not None:
+                self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+                self._crop_plan_fingerprint = self.crop_planner.fingerprint(self._dataset_fingerprint,num_epochs)
+                actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+                print(f"{self.log_prefix} [crop] {'Estimated online warmup' if _moss_online_journal else 'Curriculum warmup'} epochs={self._rc_switch_epoch}, batches={_curriculum_counts[:8]}")
+
+        self._moss_concept_resolution = None
+        if self.is_moss_image and concept_config and self.crop_planner is None:
+            from core.models.moss_image.concept_resolution import prepare as prepare_concept_resolution
+            self._moss_concept_resolution = prepare_concept_resolution(self,datasets,num_epochs,batch_size,
+                multi_noise_timesteps,concept_config,bucket_manager,progress_callback,pixel_strategy=bucket_strategy)
 
         _iris_priority_counts = None
         _iris_priority_setup_buckets = {}
@@ -17075,11 +17287,15 @@ class BaseTrainer(ABC):
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
-            if self._rc_active:
+            if self._rc_active and self._moss_crop_curriculum is None and self._moss_concept_resolution is None:
                 raise ValueError("concept_batch_order does not yet support resolution curriculum")
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
             _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.occurrences else range(1)
             def _preview_concept_counts(plan_seed):
+                if _moss_online_concept and self._moss_crop_curriculum is not None:
+                    return list(self.crop_planner._batches_per_epoch)
+                if self._moss_concept_resolution is not None:
+                    return self._moss_concept_resolution.counts(plan_seed)
                 counts = []
                 for _preview_epoch in _preview_epochs:
                     _prepared = []
@@ -17107,13 +17323,17 @@ class BaseTrainer(ABC):
                 self.crop_planner._batches_per_epoch = _preview_counts
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
                 actual_total_steps = total_steps if total_steps is not None else self._crop_step_offsets[-1]
+                if self._moss_crop_curriculum is not None:
+                    batches_per_epoch = _preview_counts[0]
+                    self._batches_per_epoch = batches_per_epoch
+                    steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             else:
                 batches_per_epoch = _preview_counts[0]
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
                 self._batches_per_epoch = batches_per_epoch
                 if total_steps is None:
                     actual_total_steps = (sum(_preview_counts) * multi_noise_timesteps
-                                          if concept_config.occurrences else steps_per_epoch * num_epochs)
+                                          if concept_config.occurrences or self._moss_concept_resolution is not None else steps_per_epoch * num_epochs)
             print(f"{self.log_prefix} [ConceptOrder] Planned batch counts: {_preview_counts[:8]}"
                   f"{'...' if len(_preview_counts) > 8 else ''}")
 
@@ -17130,6 +17350,10 @@ class BaseTrainer(ABC):
             lr_scheduler_type=lr_scheduler_type,
             total_steps=actual_total_steps,
         )
+
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.optimizer_warmstart import apply as apply_optimizer_warmstart
+            apply_optimizer_warmstart(self,resuming=bool(resume_from_checkpoint or self.resume_from_checkpoint))
 
         # Whether a fused path is active is only known once the optimizer exists;
         # say what it does to the accumulation window here, before any batch runs,
@@ -17242,6 +17466,9 @@ class BaseTrainer(ABC):
                 else (base_resolutions or [1024]),
             )
 
+        if self._moss_concept_resolution is not None:
+            self._moss_concept_resolution.apply([(item,dataset) for dataset in datasets for item in dataset.items],0,bucket_manager)
+
         # MiniT2I is pixel-space (no VAE): the "latent" is just the resized [-1,1]
         # RGB image, so a disk latent cache would store full-resolution RGB tensors
         # (~48x a VAE latent) while saving only a trivial resize/normalise. Force
@@ -17295,12 +17522,19 @@ class BaseTrainer(ABC):
         _repa_latent_strategy = None
         if (getattr(self, "repa_enable", False)
                 and getattr(self, "repa_target_source", "pixel") == "pixel"):
-            # On the arguments train() was handed, not the config: train_runner
-            # passes bucket_strategy="resize" regardless of what the config says,
-            # so refusing on the config would reject runs that align perfectly.
-            assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy)
+            # Validate actual train() arguments, which worker policies may override.
+            _moss_recorded_repa=False
+            if self.is_moss_image and getattr(self,'use_condition_images',False):
+                from core.models.moss_image.control_crop import recorded_repa
+                _moss_recorded_repa=recorded_repa(self,latent_encoding_mode,bucket_strategy)
+            if not _moss_recorded_repa:
+                assert_repa_region_reconstructible(latent_encoding_mode, bucket_strategy)
             _repa_latent_strategy = _repa_latent_source_strategy(
                 latent_encoding_mode, bucket_strategy)
+            if self.is_moss_image and getattr(self,'use_condition_images',False):
+                from core.models.moss_image.disk_latents import policy as moss_disk_policy
+                _disk_policy=moss_disk_policy(self,mode=latent_encoding_mode)
+                if _disk_policy is not None:_repa_latent_strategy=_disk_policy['strategy']
             self._repa_pixel_cache_prior(datasets, _repa_latent_strategy)
 
         # Setup latent caches (mode-dependent)
@@ -17322,7 +17556,7 @@ class BaseTrainer(ABC):
             # now (VAE still resident) so the mid-run switch never re-encodes: rebucket to
             # the target grid, generate the missing (target-keyed) entries, then restore
             # warmup dims for epoch 0. Cache keys embed w_h, so the two sets coexist.
-            if self._rc_active and self._rc_switch_epoch < num_epochs:
+            if self._rc_active and self._rc_switch_epoch < num_epochs and self._moss_concept_resolution is None:
                 _rc_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
                 if bucket_manager:
                     self._rc_rebucket_items(_rc_pairs, bucket_manager, self._rc_normal_res)
@@ -17386,6 +17620,8 @@ class BaseTrainer(ABC):
         # after the stop-flag cleanup — but before the first step, so the
         # one-time compilation cost is paid inside the loop's first iteration.
         self._maybe_compile_transformer()
+
+        if _moss_online_concept:self._batches_per_epoch=_moss_online_source_batches
 
         # Training loop
         global_step = 0
@@ -17597,6 +17833,9 @@ class BaseTrainer(ABC):
         # global_step stop target; discard the non-portable epoch/batch bookkeeping and
         # restart from a fresh epoch boundary. Fires ONLY when the dataset fingerprint or
         # batches_per_epoch changed, so a normal same-structure resume is byte-identical.
+        if _moss_online_journal and resume_from_checkpoint and global_step:
+            from core.models.moss_image.online_crop import validate_training_state as validate_online_state
+            validate_online_state(self,resume_training_state)
         from core.training.concept_exposure import ConceptExposure
         _saved_exposure = (resume_training_state or {}).get("concept_exposure")
         self._concept_exposure = (
@@ -17686,7 +17925,7 @@ class BaseTrainer(ABC):
                           f"{saved_seed} (configured seed={self.config.get('seed', -1)})")
                 self._concept_order_seed = saved_seed
                 self.run_seed = saved_seed
-                if concept_config.occurrences:
+                if concept_config.occurrences or self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
                     _preview_counts = _preview_concept_counts(saved_seed)
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
@@ -17694,7 +17933,7 @@ class BaseTrainer(ABC):
                     if self.crop_planner is not None:
                         self.crop_planner._batches_per_epoch = _preview_counts
                         self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
-                    if total_steps is None:
+                    if total_steps is None and not _moss_online_concept:
                         if _ledger_resume:
                             actual_total_steps = sum(_preview_counts) * multi_noise_timesteps
                         else:
@@ -17707,6 +17946,14 @@ class BaseTrainer(ABC):
                     from core.training.resume_batch_plan import digest
                     self._resume_plan_signature_data["seed"] = saved_seed
                     self._resume_plan_signature = digest(self._resume_plan_signature_data)
+            if _moss_online_concept:self._batches_per_epoch=_moss_online_source_batches
+            if self.is_moss_image and self.run_seed_drawn and not concept_config and self._resume_plan_signature_data is not None:
+                # Optimizer runtime restores the drawn seed after this signature was built.
+                from core.training.resume_batch_plan import digest
+                if self._resume_plan_signature_data["seed"] != self.run_seed:
+                    print(f"{self.log_prefix} NOTICE: Restored checkpoint data-order seed {self.run_seed}")
+                self._resume_plan_signature_data["seed"] = self.run_seed
+                self._resume_plan_signature = digest(self._resume_plan_signature_data)
             if resume_dataset_change_policy == "strict":
                 if ("resume_order_signature" not in resume_training_state
                         or "resume_dataset_manifest" not in resume_training_state):
@@ -17721,7 +17968,8 @@ class BaseTrainer(ABC):
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             saved_bpe = resume_training_state.get('batches_per_epoch')
-            bpe_changed = (saved_bpe is not None and saved_bpe != batches_per_epoch)
+            compared_bpe = _moss_online_source_batches if _moss_online_concept else batches_per_epoch
+            bpe_changed = (saved_bpe is not None and saved_bpe != compared_bpe)
             if (fp_changed or bpe_changed) and not _concept_epoch_transition and not (
                     concept_config and concept_config.packed and not fp_changed):
                 if resume_dataset_change_policy == "strict":
@@ -17937,30 +18185,38 @@ class BaseTrainer(ABC):
 
         self._param_tracker: Optional[ParameterChangeTracker] = None
         if param_tracking:
-            tracked_components: Dict[str, torch.nn.Module] = {}
-            if getattr(self, 'unet', None) is not None:
-                tracked_components['unet'] = self.unet
-            elif getattr(self, 'transformer', None) is not None:
-                tracked_components['unet'] = self.transformer  # flux2 / zimage
-            if getattr(self, 'text_encoder', None) is not None:
-                tracked_components['te1'] = self.text_encoder
-            if getattr(self, 'text_encoder_2', None) is not None:
-                tracked_components['te2'] = self.text_encoder_2
-            if (getattr(self, '_train_vision_encoder', False)
-                    and getattr(self, 'vision_encoder', None) is not None):
-                tracked_components['ve'] = self.vision_encoder
-            if self.is_iris_3b and train_vision_encoder:
-                tracked_components['ve'] = self.iris_3b_vision
-            if self.is_iris_3b and getattr(self, 'controlnet', None) is not None:
-                tracked_components.pop('unet', None)
-                tracked_components['controlnet'] = self.controlnet
-                tracked_components = {name: module for name, module in tracked_components.items()
-                                      if any(p.requires_grad for p in module.parameters())}
+            if self.is_moss_image:
+                from core.models.moss_image.parameter_tracking import components as tracking_components
+                tracked_components=tracking_components(self)
+            else:
+                tracked_components: Dict[str, torch.nn.Module] = {}
+                if getattr(self, 'unet', None) is not None:
+                    tracked_components['unet'] = self.unet
+                elif getattr(self, 'transformer', None) is not None:
+                    tracked_components['unet'] = self.transformer  # flux2 / zimage
+                if getattr(self, 'text_encoder', None) is not None:
+                    tracked_components['te1'] = self.text_encoder
+                if getattr(self, 'text_encoder_2', None) is not None:
+                    tracked_components['te2'] = self.text_encoder_2
+                if (getattr(self, '_train_vision_encoder', False)
+                        and getattr(self, 'vision_encoder', None) is not None):
+                    tracked_components['ve'] = self.vision_encoder
+                if self.is_iris_3b and train_vision_encoder:
+                    tracked_components['ve'] = self.iris_3b_vision
+                if self.is_iris_3b and getattr(self, 'controlnet', None) is not None:
+                    tracked_components.pop('unet', None)
+                    tracked_components['controlnet'] = self.controlnet
+                    tracked_components = {name: module for name, module in tracked_components.items()
+                                          if any(p.requires_grad for p in module.parameters())}
             if tracked_components:
                 print(f"{self.log_prefix} [ParamTracker] Initializing "
                       f"(interval={param_tracking_interval} steps, "
                       f"components={list(tracked_components.keys())})...")
-                self._param_tracker = ParameterChangeTracker(
+                tracker_type=ParameterChangeTracker
+                if self.is_moss_image:
+                    from core.models.moss_image.parameter_tracking import MossParameterChangeTracker
+                    tracker_type=MossParameterChangeTracker
+                self._param_tracker = tracker_type(
                     tracked_components, interval=param_tracking_interval
                 )
             else:
@@ -18024,12 +18280,13 @@ class BaseTrainer(ABC):
         try:
             if bool(self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"])):
                 if latent_encoding_mode not in ("swap_onthefly", "onthefly_gpu"):
+                    if self.is_moss_image:raise ValueError('MOSS online collection requires on-the-fly latents')
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
                 elif (getattr(self,"use_condition_images",False)
                         and not getattr(self,"_is_outpaint_mode",False)
-                        and not getattr(self,"supports_generated_online_conditions",False)):
+                        and not getattr(self,"supports_generated_online_conditions",False) and not _moss_online_journal):
                     # Injected images need generated conditioning or outpaint.
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: not supported "
                           f"with ControlNet condition-image training.")
@@ -18096,22 +18353,12 @@ class BaseTrainer(ABC):
                     # Dedicated caption-processing config for injected samples
                     # (separate from per-dataset caption_processing). Consumed by
                     # process_caption_with_tag_data() at splice time, per-epoch.
-                    self._danbooru_caption_config = {
-                        "caption_dropout_rate": float(self.config.get("danbooru_aug_caption_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_caption_dropout_rate"])),
-                        "keep_tokens": int(self.config.get("danbooru_aug_keep_tokens", _TRAINING_DEFAULTS["danbooru_aug_keep_tokens"])),
-                        "shuffle_tokens": bool(self.config.get("danbooru_aug_shuffle_tags", _TRAINING_DEFAULTS["danbooru_aug_shuffle_tags"])),
-                        "shuffle_per_epoch": True,
-                        "shuffle_keep_first_n": int(self.config.get("danbooru_aug_shuffle_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_shuffle_keep_first_n"])),
-                        "shuffle_tag_groups": ["General", "Character", "Copyright", "Artist", "Meta"],
-                        "shuffle_groups_together": False,
-                        "exclude_person_count_from_shuffle": True,
-                        "tag_dropout_rate": float(self.config.get("danbooru_aug_tag_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_rate"])),
-                        "tag_dropout_per_epoch": True,
-                        "tag_dropout_keep_first_n": int(self.config.get("danbooru_aug_tag_dropout_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_keep_first_n"])),
-                        "tag_dropout_category_rates": {},
-                        "tag_dropout_exclude_person_count": True,
-                        "category_order": ["Rating", "General", "Character", "Copyright", "Artist", "Meta"],
-                    }
+                    from core.training.danbooru_image_augment import caption_processing_config
+                    self._danbooru_caption_config = caption_processing_config(self.config)
+                    _collector_rng_options = {}
+                    if self.is_moss_image:
+                        from core.models.moss_image.online_crop import collector_rng
+                        _collector_rng_options['query_rng'] = collector_rng(self.run_seed)
                     self._danbooru_collector = DanbooruImageCollector(
                         static_queries=_static,
                         deficiency_queries=_defic_queries,
@@ -18129,6 +18376,7 @@ class BaseTrainer(ABC):
                         quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", _TRAINING_DEFAULTS["danbooru_quality_tag_thresholds"]) or ""),
                         quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", _TRAINING_DEFAULTS["danbooru_quality_tag_attach_negative"])),
                         control_dir=str(self.output_dir),
+                        **_collector_rng_options,
                     )
                     # Configure the download-speed safety monitor (throttle/ban guard).
                     from core.tagger.download_speed_monitor import get_speed_monitor
@@ -18144,7 +18392,10 @@ class BaseTrainer(ABC):
                           f"{len(_static)} static + {len(_defic_queries)} deficiency queries, "
                           f"inject {self._danbooru_inj_batch_size} img every "
                           f"{self._danbooru_inj_interval} batches, buffer={_bs}")
-        except Exception as _dae:  # noqa: BLE001 — never block training on aug setup
+        except Exception as _dae:  # noqa: BLE001 — legacy collectors remain best-effort
+            if self.is_moss_image:
+                from core.models.moss_image.online_collection import setup_failed
+                setup_failed(self,_dae)
             print(f"{self.log_prefix} [DanbooruAug] Setup failed (continuing without): {_dae}")
             self._danbooru_collector = None
 
@@ -18159,6 +18410,8 @@ class BaseTrainer(ABC):
             self._danbooru_collector is not None,
             self._danbooru_inj_batch_size,
             self._danbooru_inj_interval,
+            persistent_sources=(_moss_online_journal or
+                (self.is_moss_image and getattr(self,'_is_outpaint_mode',False))),
         )
         if _repa_skip_notice:
             emit_training_warning(_repa_skip_notice,
@@ -18241,25 +18494,39 @@ class BaseTrainer(ABC):
                     datasets, epoch, run_id, bucket_manager, base_resolutions
                 )
 
+                if _moss_online_journal and self.crop_planner is None:
+                    from core.models.moss_image.online_curriculum import begin_epoch as begin_online_epoch
+                    begin_online_epoch(self,epoch)
+
+                if self._moss_concept_resolution is not None:
+                    self._moss_concept_resolution.apply(all_items,epoch,bucket_manager)
+                    if latent_encoding_mode == "pre_encoded_cache":
+                        self._validate_and_generate_latent_caches(datasets,latent_caches,progress_callback,force_recache=False)
+
                 # Validate and generate text encoder cache for new captions (all architectures)
                 # Only for pre_encoded_cache mode
                 if text_encoding_mode == "pre_encoded_cache" and not getattr(self, "is_ming_image_01", False):
                     self._validate_and_generate_text_encoder_caches(datasets, text_encoder_caches, progress_callback, epoch_num=epoch)
+
+                if _moss_online_journal and self.crop_planner is not None:
+                    from core.models.moss_image.online_curriculum import begin_epoch as begin_online_epoch
+                    begin_online_epoch(self,epoch)
 
                 # Resolution curriculum: apply this epoch's phase resolution.
                 #   warmup while epoch < switch_epoch, else target.
                 # Bucketing: rebuild bucket assignments only when the phase changes (the
                 #   bucket dicts persist across epochs). No-bucketing: reload reintroduces
                 #   original dims every epoch, so re-fit each epoch to the active area.
-                # Skipped when crop augmentation owns per-epoch re-bucketing (SDXL-only;
-                # crop_planner is fixed at the target grid — the two features don't combine).
-                if self._rc_active and self.crop_planner is None:
+                # MOSS changes the crop grid here; crop specs rebuild the bucket contents.
+                if self._rc_active and self._moss_concept_resolution is None and (self.crop_planner is None or self._moss_crop_curriculum is not None):
                     _rc_desired = "warmup" if epoch < self._rc_switch_epoch else "normal"
                     _rc_desired_res = self._rc_warmup_res if _rc_desired == "warmup" else self._rc_normal_res
                     _rc_changed = (_rc_desired != self._rc_current_phase)
                     if bucket_manager is not None:
                         if _rc_changed:
-                            self._rc_rebucket_items(all_items, bucket_manager, _rc_desired_res)
+                            if self._moss_crop_curriculum is not None:
+                                self._rc_apply_bucketing_grid(bucket_manager,_rc_desired_res)
+                            else:self._rc_rebucket_items(all_items, bucket_manager, _rc_desired_res)
                     else:
                         # No-bucketing: dims come straight from all_items each epoch.
                         self._rc_refit_items(all_items, _rc_desired_res)
@@ -18315,7 +18582,9 @@ class BaseTrainer(ABC):
                         from core.training.priority_training import (
                             PriorityTrainingConfig, classify_items, build_priority_batches
                         )
-                        if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                        if _moss_priority_config_owned:
+                            priority_config = _moss_priority_config
+                        elif isinstance(priority_training, dict) and "_legacy_path" in priority_training:
                             priority_config = PriorityTrainingConfig.load(priority_training["_legacy_path"])
                         else:
                             priority_config = PriorityTrainingConfig.from_dict(priority_training)
@@ -18331,7 +18600,7 @@ class BaseTrainer(ABC):
                 # retains this assignment in both the repeated prefix and normal tail.
                 _iris_priority_crop_items = None
                 if self.crop_planner is not None and bucket_manager is not None:
-                    if priority_config and priority_config.entries and not self.is_iris_3b:
+                    if priority_config and priority_config.entries and not (self.is_iris_3b or self.is_moss_image):
                         if epoch == start_epoch:
                             print(f"{self.log_prefix} WARNING: crop augmentation is not applied "
                                   f"together with priority training (using full-image bucketing)")
@@ -18500,41 +18769,48 @@ class BaseTrainer(ABC):
                         # Priority training: split items, build priority batches first.
                         # LTX-2.3 video items are excluded here (batched separately below)
                         # so they are not routed through the ÷8 image bucket manager.
-                        priority_items, normal_items = classify_items(_image_all_items, priority_config)
+                        if self.is_moss_image and self.crop_planner is not None:
+                            from core.models.moss_image.priority_crop import batches as priority_crop_batches
+                            priority_items,normal_items,priority_batches,normal_batches = priority_crop_batches(
+                                self,_image_all_items,epoch,priority_config,batch_size)
+                        else:
+                            priority_items, normal_items = classify_items(_image_all_items, priority_config)
 
-                        # Build priority batches (sorted by entry index, bucketed by resolution)
-                        priority_batches = build_priority_batches(
-                            priority_items, batch_size, bucket_manager
-                        )
-
-                        # Build normal batches from remaining items using bucket manager
-                        # Temporarily replace bucket contents with normal items only
-                        from core.training.bucketing import BucketManager
-                        normal_bucket_manager = BucketManager(
-                            base_resolutions=bucket_manager.base_resolutions,
-                            # Mirror the live manager: a hardcoded 8 puts the priority
-                            # path's NORMAL items on a grid a /16 or /32 arch refuses.
-                            divisibility=bucket_manager.divisibility,
-                            strategy=bucket_manager.strategy,
-                            multi_resolution_mode=bucket_manager.multi_resolution_mode,
-                        )
-                        for item, dataset in normal_items:
-                            normal_bucket_manager.assign_image_to_bucket(
-                                image_path=item["image_path"],
-                                width=item.get("width", 1024),
-                                height=item.get("height", 1024),
-                                caption=item.get("caption", ""),
-                                dataset_unique_id=getattr(dataset, 'unique_id', None),
-                                item_metadata=self._sensenova_bucket_metadata(item),
+                            # Build priority batches (sorted by entry index, bucketed by resolution)
+                            priority_batches = build_priority_batches(
+                                priority_items, batch_size, bucket_manager
                             )
-                        normal_item_batches = normal_bucket_manager.build_batch_indices(batch_size)
-                        normal_batches = []
-                        for item_batch in normal_item_batches:
-                            batch_with_dataset = [
-                                (item, path_to_dataset[item["image_path"]])
-                                for item in item_batch
-                            ]
-                            normal_batches.append(batch_with_dataset)
+
+                            # Build normal batches from remaining items using bucket manager
+                            # Temporarily replace bucket contents with normal items only
+                            from core.training.bucketing import BucketManager
+                            normal_bucket_manager = BucketManager(
+                                base_resolutions=bucket_manager.base_resolutions,
+                                # Mirror the live manager: a hardcoded 8 puts the priority
+                                # path's NORMAL items on a grid a /16 or /32 arch refuses.
+                                divisibility=bucket_manager.divisibility,
+                                strategy=bucket_manager.strategy,
+                                multi_resolution_mode=bucket_manager.multi_resolution_mode,
+                            )
+                            for item, dataset in normal_items:
+                                normal_bucket_manager.assign_image_to_bucket(
+                                    image_path=item["image_path"],
+                                    width=item.get("width", 1024),
+                                    height=item.get("height", 1024),
+                                    caption=item.get("caption", ""),
+                                    dataset_unique_id=getattr(dataset, 'unique_id', None),
+                                    has_reference=bool(item.get('reference_images')) if self.is_moss_image else False,
+                                    reference_images=item.get('reference_images') if self.is_moss_image else None,
+                                    item_metadata=self._sensenova_bucket_metadata(item),
+                                )
+                            normal_item_batches = normal_bucket_manager.build_batch_indices(batch_size)
+                            normal_batches = []
+                            for item_batch in normal_item_batches:
+                                batch_with_dataset = [
+                                    (item, path_to_dataset[item["image_path"]])
+                                    for item in item_batch
+                                ]
+                                normal_batches.append(batch_with_dataset)
 
                         # Combine: priority x multiplier + normal + LTX-2.3 video + ACE-Step audio
                         batches = (priority_batches * priority_config.multiplier + normal_batches
@@ -18605,6 +18881,10 @@ class BaseTrainer(ABC):
                     batches = homogeneous_batches(batches)
 
                 batches = self._drop_unfittable_batches(batches)
+                if _moss_online_concept:
+                    from core.models.moss_image.online_concept import prepare as prepare_online_concept
+                    concept_plan=prepare_online_concept(self,_concept_items,concept_plan,datasets,epoch,batch_size,concept_config)
+                    batches=concept_plan.batches
                 if self._concept_exposure is not None:
                     from collections import Counter
                     from core.training.concept_exposure import item_key
@@ -18639,6 +18919,8 @@ class BaseTrainer(ABC):
                     if epoch == start_epoch:
                         self._concept_exposure.publish()
                 if concept_config:
+                    if not _moss_online_concept and (self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None):
+                        self._batches_per_epoch = len(batches)
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
                     self._batches_per_epoch = len(batches)
@@ -18675,6 +18957,20 @@ class BaseTrainer(ABC):
 
                 # Mid-epoch resume: skip completed batches
                 # (random state was already restored before batch building)
+                if _moss_online_journal:
+                    if not _moss_online_concept:
+                        from core.models.moss_image.online_crop import prepare_epoch as prepare_online_epoch
+                        batches=prepare_online_epoch(self,batches,datasets,epoch,manager=bucket_manager)
+                    if total_steps is None:
+                        if self._crop_step_offsets is None:
+                            from core.models.moss_image.online_reference import planned_total as reference_total
+                            planned_total=reference_total(self._moss_online_ref,epoch,num_epochs,multi_noise_timesteps)
+                        else:planned_total=self._crop_step_offsets[-1]+self._moss_online_ref['prefix_injected_batches']*multi_noise_timesteps
+                        if planned_total!=actual_total_steps:
+                            actual_total_steps=planned_total
+                            self._reanchor_lr_schedule_total(actual_total_steps,global_step)
+                            if update_total_steps_callback:update_total_steps_callback(actual_total_steps)
+
                 if not concept_config and not _ledger_resume and epoch == start_epoch and resume_training_state is not None:
                     print(f"{self.log_prefix} Skipping {resume_batch_idx} completed batches...")
                     batches = batches[resume_batch_idx:]
@@ -18797,7 +19093,7 @@ class BaseTrainer(ABC):
                 # encoded by the swap-refill cycle below (no per-step encoder
                 # swap).  Injected batches are first-class — counted in the step
                 # totals computed further down.
-                if getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
+                if not _moss_online_journal and getattr(self, "_danbooru_collector", None) is not None and self._danbooru_inj_interval > 0:
                     try:
                         self._danbooru_collector.reset_download_cycle()
                     except Exception:
@@ -18817,10 +19113,13 @@ class BaseTrainer(ABC):
                                 for _ri in _items:
                                     _ipath = f"danbooru://{_ri.post_id}"
                                     try:
-                                        _cap = process_caption_with_tag_data(
-                                            _ri.tag_data, epoch, _ipath, _cap_cfg
-                                        )
-                                    except Exception:
+                                        if self.is_moss_image:
+                                            from core.models.moss_image.online_caption import process
+                                            _cap=process(self,_ri.tag_data,epoch,_ipath)
+                                        else:
+                                            _cap = process_caption_with_tag_data(_ri.tag_data,epoch,_ipath,_cap_cfg)
+                                    except Exception as error:
+                                        if self.is_moss_image:raise ValueError('MOSS online caption processing failed') from error
                                         _cap = ", ".join(t["tag"] for t in _ri.tag_data)
                                     _danb_batch.append(({
                                         "image_path": _ipath,
@@ -18863,14 +19162,18 @@ class BaseTrainer(ABC):
                         blank_emb, blank_aux = self.encode_caption("")
                         self._cfg_null_blank_encoding = (
                             blank_emb.detach().cpu(), self._aux_to_cpu(blank_aux))
-                    te_prefetcher = CpuTextEncoderPrefetcher(
-                        encode_batch_fn=lambda caps, lyr=None: self.encode_captions_batched(
-                            caps, requires_grad=False, lyrics=lyr
-                        ),
-                        batches=list(batches),
-                        prefetch_depth=int(text_encoding_prefetch_depth or 4),
-                        log_prefix=f"{self.log_prefix} [cpu_prefetch]",
-                    )
+                    if self.is_moss_image:
+                        from core.models.moss_image.reference_buffer import ReferencePrefetch
+                        te_prefetcher=ReferencePrefetch(self,list(batches),int(text_encoding_prefetch_depth))
+                    else:
+                        te_prefetcher = CpuTextEncoderPrefetcher(
+                            encode_batch_fn=lambda caps, lyr=None: self.encode_captions_batched(
+                                caps, requires_grad=False, lyrics=lyr
+                            ),
+                            batches=list(batches),
+                            prefetch_depth=int(text_encoding_prefetch_depth or 4),
+                            log_prefix=f"{self.log_prefix} [cpu_prefetch]",
+                        )
                     te_prefetcher.start()
                     print(f"{self.log_prefix} cpu_prefetch worker engaged "
                           f"(TE pinned on CPU; main model on GPU)")
@@ -18940,10 +19243,14 @@ class BaseTrainer(ABC):
 
                             caption = item.get("caption", "")
                             image_path = item["image_path"]
-                            embeddings, auxiliary_data = self.encode_caption(
-                                caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                            )
-                            # Store on CPU to save GPU VRAM, keyed by image_path
+                            if self.is_moss_image and use_reference_images:
+                                from core.models.moss_image.reference_buffer import encode
+                                embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                            else:
+                                embeddings, auxiliary_data = self.encode_caption(
+                                    caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                )
+                            # Store CPU latents by logical source identity.
                             # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
                             swap_buffer[text_buffer_key(item)] = (
                                 embeddings.cpu(),
@@ -19040,7 +19347,7 @@ class BaseTrainer(ABC):
                             # latent via the LTX video VAE instead of Image.open.
                             if self._temporal_spec() is not None and item.get("item_type") == "video":
                                 latent = self._encode_video_clip(item)
-                                latent_swap_buffer[image_path] = (latent.cpu(), caption)
+                                latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
                                 if self.debug_vram and idx % 50 == 0:
                                     _vramdiag(f"prefill_item_{idx}")
                                 if progress_callback and idx % 10 == 0:
@@ -19051,19 +19358,25 @@ class BaseTrainer(ABC):
                                     )
                                 continue
 
-                            image = Image.open(image_path)
+                            _danb_b = item.get("_danbooru_image_bytes")
+                            image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
+                            image.load()
                             latent = self.encode_image(
                                 image=image,
                                 target_width=width,
                                 target_height=height,
                                 bucket_strategy=bucket_strategy
                             )
-                            # Store on CPU to save GPU VRAM, keyed by image_path
-                            # This eliminates index-based lookup issues with variable batch sizes
-                            latent_swap_buffer[image_path] = (
+                            # Logical source keys survive moving owned online media.
+                            latent_swap_buffer[source_identity(item)] = (
                                 latent.cpu(),
                                 caption,  # String (CPU memory, minimal overhead)
                             )
+                            if self.is_moss_image:
+                                from core.models.moss_image.dynamic_crop import remember
+                                remember(self,item)
+                            if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
+                                item["_danbooru_image_bytes"] = None
 
                             if self.debug_vram and idx % 50 == 0:
                                 _vramdiag(f"prefill_item_{idx}")
@@ -19151,6 +19464,7 @@ class BaseTrainer(ABC):
                 # bound and let training run to an epoch-derived count instead of stopping at
                 # total_steps (the loop stop condition at global_step >= actual_total_steps).
                 if (epoch == start_epoch and self._crop_step_offsets is None
+                        and not _moss_online_journal and self._moss_concept_resolution is None
                         and total_steps is None
                         and not self._concept_multiplier_active
                         and not (_ledger_resume and self._resume_plan_rebased)):
@@ -19261,6 +19575,18 @@ class BaseTrainer(ABC):
                     from core.models.ming_image_01.training_memory import initialize_full_adamw_state
                     initialize_full_adamw_state(self)
 
+                from core.training import checkpoint_runtime
+                if checkpoint_runtime.enabled(self):
+                    checkpoint_runtime.bind_encoding_buffer(self,latent_swap_buffer,
+                        next_latent_swap_at_step+int(getattr(self,'_epoch_batch_offset',0) or 0))
+                    if getattr(self,'_pending_training_runtime',None) is not None:
+                        checkpoint_runtime.restore_runtime(self,optimizer_restored=optimizer_restored)
+                        if self.is_moss_image:
+                            from core.models.moss_image.dynamic_crop import restore
+                            restore(self,latent_swap_buffer)
+                        if latent_swap_buffer is not None:
+                            next_latent_swap_at_step=self._runtime_next_latent_swap_batch-int(getattr(self,'_epoch_batch_offset',0) or 0)
+
                 if self._occurrence_pending_gradients is not None:
                     if not optimizer_restored:
                         raise ValueError("Pending exposure gradients require matching optimizer state")
@@ -19274,6 +19600,9 @@ class BaseTrainer(ABC):
                     from core.models.iris_3b.training_rng import restore
                     restore(self._iris_pending_stochastic_rng,self.device)
                     self._iris_pending_stochastic_rng = None
+                if self.is_moss_image and getattr(self, 'use_condition_images', False):
+                    from core.models.moss_image.control_conditions import prepare_epoch
+                    prepare_epoch(self, batches, epoch, progress_callback)
 
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
@@ -19434,6 +19763,7 @@ class BaseTrainer(ABC):
                             try:
                                 pulled_idx, payload = te_prefetcher.next(timeout=120.0)
                             except Exception as pe:
+                                if self.is_moss_image:raise
                                 print(f"{self.log_prefix} cpu_prefetch worker timeout / error: {pe}")
                                 break
                             if pulled_idx < 0:
@@ -19481,10 +19811,14 @@ class BaseTrainer(ABC):
                             for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding captions", leave=False)):
                                 caption = item.get("caption", "")
                                 image_path = item["image_path"]
-                                embeddings, auxiliary_data = self.encode_caption(
-                                    caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                                )
-                                # Store on CPU to save GPU VRAM, keyed by image_path
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_buffer import encode
+                                    embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                                else:
+                                    embeddings, auxiliary_data = self.encode_caption(
+                                        caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                    )
+                                # Store CPU latents by logical source identity.
                                 swap_buffer[text_buffer_key(item)] = (
                                     embeddings.cpu(),
                                     self._aux_to_cpu(auxiliary_data),
@@ -19536,7 +19870,7 @@ class BaseTrainer(ABC):
                                     # LTX video VAE (Image.open cannot read .webm).
                                     if self._temporal_spec() is not None and item.get("item_type") == "video":
                                         latent = self._encode_video_clip(item)
-                                        latent_swap_buffer[image_path] = (latent.cpu(), caption)
+                                        latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
                                         if progress_callback and idx % 10 == 0:
                                             progress_callback(
                                                 phase="latent_cache",
@@ -19559,12 +19893,15 @@ class BaseTrainer(ABC):
                                         target_height=height,
                                         bucket_strategy=bucket_strategy
                                     )
-                                    # Store on CPU to save GPU VRAM, keyed by image_path
-                                    latent_swap_buffer[image_path] = (
+                                    # Store CPU latents by logical source identity.
+                                    latent_swap_buffer[source_identity(item)] = (
                                         latent.cpu(),
                                         caption,  # String (CPU memory, minimal overhead)
                                     )
-                                    if _danb_b is not None:
+                                    if self.is_moss_image:
+                                        from core.models.moss_image.dynamic_crop import remember
+                                        remember(self,item)
+                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                         # Free the in-memory Danbooru bytes immediately
                                         # once its latent is buffered (incremental
                                         # cleanup — keeps CPU RAM bounded).
@@ -19599,6 +19936,9 @@ class BaseTrainer(ABC):
 
 
                             next_latent_swap_at_step += latent_encoding_swap_interval
+                            if checkpoint_runtime.enabled(self):
+                                checkpoint_runtime.bind_encoding_buffer(self,latent_swap_buffer,
+                                    next_latent_swap_at_step+int(getattr(self,'_epoch_batch_offset',0) or 0))
                             print(f"{self.log_prefix} Latent buffer refilled with {len(latent_swap_buffer)} latents")
                             log_reuse(self)
 
@@ -19669,7 +20009,7 @@ class BaseTrainer(ABC):
                         _iris_routing_live = routing_enabled(self)
                     _te_recompute_per_mnt = (
                         text_encoder_trainable
-                        and (multi_noise_timesteps > 1 or _iris_routing_live)
+                        and (multi_noise_timesteps > 1 or _iris_routing_live or _sigma_caption_null)
                         and text_encoding_mode == "onthefly_gpu"
                         and not self.is_sensenova
                     )
@@ -19756,8 +20096,8 @@ class BaseTrainer(ABC):
                             _repa_bucketed_image = None
 
                         if latent_encoding_mode == "swap_onthefly":
-                            if image_path in latent_swap_buffer:
-                                latent_cpu, buffer_caption = latent_swap_buffer[image_path]
+                            if source_identity(item) in latent_swap_buffer:
+                                latent_cpu, buffer_caption = latent_swap_buffer[source_identity(item)]
                                 # Transfer to GPU
                                 latent = latent_cpu.to(self.device, non_blocking=True)
                                 latents_list.append(latent)
@@ -19794,7 +20134,7 @@ class BaseTrainer(ABC):
                                         latent = latent.to(self.device)
                                         latents_list.append(latent)
                                         self.move_vae_to_cpu()
-                                        if _danb_b is not None:
+                                        if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                             item["_danbooru_image_bytes"] = None
                                 except Exception as img_error:
                                     self._report_item_failure(img_error, image_path, "Batch skipped due to")
@@ -19837,7 +20177,7 @@ class BaseTrainer(ABC):
                                 latents_list.append(self._load_or_encode_video_clip(item, cache))
                             else:
                                 # Load from disk cache
-                                latent = cache.load_latent(item["image_path"], width, height)
+                                latent = cache.load_latent(item["image_path"], width, height, device=self.device)
 
                                 # On-the-fly regeneration if cache is corrupted or incompatible
                                 if latent is None:
@@ -19863,7 +20203,7 @@ class BaseTrainer(ABC):
                                         print(f"{self.log_prefix}   Expected: [1, 3, {height}, {width}]  Got: {list(latent.shape)}")
                                         print(f"{self.log_prefix}   Regenerating latent...")
                                         latent = self._regenerate_single_latent(item["image_path"], width, height, cache, latent_caches)
-                                elif self.is_flux2:
+                                elif self.is_flux2 or self.is_moss_image:
                                     stride=self.wiring.vae_scale_factor*2
                                     expected=(1,self.wiring.latent_channels*4,height//stride,width//stride)
                                     if tuple(latent.shape)!=expected:
@@ -19959,7 +20299,7 @@ class BaseTrainer(ABC):
                                         _iris_condition_geometry=self._iris_control_geometry
                                         _iris_bucketed_image=self._iris_control_bucketed_image
                                         self._iris_control_geometry=self._iris_control_bucketed_image=None
-                                    if _danb_b is not None:
+                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
                                         item["_danbooru_image_bytes"] = None
                                     if _repa_pixel_mode:
                                         # encode_image rebinds its own local (crop/
@@ -19979,6 +20319,10 @@ class BaseTrainer(ABC):
                                 corrupted_image_path = item["image_path"]
                                 break
 
+                        if self.is_moss_image:
+                            from core.models.moss_image.dynamic_crop import select
+                            select(self,item,width,height,latent_swap_buffer)
+
                         # REPA: clean-image pixels for this item (parallel to latents_list).
                         # A latent was appended above for this item (corrupted items break
                         # earlier), so this keeps 1:1 alignment. None -> REPA skipped for batch.
@@ -19988,6 +20332,9 @@ class BaseTrainer(ABC):
                                 < getattr(self, "repa_profile_steps", 0))
                             else 0.0
                         )
+                        if _repa_pixel_mode and self.is_moss_image and getattr(self,'use_condition_images',False):
+                            from core.models.moss_image.control_crop import repa_view
+                            _repa_bucketed_image=repa_view(self,item,width,height,_repa_bucketed_image)
                         if _repa_pixel_mode:
                             repa_pixels_list.append(self._get_repa_pixels_for_item(
                                 item,
@@ -20028,6 +20375,7 @@ class BaseTrainer(ABC):
 
                         caption_is_cfg_null = (
                             self.arch.cfg_null_stage == "caption"
+                            and not self._caption_null_per_mnt
                             and cfg_drop_mask is not None
                             and bool(cfg_drop_mask[item_index])
                         )
@@ -20061,6 +20409,12 @@ class BaseTrainer(ABC):
                             # cpu_prefetch's daemon worker fills swap_buffer ahead of
                             # time via te_prefetcher.next(); swap_onthefly refills it
                             # synchronously in a separate branch above.
+                            if self.is_moss_image and use_reference_images:
+                                from core.models.moss_image.reference_buffer import validate_item
+                                validate_item(self,item,dataset.unique_id)
+                                entry=swap_buffer.get(text_buffer_key(item))
+                                if entry is None or entry[2]!=item.get('caption',''):
+                                    raise ValueError('MOSS reference buffer is missing its exact caption occurrence')
                             if text_buffer_key(item) in swap_buffer or caption_is_cfg_null:
                                 if caption_is_cfg_null:
                                     embeddings_cpu, auxiliary_cpu = self._cfg_null_blank_encoding
@@ -20082,6 +20436,13 @@ class BaseTrainer(ABC):
                                 )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
+
+                        elif self.is_moss_image and use_reference_images and text_encoding_mode == "pre_encoded_cache":
+                            from core.models.moss_image.reference_cache import load_item
+                            embeddings,auxiliary=load_item(self,item,dataset.unique_id,caption,text_encoder_caches,
+                                cfg_null=caption_is_cfg_null)
+                            text_embeddings_list.append(embeddings.to(self.device,non_blocking=True))
+                            auxiliary_data_list.append(self._aux_to_device(auxiliary))
 
                         elif text_encoding_mode == "pre_encoded_cache":
                             # Load from disk cache (per-dataset)
@@ -20133,11 +20494,16 @@ class BaseTrainer(ABC):
                                 auxiliary_data_list.append(None)
                             else:
                                 # Encode on GPU without cache
-                                embeddings, auxiliary = self.encode_caption(
-                                    caption, requires_grad=True, lyrics=item.get("lyrics", ""),
-                                    **({"reference_image_paths": item.get("reference_images")}
-                                       if self.is_iris_3b and use_reference_images and not caption_is_cfg_null else {})
-                                )
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_training import encode_item
+                                    embeddings,auxiliary=encode_item(self,item,dataset.unique_id,caption,
+                                        requires_grad=True,cfg_null=caption_is_cfg_null)
+                                else:
+                                    embeddings, auxiliary = self.encode_caption(
+                                        caption, requires_grad=True, lyrics=item.get("lyrics", ""),
+                                        **({"reference_image_paths": item.get("reference_images")}
+                                           if self.is_iris_3b and use_reference_images and not caption_is_cfg_null else {})
+                                    )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
 
@@ -20194,7 +20560,15 @@ class BaseTrainer(ABC):
                         # Condition images stay in pixel space [0, 1] (not VAE-encoded)
                         use_condition_images = getattr(self, 'use_condition_images', False)
                         if use_condition_images:
-                            if getattr(self, '_is_outpaint_mode', False):
+                            if self.is_moss_image:
+                                from core.models.moss_image.control_conditions import condition_tensor
+                                if getattr(self,'_is_outpaint_mode',False):
+                                    from core.models.moss_image.control_outpaint import training_condition
+                                    condition,weights=training_condition(self,item,width,height,epoch)
+                                else:condition,weights=condition_tensor(self,item,width,height,epoch),None
+                                condition_images_list.append(condition)
+                                loss_weight_maps_list.append(weights)
+                            elif getattr(self, '_is_outpaint_mode', False):
                                 # Outpaint-native conditioning (PART B): self-supervised
                                 # crop->full. Build the conditioning from the item's OWN
                                 # image (no paired reference_images dataset) -- reference
@@ -20425,7 +20799,7 @@ class BaseTrainer(ABC):
                     if _te_recompute_per_mnt:
                         # Placeholders only -- the MNT loop rebuilds aux per iteration.
                         pass
-                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
+                    elif getattr(self,"is_moss_image",False) or self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         attention_mask = self._collate_text_masks(
                             auxiliary_data_list, text_seq_len
                         )
@@ -20567,16 +20941,10 @@ class BaseTrainer(ABC):
                     # For gradient accumulation across batches, we track accumulated_steps
                     # and only run optimizer.step() when accumulation is complete.
                     #
-                    # IMPORTANT: When Text Encoder is trainable AND MNT > 1, we need to
-                    # re-encode text embeddings for each MNT iteration to maintain gradient flow.
-                    # Otherwise, detach() would cut the gradient to Text Encoder.
-                    # Same predicate as _te_recompute_per_mnt, minus its SenseNova
-                    # exclusion: SenseNova never reaches this branch (its conditioning
-                    # is built by _sensenova_mnt_conditioning above), so the two agree
-                    # everywhere this one is read.
+                    # SenseNova takes its prefix branch; other live encoders follow the label draw.
                     need_recompute_text_embeddings = (
                         text_encoder_trainable and
-                        (multi_noise_timesteps > 1 or _iris_routing_live) and
+                        (multi_noise_timesteps > 1 or _iris_routing_live or _sigma_caption_null) and
                         text_encoding_mode == "onthefly_gpu"
                     )
 
@@ -20742,8 +21110,7 @@ class BaseTrainer(ABC):
                                 if _fp_window is not None:
                                     _fp_window.begin_window(multi_noise_timesteps)
                         elif need_recompute_text_embeddings:
-                            # Text Encoder trainable + MNT > 1: Re-encode text for each iteration
-                            # This creates a fresh computation graph with gradient flow to Text Encoder.
+                            # Encode after the label draw; sigma-null also selects labels at MNT=1.
                             # NOTE: unreachable for ACE-Step (text_encoder is unconditionally frozen in
                             # acestep_ops.load_components, so text_encoder_trainable is always False) --
                             # `caption`-only (no per-item lyrics) here is therefore never a lyrics gap.
@@ -20755,10 +21122,16 @@ class BaseTrainer(ABC):
                                             and mnt_cfg_drop_mask is not None
                                             and bool(mnt_cfg_drop_mask[item_index])):
                                         caption = ""
-                                    embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
-                                        **({"reference_image_paths": batch[item_index][0].get("reference_images")}
-                                           if self.is_iris_3b and use_reference_images and not (
-                                               mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
+                                    if self.is_moss_image and use_reference_images:
+                                        from core.models.moss_image.reference_training import encode_item
+                                        current_item,current_dataset=batch[item_index]
+                                        embeddings,auxiliary=encode_item(self,current_item,current_dataset.unique_id,caption,
+                                            requires_grad=True,cfg_null=mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index]))
+                                    else:
+                                        embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
+                                            **({"reference_image_paths": batch[item_index][0].get("reference_images")}
+                                               if self.is_iris_3b and use_reference_images and not (
+                                                   mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
                                     mnt_text_embeddings_list.append(embeddings)
                                     mnt_auxiliary_data_list.append(auxiliary)
 
@@ -20779,7 +21152,7 @@ class BaseTrainer(ABC):
                                     mnt_auxiliary_data_list, mnt_text_seq_len
                                 )
                                 mnt_pooled_embeddings = None
-                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
+                            elif getattr(self,"is_moss_image",False) or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                                 # encoder_mask per sample: [L] → stacked to [B, L]
                                 mnt_attention_mask = self._collate_text_masks(
                                     mnt_auxiliary_data_list, mnt_text_seq_len
@@ -20844,6 +21217,10 @@ class BaseTrainer(ABC):
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
 
+                        if self._caption_null_per_mnt and not text_encoder_trainable:
+                            mnt_text_embeddings,mnt_attention_mask=self.arch.apply_caption_null_per_mnt(
+                                self,mnt_text_embeddings,mnt_attention_mask,mnt_cfg_drop_mask)
+
                         if _iris_route_mnt:
                             from core.models.iris_3b.training_references import validate_routed_gradient_path
                             validate_routed_gradient_path(self, mnt_text_embeddings)
@@ -20869,7 +21246,7 @@ class BaseTrainer(ABC):
                         # and stays there for the entire training — no per-batch offloading.
                         # When train_vision_encoder=False, VE is moved to GPU for encoding and back to CPU after.
                         ve_obj = getattr(self, 'vision_encoder', None)
-                        if ve_obj is not None and mnt_text_embeddings is not None and not self.is_flux2 and not self.is_zimage:
+                        if ve_obj is not None and mnt_text_embeddings is not None and not self.is_flux2 and not self.is_zimage and not self.is_moss_image:
                             train_ve = getattr(self, '_train_vision_encoder', False)
                             ref_paths = [_item.get("reference_images", [None])[0] for _item, _ in batch]
                             batch_has_ref = any(p is not None for p in ref_paths)
@@ -21100,9 +21477,6 @@ class BaseTrainer(ABC):
                                         # dies with the cut. Announced and
                                         # charted rather than left to widen the
                                         # asymmetry silently.
-                                        from core.training.training_events import (
-                                            emit_training_warning,
-                                        )
                                         emit_training_warning(
                                             f"SenseNova four-phase: a skipped batch "
                                             f"discarded the shared boundary cut after "
@@ -21453,6 +21827,7 @@ class BaseTrainer(ABC):
                                 with open(self.output_dir / "loss_vs_t.jsonl", "a") as _lf:
                                     _lf.write(_json.dumps({
                                         "step": global_step,
+                                        **({"prediction_space": "flow_velocity", "mask_grid": "raw_codec"} if self.is_moss_image else {}),
                                         "t": _lvt.get("t", []),
                                         "snr": _lvt.get("snr", []),
                                         "eps_known": _lvt.get("eps_known", []),
@@ -21653,7 +22028,11 @@ class BaseTrainer(ABC):
 
                             # Parameter change tracking (B: update norm, C: cumulative drift)
                             if self._param_tracker is not None:
-                                pt = self._param_tracker.compute(global_step)
+                                if self.is_moss_image:
+                                    from core.models.moss_image.parameter_tracking import measure as measure_parameters
+                                    pt=measure_parameters(self,updated=bool(_weights_updated or self.use_fused_backward or self.fused_optimizer_groups is not None))
+                                else:
+                                    pt = self._param_tracker.compute(global_step)
                                 if pt is not None:
                                     un = pt['update_norm']
                                     cd = pt['cumulative_drift']
@@ -21682,7 +22061,9 @@ class BaseTrainer(ABC):
                             if hasattr(self, 'should_merge'):
                                 is_first_batch = (batch_idx * multi_noise_timesteps + mnt_idx + 1
                                                   <= gradient_accumulation_steps)
-                                if self.should_merge(global_step, epoch, is_first_batch):
+                                merge_update_applied=(not getattr(self,"is_moss_image",False) or _weights_updated
+                                    or self.use_fused_backward or self.fused_optimizer_groups is not None)
+                                if merge_update_applied and self.should_merge(global_step, epoch, is_first_batch):
                                     self.perform_merge_reinit_cycle(global_step, epoch)
 
                         # Advance the successful-optimizer-update counter, which
@@ -21793,6 +22174,18 @@ class BaseTrainer(ABC):
                             self._live_sample_revision = next_revision
                         except (KeyError, TypeError, ValueError, OSError) as exc:
                             print(f"{self.log_prefix} WARNING: live sample settings rejected: {exc}")
+
+                    if getattr(self,'is_moss_image',False) and self.convergence_diagnostics_enable:
+                        self._moss_diagnostic_steps=sample_steps
+                        self._moss_diagnostic_progress=progress_callback
+                        self._moss_diagnostic_progress_started=False
+                        try:
+                            self._run_convergence_diagnostics(global_step)
+                        finally:
+                            self._moss_diagnostic_progress=None
+                            if self._moss_diagnostic_progress_started and progress_callback:
+                                try:progress_callback(phase='training',step=global_step,total=actual_total_steps,epoch=epoch,loss=mnt_loss_value)
+                                except Exception as error:print(f'{self.log_prefix} WARNING: diagnostic progress callback failed: {error}')
 
                     # Generate sample
                     # Also generate at step 0 to verify base model output
@@ -22429,6 +22822,20 @@ class BaseTrainer(ABC):
             raise  # Re-raise the original exception
 
         finally:
+            # Exact-step completion returns before the epoch-end collector shutdown.
+            collector=getattr(self,'_danbooru_collector',None)
+            if collector is not None:
+                try:collector.stop()
+                except Exception:pass
+            if getattr(self,"is_moss_image",False):
+                from core.models.moss_image.reference_buffer import close as close_reference_buffer
+                close_reference_buffer(self)
+                if _moss_online_journal and getattr(self,'_moss_online_ref',None) is not None:
+                    from core.models.moss_image.online_crop import prune as prune_online_journal
+                    try:prune_online_journal(self,self._moss_online_ref['epoch'])
+                    except OSError as error:log_verbose(f"{self.log_prefix} Online journal cleanup deferred: {error}")
+                from core.models.moss_image.optimizer_groups import close
+                close(self)
             if getattr(self, "is_ming_image_01", False):
                 from core.models.ming_image_01.training_buffer import close_training_buffer
                 close_training_buffer(self)
@@ -22589,6 +22996,9 @@ class BaseTrainer(ABC):
                     component = LORA_COMPONENT_UNET
                 bucket = grad_norm_bucket(component)
                 entries.extend((param, bucket) for param in lora_layer.parameters())
+
+            if getattr(self,'is_moss_image',False) and getattr(self,'_train_vision_encoder',False):
+                entries.extend((parameter,'ve') for parameter in self.vision_encoder.parameters())
 
             if unclassified and not hasattr(self, "_grad_norm_unclassified_warned"):
                 print(
@@ -23240,6 +23650,9 @@ class BaseTrainer(ABC):
         - Restore layers to GPU
         - Close TensorBoard writer
         """
+        if getattr(self,'is_moss_image',False):
+            from core.models.moss_image.reference_buffer import close
+            close(self)
         print(f"{self.log_prefix} Cleaning up training resources...")
         collector = getattr(self, "_danbooru_collector", None)
         if collector is not None:

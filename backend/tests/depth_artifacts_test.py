@@ -188,9 +188,12 @@ def test_qwen_package_uses_normal_loader_and_keeps_conditioner_references(tmp_pa
     assert target.text_encoder==str(asset) and target.vae==str(asset)
     restored,_=load_transformer(target.transformer,target.transformer_config,torch.float32)
     assert restored._depth_conversion['target_count']==7
-    assert all(torch.equal(value, restored.state_dict()[name]) for name,value in student.state_dict().items())
-    # Match owned storage alignment before requiring bit-identical CPU BLAS.
-    for native in (restored,student):
-        for parameter in native.parameters():parameter.data=parameter.data.clone()
+    for candidate in (student,restored):
+        candidate.eval()
+        # CPU reduction order can depend on safetensors storage alignment.
+        for parameter in candidate.parameters():
+            if parameter.device.type=='cpu' and (parameter.data_ptr()%64 or not parameter.is_contiguous()):
+                parameter.data=parameter.detach().clone(memory_format=torch.contiguous_format)
+    for key,value in student.state_dict().items():assert torch.equal(value,restored.state_dict()[key]),key
     from core.depth.examples import prediction
     with torch.no_grad():torch.testing.assert_close(prediction(forward(restored)),prediction(forward(student)),atol=0,rtol=0)

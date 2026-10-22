@@ -1,7 +1,7 @@
 # Architecture・codec非依存の局所latent精緻化枝
 
-状態: **共通core・初回Anima接続をexperimental実装、2026-10-16**。
-CPU回帰・実checkpointのGPU数値検証は通過。長期の品質受入P4は未了。
+状態: **共通core・Anima/MOSS接続をexperimental実装、2026-10-17**。
+CPU回帰とAnima実checkpointのGPU数値検証は通過。MOSSは[CPU受入](../audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)まででGPU未検証。長期の品質受入P4は未了。
 実装範囲と測定条件は[検証記録](../audits/LOCAL_LATENT_REFINER_IMPLEMENTATION.md)に記載する。
 本書が共通契約を所有し、[Anima接続例](ANIMA_LOCAL_LATENT_REFINER_DESIGN.md)はその一適用である。
 他architectureの有効化は各portの接続・受入を要する。

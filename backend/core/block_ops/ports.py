@@ -9,7 +9,7 @@ from api.param_defaults import BLOCK_OPERATOR_DEFAULTS as DEFAULTS
 from core.rewiring.spec import canonical_json, digest
 from .modules import SpatialOperator
 
-PORTS = {'anima': ('blocks', 'self_attn'), 'krea2': ('transformer_blocks', 'attn')}
+PORTS = {'anima': ('blocks', 'self_attn'), 'krea2': ('transformer_blocks', 'attn'), 'moss_image': ('layers', '')}
 META = 'sushi.block_operators'
 HASH = META + '_sha256'
 
@@ -41,10 +41,10 @@ def install(model, architecture, specifications):
     if any(item not in specifications for item in previous):
         raise ValueError('Changing an installed operator requires an explicit conversion')
     for spec in specifications:
-        native = getattr(blocks[spec['block']], attention)
+        native = blocks[spec['block']].get_submodule(attention)
         if getattr(native, '_style_ctx', None) is not None:
             raise ValueError('Block operators do not support reference-style injection')
-        projection = native.output_proj if architecture == 'anima' else native.to_out[0]
+        projection = native.proj['o'] if architecture == 'moss_image' else native.output_proj if architecture == 'anima' else native.to_out[0]
         if not isinstance(projection, nn.Linear) or projection.weight.dtype not in (torch.float32, torch.bfloat16, torch.float16):
             raise ValueError('Block operator conversion requires dense floating projections')
         reference = projection.weight
@@ -108,3 +108,11 @@ def validate_loaded(model, missing, unexpected):
     for module in model.modules():
         if isinstance(module, SpatialOperator) and any(not torch.isfinite(p).all() for p in module.parameters()):
             raise ValueError('Block operator parameters must be finite')
+
+
+def validate_binding(metadata_,model):
+    if not {META,HASH}.intersection(metadata_):return
+    specs=read(metadata_,'moss_image')
+    record=json.loads(metadata_[META])
+    if record['count']!=len(model.layers) or specs!=getattr(model,'_block_operators',[]):
+        raise ValueError('MOSS operator-bound adapter requires its matching converted base')

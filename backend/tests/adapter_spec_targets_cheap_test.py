@@ -361,6 +361,11 @@ SHIPPED_PAIRS = {
     "ideogram4": ADDITIVE_LYCORIS,
     "minit2i": WITH_DENSE_DORA,
     "krea2": ADDITIVE_LYCORIS,
+    "qwen_image_21": ORDINARY_ONLY,
+    "ming_image_01": ORDINARY_ONLY,
+    "moss_image": WITH_DENSE_DORA,
+    "sensenova_sdxl_chimera": set(),
+    "yue2": ORDINARY_ONLY,
     "flux2": ADDITIVE_LYCORIS,
     "ltx2": ADDITIVE_LYCORIS,
     "minimax_h3": ADDITIVE_LYCORIS,
@@ -395,8 +400,9 @@ class TestArchAdapterCapability:
         for name, handler in self._registry().items():
             capability = handler.adapter_capability
             assert set(capability.supported) == SHIPPED_PAIRS[name], name
-            assert capability.supports("lora") is True, name
-            capability.require("lora", False, AXIS_GENERATION)
+            assert capability.supports("lora") is (("lora",False) in SHIPPED_PAIRS[name]), name
+            if ("lora",False) in SHIPPED_PAIRS[name]:
+                capability.require("lora", False, AXIS_GENERATION)
 
     def test_only_dense_dora_reaches_the_decomposition_axis(self):
         """DoHa and DoKr build through the same engine as DoRA, so nothing in
@@ -428,14 +434,10 @@ class TestArchAdapterCapability:
                         capability.require(algorithm, decompose,
                                            AXIS_GENERATION)
 
-    #: The only two architectures with NO dense configuration: every LoRA target
-    #: SenseNova has is an ``Int8Linear`` and MiniMax-H3's whole DiT block stack
-    #: is ``Fp8Linear``, so their LoHa/LoKr rows ARE the quantized-base case and
-    #: declaring it pending would be false. Everywhere else a dense checkpoint
-    #: exists and nothing has measured the quantized one.
-    QUANTIZED_BASE_ADDITIVE = {"minimax_h3", "sensenova"}
+    #: MOSS additionally gates real ConvRot training and inference on CUDA.
+    QUANTIZED_BASE_ADDITIVE = {"minimax_h3", "sensenova", "moss_image"}
 
-    def test_only_the_dense_less_architectures_carry_additive_over_a_quantized_base(self):
+    def test_verified_architectures_declare_additive_over_a_quantized_base(self):
         for name, handler in self._registry().items():
             capability = handler.adapter_capability
             assert capability.quantized_base_additive_family is (
@@ -444,11 +446,9 @@ class TestArchAdapterCapability:
             # what is and is not claimed where it is True.
             assert capability.quantized_base_reason, name
 
-    def test_every_registered_architecture_declares_the_additive_family(self):
-        # "Additive family: yes" for all thirteen rows of the design doc table;
-        # the two "yes, later gate" rows are separated by additive_gated below.
+    def test_each_architecture_declares_its_additive_design_boundary(self):
         for name, handler in self._registry().items():
-            assert handler.adapter_capability.additive_family is True, name
+            assert handler.adapter_capability.additive_family is (name not in {"yue2","sensenova_sdxl_chimera"}), name
 
     def test_a_decomposed_non_lora_pair_names_every_half_that_is_missing(self):
         """DoHa/DoKr are blocked twice over where the additive algebra is not
@@ -499,6 +499,8 @@ class TestArchAdapterCapability:
             "ideogram4": "deferred", "minit2i": "dense", "krea2": "deferred",
             "ltx2": "dense_only", "minimax_h3": "deferred",
             "acestep": "dense_only", "sensenova": "deferred",
+            "qwen_image_21": "deferred", "ming_image_01": "deferred", "moss_image": "dense",
+            "sensenova_sdxl_chimera": "refused", "yue2": "refused",
         }
         actual = {name: handler.adapter_capability.initial_dora
                   for name, handler in self._registry().items()}

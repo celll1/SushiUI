@@ -9,6 +9,9 @@ from .ports import PORTS
 
 
 def initialize(teacher, student, plan, training, options, call, *, progress, cancelled):
+    if plan['architecture'] == 'moss_image':
+        from core.models.moss_image.operator_calibration import initialize as initialize_moss
+        return initialize_moss(teacher, student, plan, training, options, call, progress=progress, cancelled=cancelled)
     if plan.get('phase_regions'):
         return initialize_phase(teacher, student, plan, training, options, call,
                                 progress=progress, cancelled=cancelled)
@@ -141,3 +144,12 @@ def initialize_phase(teacher, student, plan, training, options, call, *, progres
             progress(dict(stage='phase_operator_linear',completed=len(records),total=len(plan['replaced'])))
     plan['operator_linear_folds'] = records
     return fitted
+
+
+def attention_parameters(block):
+    if hasattr(block, 'proj'):
+        from core.models.moss_image.operator_calibration import attention_parameters as moss_parameters
+        return moss_parameters(block)
+    attention = getattr(block, 'self_attn', None)
+    if attention is None: attention = block.attn
+    return list(attention.parameters())

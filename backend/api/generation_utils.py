@@ -10,6 +10,7 @@ import base64
 from io import BytesIO
 import math
 import os
+from api.param_defaults import CONTROLNET_ITEM_DEFAULTS as _CONTROL_DEFAULTS
 
 
 
@@ -153,9 +154,9 @@ def process_controlnet_configs(
                 controlnet_images.append({
                     "model_path": cn_config["model_path"],
                     "image": image,
-                    "strength": cn_config["strength"],
-                    "start_step": cn_config["start_step"],
-                    "end_step": cn_config["end_step"],
+                    "strength": cn_config.get("strength", _CONTROL_DEFAULTS['strength']),
+                    "start_step": cn_config.get("start_step", _CONTROL_DEFAULTS['start_step']),
+                    "end_step": cn_config.get("end_step", _CONTROL_DEFAULTS['end_step']),
                     "layer_weights": cn_config.get("layer_weights"),
                     "prompt": cn_config.get("prompt"),
                     "is_lllite": cn_config.get("is_lllite", False),
@@ -206,7 +207,7 @@ def process_controlnet_configs(
 # model's current clean-image estimate from the very first step.
 _PRED_X0_PREVIEW_ARCHS = frozenset({
     "anima", "zimage", "flux2", "lens", "ideogram4", "minit2i", "krea2",
-    "qwen_image_21", "ming_image_01", "sensenova", "iris_3b",
+    "qwen_image_21", "ming_image_01", "iris_3b", "moss_image", "sensenova",
 })
 
 
@@ -292,7 +293,7 @@ def preview_arch_kwargs(
         "is_anima": model_type == "anima",
         # Lens and Ideogram 4 share FLUX.2's AutoencoderKLFlux2 latent; Ideogram 4
         # packs the 128 channels in a different order, hence the separate flag.
-        "is_lens": model_type == "lens",
+        "is_lens": model_type in {"lens", "moss_image"},
         "is_ideogram4": model_type == "ideogram4",
         # SenseNova is pixel-space (no VAE), same [-1,1] RGB [B,3,H,W] convention
         # as MiniT2I -- reuse decode_latent's is_minit2i raw-RGB passthrough
@@ -841,6 +842,9 @@ def extract_vision_encoder_info(pipeline_manager) -> tuple:
         return "", ""
 
     ve_name = os.path.basename(ve_path)
+    if getattr(pipeline_manager,'is_moss_image_model',False):
+        record=getattr(getattr(pipeline_manager,'vision_encoder',None),'_moss_external_record',None)
+        if record is not None:return ve_name,record['state_sha256']
     try:
         ve_hash = get_cached_file_hash(ve_path)
     except Exception as e:

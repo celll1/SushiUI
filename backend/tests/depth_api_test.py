@@ -33,8 +33,9 @@ def test_defaults_openapi_contract():
     schema=request('GET','/schema/depth-conversion').json()
     assert schema['defaults']==DEPTH_CONVERSION_DEFAULTS
     assert len(schema['architectures'])>=5
-    assert set(schema['operator_architectures'])=={'anima','krea2'}
-    assert schema['multiscale_architectures']==['anima']
+    from core.block_ops.ports import PORTS
+    assert set(schema['operator_architectures'])==set(PORTS)
+    assert schema['multiscale_architectures']==['anima','moss_image']
     spec=yaml.safe_load((Path(__file__).resolve().parents[2]/'openapi.yaml').read_text(encoding='utf-8'))
     request_schema=spec['components']['schemas']['DepthConversionRequest']
     assert set(request_schema['properties'])==set(DepthConversionRequest.model_fields)
@@ -43,7 +44,7 @@ def test_defaults_openapi_contract():
 
 
 def test_multiscale_defaults_and_early_execution_validation(tmp_path):
-    from phase_region_test import source as make_source
+    from multiscale_test_models import source as make_source
     from api.param_defaults import MULTISCALE_REGION_DEFAULTS
     model,_=make_source()
     source=source_file(tmp_path/'source.safetensors',model)
@@ -145,3 +146,12 @@ def test_backend_restart_refuses_active_depth_cleanup():
     with patch('api.hybrid_initialization_job.job_is_running',return_value=False),patch.object(depth_job,'status',return_value=dict(state='cancelling')):
         with pytest.raises(HTTPException) as caught:asyncio.run(restart_backend(BackgroundTasks()))
     assert caught.value.status_code==409 and 'depth' in caught.value.detail
+
+
+@pytest.mark.parametrize('extra',[dict(compensation='unknown'),dict(linear_rank=0),dict(linear_rank=True),
+    dict(linear_ridge=0),dict(linear_ridge=-1.),dict(linear_max_delta_norm=0),
+    dict(linear_tokens_per_example=15),dict(linear_following='true')])
+def test_invalid_analytical_controls_fail_before_worker(extra):
+    before=depth_job._thread
+    response=request('POST','/models/depth/convert',json=dict(model_path='synthetic',output_name='new.safetensors',remove=[1],**extra))
+    assert response.status_code==422 and depth_job._thread is before

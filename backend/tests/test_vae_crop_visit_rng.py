@@ -411,6 +411,7 @@ class TrainLoopUsesTheSamplerTest(_TempImagesTest):
         class _StubTrainer(vae_trainer.VaeTrainer):
             def load_base_vae(self):
                 self.vae = None
+                self._image_contract = {"ndim": 4, "pixel_channels": 3, "spatial_scale": 8}
 
             def select_trainable(self):
                 self.trainable_names = ["w"]

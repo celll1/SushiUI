@@ -45,7 +45,7 @@ def _trainer(vae, model_path="M:/model/sdxl/base_a.safetensors", **attrs):
         log_prefix="[Trainer]", model_path=model_path, vae=vae,
         training_dtype=torch.float16, arch=SimpleNamespace(name="sdxl"),
         vae_latent_channels=4, vae_dtype=torch.float16, sdxl_te_type="none",
-        is_sdxl=True, is_zimage=False, is_lens=False,
+        is_sdxl=True, is_zimage=False, is_lens=False, is_qwen_image_21=False,
     )
     for name, value in attrs.items():
         setattr(stub, name, value)

@@ -120,7 +120,8 @@ class ResolvedVAE:
             "scale_factor": self.scale_factor,
             "scale_temporal": self.scale_temporal,
             "pixel_channels": self.config.get("in_channels", self.config.get("input_channels", 3)),
-            "output_channels": self.config.get("out_channels", self.config.get("output_channels", 3)),
+            "output_channels": self.config.get("out_channels", self.config.get("output_channels",
+                self.config.get("input_channels", self.config.get("in_channels", 3)))),
             "ndim": self.ndim,
             "norm": self.norm,
             "norm_pack": self.norm_pack,
@@ -199,6 +200,10 @@ class ResolvedVAE:
                 module.register_to_config(**overrides)
             except Exception as e:  # a class carrying no such config key
                 print(f"[VAESource] scaling config not applicable to {self.vae_class}: {e}")
+        if not assign and torch_dtype == torch.float32:
+            # Mapped FP32 offsets can change CPU GEMM rounding after codec reload.
+            module._apply(lambda value: value.clone() if value.device.type=='cpu' and value.dtype==torch.float32
+                          and value.data_ptr()%64 else value)
         module.eval()
         return module
 

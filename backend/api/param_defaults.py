@@ -7,6 +7,12 @@ Frontend fetches these via /schema/* endpoints, eliminating manual sync.
 
 from typing import Any, Dict, Optional
 
+CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
+
+MOSS_MATERIALIZATION_DEFAULTS = {"checkpoint": None, "cpu_threads": 1}
+
+MOSS_NATIVE_IO_DEFAULTS = {"output_prediction": "velocity", "checkpoint": None, "calibration_manifest": None, "ridge": None, "cpu_threads": 1, "optimizer_state": "fresh"}
+
 # Process-local training optimization, not a REST/config parameter.
 ENCODER_REUSE_DEFAULTS = {"max_bytes": 512 * 1024 * 1024, "max_entries": 4096}
 
@@ -125,6 +131,9 @@ DIT_REWIRING_PRESETS: Dict[str, Any] = {
              "start_block": 1, "end_block": 3, "down_factor": [2, 2]},
         ],
     },
+    "moss_image": {"block_count": 42,
+        "regions": [{"id": "middle", "stream": "main", "parent": None,
+                     "start_block": 10, "end_block": 32, "down_factor": [2, 2]}]},
     "yue2": {
         "block_count": 28,
         "regions": [
@@ -314,6 +323,7 @@ STYLE_TRANSFER_UI_DEFAULTS: Dict[str, Any] = {
     "start_step": 0, "end_step": 1000, "is_lllite": False,
     "is_style_transfer": True, "enable_preprocessor": False,
     "style_adain_strength": 0.6, "style_combine_mode": "stack",
+    "style_late_release": 0.0, "style_rope_offset": 0, "style_guidance_scale": 0.0,
 }
 
 REFERENCE_GUIDE_DEFAULTS: Dict[str, Any] = {
@@ -536,6 +546,14 @@ SENSENOVA_GENERATION_DEFAULTS: Dict[str, Any] = {
     "style_inject_all_cfg_branches": True,
 }
 
+MOSS_IMAGE_GENERATION_DEFAULTS: Dict[str, Any] = {
+    "steps": 50, "cfg_scale": 3.0,
+}
+MOSS_IMAGE_OPTIONS: Dict[str, Any] = {
+    "max_sequence_length": 4096, "shift": 5.0, "uncond_skip_layers": [22],
+    "slg_layers": [], "slg_scale": 0.0, "slg_start": 0.0, "slg_stop": 1.0,
+}
+
 MING_IMAGE_01_GENERATION_DEFAULTS: Dict[str, Any] = {
     "steps": 12, "cfg_scale": 1.0, "ming_image_01_layers": 3,
     "ming_image_01_partition": {
@@ -613,6 +631,7 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
         "version": 1, "mode": "off", "max_target_tokens": 4096,
         "layout": None, "halo_tokens": 16,
     },
+    "moss_image_options": MOSS_IMAGE_OPTIONS,
     "ming_image_01_partition": MING_IMAGE_01_GENERATION_DEFAULTS["ming_image_01_partition"],
     "qwen_image_21_kv_cache": QWEN_IMAGE_21_GENERATION_DEFAULTS["qwen_image_21_kv_cache"],
     "qwen_image_21_partition": QWEN_IMAGE_21_GENERATION_DEFAULTS["qwen_image_21_partition"],
@@ -836,18 +855,11 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "inpaint_fill_mode": "original",
     "inpaint_fill_strength": 1.0,
     "inpaint_blur_strength": 1.0,
-    # Regional additional prompt (SD/SDXL only, inpaint/outpaint): an
-    # additional positive/negative prompt that conditions ONLY the generated
-    # region (outpaint = mask_latent==1; inpaint = the repaint mask), leaving
-    # the main whole-image prompt and the preserved region untouched. Active
-    # iff region_prompt_strength > 0 AND (region_prompt or
-    # region_negative_prompt) is non-empty. See
-    # core.inference.custom_sampling.custom_inpaint_sampling_loop's REGIONAL
-    # ADDITIONAL PROMPT block.
+    # Regional prompts target the repaint area; inactive inputs add no conditioning work.
     "region_prompt": "",
     "region_negative_prompt": "",
     "region_prompt_strength": 1.0,   # 0-2; 0 = feature inactive
-    "region_prompt_method": "cfg",   # "cfg" (spatial/masked CFG) | "attention" (not yet implemented -- falls back to "cfg" with a warning)
+    "region_prompt_method": "cfg",   # SD attention uses cross-attention; MOSS currently warns and falls back to cfg
     "region_mask_feather": 0.0,      # Gaussian sigma (latent cells) for the region mask edge; 0 = hard mask
     # Seam Structure Continuity (SD/SDXL only, inpaint/outpaint): make thin
     # structures that cross the region boundary (a held rod/staff, a limb,
@@ -919,25 +931,16 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
 # is an ASSERTION about the checkpoint, never a conversion: "auto" detects the
 # algebra, any other value must equal what the detector reports for that file
 # (api/adapter_types.py).
+
+
 LORA_ITEM_DEFAULTS: Dict[str, Any] = {
     "adapter_type": "auto",
+    "strength": 1.0,
+    "apply_to_unet": True,
+    "apply_to_text_encoder": True,
 }
 
-CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
-    "image_base64": None,
-    "strength": 1.0,
-    "start_step": 0,
-    "end_step": 1000,
-    "layer_weights": None,
-    "prompt": None,
-    "is_lllite": False,
-    "is_reference_guide": False,
-    "preprocessor": None,
-    "enable_preprocessor": True,
-    "is_style_transfer": False,
-    "use_input_image": False,
-    "preprocessor_params": None,
-}
+CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {'image_base64': None, 'strength': 1.0, 'start_step': 0, 'end_step': 1000, 'layer_weights': None, 'prompt': None, 'is_lllite': False, 'is_reference_guide': False, 'preprocessor': None, 'enable_preprocessor': True, 'is_style_transfer': False, 'style_transfer_type': None, 'style_combine_mode': None, 'style_adain_strength': None, 'style_blocks': None, 'style_high_scale_start': None, 'style_high_scale_end': None, 'style_low_scale_start': None, 'style_low_scale_end': None, 'style_beta': None, 'style_value_mode': None, 'style_value_adain_strength': None, 'style_ref_value_mix': None, 'style_late_release': None, 'style_rope_offset': None, 'style_guidance_scale': None, 'use_input_image': False, 'preprocessor_params': None}
 
 
 CONTROLNET_PREPROCESSOR_DEFAULTS: Dict[str, Any] = {
@@ -979,6 +982,7 @@ IMAGE_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
         "steps": SENSENOVA_GENERATION_DEFAULTS["steps"],
         "cfg_scale": SENSENOVA_GENERATION_DEFAULTS["cfg_scale"],
     },
+    "moss_image": dict(MOSS_IMAGE_GENERATION_DEFAULTS),
     "qwen_image_21": dict(QWEN_IMAGE_21_GENERATION_DEFAULTS),
     "ming_image_01": dict(MING_IMAGE_01_GENERATION_DEFAULTS),
     "ming_image_01_layer": dict(MING_IMAGE_01_LAYER_DEFAULTS),
@@ -1195,65 +1199,21 @@ OUTPAINT_DEFAULTS: Dict[str, Any] = {
     # keeping the same seamless boundary. Both non-"exact" modes make the
     # preserved region NOT byte-identical to the input and emit a warning.
     "outpaint_preserve_mode": "exact",
-    # Honest outpaint preview (display-only; core.inference.custom_sampling's
-    # outpaint sampling loop): the loop pins pred_original_sample to the
-    # composite (1-M)*K + M*x0_hat before it reaches the preview/TAESD
-    # decoder, so mid-sampling previews can show a boundary line that the
-    # actual scheduler math (and the final saved image) never has. When true,
-    # the UNPINNED model prediction (x0_hat, pre-composite) is sent to the
-    # preview decoder INSTEAD, for outpaint generations only. Purely a preview
-    # substitution: scheduler.step() still uses the pinned composite
-    # unchanged, so the final saved image for a given seed is byte-identical
-    # regardless of this flag. False (default) preserves prior preview
-    # behavior.
+    # Display model clean estimates before keep projection; sampling is unchanged.
+    # Native flow semantics: docs/audits/MOSS_IMAGE_OUTPAINT_B1_2026_10.md.
     "outpaint_preview_unpinned_x0": False,
-    # B1 continuity fix (SD/SDXL only; core.inference.custom_sampling's
-    # outpaint_noise_init-gated x0-space projection injection): a weak
-    # low-frequency color/illumination correction applied to the generate
-    # region ONLY within a narrow collar near the preserved rect's boundary,
-    # active mid/late in the schedule. Nudges coarse chroma/illumination
-    # continuity across the seam without constraining composition/content
-    # far from it. 0 disables the correction entirely.
+    # SD/SDXL/MOSS generated-side low-frequency collar; zero disables color only.
     "outpaint_boundary_color_strength": 0.25,
-    # B2 continuity fix (SD/SDXL only; core.inference.custom_sampling's
-    # outpaint_noise_init-gated RePaint-style band-limited time-travel
-    # resampling): after completing a denoise step inside a mid-schedule band,
-    # jump back outpaint_jump_length steps by re-noising the WHOLE latent
-    # (keep + generate together, so the keep region becomes a correlated
-    # sample instead of an independently-pinned one) and re-denoise, repeating
-    # outpaint_resample_count times total per band segment. Re-exposes the
-    # generate region to the keep constraint while it is still malleable,
-    # fixing content divergence (invented/unrelated composition) that B1
-    # alone does not address. 1 disables resampling entirely (B1 only).
-    # Costs roughly 1.5-2x the requested step count in actual denoise passes.
-    # Only takes effect with a resample-compatible sampler (Euler, Euler
-    # Ancestral, DDIM, DDPM); other samplers fall back to B1 only.
+    # SD/SDXL/MOSS RePaint traversals; one disables revisits.
+    # MOSS native flow/history contract: docs/audits/MOSS_IMAGE_OUTPAINT_B2_2026_10.md.
     "outpaint_resample_count": 1,
     # B2 jump-back length ("u", in step indices) for each resample cycle.
     "outpaint_jump_length": 4,
-    # B3 continuity fix (SD/SDXL only; core.inference.custom_sampling's
-    # outpaint_noise_init-gated masked self-attention KV injection): reuses the
-    # existing StyleAligned/VSP-style reference-KV-injection machinery
-    # (core.inference.reference_style) with a noise-matched reference composite
-    # built from the preserved rect's own clean latents (not a user-supplied
-    # style image), restricted to KNOWN-region tokens via spatial masking, so
-    # the generate region's self-attention queries directly attend to the
-    # input's own clean features instead of only following the prompt --
-    # addressing content/style/palette divergence that persists even with B1+B2.
-    # Strength ("gamma") scales the injected reference Key/Value; 0 disables
-    # the mechanism entirely (default, until tuned).
+    # SD/SDXL/MOSS known-image attention references; zero skips capture/injection.
+    # Native joint/phase and host K/V contract: docs/audits/MOSS_IMAGE_OUTPAINT_B3_2026_10.md.
     "outpaint_reference_strength": 0.0,
-    # Boundary-outward commitment front (SD/SDXL only; EXPERIMENTAL; AUGMENTS
-    # B1's x0-space projection -- core.inference.custom_sampling's
-    # outpaint_noise_init-gated commit proximal): a distance-graded,
-    # low-frequency, EMA-anchored proximal that makes near-boundary generate
-    # cells commit their COARSE structure earlier in the schedule (following
-    # the preserved rect outward) than far-interior cells, approximating an
-    # autoregressive-in-space factorization of the generate region conditioned
-    # on the known content. Only the low-frequency band is committed (high-
-    # frequency detail keeps refining every step); this is a biased continuity
-    # regularizer, not an exact sampler change. 0 disables the proximal
-    # entirely (default; byte-identical to B1 alone).
+    # SD/SDXL/MOSS low-frequency commitment; zero preserves the base sampler.
+    # EMA/revisit contract: docs/audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md.
     "outpaint_commit_strength": 0.0,
     # Schedule progress (0-1) fraction at which boundary-touching generate
     # cells (distance 0) start committing.
@@ -2624,6 +2584,9 @@ DATASET_DEFAULTS: Dict[str, Any] = {
 VAE_SWAP_CALIBRATION_RESOLUTIONS = (128, 256, 512, 768, 1024, 1536)
 
 TRAINING_DEFAULTS: Dict[str, Any] = {
+    "moss_image_max_sequence_length": MOSS_IMAGE_OPTIONS["max_sequence_length"],
+    "moss_optimizer_warmstart_path": "",
+    "moss_adapter_initialization_path": "",
     # Dataset
     "dataset_configs": [],
     "run_name": None,
@@ -2852,7 +2815,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "base_resolutions": [1024],
     "bucket_strategy": "resize",
     "multi_resolution_mode": "max",
-    # Epoch-dynamic crop augmentation (SDXL only). Per (item, epoch), two independent
+    # Epoch-dynamic crop augmentation (SDXL/MOSS). Per (item, epoch), two independent
     # axes pick how the image is presented: crop (full image vs random crop) and bucket
     # size (largest-fitting vs smaller). Re-bucketed each epoch; forces onthefly_gpu
     # latent encoding (disk/swap caches cannot represent per-epoch crops). Defaults
@@ -3544,7 +3507,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_aug_injection_interval": 4,        # inject a Danbooru batch every N base batches
     "danbooru_aug_injection_ratio": 1.0,         # injection batch size = ratio x train batch_size
     # Collection / API settings.
-    "danbooru_aug_min_score": 0,
+    "danbooru_aug_min_score": 0,                  # 0 disables score filtering; signed nonzero values set a minimum
     "danbooru_aug_max_posts_per_query": 200,
     "danbooru_aug_api_interval": 1.4,            # Danbooru TOS rate limit (seconds)
     "danbooru_aug_dl_speed_kbps": 500,
@@ -3556,7 +3519,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_speed_min_slow_streak": 8,         # consecutive slow downloads to trip
     "danbooru_speed_min_slow_seconds": 90,       # ...sustained at least this long
     "danbooru_speed_cooldown_seconds": 3600,     # pause duration on trip
-    "danbooru_aug_buffer_size": None,            # None -> auto (max(32, 16 x batch_size))
+    "danbooru_aug_buffer_size": None,            # None or legacy 0 -> auto (max(32, 16 x batch_size))
     # Caption construction from the post's per-category tag fields.
     "danbooru_aug_include_rating_tag": False,    # prepend rating word (general/sensitive/...)
     "danbooru_aug_max_caption_tags": 0,          # 0 = keep all tags
@@ -3575,7 +3538,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_aug_tag_dropout_rate": 0.0,        # per-tag dropout probability (0-1)
     "danbooru_aug_tag_dropout_keep_first_n": 0,  # keep first N tags fixed (no dropout)
     "danbooru_aug_caption_dropout_rate": 0.0,    # probability to drop the whole caption (0-1)
-    "danbooru_aug_keep_tokens": 0,               # first N tokens immune to token dropout
+    "danbooru_aug_keep_tokens": 0,               # first N category-ordered tags protected from tag dropout
 }
 
 # Every consuming architecture mixes the dual loss normalized since e742e4c6 --
@@ -3663,6 +3626,8 @@ TRAINING_SAMPLE_DEFAULTS_BY_ARCH: Dict[str, Dict[str, Any]] = {
     "iris_3b": {"sample_steps": IRIS_3B_GENERATION_DEFAULTS["steps"],
                 "sample_cfg_scale": IRIS_3B_GENERATION_DEFAULTS["cfg_scale"],
                 "sample_sampler": IRIS_3B_GENERATION_DEFAULTS["sampler"]},
+    "moss_image": {"sample_steps": MOSS_IMAGE_GENERATION_DEFAULTS["steps"],
+                   "sample_cfg_scale": MOSS_IMAGE_GENERATION_DEFAULTS["cfg_scale"]},
     "_default": {
         "sample_steps": TRAINING_DEFAULTS["sample_steps"],
         "sample_cfg_scale": TRAINING_DEFAULTS["sample_cfg_scale"],
@@ -3776,6 +3741,7 @@ CFG_UNCOND_DROP_DEFAULTS_BY_ARCH: Dict[str, float] = {
 # dequantize 15.1 GiB of host RAM at load instead of 7.5
 # (SENSENOVA_TRAINING_DESIGN.md 6.2 defaults to the generation half).
 FULL_FINETUNE_TRAIN_TEXT_ENCODER_DEFAULTS_BY_ARCH: Dict[str, bool] = {
+    "moss_image": False,
     "_default": True,
     "sensenova": False,
     # H3 aligned Full keeps the caption conditioner frozen.

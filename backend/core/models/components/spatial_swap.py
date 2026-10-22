@@ -58,8 +58,12 @@ def artifact_metadata(model):
 def install(model, declaration):
     if declaration is not None:
         if declaration.get('channel_io') == 'target_channels_v1':
-            from core.models.anima.target_channel_io import AnimaTargetChannelIO
-            model.add_module(NAME, AnimaTargetChannelIO(declaration, model.model_channels, model.patch_spatial))
+            if type(model).__name__=='MOSSImageTransformer':
+                from core.models.moss_image.target_channel_io import MossTargetChannelIO
+                model.add_module(NAME,MossTargetChannelIO(declaration,model.config.dim))
+            else:
+                from core.models.anima.target_channel_io import AnimaTargetChannelIO
+                model.add_module(NAME, AnimaTargetChannelIO(declaration, model.model_channels, model.patch_spatial))
         else:
             model.add_module(NAME, SpatialAlignmentPair(declaration))
         if declaration.get('hidden_grid') is not None and hasattr(model, 'down_blocks') and hasattr(model, 'up_blocks'):
@@ -131,15 +135,16 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
     if seed is not None and handler.name=='sensenova' and 'fm_refiner' in model.fm_modules:
         refiner_spec=spec.replace(in_module='fm_modules.fm_refiner.stem',out_module='fm_modules.fm_refiner.out',in_repeat=2)
         refiner_seed=ProjectionSeed.capture(model,refiner_spec,old_channels)
-    direct = handler.name == 'anima'
-    source_weights = None
+    direct = handler.name in ('anima','moss_image')
+    source_weights = None;source_global=None
     if direct:
         declaration = dict(declaration, channel_io='target_channels_v1', output_prediction='sample_v1')
         if declaration.get('noise_policy') is not None:
             declaration['output_noise_disabled'] = True
         declaration.pop('passthrough', None)
-        source_weights = (model.x_embedder.proj[1].weight.detach().float().cpu().clone(),
-                          model.final_layer.linear.weight.detach().float().cpu().clone())
+        if handler.name=='moss_image':source_global=getattr(model,'moss_partition_global_adapter',None)
+        projections=(model.video_embedder,model.final_linear_video) if handler.name=='moss_image' else (model.x_embedder.proj[1],model.final_layer.linear)
+        source_weights=tuple(layer.weight.detach().float().cpu().clone() for layer in projections)
     plan = SpatialSwapPlan.build(declaration, patch_size=patch_size)
     finish_topology = None
     if trainer.config.get("dit_rewiring_spec") is not None:
@@ -168,6 +173,10 @@ def initialize_image_swap(trainer, resolved, *, handler, model, old_channels,
         pair = getattr(model, NAME)
         pair._pending_clean_initialization = True
         pair._source_weights, pair._model_ref = source_weights, weakref.ref(model)
+        if source_global is not None:
+            from core.models.moss_image.target_channel_io import allocate_global
+            allocate_global(model,source_global,declaration)
+            pair.__dict__['_source_global']=source_global
     setattr(trainer, pending_key, (old.to("cpu").requires_grad_(False).eval(), source_wiring))
     trainer.vae = NormalizedImageVAE(target, declaration)
     trainer.vae_identity = replace(resolved, state_dict=None)

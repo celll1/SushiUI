@@ -105,6 +105,7 @@ class TrainStepContext:
     use_condition_images: bool = False
     condition_images: Optional[torch.Tensor] = None
     condition_loss_weight_map: Optional[torch.Tensor] = None
+    loss_weight_map: Optional[torch.Tensor] = None
 
     # --- aligned CFG null condition (strategy §5) ---
     # CPU boolean [B], sampled ONCE per assembled optimization batch before any
@@ -222,13 +223,12 @@ class AdapterCapability:
     initial_dora: str
     supported: FrozenSet[Tuple[str, bool]]
     refusals: Mapping[Tuple[str, bool], str]
-    #: LoHa/LoKr/DoRA over a weight-only quantized base. Says nothing about
+    #: Additive LoHa/LoKr over a weight-only quantized base. Says nothing about
     #: ordinary LoRA, which IS allowed over one in both generation and training
     #: (``core.adapters.is_lora_wrappable_linear``; ``reject_quantized_base``
     #: gates full fine-tuning and exempts LoRA on purpose). True only where the
-    #: architecture has no dense configuration, so enabling the family at all
-    #: IS the quantized-base case; ``quantized_base_reason`` carries the scope
-    #: either way.
+    #: architecture has verified the quantized-base case independently;
+    #: ``quantized_base_reason`` carries its accepted scope; decomposition is layer-gated.
     quantized_base_additive_family: bool
     quantized_base_reason: str = ""
     #: "Yes, later gate", read on the TRAINING axis: the family generates here
@@ -449,6 +449,11 @@ class ArchHandler(ABC):
     #: training. This is narrower than merely having image tokens.
     supports_dit_partition_training: bool = False
 
+    def forward_backward_context(self,trainer):
+        """Keep transfer leases alive through one complete forward/backward attempt."""
+        from contextlib import nullcontext
+        return nullcontext()
+
     def dit_partition_adapter(self):
         return None
 
@@ -526,6 +531,9 @@ class ArchHandler(ABC):
     #: ``ops/sd_sdxl_ops.py`` use opposite ends of the sampler range).
     timestep_convention: str = "t0"
 
+    def validate_runtime_latent(self, trainer, value) -> None:
+        raise ValueError('This architecture has no checkpoint encoding-buffer geometry contract')
+
     def activation_dispatch_workload(self, trainer: Any, latents: torch.Tensor):
         """Override memory geometry when backward visits regions sequentially."""
         return None
@@ -571,36 +579,21 @@ class ArchHandler(ABC):
     #: hardcoding a literal per call site.
     velocity_sign: Optional[str] = None
 
-    #: Whether this architecture's ``train_step`` folds
-    #: ``trainer.reconstruction_loss_weight`` into the loss. ``False`` -- the
-    #: unset default -- makes ``BaseTrainer._warn_unused_loss_weighting_keys``
-    #: report a configured weight as dropped instead of dropping it silently.
-    #: Orthogonal to the run's forward: a ControlNet run never consumes the
-    #: weight whatever this says, because its forward is
-    #: ``train_step_controlnet``. Pinned against ``ops/`` by
-    #: ``unused_loss_regularization_warning_test.py``.
+    # Opt-in continuation of named gradients, RNG and encoding buffers.
+    training_runtime_contract: Optional[str] = None
+
+    #: Whether native training consumes reconstruction mixing; Control dispatch is checked separately.
     consumes_reconstruction_loss_weight: bool = False
 
-    #: Whether this architecture's ``train_step`` folds the crop-decode
-    #: auxiliary loss (``ops/crop_decode_loss.compute_crop_decode_loss``) into
-    #: the loss. ``False`` -- the unset default -- suppresses the "Crop decode
-    #: auxiliary loss: ENABLED" line and reports the configured weight as
-    #: dropped instead. Same forward caveat as above: a ControlNet run never
-    #: consumes it. Pinned against ``ops/`` by
-    #: ``unused_loss_regularization_warning_test.py``.
+    #: Whether native training folds the shared crop-decode loss in.
     consumes_crop_decode_loss: bool = False
+    #: Native Control dispatch may opt in; the SD/SDXL Control forward does not.
+    consumes_control_crop_decode_loss: bool = False
 
-    #: Whether this architecture's ``train_step`` hands the convergence
-    #: diagnostics a decodable single-step x_0. The one producer is
-    #: ``ops/crop_decode_loss.compute_crop_decode_loss``, so this is true exactly
-    #: of the architectures that reach that op -- under the widened
-    #: ``crop_decode_or_x0_capture_needed`` gate, not the crop-decode weight.
-    #: ``False`` -- the unset default -- makes ``train()`` say so on the
-    #: "Convergence diagnostics: ENABLED" line rather than promise latent
-    #: metrics that cannot appear. Same forward caveat as above: a ControlNet
-    #: run supplies nothing on any architecture. Pinned against ``ops/`` by
-    #: ``convergence_diagnostics_test.py``.
+    #: Whether the diagnostics gate produces a decoder-domain x0; crop loss alone does not imply this.
     supplies_predicted_latent: bool = False
+    #: Native Control forwards can supply their own paired diagnostics.
+    supplies_control_predicted_latent: bool = False
 
     #: At which stage this architecture can build the SAME null condition its
     #: inference CFG uncond branch uses, or ``None`` when it cannot build one at
@@ -623,6 +616,7 @@ class ArchHandler(ABC):
     #: This is a capability declaration, not the implementation: a handler that
     #: sets a collated/encode stage must also override its named hook.
     cfg_null_stage: Optional[str] = None
+    caption_null_per_mnt: bool = False
 
     #: Whether this handler's ``generate_sample`` actually forwards
     #: ``SampleContext.step_progress_callback`` into the arch's sample loop.
@@ -834,6 +828,9 @@ class ArchHandler(ABC):
         """
         self._reject_cfg_null("apply_cfg_null_collated", "collated")
 
+    def apply_caption_null_per_mnt(self,trainer,conditioning,mask,labels):
+        raise NotImplementedError('Per-MNT caption-null selection requires an architecture implementation')
+
     def guidance_null_condition(self, trainer):
         """For the guidance-target teacher: ``(conditioning, auxiliary)`` rows ->
         the same rows as the inference null, through this stage's own rewrite.
@@ -921,6 +918,9 @@ class ArchHandler(ABC):
         """Was ``train_step_<arch>`` (base_trainer.py:6155-8071).
         Returns (loss, pred_loss, recon_loss) — identical contract to today."""
         raise NotImplementedError
+
+    def sample_metadata(self, trainer, sample):
+        return {}
 
     @abstractmethod
     def sample(self, trainer, sample_ctx: SampleContext):

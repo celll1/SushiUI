@@ -82,7 +82,7 @@ def test_api_default_and_config_preserve_explicit_checkpoint_placement():
     from core.training.training_config import _build_train_section
     assert TrainingRunCreateRequest.model_fields['dit_gradient_checkpointing_policy'].default == TRAINING_DEFAULTS['dit_gradient_checkpointing_policy']
     values=dict(training_method='full_finetune',train_unet=True,dit_gradient_checkpointing_policy='token_grid')
-    for architecture in ('anima','qwen_image_21','ming_image_01'):
+    for architecture in ('anima','qwen_image_21','ming_image_01','moss_image'):
         section=_build_train_section(values,total_steps=1,epochs=None,train_unet=True,train_text_encoder=False,arch=architecture)
         assert section['dit_gradient_checkpointing_policy']=='token_grid'
     with pytest.raises(ValueError,match='unsupported'):

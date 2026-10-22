@@ -66,6 +66,9 @@ class CompositeAdapterLayer(nn.Module):
         self._names: List[str] = []
         self._active: Dict[str, bool] = {}
         self._strengths: Dict[str, Optional[float]] = {}
+        self._base_execution_requests = {}
+        self._base_execution_modules = nn.ModuleDict()
+        self._base_execution_serial = 0
 
     @classmethod
     def attach(cls, parent: nn.Module, slot: Union[str, int]) -> "CompositeAdapterLayer":
@@ -197,8 +200,35 @@ class CompositeAdapterLayer(nn.Module):
         self._index(name)
         return self._active[name]
 
+    def add_base_execution(self,name,policy,enabled,*,executor=None):
+        if name in self._base_execution_requests:raise ValueError('Duplicate base execution owner')
+        if not isinstance(policy,str) or not callable(enabled):raise TypeError('Invalid base execution policy')
+        key=None
+        if executor is None:
+            if not callable(getattr(self.original_module,'forward_adapter_base',None)):
+                raise TypeError('Base execution requires a supporting base or executor')
+        else:
+            if not isinstance(executor,nn.Module):raise TypeError('Base executor must be a Module')
+            key=next((key for key,module in self._base_execution_modules.items() if module is executor),None)
+            if key is None:
+                key=f'base_{self._base_execution_serial}';self._base_execution_serial+=1
+                self._base_execution_modules[key]=executor
+        self._base_execution_requests[name]=(policy,enabled,key)
+
+    def remove_base_execution(self,name):
+        request=self._base_execution_requests.pop(name,None)
+        if request is not None and request[2] is not None:
+            key=request[2]
+            if not any(item[2]==key for item in self._base_execution_requests.values()):
+                del self._base_execution_modules[key]
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        out = self.original_module(x)
+        active=[item for item in self._base_execution_requests.values() if item[1]()]
+        policies={item[0] for item in active}
+        if len(policies)>1:raise ValueError('Active adapters request conflicting base execution policies')
+        if not active:out=self.original_module(x)
+        elif active[0][2] is None:out=self.original_module.forward_adapter_base(x,active[0][0])
+        else:out=self._base_execution_modules[active[0][2]](x)
         delta = None
         for name, branch in zip(self._names, self.branches):
             if not self._active[name]:

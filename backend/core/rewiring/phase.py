@@ -2,7 +2,38 @@
 import torch
 from torch import nn
 
-from core.block_ops.modules import pack, unpack
+from torch.nn import functional as F
+
+def pack(value, height, width, factor, origin=(0, 0)):
+    """Keep phases and a validity mask; anchor phase zero to the full canvas."""
+    if value.ndim < 3 or value.shape[1] != height*width or min(height, width) < 1:
+        raise ValueError('Block operator requires a rectangular image token grid')
+    top, left = (int(v) % factor for v in origin)
+    bottom, right = (-(height+top)) % factor, (-(width+left)) % factor
+    tail = value.shape[2:]
+    grid = value.reshape(value.shape[0], height, width, -1).movedim(-1, 1)
+    if top or left or bottom or right:
+        grid = F.pad(grid, (left, right, top, bottom))
+    grid = grid.movedim(1, -1)
+    ph, pw = grid.shape[1]//factor, grid.shape[2]//factor
+    grouped = grid.reshape(value.shape[0], ph, factor, pw, factor, *tail)
+    grouped = grouped.permute(0, 1, 3, 2, 4, *range(5, grouped.ndim)).reshape(value.shape[0], ph*pw, factor*factor, *tail)
+    valid = torch.ones(1, 1, height, width, device=value.device, dtype=torch.bool)
+    valid = F.pad(valid, (left, right, top, bottom)).reshape(1, ph, factor, pw, factor)
+    valid = valid.permute(0, 1, 3, 2, 4).reshape(ph*pw, factor*factor)
+    return grouped, valid, (height, width, ph, pw, top, left, factor)
+
+
+def unpack(value, layout):
+    height, width, ph, pw, top, left, factor = layout
+    tail = value.shape[3:]
+    grid = value.reshape(value.shape[0], ph, pw, factor, factor, *tail)
+    grid = grid.permute(0, 1, 3, 2, 4, *range(5, grid.ndim))
+    grid = grid.reshape(value.shape[0], ph*factor, pw*factor, *tail)
+    return grid[:, top:top+height, left:left+width].reshape(value.shape[0], height*width, *tail)
+
+
+
 
 NAME = 'rewiring_phase_lift'
 
@@ -29,24 +60,32 @@ def detail_image(value, height, width):
     return unpack(grouped,(height,width,height//2,width//2,0,0,2))
 
 
-def execute(entry, index, context, execute_block, extensions, module, accepts_grid):
+def execute(entry, index, context, execute_block, extensions, module):
     h, w = entry['grid']
     low_h, low_w = h//2, w//2
+    prefix=entry.get('phase_prefix',0)
+    text=entry.get('phase_text')
     current = entry['phase_mean']
     if extensions is not None:
-        current = extensions.before(index, current, 0, low_h, low_w)
+        combined=extensions.before(index,torch.cat((text,current),1) if prefix else current,prefix,low_h,low_w)
+        text,current=(combined[:,:prefix],combined[:,prefix:]) if prefix else (text,combined)
     detail = entry['phase_detail']
     incoming = (broadcast(current, h, w).float() + module.inputs[str(index)].float().tanh()*detail_image(detail,h,w)).to(current.dtype)
-    output = execute_block(index, incoming, context, **(dict(grid=(h,w,0)) if accepts_grid else {}))
+    if prefix:incoming=torch.cat((text,incoming),1)
+    output = execute_block(index,incoming,context)
+    text=output[:,:prefix] if prefix else text
     if output.shape != incoming.shape:
         raise ValueError('Phase-lift block changed the fine image grid')
-    delta = output.float()-incoming.float()
+    delta = output[:,prefix:].float()-incoming[:,prefix:].float()
     entry['phase_detail'] = detail + detail_coefficients(delta,h,w)
-    current = mean(output, h, w)
+    current = mean(output[:,prefix:], h, w)
     if extensions is not None:
-        current = extensions.after(index, current, 0, low_h, low_w)
+        combined=extensions.after(index,torch.cat((text,current),1) if prefix else current,prefix,low_h,low_w)
+        text,current=(combined[:,:prefix],combined[:,prefix:]) if prefix else (text,combined)
     entry['phase_mean'] = current
-    return (broadcast(current,h,w).float()+detail_image(entry['phase_detail'],h,w)).to(output.dtype)
+    entry['phase_text'] = text
+    image=(broadcast(current,h,w).float()+detail_image(entry['phase_detail'],h,w)).to(output.dtype)
+    return torch.cat((text,image),1) if prefix else image
 
 
 class PhaseLift(nn.Module):
@@ -64,10 +103,7 @@ def install(model, spec):
         if hasattr(model, NAME):
             delattr(model, NAME)
         return
-    from core.block_ops.ports import PORTS
-    body, attention = PORTS[spec['architecture']]
-    native = getattr(getattr(model, body)[0], attention)
-    width = native.output_proj.in_features if spec['architecture']=='anima' else native.to_out[0].in_features
+    width = model.config.dim if spec['architecture']=='moss_image' else model.blocks[0].self_attn.output_proj.in_features
     expected = {str(i) for r in spec['regions'] if r['id'] in regions for i in range(r['start_block'], r['end_block'])}
     existing = getattr(model, NAME, None)
     if existing is not None:
@@ -78,7 +114,7 @@ def install(model, spec):
     model.add_module(NAME, PhaseLift(spec, width).to(device=reference.device, dtype=reference.dtype))
 
 
-def validate_loaded(model, missing, unexpected):
+def validate_loaded(model, missing=(), unexpected=()):
     if any(NAME+'.' in key for key in (*missing, *unexpected)):
         raise ValueError('Phase-lift structural weights are missing or unexpected')
     module = getattr(model, NAME, None)

@@ -201,3 +201,857 @@ test('progress SSE remains dynamic, forwards events and closes its socket on can
   await reader.cancel();
   assert.equal(sockets[0].closed, true);
 });
+
+test('training create/edit errors render FastAPI validation arrays as text without raw input', () => {
+  const { trainingRequestError } = load('components/training/trainingRequestError.ts');
+  const error = { response: { data: { detail: [
+    { loc: ['body'], msg: 'MOSS initializer requires a MOSS-Image base artifact', input: { private: 'raw-prompt' } },
+    { loc: ['body', 'dataset_configs', 0, 'weight'], msg: 'Input should be positive', ctx: { private: 'raw-context' } },
+    { loc: ['body'], msg: 'MOSS initializer requires a MOSS-Image base artifact' },
+  ] } } };
+  const message = trainingRequestError(error, 'Failed to create training run');
+  assert.equal(message, 'MOSS initializer requires a MOSS-Image base artifact; dataset_configs.0.weight: Input should be positive');
+  const React = require('react');
+  const { renderToStaticMarkup } = require('react-dom/server');
+  const html = renderToStaticMarkup(React.createElement('p', null, message));
+  assert(html.includes('requires a MOSS-Image base artifact'));
+  assert(!html.includes('raw-prompt') && !html.includes('raw-context'));
+});
+
+test('training errors preserve string details and fall back through malformed validation payloads', () => {
+  const { trainingRequestError: message } = load('components/training/trainingRequestError.ts');
+  assert.equal(message({ response: { data: { detail: '  worker busy  ' } } }, 'fallback'), 'worker busy');
+  assert.equal(message({ response: { data: { detail: [{ input: 'private' }], message: 'server failed' } } }, 'fallback'), 'server failed');
+  assert.equal(message(new Error('network failed'), 'fallback'), 'network failed');
+  for (const error of [null, undefined, {}, { response: { data: { detail: [null, {}, false] } } }]) {
+    assert.equal(message(error, 'fallback'), 'fallback');
+  }
+});
+
+test('training create/edit catch uses the validation error formatter', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/TrainingConfig.tsx'), 'utf8');
+  assert(source.includes('setError(trainingRequestError(err, editRunId ? "Failed to update training run" : "Failed to create training run"))'));
+});
+
+test('effective Color Flatten status reads structured and flat PNG receipts without changing requests', () => {
+  const { colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { color_flatten: { strength: 65, applied } } };
+    for (const receipt of [actual, JSON.stringify(actual)]) {
+      const parameters = { color_flatten_strength: 65, moss_image_actual: receipt };
+      const before = JSON.stringify(parameters);
+      assert.equal(colorFlattenWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+});
+
+test('unknown or malformed postprocessing metadata stays unknown instead of inventing application', () => {
+  const { colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: 'null' },
+    { moss_image_actual: [] }, { moss_image_actual: { postprocessing: { color_flatten: { applied: 'false' } } } }]) {
+    assert.equal(colorFlattenWasApplied(parameters), undefined);
+  }
+});
+
+test('gallery identifies requested but unapplied Color Flatten', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(source.includes('colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('all edit transports preserve explicit boolean options and defer omitted defaults to the server', async () => {
+  const sent = [];
+  const client = {
+    interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; },
+  };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } },
+    './websocket': { wsClient: { isConnected: () => false } },
+    './attentionSettings': {
+      resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit',
+      resolveGlobalAttentionMethod: value => value ?? 'normal',
+    },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const key of ['img2img_fix_steps', 'vae_drift_correction']) for (const value of [true, false, undefined, null]) {
+    const params = { prompt: 'a cat', [key]: value };
+    for (const [name, url, args] of [
+      ['generateImg2Img', '/generate/img2img', [params, image]],
+      ['generateInpaint', '/generate/inpaint', [params, image, image]],
+      ['generateOutpaint', '/generate/outpaint', [params, image]],
+    ]) {
+      await api[name](...args);
+      const actual = sent.at(-1);
+      assert.equal(actual.url, url);
+      assert.equal(actual.form.get(key), value == null ? null : String(value));
+      assert.equal(params[key], value);
+    }
+  }
+});
+
+test('effective drift status reads structured and flat PNG receipts without changing requested flags', () => {
+  const { vaeDriftCorrectionWasApplied, colorFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { vae_drift_correction: { enabled: true, applied }, color_flatten: { applied: !applied } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { vae_drift_correction: true, moss_image_actual: value };
+      const before = JSON.stringify(parameters);
+      assert.equal(vaeDriftCorrectionWasApplied(parameters), applied);
+      assert.equal(colorFlattenWasApplied(parameters), !applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+});
+
+test('malformed or missing drift receipts stay unknown and do not borrow another effect status', () => {
+  const { vaeDriftCorrectionWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: 'null' },
+    { moss_image_actual: [] }, { moss_image_actual: { postprocessing: { color_flatten: { applied: true } } } },
+    { moss_image_actual: { postprocessing: { vae_drift_correction: { applied: 'false' } } } }]) {
+    assert.equal(vaeDriftCorrectionWasApplied(parameters), undefined);
+  }
+});
+
+test('gallery identifies requested drift correction that was not applied', () => {
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(source.includes('vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('masked fill preserves zero numeric values and lets omitted fields use server defaults', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': { wsClient: { isConnected: () => false } },
+    './attentionSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? { prompt: 'a cat', inpaint_fill_mode: 'noise', inpaint_fill_strength: 0, inpaint_blur_strength: 0 } : { prompt: 'a cat' };
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).form.get('inpaint_fill_mode'), supplied ? 'noise' : null);
+      assert.equal(sent.at(-1).form.get('inpaint_fill_strength'), supplied ? '0' : null);
+      assert.equal(sent.at(-1).form.get('inpaint_blur_strength'), supplied ? '0' : null);
+    }
+  }
+});
+
+test('fill application reads its own root receipt without borrowing decode statuses', () => {
+  const { inpaintFillWasApplied, vaeDriftCorrectionWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { inpaint_fill: { mode: 'noise', applied }, postprocessing: { vae_drift_correction: { applied: !applied } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { inpaint_fill_mode: 'noise', moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(inpaintFillWasApplied(parameters), applied);
+      assert.equal(vaeDriftCorrectionWasApplied(parameters), !applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' },
+    { moss_image_actual: { postprocessing: { inpaint_fill: { applied: true } } } },
+    { moss_image_actual: { inpaint_fill: { applied: 'false' } } }]) assert.equal(inpaintFillWasApplied(parameters), undefined);
+});
+
+test('fill controls preserve zero on render and gallery marks an unapplied request', () => {
+  const panel = fs.readFileSync(path.join(sourceRoot, 'components/generation/InpaintPanel.tsx'), 'utf8');
+  assert(panel.includes('value={params.inpaint_fill_strength ?? DEFAULT_PARAMS.inpaint_fill_strength}'));
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('generation compile transport preserves false and omission across all four operations', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const value of [true, false, undefined]) {
+    const params = { prompt: 'a cat', use_torch_compile: value };
+    for (const [name, args] of [['generateTxt2Img', [params]], ['generateImg2Img', [params, image]],
+      ['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).get('use_torch_compile'), value === undefined ? null : String(value));
+    }
+  }
+});
+
+test('generation compile status reads effective execution without changing requests', () => {
+  const { generationCompileWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { torch_compile: { enabled: true, applied, restored: true } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { use_torch_compile: true, moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(generationCompileWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' },
+    { moss_image_actual: { torch_compile: { applied: 'false' } } },
+    { moss_image_actual: { postprocessing: { torch_compile: { applied: true } } } }]) {
+    assert.equal(generationCompileWasApplied(parameters), undefined);
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('generationCompileWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('in-loop flatten transport omits unspecified options and preserves explicit settings', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const enabled of [true, false, undefined]) {
+    const params = enabled === undefined ? { prompt: 'a cat' } :
+      { prompt: 'a cat', flatten_in_loop: enabled, flatten_in_loop_last_steps: 1, flatten_in_loop_min_region: .005 };
+    for (const [name, args] of [['generateTxt2Img', [params]], ['generateImg2Img', [params, image]],
+      ['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.equal(sent.at(-1).get('flatten_in_loop'), enabled === undefined ? null : String(enabled));
+      assert.equal(sent.at(-1).get('flatten_in_loop_last_steps'), enabled === undefined ? null : '1');
+      assert.equal(sent.at(-1).get('flatten_in_loop_min_region'), enabled === undefined ? null : '0.005');
+    }
+  }
+});
+
+test('in-loop flatten reads image-specific actual status and retains unknown historical receipts', () => {
+  const { inLoopFlattenWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { postprocessing: { flatten_in_loop: { applied, batch_applied: true } } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { flatten_in_loop: true, moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(inLoopFlattenWasApplied(parameters), applied);
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{bad' },
+    { moss_image_actual: { postprocessing: { color_flatten: { applied: true } } } },
+    { moss_image_actual: { postprocessing: { flatten_in_loop: { applied: 'false' } } } }]) {
+    assert.equal(inLoopFlattenWasApplied(parameters), undefined);
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('inLoopFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+});
+
+test('all four panels describe MOSS flatten support and render schema-derived settings', () => {
+  for (const name of ['Txt2ImgPanel', 'Img2ImgPanel', 'InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+    assert(source.includes('Supported by SD/SDXL and MOSS.'));
+    assert(source.includes('params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps'));
+    assert(source.includes('params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region'));
+  }
+});
+
+test('regional prompt transports preserve empty text and zero strength and omit unspecified defaults', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? { prompt: 'a cat', region_prompt: '', region_negative_prompt: 'bad',
+      region_prompt_strength: 0, region_prompt_method: 'attention', region_mask_feather: 0 } : { prompt: 'a cat' };
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      const expected = supplied ? ['', 'bad', '0', 'attention', '0'] : [null, null, null, null, null];
+      assert.deepEqual(['region_prompt', 'region_negative_prompt', 'region_prompt_strength', 'region_prompt_method', 'region_mask_feather'].map(key => sent.at(-1).get(key)), expected);
+    }
+  }
+});
+
+test('regional requested versus effective method remains visible without mutating saved parameters', () => {
+  const { regionalPromptWasApplied, regionalEffectiveMethod } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { regional_prompt: { applied, requested_method: 'attention', effective_method: 'cfg' } };
+    for (const value of [actual, JSON.stringify(actual)]) {
+      const parameters = { region_prompt_method: 'attention', moss_image_actual: value }; const before = JSON.stringify(parameters);
+      assert.equal(regionalPromptWasApplied(parameters), applied);assert.equal(regionalEffectiveMethod(parameters), 'cfg');
+      assert.equal(JSON.stringify(parameters), before);
+    }
+  }
+  for (const parameters of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: { regional_prompt: { applied: 'false', effective_method: 'invalid' } } }]) {
+    assert.equal(regionalPromptWasApplied(parameters), undefined);assert.equal(regionalEffectiveMethod(parameters), undefined);
+  }
+});
+
+test('regional controls explain MOSS methods and render schema-owned numeric defaults', () => {
+  for (const name of ['InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${name}.tsx`), 'utf8');
+    assert(source.includes('Attention appends read-only caption K/V with a spatial log-bias and no extra DiT forward.'));
+    assert(!source.includes('Attention (uses Spatial CFG)'));
+    assert(source.includes('params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength'));
+    assert(source.includes('params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather'));
+  }
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('regionalPromptWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""'));
+  assert(viewer.includes('regionalEffectiveMethod(selectedImage.parameters)'));
+});
+
+test('seam controls omit unspecified transport values and preserve explicit zeros', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', {
+    axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+    './trainingCapabilities': {},
+  });
+  const keys = ['strength', 'depth', 'end', 'saliency', 'max_area'].map(key => `seam_structure_${key}`);
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  for (const supplied of [true, false]) {
+    const params = supplied ? Object.fromEntries(keys.map(key => [key, 0])) : {};
+    for (const [name, args] of [['generateInpaint', [params, image, image]], ['generateOutpaint', [params, image]]]) {
+      await api[name](...args);
+      assert.deepEqual(keys.map(key => sent.at(-1).get(key)), keys.map(() => supplied ? '0' : null));
+    }
+  }
+});
+
+test('MOSS seam metadata reports actual per-image application and controls use loaded defaults', () => {
+  const { seamStructureWasApplied } = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true, false]) {
+    const actual = { seam_structure: { applied } };
+    for (const value of [actual, JSON.stringify(actual)]) assert.equal(seamStructureWasApplied({ moss_image_actual: value }), applied);
+  }
+  for (const value of [null, {}, { moss_image_actual: '{broken' }, { moss_image_actual: { seam_structure: { applied: 'false' } } }]) {
+    assert.equal(seamStructureWasApplied(value), undefined);
+  }
+  for (const panel of ['InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, `components/generation/${panel}.tsx`), 'utf8');
+    for (const key of ['strength', 'depth', 'end', 'saliency', 'max_area']) {
+      assert(source.includes(`params.seam_structure_${key} ?? DEFAULT_PARAMS.seam_structure_${key}`));
+    }
+    assert(source.includes('MOSS depth counts packed latent cells'));
+  }
+});
+
+test('depth preview forwards phase selections and uses schema-owned settings', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, body) { sent.push({ url, body }); return { data: { architecture: 'moss_image' } }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': {}, './trainingCapabilities': {} });
+  const options = { model_path: 'source', remove: [], insert: [], phase_regions: ['middle'] };
+  await api.previewDepthConversion(options);
+  assert.deepEqual(sent[0], { url: '/models/depth/preview', body: options });
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/DepthConversionPanel.tsx'), 'utf8');
+  assert(source.includes('phase_regions:options.phase_regions'));
+  assert(source.includes('setSettings(JSON.stringify(value.defaults,null,2))'));
+  assert(source.includes('hidden/FFNはfine gridのコスト'));
+});
+
+test('phase activation graph names retained FP32 details and distinguishes size equivalents', () => {
+  const graph = load('components/common/DiTRewiringGraph.tsx', {}, 'ActivationSummary');
+  const layout = { entries: ['phase_initial_detail', 'phase_live_detail'].map(kind => ({
+    id: 'middle', kind, stream: 'main', elements: 48, capture_phase: 'before', capture_block: 1, release_before_block: 3,
+  })), streams: [{ stream: 'main', peak_elements: 96, peak_phase: 'before', peak_block: 1 }] };
+  const rendered = JSON.stringify(graph.helpers.ActivationSummary({ layout, stream: 'main' }));
+  assert(rendered.includes('Initial phase detail (FP32)'));
+  assert(rendered.includes('Live phase detail (FP32)'));
+  assert(rendered.includes('BF16 equivalent MiB'));
+});
+test('operator conversion forwards declarations and explicit disabled ridge', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, body) { sent.push({url, body}); return { data: {} }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {}, './globalGenerationSettings': {}, './trainingCapabilities': {} });
+  const preview = {model_path: 'source', remove: [], insert: [], replace: [{block: 1, kind: 'phase_cnn_attention', factor: 3, rank: 7}]};
+  await api.previewDepthConversion(preview);
+  const conversion = {...preview, output_name: 'converted', operator_linear: false};
+  await api.startDepthConversion(conversion);
+  assert.deepEqual(sent.map(item => item.body), [preview, conversion]);
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/training/DepthConversionPanel.tsx'), 'utf8');
+  assert(source.includes('replace:options.replace'));
+  assert(source.includes('target_operators'));
+});
+test('BDR transport preserves zeros and omits absent expert values', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return {data: {success: true}}; } };
+  const api = load('utils/api.ts', { axios: {default: {create: () => client}}, './websocket': {},
+    './globalGenerationSettings': {resolveGlobalAttentionType: value => value ?? 'normal', resolveGlobalAttentionImpl: value => value ?? 'conduit',resolveGlobalAttentionMethod: value => value ?? 'normal'}, './trainingCapabilities': {} });
+  const image = new Blob(['fixture'], {type:'image/png'});
+  const keys = ['strength','width','noise','full_until','end','paste'].map(key => `boundary_relax_${key}`);
+  for (const supplied of [true,false]) {
+    const params = supplied ? Object.fromEntries(keys.map(key => [key,key.endsWith('paste') ? 'exact' : 0])) : {};
+    for (const [name,args] of [['generateInpaint',[params,image,image]],['generateOutpaint',[params,image]]]) {
+      await api[name](...args);
+      assert.deepEqual(keys.map(key => sent.at(-1).get(key)),keys.map(key => supplied ? key.endsWith('paste') ? 'exact' : '0' : null));
+    }
+  }
+  const {boundaryRelaxationWasApplied} = load('utils/postprocessingMetadata.ts');
+  for (const applied of [true,false]) for (const actual of [{boundary_relaxation:{applied}},JSON.stringify({boundary_relaxation:{applied}})])
+    assert.equal(boundaryRelaxationWasApplied({moss_image_actual:actual}),applied);
+  assert.equal(boundaryRelaxationWasApplied({}),undefined);
+});
+test('outpaint reconciliation transport honors server defaults and explicit false/zero', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  const options={outpaint_seam_fix:false,outpaint_seam_membrane:false,outpaint_seam_membrane_band:0,outpaint_seam_tone_strength:0,
+    outpaint_seam_tone_band:0,outpaint_seam_offset_prop:0,outpaint_paste_feather_px:0,outpaint_preserve_mode:'exact'};
+  await api.generateOutpaint({},image);await api.generateOutpaint(options,image);
+  for (const [key,value] of Object.entries(options)){assert.equal(sent[0].get(key),null);assert.equal(sent[1].get(key),String(value));}
+  const {outpaintReconciliationWasApplied,outpaintEffectivePreserveMode}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]){
+    const actual={outpaint_reconciliation:{applied,effective_preserve_mode:'vae_reconstruct'}};
+    for(const data of [actual,JSON.stringify(actual)]){
+      assert.equal(outpaintReconciliationWasApplied({moss_image_actual:data}),applied);
+      assert.equal(outpaintEffectivePreserveMode({moss_image_actual:data}),'vae_reconstruct');
+    }
+  }
+  assert.equal(outpaintEffectivePreserveMode({moss_image_actual:{outpaint_reconciliation:{effective_preserve_mode:'invalid'}}}),undefined);
+});
+
+test('outpaint B1 and unpinned preview preserve server defaults and effective receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_boundary_color_strength:0,outpaint_preview_unpinned_x0:false},image);
+  assert.equal(sent[0].get('outpaint_boundary_color_strength'),null);assert.equal(sent[0].get('outpaint_preview_unpinned_x0'),null);
+  assert.equal(sent[1].get('outpaint_boundary_color_strength'),'0');assert.equal(sent[1].get('outpaint_preview_unpinned_x0'),'false');
+  const {outpaintContinuityWasApplied,outpaintUnpinnedPreviewWasApplied}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const value of [{outpaint_continuity:{applied,preview:{applied}}},JSON.stringify({outpaint_continuity:{applied,preview:{applied}}})]){
+    assert.equal(outpaintContinuityWasApplied({moss_image_actual:value}),applied);
+    assert.equal(outpaintUnpinnedPreviewWasApplied({moss_image_actual:value}),applied);
+  }
+  assert.equal(outpaintContinuityWasApplied({}),undefined);
+});
+
+test('outpaint B2 uses server defaults, explicit counts and persisted visit receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_resample_count:3,outpaint_jump_length:2},image);
+  assert.equal(sent[0].get('outpaint_resample_count'),null);assert.equal(sent[0].get('outpaint_jump_length'),null);
+  assert.equal(sent[1].get('outpaint_resample_count'),'3');assert.equal(sent[1].get('outpaint_jump_length'),'2');
+  const {outpaintResamplingWasApplied,outpaintResamplingVisits}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{outpaint_resampling:{applied,completed_visits:14,planned_visits:14}},JSON.stringify({outpaint_resampling:{applied,completed_visits:14,planned_visits:14}})]){
+    assert.equal(outpaintResamplingWasApplied({moss_image_actual:actual}),applied);assert.equal(outpaintResamplingVisits({moss_image_actual:actual}),'14/14');
+  }
+  assert.equal(outpaintResamplingVisits({moss_image_actual:{outpaint_resampling:{completed_visits:2,planned_visits:1}}}),undefined);
+  assert.equal(outpaintResamplingVisits({}),undefined);
+});
+
+test('outpaint commitment controls preserve schema defaults and explicit zero', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  const options={outpaint_commit_strength:0,outpaint_commit_near:0,outpaint_commit_far:1,outpaint_commit_distance:16};
+  await api.generateOutpaint({},image);await api.generateOutpaint(options,image);
+  for(const [key,value] of Object.entries(options)){assert.equal(sent[0].get(key),null);assert.equal(sent[1].get(key),String(value));}
+  const {outpaintCommitFrontWasApplied}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{commit_front:{applied}},JSON.stringify({commit_front:{applied}})])
+    assert.equal(outpaintCommitFrontWasApplied({moss_image_actual:actual}),applied);
+  assert.equal(outpaintCommitFrontWasApplied({}),undefined);
+});
+
+test('outpaint B3 honors schema defaults, explicit zero and actual capture receipts', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_reference_strength:0},image);await api.generateOutpaint({outpaint_reference_strength:.6},image);
+  assert.equal(sent[0].get('outpaint_reference_strength'),null);assert.equal(sent[1].get('outpaint_reference_strength'),'0');assert.equal(sent[2].get('outpaint_reference_strength'),'0.6');
+  const {outpaintReferenceWasApplied,outpaintReferenceCaptureCount}=load('utils/postprocessingMetadata.ts');
+  for(const applied of [true,false]) for(const actual of [{outpaint_reference:{applied,capture_evaluations:4}},JSON.stringify({outpaint_reference:{applied,capture_evaluations:4}})]){
+    assert.equal(outpaintReferenceWasApplied({moss_image_actual:actual}),applied);assert.equal(outpaintReferenceCaptureCount({moss_image_actual:actual}),4);
+  }
+  assert.equal(outpaintReferenceCaptureCount({moss_image_actual:{outpaint_reference:{capture_evaluations:-1}}}),undefined);
+  assert.equal(outpaintReferenceWasApplied({}),undefined);
+});
+
+
+function mossControls(value, mode = 'txt2img', depth = 8) {
+  const defaults = { max_sequence_length: 4096, shift: 5, uncond_skip_layers: [22],
+    slg_layers: [], slg_scale: 0, slg_start: 0, slg_stop: 1 };
+  const changes = [];
+  const component = load('components/common/MossImageControls.tsx', {
+    '@/utils/mossImageOptions': load('utils/mossImageOptions.ts'),
+    react: { useState: () => ['', () => {}], useEffect() {} },
+    '@/contexts/StartupContext': { useStartup: () => ({ modelInfo: { type: 'moss_image', main_blocks: depth },
+      generationDefaults: { txt2img: { moss_image_options: defaults }, img2img: { moss_image_options: { ...defaults, shift: 7 } } } }) },
+  }).default;
+  return { tree: component({ value, mode, onChange: value => changes.push(value) }), changes };
+}
+
+function descendants(element) {
+  if (!element || typeof element !== 'object') return [];
+  return [element, ...[element.props?.children].flat(Infinity).flatMap(descendants)];
+}
+
+test('MOSS sampling tolerates malformed restored layer arrays without crashing', () => {
+  assert.doesNotThrow(() => mossControls({ slg_layers: null }));
+});
+
+test('MOSS sampling uses model depth and per-operation schema defaults', () => {
+  const { tree, changes } = mossControls(undefined, 'img2img');
+  const inputs = descendants(tree).filter(item => item.type === 'input');
+  assert.equal(inputs.find(item => item.key?.startsWith('uncond_skip_layers:')).props.defaultValue, '');
+  assert.equal(inputs.find(item => item.key?.startsWith('shift:')).props.defaultValue, 7);
+  inputs.find(item => item.key?.startsWith('shift:')).props.onBlur({ target: { value: '8' } });
+  assert.deepEqual(changes.at(-1).uncond_skip_layers, []);
+});
+
+
+test('MOSS restored options validate types, bounds and independent copied layer lists', () => {
+  const { readMossImageOptions } = load('utils/mossImageOptions.ts');
+  for (const value of [null, true, [], 3, '{broken', { extra: 1 }, { shift: 0 }, { shift: NaN },
+    { shift: '5' }, { max_sequence_length: 1.5 }, { max_sequence_length: 4097 },
+    { slg_scale: -1 }, { slg_start: .8, slg_stop: .2 }, { slg_layers: [true] },
+    { slg_layers: [0, 0] }, { slg_layers: [Infinity] }, { slg_layers: Array(1) }, { slg_layers: [Number.MAX_SAFE_INTEGER + 1] }]) {
+    assert.equal(readMossImageOptions(value), undefined);
+  }
+  const input = { shift: 7, slg_layers: [0, 1], slg_scale: 0 };
+  const parsed = readMossImageOptions(input); parsed.slg_layers.push(2);
+  assert.deepEqual(input.slg_layers, [0, 1]);
+  assert.deepEqual(readMossImageOptions(JSON.stringify(input)), input);
+  assert.deepEqual(readMossImageOptions({}), {});
+});
+
+test('MOSS metadata restore prefers applied options and safely falls back to historical requests', () => {
+  const { mossImageOptionsFromMetadata } = load('utils/mossImageOptions.ts');
+  const requested = { uncond_skip_layers: [22], shift: 5 };
+  const actual = { options: { uncond_skip_layers: [], shift: 7 } };
+  for (const value of [actual, JSON.stringify(actual)]) {
+    assert.deepEqual(mossImageOptionsFromMetadata({ moss_image_options: requested, moss_image_actual: value }), actual.options);
+  }
+  assert.deepEqual(mossImageOptionsFromMetadata({ moss_image_options: JSON.stringify(requested), moss_image_actual: '{bad' }), requested);
+  assert.equal(mossImageOptionsFromMetadata({ moss_image_options: { slg_layers: null } }), undefined);
+  assert.deepEqual(requested.uncond_skip_layers, [22]);
+  const viewer = fs.readFileSync(path.join(sourceRoot, 'components/viewer/ImageGrid.tsx'), 'utf8');
+  assert(viewer.includes('target.moss_image_options = mossImageOptionsFromMetadata(p)'));
+});
+
+test('all four MOSS generation transports preserve partial/zero values and reject malformed stored input before posting', async () => {
+  const sent = [];
+  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+    async post(url, form) { sent.push(form); return { data: { success: true } }; } };
+  const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
+    './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
+      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' }, './trainingCapabilities': {} });
+  const image = new Blob(['fixture'], { type: 'image/png' });
+  const call = (name, params) => api[name](params, image, image);
+  for (const name of ['generateTxt2Img', 'generateImg2Img', 'generateInpaint', 'generateOutpaint']) {
+    for (const value of [undefined, {}, { slg_scale: 0, slg_start: 0, uncond_skip_layers: [] }]) {
+      await call(name, { prompt: 'fixture', moss_image_options: value });
+      assert.equal(sent.at(-1).get('moss_image_options'), value === undefined ? null : JSON.stringify(value));
+    }
+    const before = sent.length;
+    await assert.rejects(() => call(name, { moss_image_options: { slg_layers: null } }), /Invalid MOSS sampling options/);
+    assert.equal(sent.length, before);
+  }
+});
+
+
+function textOverrideSelector(props, fetchResult) {
+  const slots = []; let cursor = 0; let mounted = false; let pending;
+  const commits = [];
+  const hooks = {
+    useState(initial) {
+      const index = cursor++;
+      if (!Object.hasOwn(slots, index)) slots[index] = initial;
+      return [slots[index], value => { slots[index] = value; }];
+    },
+    useEffect(fn) { if (!mounted) pending = fn; },
+  };
+  const module = load('components/common/TextEncoderOverrideSelector.tsx', {
+    react: hooks, './Select': { __esModule: true, default: 'select-probe' },
+    '@/utils/api': { fetchTextEncoders: fetchResult },
+  });
+  function render(extra = {}) {
+    cursor = 0;
+    const tree = module.default({ value: null, onChange: value => commits.push(value), ...props, ...extra });
+    if (!mounted) { mounted = true; pending?.(); }
+    return tree;
+  }
+  return { render, commits, compatible: module.isTeCompatible };
+}
+
+test('MOSS text override filters by Qwen family without hiding shared matching encoders', () => {
+  const probe = textOverrideSelector({}, async () => ({ text_encoders: [] }));
+  assert.equal(probe.compatible({arch: 'another', te_type: 'qwen3_5'}, 'moss_image'), true);
+  assert.equal(probe.compatible({arch: 'moss_image', te_type: 'clip'}, 'moss_image'), false);
+  assert.equal(probe.compatible({}, 'moss_image'), true);
+  assert.equal(probe.compatible({arch: 'sdxl'}, 'sd15'), false);
+});
+
+test('text override retains missing and filtered selections and submits explicit clearing', async () => {
+  const probe = textOverrideSelector({value: 'C:/private/missing.safetensors', compatibleOnly: true, loadedArch: 'moss_image'},
+    async () => ({text_encoders: [{path: 'clip', name: 'CLIP', arch: 'sdxl', te_type: 'clip'}]}));
+  assert.equal(probe.render().props.children[0].props.disabled, true);
+  await new Promise(setImmediate);
+  let tree = probe.render(); let select = tree.props.children[0].props;
+  assert.equal(select.value, 'C:/private/missing.safetensors');
+  assert.equal(select.options.at(-1).label, 'Recorded text encoder not found — missing.safetensors');
+  assert.ok(!select.options.at(-1).label.includes('private'));
+  tree = probe.render({value: 'clip'}); select = tree.props.children[0].props;
+  assert.equal(select.value, 'clip'); assert.match(select.options.at(-1).label, /hidden by compatibility/);
+  select.onChange({target: {value: ''}}); assert.deepEqual(probe.commits, [null]);
+});
+
+test('text override distinguishes a failed scan from a missing artifact', async () => {
+  const probe = textOverrideSelector({value: 'chosen', loadedArch: 'moss_image'}, async () => {throw Error('offline');});
+  probe.render(); await new Promise(setImmediate);
+  const select = probe.render().props.children[0].props;
+  assert.equal(select.value, 'chosen'); assert.match(select.options.at(-1).label, /candidate list unavailable/);
+  assert.equal(select.disabled, false); assert.deepEqual(probe.commits, []);
+});
+
+test('text override keeps known Qwen selection and parent disabled state', async () => {
+  const probe = textOverrideSelector({value: 'qwen', disabled: true, loadedArch: 'moss_image', compatibleOnly: true},
+    async () => ({text_encoders: [{path: 'qwen', name: 'Qwen', te_type: 'qwen3_5'}]}));
+  probe.render(); await new Promise(setImmediate);
+  const select = probe.render().props.children[0].props;
+  assert.equal(select.value, 'qwen'); assert.equal(select.disabled, true);
+  assert.equal(select.options.length, 2); assert.match(select.options[1].label, /Qwen/);
+});
+
+
+test('text override reports failed scanning even with no recorded selection', async () => {
+  const probe = textOverrideSelector({}, async () => {throw Error('offline');});
+  probe.render(); await new Promise(setImmediate);
+  const tree = probe.render();
+  assert.equal(tree.props.children[0].props.value, '');
+  assert.equal(tree.props.children[0].props.options.length, 1);
+  const notices = tree.props.children.filter(value => value && value.type === 'p');
+  assert.ok(notices.some(value => String(value.props.children).includes('could not be loaded')));
+  assert.deepEqual(probe.commits, []);
+});
+
+
+test('MOSS outpaint dispatch keeps weights only until its last queued item', () => {
+  const { outpaintQueueParams } = load('utils/outpaintQueueParams.ts');
+  const original = {prompt: 'a cat', keep_models_hot: false};
+  assert.equal(outpaintQueueParams(original, true, 'moss_image').keep_models_hot, true);
+  assert.equal(outpaintQueueParams({...original, keep_models_hot: true}, false, 'moss_image').keep_models_hot, false);
+  assert.equal(original.keep_models_hot, false);
+  assert.equal(outpaintQueueParams(original, undefined, 'moss_image'), original);
+});
+
+test('outpaint dispatch preserves other architectures and unresolved model state', () => {
+  const { outpaintQueueParams } = load('utils/outpaintQueueParams.ts');
+  for (const arch of ['ming_image_01', 'sdxl', undefined]) {
+    const original = {prompt: 'a cat', keep_models_hot: true};
+    assert.equal(outpaintQueueParams(original, false, arch), original);
+    assert.equal(outpaintQueueParams(original, true, arch), original);
+  }
+});
+
+test('native runtime INT8 selectors follow served component values and preserve stale selections', () => {
+  const helpers = load('utils/archConstraints.ts');
+  const caps = {
+    unsupported: { moss_image: { unet_quantization: 'native INT8 only', text_encoder_quantization: 'native INT8 only' } },
+    supported_values: { moss_image: { unet_quantization: ['int8'], text_encoder_quantization: ['int8'] } },
+    runtime_int8_archs: ['anima', 'moss_image'],
+  };
+  assert.deepEqual(helpers.unetQuantizationOptions(caps, 'moss_image').map(option => option.value), ['none', 'int8']);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(caps, 'moss_image').map(option => option.value), ['none', 'int8']);
+  const stale = helpers.runtimeTextQuantizationOptions(caps, 'moss_image', 'fp8_e5m2');
+  assert.equal(stale[2].value, 'fp8_e5m2');
+  assert.equal(stale[2].disabled, true);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(null, 'moss_image', 'int8'), []);
+  assert.deepEqual(helpers.runtimeTextQuantizationOptions(caps, 'anima'), []);
+  assert.match(helpers.runtimeInt8Description('moss_image'), /forced model reload/);
+  assert.doesNotMatch(helpers.runtimeInt8Description('moss_image'), /stored as E4M3/);
+  assert.match(helpers.runtimeInt8Description('anima'), /stored as E4M3/);
+});
+
+test('runtime TE control preserves loading state, sends null for None, and explains TE-only conversion', () => {
+  const helpers = load('utils/archConstraints.ts');
+  const jsx = (type, props) => ({ type, props });
+  const component = load('components/generation/RuntimeTextQuantization.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/utils/archConstraints': helpers,
+    '../common/Select': { default: 'Select' },
+  }).default;
+  const commits = [];
+  const props = { caps: null, arch: 'moss_image', value: 'int8', transformerValue: null, onChange: value => commits.push(value) };
+  assert.equal(component(props), null);
+  assert.deepEqual(commits, []);
+  props.caps = { runtime_int8_archs: ['moss_image'], supported_values: { moss_image: { text_encoder_quantization: ['int8'] } } };
+  const tree = component(props);
+  const [select, help] = tree.props.children;
+  select.props.onChange({ target: { value: 'none' } });
+  select.props.onChange({ target: { value: 'int8' } });
+  assert.deepEqual(commits, [null, 'int8']);
+  assert.match(help.props.children, /None does not restore full precision/);
+  assert.equal(component({ ...props, transformerValue: 'int8' }).props.children[1], false);
+});
+
+test('all image panels retain client boundaries and expose the runtime TE control', () => {
+  for (const panel of ['Txt2ImgPanel', 'Img2ImgPanel', 'InpaintPanel', 'OutpaintPanel']) {
+    const source = fs.readFileSync(path.join(sourceRoot, 'components/generation', `${panel}.tsx`), 'utf8');
+    assert.match(source, /^"use client";/);
+    assert.equal((source.match(/<RuntimeTextQuantization/g) || []).length, 1);
+    assert.match(source, /runtimeInt8Description\(currentModelInfo/);
+  }
+});
+
+function nativePreservationEditor(spec, mode = 'configure', state = {}) {
+  let cursor = 0;
+  const events = [];
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      return [index === 9 ? Boolean(state.pending) : index === 11 ? Boolean(state.hybridEditing) : initial, () => {}];
+    },
+    useRef: value => ({ current: value }),
+    useCallback: callback => callback,
+    useEffect: () => {},
+  };
+  const jsx = (type, props) => ({ type, props });
+  const stubs = { react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, '@/utils/api': {} };
+  for (const name of ['../common/DiTRewiringGraph', '../common/MingGlobalSummary', '../common/DiTParameterSummary',
+      './HybridDiTModuleEditor', './HybridInitializationPanel', './VaeSwapTokenPolicySelector', './DepthConversionPanel']) {
+    stubs[name] = { default: name };
+  }
+  const component = load('components/training/DiTRewiringEditor.tsx', stubs).default;
+  const tree = component({ modelPath: 'native-moss', resolution: 64, mode, spec,
+    onChange: (nextMode, next) => events.push(['change', nextMode, next]),
+    onValidated: value => events.push(['validated', value]),
+  });
+  const labels = [];
+  const texts = [];
+  const visit = node => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (typeof node === 'string') { texts.push(node); return; }
+    if (!node || typeof node !== 'object') return;
+    if (node.type === 'label' && (node.props.children || []).some?.(child =>
+      typeof child === 'string' && child.includes('Exact native replay'))) labels.push(node);
+    visit(node.props?.children);
+  };
+  visit(tree);
+  return { control: labels[0]?.props.children.find(child => child?.type === 'input'), events, text: texts.join(' ') };
+}
+
+test('native preservation toggles immutably and invalidates the validated training plan', () => {
+  const spec = Object.freeze({ schema_version: 1, architecture: 'moss_image', method: 'residual_unet_ssdit',
+    streams: [{ name: 'main', block_count: 4 }], regions: [] });
+  const first = nativePreservationEditor(spec);
+  assert.equal(first.control.props.disabled, false);
+  first.control.props.onChange({ target: { checked: true } });
+  assert.deepEqual(first.events[0], ['validated', null]);
+  assert.equal(first.events[1][1], 'configure');
+  const next = first.events[1][2];
+  assert.notEqual(next, spec);
+  assert.equal(next.preserve_output, 'gated_teacher_v1');
+  assert.equal(spec.preserve_output, undefined);
+  const second = nativePreservationEditor(next);
+  assert.equal(second.control.props.checked, true);
+  second.control.props.onChange({ target: { checked: false } });
+  assert.equal(second.events[1][2].preserve_output, undefined);
+  assert.equal(next.preserve_output, 'gated_teacher_v1');
+});
+
+test('native preservation respects inheritance, pending edits and incompatible latent grids', () => {
+  const spec = { schema_version: 1, architecture: 'moss_image', method: 'residual_unet_ssdit',
+    streams: [{ name: 'main', block_count: 4 }], regions: [], preserve_output: 'gated_teacher_v1' };
+  assert.equal(nativePreservationEditor(spec, 'inherit').control.props.disabled, true);
+  assert.equal(nativePreservationEditor(spec, 'configure', { pending: true }).control.props.disabled, true);
+  assert.equal(nativePreservationEditor(spec, 'configure', { hybridEditing: true }).control.props.disabled, true);
+  for (const extra of [{ token_lift: 'anima_parent_2x2_v1' },
+      { parent_grid: { dimensions: 2, source_stride: 16 } },
+      { phase_regions: ['r0'] }, { multiscale_regions: [{ id: 'r0' }] }]) {
+    assert.equal(nativePreservationEditor({ ...spec, ...extra }).control, undefined);
+  }
+});
+
+
+test('saved preservation policy does not claim a checkpoint still runs teacher replay', () => {
+  const view = nativePreservationEditor({ schema_version: 1, architecture: 'moss_image',
+    method: 'residual_unet_ssdit', streams: [{ name: 'main', block_count: 4 }], regions: [],
+    preserve_output: 'gated_teacher_v1' }, 'inherit');
+  assert.match(view.text, /Saved checkpoints keep their gates and retirement flags/);
+  assert.match(view.text, /Active replay runs both grids/);
+  assert.doesNotMatch(view.text, /Native teacher retained:/);
+});
+
+
+test('fast native coarse selection stays optional and warns about approximate output', () => {
+  const view = nativePreservationEditor({ schema_version: 1, architecture: 'moss_image',
+    method: 'residual_unet_ssdit', streams: [{ name: 'main', block_count: 4 }],
+    regions: [{ id: 'r0', stream: 'main', parent: null, start_block: 1, end_block: 3,
+      down_factor: [2, 2], down: 'avg_pool', up: 'nearest', skip: 'add', position_policy: 'parent_average' }] });
+  assert.equal(view.control.props.checked, false);
+  assert.deepEqual(view.events, []);
+  assert.match(view.text, /coarse path runs immediately/);
+  assert.match(view.text, /output preservation is approximate/);
+});
+
+
+test('MOSS Control caption-only requests retain bridge scope, LR and low-rank settings', () => {
+  const filename = path.join(sourceRoot, 'components/training/TrainingConfig.tsx');
+  const source = ts.createSourceFile(filename, fs.readFileSync(filename, 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const variables = new Map(); const fields = new Map();
+  function visit(node) {
+    if (ts.isVariableDeclaration(node) && node.initializer) variables.set(node.name.getText(source), node.initializer.getText(source));
+    if (ts.isPropertyAssignment(node) && ['train_adapter', 'adapter_lr'].includes(node.name.getText(source))
+        && ts.isConditionalExpression(node.initializer)) fields.set(node.name.getText(source), node.initializer.getText(source));
+    ts.forEachChild(node, visit);
+  }
+  visit(source);
+  const vm = require('node:vm');
+  for (const bridge of [undefined, null, false, true]) {
+    const context = { trainingMethod: 'controlnet', isMossImageModel: true, trainTextEncoder: false,
+      trainImageEncoder: false, params: { train_adapter: bridge, adapter_lr: 0 },
+      isQwenImage21Model: false, isMingImageModel: false, baseModelPath: '', isAnimaModel: () => false };
+    for (const name of ['controlTextRecipe', 'mossControlText', 'adapterTraining', 'lowRankTraining', 'lowRankRequest']) {
+      context[name] = vm.runInNewContext(variables.get(name), context);
+    }
+    assert.equal(context.controlTextRecipe, bridge === true);
+    assert.equal(context.lowRankRequest, bridge === true);
+    assert.equal(vm.runInNewContext(fields.get('train_adapter'), context), bridge);
+    assert.equal(vm.runInNewContext(fields.get('adapter_lr'), context), 0);
+    context.isMossImageModel = false;
+    assert.equal(vm.runInNewContext(fields.get('train_adapter'), context), null);
+    assert.equal(vm.runInNewContext(fields.get('adapter_lr'), context), null);
+  }
+});
+
+test('MOSS dense decomposed families follow server capabilities and transfer policy', () => {
+  const api = load('utils/trainingCapabilities.ts');
+  const caps = {adapter_families:{
+    moss_image:{trainable:['lora','dora','loha','doha','lokr','dokr'],training_block_swap_bare_parameters:true},
+    zimage:{trainable:['lora','dora','loha','lokr'],training_block_swap_bare_parameters:false},
+  }};
+  assert.deepEqual(api.trainableAdapterAlgorithmsForRun(caps,'moss_image','lora',3),['lora','loha','lokr']);
+  for (const [algorithm,family] of [['lora','dora'],['loha','doha'],['lokr','dokr']]) {
+    assert.equal(api.decomposedAdapterFamily(algorithm),family);
+    assert.equal(api.weightDecomposeTrainable(caps,'moss_image',algorithm),true);
+    assert.equal(api.weightDecomposeTrainable(undefined,'moss_image',algorithm),false);
+  }
+  assert.equal(api.weightDecomposeTrainable(caps,'zimage','loha'),false);
+  assert.equal(api.weightDecomposeTrainable(caps,'zimage','lokr'),false);
+  assert.deepEqual(api.trainableAdapterAlgorithmsForRun(caps,'moss_image','relora',0),['lora']);
+});

@@ -147,6 +147,9 @@ FLUX2_LATENT_IO = LatentIOSpec(
     config_in_channels_packed=True, config_out_channels_packed=True,
 )
 
+MOSS_IMAGE_LATENT_IO = FLUX2_LATENT_IO.replace(
+    in_module='video_embedder',out_module='final_linear_video')
+
 LENS_LATENT_IO = LatentIOSpec(
     in_module="img_in", out_module="proj_out",
     in_kind="packed_linear", out_kind="packed_linear",
@@ -284,6 +287,12 @@ MING_IMAGE_01_WIRING = ComponentWiringSpec(
     te_out_dim=2560, te_pooled_dim=None, te_seq_packing="llm", added_cond=None,
     latent_channels=16, latent_ndim=5, latent_packing="none",
     vae_scale_factor=8, vae_norm="shift_scale", latent_io=MING_IMAGE_01_LATENT_IO,
+)
+
+MOSS_IMAGE_WIRING = ComponentWiringSpec(
+    te_out_dim=4096, te_pooled_dim=None, te_seq_packing="llm", added_cond=None,
+    latent_channels=32, latent_ndim=4, latent_packing="none",
+    vae_scale_factor=8, vae_norm="batchnorm", vae_norm_pack=2,latent_io=MOSS_IMAGE_LATENT_IO,
 )
 
 QWEN_IMAGE_21_WIRING = ComponentWiringSpec(

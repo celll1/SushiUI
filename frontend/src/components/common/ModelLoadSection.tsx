@@ -119,7 +119,7 @@ export default function ModelLoadSection({
   // only ever grow the panel.
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  const teDisabled = !!modelType && !["sd15", "sdxl", "iris_3b"].includes(modelType);
+  const teDisabled = !!modelType && !["sd15", "sdxl", "iris_3b", "moss_image"].includes(modelType);
 
   // "Show only compatible with loaded model" toggle for the VAE/TE override
   // lists (default checked). Persisted per-panel like the Card's own
@@ -393,6 +393,7 @@ export default function ModelLoadSection({
           >
             <p className="text-[11px] text-gray-500">
               Optional. When loaded, this resident encoder conditions reference images; not loading one is normal.
+              {modelType === "moss_image" && " MOSS uses a VE bundled in the model/active artifacts when this component is None, otherwise native Qwen references. Selecting SigLIP2 uses its local processor and the positive branch only; quality is experimental."}
             </p>
           </LoadedComponentSelector>
           {modelType === "iris_3b" && onVisionEncoderChange && (
@@ -402,7 +403,7 @@ export default function ModelLoadSection({
                 placeholder="Use the loaded model's Vision source"
                 onChange={event => onVisionEncoderChange(event.target.value || null)}
                 className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
-              <p className="text-[11px] text-gray-500">Uses compatible Qwen3-VL Vision weights for this generation request, while keeping the loaded decoder and tokenizer. For reference adapters, select the source used during training. Empty uses the loaded model's Vision. The resident encoder is restored after each request.</p>
+              <p className="text-[11px] text-gray-500">Uses compatible Qwen3-VL Vision weights for this generation request, while keeping the loaded decoder and tokenizer. For reference adapters, select the source used during training. Empty uses the loaded model&apos;s Vision. The resident encoder is restored after each request.</p>
             </div>
           )}
           <LoadedComponentSelector

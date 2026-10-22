@@ -1,3 +1,4 @@
+import { appendMossImageOptions } from "./mossImageOptions";
 import axios from "axios";
 
 export interface CaptionerOptions {
@@ -470,7 +471,7 @@ export interface ModelInfo {
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
-  type: "iris_3b" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
+  type: "iris_3b" | "moss_image" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
   is_v_prediction: boolean;
   generation_available?: boolean;
   profile?: "generation_edit" | "layer_decompose";
@@ -500,6 +501,8 @@ export interface ModelInfo {
   // Latent channels the loaded model runs with (GET /models/current). The
   // architecture's own count unless the checkpoint declares a swapped VAE.
   latent_channels?: number | null;
+  packed_latent_channels?: number;
+  latent_pixel_stride?: number;
   // The four below are present only when the loaded checkpoint declares a VAE
   // that is not the architecture's own. struct_native answers "same latent
   // shape", identity_native "same VAE weights": a fine-tuned copy of the
@@ -613,7 +616,7 @@ export interface LoRAConfig {
 // (NOT the currently loaded model). "unknown" is a first-class value.
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
-  | "iris_3b" | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
+  | "krea2" | "qwen_image_21" | "ming_image_01" | "iris_3b" | "moss_image" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "sensenova_sdxl_chimera" | "yue2"
   | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the
@@ -695,7 +698,6 @@ export interface ControlNetConfig {
   start_step: number;
   end_step: number;
   layer_weights?: Record<string, number>;
-  use_input_image?: boolean;
   prompt?: string;
   is_lllite: boolean;
   is_reference_guide?: boolean;
@@ -705,15 +707,15 @@ export interface ControlNetConfig {
   preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
   style_transfer_type?: "style" | "character";
+  style_adain_strength?: number;
+  style_blocks?: string;
   style_high_scale_start?: number;
   style_high_scale_end?: number;
   style_low_scale_start?: number;
-  style_value_adain_strength?: number;
-  style_adain_strength?: number;
-  style_blocks?: string;
   style_low_scale_end?: number;
   style_beta?: number;
   style_value_mode?: string;
+  style_value_adain_strength?: number;
   style_ref_value_mix?: number;
   style_late_release?: number;
   style_rope_offset?: number;
@@ -742,6 +744,16 @@ export interface QwenPartitionConfig {
   halo_tokens: number;
 }
 
+export interface MossImageOptions {
+  max_sequence_length: number;
+  shift: number;
+  uncond_skip_layers: number[];
+  slg_layers: number[];
+  slg_scale: number;
+  slg_start: number;
+  slg_stop: number;
+}
+
 export interface GenerationParams {
   prompt: string;
   batch_size?: number;
@@ -766,6 +778,7 @@ export interface GenerationParams {
   sensenova_kv_cache_streaming?: boolean;
   qwen_image_21_kv_cache?: boolean;
   ming_image_01_layers?: number;
+  moss_image_options?: Partial<MossImageOptions>;
   ming_image_01_partition?: QwenPartitionConfig | null;
   anima_partition?: QwenPartitionConfig | null;
   qwen_image_21_partition?: QwenPartitionConfig | null;
@@ -999,7 +1012,7 @@ export interface InpaintParams extends GenerationParams {
   region_prompt_strength?: number;
   region_prompt_method?: string;
   region_mask_feather?: number;
-  // Seam Structure Continuity (SSC, SD/SDXL only): continues thin structures
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS): continues thin structures
   // that cross the region boundary (a held rod/staff, limb, torso, lines)
   // into the generated/repainted region. x0-space, no extra U-Net forwards.
   // 0 = off.
@@ -1008,7 +1021,7 @@ export interface InpaintParams extends GenerationParams {
   seam_structure_end?: number;
   seam_structure_saliency?: number;
   seam_structure_max_area?: number;
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only): soft-pins a narrow
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS): soft-pins a narrow
   // saliency-gated seam band (annealed soft->hard) so the known-side latent
   // can bend to meet the continuation. Most effective with Seam Structure
   // Continuity > 0. 0 = off.
@@ -1049,7 +1062,7 @@ export interface OutpaintParams extends GenerationParams {
   region_prompt_strength?: number;
   region_prompt_method?: string;
   region_mask_feather?: number;
-  // Seam Structure Continuity (SSC, SD/SDXL only): continues thin structures
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS): continues thin structures
   // that cross the region boundary (a held rod/staff, limb, torso, lines)
   // into the generated region. x0-space, no extra U-Net forwards. 0 = off.
   seam_structure_strength?: number;
@@ -1057,7 +1070,7 @@ export interface OutpaintParams extends GenerationParams {
   seam_structure_end?: number;
   seam_structure_saliency?: number;
   seam_structure_max_area?: number;
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only): soft-pins a narrow
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS): soft-pins a narrow
   // saliency-gated seam band (annealed soft->hard) so the known-side latent
   // can bend to meet the continuation. Most effective with Seam Structure
   // Continuity > 0. 0 = off.
@@ -1083,6 +1096,7 @@ export interface OutpaintParams extends GenerationParams {
   // crop_mask mode only, opt-in. Corner conditioning rounding (Feature #3a,
   // secondary lever) and per-corner residual gate (Feature #2, primary
   // corner-seam fix). Defaults (0.0/0.0/1.0) = disabled = byte-identical.
+  outpaint_controlnet_edge_feather_px?: number;
   outpaint_controlnet_corner_radius_px?: number;
   outpaint_controlnet_corner_gate_radius_px?: number;
   outpaint_controlnet_corner_gate_min?: number;
@@ -1096,6 +1110,7 @@ export interface OutpaintParams extends GenerationParams {
   // pixels to meet the preserved boundary exactly; the preserved region
   // remains byte-identical. Distinct from outpaint_seam_fix (a per-edge
   // exposure/tone gain). false = off (byte-identical).
+  outpaint_seam_fix?: boolean;
   outpaint_seam_membrane?: boolean;
   outpaint_seam_membrane_band?: number;
   // Cross-seam low-frequency tone membrane ("R2", post-decode): a separate
@@ -1113,12 +1128,12 @@ export interface OutpaintParams extends GenerationParams {
   // generated pixels adjacent to the seam. Writes only generated-side
   // pixels; the preserved region is unaffected. 0 = off (byte-identical).
   outpaint_seam_offset_prop?: number;
-  // B1 continuity fix (SD/SDXL only): weak low-frequency color/illumination
+  // B1 continuity fix (SD/SDXL/MOSS): weak low-frequency color/illumination
   // correction applied to the generate region only, within a narrow collar
   // near the preserved rect's boundary, active mid/late in the schedule.
   // 0 = off.
   outpaint_boundary_color_strength?: number;
-  // B2 continuity fix (SD/SDXL only): RePaint-style band-limited time-travel
+  // B2 continuity fix (SD/SDXL/MOSS): RePaint-style band-limited time-travel
   // resampling -- after a denoise step inside a mid-schedule band, jumps
   // back outpaint_jump_length steps by re-noising the whole latent and
   // re-denoising, repeated outpaint_resample_count times per band segment.
@@ -1127,7 +1142,12 @@ export interface OutpaintParams extends GenerationParams {
   outpaint_resample_count?: number;
   // B2 jump-back length ("u", in step indices) for each resample cycle.
   outpaint_jump_length?: number;
-  // B3 continuity fix (SD/SDXL only): masked self-attention KV injection --
+  // Distance-graded low-frequency EMA commitment.
+  outpaint_commit_strength?: number;
+  outpaint_commit_near?: number;
+  outpaint_commit_far?: number;
+  outpaint_commit_distance?: number;
+  // B3 continuity fix (SD/SDXL/MOSS): masked self-attention KV injection --
   // a noise-matched reference composite built from the preserved rect's own
   // clean latents, restricted to known-region tokens via spatial masking,
   // so generate-region self-attention queries can attend to the input's own
@@ -1455,6 +1475,8 @@ export interface GenerationResult {
   warnings: GenerationWarning[];
   image?: GeneratedImage;
   images?: GeneratedImage[];
+  filenames?: string[];
+  image_paths?: string[];
   groups?: MingImageResultGroup[];
   latent_id?: string | null;
   filename?: string;
@@ -1919,15 +1941,17 @@ export interface ControlNetItemDefaults {
   preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer: boolean;
 }
+type ImageGenerationDefaults<T> = Partial<Omit<T, "moss_image_options">>
+  & { moss_image_options?: MossImageOptions } & Record<string, unknown>;
 
 export interface GenerationDefaultsResponse {
-  style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode">;
+  style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode" | "style_late_release" | "style_rope_offset" | "style_guidance_scale">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;
-  txt2img: Partial<GenerationParams> & Record<string, unknown>;
-  img2img: Partial<GenerationParams> & Record<string, unknown>;
-  inpaint:  Partial<InpaintParams> & Record<string, unknown>;
-  outpaint: Partial<OutpaintParams> & Record<string, unknown>;
+  txt2img: ImageGenerationDefaults<GenerationParams>;
+  img2img: ImageGenerationDefaults<GenerationParams>;
+  inpaint: ImageGenerationDefaults<InpaintParams>;
+  outpaint: ImageGenerationDefaults<OutpaintParams>;
   outpaint_vid: Partial<OutpaintVideoParams> & Record<string, unknown>;
   inpaint_vid: Partial<InpaintVideoParams> & Record<string, unknown>;
   outpaint_aud: Partial<OutpaintAudioParams> & Record<string, unknown>;
@@ -2141,19 +2165,19 @@ export const fetchBundleVaeDefaultsByArch = async (): Promise<Record<string, boo
 // One architecture's adapter-family enablement. `unsupported` carries the
 // backend's own refusal sentence. `block_swap` is present only where the
 // architecture declared its install order: a LoHa/LoKr branch's factors are
-// bare parameters no offloader moves, so the combination is refused up front
-// or correct-but-not-offloaded.
+// bare parameters require a transfer engine that carries recursive state.
 export interface ArchAdapterFamilies {
   supported: AdapterFamily[];
   unsupported: Partial<Record<AdapterFamily, string>>;
   // The TRAINING axis, and it is a different list: an architecture may load a
   // family whose trainer does not exist yet. A training UI must read this one.
   // Optional so an older backend without the keys still type-checks.
+  training_block_swap_bare_parameters?: boolean;
   trainable?: AdapterFamily[];
   untrainable?: Partial<Record<AdapterFamily, string>>;
   block_swap?: {
-    order: "before_split" | "after_split" | "no_block_swap";
-    effect: "refused" | "not_offloaded" | "not_applicable";
+    order: "before_split" | "after_split" | "no_block_swap" | "packed_with_block";
+    effect: "refused" | "not_offloaded" | "not_applicable" | "offloaded";
     code: string | null;
   };
 }
@@ -2229,6 +2253,7 @@ export interface ArchCapabilities {
   // list means the architecture uses fixed sampling internals.
   training_sample_supported_params?: Record<string, string[]>;
   training_sample_notes?: Record<string, string>;
+  training_sample_choices?: Record<string, Partial<Record<"sample_sampler" | "sample_schedule_type", string[]>>>;
   // Architecture id -> its user-facing spelling ("sensenova" -> "SenseNova
   // U1.5"), from the backend's ARCH_DISPLAY_NAMES. An id with no entry falls
   // back to the id, so a new architecture shows up (unprettified) rather than
@@ -2334,6 +2359,8 @@ export {
   effectiveSegmentFrames,
 } from "./videoChainMath";
 export {
+  trainableAdapterAlgorithmsForRun,
+  trainingAdapterBlockSwapSupported,
   trainableAdapterAlgorithms,
   decomposedAdapterFamily,
   weightDecomposeTrainable,
@@ -2786,6 +2813,7 @@ export const getImageResultFiles = (result: Partial<GenerationResult>): ImageRes
     });
   }
   if (images.length) return images.map(image => ({ filename: image.filename, image }));
+  if (result.filenames?.length) return result.filenames.map(filename => ({ filename }));
   return result.filename ? [{ filename: result.filename }] : [];
 };
 
@@ -2921,6 +2949,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -2983,7 +3012,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -2993,15 +3022,16 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -3304,6 +3334,7 @@ export const generateImg2Img = async (
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -3317,16 +3348,16 @@ export const generateImg2Img = async (
     formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
   formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
   formData.append("width", String(paramsWithImages.width || 1024));
   formData.append("height", String(paramsWithImages.height || 1024));
-  formData.append("resize_mode", paramsWithImages.resize_mode || "image");
-  formData.append("resampling_method", paramsWithImages.resampling_method || "lanczos");
+  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
+  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
   formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
@@ -3378,7 +3409,7 @@ export const generateImg2Img = async (
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -3388,15 +3419,16 @@ export const generateImg2Img = async (
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -3548,8 +3580,8 @@ export interface TextEncoderEntry {
   te_type?: string | null;
 }
 
-export const fetchVaes = async (): Promise<{ vaes: VaeEntry[] }> => {
-  const response = await api.get("/models/vaes");
+export const fetchVaes = async (signal?: AbortSignal): Promise<{ vaes: VaeEntry[] }> => {
+  const response = await api.get("/models/vaes", { signal });
   return response.data;
 };
 
@@ -4245,6 +4277,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4258,28 +4291,28 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
     formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
   }
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
   formData.append("mask_blur", String(paramsWithImages.mask_blur || 4));
-  // Regional additional prompt (SD/SDXL only): conditions ONLY the repaint mask region
-  formData.append("region_prompt", paramsWithImages.region_prompt || "");
-  formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt || "");
-  formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength ?? 1.0));
-  formData.append("region_prompt_method", paramsWithImages.region_prompt_method || "cfg");
-  formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather ?? 0.0));
-  // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
-  formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
-  formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));
-  formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end ?? 0.70));
-  formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency ?? 2.0));
-  formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area ?? 0.25));
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
-  formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
-  formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));
-  formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise ?? 0.35));
-  formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until ?? 0.37));
-  formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end ?? 0.55));
-  formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste ?? "feather"));
+  // Additional conditioning for the repaint mask.
+  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
+  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
+  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
+  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
+  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
+  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
+  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
+  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
+  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
+  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
+  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
+  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
+  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
+  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
@@ -4288,11 +4321,11 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("height", String(paramsWithImages.height || 1024));
   formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
   formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode || "original");
-  formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength ?? 1.0));
-  formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength ?? 1.0));
-  formData.append("resize_mode", paramsWithImages.resize_mode || "image");
-  formData.append("resampling_method", paramsWithImages.resampling_method || "lanczos");
+  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
+  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
+  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
+  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
+  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
   formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
@@ -4344,7 +4377,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -4354,15 +4387,16 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -4456,8 +4490,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("steps", String(paramsWithImages.steps || 20));
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
-  formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps ?? true));
+  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
     formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
   }
@@ -4492,29 +4527,29 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("mask_blur", String(paramsWithImages.mask_blur ?? 4));
   formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
   formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode || "original");
-  formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength ?? 1.0));
-  formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength ?? 1.0));
-  // Regional additional prompt (SD/SDXL only): conditions ONLY the generated region
-  formData.append("region_prompt", paramsWithImages.region_prompt || "");
-  formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt || "");
-  formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength ?? 1.0));
-  formData.append("region_prompt_method", paramsWithImages.region_prompt_method || "cfg");
-  formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather ?? 0.0));
-  // Seam Structure Continuity (SSC, SD/SDXL only); 0 = off
-  formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength ?? 0.0));
-  formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth ?? 6.0));
-  formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end ?? 0.70));
-  formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency ?? 2.0));
-  formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area ?? 0.25));
-  // Boundary Determinism Relaxation (BDR, SD/SDXL only); 0 = off
-  formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength ?? 0.0));
-  formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width ?? 3.0));
-  formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise ?? 0.35));
-  formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until ?? 0.37));
-  formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end ?? 0.55));
-  formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste ?? "feather"));
-  // Outpaint ControlNet (structure continuity, SD/SDXL only); false = off
+  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
+  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
+  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
+  // Additional conditioning for the generated region.
+  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
+  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
+  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
+  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
+  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
+  // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
+  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
+  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
+  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
+  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
+  // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
+  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
+  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
+  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
+  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
+  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
+  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
+  // Automatic outpaint Control for SD/SDXL or native MOSS.
   formData.append("outpaint_controlnet_enable", String(paramsWithImages.outpaint_controlnet_enable ?? false));
   formData.append("outpaint_controlnet_mode", paramsWithImages.outpaint_controlnet_mode ?? "crop_mask");
   formData.append("outpaint_controlnet_model", paramsWithImages.outpaint_controlnet_model ?? "");
@@ -4524,30 +4559,34 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("outpaint_controlnet_guidance_end", String(paramsWithImages.outpaint_controlnet_guidance_end ?? 0.55));
   formData.append("outpaint_controlnet_depth", String(paramsWithImages.outpaint_controlnet_depth ?? 160));
   formData.append("outpaint_controlnet_taper", String(paramsWithImages.outpaint_controlnet_taper ?? 2.0));
+  if (paramsWithImages.outpaint_controlnet_edge_feather_px !== undefined) formData.append("outpaint_controlnet_edge_feather_px", String(paramsWithImages.outpaint_controlnet_edge_feather_px));
   formData.append("outpaint_controlnet_corner_radius_px", String(paramsWithImages.outpaint_controlnet_corner_radius_px ?? 0.0));
   formData.append("outpaint_controlnet_corner_gate_radius_px", String(paramsWithImages.outpaint_controlnet_corner_gate_radius_px ?? 0.0));
   formData.append("outpaint_controlnet_corner_gate_min", String(paramsWithImages.outpaint_controlnet_corner_gate_min ?? 1.0));
   formData.append("outpaint_pin_corner_relax_radius_px", String(paramsWithImages.outpaint_pin_corner_relax_radius_px ?? 0.0));
   formData.append("outpaint_pin_corner_relax_min", String(paramsWithImages.outpaint_pin_corner_relax_min ?? 1.0));
+  if (paramsWithImages.outpaint_seam_fix !== undefined) formData.append("outpaint_seam_fix", String(paramsWithImages.outpaint_seam_fix));
   // Harmonic boundary-offset membrane (post-decode); false = off
-  formData.append("outpaint_seam_membrane", String(paramsWithImages.outpaint_seam_membrane ?? false));
-  formData.append("outpaint_seam_membrane_band", String(paramsWithImages.outpaint_seam_membrane_band ?? 0));
+  if (paramsWithImages.outpaint_seam_membrane !== undefined) formData.append("outpaint_seam_membrane", String(paramsWithImages.outpaint_seam_membrane));
+  if (paramsWithImages.outpaint_seam_membrane_band !== undefined) formData.append("outpaint_seam_membrane_band", String(paramsWithImages.outpaint_seam_membrane_band));
   // Cross-seam low-frequency tone membrane ("R2", post-decode); 0 = off
-  formData.append("outpaint_seam_tone_strength", String(paramsWithImages.outpaint_seam_tone_strength ?? 0.0));
-  formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band ?? 0));
+  if (paramsWithImages.outpaint_seam_tone_strength !== undefined) formData.append("outpaint_seam_tone_strength", String(paramsWithImages.outpaint_seam_tone_strength));
+  if (paramsWithImages.outpaint_seam_tone_band !== undefined) formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band));
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
-  formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop ?? 1.0));
-  // In-loop continuity fixes B1/B2/B3 (SD/SDXL only)
-  formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength ?? 0.25));
-  formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count ?? 1));
-  formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length ?? 4));
-  formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength ?? 0.0));
+  if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
+  for (const key of ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"] as const) {
+    if (paramsWithImages[key] !== undefined) formData.append(key,String(paramsWithImages[key]));
+  }
+  if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
+  if (paramsWithImages.outpaint_resample_count !== undefined) formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count));
+  if (paramsWithImages.outpaint_jump_length !== undefined) formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length));
+  if (paramsWithImages.outpaint_reference_strength !== undefined) formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength));
   // Paste-band reconciliation feather ("Option E"); 0 = off (byte-identical)
-  formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px ?? 0));
+  if (paramsWithImages.outpaint_paste_feather_px !== undefined) formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px));
   // Preserved-region compositing mode; "exact" = off (byte-identical)
-  formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode ?? "exact");
+  if (paramsWithImages.outpaint_preserve_mode !== undefined) formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode);
   // Honest outpaint preview (display-only); false = off
-  formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0 ?? false));
+  if (paramsWithImages.outpaint_preview_unpinned_x0 !== undefined) formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0));
   formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
   formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
   formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
@@ -4590,22 +4629,22 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   }
 
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
-  formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile ?? false));
+  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
   formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
   formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
-  formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction ?? false));
-  formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop ?? false));
-  formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps ?? 3));
-  formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region ?? 0.02));
+  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
+  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
+  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
+  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
   formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch ?? 1));
+  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
   formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
   formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
   formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
@@ -7250,7 +7289,7 @@ export interface TrainingRun {
   progress: number;
   current_step: number;
   total_steps: number;
-  phase?: string | null;  // "initializing", "bucketing", "crop_precompute", "latent_cache", "text_encoder_cache", "training", "sampling"
+  phase?: string | null;  // "initializing", "bucketing", "crop_precompute", "resolution_precompute", "condition_cache", "latent_cache", "text_encoder_cache", "training", "sampling"
   phase_progress?: number | null;  // 0-100
   phase_detail?: string | null;  // Detailed status message
   loss?: number;
@@ -7483,6 +7522,9 @@ export interface TrainingRunCreateRequest {
   train_unet?: boolean;
   train_text_encoder?: boolean;
   unet_lr?: number | null;
+  moss_image_max_sequence_length?: number;
+  moss_adapter_initialization_path?: string;
+  moss_optimizer_warmstart_path?: string;
   ming_conditioner_groups?: MingConditionerGroup[] | null;
   ming_conditioner_lrs?: Partial<Record<MingConditionerGroup, number>> | null;
   train_adapter?: boolean | null;
@@ -7776,6 +7818,8 @@ export interface TrainingRunCreateRequest {
   outpaint_seam_ring_width?: number;
   outpaint_seam_grad_lambda?: number;
   outpaint_loss_normalize?: boolean;
+  outpaint_edge_feather_min_px?: number;
+  outpaint_edge_feather_max_px?: number;
   // Pre-flight dataset drift check + optional rescan + orphan latent
   // cache cleanup.  Modes:
   //   "off"   — skip
@@ -8121,6 +8165,38 @@ export const stopTrainingRun = async (id: number): Promise<{ message: string; ru
   const response = await api.post(`/training/runs/${id}/stop`);
   return response.data;
 };
+
+export interface MossNativeIORequest {
+  output_prediction: "velocity" | "sample";
+  optimizer_state: "fresh" | "shared";
+  checkpoint: string | null;
+  calibration_manifest: string | null;
+  ridge: number | null;
+  cpu_threads: number;
+}
+
+export interface MossNativeIOStatus {
+  optimizer_seed_path?: string;
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed" | "unknown";
+  process_live: boolean | null;
+  job_id?: string;
+  source?: string;
+  path?: string;
+  error?: string;
+  phase?: string;
+  current?: number;
+  total?: number;
+  cuda_initialized?: false;
+}
+
+export const fetchMossNativeIODefaults = async (): Promise<MossNativeIORequest> =>
+  (await api.get("/schema/moss-native-io-defaults")).data;
+export const getMossNativeIOStatus = async (id: number): Promise<MossNativeIOStatus> =>
+  (await api.get(`/training/runs/${id}/native-io`)).data;
+export const startMossNativeIO = async (id: number, request: MossNativeIORequest): Promise<MossNativeIOStatus> =>
+  (await api.post(`/training/runs/${id}/native-io`, request)).data;
+export const cancelMossNativeIO = async (id: number, jobId: string): Promise<MossNativeIOStatus> =>
+  (await api.post(`/training/runs/${id}/native-io/cancel`, { job_id: jobId })).data;
 
 export interface TrainingExportStatus {
   state: "idle" | "queued" | "running" | "completed" | "failed" | "unknown";
@@ -10027,10 +10103,11 @@ export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "sc
 export type DiTRewiringSpec = ResidualDiTRewiringSpec | HybridDiTRewiringSpec;
 export interface DiTRewiringPlan {
   detail_skip_parameters?: number;
+  preservation_parameters?: number;
   feature_fusion_workspace?: { id: string; region: string; stream: string; elements: number }[];
   hybrid_activation_layout?: {
     basis: "per_image_grid_per_batch_item";
-    entries: { id: string; kind: "bypass" | "low_input" | "compressed_skip" | "encoder_replay_input"; stream: string;
+    entries: { id: string; kind: "bypass" | "low_input" | "compressed_skip" | "encoder_replay_input" | "phase_initial_detail" | "phase_live_detail"; stream: string;
       elements: number; capture_block: number; capture_phase: "before" | "after"; release_before_block: number;
       training_storage?: "gpu" | "cpu" | "recompute"; recomputed_elements?: number }[];
     streams: { stream: string; peak_elements: number; peak_block: number; peak_phase: "before" | "after" }[];
@@ -10083,8 +10160,9 @@ export interface DiTRewiringVideoGeometry {
   grid_policy: "independent_spatial_frames_v1" | "packed_target_spatial_frames_v1";
 }
 export interface DiTRewiringParameterCounts {
-  scope: "native_dit"; source: "native_config_census";
-  total: number; shared: number; added: 0;
+  scope: "native_dit" | "native_dit_with_topology"; source: "native_config_census" | "meta_module_census";
+  total: number; shared: number; added: number;
+  topology_parameters?: { hybrid: number; detail_skip: number; preservation?: number; phase_lift?: number; block_operators?: number };
   blocks: { stream: string; index: number; count: number }[];
 }
 export interface HybridInitializationRecord {
@@ -10138,7 +10216,7 @@ export interface DepthConversionRequest extends DepthSettings { model_path: stri
 export interface DepthPlan {
   architecture: string; source_count: number; target_count: number;
   removed: number[]; source_to_target: Record<string, number>;
-  replaced?: BlockOperatorReplacement[];
+  replaced?: BlockOperatorReplacement[]; target_operators?: BlockOperatorReplacement[];
   source_topology: DiTRewiringSpec | null; target_topology: DiTRewiringSpec | null;
   [key: string]: unknown;
 }
@@ -10148,7 +10226,7 @@ export interface DepthConversionJob {
   completed?: number; total?: number; error?: string | null;
   result?: { model_path: string; artifact_directory: string; record: DepthPlan } | null;
 }
-export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; operator_architectures: string[]; phase_region_architectures: string[]; multiscale_architectures: string[]; multiscale_defaults: Omit<MultiscaleRegion, "region">; defaults: DepthSettings }> =>
+export const getDepthConversionSchema = async (): Promise<{ architectures: string[]; operator_architectures: string[]; operator_defaults: { factor: number; rank: number }; phase_region_architectures: string[]; multiscale_architectures: string[]; multiscale_defaults: Omit<MultiscaleRegion, "region">; defaults: DepthSettings }> =>
   (await api.get("/schema/depth-conversion")).data;
 export const previewDepthConversion = async (request: DepthPreviewRequest): Promise<DepthPlan> =>
   (await api.post("/models/depth/preview", request)).data;
@@ -10287,3 +10365,76 @@ export const generateIrisDownstream = async (params: IrisDownstreamParams, image
 
 export const irisDepthDownloadUrl = (imageId: number): string =>
   `${api.defaults.baseURL}/images/${imageId}/iris-depth`;
+export interface TrainingCheckpointEntry {
+  step: number;
+  epoch: number;
+  filename: string;
+  path: string;
+  file_size?: number | null;
+  created_at?: string | null;
+  evaluation?: { path: string; filename: string; weight_mode: "evaluation_x" } | null;
+}
+
+export const listTrainingCheckpoints = async (
+  runId: number, signal?: AbortSignal,
+): Promise<TrainingCheckpointEntry[]> => {
+  const response = await api.get(`/training/runs/${runId}/checkpoints`, { signal });
+  return response.data.checkpoints;
+};
+
+
+export interface MossDecoderRebindRequest {
+  source_path: string;
+  vae_path: string;
+  output_directory: string;
+}
+export interface MossDecoderRebindJob {
+  state: "idle" | "queued" | "running" | "cancelling" | "completed" | "cancelled" | "failed" | "unknown";
+  job_id?: string;
+  recovered?: boolean;
+  request?: MossDecoderRebindRequest;
+  phase?: string;
+  current?: number;
+  total?: number;
+  path?: string;
+  error?: string;
+  report?: Record<string, unknown>;
+}
+export const getMossDecoderRebindStatus = async (signal?: AbortSignal): Promise<MossDecoderRebindJob> =>
+  (await api.get("/models/moss-image/vae-decoder/rebind", { signal })).data;
+export const startMossDecoderRebind = async (request: MossDecoderRebindRequest): Promise<MossDecoderRebindJob> =>
+  (await api.post("/models/moss-image/vae-decoder/rebind", request)).data;
+export const cancelMossDecoderRebind = async (id: string): Promise<MossDecoderRebindJob> =>
+  (await api.delete(`/models/moss-image/vae-decoder/rebind/${encodeURIComponent(id)}`)).data;
+
+
+export interface MossDecoderAdapterRebindRequest {
+  source_path: string;
+  target_path: string;
+  adapter_path: string;
+  output_directory: string;
+}
+export type MossDecoderAdapterRebindJob = Omit<MossDecoderRebindJob, "request"> & {
+  request?: MossDecoderAdapterRebindRequest;
+};
+export const getMossDecoderAdapterRebindStatus = async (signal?: AbortSignal): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.get("/models/moss-image/vae-decoder/rebind-adapter", { signal })).data;
+export const startMossDecoderAdapterRebind = async (request: MossDecoderAdapterRebindRequest): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.post("/models/moss-image/vae-decoder/rebind-adapter", request)).data;
+export const cancelMossDecoderAdapterRebind = async (id: string): Promise<MossDecoderAdapterRebindJob> =>
+  (await api.delete(`/models/moss-image/vae-decoder/rebind-adapter/${encodeURIComponent(id)}`)).data;
+
+
+export interface MossMaterializationRequest {
+  checkpoint: string | null;
+  cpu_threads: number;
+}
+export type MossMaterializationStatus = MossNativeIOStatus;
+export const fetchMossMaterializationDefaults = async (): Promise<MossMaterializationRequest> =>
+  (await api.get("/schema/moss-materialization-defaults")).data;
+export const getMossMaterializationStatus = async (id: number): Promise<MossMaterializationStatus> =>
+  (await api.get(`/training/runs/${id}/materialize`)).data;
+export const startMossMaterialization = async (id: number, request: MossMaterializationRequest): Promise<MossMaterializationStatus> =>
+  (await api.post(`/training/runs/${id}/materialize`, request)).data;
+export const cancelMossMaterialization = async (id: number, jobId: string): Promise<MossMaterializationStatus> =>
+  (await api.post(`/training/runs/${id}/materialize/cancel`, { job_id: jobId })).data;

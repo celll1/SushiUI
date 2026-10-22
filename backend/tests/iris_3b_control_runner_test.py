@@ -10,7 +10,7 @@ from api.routes import TrainingRunCreateRequest
 from api.param_defaults import TRAINING_DEFAULTS
 from api.arch_capabilities import TRAINING_UNSUPPORTED, training_required_values
 from core.training.training_config import TrainingConfigGenerator
-from core.training.train_runner import _prepare_training_process_config, create_controlnet_trainer
+from core.training.train_runner import _prepare_training_process_config, create_controlnet_trainer, _control_conditioning_config
 from core.training.iris_3b_control_trainer import Iris3BControlTrainer
 from iris_3b_full_trainer_test import setup,cpu_threads
 
@@ -30,7 +30,8 @@ def runner_constructor(process,train,network,root,output,resume=None):
         return create_controlnet_trainer(**(kwargs | dict(device="cpu")))
     scope=dict(process_config=process,train_config=train,network_config=network,
         run=SimpleNamespace(base_model_path=str(root),output_dir=str(output),run_name="public"),
-        run_id=44,TRAINING_DEFAULTS=TRAINING_DEFAULTS,create_controlnet_trainer=construct)
+        run_id=44,TRAINING_DEFAULTS=TRAINING_DEFAULTS,create_controlnet_trainer=construct,
+        _control_conditioning_config=_control_conditioning_config)
     exec(compile(ast.Module(body=statements,type_ignores=[]),"actual-control-runner","exec"),scope)
     assert len(seen)==1 and seen[0]["train_config"]==train
     return scope["trainer"],seen[0]

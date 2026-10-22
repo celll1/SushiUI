@@ -1,5 +1,6 @@
 "use client";
 
+import { loopConditionSelectorEntries, restoreLoopConditionEntries } from "@/utils/loopControlNetFlags";
 import { useState, useEffect } from "react";
 import { roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import Button from "../common/Button";
@@ -72,14 +73,19 @@ export interface LoopGenerationStep {
     preprocessor?: string;
     enable_preprocessor: boolean;
     is_style_transfer?: boolean;
+    style_transfer_type?: "style" | "character";
     style_adain_strength?: number;
     style_blocks?: string;
+    style_high_scale_start?: number;
+    style_high_scale_end?: number;
+    style_low_scale_start?: number;
     style_low_scale_end?: number;
     style_beta?: number;
     style_value_mode?: string;
+    style_value_adain_strength?: number;
     style_ref_value_mix?: number;
     style_late_release?: number;
-    style_rope_offset?: boolean;
+    style_rope_offset?: number;
     style_combine_mode?: string;
     style_guidance_scale?: number;
   }>;
@@ -870,43 +876,10 @@ export default function LoopGenerationPanel({
                   <h4 className="text-xs font-semibold text-gray-300 mb-2">ControlNet for Loop Step</h4>
                   <div className="space-y-2">
                     <ControlNetSelector
-                      value={step.controlnets.map(cn => ({
-                        model_path: cn.model_path,
-                        image_base64: cn.image_base64,
-                        strength: cn.strength,
-                        start_step: cn.start_step,
-                        end_step: cn.end_step,
-                        layer_weights: cn.layer_weights,
-                        prompt: cn.prompt,
-                        is_lllite: cn.is_lllite,
-                        is_reference_guide: cn.is_reference_guide,
-                        preprocessor: cn.preprocessor,
-                        enable_preprocessor: cn.enable_preprocessor,
-                        is_style_transfer: cn.is_style_transfer,
-                        style_adain_strength: cn.style_adain_strength,
-                        style_blocks: cn.style_blocks,
-                        style_low_scale_end: cn.style_low_scale_end,
-                        style_beta: cn.style_beta,
-                        style_value_mode: cn.style_value_mode,
-                        style_ref_value_mix: cn.style_ref_value_mix,
-                        style_late_release: cn.style_late_release,
-                        style_rope_offset: cn.style_rope_offset,
-                        style_combine_mode: cn.style_combine_mode,
-                        style_guidance_scale: cn.style_guidance_scale,
-                      }))}
+                      value={loopConditionSelectorEntries(step.controlnets)}
                       onChange={(controlnets) => {
-                        // Map ControlNets from selector and preserve useLoopImage flag by model_path
-                        const useLoopImageMap = new Map<string, boolean>();
-                        step.controlnets.forEach(cn => {
-                          useLoopImageMap.set(cn.model_path, cn.useLoopImage);
-                        });
-
                         updateStep(step.id, {
-                          controlnets: controlnets.map((cn) => ({
-                            ...cn,
-                            // Use existing useLoopImage for same model, otherwise default to true
-                            useLoopImage: useLoopImageMap.get(cn.model_path) ?? true,
-                          }))
+                          controlnets: restoreLoopConditionEntries(controlnets),
                         });
                       }}
                       storageKey={`loop_controlnet_${step.id}`}

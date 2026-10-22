@@ -9,7 +9,11 @@
 run-levelの`latent_refiner`（inherit/attach）、`latent_refiner_profile`、`latent_refiner_width`、
 `latent_refiner_resize_policy`（preserve/truncate）、
 `latent_refiner_training_mode`（joint/refiner_only/base_only）、`latent_refiner_lr_factor`を使う。
-初回portはnative Animaのv2 full-passthrough Full FTで、profileは
+Animaのv2 full-passthrough Full FTと、MOSS Full FTに対応する。MOSSは`bundle_vae=true`を要し、target-native paired swapと復元格子U-Net/parent/hybridに対応する。
+MOSS LoRA/ReLoRA/Controlはresident floating DiTで保存済み枝を`inherit`し、`base_only`で凍結したまま入力勾配を伝播できる。
+省略modeは`base_only`へ解決し、明示joint/refiner_only、枝の新設・幅変更・削除、packed DiTとstreamingは拒否する。
+保存したmanifest・重みhashを通常resumeと生成で照合する。詳細は[凍結枝adapter受入](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md)。
+MOSSの[受入範囲](../../../docs/audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)を参照する。profileは
 `image_p2_l4`（任意幅）と旧presetの`image_p2_k128_l4` / `image_p2_k256_l4`。
 幅0は保存値を継承し、初回attachだけpresetを使う。正整数はoverrideする。奇数・target channel未満の低rank幅も指定できる。
 停止境界から拡張でき、縮小はtruncateを明示する。幅変更時は枝momentsだけをリセットして
@@ -271,3 +275,111 @@ architecture）を参照してください（ここには複製しません）�
 ## 将来的な改善案
 
 Top-levelパラメータにもdataset_params.pyと同様の一元管理（`TRAINING_RUN_PARAMS`辞書）を導入すべきです。ただしPydanticモデルとの二重定義を避けるため、Pydanticモデルから自動抽出する仕組みが望ましいです。現状は手動管理のため、**特にTop-levelパラメータ追加時はチェックリストを必ず実行してください**。
+
+## MOSS outpaint Control
+
+`training_method=controlnet`、`controlnet_type=lllite`、`conditioning_mode=outpaint`で、各学習画像からcrop条件を生成する。ペア参照画像は不要。Resize、crop augmentation無効、ディスクlatent cacheなしを維持する。
+既存の12個の`outpaint_*`設定（crop面積、edge/corner確率、mask channel、feather範囲、known weight、seam boost/ring/gradient、loss normalize）に対応する。
+損失は2×2パッキングを戻した実VAE格子で計算する。差し替えVAEの圧縮率にも追従する。継続時は全12設定と格子ポリシーが一致する必要がある。
+CPU検証・GPU未検証の境界は[監査表](../../../docs/audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)を参照する。
+
+## MOSS refiner と REPA / NAG
+
+MOSS Full FTのlocal refinerは、joint/base_onlyモードでpixel REPAを併用できる。refiner_onlyではbackbone特徴からrefinerへ勾配が届かないため拒否する。NAGは生成・scheduled/manual previewに対応し、学習forwardへの指定は拒否する。
+MOSSの共有学習ディスパッチにREPA画素の欠落があったため修正した。修正前のREPA optimizer/runtime状態は、目的関数が異なるため厳密な継続として受け入れない。REPA無効のruntime契約は変わらない。[受入範囲](../../../docs/audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md)を参照する。
+
+
+## MOSS ControlとQwen TEアダプターの同時学習
+
+MOSS native Controlでは`train_text_encoder=true`によりQwen言語層のアダプターも学習できる。`lora_rank`/`lora_alpha`/`lora_dtype`/`adapter_algorithm`/`weight_decompose`/`adapter_config`はTE側に適用し、Control本体は従来のnative構造を維持する。`text_encoder_lr`はControl本体の`unet_lr`と独立する。TE特徴はlive encodeとなり、vision/embeddings/normsとDiT/VAEは凍結する。
+
+保存物はControlとTEを含む単一のatomic safetensors。生成ではTEをglobal・strength1で自動適用する。Controlの区間・ブロック重みはControl残差だけに作用する。TEを変更する場合は同じartifactを`loras`に指定し、既存の強度・区間・`apply_to_text_encoder`で明示上書きする。明示指定がある場合は自動追加しない。同じControlを複数回使っても自動TE追加は一度だけ。
+
+CPUでの受入範囲とGPU未検証部分は[監査表](../../../docs/audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)を参照する。Full/ReLoRAのTE所有は下記を参照。
+
+
+MOSS Controlのfresh warmstartでは、`train_text_encoder=false`のまま初期化artifact内のTEを凍結継承できる。TEをoptimizerから除外し、元のTE重みを変更せず同じControlファイルに再保存する。テキストの全4モード（onthefly/swap/cpu_prefetch/pre_encoded_cache）に対応し、TE payload・ベース/トークナイザー・長さ/精度設定からキャッシュを分離する。Control残差だけを更新しても同じTEキャッシュを再利用する。
+
+exact resumeは保存時のtrainable/frozen所有権を維持する。完結したcheckpointがあれば、削除済みの初期化artifactを読み直さない。学習対象を変える場合はfresh warmstartを使う。[凍結継承の受入範囲](../../../docs/audits/MOSS_IMAGE_CONTROL_FROZEN_TEXT_2026_10.md)を参照する。
+
+
+## MOSS ReLoRAとQwen TE学習
+
+`train_text_encoder=true`でTE単独またはDiT/captionとの同時ReLoRAを選べる。通常LoRAのみ、所有対象の浮動小数点ベース・LoRAはFP32、mixed precision無効、GAS1が必要。Qwen/DiTのConvRot所有対象は`full_finetune_dequantize_int8_base=true`で明示的にFP32へ展開できる。無指定時は事前検査で拒否する。TE単独ならDiTのpacked/equipped U-Netを凍結したまま使える。Hybrid DiT自体のReLoRAは未対応。
+
+推論用artifactは全merge分とlive branchを結合して元ベースへ適用する。マージ後の継続には同じベース・トークナイザー・所有範囲・merge recipeと`.moss-resume` companionが必要。通常LoRAとしてのexact resumeや所有対象の変更は拒否する。ReLoRAの5設定はAPI取得・編集でも維持する。[CPU受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)を参照する。GPU/品質検証は保留。
+
+
+## MOSS FullとQwen言語モデル学習
+
+Fullでは`train_text_encoder=true`によりQwen言語モデル全体（埋め込み・normを含む）を学習する。vision塔は凍結し、TE単独またはDiT/captionとの同時学習と独立`text_encoder_lr`に対応する。所有するConvRot重みは`full_finetune_dequantize_int8_base=true`で明示的に浮動小数点へ展開する。TE単独では未所有のpacked DiTを保持できる。
+
+更新したQwenはFull checkpoint内へ保存し、大きい場合は共通shard writerで分割する。元のQwen重みは復元時に不要だが、記録したtokenizerは必要。TEの上書きやtokenizer変更、exact resumeでの所有範囲変更は拒否する。fresh Full warmstartでTEを凍結する場合もTEを再保存し、conditioner固有のキャッシュキーを使う。CPUのsafetensors配置に起因する丸め差を抑えるため、この経路では必要な重みの配置を揃える。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)を参照する。GPU・公式重み学習と品質の検証は保留。
+
+
+## MOSS packed ReLoRAの明示展開
+
+既存`full_finetune_dequantize_int8_base`はMOSS ReLoRAでも利用できる。API既定値falseは維持し、DiT/caption/Qwenの所有層だけをFP32へ展開する。weights・training・LoRAの各dtypeはFP32、mixed precision無効、GAS1が必要。元の量子化誤差は残り、メモリ消費は増える。
+
+展開した所有層と、勾配経路上で復元重みを使う凍結層を別々に記録する。凍結層の重みはpackedのまま保持する。所有TEが既に浮動小数点で下流DiTだけpackedの場合も、展開なしでこの演算契約を自動記録する。推論では同じartifactの非ゼロbranchが有効な間だけ、記録層を復元重みで計算する。強度0・区間外・解除後は元のpacked演算へ戻す。生成metadataにもこの契約を記録する。元packedベース・tokenizer・所有範囲・展開/merge recipeとexact companionを揃えて再開する。[受入範囲](../../../docs/audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)を参照する。公式重みGPUのメモリ・性能・品質検証は保留。
+
+
+## MOSS Full QwenとEMA
+
+`use_ema`を有効にすると、optimizerが所有するQwen言語パラメーターと、選択したDiT/captionパラメーターをFP32 shadowで平均する。vision/VAEなどの凍結パラメーターは対象外。`ema_decay`と`ema_update_every`に従い、適用時のdecayは`ema_decay ** ema_update_every`になる。`ema_device=cpu`をCPU検証した。CUDA shadowのメモリ・性能は未検証。
+
+通常のlive checkpointとoptimizerに加え、別名のEMA checkpointを保存する。Fullでは更新したQwenも埋め込み、分割保存・読込にも対応する。BF16出力はFP32 shadowをBF16へ丸める。通常の学習プレビューはlive重みを使用し、EMA重みやカウンターを変更しない。
+
+継続時はlive checkpointと専用`*_ema_state.pt`を使う。EMA適用の間に中断してもoptimizer-stepカウンターを復元して適用時点を保つ。`latest`はEMA平均checkpointをliveとして選ばない。状態が存在しない場合などの既存reset方針は維持し、同一設定・状態の継続をCPUで受け入れた。[受入範囲](../../../docs/audits/MOSS_IMAGE_FULL_TEXT_EMA_2026_10.md)を参照する。
+
+
+## MOSS native partition training
+
+既存の `dit_partition_training_enabled`、`dit_partition_mode`（fixed/token_threshold）、`dit_partition_fixed_count`（2/4）、`dit_partition_full_frame_max_tokens`、`dit_partition_halo_tokens`、split_ratio_min/max、seed、profileと`dit_partition_gradient_checkpointing_blocks`を使用する。MOSSのtoken数はouter 2×2 pack後のH×W。MOSSのみodd haloを許し、legacy qwen_partition_*はcanonicalへ正規化する。明示的な矛盾は拒否する。
+
+non-reentrant tile replayにより入力checkpointを保持し、通常のautograd/parameter hookを維持する。core予測・REPA特徴を全体へ組み立て、guidance、再構成、SNR/Energy、crop decode、outpaintの全体目的関数を使用する。tile replayは分割方式自体の処理で、global checkpoint switchは各DiT blockのcheckpoint数を制御する。tile内のcaptionもjoint attentionで更新されるため、full-frame attentionと同値ではない。
+
+native LoRA/Full/ReLoRA、caption/Qwen、paired/outpaint Controlが対象。4分割は両軸2 packed token以上を必要とし、thresholdモードでは最小格子に応じて分割数を調整する。native-grid residual/gated/hybrid U-Netは累積downsamplingにcoreとhaloを整列して対応。parent grid、codec alignment/refiner、depth transforms、Block Swap併用は拒否する。global summariesはnative Full/LoRA/FP32 ReLoRA/Controlで対応。full-frame preview/generationは従来経路を維持する。CPU検証と未確認事項は[partition監査](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md)を参照する。
+
+
+## MOSS σ依存CFG-null選択
+
+`qwen_cfg_null_sigma_schedule=true`は、共通乱数でguided lossを確率`p(σ)`、通常MSE＋empty captionを`(1-p)*cfg_uncond_drop_rate`、通常MSE＋positive captionを残りの確率で選ぶ。activeなstochastic guidanceと正のCFG-null率が必要。MNT>1では`cfg_uncond_drop_per_mnt=true`が必要で、MNT=1ではfalseも許す。MNT=1もσ選択後にnull条件を反映し、学習中のQwenは選んだcaptionから再エンコードする。保存したruntime／ReLoRA companion recipeはσスケジュール設定を固定する。CPU受入範囲とGPU未確認事項は[σ-null監査](../../../docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md)を参照する。
+
+
+## MOSS Full-KV Query分割
+
+`qwen_full_kv_query_chunk_tokens`はMOSSのcaption bridgeとjoint blockのquery行を分割する。0は従来のdense dispatch。Q/K正規化とRoPEの後に分割し、各queryはそのstreamの全K/Vを参照する。partition併用時の全K/Vはtile内のimage/captionを意味し、tile間attentionを復元するものではない。NAGは分割出力を結合してから適用する。正の設定はruntime／ReLoRA companion recipeへ保存する。CPUで出力・勾配・再開を確認し、GPUのVRAM・速度効果は未確認。[監査記録](../../../docs/audits/MOSS_IMAGE_QUERY_CHUNKS_2026_10.md)を参照する。
+
+
+## MOSS native Fullのglobal summaries
+
+`dit_partition_global_adapter_enabled`を有効にすると、FullのDiT学習へ`dit_partition_global_rank`／`dit_partition_global_tokens`のsummary分岐を追加する。legacy `qwen_partition_global_*`も使用可能。元の全noisy packed canvasからK/Vを作り、tileのqueryへ低ランク残差を渡す。入力は現在のnoisy latentで、clean latentやteacher出力は使用しない。
+
+native partition trainingと`train_unet=true`が必要。masterと保存済みsummary重みはFP32を維持し、単体／分割Full checkpoint、生成、ConvRot再出力で復元する。生成はfull-frameでも分岐を適用し、receiptに宣言と実適用の有無を残す。保存済み分岐を無効化した学習やrank/token変更は拒否する。Control版は下記の専用artifact経路で対応。 GPU性能・品質と残りの組合せは未受入。[Full監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_FULL_2026_10.md)を参照する。
+
+
+## MOSS LoRAのglobal-summary payload
+
+native LoRA/LoHa/LoKrとfloating DoRAでもglobal summariesを学習できる。summaryは低ランク因子の差分でなく、FP32の全パラメーターpayloadとしてDiT LRで学習・保存する。元summaryの識別子（元に分岐がなければ`none`）を固定し、生成は元summaryへ`strength × (学習後summary − 元summary)`を加える。同一sourceに対する複数payloadもこの元分岐との差分を合算する。
+
+UNet適用フラグ、step window、`unet_layer_weights.moss_partition_global_adapter`に追従し、強度0では分岐を適用しない。破損・source不一致は適用前に拒否し、解除・キャンセル・モデル置換では所有した分岐だけを除去する。既存global-summary付きFullモデルからの学習・再開にも対応。FP32 ReLoRA版は対応済みで、Control版は専用artifact経路で対応。[LoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_LORA_2026_10.md)を参照する。
+
+FP32 ReLoRAでもsummaryを学習可能。Linear LoRAのマージ・再初期化・optimizer pruning中もsummaryの重みとoptimizer状態は維持する。累積推論artifactには完全FP32 summaryを保存し、厳密再開用companionはsummaryのsource／形状と実行設定を固定する。既存のFP32・ConvRot明示materialization・GAS・companion条件は継続する。[ReLoRA監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_RELORA_2026_10.md)。
+
+Controlでもpartition trainingのglobal summaryを所有できる。ベースDiTは凍結し、summaryのみControl optimizerへ登録する。FP32 summaryと元分岐の識別子はControl/Qwen重みと同一artifactへ保存。生成は元モデルへ重みを追加せず、Control強度・半開区間・空間ゲート・`layer_weights.GLOBAL`で出力差分を適用する。旧Controlからsummary追加、学習／凍結Qwen同梱warmstart・元artifact不要の再開も対応。[Control summary監査](../../../docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_CONTROL_2026_10.md)。
+
+MOSSのnative-grid U-Net partitionはglobal summariesを含むFull／LoRA／ReLoRA／Controlに対応。haloは要求幅以上へ外向きに整列し、粗格子RoPEも全体座標を維持する。REPAはtapの実格子へcoreを連結する。固定2分割は少なくとも片軸、4分割は両軸に2 aligned cell以上が必要。thresholdモードでは不足時にfull-frameへ戻る。学習再開はtopology・整列幅・分割設定を固定する。[U-Net partition監査](../../../docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md)。
+
+hybridでは共有の畳み込み／補間context半径を満たすhaloへ拡張してから整列する。receiptに要求幅と実幅を残し、再開recipeにも固定する。既定U-Net presetはモデルheaderから事前解決できる。
+
+### MOSS Control pretrained weights
+
+`controlnet_pretrained_path` supplies compatible weights for a new Control run;
+`resume_from_checkpoint` supplies that run's continuation. For a decoder-rebound
+Control, select its matching decoder-rebound model and retain the original
+rank/channels/input-mode and optional Qwen/global ownership. The source optimizer
+and position are not loaded. New checkpoints retain `moss_control_initialization`
+provenance and can resume after the seed is removed. Raw converted artifacts
+cannot be renamed into resumable bundles. See
+[CPU acceptance](../../../docs/audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md).

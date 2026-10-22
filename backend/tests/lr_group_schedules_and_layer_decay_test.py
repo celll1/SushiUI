@@ -177,6 +177,8 @@ def _train_section(**overrides) -> dict:
         "train_unet": True, "train_text_encoder": False, "total_steps": 1000,
         **overrides,
     }
+    params = {key: value.model_dump(mode="json") if hasattr(value, "model_dump") else value
+              for key, value in params.items()}
     config = TrainingConfigGenerator().generate_lora_config(
         params,
         run_name="lr_p56_test",

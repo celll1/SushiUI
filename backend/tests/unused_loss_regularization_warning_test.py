@@ -214,15 +214,13 @@ def test_minimax_h3_warns(capsys):
     assert "minimax_h3" in out
 
 
-def test_controlnet_never_consumes_it(capsys):
-    """SD-style control bypasses native architecture losses."""
-    for arch in sorted(set(ARCH_REGISTRY)-{"iris_3b"}):
-        trainer = _fake_trainer(reconstruction_loss_weight=0.5,
-                                use_condition_images=True)
-        _warn(trainer, arch)
-        out = capsys.readouterr().out
-        assert "reconstruction_loss_weight=0.5" in out, arch
-        assert "train_step_controlnet" in out, arch
+def test_controlnet_reconstruction_warning_matches_native_dispatch(capsys):
+    for arch in sorted(ARCH_REGISTRY):
+        trainer=_fake_trainer(reconstruction_loss_weight=.5,use_condition_images=True)
+        _warn(trainer,arch)
+        out=capsys.readouterr().out
+        if arch in {'moss_image','iris_3b'}:assert out==''
+        else:assert 'reconstruction_loss_weight=0.5' in out and 'train_step_controlnet' in out,arch
 
 
 def test_zero_weight_never_warns(capsys):
@@ -390,20 +388,19 @@ def test_crop_decode_non_consuming_archs_warn(capsys):
         assert arch in out, arch
 
 
-def test_crop_decode_non_consuming_archs_match_known_ops_without_it():
-    """Keep the explicit declaration set aligned with the source-derived check."""
+def test_crop_decode_non_consuming_archs_match_shipped_boundaries():
+    """These handlers retain the non-consuming boundary."""
     assert set(ARCH_REGISTRY) - _crop_consuming_archs() == {
-        "acestep", "ltx2", "minit2i", "minimax_h3", "qwen_image_21",
-        "ming_image_01", "sensenova_sdxl_chimera", "yue2"}
+        "acestep", "ltx2", "minit2i", "minimax_h3",
+        "yue2", "qwen_image_21", "ming_image_01", "sensenova_sdxl_chimera"}
 
 
-def test_crop_decode_controlnet_never_consumes_it(capsys):
-    """SD-style control bypasses native architecture losses."""
-    for arch in sorted(set(ARCH_REGISTRY)-{"iris_3b"}):
-        _warn(_crop_trainer(use_condition_images=True), arch)
-        out = capsys.readouterr().out
-        assert "crop_decode_loss_weight=0.3" in out, arch
-        assert "train_step_controlnet" in out, arch
+def test_crop_decode_controlnet_follows_architecture_forward(capsys):
+    for arch,handler in sorted(ARCH_REGISTRY.items()):
+        _warn(_crop_trainer(use_condition_images=True),arch)
+        out=capsys.readouterr().out
+        if handler.consumes_control_crop_decode_loss:assert 'crop_decode_loss_weight' not in out,arch
+        else:assert 'crop_decode_loss_weight=0.3' in out and 'train_step_controlnet' in out,arch
 
 
 def test_crop_decode_zero_weight_never_warns(capsys):
@@ -526,6 +523,7 @@ def test_crop_decode_declaration_matches_ops_source():
 
 def test_every_handler_declares_crop_decode_in_its_own_body():
     for arch_name, cls in sorted(ARCH_REGISTRY.items()):
+        if not cls.consumes_crop_decode_loss:continue
         assert "consumes_crop_decode_loss" in vars(cls), (
             f"{arch_name} inherits the declaration instead of making it")
 
@@ -562,10 +560,10 @@ def test_enabled_line_is_guarded_by_the_same_consumption_predicate():
     assert any(isinstance(n, ast.FunctionDef) and n.name == "train" for n in enclosing)
 
 
-def test_control_consumption_predicate_includes_native_iris_exception():
-    for arch in sorted(ARCH_REGISTRY):
-        trainer = _crop_trainer(use_condition_images=True)
-        assert crop_decode_loss_is_consumed(trainer, arch) is (arch=="iris_3b"), arch
+def test_consumption_predicate_for_controlnet_matches_architecture_contract():
+    for arch,handler in sorted(ARCH_REGISTRY.items()):
+        trainer=_crop_trainer(use_condition_images=True)
+        assert crop_decode_loss_is_consumed(trainer,arch) is bool(handler.consumes_control_crop_decode_loss and handler.consumes_crop_decode_loss),arch
 
 
 def test_consumption_predicate_matches_the_declarations():

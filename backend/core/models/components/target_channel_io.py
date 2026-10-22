@@ -11,20 +11,20 @@ OFFSETS = tuple((y, x) for y in range(-1, 2) for x in range(-1, 2) if (y, x) != 
 
 
 def predicts_clean(model):
-    model = getattr(model, 'module', model)
-    pair = getattr(model, 'vae_latent_bridge', None)
-    return getattr(pair, 'declaration', {}).get('output_prediction') == 'sample_v1'
+    model=getattr(model,'module',model)
+    return getattr(getattr(model,'vae_latent_bridge',None),'declaration',{}).get('output_prediction')=='sample_v1'
 
 
-def velocity_from_clean(prediction, state, sigma, *, diagnostic=False):
-    fraction = torch.as_tensor(sigma,device=state.device,dtype=torch.float32).reshape(-1,*([1]*(state.ndim-1)))
-    if not torch.isfinite(fraction).all() or (fraction<0).any() or (not diagnostic and (fraction==0).any()):
-        raise ValueError('Clean-to-velocity inference requires finite positive sigma')
-    positive = fraction>0
-    denominator = torch.where(positive,fraction,torch.ones_like(fraction))
-    velocity = (state.float()-prediction.float())/denominator
-    # At sigma0 velocity is undefined; clean training never uses this diagnostic.
-    return torch.where(positive,velocity,torch.zeros_like(velocity))
+def velocity_from_clean(prediction,state,sigma,*,diagnostic=False):
+    if prediction.shape!=state.shape or state.ndim<1:
+        raise ValueError('Clean prediction and noisy state must share their shape')
+    fraction=torch.as_tensor(sigma,device=state.device,dtype=torch.float32)
+    if fraction.numel() not in (1,len(state)) or not torch.isfinite(fraction).all() or (fraction<0).any() or not diagnostic and (fraction==0).any():
+        raise ValueError('Clean-to-velocity inference requires finite positive scalar or per-image sigma')
+    fraction=fraction.reshape(-1,*([1]*(state.ndim-1)))
+    positive=fraction>0
+    result=(state.float()-prediction.float())/torch.where(positive,fraction,torch.ones_like(fraction))
+    return torch.where(positive,result,torch.zeros_like(result))
 
 
 def shifted(value, y, x):
@@ -56,8 +56,8 @@ class TargetChannelIO(nn.Module):
         self.input_bias = nn.Parameter(torch.zeros(d))
         self.output_halo = nn.Parameter(torch.zeros(8, p*p*c, d))
         self.output_bias = nn.Parameter(torch.zeros(c))
-        if declaration.get('output_prediction') == 'sample_v1':
-            self.output_time = nn.Parameter(torch.zeros(p*p*c, d))
+        if declaration.get('output_prediction')=='sample_v1':
+            self.output_time=nn.Parameter(torch.zeros(p*p*c,d))
         if declaration.get('noise_policy') is not None:
             self.input_noise = nn.Parameter(torch.zeros(d, c, p+2, p+2))
             if not declaration.get('output_noise_disabled'):
@@ -72,7 +72,7 @@ class TargetChannelIO(nn.Module):
         self.register_load_state_dict_post_hook(self._restore)
 
     def _apply(self, fn, recurse=True):
-        precise = {name:self._parameters[name].detach() for name in ('input_noise','output_noise')
+        precise = {name:self._parameters[name].detach() for name in ('input_noise','output_noise','parent_input_noise')
                    if name in self._parameters}
         super()._apply(fn,recurse)
         # Retain the original alignment's FP32 noise convention in mixed precision.
@@ -98,20 +98,6 @@ class TargetChannelIO(nn.Module):
                 and (not hasattr(self, 'noise_prior') or self.noise_prior._ready))
 
     @torch.no_grad()
-    def rebind_hidden_grid(self, declaration):
-        from .latent_adapter import validate_declaration
-        declaration = dict(validate_declaration(declaration))
-        geometry = ('hidden_grid', 'source_token_stride')
-        before = {k:v for k,v in self.declaration.items() if k not in geometry}
-        after = {k:v for k,v in declaration.items() if k not in geometry}
-        if before != after:
-            raise ValueError('Hidden-grid rebinding cannot change the native codec or prediction contract')
-        digest = hashlib.sha256(json.dumps(declaration, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).digest()
-        self.declaration = declaration
-        self._identity = list(digest)
-        self.identity.copy_(self.identity.new_tensor(self._identity))
-
-    @torch.no_grad()
     def remove_output_noise(self):
         """Commit an offline anneal at zero; saved inference has no output R tensor."""
         from .latent_adapter import validate_declaration
@@ -122,6 +108,20 @@ class TargetChannelIO(nn.Module):
         declaration = dict(validate_declaration(dict(self.declaration, output_noise_disabled=True)))
         digest = hashlib.sha256(json.dumps(declaration,sort_keys=True,separators=(',', ':'),allow_nan=False).encode()).digest()
         del self.output_noise
+        self.declaration = declaration
+        self._identity = list(digest)
+        self.identity.copy_(self.identity.new_tensor(self._identity))
+
+    @torch.no_grad()
+    def rebind_hidden_grid(self, declaration):
+        from .latent_adapter import validate_declaration
+        declaration = dict(validate_declaration(declaration))
+        geometry = ('hidden_grid', 'source_token_stride')
+        before = {k:v for k,v in self.declaration.items() if k not in geometry}
+        after = {k:v for k,v in declaration.items() if k not in geometry}
+        if before != after:
+            raise ValueError('Hidden-grid rebinding cannot change the native codec or prediction contract')
+        digest = hashlib.sha256(json.dumps(declaration, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).digest()
         self.declaration = declaration
         self._identity = list(digest)
         self.identity.copy_(self.identity.new_tensor(self._identity))

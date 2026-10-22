@@ -1,5 +1,9 @@
 "use client";
 
+import RuntimeTextQuantization from "./RuntimeTextQuantization";
+import { runtimeInt8Description } from "@/utils/archConstraints";
+
+
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight, X, RotateCcw } from "lucide-react";
@@ -43,6 +47,9 @@ import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
+import OutpaintCommitControls from "../common/OutpaintCommitControls";
+import MossImageCacheControls from "../common/MossImageCacheControls";
+import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
 import PostEditControls from "../common/PostEditControls";
@@ -164,6 +171,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
   fbcache_enable?: boolean;
   fbcache_threshold?: number;
   fbcache_warmup_steps?: number;
+  fbcache_cache_branch?: number;
   spectrum_enable?: boolean;
   spectrum_w?: number;
   spectrum_w_decay?: number;
@@ -190,6 +198,7 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 const DEFAULT_PARAMS: OutpaintPanelParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
   qwen_image_21_partition: undefined,
@@ -249,7 +258,6 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   outpaint_boundary_color_strength: 0.25,
   outpaint_resample_count: 1,
   outpaint_jump_length: 4,
-  outpaint_reference_strength: 0.0,
   outpaint_paste_feather_px: 24,
   outpaint_preserve_mode: "exact",
   outpaint_preview_unpinned_x0: false,
@@ -404,6 +412,7 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "outpaint_controlnet_guidance_end",
     "outpaint_controlnet_depth",
     "outpaint_controlnet_taper",
+    "outpaint_controlnet_edge_feather_px",
     "outpaint_controlnet_corner_radius_px",
     "outpaint_controlnet_corner_gate_radius_px",
     "outpaint_controlnet_corner_gate_min",
@@ -418,6 +427,7 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "region_mask_feather",
   ],
   seam: [
+    "outpaint_seam_fix",
     "outpaint_seam_membrane",
     "outpaint_seam_membrane_band",
     "outpaint_seam_tone_strength",
@@ -442,6 +452,10 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "outpaint_resample_count",
     "outpaint_jump_length",
     "outpaint_reference_strength",
+    "outpaint_commit_strength",
+    "outpaint_commit_near",
+    "outpaint_commit_far",
+    "outpaint_commit_distance",
   ],
   acceleration: [
     "spectrum_enable",
@@ -456,9 +470,11 @@ const OUTPAINT_OPTIONS_TAB_KEYS: Record<OutpaintOptionsTabId, (keyof OutpaintPan
     "spectrum_window_size",
     "spectrum_flex_window",
     "spectrum_tail",
+    "spectrum_max_cache",
     "fbcache_enable",
     "fbcache_threshold",
     "fbcache_warmup_steps",
+    "fbcache_cache_branch",
   ],
   post_process: [
     "color_flatten_strength",
@@ -484,19 +500,21 @@ function isOutpaintOptionsTabActive(tabId: OutpaintOptionsTabId, params: Outpain
       return !!(params.region_prompt?.trim() || params.region_negative_prompt?.trim());
     case "seam":
       return (
-        (params.outpaint_seam_offset_prop ?? 0.0) > 0 ||
-        (params.outpaint_seam_tone_strength ?? 0) > 0 ||
+        Boolean(params.outpaint_seam_fix) ||
+        Number(params.outpaint_seam_offset_prop ?? DEFAULT_PARAMS.outpaint_seam_offset_prop) > 0 ||
+        Number(params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength) > 0 ||
         !!params.outpaint_seam_membrane ||
-        (params.outpaint_paste_feather_px ?? 24) > 0 ||
+        Number(params.outpaint_paste_feather_px ?? DEFAULT_PARAMS.outpaint_paste_feather_px) > 0 ||
         (params.outpaint_preserve_mode ?? "exact") !== "exact"
       );
     case "continuity":
       return (
         (params.seam_structure_strength ?? 0) > 0 ||
-        (params.boundary_relax_strength ?? 0) > 0 ||
+        Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0 ||
         (params.outpaint_boundary_color_strength ?? 0.25) !== 0 ||
         (params.outpaint_resample_count ?? 1) > 1 ||
-        (params.outpaint_reference_strength ?? 0) > 0
+        (params.outpaint_reference_strength ?? 0) > 0 ||
+        Number(params.outpaint_commit_strength) > 0
       );
     case "acceleration":
       return !!params.spectrum_enable || !!params.fbcache_enable;
@@ -526,6 +544,16 @@ interface OutpaintPanelProps {
 export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) {
   const { isBackendReady, modelInfo, generationDefaults, isVideo, isAudio, archCapabilities, resolveModality, refreshModelInfo, sliderBounds } = useStartup();
   const [params, setParams] = useState<OutpaintPanelParams>(DEFAULT_PARAMS);
+  useEffect(() => {
+    const value=(generationDefaults?.outpaint as Partial<ApiOutpaintParams> | undefined)?.outpaint_seam_fix;
+    if (typeof value === "boolean") setParams(prev=>prev.outpaint_seam_fix===undefined ? {...prev,outpaint_seam_fix:value} : prev);
+  },[generationDefaults,params.outpaint_seam_fix]);
+  const [nativeReferenceImages, setNativeReferenceImages] = useState<File[]>([]);
+  useEffect(() => {
+    if (modelInfo?.type && modelInfo.type !== "moss_image") {
+      setParams(previous => previous.moss_image_options === undefined ? previous : { ...previous, moss_image_options: undefined });
+    }
+  }, [modelInfo?.type, params.moss_image_options]);
   const [generatedImageParams, setGeneratedImageParams] = useState<OutpaintPanelParams | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
@@ -630,6 +658,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [outpaintControlNetModels, setOutpaintControlNetModels] = useState<Array<{ path: string; name: string }>>([]);
   const [isMounted, setIsMounted] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
+  const mossSwapMaximum = useMossImageBlockSwap(modelInfo, params, setParams);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
   const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
   const irisReferences = useIrisGenerationReferences("outpaint_iris_reference_images");
@@ -2224,6 +2253,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         ...(modality.modelInfo?.type === "iris_3b" ? { ref_images: irisFiles ?? [] } : {}),
         prompt: processedPrompt,
         negative_prompt: processedNegativePrompt,
+        ...(loadedArchType === "moss_image" ? { ref_images: nativeReferenceImages.length ? [...nativeReferenceImages] : undefined } : {}),
         // Frozen at enqueue: the dispatcher has no view of this panel's UI state.
         developer_mode: developerMode,
         ...(showAdvancedCFG ? {} : {
@@ -2268,8 +2298,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             backend/api/routes.py generate_outpaint outpaint_controlnet_*
             Form params. */}
         <p className="text-xs text-gray-500">
-          SD/SDXL only. Extrapolates edges from the placed region into the generated surround using a ControlNet, tapering out with distance from the seam.
-          Mutually exclusive with a user-supplied ControlNet/LLLite above; forces Boundary Relax Paste Mode to Exact and disables Seam Structure Continuity while active.
+          MOSS-Image supports edge extrapolation with a native RGB Control artifact, or crop-mask conditioning with a native outpaint artifact. SD/SDXL support their corresponding ControlNet models.
+          {loadedArchType === "moss_image" ? "MOSS preserves the placed source pixels exactly and can combine this with other native Control entries." : "Mutually exclusive with a user-supplied ControlNet/LLLite above; forces Boundary Relax Paste Mode to Exact and disables Seam Structure Continuity while active."}
         </p>
         <div className="flex items-center space-x-2">
           <input
@@ -2297,7 +2327,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             />
             <p className="text-xs text-gray-500 sm:col-span-2">
               {params.outpaint_controlnet_mode === "crop_mask"
-                ? "Crop mask: builds the trained 4-channel crop+mask conditioning. Requires a ControlNet trained with conditioning_mode=outpaint (4-ch diffusers directory). Detector/depth/taper do not apply."
+                ? "Crop mask: builds the trained 4-channel crop+mask conditioning. Requires a ControlNet trained with conditioning_mode=outpaint (SD diffusers directory or MOSS native artifact, including its mask ablation). Detector/depth/taper do not apply."
                 : "Edge extrapolate: detects and extrapolates boundary-crossing edges over a guessed geometry (any structure ControlNet)."}
             </p>
             <Select
@@ -2363,6 +2393,12 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             />
             {params.outpaint_controlnet_mode === "crop_mask" && (
               <>
+                {typeof generationDefaults?.outpaint?.outpaint_controlnet_edge_feather_px === "number" && <Slider
+                  label="Condition Edge Feather (px)"
+                  min={0} max={64} step={1}
+                  value={Number(params.outpaint_controlnet_edge_feather_px ?? generationDefaults?.outpaint?.outpaint_controlnet_edge_feather_px)}
+                  onChange={(e) => setParams({ ...params, outpaint_controlnet_edge_feather_px: Number(e.target.value) })}
+                />}
                 <Slider
                   label="Corner Residual Gate Radius (px)"
                   min={0}
@@ -2427,7 +2463,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             generate_outpaint region_* Form params. */}
         <p className="text-xs text-gray-500">
           Conditions only the generated region — the main prompt above and the placed (preserved) input pixels are unaffected.
-          Cost: &quot;cfg&quot; runs an extra regional denoise branch (up to ~2x U-Net forwards, more with outpaint&apos;s resampling passes). &quot;attention&quot; adds no extra forward pass.
+          {loadedArchType === "moss_image"
+            ? "MOSS Spatial CFG blends extra predictions. Attention appends read-only caption K/V with a spatial log-bias and no extra DiT forward."
+            : 'Spatial CFG adds regional prediction calls. SD/SDXL Attention appends cross-attention tokens.'}
         </p>
         <TextareaWithTagSuggestions
           label="Generated-region positive prompt"
@@ -2463,16 +2501,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2}
             step={0.05}
-            value={params.region_prompt_strength ?? 1.0}
+            value={params.region_prompt_strength ?? DEFAULT_PARAMS.region_prompt_strength}
             onChange={(e) => setParams({ ...params, region_prompt_strength: parseFloat(e.target.value) })}
           />
           <Select
             label="Regional Prompt Method"
             options={[
               { value: "cfg", label: "Spatial CFG (stronger, ~2x slower)" },
-              { value: "attention", label: "Attention (free, softer)" },
+              { value: "attention", label: "Attention (no extra prediction)" },
             ]}
-            value={params.region_prompt_method || "cfg"}
+            value={params.region_prompt_method ?? DEFAULT_PARAMS.region_prompt_method}
             onChange={(e) => setParams({ ...params, region_prompt_method: e.target.value })}
           />
           <Slider
@@ -2480,7 +2518,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={8}
             step={0.5}
-            value={params.region_mask_feather ?? 0.0}
+            value={params.region_mask_feather ?? DEFAULT_PARAMS.region_mask_feather}
             onChange={(e) => setParams({ ...params, region_mask_feather: parseFloat(e.target.value) })}
           />
         </div>
@@ -2489,6 +2527,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
     seam: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+        <div className="space-y-3">
+          <div className="text-sm font-medium text-gray-300">Exposure Seam Harmonizer</div>
+          <p className="text-xs text-gray-500">Matches generated-side exposure before the seam corrections and final paste. VAE reconstruction modes skip these paste corrections.</p>
+          <label className="flex items-center space-x-2">
+            <input type="checkbox" checked={Boolean(params.outpaint_seam_fix)} disabled={isGenerating || params.outpaint_seam_fix===undefined}
+              onChange={e=>setParams({...params,outpaint_seam_fix:e.target.checked})} />
+            <span>Enable exposure harmonization</span>
+          </label>
+        </div>
         {/* Seam Membrane: post-decode harmonic boundary-offset blend.
             Adjusts generated pixels to meet the preserved boundary
             exactly; the preserved region remains byte-identical. See
@@ -2505,7 +2552,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             <input
               type="checkbox"
               id="outpaint_seam_membrane"
-              checked={params.outpaint_seam_membrane ?? false}
+              checked={params.outpaint_seam_membrane ?? DEFAULT_PARAMS.outpaint_seam_membrane}
               onChange={(e) => setParams({ ...params, outpaint_seam_membrane: e.target.checked })}
               disabled={isGenerating}
               className="w-4 h-4"
@@ -2520,7 +2567,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               min={0}
               max={256}
               step={8}
-              value={params.outpaint_seam_membrane_band ?? 0}
+              value={params.outpaint_seam_membrane_band ?? DEFAULT_PARAMS.outpaint_seam_membrane_band}
               onChange={(e) => setParams({ ...params, outpaint_seam_membrane_band: parseInt(e.target.value, 10) })}
             />
           )}
@@ -2545,16 +2592,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2.0}
             step={0.05}
-            value={params.outpaint_seam_tone_strength ?? 0.0}
+            value={params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength}
             onChange={(e) => setParams({ ...params, outpaint_seam_tone_strength: parseFloat(e.target.value) })}
           />
-          {(params.outpaint_seam_tone_strength ?? 0) > 0 && developerMode && (
+          {Number(params.outpaint_seam_tone_strength ?? DEFAULT_PARAMS.outpaint_seam_tone_strength) > 0 && developerMode && (
             <Slider
               label="Decay Band (px, 0 = auto)"
               min={0}
               max={64}
               step={2}
-              value={params.outpaint_seam_tone_band ?? 0}
+              value={params.outpaint_seam_tone_band ?? DEFAULT_PARAMS.outpaint_seam_tone_band}
               onChange={(e) => setParams({ ...params, outpaint_seam_tone_band: parseInt(e.target.value, 10) })}
             />
           )}
@@ -2581,7 +2628,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={2.0}
             step={0.05}
-            value={params.outpaint_seam_offset_prop ?? 0.0}
+            value={params.outpaint_seam_offset_prop ?? DEFAULT_PARAMS.outpaint_seam_offset_prop}
             onChange={(e) => setParams({ ...params, outpaint_seam_offset_prop: parseFloat(e.target.value) })}
           />
         </div>
@@ -2606,7 +2653,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             min={0}
             max={64}
             step={1}
-            value={params.outpaint_paste_feather_px ?? 24}
+            value={params.outpaint_paste_feather_px ?? DEFAULT_PARAMS.outpaint_paste_feather_px}
             onChange={(e) => setParams({ ...params, outpaint_paste_feather_px: parseInt(e.target.value, 10) })}
           />
         </div>
@@ -2628,19 +2675,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           <div className="text-sm font-medium text-gray-300">Preserved-Region Compositing Mode</div>
           <p className="text-xs text-gray-500">
             Controls how the preserved (placed input) rectangle is combined with the generated surroundings.
-            &quot;Exact&quot; keeps the input byte-for-byte identical. The other two modes replace it with a VAE
+            &quot;Exact&quot; copies the input except for the selected paste-feather edge band. Set paste feather to 0 and BDR paste to exact/off for strict byte preservation. The other two modes replace it with a VAE
             reconstruction of the input (not byte-identical) in exchange for a boundary with no hard raw/decoded
             pixel discontinuity; &quot;VAE reconstruct + HF restore&quot; additionally restores the input&apos;s own
-            high-frequency detail on top of that reconstruction (implemented for SD1.5/SDXL only).
+            high-frequency detail on top of that reconstruction (implemented for SD1.5/SDXL/MOSS).
           </p>
           <Select
             label="Preserve Mode"
             options={[
-              { value: "exact", label: "Exact (byte-identical input, default)" },
+              { value: "exact", label: "Exact (paste feather controls the edge band)" },
               { value: "vae_reconstruct", label: "VAE reconstruct (uniform decode, not byte-identical)" },
-              { value: "vae_reconstruct_hf", label: "VAE reconstruct + HF restore (not byte-identical, SD1.5/SDXL)" },
+              { value: "vae_reconstruct_hf", label: "VAE reconstruct + HF restore (not byte-identical, SD1.5/SDXL/MOSS)" },
             ]}
-            value={params.outpaint_preserve_mode || "exact"}
+            value={params.outpaint_preserve_mode ?? DEFAULT_PARAMS.outpaint_preserve_mode}
             onChange={(e) => setParams({ ...params, outpaint_preserve_mode: e.target.value as "exact" | "vae_reconstruct" | "vae_reconstruct_hf" })}
           />
         </div>
@@ -2656,15 +2703,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Seam Structure Continuity</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated region.
-            x0-space, no extra U-Net forwards. 0 = off.
+            SD/SDXL and MOSS. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated region.
+            Clean prediction space, no extra model forwards. MOSS depth counts packed latent cells (normally 16 pixels). Experimental; 0 = off.
           </p>
           <Slider
             label="Seam Structure Strength"
             min={0}
             max={1.5}
             step={0.05}
-            value={params.seam_structure_strength ?? 0.0}
+            value={params.seam_structure_strength ?? DEFAULT_PARAMS.seam_structure_strength}
             onChange={(e) => setParams({ ...params, seam_structure_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -2674,7 +2721,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={1}
                 max={24}
                 step={1}
-                value={params.seam_structure_depth ?? 6.0}
+                value={params.seam_structure_depth ?? DEFAULT_PARAMS.seam_structure_depth}
                 onChange={(e) => setParams({ ...params, seam_structure_depth: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2682,7 +2729,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0.45}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_end ?? 0.70}
+                value={params.seam_structure_end ?? DEFAULT_PARAMS.seam_structure_end}
                 onChange={(e) => setParams({ ...params, seam_structure_end: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2690,7 +2737,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0}
                 max={6}
                 step={0.5}
-                value={params.seam_structure_saliency ?? 2.0}
+                value={params.seam_structure_saliency ?? DEFAULT_PARAMS.seam_structure_saliency}
                 onChange={(e) => setParams({ ...params, seam_structure_saliency: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2698,7 +2745,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0.05}
                 max={1.0}
                 step={0.05}
-                value={params.seam_structure_max_area ?? 0.25}
+                value={params.seam_structure_max_area ?? DEFAULT_PARAMS.seam_structure_max_area}
                 onChange={(e) => setParams({ ...params, seam_structure_max_area: parseFloat(e.target.value) })}
               />
             </>
@@ -2712,15 +2759,15 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Boundary Relaxation</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL only. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
-            Most effective with Seam Structure Continuity &gt; 0. 0 = off.
+            SD/SDXL/MOSS. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
+            Most effective with Seam Structure Continuity &gt; 0. 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
           </p>
           <Slider
             label="Boundary Relax Strength"
             min={0.0}
             max={0.5}
             step={0.05}
-            value={params.boundary_relax_strength ?? 0.0}
+            value={params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength}
             onChange={(e) => setParams({ ...params, boundary_relax_strength: parseFloat(e.target.value) })}
           />
           {developerMode && (
@@ -2730,7 +2777,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={1}
                 max={6}
                 step={1}
-                value={params.boundary_relax_width ?? 3.0}
+                value={params.boundary_relax_width ?? DEFAULT_PARAMS.boundary_relax_width}
                 onChange={(e) => setParams({ ...params, boundary_relax_width: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2738,7 +2785,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_noise ?? 0.35}
+                value={params.boundary_relax_noise ?? DEFAULT_PARAMS.boundary_relax_noise}
                 onChange={(e) => setParams({ ...params, boundary_relax_noise: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2746,7 +2793,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_full_until ?? 0.37}
+                value={params.boundary_relax_full_until ?? DEFAULT_PARAMS.boundary_relax_full_until}
                 onChange={(e) => setParams({ ...params, boundary_relax_full_until: parseFloat(e.target.value) })}
               />
               <Slider
@@ -2754,7 +2801,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 min={0}
                 max={1}
                 step={0.05}
-                value={params.boundary_relax_end ?? 0.55}
+                value={params.boundary_relax_end ?? DEFAULT_PARAMS.boundary_relax_end}
                 onChange={(e) => setParams({ ...params, boundary_relax_end: parseFloat(e.target.value) })}
               />
               <Select
@@ -2770,18 +2817,11 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           )}
         </div>
 
-        {/* In-loop continuity fixes B1/B2/B3 (SD/SDXL only; core.inference.
-            custom_sampling's outpaint_noise_init-gated mechanisms). Unlike
-            the post-decode seam mechanisms above, these run inside the
-            denoise loop itself. See backend/api/param_defaults.py
-            OUTPAINT_DEFAULTS outpaint_boundary_color_strength /
-            outpaint_resample_count / outpaint_jump_length /
-            outpaint_reference_strength. */}
         <div className="space-y-4 lg:col-span-2">
           <div className="text-sm font-medium text-gray-300">In-loop Continuity（境界連続性）</div>
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B1: a weak low-frequency color/illumination correction applied to the generate region only, within a narrow collar near the preserved rectangle&apos;s boundary, active mid/late in the schedule. 0 = off.
+              B1: a weak low-frequency color/illumination correction applied to the generate region only, within a narrow collar near the preserved rectangle&apos;s boundary, active mid/late in the schedule. 0 = off. MOSS applies this in its active packed latent grid.
             </p>
             <Slider
               label="Boundary Color Strength (0 = off)"
@@ -2795,7 +2835,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B2: after a denoise step inside a mid-schedule band, jumps back the jump-back length in step indices by re-noising the whole latent (keep + generate together) and re-denoising, repeated the resample count times per band segment. 1 = off (B1 only). Values above 1 multiply the number of denoise passes actually run -- roughly 1.5-2x the requested step count at a resample count of 2. Only takes effect with a resample-compatible sampler (Euler, Euler Ancestral, DDIM, DDPM).
+              B2: after a denoise step inside a mid-schedule band, jumps back the jump-back length in step indices by re-noising the whole latent (keep + generate together) and re-denoising, repeated the resample count times per band segment. 1 = off (B1 only). Values above 1 multiply the number of denoise passes actually run -- roughly 1.5-2x the requested step count at a resample count of 2. SD/SDXL require a compatible sampler (Euler, Euler Ancestral, DDIM, DDPM). MOSS supports all twelve samplers and resets solver history and reuse caches at each jump; progress counts actual visits.
             </p>
             <div className="flex items-center gap-2">
               <label htmlFor="outpaint_resample_count" className="text-xs text-gray-400">Resample Count (1 = off)</label>
@@ -2831,24 +2871,31 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
           <div className="space-y-2">
             <p className="text-xs text-gray-500">
-              B3: masked self-attention KV injection -- a noise-matched reference composite built from the preserved rectangle&apos;s own clean latents, restricted to known-region tokens via spatial masking, so generate-region self-attention queries can attend to the input&apos;s own clean features. 0 = off.
+              B3 (SD/SDXL/MOSS): masked self-attention KV injection -- a noise-matched reference composite built from the preserved rectangle&apos;s own clean latents, restricted to known-region tokens via spatial masking, so generate-region self-attention queries can attend to the input&apos;s own clean features. 0 = off.
             </p>
             <Slider
-              label="Reference Strength (0 = off)"
+              label="Reference Key Strength (0 = off)"
               min={0}
               max={1.0}
               step={0.05}
-              value={params.outpaint_reference_strength ?? 0.0}
+              value={params.outpaint_reference_strength ?? generationDefaults?.outpaint?.outpaint_reference_strength}
+              disabled={isGenerating || !archSupportsFeature(archCapabilities,loadedArchType,"outpaint_reference") || !generationDefaults?.outpaint}
               onChange={(e) => setParams({ ...params, outpaint_reference_strength: parseFloat(e.target.value) })}
             />
           </div>
+          <OutpaintCommitControls value={params} defaults={generationDefaults?.outpaint}
+            supported={archSupportsFeature(archCapabilities,loadedArchType,"outpaint_commit_front")} disabled={isGenerating}
+            onChange={patch=>setParams(previous=>({...previous,...patch}))} />
         </div>
       </div>
     ),
 
     acceleration: () => (
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-        {supportsSpectrum && (
+        {loadedArchType === "moss_image" && <MossImageCacheControls value={params} defaults={generationDefaults?.outpaint}
+          maximumJointBlock={mossSwapMaximum} supportsSpectrum={supportsSpectrum} supportsFbcache={supportsFbcache}
+          onChange={patch => setParams(previous => ({ ...previous, ...patch }))} />}
+        {supportsSpectrum && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2">
           <input
@@ -2937,7 +2984,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         </div>
         )}
 
-        {supportsFbcache && (
+        {supportsFbcache && loadedArchType !== "moss_image" && (
         <div className="space-y-2">
         <div className="flex items-center gap-2 mt-2">
           <input
@@ -2997,7 +3044,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             onChange={(e) => setParams({ ...params, flatten_in_loop: e.target.checked })}
             className="rounded"
           />
-          <label htmlFor="flatten_in_loop_outpaint" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; SD/SDXL only for now.">
+          <label htmlFor="flatten_in_loop_outpaint" className="text-sm text-gray-300" title="During the final denoise steps, detects the flat background region and replaces it with its solid dominant color (both luma and chroma become uniform - stronger than Color Flatten); no-op when no confident flat region is found; Supported by SD/SDXL and MOSS.">
             In-loop background flatten（背景ベタ塗り化）
           </label>
         </div>
@@ -3006,7 +3053,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Number of final denoise steps to apply the correction on; more = flatter background but more subject-detail change and +decode/encode cost per step.">
               Flatten last N steps
               <NumberInput min={1} max={16} step={1}
-                value={params.flatten_in_loop_last_steps ?? 3}
+                value={params.flatten_in_loop_last_steps ?? DEFAULT_PARAMS.flatten_in_loop_last_steps}
                 defaultValue={3}
                 placeholder="3"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_last_steps: v })}
@@ -3015,7 +3062,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             <label className="text-xs text-gray-400 flex items-center gap-1" title="Minimum fraction of the image the detected flat region must cover; below it the feature is a no-op (protects textured backgrounds).">
               Min region fraction
               <NumberInput min={0.005} max={0.5} step="any" parse="float"
-                value={params.flatten_in_loop_min_region ?? 0.02}
+                value={params.flatten_in_loop_min_region ?? DEFAULT_PARAMS.flatten_in_loop_min_region}
                 defaultValue={0.02}
                 placeholder="0.02"
                 onCommit={(v) => setParams({ ...params, flatten_in_loop_min_region: v })}
@@ -3172,6 +3219,21 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           width={params.canvas_width} height={params.canvas_height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+        {loadedArchType === "moss_image" && (
+          <Card title="MOSS-Image (Reference Images, Experimental)" collapsible defaultCollapsed>
+            <p className="mb-2 text-xs text-gray-400">References condition the positive branch through a saved or resident SigLIP2 asset, otherwise native Qwen. Resident selections must match saved assets. Images and prompt share the MOSS token budget. Qwen requires a local reference processor bundle; SigLIP2 requires its portable or locally cached processor. Quality is experimental.</p>
+            <input type="file" accept="image/png,image/jpeg,image/webp" multiple
+              onChange={event => { setNativeReferenceImages(Array.from(event.target.files ?? [])); event.target.value = ""; }} />
+            {nativeReferenceImages.length > 0 && (
+              <div className="mt-2 text-xs text-gray-400">
+                <p>{nativeReferenceImages.map(file => file.name).join(", ")}</p>
+                <Button variant="secondary" size="sm" onClick={() => setNativeReferenceImages([])}>Clear references</Button>
+              </div>
+            )}
+          </Card>
+        )}
+      <MossImageControls mode="outpaint" value={params.moss_image_options}
+        onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="outpaint" value={params.ming_image_01_layers}
         onChange={ming_image_01_layers => setParams(previous => ({ ...previous, ming_image_01_layers }))} />
       {loadedArchType === "qwen_image_21" && (
@@ -4128,17 +4190,17 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         ]}
                       />
                     </div>
-                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                    {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
                           Transformer FP8 reduces VRAM. Weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                         </p>
                       </div>
                     )}
-                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+                    {!isIrisGeneration && params.unet_quantization === "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
-                          INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                          {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                         </p>
                       </div>
                     )}
@@ -4155,17 +4217,17 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         options={unetQuantizationOptions(archCapabilities, currentModelInfo?.model_info?.type as string | undefined)}
                       />
                     </div>
-                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                    {!isIrisGeneration && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                       <div className="bg-yellow-900/20 border border-yellow-600/30 rounded-lg p-3">
                         <p className="text-xs text-yellow-200">
                           Quantization reduces VRAM but may affect quality. FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization. Original model kept on CPU.
                         </p>
                       </div>
                     )}
-                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
+                    {!isIrisGeneration && params.unet_quantization === "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
-                          INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
+                          {runtimeInt8Description(currentModelInfo?.model_info?.type as string | undefined)}
                         </p>
                       </div>
                     )}
@@ -4182,6 +4244,13 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   arch={currentModelInfo?.model_info?.type as string | undefined}
                   value={params.unet_quantization ?? null}
                   textValue={params.text_encoder_quantization ?? null}
+        />
+                <RuntimeTextQuantization
+                  caps={archCapabilities}
+                  arch={currentModelInfo?.model_info?.type as string | undefined}
+                  value={params.text_encoder_quantization}
+                  transformerValue={params.unet_quantization}
+                  onChange={(value) => setParams({ ...params, text_encoder_quantization: value })}
                 />
                 <QuantizedGemmSelect
                   arch={currentModelInfo?.model_info?.type as string | undefined}
@@ -4212,6 +4281,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 </div>
                 {params.vae_tiling && (
                   <>
+                  {modelInfo?.type === "moss_image" && <p className="text-xs text-gray-500 ml-6">MOSS rounds budgets down to its tile grid; context uses Blend when the budget is too small. Actual settings are saved with the image.</p>}
                   <div className="flex items-center gap-2 ml-6">
                     <label htmlFor="outpaint_vae_tile_threshold" className="text-xs text-gray-400">Tile threshold (px)</label>
                     <NumberInput
@@ -4289,10 +4359,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       <div className="space-y-3 mt-2 p-3 bg-blue-900/20 border border-blue-600/30 rounded-lg">
                         <Slider
                           label="Blocks to Swap"
-                          min={1}
-                          max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
+                          min={mossSwapMaximum === undefined ? 1 : 0}
+                          max={mossSwapMaximum ?? currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                           step={1}
-                          value={params.blocks_to_swap || 20}
+                          value={params.blocks_to_swap ?? 20}
                           onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
                         />
                         <div className="flex items-center gap-2">

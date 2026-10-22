@@ -85,7 +85,7 @@ test('TSX syntax and visible decoder-only guidance stay connected to live TE cho
   assert.match(exportsObject.trainingFeatureAdvisory(caps, 'iris_3b', 'text_encoder_training', 'controlnet').reason, /RGB transformer frozen/);
   assert.match(text, /keep the local tokenizer\/config package/);
   assert.match(text, /checked=\{trainTextEncoder && !textEncoderTrainingUnsupported\}/);
-  assert.match(text, /onChange=\{\(e\) => updateParam\("train_text_encoder", e.target.checked\)\}/);
+  assert.match(text, /const enabled = e.target.checked;\s*setParams\(prev => \(\{ \.\.\.prev, train_text_encoder: enabled,/);
 });
 
 

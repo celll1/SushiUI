@@ -29,7 +29,7 @@ class FineResNet(nn.Module):
 
     def forward(self, fine, coarse, condition):
         value = self.conv1(F.silu(self.normalize(self.norm1, fine)))
-        semantic = F.interpolate(self.coarse(coarse), size=fine.shape[-2:], mode='nearest')
+        semantic = F.interpolate(self.coarse(coarse.to(self.coarse.weight.dtype)), size=fine.shape[-2:], mode='nearest')
         time = self.condition(F.silu(condition.to(self.condition.weight.dtype)))[:, :, None, None]
         value = value + semantic.to(value) + time.to(value)
         update = self.conv2(F.silu(self.normalize(self.norm2, value)))
@@ -100,9 +100,9 @@ def install(model, spec):
         if hasattr(model, NAME):
             delattr(model, NAME)
         return
-    if spec['architecture'] != 'anima':
+    if spec['architecture'] not in ('anima','moss_image'):
         raise ValueError('Multiscale condition adapter is not implemented for this architecture')
-    width = model.model_channels
+    width = model.config.dim if spec['architecture']=='moss_image' else model.model_channels
     reference = next(model.parameters())
     existing = getattr(model, NAME, None)
     if existing is not None:

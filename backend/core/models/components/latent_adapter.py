@@ -49,6 +49,9 @@ def model_grid_alignment(model, patch_size):
         phase = SpatialGridTransport.from_declaration(grid).packing[1]
         multiple = phase // gcd(phase, patch_size)
         height, width = lcm(height, multiple), lcm(width, multiple)
+    if getattr(model,'_block_operator_architecture',None)=='moss_image':
+        from core.models.moss_image.spatial_operators import alignment
+        ah,aw=alignment(model);height,width=lcm(height,ah),lcm(width,aw)
     return height, width
 
 
@@ -121,6 +124,8 @@ def validate_declaration(value):
     expected_policy = 'source_grid_v1' if value['version'] == 3 else 'target_native'
     if value.get("token_policy") != expected_policy:
         raise ValueError("VAE alignment token policy disagrees with its version")
+    if 'moss_parent_input' in value and (value['moss_parent_input']!='spatial_v1' or value.get('channel_io')!='target_channels_v1'):
+        raise ValueError('Spatial MOSS Parent input requires target-channel IO')
     if value.get('channel_io') not in (None, 'target_channels_v1', 'native_channel_basis_v1'):
         raise ValueError('Unknown target-channel projection format')
     if 'output_noise_disabled' in value and (value['output_noise_disabled'] is not True

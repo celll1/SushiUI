@@ -20,12 +20,9 @@ Two rules the hot path is built on:
 
 * nothing may leave the device. A ``.item()`` here is one host sync per
   parameter per step, inside the backward pass;
-* the gradient is read as few times as possible. Measured: 25 aten ops per
-  parameter per step, of which ONE touches the whole gradient (the in-place
-  scale) when ``fused_grad_norm``'s accumulator is enabled and its reduction can
-  be reused, TWO when it is not. The rest are 0-dim scalar ops -- cheap in
-  bandwidth, one kernel launch each. At 588 trained Linears that is ~15k extra
-  launches per step, which is why the feature is off by default.
+* reuse the norm accumulator's reduction when available; only the final scale
+  touches the full gradient again. Cold-start and safe-division decisions stay
+  in device scalar operations. Their GPU launch cost is workload-dependent.
 """
 
 from typing import Dict, List, Optional
@@ -39,9 +36,8 @@ CLIPPER_ATTR = "_sushiui_fused_grad_clip"
 #: configuration, and a second knob here would only be another number to guess.
 _SCALE_DECAY = 0.99
 
-#: Denominator floor, so a parameter whose gradient is exactly zero produces a
-#: ratio of 0 rather than a NaN.
-_EPS = 1e-12
+def _nonzero_denominator(value):
+    return torch.where(value > 0, value, torch.ones_like(value))
 
 
 class FusedGradClipper:
@@ -59,9 +55,7 @@ class FusedGradClipper:
                 f"(0 means the feature is off and no clipper is built)")
         self.factor = float(factor)
         self.monitor_only = bool(monitor_only)
-        # The running scales live only in this process: they are not written to
-        # the checkpoint, so every resume re-learns them and the first
-        # `warmup_steps` updates of each parameter after a restart are unclipped.
+        # Architecture runtime hooks may preserve named scales across resume.
         self.warmup_steps = max(0, int(warmup_steps))
         self.decay = float(decay)
         # id(param) -> (running scale, updates seen). The scale is a 0-dim
@@ -124,7 +118,7 @@ class FusedGradClipper:
         if accumulator is None or not accumulator.enabled:
             return None
         square = accumulator.squared(param)
-        return None if square is None else square.sqrt()
+        return None if square is None else square.sqrt().to(dtype=torch.float32)
 
     def clip(self, param: torch.nn.Parameter, optimizer=None) -> None:
         """Scale ``param.grad`` down if it is an outlier for this parameter.
@@ -138,11 +132,8 @@ class FusedGradClipper:
         key = id(param)
         norm = self._recorded_norm(optimizer, param)
         if norm is None:
-            # fp32 inside the reduction: a bf16 gradient squared in bf16 loses
-            # most of its mantissa (the same reason fused_grad_norm passes
-            # dtype=).
-            norm = torch.linalg.vector_norm(grad.detach(), ord=2,
-                                            dtype=torch.float32)
+            from .fused_grad_norm import gradient_norm
+            norm = gradient_norm(grad)
         scale = self._scale.get(key)
         if scale is None:
             scale = norm.detach().clone()
@@ -152,7 +143,10 @@ class FusedGradClipper:
                                    torch.ones_like(norm)))
             return
         seen = self._seen[key] = self._seen.get(key, 0) + 1
-        ratio = norm / scale.clamp_min(_EPS)
+        # Zero-initialized branches need their first nonzero gradient to learn a scale.
+        unseeded = scale == 0
+        scale.copy_(torch.where(unseeded, norm, scale))
+        ratio = norm / _nonzero_denominator(scale)
         self._observed.append((self._slot(param), norm.detach(), ratio.detach()))
         if self.monitor_only:
             scale.mul_(self.decay).add_(norm, alpha=1.0 - self.decay)
@@ -168,10 +162,11 @@ class FusedGradClipper:
             self._reset_counters(norm.device)
         previous = scale.clone()
         threshold = previous.mul(self.factor)
-        ratio = norm / previous.clamp_min(_EPS)
+        ratio = norm / _nonzero_denominator(previous)
         # <= 1 leaves the gradient untouched; the multiply is unconditional so
         # no branch here can force a host sync.
-        factor = (threshold / norm.clamp_min(_EPS)).clamp(max=1.0)
+        factor = (threshold / _nonzero_denominator(norm)).clamp(max=1.0)
+        factor = torch.where(unseeded | (norm == 0), torch.ones_like(factor), factor)
         grad.mul_(factor.to(grad.dtype))
 
         was_clipped = (factor < 1.0).to(torch.float32)

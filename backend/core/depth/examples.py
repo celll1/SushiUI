@@ -11,6 +11,9 @@ def move(value, device, *, detach=False, float32=False):
         dtype=torch.float32 if float32 and value.is_floating_point() else value.dtype
         value=value.to(device=device,dtype=dtype)
         return value.clone() if detach else value
+    if isinstance(value,(set,frozenset)):
+        if any(not isinstance(item,(str,int,float,bool)) for item in value):raise ValueError('Native calibration sets require primitive values')
+        return value.copy()
     if isinstance(value, dict):
         return {k: move(v, device, detach=detach,float32=float32) for k, v in value.items()}
     if isinstance(value, tuple):

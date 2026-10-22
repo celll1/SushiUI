@@ -154,7 +154,7 @@ def test_route_serves_the_new_capability_keys():
     source = (BACKEND / "api" / "schema_routes.py").read_text(encoding="utf-8")
     for key in ("training_feature_unsupported", "training_feature_params",
                 "training_feature_labels", "training_sample_supported_params",
-                "training_sample_notes", "arch_display_names"):
+                "training_sample_notes", "training_sample_choices", "arch_display_names"):
         assert f'"{key}"' in source, f"GET /schema/arch-capabilities does not serve {key}"
 
 
@@ -162,7 +162,7 @@ def test_openapi_declares_the_new_capability_keys():
     spec = (REPO / "openapi.yaml").read_text(encoding="utf-8")
     for key in ("training_feature_unsupported", "training_feature_params",
                 "training_feature_labels", "training_sample_supported_params",
-                "training_sample_notes", "arch_display_names"):
+                "training_sample_notes", "training_sample_choices", "arch_display_names"):
         assert re.search(rf"^        {key}:$", spec, re.M), f"ArchCapabilities lacks {key}"
 
 

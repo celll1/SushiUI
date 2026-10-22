@@ -536,9 +536,21 @@ def test_controlnet_sample_paths_wire_step_progress_callback():
     build their custom_sampling_loop progress_callback through the SAME shared
     adapter as plain SD/SDXL and the base fallback -- not a fourth copy."""
     source = (ROOT / "backend/core/training/controlnet_trainer.py").read_text(encoding="utf-8")
-    # 2 super().generate_sample() fallbacks (already forwarded) + 2 real
-    # dispatch call sites (_generate_sample_standard/_generate_sample_lllite).
-    assert source.count("step_progress_callback=step_progress_callback") == 4
+    method=next(node for node in ast.walk(ast.parse(source))
+        if isinstance(node,ast.FunctionDef) and node.name=='generate_sample')
+    labels={'SampleContext','_generate_sample_standard','_generate_sample_lllite','generate_sample'}
+    targets=[]
+    for node in ast.walk(method):
+        if not isinstance(node,ast.Call):continue
+        name=node.func.id if isinstance(node.func,ast.Name) else getattr(node.func,'attr','')
+        if name not in labels:continue
+        if name=='generate_sample' and not (isinstance(node.func.value,ast.Call)
+                and isinstance(node.func.value.func,ast.Name) and node.func.value.func.id=='super'):continue
+        targets.append((name,node))
+    assert {name for name,_ in targets}==labels
+    for _,node in targets:
+        assert any(keyword.arg=='step_progress_callback' and isinstance(keyword.value,ast.Name)
+            and keyword.value.id=='step_progress_callback' for keyword in node.keywords)
     assert source.count("def _generate_sample_standard(") == 1
     assert source.count("def _generate_sample_lllite(") == 1
     assert source.count("from core.training.ops.sd_sdxl_ops import make_denoise_progress_callback") == 2
@@ -648,9 +660,9 @@ def test_sample_batch_restore_fires_with_bound_operands_before_step_exit():
         ("sd15", True, True),
         ("sdxl", True, True),
         ("ideogram4", True, True),
-        # Unsupported for training_samples at all (sample() is a no-op) --
-        # the capability gate must suppress even if a future handler flips
-        # wires_sample_step_progress.
+        ("moss_image", True, True),
+        ("moss_image", False, False),
+        # Capability refusal suppresses progress even if the handler advertises it.
         ("minimax_h3", True, False),
         ("acestep", True, False),
         # Capability-supported but its handler never forwards

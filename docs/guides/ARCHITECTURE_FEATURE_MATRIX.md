@@ -1,0 +1,34 @@
+# Architecture feature / integration matrix
+
+Updated 2026-10-22. Integration candidate source census:20 generation architectures,19 training handlers. Main publication waits for the [existing GPU comparison boundary](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md).
+
+The table records registered native execution ports, not blanket GPU acceptance. Per-method precision, ownership, saved-topology and per-run refusals still apply through the API capability tables. Individual generation modes differ for image, video and audio models. See [MODEL_FACTS](MODEL_FACTS.md) for those contracts.
+
+| Architecture | Generation | Training handler | DiT to U-Net rewiring port | Phase / multiscale regions | Native Control training |
+|---|---|---|---|---|---|
+| [Iris-3B](IRIS_3B_DESIGN.md) | Registered | Registered | Registered | No port | Standard / LLLite |
+| [MOSS-Image](MOSS_IMAGE_DESIGN.md) | Registered | Registered | Registered | Registered | Image-token LLLite |
+| SD1.5 | Registered | Registered | Native U-Net | No port | Standard / LLLite |
+| SDXL | Registered | Registered | Native U-Net | No port | Standard / LLLite |
+| Z-Image | Registered | Registered | Registered | No port | Refused |
+| FLUX.2 | Registered | Registered | Registered | No port | Refused |
+| Anima | Registered | Registered | Registered | Registered | Refused |
+| Lens | Registered | Registered | Registered | No port | Refused |
+| Ideogram 4 | Registered | Registered | Registered | No port | Refused |
+| MiniT2I | Registered | Registered | Registered | No port | Refused |
+| Krea 2 | Registered | Registered | Registered | No port | Refused |
+| Qwen-Image 2.1 | Registered | Registered | Registered | No port | Refused |
+| Ming-Image 0.1 | Registered | Registered | Registered | No port | Refused |
+| LTX-2.3 | Registered | Registered | Registered | No port | Refused |
+| ACE-Step | Registered | Registered | Registered | No port | Refused |
+| MiniMax H3 | Registered | Registered | Registered | No port | Refused |
+| minimax_music3 | Registered | Generation only | No port | No port | Refused |
+| SenseNova U1.5 | Registered | Registered | Registered | No port | Refused |
+| SenseNova SDXL Chimera | Registered | Registered | No port | No port | Refused |
+| YuE2 | Registered | Registered | No port | No port | Refused |
+
+Training handler registration does not imply every training method: YuE2 is Phase-A planner LoRA only; MiniMax Music 3 is generation-only. Chimera exposes stage-aware Full; SenseNova and quantized architecture merge boundaries remain in their design documents and served capability declarations.
+
+[Iris / MOSS feature-by-feature implementation and main compatibility](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) distinguishes CPU, GPU and remaining browser/quality acceptance. Adapter algorithm/decomposition pairs remain owned by `backend/core/adapters/capability.py`.
+
+Sources: `backend/core/model_loader.py::ModelType`, `backend/core/training/arch/__init__.py::ARCH_REGISTRY`, `backend/core/rewiring/capability.py`, the native Control factory, and `/api/v1/schema/arch-capabilities`.

@@ -16,7 +16,10 @@ class Iris3BArchHandler(ArchHandler):
     cfg_null_stage = "caption"
     consumes_reconstruction_loss_weight = True
     consumes_crop_decode_loss = True
+    consumes_control_crop_decode_loss = True
     supplies_predicted_latent = True
+    supplies_control_predicted_latent = True
+    guidance_loss_live_text_encoder = True
     consumes_block_loop_features = True
     wires_sample_step_progress = True
     adapter_capability = declare_adapter_capability("iris_3b", additive_family=True,

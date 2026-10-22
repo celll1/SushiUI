@@ -952,6 +952,12 @@ def validate_adapter_options(algorithm: str,
         raise ValueError(
             f"adapter_config {unknown} is not an option of {algorithm} "
             f"(accepted: {sorted(allowed) or 'none'})")
+    if "factor" in opts:
+        factor=opts["factor"]
+        if type(factor) is not int or factor==0 or factor < -1:
+            raise ValueError("LoKr factor must be a positive integer or -1 (auto)")
+    if "decompose_both" in opts and type(opts["decompose_both"]) is not bool:
+        raise ValueError("LoKr decompose_both must be boolean")
     if opts.get("use_scalar"):
         # from_tensors refuses it and no real file carries the key, so a
         # checkpoint trained with one could not be loaded back.

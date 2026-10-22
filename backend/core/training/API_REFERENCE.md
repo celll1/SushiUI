@@ -1417,6 +1417,29 @@ The initial Anima port and strict attach/resume boundary are defined in the
 `latent_refiner` defaults to `off`; off/detach removes an equipped optional branch
 before optimizer creation. Full FT at an optimizer boundary retains base moments
 and EMA while removing branch state. Explicit `inherit` retains the saved branch.
+MOSS LoRA/ReLoRA/Control can explicitly inherit an equipped frozen refiner with
+a resident floating, declared decoded-weight ConvRot or source-bound frozen FP8 DiT. Their
+omitted refiner mode resolves to `base_only`;
+explicit joint/refiner_only and attach/resize/removal refuse. LoRA/Control can
+use conventional H2D-only Block Swap; ReLoRA can use conventional merge-refresh
+with H2D-only disabled. Refiner and adapter leaves stay resident. Packed ConvRot storage stays frozen; optimized ConvRot modes
+refuse this scope. Refiner input gradients remain active; branch parameters
+are excluded from optimizer/EMA ownership. Adapter/Control exports bind the
+source refiner manifest and exact weights for normal resume and generation.
+Stream policy and source binding also enter the pending-gradient runtime recipe.
+See [streamed acceptance](../../../docs/audits/MOSS_IMAGE_STREAMED_FROZEN_REFINER_2026_10.md).
+See [floating acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_ADAPTER_2026_10.md)
+and [packed acceptance](../../../docs/audits/MOSS_IMAGE_PACKED_FROZEN_REFINER_2026_10.md).
+FP8 inherits the existing source/function hashes and exact code/scale/bias checks;
+refiner weights stay floating. LoRA/Control can preserve a saved FP8 Full source
+without requesting another conversion. Partial ReLoRA keeps its existing scope
+policy: explicit FP8 requests quantize frozen complements, while a fresh request
+without FP8 may expand the saved source into floating merge owners. See
+[FP8 acceptance](../../../docs/audits/MOSS_IMAGE_FP8_FROZEN_REFINER_2026_10.md). Decoder-only
+adapter rebind migrates its frozen-refiner manifest binding after validating the
+source and exact refiner weights. It retains adapter tensor bytes and requires
+new-run initialization; optimizer/runtime state and ReLoRA companions are not
+carried. See [migration acceptance](../../../docs/audits/MOSS_IMAGE_FROZEN_REFINER_REBIND_2026_10.md).
 `vae_swap_token_policy` defaults to `preserve_nd`: the diffusion state keeps the
 replacement codec's native channels and W/H compression, while hidden parent
 tokens retain source N and D. `target_native` omits hidden-grid lifting;
@@ -1993,3 +2016,569 @@ regex or wildcard syntax specially. Search reads the existing snapshot only;
 no trainer RPC, CUDA work, or training locks are used. The monitor debounces
 input by 350ms, aborts superseded requests, and prevents overlapping polls.
 The existing five-second polling interval is unchanged.
+
+
+### MOSS-Image
+
+LoRA/Full use the native packed BCHW flow path. `moss_image_max_sequence_length`
+(SSOT default4096, range1–4096) controls captions/nulls/previews. `train_adapter`
+and `adapter_lr` independently select the native caption bridge. Packed Full
+requires `full_finetune_dequantize_int8_base=true`. Residual U-Net uses the common
+`dit_rewiring_mode/spec`; output-preserving LoRA carries structural gate weights.
+Native-codec parent-token grids are supported for Full training, including packed-base
+materialization, previews, strict saved topology and continuation. Parent profiles
+allow LoRA/ReLoRA/Control to inherit equipped frozen IO, including saved aligned codecs. Parent LoRA continuation additionally checks the frozen
+base hash; inference may transfer to another weight set with the same recipe.
+FP32 native/equipped-parent ReLoRA supports post-merge continuation with the matching
+`.moss-resume` companion plus optimizer/state files. The companion stores exact
+merged FP32 target weights and live factors, so its disk/host-memory cost can
+approach the trained DiT size. Packed merges remain refused. Native Control uses controlnet_type=lllite with
+prepared paired RGB, resize bucketing, crop augmentation off and on-the-fly
+latents. It supports native previews and exact same-base continuation; SD formats,
+outpaint conditioning and topology edits are refused. Control may inherit an
+equipped residual or parent-token U-Net checkpoint without edits; saved artifacts require the same
+topology during generation, initialization and resume. Detailed acceptance: `docs/audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md`.
+
+
+MOSS `dit_gradient_checkpointing_blocks` uses the first N native joint blocks.
+Null resolves to the actual depth; zero leaves joint blocks uncheckpointed.
+The global checkpoint switch takes precedence. Validation reads native depth
+before loading weights, and the same count applies to residual teacher replay
+and parent grids. Partition checkpoint controls remain unsupported.
+
+MOSS paired VAE swap requires Full training with the DiT selected and a native
+unequipped base; packed bases additionally require explicit materialization.
+Shared calibration and preserve-N/D parent IO run before optimization. Full
+artifacts save the calibrated bridge, learned parent weights and target codec
+identity together; `bundle_vae` controls target-codec embedding versus a checked
+locator. Restoration and previews do not require the old native VAE directory.
+Legacy zero and swapping an already equipped base are refused. Existing aligned
+Full artifacts can be reused for Full/LoRA/ReLoRA/Control; codec-bound Control
+uses `moss-image-control-codec-v1`. Native Full export also honors `bundle_vae`: embedded FP32 FLUX.2 weights and BN
+statistics restore without the old VAE directory, including sharded artifacts.
+Full training from a bundled native checkpoint requires `bundle_vae=true` to
+retain its codec. Production metadata retains the saved codec identity. Text encoders remain
+external. Official-weight swap quality is unaccepted.
+
+
+MOSS training block swap is available through `blocks_to_swap`,
+`use_pinned_memory` and `block_swap_ring_size`, including Control YAML. The
+count must be below native depth (official weights:0-41); nonzero swap requires
+CUDA, gradient checkpointing, a fused-backward optimizer and GAS1. Swapped tails
+always checkpoint even if `dit_gradient_checkpointing_blocks=0`; the configured
+prefix still controls resident layers. Native, parent-token, plain residual and
+learned hybrid U-Net grids support Full/LoRA/Control; native/parent FP32 ReLoRA is verified.
+Gated teacher replay, compressed-skip encoder replay, EMA, H2D-only mode and optimizer groups remain refused.
+
+
+MOSS dense `attention_backend` supports native/Flash/TQ through the common
+conduit for caption-refinement and joint blocks, including U-Net and checkpoint
+replay. Sage has no backward and SLA requires a different structure; both fail
+MOSS preflight. Eligible kernel failures raise during training. Generation uses
+the existing `attention_type`, supports Sage inference, and records actual
+backend execution/fallback through the shared gallery metadata. The external
+Qwen encoder retains Transformers SDPA. See `docs/audits/MOSS_IMAGE_ATTENTION_2026_10.md`
+for measured CUDA dtype/topology coverage and remaining quality acceptance.
+
+
+MOSS `hybrid_unet_ssdit` supports fixed-width learned convolutions, boundary
+corrections/full-rank fusion and compressed skips on native and parent grids.
+The existing hybrid builder can retain the exact base topology with default
+modules. New final projections start at zero. Full and LoRA training own all
+selected structural parameters; LoRA artifacts carry the complete
+`rewiring_modules` payload. Parent LoRA and Control inherit an equipped checkpoint
+without topology edits. Structural adapters require strength1 with no step
+modulation. Shared GPU/CPU/recomputed skip storage and global module checkpointing
+are supported; joint-block checkpoint prefix semantics are retained. Hybrid
+training Block Swap supports GPU/CPU saved skips with resident corrections, CUDA,
+checkpointing, a fused-backward optimizer and GAS1. Recomputed skips and gated
+teacher replay remain refused with streaming. Hybrid ReLoRA and native-teacher
+fitting remain refused/unconnected; inherited hybrid ReLoRA is rejected before
+loading its weights. Generation block swap supports hybrid grids with correction modules
+resident. See `docs/audits/MOSS_IMAGE_HYBRID_2026_10.md`.
+
+
+MOSS generation and previews support Euler, stochastic Euler, Heun, DPM++ 2M,
+DPM++ SDE and UniPC on native/uniform, Karras-rho7 or exponential grids snapped
+to its training times. Standard Euler/uniform preserves the original path. The
+legacy preview `sgm_uniform` spelling aliases native uniform; no API default
+changes. Public sampler discovery and `training_sample_choices` serve the
+implemented registry; unknown choices are refused when previews are armed.
+Generation uses separate initial/ancestral per-image generators. Previews derive
+a separate ancestral generator from their sample seed and restore exposure RNG.
+`moss_image_actual.sampling` and preview `moss_image_sampling_actual` retain
+effective grids/steps, solver class and model-forward counts. Heun correctors
+share each logical step's LoRA/Control/skip-guidance settings and preserve masks
+at the intermediate stage. Alpha-zero startup guards retain finite DPM/UniPC
+history. See `docs/audits/MOSS_IMAGE_SAMPLING_2026_10.md`.
+
+
+MOSS LoRA runs also accept `adapter_algorithm: loha` or `lokr`. Both use the
+shared algebra codec, optimizer/resume machinery and generation loader on
+floating or frozen ConvRot bases. LoKr `adapter_config.factor` and
+`decompose_both` preserve their factor geometry across save/reload/resume.
+`use_scalar=true` and DoHa/DoKr remain refused; DoRA requires a floating base. DiT/caption-bridge
+selection and independent learning rates apply to each additive family.
+MOSS mutable block swap carries bare factors; the public capability flag
+`training_block_swap_bare_parameters` drives the training UI. This does not lift
+GAS1/checkpointing/fused-backward or structural replay restrictions. ReLoRA,
+Control and Full retain their own methods; extended algorithms require a LoRA
+run. See `docs/audits/MOSS_IMAGE_LYCORIS_2026_10.md`.
+
+
+MOSS ordinary-LoRA runs may set `weight_decompose=true` for dense DoRA.
+The configured base artifact must be floating: packed ConvRot is rejected before
+component loading, while a floating Full checkpoint is eligible. Generation's
+shared layer check rejects decomposed adapters on quantized target layers.
+DoHa/DoKr, ReLoRA decomposition and extended Full/Control settings remain refused.
+DoRA uses the same DiT/caption-bridge ownership, structural payloads, isolated
+previews, continuation and mutable swap restrictions. The loader retains saved
+factor/magnitude precision. Official-size acceptance materialized the packed SFT
+source in memory only; it saved an adapter, not floating source weights, and does
+not imply quantized-target DoRA or dataset convergence. See
+`docs/audits/MOSS_IMAGE_DORA_2026_10.md`.
+
+
+MOSS generation and training previews also accept the existing seven detailed CFG
+controls (`sample_` prefix for training): schedule type/start/end/power,
+SNR-rescale alpha and threshold percentile/minimum magnitude. Curves use native
+sigma with sigma_max=1, including partial starts and Heun correctors. SNR
+adaptation uses independent FP64 per-image conditional-delta/null norms; zero
+null norms fall back to the configured start value. Thresholding clamps the
+final FP32 flow velocity after CFG/SLG, including CFG1, without dividing it.
+Receipts retain normalized options and actual per-stage sigma/scales/SNR.
+Constant/zero-threshold defaults retain native output. The separate NAG contract is below.
+See `docs/audits/MOSS_IMAGE_GUIDANCE_2026_10.md`.
+
+
+MOSS generation and previews now consume all six existing NAG settings
+(`sample_` prefix for training). NAG modifies only joint image attention in
+positive and SLG calls; CFG null predictions retain native behavior. Empty
+NAG-negative text falls back to the CFG negative prompt, including the empty
+caption. Disabled NAG, scale1 and alpha0 retain the native path exactly.
+`nag_sigma_end` uses noise/signal sigma, derived from the native flow state:
+sigma_noise=sigma_flow/(1-sigma_flow). Thus the native cutoff is end/(1+end);
+default3 maps to0.75 and zero keeps all stages active. Heun uses the actual
+predictor/corrector sigma. Receipts retain normalized NAG options, native cutoff,
+per-stage activation and paired Transformer call counts. The six controls are
+validated in public requests, direct YAML preparation and preview execution.
+NAG is an inference/preview mechanism, not a train-step loss. Tiny CUDA and
+streaming/resume are verified; official quality remains bounded. See `docs/audits/MOSS_IMAGE_NAG_2026_10.md`.
+
+
+MOSS consumes all six `crop_decode_loss_*` controls on LoRA, Full, conditional
+ReLoRA and native Control training, including inherited parent/hybrid U-Net and
+saved swapped-codec paths. Metrics are `mse`, `l1`, `lpips` and `ycbcr_dc`.
+The outer model 2x2 packing is undone before whole-grid codec denormalization;
+margin/output sizes refer to raw target-codec cells. Decoding is FP32 with frozen
+VAE weights but retains gradients to the model, even at reconstruction weight0.
+The decoder may remain on the training device. Empty/`none` SNR endpoints are
+open; nonempty bounds must be finite, nonnegative and ordered. Disabled or
+zero-weight crop loss preserves the native loss; an empty selected band does
+not decode. No API defaults changed. Independent objective/gradient oracles,
+API CRUD/YAML, continuation and CUDA streaming are verified; two official SFT
+512px LoRA updates establish execution, not convergence. See
+`docs/audits/MOSS_IMAGE_CROP_DECODE_2026_10.md`. Latent diagnostics remain refused.
+
+
+MOSS also consumes the eight existing latent regularization controls.
+`regularization_type` accepts null/`none`, `snr`, `energy`, or `both`. Only
+selected terms are constructed; zero weight bypasses the term. Weights are
+finite/nonnegative, adaptive/normalization flags are booleans, SNR modes are
+`relu`/`abs`, and Energy modes are `abs`/`under`. Defaults come from
+`param_defaults.py`; restoring nonzero default weights alone never enables a
+term. Direct trainers and LoRA/Full/ReLoRA/Control runner paths share setup.
+The UI toggles update the explicit selection as well as the weight.
+
+The penalties use FP32 `x0 = noisy - sigma*velocity`, with the outer2x2 packing
+undone before per-channel spatial statistics. This remains the normalized
+training domain, not the raw VAE decoder domain. Adaptive weight is1-sigma;
+model time1000*sigma is not passed to these penalties. The terms are added after
+flow/guidance/reconstruction mixing and before optional crop decode. No VAE
+decode is needed; existing per-sample flow metrics retain their previous meaning
+and the weighted penalties have separate metrics. Shared Energy norm calculation
+now uses a finite zero-norm subgradient. Image quality/convergence is unaccepted.
+See `docs/audits/MOSS_IMAGE_REGULARIZATION_2026_10.md`.
+
+
+MOSS consumes `debug_latents`, `debug_latents_every`, `qwen_debug_latent_view`,
+`convergence_diagnostics_enable` and `convergence_diagnostics_interval`.
+Debug dumps preserve outer2x2-packed normalized BCHW tensors, native time1000*sigma,
+noise-minus-clean velocity, recovered x0, actual CFG-null role and caption context.
+Pixel mode decodes target/noisy/x0 (and selected null teacher if present) after
+backward with frozen FP32 codec execution and restored residency/RNG/modes.
+
+Diagnostics snapshot one detached first item from the last completed training
+microbatch: its clean/noisy latents, actual text/mask and paired Control image.
+At the first completed MNT batch boundary crossing an interval, independently of
+scheduled previews, an isolated conditional-Euler solve starts at that exact
+exposure. `sample_steps` controls its depth and must be positive; interval0
+suppresses evaluation. The three companion images and six shared metrics use
+this training target, never an unrelated preview reference. Single x0 is the
+training-forward prediction before its update; the rollout uses diagnostic-time
+weights. JSON receipts retain actual/due steps, sigma, target and timing roles.
+Thus trajectory gap also spans any intervening optimizer update. This is a
+monitoring signal, not convergence or quality acceptance. Diagnostic progress
+uses the shared sampling channel and returns to training; cancellation is polled
+per Euler stage. See `docs/audits/MOSS_IMAGE_DIAGNOSTICS_2026_10.md`.
+
+
+### MOSS native complete-coverage partitions
+
+The existing `dit_partition_*` fields apply to native MOSS image training (LoRA/Full/ReLoRA and paired/outpaint Control), including caption/Qwen scopes. The grid is packed H×W; MOSS accepts odd halo and normalizes legacy `qwen_partition_*` aliases before preflight. Non-reentrant replay preserves ordinary autograd and whole-image auxiliary losses over stitched cores. Native-grid residual/gated/hybrid U-Nets support aligned complete-coverage partitions and global summaries; equipped spatial parent grids and calibrated target-native codecs are supported, U-Net folded BlockSkip and conventional streaming follow their dedicated contracts below. Native flat depth transforms are supported with immutable per-tile plans. Full local refiners stitch the external base prediction and restored feature cores before one full-canvas refiner call. Native Full/LoRA/FP32 ReLoRA/Control support global summaries. Fixed four-region plans require at least two packed tokens on each axis. Full-frame previews stay native. See the [CPU acceptance boundary](../../../docs/audits/MOSS_IMAGE_PARTITION_TRAINING_2026_10.md).
+
+
+MOSS supports `qwen_cfg_null_sigma_schedule=true` for active stochastic guidance and a positive aligned CFG-null rate. A shared per-image/sigma draw chooses guided loss with `p(sigma)`; ordinary native-null MSE receives probability `(1-p)*cfg_uncond_drop_rate`. MNT>1 requires `cfg_uncond_drop_per_mnt=true`. Frozen and trainable Qwen conditioning follows the selected label at MNT=1 and MNT>1; runtime/companion recipes bind the settings. See `docs/audits/MOSS_IMAGE_SIGMA_NULL_2026_10.md`.
+
+
+MOSS consumes `qwen_full_kv_query_chunk_tokens` in caption-bridge/joint attention; zero retains dense dispatch. Queries split after RoPE and retain complete current-stream K/V. With partitions this is tile-local context. Positive counts bind runtime/ReLoRA continuation recipes; GPU memory/performance remains unaccepted. See `docs/audits/MOSS_IMAGE_QUERY_CHUNKS_2026_10.md`.
+
+
+MOSS native `full_finetune` accepts `dit_partition_global_adapter_enabled`, `dit_partition_global_rank`, and `dit_partition_global_tokens` with their legacy aliases. Partition training and `train_unet=true` are required. FP32 global-summary masters are saved/restored in single/sharded Full artifacts and ConvRot inference export, including full-frame generation. Saved summary dimensions cannot be changed or disabled during training. Control summary payload ownership/restoration is described below. See `docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_FULL_2026_10.md`.
+
+
+MOSS native LoRA (including accepted LoHa/LoKr and floating DoRA variants) can also train global summaries. The complete FP32 payload records the original summary identity; generation adds `strength*(trained_summary-original_summary)` to the unmodified original branch, respecting UNet selection and step windows. `unet_layer_weights.moss_partition_global_adapter` adjusts its output delta independently of native linear targets. Missing/invalid/source-mismatched payloads refuse before installation or training resume. Unload/cancellation/model replacement removes owned contributions. See `docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_LORA_2026_10.md`.
+
+Native FP32 ReLoRA accepts the same global-summary controls. Summary weights and optimizer state remain outside Linear factor merge/reset; cumulative generation artifacts carry the same source-bound payload while exact `.moss-resume` companions bind dimensions/source and preserve only merged Linear bases/live factors. Existing FP32/materialization, accumulation and companion requirements remain. See `docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_RELORA_2026_10.md`.
+
+Native Control also owns global summaries with partition training enabled; train_unet remains false and the base DiT stays frozen. The summary shares one FP32 parameter owner with the execution tree and exports inside the same Control artifact via `moss_control_global` plus `sushi.moss.partition_global`. Generation loads source-bound output differences into request-owned Control modules, follows Control strength/half-open window/spatial gate, and accepts `layer_weights.GLOBAL`. `GET /controlnets/{controlnet_path}/info` reports GLOBAL when present. Control/Qwen warmstarts and strict resume preserve the complete artifact; new summaries may warmstart older Control weights. See `docs/audits/MOSS_IMAGE_PARTITION_GLOBAL_CONTROL_2026_10.md`.
+
+MOSS native-codec residual/gated/hybrid U-Net partitions support all four training methods and source-bound global summaries. Core origins/extents and halo windows align to cumulative region downsampling; halo rounds outward. Coarse RoPE uses full coarse-canvas coordinates. REPA assembles the tapped physical grid, including coarse taps. `moss-partition-unet-v1` binds topology/alignment in runtime and exact ReLoRA companion recipes; native unequipped recipes remain v1. Fixed splits need at least two aligned cells along the selected axis (both axes for four-way); threshold mode falls back to a full-frame step when the aligned grid is too small. Equipped spatial parent grids and calibrated target-native codecs are supported. Codec inputs and estimated noise use the full external canvas; summaries use aligned full-canvas K/V. Adapter/Control payloads bind the original serialized alignment before runtime dtype conversion. Control crops use the actual external pixel stride. Full local refiners run after full-canvas base/feature core assembly; U-Net folded BlockSkip uses dense teacher values and identity joint-block surrogate gradients with live dense structural operators; conventional streaming follows the contract below; native flat depth transforms are supported. See `docs/audits/MOSS_IMAGE_UNET_PARTITION_2026_10.md`, `docs/audits/MOSS_IMAGE_PARENT_PARTITION_2026_10.md` and `docs/audits/MOSS_IMAGE_CODEC_PARTITION_2026_10.md`.
+
+Hybrid partition halo uses the shared convolution/interpolation context radius before outward alignment. Runtime/companion recipes bind the resolved halo policy, and receipts expose requested/resolved values. Default U-Net presets can resolve from the selected model header without an explicit spec.
+
+MOSS Full structure transitions support native and calibrated-codec checkpoints.
+The raw codec channels/compression and calibrated coefficients remain fixed;
+source runtime and REPA recipes are checked apart from the explicit topology
+change. Pending gradients, partial accumulation and unverifiable optimizer
+algorithms are refused. See the
+[MOSS transition audit](../../../docs/audits/MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md).
+
+MOSS Full partition/refiner execution retains all three update modes, optional global summaries, live Qwen, EMA and pixel REPA in joint/base_only mode. Its runtime recipe binds the full-canvas application and feature tap; full feature/refiner canvases remain resident. See [the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md).
+
+MOSS native flat partitions support TREAD, stochastic depth and folded BlockSkip with LoRA/Full/FP32 ReLoRA and optional global summaries. Each tile samples its batch-shared plan before checkpoint execution and restores that plan for backward replay, preserving body dropout RNG. Calibrated flat codecs, live Qwen and compatible REPA taps are CPU verified; Full local refiners support all three update modes on flat grids, including frozen/evaluated DiT execution in refiner_only; generation/previews do not apply training depth plans. U-Net folded BlockSkip is supported as described below; Control depth and conventional streaming are supported under the versioned policy described below. See [the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_DEPTH_2026_10.md).
+
+MOSS Full local refiners support native flat TREAD, stochastic depth and folded
+BlockSkip in all three update modes, on full-frame or partitioned execution.
+`refiner_only` evaluates/freezes the base DiT while retaining the training depth
+plan and live Qwen conditioning gradients. Refined prediction and features use
+the complete restored grid; partition replay retains immutable per-tile plans.
+Generation and previews run without training depth plans. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_REFINER_DEPTH_2026_10.md).
+
+MOSS U-Net stochastic depth (`block_skip_rate`, protected native block span)
+supports resident Full/LoRA/FP32 ReLoRA across residual/gated/parent/hybrid
+grids. The same batch-shared native-block mask applies across resolutions and
+teacher/encoder replay. Partition plans still choose one mask per tile before
+checkpoint execution. Encoder replay captures the original per-block checkpoint
+policy so refiner-only conditioning gradients remain valid after their forward
+context exits. Full refiners, calibrated/fresh paired codecs, Qwen/EMA and
+compatible REPA taps retain their ordinary ownership. Control depth and conventional streaming are supported under the versioned policy described below. Runtime recipes
+bind `moss-unet-stochastic-v1` with the complete topology and replay policy.
+See [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md).
+
+MOSS U-Net TREAD uses the existing `tread_*` controls. Each routed joint block
+gathers selected image rows and every true-length caption copy, gathers the
+current physical rotary rows, then scatters its result back before dense
+structural operators. Batch-shared plans for every declared grid are drawn in
+first topology order before body checkpoints; a tile's complete plan is prepared
+before tile checkpoint execution and remains fixed through teacher/encoder
+replay. Native flat gather-once spans remain unchanged. The runtime recipe binds
+`moss-unet-routing-v1`, topology, sampling order and dense transport policy.
+`routing_grids` receipts expose per-tile physical shapes and kept/input counts;
+a single external-grid kept count does not describe U-Net routing. Full refiners,
+Qwen/EMA, paired codecs and compatible REPA taps are CPU verified. Control and conventional streaming follow the policy below. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md).
+
+
+MOSS U-Net folded BlockSkip uses the existing `blockskip_enable/front/back` controls
+with resident Full/LoRA/FP32 ReLoRA. Dense no-grad teacher values are corrected by
+zero-valued surrogate differences. Skipped joint-block Jacobians are identity;
+owned dense pooling/upsampling/gates/parent/hybrid operators retain autograd.
+Corrected final features and predictions feed one Full refiner call after tile
+cores are stitched. REPA taps must lie in the unskipped middle. No-grad execution
+and zero spans use one dense pass. Native flat Fold is unchanged. The strict
+`moss-unet-folded-v1` runtime recipe binds topology and approximation policy.
+Control and conventional streaming follow the policy below; folded BlockSkip still refuses TREAD and stochastic-depth combinations.
+Dropout draws differ from flat span Fold; GPU savings/quality are unaccepted.
+See [the CPU audit](../../../docs/audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md).
+
+
+MOSS LoRA/Control can combine `blocks_to_swap>0` with
+`block_swap_h2d_only=true`. Only immutable joint tensors are streamed; all
+trainable leaves stay resident, so ordinary optimizer stepping supports
+accumulation, MNT and EMA. Complete-coverage partitions/global summaries are
+supported, including gated teacher and compressed-skip encoder replay. Gradient
+checkpointing is required and swapped tail blocks always checkpoint, even with
+a zero resident prefix. New block checkpoint contexts distinguish tile replay
+from actual block backward recomputation. The `moss-frozen-training-swap-v1`
+runtime recipe binds frozen ownership and conventional backward. Full/ReLoRA
+must retain mutable writeback with H2D-only false; mutable partition streaming
+is still refused. Refiner and training-depth combinations remain refused.
+CPU transfer emulation is not real CUDA transfer acceptance. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md).
+
+
+MOSS Full/ReLoRA partitions now support conventional block streaming with
+H2D-only false. Full retains stable CPU weight/gradient masters and requires
+CPU-compatible AdamW/Adafactor; ReLoRA retains resident factors and refreshes CPU
+merge targets before root calls. Complete accumulation precedes optimizer steps;
+Full EMA, Qwen, GAS/MNT, artifacts and strict continuation have CPU acceptance.
+Host RAM/gradient-transfer costs increase. Actual CUDA, refiner/depth compositions
+and further ownership/optimizer combinations remain pending. See
+[the CPU audit](../../../docs/audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md).
+
+
+### MOSS partition depth/refiner streaming follow-up
+
+Conventional partition streaming also supports TREAD, stochastic depth and folded BlockSkip for Full/ReLoRA and frozen H2D-only LoRA; Full host-gradient streaming supports all three local-refiner update modes after full-canvas assembly. H2D-only Control depth is now supported (see the Control depth audit); mutable fused streaming remains refused; real CUDA acceptance is pending. See `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md` for CPU acceptance and the implementation table.
+
+
+### MOSS full-frame conventional streaming
+
+Full/ReLoRA select conventional streaming for AdamW, accumulation, EMA, depth transforms or a local refiner, as well as partition requests. Full host-gradient masters require AdamW/Adafactor; unchanged plain fused requests retain their path. Full-frame TREAD/stochastic/folded depth, H2D-only LoRA and all Full refiner modes are supported. Optional global summaries can train on the full canvas in Full/LoRA/ReLoRA/Control with strict saved dimensions/source/codec identity. Full-frame and partition continuation have distinct recipes. CPU acceptance and limits: `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`.
+
+
+### MOSS explicit ConvRot training modes
+
+The three existing `qwen_convrot_*` fields also configure MOSS LoRA. `auto` preserves the existing native execution; `dequant` records a decoded-base forward, while `transient_bf16`, `cached_bf16` and `prefetch_bf16` select the shared frozen ConvRot autograd paths. Optimized overrides require a packed DiT, CUDA, BF16 weights and BF16 training; cached modes refuse Block Swap. Mutable Full and ReLoRA overrides are refused; frozen refiner-only Full and Control follow the acceptance sections below. Saved adapters bind the exact base function and packed target set for continuation and generation. Backward caches are nonpersistent, released on model moves and training exit, and prefetch rebuilds lazily. CPU acceptance uses substituted kernels; actual CUDA speed, memory and quality remain pending. See `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md` for the implementation table and limits.
+
+
+### MOSS block compilation
+
+Existing `torch_compile`/`torch_compile_dynamic` configure resident Full, LoRA/LoHa/LoKr/floating DoRA, FP32 ReLoRA and native Control training. Native caption and joint block forwards compile in place; root U-Net/partition/REPA/checkpoint orchestration, Qwen and Control branches stay eager. ReLoRA merge/reset executes outside compiled blocks. Modes and dynamic-shape policy bind exact continuation. Setup/forward failures fall back per block while checkpoint early-stop propagates; backward errors stop training. Block Swap remains refused. CPU numerical/lifecycle acceptance and physical Inductor evidence are distinct from pending CUDA speed/VRAM/quality and optimized-ConvRot cross-products. See `docs/audits/MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md` and the earlier Full/refiner audits.
+
+
+### MOSS optimizer groups
+
+`num_optimizer_groups` now selects component-preserving fused optimizers with mutable Block Swap. Bins follow physical joint-block boundaries, with caption/Qwen/resident parameters outside the streamed bins. The requested count is an upper bound; the live layout checks the maximum simultaneously held blocks against ring capacity. Native AdamW/Adafactor, GAS1 and no EMA are required. Every MNT backward updates weights; global-norm clipping is unavailable. Per-component rates, hyperparameters, schedules and layer decay survive splitting. All optimizer states and group layout participate in continuation; ReLoRA full-reset empty states require an explicit merge/step/class/name marker. Normal completion and early failures remove hooks. Frozen swap, partitions, depth transforms and compile remain refused. CPU transfer-stub acceptance is separate from GPU memory/speed/quality. See `docs/audits/MOSS_IMAGE_OPTIMIZER_GROUPS_2026_10.md`.
+
+
+### MOSS compiled backbone with eager local refiner
+
+Resident Full block compilation now composes with all local-refiner update modes. Caption/joint blocks compile in place; the refiner, root U-Net, full-canvas partition/feature assembly and Qwen remain eager. FP32/BF16 input/all-parameter gradients and physical CPU Inductor are verified. Joint/refiner-only/base-only training retains Qwen conditioning gradients, EMA, pending-gradient continuation, calibrated codecs, global summaries and artifact generation; joint/base-only pixel REPA remains valid. Existing Full/materialization/bundle/ownership rules apply, and compilation still refuses Block Swap. See `docs/audits/MOSS_IMAGE_COMPILE_REFINER_2026_10.md` for tested scope and remaining CUDA/quality/owner UI gates.
+
+
+## MOSS checkpoint-input CPU storage
+
+The existing CPU checkpoint controls reach selected joint-block and differentiable tile inputs for LoRA/Full/FP32 ReLoRA/native Control. Sync v1 keeps standard non-reentrant CPU storage. Async v2 stages D2H/H2D with the shared event-ordered bounded engine, sharing the existing pinned budget with async activation dispatch or owning the pool per complete forward/backward attempt. Cleanup precedes OOM retries; private checkpoint byte counters preserve dispatcher accounting, and old arena generations reject delayed backward. Active mode/budget bind exact continuation; older pinned-restore v1 states require a fresh run. CPU-only runs bypass CUDA allocation/query, and disabled defaults retain older recipes. Caption/Qwen/refiner activation policies stay unchanged. CPU protocol/gradient/training/continuation/compiler evidence and remaining real-CUDA/owner UI gates are recorded in `docs/audits/MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md`; the original sync/pinned-restore milestone remains in `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md`.
+
+
+### MOSS activation dispatch
+
+Existing activation-dispatch controls now have CPU policy/integration acceptance across Full/LoRA/FP32 ReLoRA/native Control. Independent gradients, packed parent-hybrid/global-summary/live-Qwen pending continuation, fast/offload/proactive-split/fixed-batch decisions and retry-pool generations are exercised with synthetic CUDA telemetry and host-backed copies. CPU execution bypasses CUDA availability/allocator queries; UI defaults come from the schema. Physical GPU peaks, DMA, VRAM/speed/quality and remaining combinations stay pending. See `docs/audits/MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md`.
+
+
+### MOSS Control depth and learning rates
+
+Native Control residual blocks now share the physical depth of their matching joint blocks for layer-wise LR decay; the conditioning encoder remains unscaled. Active Control depth semantics/factor bind exact continuation, with legacy unmapped states requiring a fresh run. Independent all-parameter AdamW deltas, nine actual Full/LoRA/Control schedules, ReLoRA restarts, base/zero component rates, packed U-Net/Qwen pending continuation and grouped Control are CPU verified. CUDA/quality and remaining combinations remain pending. See `docs/audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md`.
+
+
+### MOSS learning-rate form follow-up
+
+The shared form now reads all LR defaults from the schema, preserves drafts/overrides, rejects incomplete base/component rates at submit/preset save, exposes MOSS caption/Control component schedules and renders labeled server-sampled component curves. Detailed controls follow component overrides, with edit-loading and stale-response guards. Node/CPU HTTP acceptance is separate from owner build/browser and GPU gates; see `docs/audits/MOSS_IMAGE_LR_UI_2026_10.md`.
+
+### MOSS epoch crop augmentation
+
+`crop_augment_enable=true` with `enable_bucketing=true` now applies actual epoch-dynamic image crops for LoRA/Full/FP32 ReLoRA. Existing crop fields use schema defaults. MOSS forces on-the-fly latent encoding and uses codec/U-Net pixel alignment; active policy, effective resolution grid/mode and alignment bind exact continuation. It consumes no SDXL time_ids. Online injection has bounded support through durable epoch journals; see `docs/audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md`. See `docs/audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md` for CPU acceptance and remaining combinations.
+
+MOSS Control also supports epoch crops with resize bucketing: paired maps are cropped in normalized original-canvas coordinates, CPU detectors receive cropped/resized source pixels, and outpaint known regions follow the target crop. Pre-generated condition caches include the crop coordinates. The active Control runtime recipe binds the geometry policy; non-MOSS outpaint restrictions remain unchanged. See `docs/audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md`.
+
+MOSS epoch crops now compose with `priority_training` entry order and repetition. Both priority and ordinary batches retain the same epoch crop plan; exact per-epoch counts include entry/bucket boundaries and multiplier. Effective entries/multiplier/timing bind continuation and are fixed within a run. MOSS Control preserves priority in generated YAML; its noncrop ordinary batches retain paired conditions and bind a new reference policy. Online crop journals are supported separately; the priority/online cross-product remains unaccepted. See `docs/audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md`.
+
+MOSS epoch crops now support `res_curriculum_enable`, `res_curriculum_warmup_steps` and `res_curriculum_warmup_scale` together. Normal/warmup planners use actual codec/U-Net alignment; the switch follows cumulative whole warmup epochs using actual batch counts × MNT, including priority repetition. Active effective grids/options/switch epoch bind continuation. UI values follow the schema. Concept ordering and online injection have bounded combined support described below; dataset rebase and schedule extension remain unaccepted. See `docs/audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md`.
+
+MOSS ReLoRA full-reset checkpoints with intentionally empty optimizer moments now carry `moss_relora_named_reset`. Exact restore validates class, named group ownership, merge/checkpoint boundary and the empty-name set, preserving group LR rather than scheduling a fresh-parameter warmup. Complete-empty runtime payloads retain their named proof via the MOSS handler; other architectures retain the existing path. Legacy merged/empty states without proof refuse; complete-moment legacy states are unaffected. See the curriculum/reset audit above.
+
+
+MOSS selected inherited calibrated-codec epoch crops now have CPU acceptance with resolution curriculum and pixel REPA across Full/LoRA/FP32 ReLoRA/native Control. Selected MSE auxiliary-loss, priority and outpaint cases retain frozen codec state, train the projector and reproduce model/optimizer/pending gradients after continuation. Trained artifacts generate with matching codec geometry and identity metadata. Public create/edit/params/YAML/preflight accepts the combined existing options. This matrix uses tiny floating FP32 fixtures and a synthetic frozen teacher; official-weight GPU/quality, real teacher domains and remaining combinations stay pending. See `docs/audits/MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md`.
+
+
+MOSS `concept_batch_order` now composes with resolution curriculum when epoch crop augmentation and bucketing are enabled; CPU acceptance uses resize bucketing. Warmup counts actual focus/background/replay and fixed/uniform multiplied batches per physical crop grid, times MNT. The loaded checkpoint's concept seed is read before grid planning; the active concept hash/seed and effective schedule bind continuation. Per-epoch saved batch counts follow the actual concept plan. Priority remains refused. Online injection composes with concept ordering when epoch crops/bucketing are enabled; see `docs/audits/MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md`. Noncrop concept curriculum now has separate support described in `docs/audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md`. See `docs/audits/MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md` for CPU evidence and limits.
+
+
+MOSS concept resolution curriculum also works without epoch crops: resize bucketing uses deterministic per-item/epoch max/random geometry, or disabled bucketing uses the shared original-size area fit. Actual focus/background/replay/multiplier counts determine the complete warmup epoch and total epoch-based steps. Phase geometry is applied before latent caching; disk caches generate missing shapes per epoch, while swap/immediate encoding keep their existing modes. Disk latents retain the shared center-crop pixel policy, including regeneration; the exercised immediate/swap path uses resize. Active grid, geometry, pixel policy, seed, concept and count digest bind exact continuation. `resolution_precompute` reports planning progress without advancing training steps. See `docs/audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md` for bounded CPU evidence and remaining cross-products.
+
+MOSS online image injection with epoch crops accepts the existing enable/interval/ratio controls. Ready images are snapshotted at epoch planning, then grouped by actual physical crop geometry. Save `.moss-online` alongside training checkpoints: compressed source bytes and immutable schedules bind exact replay of recorded epochs through matching optimizer/training-state proof. Unrecorded future epochs collect fresh external inputs. Native Control needs generated CPU conditions or outpaint; online concept ordering journals its combined source pool and final occurrence/caption schedule, using epoch crops or ordinary max/random/no-bucket geometry. Resolution curriculum now uses recorded complete-epoch counts and compact cumulative proof; see `docs/audits/MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md`. Nonconcept noncrop online injection retains its earlier behavior. See `docs/audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md` for CPU acceptance and boundaries.
+
+With MOSS online epoch crops and resolution curriculum, warmup uses the actual recorded ordinary plus injected batches times MNT. The switch is the next complete-epoch boundary after the requested count. Each journal persists phase, prior actual batches and compact base-count history, bound to matching optimizer/training state. Future totals estimate ordinary-only batches until collection; observed phase/count changes reanchor the existing LR timeline. Explicit total_steps retains its bound and derives effective epochs by the shared trainer rule. Keep `.moss-online` with training checkpoints. Online plus concept ordering now uses the combined ordinary/captured pool; regrouping may reduce partial batches, so the effective batch delta can be negative. Canonical source identities preserve classification/caption/exposure replay after moving the run folder. See `docs/audits/MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md`. See `docs/audits/MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md`.
+
+MOSS online collectors automatically isolate weighted path/query draws in a private run-seeded stream. No new REST option is needed. Runtime recipe and crop-journal policy bind the RNG format; old online checkpoints without this contract require a fresh run for exact continuation. Drawn seeds are verified/restored before strict batch-signature comparison and collector creation; explicit configured-seed changes still refuse. Unrecorded future queries/images remain fresh and ordinary noncrop online batch schedules remain volatile. See `docs/audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md` for transport-mocked actual-worker CPU acceptance.
+
+MOSS online concept plans also support ordinary max/random bucketing or aligned no-bucket area fitting with crop augmentation disabled. Owned sources retain original dimensions and selected physical geometry, and canonical IDs bind random bucket draws, caption/exposure order and saved latent window keys across moved run folders. Warmup follows actual combined epoch batches times MNT, including signed regrouping deltas. On-the-fly or windowed latent encoding is required; disk latent caching is refused for external online inputs. Existing text mode restrictions still apply to multiplied exposures. See `docs/audits/MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md`.
+
+For MOSS ordinary-geometry online Control, resize, center-crop and random-crop fitting align the target, paired/generated conditions and outpaint known pixels. Random crop retains encode-time draws and buffered reuse; exact resized-canvas coordinates accompany saved latent windows. Dynamic `pre_generate` conditions cache on demand once the crop is known. This is separate from random bucket selection (`multi_resolution_mode=random`). See `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md` for CPU acceptance boundaries.
+
+MOSS native Control also supports ordinary center/random pixel crops without online collection or concept ordering, including priority training. Center fitting derives from original source dimensions. Random fitting keeps its encode-time draws and stores exact geometry with latent windows through the standalone MOSS runtime state. Pixel strategy binds continuation; disk latent caches remain refused. See `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md`.
+
+MOSS native Control supports offline disk latents for resize/center-crop fitting, including priority ordering. A versioned transform/device-specific namespace separates the new producer from legacy center-only caches. Source/transform-seeded posterior draws preserve global RNG and reproduce missing latents during setup or training. Random/epoch crops and online collection still require on-the-fly encoding. See `docs/audits/MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md` for CPU acceptance boundaries.
+
+MOSS native Control REPA follows exact target bucket pixels for recorded random-crop latent windows and offline resize/center disk latents. Saved resized-canvas geometry reconstructs the teacher view, including upscaled source crops. The versioned Control transport binds continuation; older affected Control REPA optimizer/runtime states require fresh compatible training. Other architectures keep their shared refusal. See `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md` for CPU acceptance and remaining scope.
+
+MOSS journaled online Control REPA can reopen owned source images for immediate or windowed latents, including resize/center/random pixel fitting, combined concept exposures and resolution warmup. Its startup notice distinguishes owned journals from ephemeral injected images. Ephemeral swap prefill reads ready-image bytes; released pixels retain the injected-only REPA skip policy, while Outpaint-retained pixels remain usable by the teacher; warning emission no longer depends on a later conditional import. See `docs/audits/MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md` for CPU scope and remaining acceptance.
+
+
+### MOSS Control training depth
+
+Native Control accepts the existing TREAD, stochastic-depth and folded BlockSkip
+options on flat or inherited U-Net topologies. TREAD applies Control on the full
+physical spatial grid before each routed joint block, gathers only DiT image
+rows plus all text rows, and scatters before the next Control injection. Control
+computation stays dense. Stochastic depth skips Control and DiT together and
+rescales their combined residual by `1/(1-rate)`. An all-dropped Control batch
+retains backward through a transient input leaf without fabricating owned
+parameter gradients or optimizer state. Folded BlockSkip freezes and
+excludes outer Control block parameters from the optimizer, while middle blocks
+and the shared conditioning encoder retain gradients. All blocks remain in
+artifacts and run during dense previews/generation. U-Net folded execution uses
+dense teacher values with identity outer joint-block surrogate Jacobians.
+
+`moss_control_training_depth` records the versioned training policy in Control
+artifacts. Resume requires identical policy before loading trained tensors;
+legacy artifacts without depth metadata retain ordinary no-depth continuation.
+A fresh pretrained-Control warmstart may choose a new depth policy. The runtime
+recipe additionally binds this policy for pending-gradient/optimizer restoration.
+H2D-only Control streaming uses conventional backward with resident trainable
+leaves; mutable fused/grouped streaming is refused with depth transforms.
+Full/ReLoRA conventional streaming and H2D-only LoRA streaming keep their
+existing boundaries. GPU transfers/performance and official-weight quality
+remain pending. See `docs/audits/MOSS_IMAGE_CONTROL_DEPTH_2026_10.md`.
+
+
+MOSS plain-codec migration accepts saved residual/gated/hybrid U-Nets and
+compatible Full local refiners on native target grids. Structure/refiner weights
+are preserved; model identity, refiner codec/feature signatures and export
+metadata are rebased. Original refiner resize history is archived in the
+versioned migration receipt, with its original hashes. Calibration fits the base
+prediction before the retained refiner while measuring final held-out output.
+Failure/cancel restores declarations and Parameter identities. The existing
+public CPU job accepts these structures; preserve-N/D hidden grids are covered below, while reversible source-grid conversion and
+exact cross-codec run continuation remain pending. A new run is required; optional shared-moment initialization is described below. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_STRUCTURE_2026_10.md`.
+
+
+MOSS conversion request `optimizer_state=shared` additionally emits a separate
+`moss_optimizer_seed.pt`; `fresh` remains the SSOT default. A new resident Full
+run explicitly selects it with `moss_optimizer_warmstart_path` and AdamW or
+Adafactor. The seed and initial weights, codec/topology/refiner, algorithm,
+moment options and shapes must match. Shared active/parked moments and ages
+transfer; changed IO/global projections reset. Dataset position, RNG, scheduler,
+EMA and pending gradients start fresh. Normal checkpoint resume does not reread
+the seed, and initialization provenance is retained in saved weights/runtime and
+generation metadata. Other methods, Block Swap, Schedule-Free and unknown
+optimizer algorithms refuse this warmstart. See
+`docs/audits/MOSS_IMAGE_OPTIMIZER_WARMSTART_2026_10.md`.
+
+
+MOSS native-grid Parent legacy-to-plain conversion is now available offline and
+through the existing CPU job, with saved residual/hybrid structure and compatible
+local refiners. Learned fine input and clean phase bias are folded; those moments
+reset in shared AdamW/Adafactor seeds. Parent output calibration fits native phase
+selection/averaging with a 4*hidden-width FP64 design. It remains approximate and
+uses more host memory. Preserve-N/D hidden grids are covered below. Reversible source-grid transport
+and complete cross-codec continuation remain pending. See `docs/audits/MOSS_IMAGE_NATIVE_IO_PARENT_2026_10.md`.
+
+
+MOSS preserve-N/D `hidden_grid` legacy sources now convert offline and through
+the public CPU job when the alignment, Parent lattice and physical codec strides
+agree. The conversion receipt retains source/target scale and token-stride
+geometry and reload binds the target scale. Actual codec factors2/16, bundled/
+locator restore without the old VAE, calibrated Hybrid/refiner conversion,
+selected Full/LoRA/ReLoRA/Control/LyCORIS continuation and generation are CPU
+verified. Target-channel sources are covered in the next follow-up. Reversible source-grid
+transport and exact cross-codec source-run continuation remain pending. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_HIDDEN_GRID_2026_10.md`.
+
+
+MOSS auto/target `target_channels_v1` checkpoints now support the existing plain
+codec conversion job. Learned central input-halo and clean-bias coefficients
+fold into patch projections; Parent fine/phase values stay in target coordinates.
+Corrected global summaries become plain FP32 biased K/V/Q projections, with
+backward-compatible metadata and complete teacher calibration/rollback. IO-owner
+moments reset in optional seeds; unchanged trunk/refiner/summary-output states
+may initialize a new run. Actual codec restore, selected Full/LoRA/ReLoRA/Control/
+LyCORIS continuation, retired-R/refiner history and INT8 ConvRot artifact/CPU
+runtime are verified. Quality and other products remain bounded. See
+`docs/audits/MOSS_IMAGE_NATIVE_IO_TARGET_CHANNEL_2026_10.md`.
+
+
+MOSS clean-head conversion uses the existing
+`POST /api/v1/training/runs/{id}/native-io` job with
+`{"output_prediction":"sample","calibration_manifest":"<local plan.json>","ridge":0.01,"optimizer_state":"fresh"}`.
+The default output remains plain velocity IO. Clean sources must be calibrated
+target-channel velocity checkpoints without a velocity refiner; the result
+retains input/global corrections and Parent/U-Net topology. CLI equivalent:
+`tools/convert_moss_image_native_io.py <source> <new_dir> --output-prediction sample --calibration-manifest <plan.json> --ridge 0.01`.
+Use repo venv Python. Source checkpoints are not overwritten.
+
+For the result, training `prediction_target=auto|sample` requests direct clean
+predictions. Native velocity artifacts keep `auto|velocity`. Generation and
+training previews always feed physical velocity to native flow samplers. Clean
+training does not divide by sigma; sigma0 is valid. Fresh local refiners declare
+an x0 port. The new time projection shares `vae_swap_io_lr_factor` with the
+native readout. Fitting is approximate and does not establish image quality;
+see `docs/audits/MOSS_IMAGE_CLEAN_IO_2026_10.md`.
+
+
+MOSS inherited frozen-refiner LoRA/Control also accept explicit `transient_bf16`,
+`cached_bf16` and `prefetch_bf16` ConvRot execution with CUDA and BF16
+weights/training. Cached modes refuse Block Swap; transient may use the existing
+H2D-only path. The refiner remains frozen and resident. Source/refiner identity
+and the selected base function bind save/resume/generation; live execution drift
+refuses before joint layers. Mutable Full/ReLoRA optimized overrides, FP8 with an
+explicit ConvRot override, and refiner creation/updates through LoRA/Control remain
+refused. CPU substitutes exercise the real frozen autograd nodes and artifact
+wiring; physical CUDA performance/quality remains unverified. See
+`docs/audits/MOSS_IMAGE_OPTIMIZED_FROZEN_REFINER_2026_10.md`.
+
+
+MOSS Control records explicit ConvRot base execution in its self-contained
+artifact. Normal resume and weights-only initialization require the same base
+function. Generation registers Control windows on the shared adapter executor;
+zero per-entry strength, inactive windows and cleanup restore the source
+function. Mixed LoRA/Control requests must agree on one base function before
+installation. Control text adapters retain their existing global application;
+a text adapter with a declared base-function request may keep that request
+active outside the spatial Control window. See
+`docs/audits/MOSS_IMAGE_CONVROT_CONTROL_2026_10.md`.
+
+
+MOSS Full `latent_refiner_training_mode: refiner_only` may select explicit
+`dequant`, `transient_bf16`, `cached_bf16` or `prefetch_bf16`. The DiT remains
+frozen, the refiner retains FP32 masters, and optional Qwen training retains its
+independent ownership. Optimized modes require CUDA/BF16; cached modes exclude
+Block Swap. Saved optimized Full files contain `moss_dit_execution` with
+`convrot-bf16-kernel-v1` and a matching `moss_convrot_base_forward` record.
+Loading requires BF16 compute. Auto follows that function in compatible
+Full/LoRA/Control runs; ReLoRA and mutable Full scopes need separate conversion.
+The decoded format remains readable under its previous dtype contract. See
+`docs/audits/MOSS_IMAGE_FULL_CONVROT_2026_10.md` for verification boundaries.
+
+
+### MOSS packed-weight materialization
+
+`POST /api/v1/training/runs/{id}/materialize` accepts canonical `checkpoint`
+(null means latest complete step file) and `cpu_threads` defaults from
+`/api/v1/schema/moss-materialization-defaults`. GET inspects persistent worker
+status; POST `/materialize/cancel` requires the observed `job_id`.
+Only stopped/completed MOSS Full runs with exited training and no competing
+conversion/export can launch. The source and optimizer files remain intact.
+The separate result materializes all packed DiT and bundled Qwen projections
+into decoded FP32 weights for a fresh Full/FP32 ReLoRA run; external Qwen stays
+external. Optimized BF16 kernel math changes deliberately. A versioned receipt
+records source hashes, original execution and converted targets, and flows
+through generation metadata and later Full saves. Cancellation/failed writes
+remove only the new worker's staging/published files. Schedule-Free y resolves a
+verified published evaluation-x bundle for a fresh base, including already-floating
+x. Both y/x and the manifest are hashed under separate namespaces; original
+optimizer/run state stays intact and is not migrated. Direct CLI x inputs must
+resolve to the same verified y. Frozen FP8 Full complements are decoded after
+code/scale/function and ownership validation, with versioned FP8 lineage. See
+`docs/audits/MOSS_IMAGE_MATERIALIZATION_2026_10.md` and
+`docs/audits/MOSS_IMAGE_FP8_MATERIALIZATION_2026_10.md`.
+
+Schedule-Free output carries `schedule-free-evaluation-v3` lineage and no active
+Schedule-Free artifact declaration. Policy, source identity, model config,
+step/epoch and tensor inventories are checked before conversion. A changed
+source/manifest or unexpected bundle member prevents publication; output inside
+that bundle is refused. See `docs/audits/MOSS_IMAGE_SF_MATERIALIZATION_2026_10.md`.

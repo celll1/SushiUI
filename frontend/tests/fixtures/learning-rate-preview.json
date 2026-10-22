@@ -1,0 +1,882 @@
+{
+  "defaults": {
+    "learning_rate": 0.0001,
+    "total_steps": 1000,
+    "gradient_accumulation_steps": 1,
+    "lr_scheduler": "constant",
+    "lr_warmup_steps": 0,
+    "lr_decay_start_ratio": 0.85,
+    "lr_floor_ratio": 0.25,
+    "lr_decay_start_step": 0,
+    "lr_decay_steps": 0,
+    "lr_decay_shape": "cosine",
+    "lr_cycle_steps": 0,
+    "lr_cycle_peak_decay": 1,
+    "lr_group_schedules": null,
+    "lr_layer_decay": 1,
+    "rewarmup_on_optimizer_reset": true
+  },
+  "cases": [
+    {
+      "name": "constant-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "constant",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "constant-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "constant",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "constant_with_warmup-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "constant_with_warmup",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant_with_warmup",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "constant_with_warmup-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "constant_with_warmup",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant_with_warmup",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "linear-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "linear",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "linear",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "linear-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "linear",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "linear",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "cosine-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "cosine",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "cosine-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "cosine",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "cosine_with_restarts-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "cosine_with_restarts",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine_with_restarts",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "cosine_with_restarts-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "cosine_with_restarts",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine_with_restarts",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "polynomial-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "polynomial",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "polynomial",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "polynomial-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "polynomial",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "polynomial",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "plateau_cosine_floor-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "plateau_cosine_floor",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "plateau_cosine_floor",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "plateau_cosine_floor-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "plateau_cosine_floor",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "plateau_cosine_floor",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "wsd-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "wsd",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "wsd",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "wsd-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "wsd",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "wsd",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "rex-floor0",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "rex",
+        "lr_floor_ratio": 0
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "rex",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "rex-floor0.2",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": null,
+        "lr_scheduler": "rex",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "rex",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "lora-components",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": {
+          "adapter": "wsd",
+          "text_encoder": "cosine_with_restarts"
+        },
+        "lr_scheduler": "constant",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "lora",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "adapter",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "wsd",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "text_encoder",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine_with_restarts",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "full_finetune-components",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": {
+          "adapter": "wsd",
+          "text_encoder": "cosine_with_restarts"
+        },
+        "lr_scheduler": "constant",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "full_finetune",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "adapter",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "wsd",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "text_encoder",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine_with_restarts",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    },
+    {
+      "name": "controlnet-components",
+      "params": {
+        "total_steps": 12,
+        "gradient_accumulation_steps": 3,
+        "lr_warmup_steps": 3,
+        "lr_decay_start_ratio": 0.5,
+        "lr_decay_start_step": 6,
+        "lr_decay_steps": 6,
+        "lr_decay_shape": "linear",
+        "lr_cycle_steps": 6,
+        "lr_cycle_peak_decay": 0.7,
+        "lr_group_schedules": {
+          "controlnet": "wsd",
+          "text_encoder": "cosine"
+        },
+        "lr_scheduler": "constant",
+        "lr_floor_ratio": 0.2
+      },
+      "method": "controlnet",
+      "requests": [
+        {
+          "label": "Run",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "constant",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "controlnet",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "wsd",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        },
+        {
+          "label": "text_encoder",
+          "query": {
+            "lr_warmup_steps": 3,
+            "lr_decay_start_ratio": 0.5,
+            "lr_floor_ratio": 0.2,
+            "lr_decay_start_step": 6,
+            "lr_decay_steps": 6,
+            "lr_decay_shape": "linear",
+            "lr_cycle_steps": 6,
+            "lr_cycle_peak_decay": 0.7,
+            "lr_scheduler": "cosine",
+            "total_steps": 12,
+            "gradient_accumulation_steps": 3
+          }
+        }
+      ]
+    }
+  ]
+}

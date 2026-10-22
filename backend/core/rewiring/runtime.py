@@ -1,6 +1,7 @@
 """Residual stream execution with architecture-owned block and position callbacks."""
 from __future__ import annotations
 
+import inspect
 import torch
 import torch.nn.functional as F
 
@@ -9,40 +10,31 @@ from .spec import preview_plan, validate_spec
 
 def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
-                       preservation=None, auxiliary=None, owner=None, context_image_first=False,
+                       preservation=None, auxiliary=None, owner=None, context_image_first=False, context_sequence_axis=None,
                        _parent_active=False, _native_prefix=None, extension_factory=None,
                        detail_condition=None, checkpoint_detail=False):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
-    import inspect
     grid_parameter = inspect.signature(execute_block).parameters.get('grid')
     accepts_grid = grid_parameter is not None and grid_parameter.kind == inspect.Parameter.KEYWORD_ONLY
     if spec.get('parent_grid') and not _parent_active:
         if owner is None or extensions is not None or stop_after is not None:
             raise ValueError('Native parent grids require their model IO and a complete residual stream')
         from .parent_grid import begin_stream, finish_stream, transport_context
-        import inspect
         native_h, native_w = height//grid_groups, width
         module, state, lifted, h, w, fine_prefix = begin_stream(owner, hidden, native_h, native_w, prefix, groups=grid_groups)
         original_context = context
-        accepts_prefix = 'prefix' in inspect.signature(execute_block).parameters
-
-        def execute_parent(index, value, current, *, prefix, grid=None):
-            kwargs = dict(prefix=prefix) if accepts_prefix else {}
-            if accepts_grid:
-                kwargs['grid'] = grid
-            return execute_block(index, value, current, **kwargs)
 
         def parent_context(previous, value, current_h, current_w, current_prefix, **kwargs):
             return transport_context(original_context, native_h, native_w, prefix,
-                current_h//grid_groups, current_w, current_prefix, groups=grid_groups, image_first=context_image_first)
+                current_h//grid_groups, current_w, current_prefix, groups=grid_groups, image_first=context_image_first, sequence_axis=context_sequence_axis)
 
         context = transport_context(context, native_h, native_w, prefix, h, w, fine_prefix,
-                                    groups=grid_groups, image_first=context_image_first)
+                                    groups=grid_groups, image_first=context_image_first, sequence_axis=context_sequence_axis)
         output = run_rewired_stream(lifted, spec, stream, h*grid_groups, w, fine_prefix, context,
-            execute_parent, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
-            _parent_active=True, _native_prefix=prefix, extension_factory=extension_factory, owner=owner,
-            detail_condition=detail_condition, checkpoint_detail=checkpoint_detail)
+            execute_block, parent_context, grid_groups=grid_groups, auxiliary=auxiliary,
+            _parent_active=True, _native_prefix=prefix, context_sequence_axis=context_sequence_axis, extension_factory=extension_factory, owner=owner,
+            detail_condition=detail_condition, checkpoint_detail=checkpoint_detail, context_image_first=context_image_first)
         return finish_stream(module, state, output, native_h, native_w, prefix, h, w, fine_prefix, groups=grid_groups)
     if bool(spec.get('preserve_output')) != (preservation is not None):
         raise ValueError('Output-preserving topology requires its saved region gates')
@@ -62,6 +54,14 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
     if (hidden.ndim != 3 or type(prefix) is not int or prefix < 0
             or hidden.shape[1] != prefix + height * width):
         raise ValueError("Rewired stream requires a contiguous token-grid tail")
+    callback_args = set(inspect.signature(execute_block).parameters)
+
+    def execute(index, value, current):
+        geometry = dict(prefix=prefix, height=height, width=width)
+        kwargs={key:item for key,item in geometry.items() if key in callback_args}
+        if accepts_grid:kwargs['grid']=(height//grid_groups,width,prefix)
+        return execute_block(index, value, current, **kwargs)
+
     batch, channels = hidden.shape[0], hidden.shape[2]
     if extension_factory is not None:
         if extensions is not None:
@@ -72,8 +72,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
     from .multiscale import NAME as MULTISCALE_NAME
     multiscale = getattr(owner, MULTISCALE_NAME, None)
     compact_regions = {item['region'] for item in spec.get('multiscale_regions', ())}
-    if compact_regions and (multiscale is None or prefix or grid_groups != 1):
-        raise ValueError('Multiscale regions require saved modules and an image-only native stream')
+    if compact_regions and (multiscale is None or prefix and spec['architecture']!='moss_image' or grid_groups != 1):
+        raise ValueError('Multiscale regions require saved modules and an explicit native image condition port')
     starts = {r["start_block"]: r for r in regions}
     stack = []
     for index in range(declaration["block_count"]):
@@ -132,7 +132,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             text = hidden[:, :prefix]
             if _parent_active:
                 from .parent_grid import resize_prefix
-                text = entry['prefix_saved']+(resize_prefix(text-entry['prefix_low'], entry['prefix_count'])).to(text)
+                text = entry['prefix_saved']+(resize_prefix(text-entry['prefix_low'], entry['prefix_count'],token_count=_native_prefix)).to(text)
                 prefix = entry['prefix_count']
             hidden = torch.cat((text,
                                 (saved.float() + update).to(saved.dtype)), dim=1)
@@ -148,8 +148,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                         torch.cuda.set_rng_state(entry['cuda_rng'], hidden.device)
                     teacher = entry['full_hidden']
                     for replay in range(entry['region']['start_block'], entry['end']):
-                        teacher = execute_block(replay, teacher, context,
-                            **(dict(grid=(height//grid_groups, width, prefix)) if accepts_grid else {}))
+                        teacher = execute(replay, teacher, context)
                     hidden = gate(teacher, hidden)
                     if auxiliary is not None:
                         auxiliary.blend(coarse_auxiliary, gate)
@@ -160,8 +159,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
             grid = grid.permute(0, 2, 1, 3, 4).reshape(batch * grid_groups, channels, height // grid_groups, width)
             factor = tuple(region["down_factor"])
             phase = region['id'] in spec.get('phase_regions', ())
-            if phase and (prefix or grid_groups != 1 or _parent_active):
-                raise ValueError('Phase regions require an image-only native stream without generic parent IO')
+            if phase and ((prefix or _parent_active) and spec['architecture']!='moss_image' or grid_groups != 1):
+                raise ValueError('Phase regions require a supported native image condition port')
             if phase:
                 from .phase import mean, broadcast, detail_coefficients, detail_image
                 packed_mean = mean(saved, height, width)
@@ -189,7 +188,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                 from .parent_grid import resize_prefix
                 copies = 1 if not _native_prefix else max(1, prefix//_native_prefix)
                 new_prefix = _native_prefix*max(1, copies//(factor[0]*factor[1]))
-                low_text = resize_prefix(text, new_prefix)
+                low_text = resize_prefix(text, new_prefix,token_count=_native_prefix)
                 stack[-1].update(prefix_saved=text, prefix_low=low_text, prefix_count=prefix)
                 text, prefix = low_text, new_prefix
             if preservation is not None:
@@ -205,16 +204,17 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                 entry = stack[-1]
                 fine_h,fine_w = entry['grid']
                 detail = detail_coefficients(saved,fine_h,fine_w)
-                entry.update(phase_mean=low_in, phase_detail=detail, phase_initial_detail=detail)
-                context = transport_context(context,height,width,prefix,fine_h,fine_w,prefix)
+                entry.update(phase_mean=low_in, phase_detail=detail, phase_initial_detail=detail,phase_prefix=prefix,phase_text=text)
+                context = transport_context(context,height,width,prefix,fine_h,fine_w,prefix,image_first=context_image_first,sequence_axis=context_sequence_axis)
                 height,width = fine_h,fine_w
-                hidden = (broadcast(low_in,height,width).float()+detail_image(detail,height,width)).to(saved.dtype)
+                image = (broadcast(low_in,height,width).float()+detail_image(detail,height,width)).to(saved.dtype)
+                hidden = torch.cat((text,image),1)
         if stack and 'phase_mean' in stack[-1]:
             from .phase import execute as execute_phase
             module = getattr(owner, 'rewiring_phase_lift', None)
             if module is None:
                 raise ValueError('Phase-lift region requires its saved input gates')
-            hidden = execute_phase(stack[-1],index,context,execute_block,extensions,module,accepts_grid)
+            hidden = execute_phase(stack[-1],index,context,execute,extensions,module)
             if index == stop_after:
                 raise ValueError('Phase regions cannot stop before restoring their boundary')
             continue
@@ -223,17 +223,15 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         compact = stack[-1] if stack and 'fine_state' in stack[-1] else None
         if compact is not None:
             stage = multiscale.regions[compact['region']['id']]
-            hidden = stage.down(index, hidden, compact['fine_state'], checkpoint=checkpoint_detail)
-        kwargs = dict(prefix=prefix) if _parent_active else {}
-        if accepts_grid:
-            kwargs['grid'] = (height//grid_groups, width, prefix)
-        hidden = execute_block(index, hidden, context, **kwargs)
+            image = stage.down(index, hidden[:,prefix:], compact['fine_state'], checkpoint=checkpoint_detail)
+            hidden = torch.cat((hidden[:,:prefix],image),1)
+        hidden = execute(index, hidden, context)
         if hidden.shape != (batch, prefix + height * width, channels):
             raise ValueError("Block changed the declared stream token layout")
         if extensions is not None:
             hidden = extensions.after(index, hidden, prefix, height, width)
         if compact is not None:
-            compact['fine_state'] = stage.step(index, compact['fine_state'], hidden,
+            compact['fine_state'] = stage.step(index, compact['fine_state'], hidden[:,prefix:],
                 detail_condition, checkpoint=checkpoint_detail)
         if index == stop_after:
             if compact is not None:

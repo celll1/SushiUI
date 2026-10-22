@@ -1,7 +1,7 @@
 """Compact high-resolution state beside a native coarse stream."""
 from copy import deepcopy
 
-ARCHITECTURES = ('anima',)
+ARCHITECTURES = ('anima','moss_image')
 
 
 def validate(value, regions):

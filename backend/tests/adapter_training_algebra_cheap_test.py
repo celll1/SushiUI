@@ -366,9 +366,10 @@ def test_the_training_axis_is_a_subset_of_the_generation_one():
 
 
 @pytest.mark.parametrize("arch", sorted(TRAINABLE_ADAPTER_PAIRS))
-def test_every_architecture_can_train_ordinary_lora(arch):
+def test_ordinary_training_follows_the_generation_boundary(arch):
     capability = ARCH_REGISTRY[arch].adapter_capability
-    assert capability.supports("lora", False, AXIS_TRAINING)
+    expected = ("lora", False) in ENABLED_ADAPTER_PAIRS[arch]
+    assert capability.supports("lora", False, AXIS_TRAINING) == expected
 
 
 @pytest.mark.parametrize("arch", ["minimax_h3", "sensenova"])

@@ -18,7 +18,8 @@ if (!fs.existsSync(tsc) || (args.includes('--build') && !fs.existsSync(next))) {
   process.exit(2);
 }
 
-const outputRoot = path.join(repo, 'outputs', 'frontend-verification');
+const outputRoot = path.resolve(process.env.SUSHIUI_FRONTEND_VERIFY_OUTPUT_ROOT
+  || path.join(repo, 'outputs', 'frontend-verification'));
 fs.mkdirSync(outputRoot, { recursive: true });
 const output = fs.mkdtempSync(path.join(outputRoot, 'check-'));
 const project = path.join(output, 'frontend');

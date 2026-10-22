@@ -40,6 +40,8 @@ machine-local working material.
 | [docs/guides/NATIVE_DEPTH_CONVERSION.md](NATIVE_DEPTH_CONVERSION.md) | Native layer addition/removal, local/global repair, independent candidates and named optimizer/EMA continuity. |
 | [docs/audits/NATIVE_DEPTH_CONVERSION_20261019.md](../audits/NATIVE_DEPTH_CONVERSION_20261019.md) | Native depth identity tests, full-weight compensation, overfitting findings and output-preservation limits. |
 | [docs/audits/NATIVE_BLOCK_OPERATORS_20261020.md](../audits/NATIVE_BLOCK_OPERATORS_20261020.md) | Common packed/CNN block conversion, held-out generation preservation and matched GPU compute/memory measurements. |
+
+| [docs/guides/DIT_ADAPTIVE_DETAIL_SKIP.md](DIT_ADAPTIVE_DETAIL_SKIP.md) | Parent-mean-preserving adaptive boundary gains, structural weights and native MOSS adapter ownership. |
 | [docs/audits/DEPTH_LINEAR_FOLD_20261019.md](../audits/DEPTH_LINEAR_FOLD_20261019.md) | Analytical gated layer-removal compensation folded into existing MLP weights, fixed-seed matrices and held-out limits. |
 | [docs/audits/DIT_STRUCTURE_TRANSITION_20261018.md](../audits/DIT_STRUCTURE_TRANSITION_20261018.md) | Anima step102624 conversion matrix, short full-parameter continuation and common-port verification. |
 | [docs/guides/VAE_SWAP_SOURCE_GRID.md](VAE_SWAP_SOURCE_GRID.md) | Source-N/D VAE views across image/video/audio, output-preserving U-Net gates, refiner removal and new-port contracts. |
@@ -97,6 +99,8 @@ machine-local working material.
 | [docs/audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md) | Iris typed float RGB loop cache, real API chaining, capacity/ownership and frontend boundaries. |
 | [docs/audits/IRIS_3B_LOOP_GEOMETRY_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_LOOP_GEOMETRY_CPU_AUDIT_2026_10.md) | Loaded Iris axis-specific native/U-net grid, RGB loop scaling, API refusal and frontend static evidence. |
 | [docs/audits/IRIS_3B_GENERATION_COMPILE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_GENERATION_COMPILE_CPU_AUDIT_2026_10.md) | Request-scoped Iris block compilation, actual CPU AOT graphs, fallback ownership and open Inductor/CUDA acceptance. |
+
+| [docs/guides/MOSS_IMAGE_DESIGN.md](MOSS_IMAGE_DESIGN.md) | MOSS generation verification and remaining training scope; pinned implementation plan and conversion receipts linked inside. |
 | [docs/guides/MING_IMAGE_01_DESIGN.md](MING_IMAGE_01_DESIGN.md) | Implemented Ming Design/Layer integration contract, Qwen feature mapping, U-Net layout and unverified owner/GPU gates. |
 | [docs/audits/MING_IMAGE_01_SOURCE_AUDIT.md](../audits/MING_IMAGE_01_SOURCE_AUDIT.md) | Pinned Ming source/configuration audit and provenance constraints; no GPU/API acceptance. |
 | [docs/audits/MING_IMAGE_01_PARITY_AUDIT.md](../audits/MING_IMAGE_01_PARITY_AUDIT.md) | Source/wiring parity audit, CPU evidence, native differences and remaining owner/GPU acceptance. |
@@ -329,3 +333,161 @@ and must not be referenced as current contracts.
 - [Iris patch-only default CPU attention](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md) — strict continuation and saved RGB samplers after floating Linear alignment, including hybrid Swap.
 
 - [Iris hybrid conventional Swap EMA](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md) — applied-update cadence, shadow-backed generation and numeric Control continuation.
+
+- [MOSS public training / U-Net acceptance](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
+- [MOSS generation acceleration / 17-option table](../audits/MOSS_IMAGE_ACCELERATION_2026_10.md)
+- [MOSS REPA / 11-option table](../audits/MOSS_IMAGE_REPA_2026_10.md)
+- [MOSS Full Qwen EMA acceptance](../audits/MOSS_IMAGE_FULL_TEXT_EMA_2026_10.md)
+- [MOSS Full Qwen CPU acceptance](../audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)
+- [MOSS packed ReLoRA materialization](../audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)
+- [MOSS Qwen ReLoRA CPU acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)
+- [MOSS training option census](../audits/data/moss_training_options_2026-10.md)
+- [MOSS CPU Control preprocessing](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md)
+- [MOSS TREAD and stochastic training depth](../audits/MOSS_IMAGE_TRAINING_DEPTH_2026_10.md)
+- [MOSS PNG/WebP training samples](../audits/MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md)
+- [MOSS folded DiT-BlockSkip training](../audits/MOSS_IMAGE_BLOCKSKIP_2026_10.md)
+- [MOSS native local-refiner prediction port](../audits/MOSS_IMAGE_LOCAL_REFINER_2026_10.md)
+- [MOSS native local-refiner Full training](../audits/MOSS_IMAGE_LOCAL_REFINER_TRAINING_2026_10.md)
+- [MOSS local refiner on restored U-Net and codec grids](../audits/MOSS_IMAGE_LOCAL_REFINER_GRID_2026_10.md)
+- [MOSS crop-mask Control artifact/input port](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_PORT_2026_10.md)
+- [MOSS outpaint Control training and automatic canvas](../audits/MOSS_IMAGE_OUTPAINT_CONTROL_TRAINING_2026_10.md)
+- [MOSS outpaint edge Control and corner pin acceptance](../audits/MOSS_IMAGE_OUTPAINT_EDGE_PIN_2026_10.md)
+- [MOSS refiner REPA/NAG and shared pixel transport](../audits/MOSS_IMAGE_REFINER_REPA_NAG_2026_10.md)
+- [MOSS Qwen text LoRA acceptance](../audits/MOSS_IMAGE_TEXT_LORA_2026_10.md)
+- [MOSS text-adapter generation windows](../audits/MOSS_IMAGE_TEXT_WINDOWS_2026_10.md)
+- [MOSS joint Control and Qwen adapter training](../audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md)
+- [MOSS frozen Control text inheritance and caches](../audits/MOSS_IMAGE_CONTROL_FROZEN_TEXT_2026_10.md)
+- MOSS Full topology conversion and strict CPU continuation: [MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md](../audits/MOSS_IMAGE_STRUCTURE_TRANSITION_2026_10.md)
+- MOSS Full partition/refiner and global-summary composition: [MOSS_IMAGE_PARTITION_REFINER_2026_10.md](../audits/MOSS_IMAGE_PARTITION_REFINER_2026_10.md)
+- MOSS native flat partition/depth composition and replay RNG: [MOSS_IMAGE_PARTITION_DEPTH_2026_10.md](../audits/MOSS_IMAGE_PARTITION_DEPTH_2026_10.md)
+- [MOSS Full refiner / native depth composition](../audits/MOSS_IMAGE_REFINER_DEPTH_2026_10.md): full-frame/partitioned execution, all update modes, CPU numerical/RNG and continuation evidence.
+- [MOSS U-Net stochastic depth](../audits/MOSS_IMAGE_UNET_STOCHASTIC_2026_10.md): native-index masks across resolutions/replay, captured checkpoint policy, Full/LoRA/ReLoRA and CPU acceptance.
+- [MOSS U-Net TREAD](../audits/MOSS_IMAGE_UNET_ROUTING_2026_10.md): per-grid routing plans, dense structural transport, rotary/text-copy preservation, CPU gradient/continuation acceptance.
+- [MOSS U-Net folded BlockSkip CPU acceptance](../audits/MOSS_IMAGE_UNET_FOLDED_2026_10.md): dense teacher, structural gradients, frozen ownership and continuation.
+- [MOSS frozen training block streaming](../audits/MOSS_IMAGE_FROZEN_SWAP_2026_10.md): resident adapters, tiled replay scopes and CPU transfer emulation.
+- [MOSS Full/ReLoRA partition streaming](../audits/MOSS_IMAGE_PARTITION_STREAMING_2026_10.md): CPU gradient masters, merge refresh and conventional continuation.
+- `docs/audits/MOSS_IMAGE_DEPTH_STREAMING_2026_10.md`: MOSS conventional partition streaming with depth transforms and Full refiner update modes.
+- `docs/audits/MOSS_IMAGE_FULL_FRAME_STREAMING_2026_10.md`: complete-canvas conventional transfer, depth/refiner composition and full-frame global-summary continuation.
+- `docs/audits/MOSS_IMAGE_CONVROT_TRAINING_2026_10.md`: explicit frozen ConvRot forward/backward policies, saved base-function identity, CPU continuation and generation acceptance.
+- `docs/audits/MOSS_IMAGE_COMPILE_2026_10.md`: block-granular Full compilation, real CPU AOT gradients, checkpoint early-stop and exact continuation.
+- `docs/audits/MOSS_IMAGE_OPTIMIZER_GROUPS_2026_10.md`: physical block bins, component LR/schedule retention, grouped optimizer continuation and empty ReLoRA reset ownership.
+- `docs/audits/MOSS_IMAGE_COMPILE_REFINER_2026_10.md`: compiled caption/joint blocks with eager Full refiners, all-mode CPU gradients, conditioning and artifact continuation.
+- `docs/audits/MOSS_IMAGE_COMPILE_ADAPTERS_2026_10.md` — resident all-method block compilation, CPU gradient/continuation/merge/export evidence and remaining hardware gates.
+- `docs/audits/MOSS_IMAGE_CHECKPOINT_OFFLOAD_2026_10.md` — selected joint/tile checkpoint input CPU storage, pinned restore semantics, gradient/RNG/continuation evidence and GPU transfer gates.
+- `docs/audits/MOSS_IMAGE_ASYNC_CHECKPOINT_2026_10.md` — bounded asynchronous checkpoint input leases, OOM/arena-generation contracts, CPU protocol/gradient/training evidence and hardware gates.
+- [MOSS activation dispatch CPU acceptance](../audits/MOSS_IMAGE_ACTIVATION_DISPATCH_2026_10.md): policy/gradient/continuation, CPU CUDA guard, schema-owned UI defaults and remaining hardware gates.
+- [MOSS learning rates and Control depth](../audits/MOSS_IMAGE_LEARNING_RATES_2026_10.md): corrected native Control depth ownership, independent update/schedule and continuation acceptance, legacy boundary and remaining hardware gates.
+- [MOSS learning-rate form and previews](../audits/MOSS_IMAGE_LR_UI_2026_10.md): schema defaults/draft preservation, strict LR input, component details/curves and asynchronous lifecycle acceptance.
+- [MOSS epoch crop augmentation](../audits/MOSS_IMAGE_CROP_AUGMENTATION_2026_10.md): actual VAE crop pixels, epoch plans, strict continuation, API/YAML and schema-backed UI; bounded CPU acceptance.
+- [MOSS Control epoch crops](../audits/MOSS_IMAGE_CONTROL_CROP_2026_10.md): paired/reference canvas coordinates, detector order, crop-bound condition cache and outpaint known-region alignment.
+- [MOSS priority epoch crops](../audits/MOSS_IMAGE_PRIORITY_CROP_2026_10.md): entry/repetition order, exact epoch counts, metadata preservation, Control YAML and marked continuation.
+- [MOSS resolution curriculum with epoch crops](../audits/MOSS_IMAGE_CURRICULUM_CROP_2026_10.md): physical two-grid plans, actual cumulative warmup counts, priority/Control and strict phase continuation.
+- [MOSS calibrated-codec crop objectives](../audits/MOSS_IMAGE_CODEC_CROP_OBJECTIVES_2026_10.md): inherited codecs, curriculum/REPA/MSE pixel oracles, pending continuation and artifact metadata generation.
+- [MOSS concept crop curriculum](../audits/MOSS_IMAGE_CONCEPT_CURRICULUM_2026_10.md): actual focus/replay/multiplier batch counts, early saved-seed planning, per-epoch state counts and strict continuation.
+- [MOSS noncrop concept curriculum](../audits/MOSS_IMAGE_CONCEPT_RESOLUTION_2026_10.md): deterministic bucket/area-fit geometry, actual occurrence counts, phase caches, planning progress and strict continuation.
+- [MOSS online epoch crops](../audits/MOSS_IMAGE_ONLINE_CROP_2026_10.md): owned compressed inputs, immutable epoch schedules, matching checkpoint proof, retention and bounded CPU continuation/generation acceptance.
+- [MOSS online crop curriculum](../audits/MOSS_IMAGE_ONLINE_CURRICULUM_2026_10.md): observed warmup boundaries, cumulative checkpoint proof after pruning, future count forecasts and CPU continuation/generation.
+- [MOSS ordinary-geometry online concepts](../audits/MOSS_IMAGE_ONLINE_RESOLUTION_2026_10.md): max/random buckets, area fit, observed epoch totals, canonical latent windows and moved-folder continuation.
+- [MOSS online concept plans](../audits/MOSS_IMAGE_ONLINE_CONCEPT_2026_10.md): combined source classification, canonical exposure/caption identity, signed batch deltas and CPU continuation.
+- [MOSS online collector RNG](../audits/MOSS_IMAGE_ONLINE_RNG_2026_10.md): private query sampling, real-worker CPU continuation, drawn-seed strict signature restoration and versioned checkpoint compatibility.
+- `docs/audits/MOSS_IMAGE_DYNAMIC_CROP_2026_10.md`: MOSS Control encode-time random crop geometry and buffered continuation.
+- `docs/audits/MOSS_IMAGE_ORDINARY_CONTROL_FIT_2026_10.md`: ordinary/priority MOSS Control center/random crop and standalone runtime continuation.
+- `docs/audits/MOSS_IMAGE_CONTROL_DISK_LATENTS_2026_10.md`: offline native Control disk latents, pixel-specific caches and deterministic regeneration.
+- `docs/audits/MOSS_IMAGE_CONTROL_REPA_PIXELS_2026_10.md`: exact REPA teacher pixels for Control random windows/disk latents and scoped continuation contract.
+- `docs/audits/MOSS_IMAGE_ONLINE_CONTROL_REPA_2026_10.md`: owned online Control REPA pixels, actual window/epoch replay and ephemeral startup warning/prefill fixes.
+- [MOSS native-depth source-state migration](../audits/MOSS_IMAGE_NATIVE_DEPTH_RESUME_2026_10.md): named Full moments, EMA, runtime recipe rebinding and CPU continuation across layer edits.
+- [MOSS analytical layer-removal folding](../audits/MOSS_IMAGE_DEPTH_LINEAR_2026_10.md): gated native FFN calibration, selective optimizer/EMA reset, CPU API/cancellation, inherited training and packed export.
+- [MOSS Schedule-Free native-depth carry](../audits/MOSS_IMAGE_DEPTH_SCHEDULE_FREE_2026_10.md): training-y/z/variance, averaging clocks, pending/ordinary continuation, source/target validation and CPU evidence.
+- [MOSS standalone VAE training](../audits/MOSS_IMAGE_VAE_DECODER_2026_10.md): raw model codec resolution, public config gates, CPU decoder/encoder scopes, official codec update and export boundaries.
+- [MOSS single-frame/RGBA VAE training](../audits/MOSS_IMAGE_VAE_FRAME_2026_10.md): Qwen/Qwen2.1 raw frame IO, alpha supervision, KL normalization, spatial alignment and CPU acceptance.
+- [MOSS decoder-only codec rebind](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_2026_10.md): frozen latent-producer proof, separate streamed Full publication, bridge/refiner identity, CPU REST/CLI and receipt acceptance.
+- [MOSS decoder rebind monitor controls](../audits/MOSS_IMAGE_VAE_DECODER_REBIND_UI_2026_10.md): candidate selection, canonical global job identity, related-run protection, async reconciliation and UI verification.
+- [MOSS native/plain clean-head conversion](../audits/MOSS_IMAGE_CLEAN_IO_NATIVE_2026_10.md): native codec preservation, CPU regression and public jobs.
+- [MOSS native clean adapters and Parent structure](../audits/MOSS_IMAGE_CLEAN_IO_NATIVE_ADAPTERS_2026_10.md): inherited training, codec-bound hidden grids, main identity contract and CPU acceptance.
+- [MOSS clean-head selective optimizer warmstart](../audits/MOSS_IMAGE_CLEAN_OPTIMIZER_WARMSTART_2026_10.md): native/spatial/target/plain shared moments, strict seed binding and fresh run state.
+- [MOSS warmstart with a fresh local refiner](../audits/MOSS_IMAGE_WARMSTART_REFINER_2026_10.md): active/parked ownership, neutral first attach and later mode activation.
+- [MOSS decoder pair verification](../audits/MOSS_IMAGE_DECODER_PAIR_2026_10.md): independent codec/metadata proof, byte-exact shared readback and publication rollback.
+- [MOSS decoder-bound adapter transfer](../audits/MOSS_IMAGE_DECODER_ADAPTER_REBIND_2026_10.md): proven weights-only LoRA/Control conversion, codec/source fingerprint rebinding, REST/CLI and CPU acceptance.
+- [MOSS decoder-adapter monitor controls](../audits/MOSS_IMAGE_DECODER_ADAPTER_MONITOR_2026_10.md): explicit pair/candidate selection, global job reconciliation, cancellation and related-run operation guards.
+- [MOSS Control initialization after decoder replacement](../audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md): weights-only pretrained loading, durable seed provenance, fresh optimizer state and source-independent continuation.
+- [MOSS LoRA/ReLoRA weights-only initialization](../audits/MOSS_IMAGE_ADAPTER_INITIALIZATION_2026_10.md): public new-run seed input, strict adapter/base contracts, fresh optimizer and merge history, and seed-independent continuation.
+- [MOSS inherited FP32 materialization for ordinary LoRA](../audits/MOSS_IMAGE_MATERIALIZED_LORA_2026_10.md): reconstructing declared ConvRot bases, durable generation execution metadata, explicit API/UI opt-in and seed-independent continuation.
+- [MOSS inherited FP32 execution combinations](../audits/MOSS_IMAGE_MATERIALIZED_EXECUTION_2026_10.md): resident-reference optimizer/EMA oracles, checkpoint-input offload, frozen transfer simulation, Parent partitions and actual AOT continuation.
+- [MOSS decoder CPU-job recovery](../audits/MOSS_IMAGE_OFFLINE_JOB_RECOVERY_2026_10.md): atomic latest-job journals, terminal restoration, verified interruption, unknown ownership guards and cross-manager start protection.
+- [MOSS frozen inherited Qwen in LoRA](../audits/MOSS_IMAGE_LORA_FROZEN_TEXT_2026_10.md): fixed conditioning ownership, payload-bound caches, self-contained adapter generation and seed-independent continuation.
+- [MOSS frozen Qwen through ReLoRA merges](../audits/MOSS_IMAGE_RELORA_FROZEN_TEXT_2026_10.md): independent text rank/alpha, unchanged conditioner caches, strict companions and cumulative initializer ownership.
+- [MOSS fixed-Qwen BF16 LoRA acceptance](../audits/MOSS_IMAGE_FROZEN_TEXT_BF16_2026_10.md): BF16 base with FP32/BF16 factors, exact generation/continuation, packed Qwen and public precision transport.
+- [MOSS fixed-Qwen structural execution](../audits/MOSS_IMAGE_FROZEN_TEXT_EXECUTION_2026_10.md): CPU source/factor alignment, gated/hybrid/Parent learning, offload/stream/AOT and pending continuation.
+- [MOSS native-base structural adapters](../audits/MOSS_IMAGE_NATIVE_STRUCTURAL_ADAPTER_2026_10.md): gated/hybrid configure, frozen Qwen and algebra/precision continuation, generation cleanup and rollback.
+- [MOSS configured native ReLoRA](../audits/MOSS_IMAGE_NATIVE_RELORA_2026_10.md): new native-grid structures, automatic topology resume, API/YAML method parity and validated MOSS hybrid form saves.
+- [MOSS native frozen-structure ReLoRA](../audits/MOSS_IMAGE_NATIVE_FROZEN_STRUCTURE_2026_10.md): fixed residual/gate/hybrid payloads during caption/Qwen-only training, CPU continuation and generation acceptance.
+- [MOSS Qwen-only native structures](../audits/MOSS_IMAGE_NATIVE_QWEN_STRUCTURE_2026_10.md): ordinary adapter payload retention, packed/BF16 continuation and fresh LoRA/ReLoRA initialization.
+- [MOSS native packed seeds and BF16 DoRA](../audits/MOSS_IMAGE_NATIVE_QWEN_PACKED_2026_10.md): fixed-structure Qwen-only materialization/initialization and exact CPU continuation.
+- [MOSS external SigLIP2 training](../audits/MOSS_IMAGE_EXTERNAL_TRAINING_2026_10.md): independent backbone/header ownership, local/inherited sources, LR/routing, four-method primary/EMA/pending continuation, VE-only scopes, public API/YAML/UI and CPU acceptance.
+- [MOSS frozen SigLIP2 reference training](../audits/MOSS_IMAGE_EXTERNAL_REFERENCE_2026_10.md): four-method explicit-reference losses, live/cache/swap/prefetch, Qwen language updates, pending continuation and previews; mutable VE ownership remains pending.
+- [MOSS frozen external VE assets](../audits/MOSS_IMAGE_EXTERNAL_ASSETS_2026_10.md): four-method primary retention, strict namespace splitting/source identity, selected frozen-asset continuation, owner rollback and automatic generation; mutable VE training remains pending.
+- [MOSS external SigLIP2 generation](../audits/MOSS_IMAGE_EXTERNAL_GENERATION_2026_10.md): resident select/clear, local-only processor and explicit embedded VE, four production operations/API/PNG, source updates and cleanup.
+- [MOSS external SigLIP2 foundation](../audits/MOSS_IMAGE_EXTERNAL_VISION_2026_10.md): portable processor/state codec, per-row gradients and internal generation timeline; public training wiring remains pending; explicit generation is covered above.
+- [MOSS vision/reference feasibility](../audits/MOSS_IMAGE_VISION_FEASIBILITY_2026_10.md): current text-only encoder inputs and requirements for a learned visual-conditioning route.
+- [MOSS native vision-conditioning foundation](../audits/MOSS_IMAGE_VISION_CONDITIONING_2026_10.md): strict Qwen image packets, actual DiT-loss visual gradients, state cleanup and local component roundtrip; public integration pending.
+- [MOSS native reference generation](../audits/MOSS_IMAGE_REFERENCE_GENERATION_2026_10.md): verified local processor installation, positive-branch image tokens, adapter timelines and HTTP/UI/PNG wiring.
+- [MOSS adaptive detail CPU port](../audits/MOSS_IMAGE_ADAPTIVE_DETAIL_2026_10.md)
+- [MOSS native reference disk caches](../audits/MOSS_IMAGE_REFERENCE_CACHE_2026_10.md): frozen-Qwen cache identities, corrupt-entry rebuild and CPU/live parity acceptance.
+- [MOSS reference swap and CPU prefetch](../audits/MOSS_IMAGE_REFERENCE_BUFFER_2026_10.md): occurrence identity, serialized native-Qwen ownership, worker failures and joined cleanup.
+- [MOSS native Full vision training](../audits/MOSS_IMAGE_VISION_FULL_2026_10.md): independent visual ownership/LR, live references, v2 Qwen bundles, frozen INT8 language transport and CPU acceptance.
+- [MOSS native visual adapters](../audits/MOSS_IMAGE_VISION_ADAPTER_2026_10.md): shared visual Linear factory, independent LR, LoRA/Control artifacts, reversible packed-base generation and CPU continuation.
+- [MOSS native visual ReLoRA](../audits/MOSS_IMAGE_VISION_RELORA_2026_10.md): FP32 visual merges, cumulative inference, exact companion recipes, visual-only public scope and CPU acceptance.
+- [MOSS native reference rebase](../audits/MOSS_IMAGE_REFERENCE_REBASE_2026_10.md): ordered RGB reference identities in shared batch/history ledgers, selection changes, epoch reload and CPU acceptance.
+- [MOSS native reference online collection](../audits/MOSS_IMAGE_REFERENCE_ONLINE_2026_10.md): static paired references, owned unpaired collected targets, geometry journals and continuation.
+- [MOSS Hybrid teacher initialization](../audits/MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md): native/ConvRot shard ownership, fitting, CPU job lifecycle, publication and inspection.
+- [MOSS execution memory](../audits/MOSS_IMAGE_EXECUTION_MEMORY_2026_10.md): token-grid checkpoint placement, execution-scoped calibration, main port and CPU acceptance.
+- [MOSS external vision and U-Net structure](../audits/MOSS_IMAGE_EXTERNAL_STRUCTURE_2026_10.md): VE-only structural carriers, inherited continuation, public scope and partition composition.
+- [MOSS Cautious and VE state residency](../audits/MOSS_IMAGE_CAUTIOUS_RESIDENCY_2026_10.md): floating optimizer equations, pending continuation, versioned policy and CPU/GPU acceptance boundaries.
+- [MOSS initializer scope](../audits/MOSS_IMAGE_INITIALIZER_SCOPE_2026_10.md): API/YAML architecture guards, required-value enforcement and reproducible training census.
+- [MOSS host-state CPU acceptance](../audits/MOSS_IMAGE_HOST_STATE_CPU_2026_10.md): symbolic placement, strict unpinned negatives, unchanged production guards and Control disk-cache table correction.
+- [MOSS stochastic seed metadata](../audits/MOSS_IMAGE_SEED_METADATA_2026_10.md): flat PNG/JSON/DB seed parity, zero display, isolated replay and supplied-DB privacy checks.
+- [MOSS mean/detail phase regions](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md): mass-preserving joint captions, public conversion, structural Full continuation, frozen adapter inheritance and fine-grid cost boundaries.
+- [MOSS seam structure continuity](../audits/MOSS_IMAGE_SEAM_STRUCTURE_2026_10.md): per-image structure preparation, packed native-flow proximal, solver-stage numerical checks, effective edit receipts and quality boundaries.
+- [MOSS regional Spatial CFG](../audits/MOSS_IMAGE_REGIONAL_PROMPT_2026_10.md): caption-context append, unchanged-side reuse, stage guidance, bounded masks, effective metadata and the remaining joint-Attention boundary.
+- [MOSS in-loop background Flatten](../audits/MOSS_IMAGE_INLOOP_FLATTEN_2026_10.md): active-codec pixel correction, native-flow coefficients, exact tail predictions, history invalidation and per-image effective receipts.
+- [MOSS generation block compilation](../audits/MOSS_IMAGE_GENERATION_COMPILE_2026_10.md): request-owned native block compilation, live adapter/offload state, fallback, restored forwards and CPU AOT/Inductor acceptance.
+- [MOSS masked content initialization](../audits/MOSS_IMAGE_INPAINT_FILL_2026_10.md): original/blur/noise/erase starting states, immutable source pins, effective metadata and CPU/official-VAE acceptance.
+- [MOSS measured VAE DC correction](../audits/MOSS_IMAGE_DRIFT_CORRECTION_2026_10.md): active-codec RGB bias, protected compositing, requested/effective metadata and CPU/official-VAE acceptance.
+- [MOSS fixed edit steps](../audits/MOSS_IMAGE_FIXED_STEPS_2026_10.md): exact edit loop counts, native time constraints, independent solver oracles and CPU API/frontend acceptance.
+- [MOSS edit input resizing](../audits/MOSS_IMAGE_EDIT_RESIZE_2026_10.md): image/latent filters, physical raw codec interpolation, inpaint API transport, mask protection and CPU/official-VAE acceptance.
+- [MOSS CFG and Color Flatten](../audits/MOSS_IMAGE_COLOR_FLATTEN_2026_10.md): capability correction, shared decoded RGB smoothing, protected pixels, effective metadata and scoped CPU/frontend acceptance.
+- [MOSS spatial operators](../audits/MOSS_IMAGE_BLOCK_OPERATORS_2026_10.md): packed/CNN/phase CNN joint-caption semantics, calibrated conversion and strict artifact binding.
+- [MOSS boundary relaxation](../audits/MOSS_IMAGE_BOUNDARY_RELAXATION_2026_10.md): native-flow soft/noised pins, salient feather preservation, applied receipts and CPU acceptance.
+- [MOSS Regional Attention](../audits/MOSS_IMAGE_REGIONAL_ATTENTION_2026_10.md): read-only joint-caption K/V, spatial log-bias, true-length/phase RoPE, query memory bounds and CPU acceptance.
+- [MOSS outpaint pixel reconciliation](../audits/MOSS_IMAGE_OUTPAINT_PIXELS_2026_10.md): shared seam/paste controls, native HF reconstruction, effective defaults and CPU/official-VAE acceptance.
+- [MOSS outpaint B1 and unpinned preview](../audits/MOSS_IMAGE_OUTPAINT_B1_2026_10.md): native-flow clean projection, generated-side low-frequency collar and display-only preview acceptance.
+- [MOSS B2/RePaint](../audits/MOSS_IMAGE_OUTPAINT_B2_2026_10.md): native-flow time travel, logical conditioning replay, solver/cache resets, per-visit progress and CPU acceptance.
+- [MOSS Schedule-Free Full transitions](../audits/MOSS_IMAGE_COMPACT_SF_TRANSITIONS_2026_10.md): ordinary/carried training-y sources, averaging clocks, z/variance migration and next-update/replay oracles.
+- [MOSS packed Schedule-Free transport](../audits/MOSS_IMAGE_SF_PACKED_TRANSPORT_2026_10.md): CPU real-code migration/restore, mixed dtype evaluation and strict contiguous-state validation; CUDA update acceptance remains separate.
+- [MOSS retained refiner topology transitions](../audits/MOSS_IMAGE_RETAINED_REFINER_TRANSITION_2026_10.md): unchanged codec/grid refiner weights and moments, bound source/target manifests, Full training and ordinary continuation.
+- [MOSS retained refiner external hidden grid](../audits/MOSS_IMAGE_REFINER_HIDDEN_GRID_2026_10.md): physical-codec-preserving parent/flat transitions, source recipe binding, independent gradient and Full/API acceptance.
+- [MOSS combined refiner width/topology](../audits/MOSS_IMAGE_REFINER_COMBINED_RESIZE_2026_10.md): source/intermediate/target declarations, moment resets, mapped EMA, SF averaging and normal continuation.
+- [MOSS refiner ownership transitions](../audits/MOSS_IMAGE_REFINER_OWNERSHIP_TRANSITION_2026_10.md): AdamW mode/width/topology continuation, trained parked moments, independent LR, EMA and explicit SF refusal.
+- [MOSS Adafactor / truncated refiner transitions](../audits/MOSS_IMAGE_REFINER_ADAFACTOR_2026_10.md): factorized moment validation, strict optimizer dynamics and grow/shrink ownership/topology CPU continuation.
+- [MOSS native bnb state transport](../audits/MOSS_IMAGE_BNB_STATE_TRANSPORT_2026_10.md): real CPU bnb state initialization, auxiliary-map-safe validation and retained-refiner topology/name/parked-state transport.
+- [MOSS bnb refiner width migration](../audits/MOSS_IMAGE_BNB_REFINER_WIDTH_2026_10.md): source bundle reload, real refiner configuration/ownership ports, grow/truncate and validated branch-moment resets.
+- [MOSS standard RingBuffer parameter ages](../audits/MOSS_IMAGE_RINGBUFFER_PARAMETER_AGES_2026_10.md): per-owner AdamW bias correction, legacy/empty-state clock retention and real CPU MOSS width/mode continuation.
+- [MOSS packed optimizer age conversion](../audits/MOSS_IMAGE_OPTIMIZER_AGE_CONVERSION_2026_10.md): bnb/RingBuffer owner ages, mixed-state detection and common-loader refusal of failed foreign conversion, verified on CPU.
+- [MOSS Lion owner ages](../audits/MOSS_IMAGE_LION_PARAMETER_AGES_2026_10.md): ordinary/fused owner clocks, legacy anchoring and real CPU MOSS width/mode/topology continuation with independent Lion equations.
+- [MOSS frontend sampling/replay](../audits/MOSS_IMAGE_FRONTEND_SAMPLING_REPLAY_2026_10.md): mode/depth-aware schema defaults, validated applied metadata, four generation transports and strict isolated frontend acceptance.
+- [MOSS host-gradient optimizer warmstart](../audits/MOSS_IMAGE_HOST_WARMSTART_2026_10.md): shared AdamW/Adafactor seed initialization with runtime CPU-master validation, resident parity, pending resume and public API acceptance.
+- [MOSS fresh host refiner and parked policy](../audits/MOSS_IMAGE_FRESH_HOST_REFINER_2026_10.md): target decay retention, mutation-free preparation refusal, fresh refiner initialization, host-gradient continuation and joint reactivation.
+- [MOSS compact optimizer carry](../audits/MOSS_IMAGE_COMPACT_CARRY_2026_10.md): fresh fine owners, named source state, boundary-bound EMA and immediate Full transitions.
+- [MOSS compact Full transitions](../audits/MOSS_IMAGE_COMPACT_TRANSITIONS_2026_10.md): structural optimizer/EMA migration, retained depth topology chain and precise mixed-dtype exports.
+- [MOSS compact fine-state stages](../audits/MOSS_IMAGE_MULTISCALE_2026_10.md): coarse joint DiT plus narrow fine image ResNets, public conversion, strict reload and CPU training/continuation acceptance.
+- [MOSS outpaint B3](../audits/MOSS_IMAGE_OUTPAINT_B3_2026_10.md): known-image host K/V capture, positive generated-query attention, operator/regional/NAG composition and CPU AOT acceptance.
+- [MOSS commitment front](../audits/MOSS_IMAGE_COMMIT_FRONT_2026_10.md): low-frequency native-flow EMA front, B2/stage clock, schema-backed UI and CPU/official-VAE acceptance.
+- [MOSS frozen refiner H2D acceptance](../audits/MOSS_IMAGE_FROZEN_REFINER_2026_10.md) — Full refiner-only frozen streaming, CPU parity and resume boundaries.
+- [MOSS packed refiner-only acceptance](../audits/MOSS_IMAGE_PACKED_REFINER_2026_10.md) — retained INT8 DiT, decoded function, owned Qwen and CPU continuation.
+- [MOSS VAE tiling details](../audits/MOSS_IMAGE_TILING_2026_10.md) — native/normalized codecs, Context/Blend budgets, global GroupNorm, encoder tiling, exact restoration and effective metadata.
+- [MOSS queue model residency](../audits/MOSS_IMAGE_KEEP_HOT_2026_10.md) — combined budget, phase reuse, override snapshots, failures and queue-end release.
+- [MOSS generation Qwen override](../audits/MOSS_IMAGE_TEXT_OVERRIDE_2026_10.md) — local directory/exact-file/index/ConvRot selection, retained tokenizer, RNG/restore and actual metadata.
+- [MOSS generation VAE override](../audits/MOSS_IMAGE_VAE_OVERRIDE_2026_10.md) — native codec selection, exact standalone-file loading, original restoration and bound-codec refusals.
+- [MOSS refiner mode/Parent inheritance](../audits/MOSS_IMAGE_REFINER_INHERITANCE_2026_10.md) — source-mode provenance, header admission, edit/YAML parity and unchanged packed structures.
+- [Iris / MOSS main integration feature table](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) — latest main U-Net compatibility, CPU/UI gates, one GPU window and run185 recovery.
+- [Architecture feature matrix](ARCHITECTURE_FEATURE_MATRIX.md) — generation/training registries and native U-Net/phase/Control ports across all 20 architectures.

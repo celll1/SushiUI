@@ -25,6 +25,7 @@ all session-backed architectures without an architecture name list.
 | Iris-3B | LoRA, LoHa, LoKr, DoRA, DoHa, DoKr | LoRA, LoHa, LoKr, DoRA, DoHa, DoKr |
 | Z-Image, Lens, MiniT2I | LoRA, LoHa, LoKr, DoRA | LoRA, LoHa, LoKr, DoRA |
 | Anima, Ideogram 4, Krea 2, FLUX.2, LTX-2.3, ACE-Step | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
+| MOSS-Image | LoRA, LoHa, LoKr, dense DoRA/DoHa/DoKr | LoRA, LoHa, LoKr, dense DoRA/DoHa/DoKr |
 | MiniMax-H3, SenseNova | LoRA, LoHa, LoKr | LoRA |
 
 DoHa and DoKr are enabled on floating Iris-3B bases; other architectures refuse
@@ -123,3 +124,41 @@ capability.
 3. Verify block-swap placement and quantized-base behavior for that row.
 4. Exercise stacked apply, rollback, unload, save, and resume.
 5. Keep unsupported pairs as explicit refusals until all gates pass.
+
+
+## MOSS transfer acceptance
+
+MOSS uses the shared algebra builder and codec for both native Linears and
+frozen ConvRot targets. LoHa/LoKr support DiT/caption-bridge ownership and
+native/parent/hybrid structural artifacts. Its generation conductor carries
+recursive branch factors with their joint block. Training uses the shared
+mutable conductor, including previews and continuation, under the usual MOSS
+checkpointing, fused-backward optimizer and GAS1 constraints.
+
+`BARE_PARAMETER_TRAINING_SWAP_ARCHS` records verified recursive mutable transfer
+engines independently of the generation install-order table. The public
+`adapter_families[arch].training_block_swap_bare_parameters` flag drives training
+choices; the backend's YAML and direct-trainer gates read the same fact. It does
+not enable a pair outside the two family tables. Legacy transfer engines keep
+their refusal. MOSS supports DoRA/DoHa/DoKr over floating owned targets;
+selected caption/DiT targets are checked before loading, so unowned ConvRot
+complements may remain packed. Native Control accepts these families for explicit
+floating caption/Qwen/visual ownership while its residual module keeps its native
+algebra. Control without selected conditioning branches and ReLoRA/Full still
+refuse extended algorithms. Ordinary ReLoRA can own floating FP32 Qwen language
+adapters, TE-only or jointly; packed owned targets require explicit materialization.
+See [text ReLoRA acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md).
+Full Qwen language/vision training owns native parameters and bundles its weights.
+Saved decomposition factors/magnitudes retain precision and use the verified
+mutable conductor. See [dense decompositions](../audits/MOSS_IMAGE_DECOMPOSED_LYCORIS_2026_10.md)
+and [mixed ownership](../audits/MOSS_IMAGE_OWNED_DECOMPOSITION_2026_10.md).
+LoKr factor/decompose_both have strict integer/boolean validation; scalar training
+remains refused by the shared resume contract.
+
+See [MOSS acceptance](../audits/MOSS_IMAGE_LYCORIS_2026_10.md) for bounded CPU/CUDA
+evidence; official-weight adapter quality is not established by tiny fixtures.
+
+Joint Control/text ownership and CPU acceptance: [MOSS audit](../audits/MOSS_IMAGE_CONTROL_TEXT_2026_10.md).
+
+
+MOSS materialized ReLoRA records owned targets separately from frozen downstream decoded-execution targets. The existing composite may own an execution request without an adapter tensor branch; its activity predicate follows actual nonzero session branches, and cleanup removes only that request. The base supplies the typed execution operation, so the composite remains architecture-neutral. No algorithm/weight-decompose pair is enabled outside the capability tables. See [materialization acceptance](../audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md).

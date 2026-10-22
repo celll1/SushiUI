@@ -1,0 +1,36 @@
+# MOSS native partition training (2026-10-18)
+
+MOSS supports complete-coverage native image partition training with its existing dit_partition_* controls and legacy qwen_partition_* aliases. Fixed two/four-region plans or token thresholds operate on the already packed image H×W grid. Each tile retains its own joint caption state and uses image RoPE centered on the original full canvas. Local attention changes the model objective; equality to dense full attention is not promised.
+
+| Surface | Implementation / evidence | Boundary |
+|---|---|---|
+| Planner | Shared deterministic planner in a doubled cell grid maps exactly back to MOSS one-token units; odd canvas sides and odd/even halo remain valid | Fixed four means a 2×2 split and needs at least two packed tokens on each axis; token-threshold mode respects minimum geometry |
+| Coordinates | Full-canvas centered height/width coordinates and unchanged text positions; physical image/caption sequence order retained | Native topology only; parent/coarse/hybrid coordinate transport remains separate work |
+| Replay / memory | Non-reentrant input checkpoints replace saved tile body activations; the ordinary autograd graph metadata remains | Saved-tensor hooks verify that only checkpoint roots/dummy inputs escape tile forwards. GPU peak memory/speed is unmeasured; output/REPA buffers and global auxiliary work still consume memory |
+| RNG / hooks | Torch checkpoint preserves each tile RNG across replay; ordinary whole-objective parameter hooks and autograd.grad semantics match an independent stitched graph | Tile replay is intrinsic to partition execution; global checkpointing controls inner DiT block checkpoints |
+| Whole-image objectives | Disjoint core predictions and optional REPA features stitch to the original full grid before the existing native loss runs | Guidance selection/teachers, reconstruction, physical-grid SNR/Energy, crop decode, REPA projector and outpaint weighting are not replaced by a mean of local losses |
+| Gradients | Independently assembled differentiable tile graphs compare full predictions, input/time/text gradients, every model parameter and structural-free packed factor gradients | Dense/full-halo comparison has deterministic dropout disabled; separate dropout cases verify identical replay and external RNG |
+| Training scopes | Native LoRA/Full/ReLoRA, independent caption/Qwen ownership, Full language parameters, paired Control and outpaint Control | Conventional resident backward only; fused per-parameter updates/Block Swap, depth transforms and global-summary adapters remain refused |
+| Precision / exposure | Floating and packed sources, BF16 per-MNT CFG labels and actual concept exposure with live Qwen | CPU arithmetic/continuation evidence; official-weight GPU quality/convergence and other optimizer/kernel cross-products remain unaccepted |
+| Checkpoint limits | Existing native count plus independent partition count, canonical/legacy agreement and native depth bounds | Scope restores its original count through forward/replay success and failure; source depth is validated from headers |
+| Resume | Runtime recipe binds plan settings, coordinate/replay policy and checkpoint counts; ReLoRA companion also binds partition settings | Premerge/postmerge continuation or refusal before train_step for changed halo/seed/count/checkpoint policy or a missing runtime recipe |
+| Debug / generation | Training debug snapshots retain actual partition boxes and attention scope; full-frame native preview/generation stays unchanged | Paired rollout remains a full-frame observation of current weights, distinct from tiled training predictions |
+| REST / UI | Existing create/read/edit/YAML and served defaults; MOSS-only odd-halo acceptance, aliases normalize before preload checks, explicit conflicts refuse | Other architectures retain even-halo validation. MOSS global-summary controls are hidden with a stale-preset repair action; owner semantic build/type-check remains pending |
+
+The first execution uses ordinary grad mode, matching packed frozen compute semantics. Non-reentrant replay reuses the same function and inputs rather than creating a separate loss or a detached teacher update. Image/REPA core slices are cloned before stitching to avoid retaining full halo output storage through views. Only the selected core contributes supervision, while halo context may contribute its normal backward path.
+
+Native Control crops its aligned RGB/known-mask input in the same packed-token window (16 pixels per token). Whole-image raw-codec outpaint weights, seam losses and reconstruction remain in the existing loss. The frozen pixel REPA teacher and trainable projector operate on the stitched global feature grid. Native full-frame sampling bypasses partition execution, including during training previews and cancellation.
+
+Preflight refuses requested or inherited U-Net/parent/hybrid, codec alignment/refiner, global-summary, depth-transform and mutable Block Swap combinations for this path. Saved refiner/alignment headers are checked before component tensors load; a missing codec declaration is the native empty dictionary. Inactive partition controls preserve the existing native and equipped execution. New model weight tensors, request fields and defaults are not introduced.
+
+Official local Base/SFT header-only preflight passes on both 42-block packages at <PRIVATE_PATH> A 64×64 packed canvas at the 1024-token threshold produces four regions (largest input 1224 tokens with halo one). These checks do not load official tensors or run official-weight training. GPU was neither queried nor used, and no server was started or restarted.
+
+Frontend static review covers existing API types/defaults, field/preset/request retention, partial-count bounds, avoiding a duplicate MOSS native-checkpoint field, unsupported global-summary recovery, method/scope display and unchanged cancellation/error paths. Node helper checks and TS/TSX syntax transpilation are separate from owner-run semantic build/type-check and live UI acceptance.
+
+CPU validation passed 477 distinct backend cases (146 dedicated partition cases and 331 existing regressions); ten GPU-named regression cases were deliberately excluded. Node checks passed 33 cases and twelve TS/TSX syntax transpiles passed. Changed Python sources compiled and ten production modules imported with CUDA uninitialized; 24 SSOT defaults agree with the API and OpenAPI. Owner semantic build/type-check and live UI acceptance remain pending.
+
+Final results are recorded in the CPU receipt（非公開証跡）. The [implementation table](data/moss_training_options_2026-10.md) now classifies 19 partition controls/aliases as conditional native support; 23 controls remain pending/refused, and other shared cross-products remain unexhausted.
+
+Follow-up: LoRA/Control partitions can now use frozen H2D-only block streaming with resident trainable leaves. Mutable Full/ReLoRA partition swap remains open. See [the frozen swap audit](MOSS_IMAGE_FROZEN_SWAP_2026_10.md); historical counts above are unchanged.
+
+Follow-up: Full/ReLoRA partitions now use host-gradient or merge-refreshed conventional streaming; the earlier partition refusal is superseded by [the partition streaming audit](MOSS_IMAGE_PARTITION_STREAMING_2026_10.md). Historical evidence above is unchanged.

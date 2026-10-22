@@ -81,6 +81,7 @@ class AsyncActivationOffloader:
         self._d2h_stream = None
         self._h2d_stream = None
         self._active = False
+        self._generation = 0
         self.allocation_failure: Optional[str] = None
         self.staging = None
         self.stats = {}
@@ -89,6 +90,7 @@ class AsyncActivationOffloader:
         if self._active:
             raise RuntimeError("async activation offloader context is already active")
         self._active = True
+        self._generation += 1
         self._offset = 0
         self.stats = stats if stats is not None else {}
 
@@ -192,18 +194,28 @@ class AsyncActivationOffloader:
         return 0 if self._arena is None else self._arena.numel()
 
 
+def _offload_eligible(t, threshold_bytes, checkpoint_inputs):
+    return (t.is_cuda and (checkpoint_inputs or t.is_floating_point() and not t.is_leaf)
+        and t.numel()>0 and t.numel()*t.element_size()>=threshold_bytes)
+
+
 @contextlib.contextmanager
 def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
                         use_pinned: bool = False, stats: dict = None,
                         transfer_mode: str = "sync",
                         async_engine: Optional[AsyncActivationOffloader] = None,
-                        pinned_budget_bytes: int = 2 * _GB):
+                        pinned_budget_bytes: int = 2 * _GB,
+                        manage_engine: bool = True, checkpoint_inputs: bool = False):
     """Offload large saved activations to CPU during forward, restore in backward.
 
     ``sync`` uses blocking pageable copies. ``async`` uses a fixed pinned arena,
     bounded pageable staging and one speculative GPU restore. Oversized saves
     retain the synchronous fallback.
     Both preserve tensor values. ``enabled=False`` is a no-op (zero overhead).
+
+    ``manage_engine=False`` borrows an active engine whose owner covers backward.
+    ``checkpoint_inputs=True`` also stages leaf/nonfloating inputs; gapped inputs
+    restore contiguous because checkpoint body recomputation selects fresh kernels.
 
     Must wrap BOTH the forward and the backward pass: ``saved_tensors_hooks``
     packs on save (forward) and unpacks on use (backward).
@@ -230,12 +242,15 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
         return
     if transfer_mode not in {"sync", "async"}:
         raise ValueError("activation offload transfer_mode must be 'sync' or 'async'")
+    if not manage_engine and (transfer_mode!="async" or async_engine is None or not async_engine._active):
+        raise RuntimeError("Borrowed activation offload requires an active async engine")
     if transfer_mode == "async":
         engine = async_engine or AsyncActivationOffloader(pinned_budget_bytes)
-        engine.begin(stats)
+        if manage_engine:engine.begin(stats)
     else:
         engine = None
 
+    generation=None if engine is None else engine._generation
     saved_tensors = {}
 
     def remember(tensor, key, saved):
@@ -246,7 +261,7 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
         return saved
 
     def pack_dense(t: torch.Tensor, source: torch.Tensor):
-        """Transfer a contiguous view of ``source``; returns the inner saved form."""
+        """Transfer a saved view; the caller selects its restored layout."""
         nbytes = t.numel() * t.element_size()
         if engine is not None:
             saved = engine.pack(t, source)
@@ -266,8 +281,7 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
         return ("cpu", cpu, t.device)
 
     def pack(t: torch.Tensor):
-        if (t.is_cuda and t.is_floating_point() and not t.is_leaf
-                and t.numel() * t.element_size() >= threshold_bytes):
+        if _offload_eligible(t,threshold_bytes,checkpoint_inputs):
             key = (id(t), t._version)
             previous = saved_tensors.get(key)
             if previous is not None and previous[0]() is t:
@@ -280,6 +294,8 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
             order = sorted(range(t.dim()), key=lambda d: (-t.stride(d), d))
             dense = t.permute(order)
             if not dense.is_contiguous():
+                if checkpoint_inputs:
+                    return remember(t,key,("checkpoint_input",pack_dense(t,t)))
                 return ("gpu", t)
             inverse = [order.index(d) for d in range(t.dim())]
             return remember(t, key, ("permuted", pack_dense(dense, t), inverse))
@@ -287,10 +303,13 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
 
     def unpack_dense(p):
         if p[0] == "async_cpu":
+            if not manage_engine and (not engine._active or engine._generation!=generation):
+                raise RuntimeError("Borrowed activation offload expired before backward")
             return engine.unpack(p[1])
         return p[1].to(p[2], non_blocking=False)
 
     def unpack(p):
+        if p[0] == "checkpoint_input":return unpack_dense(p[1])
         if p[0] == "permuted":
             return unpack_dense(p[1]).permute(p[2])
         return p[1]
@@ -299,7 +318,7 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
         with torch.autograd.graph.saved_tensors_hooks(pack, unpack):
             yield
     finally:
-        if engine is not None:
+        if engine is not None and manage_engine:
             engine.end()
 
 

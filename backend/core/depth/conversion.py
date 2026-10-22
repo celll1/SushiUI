@@ -13,7 +13,7 @@ def preview(model, architecture, operations):
     port = port_for(architecture)
     blocks = port.validate(model)
     return build_plan(architecture, port.config(model), len(blocks), operations,
-                      getattr(model, '_residual_unet_spec', None), getattr(model, '_block_operators', ()))
+                      getattr(model, '_residual_unet_spec', None),getattr(model,'_block_operators',()))
 
 
 def clone_native(model, port):
@@ -52,21 +52,25 @@ def construct(model, architecture, operations):
             port.identity(block)
             blocks.append(block)
     setattr(student, port.blocks, nn.ModuleList(blocks))
-    if plan['target_operators']:
-        from core.block_ops.ports import install
-        student._block_operators = []
-        install(student, architecture, plan['target_operators'])
-    else:
-        student.__dict__.pop('_block_operators', None)
+    from core.block_ops.ports import install
+    old={item['block']:item for item in getattr(model,'_block_operators',())}
+    for index,entry in enumerate(plan['entries']):
+        previous=old.get(entry['source'] if entry['source'] is not None else entry['donor'])
+        current=next((item for item in plan['target_operators'] if item['block']==index),None)
+        if previous is not None and current is not None and dict(previous,block=index)!=current and hasattr(blocks[index],'spatial_operator'):
+            del blocks[index].spatial_operator
+    student._block_operators=[]
+    if plan['target_operators']:install(student,architecture,plan['target_operators'])
     port.update_count(student, len(blocks))
     for index, block in enumerate(blocks):
+        if architecture=='moss_image':block._joint_index=index
         if hasattr(block, 'layer_id'):
             block.layer_id = index
         for child in block.modules():
             if getattr(child, 'is_selfattn', False) and hasattr(child, 'block_idx'):
                 child.block_idx = index
     topology = plan['target_topology']
-    phase = getattr(student, 'rewiring_phase_lift', None)
+    phase=getattr(student,'rewiring_phase_lift',None)
     if phase is not None:
         old = dict(phase.inputs)
         reference = next(iter(old.values()))
@@ -114,5 +118,8 @@ def construct(model, architecture, operations):
     plan['fresh_parameters'] = sorted(set(dict(student.named_parameters())) - {v for v in names.values() if v is not None})
     plan['source_parameters'] = sum(p.numel() for p in model.parameters())
     plan['target_parameters'] = sum(p.numel() for p in student.parameters())
+    if architecture=='moss_image':
+        from core.models.moss_image.depth_conversion import rebind
+        rebind(model,student,plan)
     student._depth_conversion = plan
     return student, plan

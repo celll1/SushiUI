@@ -9,7 +9,7 @@ from core.model_state_coordinator import model_state_coordinator, ModelStateBusy
 
 from core.rewiring.resolution_schedule import initialization_resolutions
 
-INITIALIZER_ARCHITECTURES = ("anima", "qwen_image_21", "ming_image_01", "iris_3b")
+INITIALIZER_ARCHITECTURES = ("anima", "qwen_image_21", "ming_image_01", "moss_image", "iris_3b")
 _lock = threading.Lock()
 _job = None
 _thread = None
@@ -46,12 +46,14 @@ def _checked_source(manager, options):
     info = manager.current_model_info or {}
     if info.get("type") == "iris_3b":
         return _checked_iris_source(manager,options)
+    if info.get("type") == "moss_image":
+        return _checked_moss_source(manager,options)
     if info.get("type") == "qwen_image_21":
         return _checked_qwen_source(manager,options)
     if info.get("type") == "ming_image_01":
         return _checked_ming_source(manager,options)
     if info.get("type") not in INITIALIZER_ARCHITECTURES:
-        raise ValueError("Hybrid initialization requires a loaded native Anima, Qwen, Ming or Iris model")
+        raise ValueError("Hybrid initialization requires a loaded native Anima, Qwen, Ming Iris or MOSS model")
     source = Path(options["model_path"]).resolve(strict=True)
     if source != Path(info.get("source") or "").resolve():
         raise ValueError("Initialization source must match the currently loaded model")
@@ -202,10 +204,14 @@ def _checked_iris_source(manager,options):
     return source,components,spec
 
 
-def execute(components, source, spec, items, options, progress, cancelled):
+def execute(components, source, spec, items, options, progress, cancelled, *, execution_device=None):
     if spec.get("architecture")=="iris_3b":
         from core.rewiring.iris_initialization import initialize_loaded_iris
         return initialize_loaded_iris(components,source,spec,items,options,progress,cancelled)
+    if spec["architecture"] == "moss_image":
+        from core.rewiring.moss_initialization import initialize_loaded_moss
+        return initialize_loaded_moss(components,source,spec,items,options,progress,cancelled,
+            **({} if execution_device is None else dict(execution_device=execution_device)))
     if spec["architecture"] == "ming_image_01":
         from core.rewiring.ming_initialization import initialize_loaded_ming
         return initialize_loaded_ming(components,source,spec,items,options,progress,cancelled)
@@ -215,6 +221,34 @@ def execute(components, source, spec, items, options, progress, cancelled):
     from core.rewiring.anima_initialization import initialize_loaded_anima
     return initialize_loaded_anima(components,source,spec,items,options,progress,cancelled)
 
+
+def _checked_moss_source(manager,options):
+    from core.rewiring.moss_initialization_io import source_info,validate_source
+    from core.models.moss_image.residual_unet import validate_topology_identity
+    from core.rewiring.inspect import inspect_model
+    from core.rewiring.initialized_export import validate_package_name
+    from core.rewiring.spec import preview_plan
+    source=Path(options['model_path']).resolve(strict=True)
+    if source!=Path(manager.current_model_info.get('source') or '').resolve():
+        raise ValueError('Initialization source must match the loaded MOSS model')
+    validate_package_name(options['output_name'])
+    if (source.parent/options['output_name']).exists() or (source.parent/options['output_name']).is_symlink():
+        raise FileExistsError('MOSS initialized output already exists')
+    components=manager.moss_image_components
+    if not components or any(components.get(key) is None for key in ('transformer','text_encoder','vae','tokenizer','scheduler')):
+        raise ValueError('Loaded MOSS components are incomplete')
+    if components.get('declared_vae') is not None:
+        raise ValueError('MOSS initialization requires a native codec')
+    info=source_info(source,verify=False);model=components['transformer']
+    from core.rewiring.moss_initialization_io import validate_components
+    validate_components(components,info)
+    validate_source(model,info,verify_weights=False)
+    inspected=inspect_model(source)
+    spec=validate_topology_identity(options['spec'] or inspected['hybrid_default_spec'],model)
+    if spec['method']!='hybrid_unet_ssdit' or spec.get('parent_grid') or spec.get('token_lift'):
+        raise ValueError('MOSS initialization requires a native Hybrid topology')
+    for side in initialization_resolutions(options):preview_plan(spec,side//16,side//16)
+    return source,components,spec
 
 def _checked_ming_source(manager,options):
     import torch
@@ -316,7 +350,8 @@ def _run(gate,manager,job_id,source,components,spec,items,options):
             _checked_source(manager,options)
             if _cancel.is_set():
                 raise InitializationCancelled("Hybrid initialization cancelled before preparation")
-            result = execute(components,source,spec,items,options,progress,_cancel.is_set)
+            result = execute(components,source,spec,items,options,progress,_cancel.is_set,
+                **(dict(execution_device=manager.device) if spec.get('architecture')=='moss_image' else {}))
         terminal = "completed"
         from api import routes
         routes._models_cache = None

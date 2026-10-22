@@ -82,7 +82,7 @@ vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.resolve(__dirname,
   target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS } }).outputText,
   { exports: blockExports });
 function scopeFor(params, options = {}) {
-  const scope = { isIris3BModel: true, blocksToSwap: 3, baseModelPath: 'iris.safetensors', trainingMethod: 'full_finetune', optimizer: params.optimizer ?? '', rewiringInspection: null, irisHybridBlockSwapActive: blockExports.irisHybridBlockSwapActive, params, schemaTrainingDefaults: defaults, loading: false, ...options };
+  const scope = { isIris3BModel: true, blocksToSwap: 3, baseModelPath: 'iris.safetensors', trainingMethod: 'full_finetune', optimizer: params.optimizer ?? '', rewiringInspection: null, irisHybridBlockSwapActive: blockExports.irisHybridBlockSwapActive, params, schemaTrainingDefaults: defaults, trainingDefaults: defaults, isMossImageModel: false, loading: false, ...options };
   for (const name of ['numOptimizerGroups', 'irisRegionTraining', 'irisHybridSwap', 'irisConventionalBackward', 'irisConventionalAdafactor', 'irisGradientCheckpointing']) {
     scope[name] = evaluate(initializer(name), scope);
   }

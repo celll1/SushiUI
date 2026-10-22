@@ -222,3 +222,23 @@ class RuntimeContracts(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_callbacks_receive_restored_grid_during_nested_teacher_replay():
+    from core.rewiring.preservation import install
+    model=torch.nn.Linear(4,4)
+    spec=dict(topology(),preserve_output='gated_teacher_v1')
+    install(model,spec)
+    calls=[]
+    hidden=torch.randn(1,3+8*12,4,requires_grad=True)
+    def block(index,value,context,*,prefix,height,width):
+        assert value.shape[1]==prefix+height*width
+        calls.append((index,prefix,height,width))
+        return value+.01*(index+1)
+    output=run_rewired_stream(hidden,spec,'main',8,12,3,None,block,lambda *args:None,
+        preservation=model.rewiring_preservation)
+    assert calls==[(0,3,8,12),(1,3,4,6),(2,3,2,3),(3,3,2,3),(4,3,2,3),
+        (2,3,4,6),(3,3,4,6),(4,3,4,6),(5,3,4,6),
+        (1,3,8,12),(2,3,8,12),(3,3,8,12),(4,3,8,12),(5,3,8,12),(6,3,8,12)]
+    output.sum().backward()
+    assert torch.equal(hidden.grad,torch.ones_like(hidden))

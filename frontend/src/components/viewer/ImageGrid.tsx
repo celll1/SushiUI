@@ -10,6 +10,7 @@
  * - Loading state is handled within ImageList to avoid full re-render
  */
 
+import { colorFlattenWasApplied, vaeDriftCorrectionWasApplied, inpaintFillWasApplied, generationCompileWasApplied, inLoopFlattenWasApplied, regionalPromptWasApplied, regionalEffectiveMethod, seamStructureWasApplied, boundaryRelaxationWasApplied, outpaintReferenceWasApplied, outpaintReferenceCaptureCount, outpaintCommitFrontWasApplied, outpaintResamplingWasApplied, outpaintResamplingVisits, outpaintContinuityWasApplied, outpaintUnpinnedPreviewWasApplied, outpaintReconciliationWasApplied, outpaintEffectivePreserveMode } from "@/utils/postprocessingMetadata";
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, Info, ArrowLeft, Download, Maximize, Camera, Trash2 } from "lucide-react";
@@ -25,6 +26,7 @@ import { PostEditState, NEUTRAL_POST_EDIT, isNeutral, applyPostEdit, buildFilter
 import { usePostEditPreview } from "@/hooks/usePostEditPreview";
 import { queueStudioTransfer } from "../studio/studioTransfer";
 import { useStartup } from "@/contexts/StartupContext";
+import { mossImageOptionsFromMetadata } from "@/utils/mossImageOptions";
 import ImageViewer from "../common/ImageViewer";
 
 export default function ImageGrid() {
@@ -591,6 +593,9 @@ export default function ImageGrid() {
     if (p.anima_partition !== undefined) {
       try { target.anima_partition = typeof p.anima_partition === "string"
         ? JSON.parse(p.anima_partition) : p.anima_partition; } catch { /* Ignore malformed external metadata. */ }
+    }
+    if (p.moss_image_options !== undefined || p.moss_image_actual !== undefined) {
+      target.moss_image_options = mossImageOptionsFromMetadata(p);
     }
     if (p.ming_image_01_partition !== undefined) {
       try { target.ming_image_01_partition = typeof p.ming_image_01_partition === "string"
@@ -1437,7 +1442,7 @@ export default function ImageGrid() {
                       <span className="text-gray-400">Seed:</span> {selectedImage.seed}
                     </div>
                   </div>
-                  {selectedImage.ancestral_seed && selectedImage.ancestral_seed !== -1 && (
+                  {selectedImage.ancestral_seed != null && selectedImage.ancestral_seed >= 0 && (
                     <div>
                       <span className="text-gray-400">Ancestral Seed:</span> {selectedImage.ancestral_seed}
                     </div>
@@ -1467,17 +1472,17 @@ export default function ImageGrid() {
                   )}
                   {selectedImage.color_flatten_strength && parseFloat(selectedImage.color_flatten_strength) > 0 && (
                     <div>
-                      <span className="text-gray-400">Color Flatten:</span> {selectedImage.color_flatten_strength}
+                      <span className="text-gray-400">Color Flatten:</span> {selectedImage.color_flatten_strength}{colorFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
                   {selectedImage.vae_drift_correction === 'True' && (
                     <div>
-                      <span className="text-gray-400">VAE Drift Correction:</span> enabled
+                      <span className="text-gray-400">VAE Drift Correction:</span> enabled{vaeDriftCorrectionWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
-                  {selectedImage.flatten_in_loop === 'True' && (
+                  {(selectedImage.parameters?.flatten_in_loop === true || selectedImage.flatten_in_loop?.toLowerCase() === 'true') && (
                     <div>
-                      <span className="text-gray-400">In-loop Background Flatten:</span> last {selectedImage.flatten_in_loop_last_steps || 3} steps, min region {selectedImage.flatten_in_loop_min_region || 0.02}
+                      <span className="text-gray-400">In-loop Background Flatten:</span> last {selectedImage.parameters?.flatten_in_loop_last_steps ?? selectedImage.flatten_in_loop_last_steps ?? "?"} steps, min region {selectedImage.parameters?.flatten_in_loop_min_region ?? selectedImage.flatten_in_loop_min_region ?? "?"}{inLoopFlattenWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                     </div>
                   )}
                   {Array.isArray(selectedImage.parameters?.loras) && selectedImage.parameters.loras.length > 0 ? (
@@ -1699,6 +1704,10 @@ export default function ImageGrid() {
                       : JSON.stringify(selectedImage.parameters.dit_rewiring_actual, null, 2)}</pre>
                   </details>
                 )}
+                {selectedImage.parameters?.moss_image_actual && (
+                  <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.moss_image_actual === "string"
+                    ? selectedImage.parameters.moss_image_actual : JSON.stringify(selectedImage.parameters.moss_image_actual, null, 2)}</pre>
+                )}
                 {selectedImage.parameters?.ming_image_01_actual && (
                   <details className="border-t border-gray-700 pt-3 text-xs">
                     <summary className="cursor-pointer text-sky-300">Ming native profile / layer role and group</summary>
@@ -1826,6 +1835,12 @@ export default function ImageGrid() {
                   </div>
                 )}
 
+                {selectedImage.parameters?.use_torch_compile !== undefined && (
+                  <div className="text-xs">
+                    <span className="text-gray-500">torch.compile:</span> {selectedImage.parameters.use_torch_compile ? "Enabled" : "Disabled"}{selectedImage.parameters.use_torch_compile && generationCompileWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
+                  </div>
+                )}
+
                 {/* img2img/Inpaint Parameters */}
                 {(selectedImage.generation_type === 'img2img' || selectedImage.generation_type === 'inpaint') && (
                   <div className="border-t border-gray-700 pt-3">
@@ -1862,7 +1877,7 @@ export default function ImageGrid() {
                           */}
                           {selectedImage.parameters?.inpaint_fill_mode !== undefined && (
                             <div>
-                              <span className="text-gray-500">Fill Mode:</span> {selectedImage.parameters.inpaint_fill_mode}
+                              <span className="text-gray-500">Fill Mode:</span> {selectedImage.parameters.inpaint_fill_mode}{selectedImage.parameters.inpaint_fill_mode !== "original" && inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                             </div>
                           )}
                           {selectedImage.parameters?.inpaint_fill_strength !== undefined && selectedImage.parameters.inpaint_fill_mode !== 'original' && (
@@ -1944,6 +1959,11 @@ export default function ImageGrid() {
                       ) && (
                         <div className="space-y-2 border-t border-gray-800 pt-2">
                           <span className="text-gray-500 font-medium">Preserve / Seam:</span>
+                          {outpaintReferenceWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS B3: {outpaintReferenceWasApplied(selectedImage.parameters) ? "applied" : "not applied"}; batch captures: {outpaintReferenceCaptureCount(selectedImage.parameters) ?? "unknown"}</p>}
+                          {outpaintCommitFrontWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS commitment front: {outpaintCommitFrontWasApplied(selectedImage.parameters) ? "applied" : "not applied"}</p>}
+                          {outpaintResamplingWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS B2: {outpaintResamplingWasApplied(selectedImage.parameters) ? "applied" : "not applied"}; visits: {outpaintResamplingVisits(selectedImage.parameters) ?? "unknown"}</p>}
+                          {outpaintContinuityWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS B1: {outpaintContinuityWasApplied(selectedImage.parameters) ? "applied" : "not applied"}; unpinned preview: {outpaintUnpinnedPreviewWasApplied(selectedImage.parameters) ? "used" : "not used"}</p>}
+                          {outpaintReconciliationWasApplied(selectedImage.parameters)!==undefined && <p className="text-gray-500">MOSS effective preserve: {outpaintEffectivePreserveMode(selectedImage.parameters)}{outpaintReconciliationWasApplied(selectedImage.parameters)===false ? " (not applied)" : ""}</p>}
                           <div className="mt-1 space-y-2">
                             {selectedImage.parameters?.outpaint_preserve_mode !== undefined && selectedImage.parameters.outpaint_preserve_mode !== 'exact' && (
                               <div>
@@ -2039,12 +2059,12 @@ export default function ImageGrid() {
                                 )}
                                 {selectedImage.parameters?.region_prompt_strength !== undefined && (
                                   <div>
-                                    <span className="text-gray-500">Region Prompt Strength:</span> {selectedImage.parameters.region_prompt_strength}
+                                    <span className="text-gray-500">Region Prompt Strength:</span> {selectedImage.parameters.region_prompt_strength}{regionalPromptWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                   </div>
                                 )}
                                 {selectedImage.parameters?.region_prompt_method !== undefined && (
                                   <div>
-                                    <span className="text-gray-500">Region Prompt Method:</span> {selectedImage.parameters.region_prompt_method}
+                                    <span className="text-gray-500">Region Prompt Method:</span> {selectedImage.parameters.region_prompt_method}{regionalEffectiveMethod(selectedImage.parameters) && regionalEffectiveMethod(selectedImage.parameters) !== selectedImage.parameters.region_prompt_method ? ` → ${regionalEffectiveMethod(selectedImage.parameters)}` : ""}
                                   </div>
                                 )}
                                 {(selectedImage.parameters?.region_mask_feather ?? 0) > 0 && (
@@ -2056,13 +2076,13 @@ export default function ImageGrid() {
                             )}
                             {(selectedImage.parameters?.seam_structure_strength ?? 0) > 0 && (
                               <div>
-                                <span className="text-gray-500">Seam Structure Strength:</span> {selectedImage.parameters.seam_structure_strength}
+                                <span className="text-gray-500">Seam Structure Strength:</span> {selectedImage.parameters.seam_structure_strength}{seamStructureWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                 {' '}(depth: {selectedImage.parameters?.seam_structure_depth ?? 6.0}, end: {selectedImage.parameters?.seam_structure_end ?? 0.70}, saliency: {selectedImage.parameters?.seam_structure_saliency ?? 2.0}, max area: {selectedImage.parameters?.seam_structure_max_area ?? 0.25})
                               </div>
                             )}
                             {(selectedImage.parameters?.boundary_relax_strength ?? 0) > 0 && (
                               <div>
-                                <span className="text-gray-500">Boundary Relax Strength:</span> {selectedImage.parameters.boundary_relax_strength}
+                                <span className="text-gray-500">Boundary Relax Strength:</span> {selectedImage.parameters.boundary_relax_strength}{boundaryRelaxationWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}
                                 {' '}(width: {selectedImage.parameters?.boundary_relax_width ?? 3.0}, noise: {selectedImage.parameters?.boundary_relax_noise ?? 0.35}, full until: {selectedImage.parameters?.boundary_relax_full_until ?? 0.37}, end: {selectedImage.parameters?.boundary_relax_end ?? 0.55}, paste: {selectedImage.parameters?.boundary_relax_paste ?? 'feather'})
                               </div>
                             )}

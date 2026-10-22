@@ -115,5 +115,6 @@ def test_defaults_routes_spec_and_frontend_static_contract():
     assert 'const defaults = generationDefaults?.style_transfer' in selector
     assert 'value={cn.style_blocks ?? ""}' in selector
     assert 'disabled={disabled || !generationDefaults?.style_transfer}' in selector
-    assert 'disabled={disabled || mingNativeConditioning}' in selector
+    assert 'const mossNativeConditioning = modelInfo?.type === "moss_image"' in selector
+    assert 'disabled={disabled || mingNativeConditioning || !generationDefaults?.style_transfer}' in selector
     assert 'style_transfer?: Pick<ControlNetConfig' in (root/'frontend/src/utils/api.ts').read_text(encoding='utf-8')

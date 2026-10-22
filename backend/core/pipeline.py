@@ -29,7 +29,7 @@ from core.prompts.processors import PromptEditingProcessor
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
-from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
+from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
 
 LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 
@@ -45,6 +45,7 @@ ARCH_COMPONENT_SETS = (
     ("ideogram4_components", "Ideogram 4", "is_ideogram4_model"),
     ("minit2i_components", "MiniT2I", "is_minit2i_model"),
     ("krea2_components", "Krea 2", "is_krea2_model"),
+    ("moss_image_components", "MOSS-Image", "is_moss_image_model"),
     ("ming_image_01_components", "Ming-Image 0.1", "is_ming_image_01_model"),
     ("qwen_image_21_components", "Qwen-Image 2.1", "is_qwen_image_21_model"),
     ("ltx2_components", "LTX-2.3", "is_ltx2_model"),
@@ -140,7 +141,7 @@ def offload_component_to_cpu(name: str, component, released: List[tuple]) -> int
     return nbytes
 
 
-class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
+class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MossImageMixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
     def __init__(self):
         self.txt2img_pipeline: Optional[StableDiffusionPipeline] = None
         self.img2img_pipeline: Optional[StableDiffusionImg2ImgPipeline] = None
@@ -204,6 +205,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         self.krea2_components: Optional[Dict[str, Any]] = None
         self.is_krea2_model: bool = False
 
+        self.moss_image_components = None
+        self.is_moss_image_model = False
         self.ming_image_01_components: Optional[Dict[str, Any]] = None
         self.is_ming_image_01_model: bool = False
         self.qwen_image_21_components: Optional[Dict[str, Any]] = None
@@ -314,6 +317,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return "minit2i"
         if self.is_krea2_model:
             return "krea2"
+        if self.is_moss_image_model:
+            return "moss_image"
         if self.is_ming_image_01_model:
             return "ming_image_01"
         if self.is_qwen_image_21_model:
@@ -992,6 +997,11 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     self._fold_component_latent_identity(model_result, "krea2"))
                 self._save_last_model(source_type, source, pipeline_type)
                 print("[Pipeline] Krea 2 model loaded successfully")
+                return
+
+            if isinstance(model_result, dict) and model_result.get("type") == "moss_image":
+                self._install_moss_image(model_result, model_id=model_id, source_type=source_type, source=source)
+                self._save_last_model(source_type, source, pipeline_type)
                 return
 
             if isinstance(model_result, dict) and model_result.get("type") == "ming_image_01":
@@ -1867,6 +1877,12 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
     def load_vision_encoder(self, safetensors_path: str):
         """Load (or reload) the SigLIP2 vision encoder from a safetensors file."""
+        moss=bool(getattr(self,'is_moss_image_model',False))
+        if self._vision_encoder_path == safetensors_path and self.vision_encoder is not None:
+            if moss:
+                from core.models.moss_image.external_generation import reusable
+                if not reusable(self.vision_encoder,safetensors_path,target_dim=self.moss_image_components['transformer'].config.text_dim):
+                    self.unload_vision_encoder()
         if self._vision_encoder_path == safetensors_path and self.vision_encoder is not None:
             print(f"[VisionEncoder] Already loaded: {safetensors_path}")
             return
@@ -1874,7 +1890,11 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         if self.vision_encoder is not None:
             print("[VisionEncoder] Replacing existing vision encoder.")
             self.unload_vision_encoder()
-        self.vision_encoder = SigLIP2VisionEncoderWrapper(safetensors_path, device="cpu")
+        if moss:
+            from core.models.moss_image.external_generation import load_source
+            self.vision_encoder=load_source(safetensors_path,target_dim=self.moss_image_components['transformer'].config.text_dim)
+        else:
+            self.vision_encoder = SigLIP2VisionEncoderWrapper(safetensors_path, device="cpu")
         self._vision_encoder_path = safetensors_path
 
     def unload_vision_encoder(self):
@@ -1900,7 +1920,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 targets.append(("attr", pipe, "vae"))
         for comps in (self.zimage_components, self.flux2_components,
                       self.anima_components, self.lens_components,
-                      self.ideogram4_components, self.krea2_components):
+                      self.ideogram4_components, self.krea2_components,
+                      getattr(self,"moss_image_components",None)):
             if isinstance(comps, dict) and comps.get("vae") is not None:
                 targets.append(("item", comps, "vae"))
         return targets
@@ -2039,6 +2060,9 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         (tiled decode is the default large-output path; ``pid_fast_large_decode``
         opts back into the original whole-latent cap+bicubic path).
         """
+        if getattr(self,"is_moss_image_model",False):
+            from core.models.moss_image.vae_override import apply
+            return apply(self,vae_path)
         from core.models.pid.pid_vae_wrapper import PidVaeWrapper
 
         if not vae_path:
@@ -2208,6 +2232,9 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             from core.models.iris_3b.encoder_override import select_encoder
             select_encoder(self, te_path)
             return
+        if getattr(self,"is_moss_image_model",False):
+            from core.models.moss_image.text_override import apply
+            return apply(self,te_path)
         if not te_path:
             self._restore_override_te()
             return
@@ -2295,6 +2322,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     pipe._sushi_te_tokenizer = orig["_sushi_te_tokenizer"]
                 elif orig.get("mode") == "clip" and pipe is not None:
                     pipe.text_encoder = orig["text_encoder"]
+                elif orig.get("mode") == "moss":
+                    orig["components"]["text_encoder"] = orig["text_encoder"]
             except Exception as e:
                 print(f"[TEOverride] restore failed: {e}")
         self._override_te_path = None
@@ -4175,6 +4204,12 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 seen.add(id(comp))
                 yield f"{label}.{comp_name}", comp
 
+        for name, ref in getattr(self, "_moss_hot_components", {}).items():
+            component = ref()
+            if component is not None and id(component) not in seen:
+                seen.add(id(component))
+                yield f"MOSS-Image.retained.{name}", component
+
         vision_encoder = getattr(self, "vision_encoder", None)
         if vision_encoder is not None and id(vision_encoder) not in seen:
             seen.add(id(vision_encoder))
@@ -4306,6 +4341,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             from core.keep_hot import resident_components, clear_resident
             kept = resident_components(self)
             clear_resident(self)
+            self._moss_hot_components = {}
+            self._moss_hot_key = None
         except Exception as e:
             kept = set()
             print(f"[VRAM] WARNING: keep-hot state clear failed: {e}")
@@ -4420,6 +4457,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_txt2img_minit2i(params, progress_callback, step_callback)
         if self.is_krea2_model:
             return self._generate_txt2img_krea2(params, progress_callback, step_callback)
+        if self.is_moss_image_model:
+            return self._generate_txt2img_moss_image(params, progress_callback, step_callback)
         if self.is_ming_image_01_model:
             return self._generate_txt2img_ming_image_01(params, progress_callback, step_callback)
         if self.is_qwen_image_21_model:
@@ -5155,6 +5194,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_img2img_minit2i(params, init_image, progress_callback, step_callback)
         if self.is_krea2_model:
             return self._generate_img2img_krea2(params, init_image, progress_callback, step_callback)
+        if self.is_moss_image_model:
+            return self._generate_img2img_moss_image(params, init_image, progress_callback, step_callback)
         if self.is_ming_image_01_model:
             return self._generate_img2img_ming_image_01(params, init_image, progress_callback, step_callback)
         if self.is_qwen_image_21_model:
@@ -5929,6 +5970,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             return self._generate_inpaint_minit2i(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_krea2_model:
             return self._generate_inpaint_krea2(params, init_image, mask_image, progress_callback, step_callback)
+        if self.is_moss_image_model:
+            return self._generate_inpaint_moss_image(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_ming_image_01_model:
             return self._generate_inpaint_ming_image_01(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_qwen_image_21_model:
@@ -6659,6 +6702,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             as generate_inpaint's return contract.
         """
         self._validate_ming_partition_arch(params)
+        if self.is_moss_image_model:
+            return self._generate_outpaint_moss_image(params, input_image, progress_callback, step_callback)
         if self.is_ming_image_01_model:
             return self._generate_outpaint_ming_image_01(params, input_image, progress_callback, step_callback)
 

@@ -41,12 +41,13 @@ def shared_ffn(value, function, grid, factor):
     return function(value)
 
 
-def _attention(q, k, v, mask=None, *, backend='native', mode=None):
+def _attention(q, k, v, mask=None, *, backend='native', mode=None, query_chunk_tokens=None):
     from core.attention import dispatch_attention
     from core.attention import AttentionMode
-    return dispatch_attention(q.contiguous(), k.contiguous(), v.contiguous(), layout='BSHD',
-        backend=backend, mode=mode or (AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE),
-        attn_mask=mask, enable_gqa=q.shape[2] != k.shape[2])
+    kwargs=dict(backend=backend,mode=mode or (AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE),attn_mask=mask,enable_gqa=q.shape[2]!=k.shape[2])
+    if query_chunk_tokens is None or type(query_chunk_tokens) is int and query_chunk_tokens==0:return dispatch_attention(q.contiguous(),k.contiguous(),v.contiguous(),layout='BSHD',**kwargs)
+    if type(query_chunk_tokens) is not int or query_chunk_tokens<1:raise ValueError('Operator query chunk must be a nonnegative integer')
+    return torch.cat([dispatch_attention(q[:,i:i+query_chunk_tokens].contiguous(),k.contiguous(),v.contiguous(),layout='BSHD',**kwargs) for i in range(0,q.shape[1],query_chunk_tokens)],1)
 
 
 def _expanded(value, heads):
@@ -91,9 +92,23 @@ class SpatialOperator(nn.Module):
         result = result + self.expand(F.silu(self.reduce(grid)))
         return result.movedim(1, -1).reshape_as(value)
 
-    def forward(self, q, k, v, grid, mask=None, *, backend='native', mode=None):
+    def forward(self, q, k, v, grid, mask=None, *, backend='native', mode=None, caption_copies=1, query_chunk_tokens=None, regional=None, references=None):
         from functools import partial
-        attend = partial(_attention, backend=backend, mode=mode)
+        attend = partial(_attention, backend=backend, mode=mode,query_chunk_tokens=query_chunk_tokens)
+        def regional_attend(q,k,v,extra,weights,mask):
+            from core.models.moss_image.regional_attention import attend as append_attention
+            rk,rv=extra
+            return append_attention(q.transpose(1,2),k.transpose(1,2),v.transpose(1,2),
+                (rk.transpose(1,2),rv.transpose(1,2)),weights,mask,backend=backend,mode=mode,query_chunk_tokens=query_chunk_tokens).transpose(1,2)
+        def appended(q,k,v,regional,reference,mask):
+            from core.models.moss_image.outpaint_reference import attend as reference_attention
+            groups=[reference]
+            if regional is not None:
+                rk,rv,weights=regional
+                groups.append((rk.transpose(1,2),rv.transpose(1,2),weights,
+                    torch.ones(q.shape[0],rk.shape[1],device=q.device,dtype=torch.bool)))
+            return reference_attention(q.transpose(1,2),k.transpose(1,2),v.transpose(1,2),groups,mask,
+                backend=backend,mode=mode,query_chunk_tokens=query_chunk_tokens).transpose(1,2)
         height, width, prefix, origin = grid
         if (v.ndim != 4 or v.shape[1] != prefix+height*width or len(origin) != 2
                 or any(type(i) is not int for i in (height, width, prefix, *origin))):
@@ -107,8 +122,10 @@ class SpatialOperator(nn.Module):
         if self.kind.endswith('cnn_attention'):
             image = local
             if prefix:
-                image = image + attend(q[:, prefix:], k[:, :prefix], v[:, :prefix],
-                    None if mask is None else mask[..., :prefix]).flatten(2)
+                text_mask=None if mask is None else mask[..., :prefix]
+                if references is not None:output=appended(q[:,prefix:],k[:,:prefix],v[:,:prefix],regional,references.dense(),text_mask)
+                else:output=attend(q[:, prefix:],k[:, :prefix],v[:, :prefix],text_mask) if regional is None else regional_attend(q[:,prefix:],k[:,:prefix],v[:,:prefix],regional[:2],regional[2],text_mask)
+                image = image + output.flatten(2)
         else:
             qs, valid, layout = pack(q[:, prefix:], height, width, self.factor, origin)
             ks, _, _ = pack(k[:, prefix:], height, width, self.factor, origin)
@@ -122,14 +139,30 @@ class SpatialOperator(nn.Module):
                 raise ValueError('Packed image tokens must be unmasked')
             if prefix:
                 def repeated(value):
-                    return value[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, prefix, *value.shape[2:])
-                kp, vp = torch.cat((repeated(k[:, :prefix]), kp), 1), torch.cat((repeated(v[:, :prefix]), vp), 1)
-                pm = v.new_ones(batch, 1, 1, prefix, dtype=torch.bool) if mask is None else mask[..., :prefix]
-                pm = pm[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, 1, 1, prefix)
+                    return value[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, value.shape[1], *value.shape[2:])
+                if type(caption_copies) is not int or caption_copies<1 or prefix%caption_copies:raise ValueError('Caption copies must preserve complete native tokens')
+                text_k,text_v=k[:,:prefix:caption_copies],v[:,:prefix:caption_copies]
+                kp, vp = torch.cat((repeated(text_k), kp), 1), torch.cat((repeated(text_v), vp), 1)
+                text_length=prefix//caption_copies
+                pm = v.new_ones(batch, 1, 1, text_length, dtype=torch.bool) if mask is None else mask[..., :prefix:caption_copies]
+                pm = pm[:, None].expand(-1, phases, -1, -1, -1).reshape(batch*phases, 1, 1, text_length)
                 keys = torch.cat((pm, keys), -1)
             elif not (height % self.factor or width % self.factor
                     or origin[0] % self.factor or origin[1] % self.factor):
                 keys = None
-            result = attend(qp, kp, vp, keys).reshape(batch, phases, groups, heads, -1).transpose(1, 2)
+            phase_region=None
+            if regional is None and references is None:output=attend(qp,kp,vp,keys)
+            else:
+                def phase_extra(value):
+                    value=value[:,::caption_copies]
+                    return value[:,None].expand(-1,phases,-1,-1,-1).reshape(batch*phases,value.shape[1],*value.shape[2:])
+                if regional is not None:
+                    rk,rv,weights=regional
+                    gate,_,_=pack(weights[:,:,None],height,width,self.factor,origin)
+                    gate=phase_batch(gate).squeeze(-1)
+                    phase_region=(phase_extra(rk),phase_extra(rv),gate)
+                if references is not None:output=appended(qp,kp,vp,phase_region,references.phases(self.factor),keys)
+                else:output=regional_attend(qp,kp,vp,phase_region[:2],phase_region[2],keys)
+            result = output.reshape(batch, phases, groups, heads, -1).transpose(1, 2)
             image = unpack(result, layout).flatten(2) + local
         return torch.cat((text, image), 1) if prefix else image

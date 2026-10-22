@@ -12,7 +12,7 @@ import unicodedata
 from typing import Any
 
 from api.param_defaults import TRAINING_DEFAULTS
-from .sample_occurrence import CAPTION_RNG_VERSION, make_occurrence, stable_seed
+from .sample_occurrence import CAPTION_RNG_VERSION, make_occurrence, stable_seed, source_identity
 from .concept_support import concept_batch_key
 
 
@@ -31,7 +31,7 @@ def _name(value: str) -> str:
 
 def _item_id(pair: tuple[dict, Any]) -> tuple[str, str]:
     item, dataset = pair
-    return str(getattr(dataset, "unique_id", item.get("dataset_unique_id", ""))), str(item["image_path"])
+    return str(getattr(dataset, "unique_id", item.get("dataset_unique_id", ""))), str(source_identity(item))
 
 
 def _bucket_key(item: dict) -> tuple:

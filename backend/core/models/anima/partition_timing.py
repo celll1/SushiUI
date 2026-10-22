@@ -27,7 +27,7 @@ class AnimaPartitionTiming:
         end.synchronize()
         self.elapsed[name] += start.elapsed_time(end)
 
-    def finish(self, plan, checkpoint_blocks):
+    def finish(self, plan, checkpoint_blocks, *, groups=None):
         emit = getattr(self.trainer, "log_extra_metric", None)
         if emit is None:
             return
@@ -35,6 +35,9 @@ class AnimaPartitionTiming:
             count=len(plan.regions), largest_tokens=plan.largest_input_tokens,
             total_input_tokens=sum(r.input.tokens for r in plan.regions),
             checkpoint_blocks=checkpoint_blocks)
+        if groups is not None:
+            values.update(unique_inputs=len(groups),
+                executed_input_tokens=sum(group.input.tokens for group in groups))
         if self.cuda_timing:
             values.update({name+"_ms": value for name, value in self.elapsed.items()})
         if self.device.type == "cuda":

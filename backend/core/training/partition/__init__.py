@@ -9,6 +9,7 @@ from .core import (
     validate_partition_regions,
 )
 from .adapter import DiTPartitionAdapter, PartitionTopology
+from .execution import PartitionInputGroup, group_partition_inputs, can_share_partition_inputs
 
 __all__ = [
     "PartitionBox",
@@ -19,4 +20,7 @@ __all__ = [
     "validate_partition_regions",
     "DiTPartitionAdapter",
     "PartitionTopology",
+    "PartitionInputGroup",
+    "group_partition_inputs",
+    "can_share_partition_inputs",
 ]

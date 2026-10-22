@@ -89,7 +89,8 @@ def test_real_nested_unet_global_backward_and_stitched_debug(tmp_path, monkeypat
         handle.remove()
     assert all(torch.isfinite(torch.tensor(value)) for value in result)
     assert text.grad is not None and torch.isfinite(text.grad).all() and text.grad.abs().sum() > 0
-    assert len(seen) == 4 and all(shape[-2:] == (32, 48) for shape, _ in seen)
+    assert len(seen) == len({r.input for r in training_plan(owner, clean).regions})
+    assert all(shape[-2:] == (32, 48) for shape, _ in seen)
     for parameter in adapter.parameters():
         assert parameter.grad is not None and torch.isfinite(parameter.grad).all() and parameter.grad.abs().sum() > 0
     assert any(p.grad is not None and torch.isfinite(p.grad).all() and p.grad.abs().sum() > 0

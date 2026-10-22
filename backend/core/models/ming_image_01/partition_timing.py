@@ -29,12 +29,15 @@ class MingPartitionTiming:
         end.record(stream);end.synchronize()
         self.elapsed[name]+=start.elapsed_time(end)
 
-    def finish(self,plan,model):
+    def finish(self,plan,model,*,groups=None):
         emit=self.trainer.log_extra_metric
         emit('ming_partition_wall_ms',(time.perf_counter()-self.start)*1000.)
         emit('ming_partition_count',float(len(plan.regions)))
         emit('ming_partition_largest_tokens',float(self.frames*plan.largest_input_tokens))
         emit('ming_partition_total_input_tokens',float(self.frames*sum(r.input.tokens for r in plan.regions)))
+        if groups is not None:
+            emit('ming_partition_unique_inputs',float(len(groups)))
+            emit('ming_partition_executed_input_tokens',float(self.frames*sum(g.input.tokens for g in groups)))
         count=getattr(model,'_training_gradient_checkpointing_blocks',None)
         count=len(model.layers) if count is None else count
         if not getattr(model,'gradient_checkpointing',False) or not model.training:count=0

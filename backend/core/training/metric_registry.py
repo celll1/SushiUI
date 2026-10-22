@@ -151,6 +151,12 @@ EXTRA_METRIC_DEFS = {
     "activation_dispatch_pack_wait_s": {"label": "Activation pack CPU wait (s)", **_DURATION},
     "activation_dispatch_restore_wait_s": {"label": "Activation restore CPU wait (s)", **_DURATION},
     "activation_dispatch_offload": {"label": "Activation offload active", **_UNIT_DIAG},
+    **{
+        f"{arch}_partition_{key}": {"label": f"{label} {title}", **_COUNT}
+        for arch, label in (("anima", "Anima"), ("qwen", "Qwen"), ("ming", "Ming"))
+        for key, title in (("unique_inputs", "unique region inputs"),
+                           ("executed_input_tokens", "shared input tokens"))
+    },
     "qwen_partition_count": {"label": "Qwen regions", **_COUNT},
     "qwen_partition_largest_tokens": {"label": "Qwen largest region tokens", **_COUNT},
     "qwen_partition_total_input_tokens": {"label": "Qwen total input tokens", **_COUNT},

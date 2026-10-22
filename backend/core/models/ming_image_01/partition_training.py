@@ -69,16 +69,19 @@ def _backward_regions(trainer,batch,*,sigma,noise,plan,backward_scale,drop_mask=
                 target_input_residual=residual,
                 target_spatial_position_ids=adapter.position_ids(plan.full_height,plan.full_width,region.input,device=clean.device))[0]
         return torch.stack(output)
+    from core.training.partition import group_partition_inputs,can_share_partition_inputs
+    groups=group_partition_inputs(plan.regions,share=can_share_partition_inputs(trainer.transformer,trainer.config))
     null_cores=[];effective=None
     if condition is not None and bool(selected.any()):
         indices=selected.nonzero(as_tuple=True)[0]
         with torch.no_grad():
-            for region in plan.regions:
-                output=forward(region,indices)
-                box=region.core_in_input
-                value=crop(output,box)
-                core=value.new_zeros(clean.shape[0],*value.shape[1:]);core[indices]=value
-                null_cores.append(core)
+            null_cores=[None]*len(plan.regions)
+            for group in groups:
+                output=forward(group.members[0][1],indices)
+                for index,region in group.members:
+                    value=crop(output,region.core_in_input)
+                    core=value.new_zeros(clean.shape[0],*value.shape[1:]);core[indices]=value
+                    null_cores[index]=core
             effective=image_guidance_scale(trainer,sigma,condition,weights,
                 [(crop(target,r.core),u) for r,u in zip(plan.regions,null_cores)],plan)
     debug_prediction=torch.empty_like(clean[:1],device="cpu",dtype=torch.float32) if debug_save_path is not None else None
@@ -88,35 +91,40 @@ def _backward_regions(trainer,batch,*,sigma,noise,plan,backward_scale,drop_mask=
     loss_items=torch.zeros_like(pred_items);metrics={}
     shared_graph=any(value is not None and value.grad_fn is not None for value in
         [clean,conditioning.queries,conditioning.direct,*(references or [])])
-    for index,region in enumerate(plan.regions):
-        fraction=region.core.tokens/plan.full_tokens
-        prediction=forward(region)
-        result=core_result(prediction,crop(target,region.input),region,time,weights)
-        if debug_prediction is not None:
-            core=region.core
-            debug_prediction[...,2*core.top:2*core.bottom,2*core.left:2*core.right]=result.prediction[:1].detach().float().cpu()
-            if debug_null is not None:
-                debug_null[...,2*core.top:2*core.bottom,2*core.left:2*core.right]=null_cores[index][:1].detach().float().cpu()
-        proxy=SimpleNamespace(config=trainer.config,log_extra_metric=lambda k,v:metrics.__setitem__(k,metrics.get(k,0.)+fraction*v))
-        pred_loss,per_item=guidance_loss(proxy,result,null_cores[index] if null_cores else None,
-            sigma,weights,condition,selection,selected,effective_scale_override=effective)
-        recovered=crop(noisy,region.core).float()+sigma.reshape(-1,1,1,1,1)*result.prediction.float()
-        recon_items=frame_error(recovered,crop(clean,region.core),weights)
-        recon_loss=recon_items.mean()
-        loss=(1-recon_weight)*pred_loss+recon_weight*recon_loss
-        scaled=fraction*loss*backward_scale
-        retain=shared_graph and index+1<len(plan.regions)
+    for group_index,group in enumerate(groups):
+        prediction=forward(group.members[0][1])
+        group_loss=None
+        for index,region in group.members:
+            fraction=region.core.tokens/plan.full_tokens
+            result=core_result(prediction,crop(target,region.input),region,time,weights)
+            if debug_prediction is not None:
+                core=region.core
+                debug_prediction[...,2*core.top:2*core.bottom,2*core.left:2*core.right]=result.prediction[:1].detach().float().cpu()
+                if debug_null is not None:
+                    debug_null[...,2*core.top:2*core.bottom,2*core.left:2*core.right]=null_cores[index][:1].detach().float().cpu()
+            proxy=SimpleNamespace(config=trainer.config,log_extra_metric=lambda k,v:metrics.__setitem__(k,metrics.get(k,0.)+fraction*v))
+            pred_loss,per_item=guidance_loss(proxy,result,null_cores[index] if null_cores else None,
+                sigma,weights,condition,selection,selected,effective_scale_override=effective)
+            recovered=crop(noisy,region.core).float()+sigma.reshape(-1,1,1,1,1)*result.prediction.float()
+            recon_items=frame_error(recovered,crop(clean,region.core),weights)
+            recon_loss=recon_items.mean()
+            loss=(1-recon_weight)*pred_loss+recon_weight*recon_loss
+            term=fraction*loss
+            group_loss=term if group_loss is None else group_loss+term
+            totals+=fraction*torch.stack((loss.detach(),pred_loss.detach(),recon_loss.detach()))
+            pred_items+=fraction*per_item.detach()
+            loss_items+=fraction*((1-recon_weight)*per_item+recon_weight*recon_items).detach()
+            del result,loss,term,recovered,recon_items,pred_loss,per_item,recon_loss
+        scaled=group_loss*backward_scale
+        retain=shared_graph and group_index+1<len(groups)
         with timing.measure("backward"):
             if getattr(trainer,"use_grad_scaler",False):trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
             else:scaled.backward(retain_graph=retain)
-        totals+=fraction*torch.stack((loss.detach(),pred_loss.detach(),recon_loss.detach()))
-        pred_items+=fraction*per_item.detach()
-        loss_items+=fraction*((1-recon_weight)*per_item+recon_weight*recon_items).detach()
-        del prediction,result,loss,scaled,recovered,recon_items,pred_loss,per_item,recon_loss
+        del prediction,group_loss,scaled
     trainer._last_loss_per_sample=pred_items
     if getattr(trainer,"_collect_concept_sample_loss",False):trainer._pending_concept_sample_loss=loss_items
     for name,value in metrics.items():trainer.log_extra_metric(name,value)
-    timing.finish(plan,trainer.transformer)
+    timing.finish(plan,trainer.transformer,groups=groups)
     from .training_debug import save_debug
     save_debug(trainer,debug_save_path,clean=clean,noisy=noisy,target=target,prediction=debug_prediction,
         sigma=sigma,frame_weights=weights,loss=totals[0],recon_loss=totals[2],unconditional=debug_null,

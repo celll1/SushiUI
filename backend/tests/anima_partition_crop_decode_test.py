@@ -65,9 +65,13 @@ def test_core_context_one_decode_and_aux_scaling(monkeypatch,count):
     gradient=trainer.transformer.scale.grad.clone()
     assert len(bounds)==1 and len(rectangles)==2
     assert rectangles[0]==rectangles[1]
-    selected=next(r for r in plan.regions if r.input==trainer.transformer.calls[-1])
+    with torch.random.fork_rng(devices=[]):
+        torch.set_rng_state(state)
+        probabilities=torch.tensor([r.core.tokens for r in plan.regions],dtype=torch.float64)
+        selected=plan.regions[int(torch.multinomial(probabilities,1))]
     core=selected.core_in_input
     assert bounds[0]==(2*core.top,2*core.bottom,2*core.left,2*core.right)
+    assert selected.input==trainer.transformer.calls[-1]
     rect=rectangles[0]
     assert bounds[0][0]<=rect.y0<rect.y1<=bounds[0][1]
     assert bounds[0][2]<=rect.x0<rect.x1<=bounds[0][3]

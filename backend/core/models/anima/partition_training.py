@@ -180,6 +180,12 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         probabilities = torch.tensor([r.core.tokens for r in regions], dtype=torch.float64)
         selected_region = regions.pop(int(torch.multinomial(probabilities, 1)))
         regions.append(selected_region)
+    from core.training.partition import group_partition_inputs, can_share_partition_inputs
+    groups = list(group_partition_inputs(regions, share=can_share_partition_inputs(model, trainer.config)))
+    if selected_region is not None:
+        selected_group = next(group for group in groups if any(r is selected_region for _, r in group.members))
+        groups.remove(selected_group)
+        groups.append(selected_group)
     with partition_scope(model, trainer.config):
         checkpoint_blocks = sum(block.gradient_checkpoint_mode != "none" for block in model.blocks) if model.training else 0
         # Guidance-target teacher over every region first, so the extrapolation
@@ -197,8 +203,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                     trainer, int(rows.numel()), clean.device, trainer.training_dtype)
                 row_noisy, row_noise = noisy[rows], noise[rows]
                 uncond = torch.zeros_like(target)
-                for region in plan.regions:
-                    local = crop(row_noisy, region.input)
+                for group in groups:
+                    local = crop(row_noisy, group.input)
                     context = (torch.autocast(device_type=clean.device.type, dtype=trainer.training_dtype)
                                if trainer.mixed_precision else nullcontext())
                     with torch.no_grad(), timing.measure("forward"), context:
@@ -207,18 +213,19 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                             padding_mask=local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
                             target_input_ids=null_aux["t5_input_ids"],
                             target_attention_mask=null_aux["t5_attn_mask"],
-                            source_attention_mask=null_aux["source_mask"], partition_box=region.input,
+                            source_attention_mask=null_aux["source_mask"], partition_box=group.input,
                             partition_full_latents=row_noisy.unsqueeze(2),
                             partition_full_noise=row_noise.unsqueeze(2),
                             **prediction_kwargs,
-                            **noise_kwargs(model, crop(row_noise, region.input)))
-                    box = region.core
-                    uncond[rows, :, 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
-                        crop(prediction.squeeze(2), region.core_in_input).to(uncond.dtype)
+                            **noise_kwargs(model, crop(row_noise, group.input)))
+                    for _, region in group.members:
+                        box = region.core
+                        uncond[rows, :, 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
+                            crop(prediction.squeeze(2), region.core_in_input).to(uncond.dtype)
                     del prediction
                 effective = _guidance.effective_scale(trainer, guidance_plan, target, uncond, sigma)
-        for index, region in enumerate(regions):
-            local = crop(noisy, region.input)
+        for index, group in enumerate(groups):
+            local = crop(noisy, group.input)
             context = (torch.autocast(device_type=clean.device.type, dtype=trainer.training_dtype)
                        if trainer.mixed_precision else nullcontext())
             with timing.measure("forward"), context:
@@ -226,62 +233,66 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                     x=local.unsqueeze(2), timesteps=sigma, context=prompt_embeds,
                     padding_mask=local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
                     target_input_ids=aux["t5_input_ids"], target_attention_mask=aux["t5_attn_mask"],
-                    source_attention_mask=aux["source_mask"], partition_box=region.input,
+                    source_attention_mask=aux["source_mask"], partition_box=group.input,
                     partition_full_latents=noisy.unsqueeze(2), partition_full_noise=noise.unsqueeze(2),
                     **prediction_kwargs,
-                    **noise_kwargs(model, crop(noise, region.input)))
+                    **noise_kwargs(model, crop(noise, group.input)))
             if prediction.ndim != 5 or prediction.shape[2] != 1:
                 raise ValueError("Anima partition prediction must be a singleton image frame")
             local_prediction = prediction.squeeze(2)
-            prediction = crop(local_prediction, region.core_in_input)
-            expected = crop(target, region.core)
-            if prediction.shape != expected.shape:
-                raise ValueError("Anima partition prediction disagrees with its supervised core")
-            if stitched is not None:
-                box = region.core
-                stitched[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = prediction[:1].detach().float().cpu()
-            if uncond is None:
-                per_item = (prediction.float() - expected.float()).square().mean((1, 2, 3))
-            else:
-                per_item, normal, guided = _guidance.objective(
-                    prediction, expected, crop(uncond, region.core), sigma, guidance_plan.condition,
-                    mix=guidance_plan.mix, guide_scale_override=effective, reduction="none")
-                guidance_totals += region.core.tokens / plan.full_tokens * torch.stack((normal, guided))
-            with torch.set_grad_enabled(weight > 0):
-                recovered = prediction.float() if clean_head else crop(noisy, region.core).float() - sigma_view.float() * prediction.float()
-                recon_items = (recovered - crop(clean, region.core).float()).square().mean((1, 2, 3))
-                debug_recon += region.core.tokens / plan.full_tokens * recon_items.mean().detach()
-                del recovered
-            combined = (1 - weight) * per_item + weight * recon_items
-            fraction = region.core.tokens / plan.full_tokens
-            region_loss = combined.mean() * fraction
-            aux_loss = None
-            if region is selected_region:
-                box = region.core_in_input
-                aux_loss, _ = compute_crop_decode_loss(
-                    trainer, velocity_from_clean(local_prediction,local,sigma,diagnostic=True) if clean_head else local_prediction,
-                    local, sigma, crop(clean, region.input),
-                    noise_process="flow", prediction_target="velocity",
-                    noise_scheduler=getattr(trainer, "noise_scheduler", None), velocity_sign="eps_minus_x0",
-                    predicted_latent=local_prediction.float() if clean_head else local.float() - sigma_view.float() * local_prediction.float(),
-                    main_loss=combined.mean(),
-                    crop_bounds=(2*box.top, 2*box.bottom, 2*box.left, 2*box.right))
-                if aux_loss is not None:
-                    # Area-proportional selection already weights this auxiliary estimator.
-                    region_loss = region_loss + aux_loss
-            scaled = region_loss * backward_scale
-            retain = shared_graph and index + 1 < len(plan.regions)
+            group_loss = None
+            for _, region in group.members:
+                prediction = crop(local_prediction, region.core_in_input)
+                expected = crop(target, region.core)
+                if prediction.shape != expected.shape:
+                    raise ValueError("Anima partition prediction disagrees with its supervised core")
+                if stitched is not None:
+                    box = region.core
+                    stitched[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = prediction[:1].detach().float().cpu()
+                if uncond is None:
+                    per_item = (prediction.float() - expected.float()).square().mean((1, 2, 3))
+                else:
+                    per_item, normal, guided = _guidance.objective(
+                        prediction, expected, crop(uncond, region.core), sigma, guidance_plan.condition,
+                        mix=guidance_plan.mix, guide_scale_override=effective, reduction="none")
+                    guidance_totals += region.core.tokens / plan.full_tokens * torch.stack((normal, guided))
+                with torch.set_grad_enabled(weight > 0):
+                    recovered = prediction.float() if clean_head else crop(noisy, region.core).float() - sigma_view.float() * prediction.float()
+                    recon_items = (recovered - crop(clean, region.core).float()).square().mean((1, 2, 3))
+                    debug_recon += region.core.tokens / plan.full_tokens * recon_items.mean().detach()
+                    del recovered
+                combined = (1 - weight) * per_item + weight * recon_items
+                fraction = region.core.tokens / plan.full_tokens
+                region_loss = combined.mean() * fraction
+                aux_loss = None
+                if region is selected_region:
+                    box = region.core_in_input
+                    aux_loss, _ = compute_crop_decode_loss(
+                        trainer, velocity_from_clean(local_prediction,local,sigma,diagnostic=True) if clean_head else local_prediction,
+                        local, sigma, crop(clean, region.input),
+                        noise_process="flow", prediction_target="velocity",
+                        noise_scheduler=getattr(trainer, "noise_scheduler", None), velocity_sign="eps_minus_x0",
+                        predicted_latent=local_prediction.float() if clean_head else local.float() - sigma_view.float() * local_prediction.float(),
+                        main_loss=combined.mean(),
+                        crop_bounds=(2*box.top, 2*box.bottom, 2*box.left, 2*box.right))
+                    if aux_loss is not None:
+                        # Area-proportional selection already weights this auxiliary estimator.
+                        region_loss = region_loss + aux_loss
+                group_loss = region_loss if group_loss is None else group_loss + region_loss
+                totals += torch.stack((region_loss.detach(), fraction * per_item.mean().detach(),
+                                      fraction * recon_items.mean().detach()))
+                pred_items += fraction * per_item.detach()
+                loss_items += fraction * combined.detach()
+                del prediction, expected, per_item, combined, recon_items, region_loss, aux_loss
+            scaled = group_loss * backward_scale
+            retain = shared_graph and index + 1 < len(groups)
             with timing.measure("backward"):
                 if getattr(trainer, "use_grad_scaler", False):
                     trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
                 else:
                     scaled.backward(retain_graph=retain)
-            totals += torch.stack((region_loss.detach(), fraction * per_item.mean().detach(),
-                                  fraction * recon_items.mean().detach()))
-            pred_items += fraction * per_item.detach()
-            loss_items += fraction * combined.detach()
-            del prediction, local_prediction, expected, per_item, combined, scaled, recon_items, region_loss, aux_loss
-    timing.finish(plan, checkpoint_blocks)
+            del local_prediction, group_loss, scaled
+    timing.finish(plan, checkpoint_blocks, groups=groups)
     if uncond is not None:
         normal, guided = guidance_totals.tolist()
         trainer.log_extra_metric(_guidance.PREFIX + "normal", normal)

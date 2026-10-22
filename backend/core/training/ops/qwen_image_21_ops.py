@@ -824,6 +824,9 @@ def train_step_partitioned_backward(
     exposure_total = (torch.zeros(batch, device=trainer.device, dtype=torch.float32)
                       if getattr(trainer, "_collect_concept_sample_loss", False) else None)
     positions_by_box = {}
+    from core.training.partition import group_partition_inputs, can_share_partition_inputs
+    groups = group_partition_inputs(plan.regions,
+        share=can_share_partition_inputs(trainer.transformer, trainer.config))
 
     from core.models.qwen_image_21.vae_alignment import estimated_grid
     full_estimate = estimated_grid(trainer.transformer, noisy_grid, sigma)
@@ -875,14 +878,15 @@ def train_step_partitioned_backward(
         cap = _extrapolation_cap(trainer) if guidance is not None else 0.0
         if cap > 0 and bool(guided_mask.any()):
             # All cores share one image-level cap; reuse the detached uncond forwards.
-            cached_uncond_cores = []
+            cached_uncond_cores = [None] * len(plan.regions)
             distance_squared = torch.zeros(batch, device=trainer.device, dtype=torch.float32)
             indices = guided_mask.nonzero(as_tuple=True)[0]
             if cuda_timing:
                 null_start, null_end = torch.cuda.Event(enable_timing=True), torch.cuda.Event(enable_timing=True)
                 null_start.record(torch.cuda.current_stream(trainer.device))
             with torch.no_grad():
-                for region in plan.regions:
+                for group in groups:
+                    region = group.members[0][1]
                     if trainer.mixed_precision:
                         with torch.autocast(device_type=trainer.device.type, dtype=trainer.training_dtype):
                             value = forward_region(region, guidance[0][indices], guidance[1][indices], indices)
@@ -890,24 +894,27 @@ def train_step_partitioned_backward(
                         value = forward_region(region, guidance[0][indices], guidance[1][indices], indices)
                     value = value[:, -region.input.tokens:].reshape(
                         indices.shape[0], region.input.height, region.input.width, channels)
-                    selected_core = flatten_region(value, region.core_in_input)
-                    core_uncond = selected_core.new_zeros(batch, region.core.tokens, channels)
-                    core_uncond[indices] = selected_core
-                    cached_uncond_cores.append(core_uncond)
-                    core_target = flatten_region(target_grid, region.core)
-                    distance_squared += region.core.tokens / plan.full_tokens * (
-                        sigma.float().view(-1, 1, 1) * (core_target.float() - core_uncond.float())
-                    ).square().flatten(1).mean(1)
-                    del value, selected_core, core_target
+                    for region_index, region in group.members:
+                        selected_core = flatten_region(value, region.core_in_input)
+                        core_uncond = selected_core.new_zeros(batch, region.core.tokens, channels)
+                        core_uncond[indices] = selected_core
+                        cached_uncond_cores[region_index] = core_uncond
+                        core_target = flatten_region(target_grid, region.core)
+                        distance_squared += region.core.tokens / plan.full_tokens * (
+                            sigma.float().view(-1, 1, 1) * (core_target.float() - core_uncond.float())
+                        ).square().flatten(1).mean(1)
+                        del selected_core, core_target
+                    del value
             if cuda_timing:
                 null_end.record(torch.cuda.current_stream(trainer.device))
                 null_end.synchronize()
                 forward_ms += null_start.elapsed_time(null_end)
             effective_scale = _capped_guidance_scale(sigma, guidance, distance_squared, cap)
             _log_extrapolation_cap(trainer, sigma, guidance, guided_mask, distance_squared, effective_scale)
-        for region_index, region in enumerate(plan.regions):
+        for group_index, group in enumerate(groups):
+            region = group.members[0][1]
             input_tokens = region.input.tokens
-            total_input_tokens += input_tokens
+            total_input_tokens += input_tokens * len(group.members)
             tile = flatten_region(noisy_grid, region.input)
             tile_target = flatten_region(target_grid, region.input)
 
@@ -942,57 +949,66 @@ def train_step_partitioned_backward(
             prediction = prediction[:, -input_tokens:].reshape(
                 batch, region.input.height, region.input.width, channels
             )
-            target_tile_grid = tile_target.reshape_as(prediction)
-            local = region.core_in_input
-            core_prediction = flatten_region(prediction, local)
-            core_target = flatten_region(target_tile_grid, local)
-            if debug_prediction_grid is not None:
-                core = region.core
-                debug_prediction_grid[core.top:core.bottom, core.left:core.right] = (
-                    core_prediction[0].detach().float().reshape(
-                        core.height, core.width, channels
-                    ).cpu()
-                )
-            core_fraction = region.core.tokens / plan.full_tokens
-            exposure_losses = [] if exposure_total is not None else None
-            if guidance is None or not bool(guided_mask.any()):
-                core_loss = F.mse_loss(core_prediction.float(), core_target.float())
-                if exposure_losses is not None:
-                    exposure_losses.append(_per_image_mse(core_prediction, core_target))
-            else:
-                core_uncond = (cached_uncond_cores[region_index] if cached_uncond_cores is not None
-                               else flatten_region(uncond_prediction, local))
-                if debug_uncond_grid is not None:
+            group_loss = None
+            for region_index, region in group.members:
+                target_tile_grid = tile_target.reshape_as(prediction)
+                local = region.core_in_input
+                core_prediction = flatten_region(prediction, local)
+                core_target = flatten_region(target_tile_grid, local)
+                if debug_prediction_grid is not None:
                     core = region.core
-                    debug_uncond_grid[core.top:core.bottom, core.left:core.right] = (
-                        core_uncond[0].detach().float().reshape(core.height, core.width, channels).cpu()
+                    debug_prediction_grid[core.top:core.bottom, core.left:core.right] = (
+                        core_prediction[0].detach().float().reshape(
+                            core.height, core.width, channels
+                        ).cpu()
                     )
-                core_loss, normal_loss, guided_loss = _guidance_loss(
-                    core_prediction, core_target, core_uncond, sigma, guidance, selection, exposure_losses,
-                    guide_scale_override=effective_scale,
-                )
-                normal_loss_total += core_fraction * normal_loss
-                guided_loss_total += core_fraction * guided_loss
-                del core_uncond, uncond_prediction
-            core_noisy = flatten_region(noisy_grid, region.core)
-            core_clean = flatten_region(clean_grid, region.core)
-            with torch.set_grad_enabled(recon_weight > 0):
-                core_predicted_clean = core_noisy.float() - sigma.float().view(-1, 1, 1) * core_prediction.float()
-                core_recon_loss = F.mse_loss(core_predicted_clean, core_clean.float())
-            weighted_pred_loss = core_fraction * core_loss
-            weighted_recon_loss = core_fraction * core_recon_loss
-            weighted_loss = (1 - recon_weight) * weighted_pred_loss + recon_weight * weighted_recon_loss
-            if exposure_total is not None:
-                exposure_total += core_fraction * (
-                    (1 - recon_weight) * exposure_losses[0]
-                    + (recon_weight * _per_image_mse(core_predicted_clean, core_clean) if recon_weight else 0)
-                )
+                core_fraction = region.core.tokens / plan.full_tokens
+                exposure_losses = [] if exposure_total is not None else None
+                if guidance is None or not bool(guided_mask.any()):
+                    core_loss = F.mse_loss(core_prediction.float(), core_target.float())
+                    if exposure_losses is not None:
+                        exposure_losses.append(_per_image_mse(core_prediction, core_target))
+                else:
+                    core_uncond = (cached_uncond_cores[region_index] if cached_uncond_cores is not None
+                                   else flatten_region(uncond_prediction, local))
+                    if debug_uncond_grid is not None:
+                        core = region.core
+                        debug_uncond_grid[core.top:core.bottom, core.left:core.right] = (
+                            core_uncond[0].detach().float().reshape(core.height, core.width, channels).cpu()
+                        )
+                    core_loss, normal_loss, guided_loss = _guidance_loss(
+                        core_prediction, core_target, core_uncond, sigma, guidance, selection, exposure_losses,
+                        guide_scale_override=effective_scale,
+                    )
+                    normal_loss_total += core_fraction * normal_loss
+                    guided_loss_total += core_fraction * guided_loss
+                    del core_uncond
+                core_noisy = flatten_region(noisy_grid, region.core)
+                core_clean = flatten_region(clean_grid, region.core)
+                with torch.set_grad_enabled(recon_weight > 0):
+                    core_predicted_clean = core_noisy.float() - sigma.float().view(-1, 1, 1) * core_prediction.float()
+                    core_recon_loss = F.mse_loss(core_predicted_clean, core_clean.float())
+                weighted_pred_loss = core_fraction * core_loss
+                weighted_recon_loss = core_fraction * core_recon_loss
+                weighted_loss = (1 - recon_weight) * weighted_pred_loss + recon_weight * weighted_recon_loss
+                if exposure_total is not None:
+                    exposure_total += core_fraction * (
+                        (1 - recon_weight) * exposure_losses[0]
+                        + (recon_weight * _per_image_mse(core_predicted_clean, core_clean) if recon_weight else 0)
+                    )
 
+                group_loss = weighted_loss if group_loss is None else group_loss + weighted_loss
+                logical_loss_tensor = logical_loss_tensor + weighted_loss.detach()
+                pred_loss_tensor = pred_loss_tensor + weighted_pred_loss.detach()
+                recon_loss_tensor = recon_loss_tensor + weighted_recon_loss.detach()
+                del target_tile_grid, core_prediction, core_target
+                del weighted_loss, weighted_pred_loss, weighted_recon_loss, core_loss
+                del core_noisy, core_clean, core_predicted_clean, core_recon_loss
             if cuda_timing:
                 forward_end.record(torch.cuda.current_stream(trainer.device))
-            scaled_loss = weighted_loss * float(backward_scale)
+            scaled_loss = group_loss * float(backward_scale)
             retain_encoder_graph = bool(encoder_features.grad_fn is not None and
-                                        region_index + 1 < len(plan.regions))
+                                        group_index + 1 < len(groups))
             if trainer.use_grad_scaler:
                 trainer.grad_scaler.scale(scaled_loss).backward(retain_graph=retain_encoder_graph)
             else:
@@ -1002,12 +1018,7 @@ def train_step_partitioned_backward(
                 backward_end.synchronize()
                 forward_ms += forward_start.elapsed_time(forward_end)
                 backward_ms += forward_end.elapsed_time(backward_end)
-            logical_loss_tensor = logical_loss_tensor + weighted_loss.detach()
-            pred_loss_tensor = pred_loss_tensor + weighted_pred_loss.detach()
-            recon_loss_tensor = recon_loss_tensor + weighted_recon_loss.detach()
-            del tile, tile_target, prediction, target_tile_grid, core_prediction, core_target
-            del weighted_loss, weighted_pred_loss, weighted_recon_loss, scaled_loss, core_loss
-            del core_noisy, core_clean, core_predicted_clean, core_recon_loss
+            del tile, tile_target, prediction, uncond_prediction, group_loss, scaled_loss
     finally:
         if original_checkpoint_blocks is None:
             if hasattr(trainer.transformer, "_training_gradient_checkpointing_blocks"):
@@ -1044,6 +1055,8 @@ def train_step_partitioned_backward(
     trainer.log_extra_metric("qwen_partition_count", float(len(plan.regions)))
     trainer.log_extra_metric("qwen_partition_largest_tokens", float(plan.largest_input_tokens))
     trainer.log_extra_metric("qwen_partition_total_input_tokens", float(total_input_tokens))
+    trainer.log_extra_metric("qwen_partition_unique_inputs", float(len(groups)))
+    trainer.log_extra_metric("qwen_partition_executed_input_tokens", float(sum(g.input.tokens for g in groups)))
     if partition_checkpoint_blocks is not None:
         trainer.log_extra_metric(
             "qwen_partition_checkpoint_blocks", float(partition_checkpoint_blocks)

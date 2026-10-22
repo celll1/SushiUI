@@ -214,3 +214,45 @@ Git. The follow-up is paused after acceptance. Private initialization evidence
 and the production step0 seed remain protected for reproducibility and recovery;
 the hardlinked private candidate/initializer is counted only once. No deletion
 is performed.
+
+## Read-only production speed diagnosis
+
+The owner reported recent6.67s/iteration and average4.50s/iteration. Run185 is
+still BS4 with1024/1280/1536 resolution buckets, so nominal BS4 conversion is
+1.67/1.125 seconds per image; partial batches and mixed resolutions prevent a
+matched comparison with the owner's Original-Anima1s/image reference. The UI's
+recent number is a20-second rolling wall-clock rate, not a CUDA kernel timer.
+
+The latest1,200 persisted rows at steps4937–6136 show593 partition updates, all
+with two regions. Partition wall time averages5.5666s (median3.1686s,p90
+11.6739s). Using unsmoothed cumulative epoch elapsed counters from the log,
+successive-step deltas average6.7015s for partition rows and2.3245s for the607
+full-frame rows. This is mixed-resolution observational evidence, not a matched
+benchmark or proof of an exact2.88x partition penalty.
+
+The full CNN/hybrid convolution radius is79 fine tokens, rounded to halo80.
+Rebuilding plans on CPU from saved debug tensor shapes confirms duplicate
+full-canvas inputs:1248x1728 has8,424 tokens in EACH of two regions;
+2208x1056 has9,108 EACH;1536x1440 has8,640 EACH. A960x2400 example has
+9,000+8,880 inputs for9,000 full tokens (1.987x). Of593 persisted partition
+rows,572 report equal input-token counts for both regions; equal counts alone
+are not proof of identical boxes, so full duplication is asserted only for the
+reconstructed geometry examples. Plans use the saved topology/config; the exact
+historical split RNG positions were not retained in this reconstruction.
+
+The execution loop independently forwards/backwards each expanded input and
+uses only its loss core. It therefore repeats nearly/full-canvas DiT/CNN work
+when halo expansion defeats the split. This is a concrete avoidable execution
+cost, rather than evidence that the narrow CNN inherently costs as much as the
+removed high-N DiT work. Activation offload is recorded for only2/1,200 updates
+and0/593 partition updates, so it does not explain this window's partition cost.
+No GPU profiling process or production configuration/lifecycle change was made.
+
+The first correction should share computation for identical expanded inputs
+and combine their core-weighted losses before backward, preserving global
+adapter application, positions and objective. Simply disabling partitions or
+raising the threshold can remove the trained partition-only global adapter
+from those forwards. A later cost-aware policy should compare actual expanded
+input work and measured peak memory against full-frame execution, then validate
+same-checkpoint forward/gradient parity and matched BS4 timing at all resolutions.
+No speedup is claimed until that correction is implemented and measured.

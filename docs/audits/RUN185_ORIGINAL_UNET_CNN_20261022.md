@@ -32,7 +32,7 @@ and start fresh from Original Anima with the new U-Net/compact-CNN conversion.
 Adapter learning is explicitly enabled. Run184 itself remains stopped153785.
 Initialization, native reload and both discarded GPU canaries are accepted.
 Run185 was created and its single start request accepted at08:51JST. It is
-initializing; a new finite training update has not yet been confirmed.
+confirmed training at512 new updates as of09:41JST; startup acceptance is complete.
 
 The first private initialization stopped BEFORE calibration because its assertion
 assumed the current default preset still meant6F16C6F. The retry builds that
@@ -156,7 +156,7 @@ Only repository-venv private scripts changed; syntax and real-import checks pass
 without CUDA for their import path. GPU checks are separate unstubbed processes.
 No backend/API/frontend implementation changes or serving builds are involved.
 
-## Production creation and pending startup
+## Production creation and initial startup snapshot
 
 The copy is run185, `Anima_Original_UNet6F16C6F_CNN256`. All requested settings
 and the sample configuration echo exactly. The response-only `run_id` is excluded
@@ -177,3 +177,40 @@ duplicate lifecycle action or further GPU probe is authorized by that follow-up.
 Actual production adapter optimizer-group and new finite-step evidence remain
 its acceptance conditions. The process's stale step0/null fields do not prove
 success. Initializer/calibration evidence is retained while startup is pending.
+
+## Production startup acceptance
+
+At2026-10-22T00:41:03UTC (09:41JST), one read-only status snapshot reports
+run185 running at top-level step512, loss0.08441162109375 and LR7.5e-7.
+This is new production progress from step0, beyond the200-update warmup.
+The phase still says latent_cache40/596 and process_status still reports0/null;
+those ancillary fields do not negate the new top-level training updates.
+The concept-order planner recomputed3,801,426 total steps; the initial estimate
+was not forced back onto the fresh plan.
+
+The actual production log names the accepted step0 initializer, Original Anima
+companions, AnimaFlowMatchScheduler with16 latent channels, FP32 weights/BF16
+compute and the intended token-grid24 mask0–17/22–27. Saved topology and all
+run185 params/sample match the prestart snapshot exactly:6F16C6F, SDXL-like,
+adaptive_parent_v1 and independent high-N CNN256; no VAE swap/latent refiner.
+The LLM adapter is explicitly trainable. The optimizer has four groups, with
+group3 owning118 adapter tensors (134.66M parameters) at2e-7, exactly once;
+the other three group rates are7.5e-7. Both adapter flags remain true.
+This confirms production optimizer inclusion and warmup completion; the earlier
+discarded canaries supply direct gradient evidence, not a claim that the current
+in-memory production gradients were inspected.
+
+The runner also emits a ddpm/epsilon mismatch diagnostic because
+ModelLoader.detect_prediction_config falls through for Anima. That inference
+does not describe this run's effective objective: params explicitly request
+flow/velocity, the loaded scheduler is flow matching, and Anima's native train
+step uses noise minus clean latents. No model/head/loss change was made during
+startup confirmation. This diagnostic-inference limitation remains unfixed here.
+
+Run184 is still stopped153785, with its params/sample unchanged. No duplicate
+start, new GPU probe, server restart or configuration change occurred during
+confirmation. Startup evidence is saved privately; only this text audit enters
+Git. The follow-up is paused after acceptance. Private initialization evidence
+and the production step0 seed remain protected for reproducibility and recovery;
+the hardlinked private candidate/initializer is counted only once. No deletion
+is performed.

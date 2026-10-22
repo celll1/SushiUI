@@ -214,12 +214,15 @@ class LayerOffloadConductor:
     def _release_if_ready(self, layer_idx: int) -> bool:
         if layer_idx not in self._backward_seen or not self._all_updates_applied(layer_idx):
             return False
+        self._release_completed_layer(layer_idx)
+        return True
+
+    def _release_completed_layer(self, layer_idx: int) -> None:
         self.engine.release(layer_idx, dirty=bool(self._trainable[layer_idx]))
         self.layer_states[layer_idx] = "cpu"
         self._backward_seen.discard(layer_idx)
         self._recompute_seen.discard(layer_idx)
         self._update_fences[layer_idx].reset()
-        return True
 
     def _try_release_ready_layers(self) -> None:
         for layer_idx in tuple(self._backward_seen):
@@ -279,6 +282,10 @@ class LayerOffloadConductor:
 
     def finish_backward(self) -> None:
         """Release groups stepped after autograd and reject stale GPU layers."""
+        # Frozen-input output hooks can precede replay; release frozen tails after autograd.
+        for layer_idx in tuple(self._backward_seen):
+            if not self._trainable[layer_idx]:
+                self._release_completed_layer(layer_idx)
         self._try_release_ready_layers()
         if self._backward_seen:
             pending = sorted(self._backward_seen)
@@ -310,6 +317,10 @@ class LayerOffloadConductor:
         """Tensor ownership excluded from ordinary model device moves."""
         return {id(tensor) for idx in self.swappable
                 for _,_,tensor in self._owned_tensors(self.layers[idx])}
+
+    def invalidate_cached_weights(self) -> None:
+        self.flush()
+        self.engine.invalidate_cache()
 
     def park_device_slots(self) -> None:
         self.flush()

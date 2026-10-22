@@ -29,7 +29,7 @@ from core.prompts.processors import PromptEditingProcessor
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
-from core.pipeline_backends import ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
+from core.pipeline_backends import Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin
 
 LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 
@@ -37,6 +37,7 @@ LAST_MODEL_CONFIG_FILE = Path("last_model.json")
 # of the component-dict architectures, shared by the model-reload cleanup and by
 # release_gpu_memory(): a new architecture is listed here once.
 ARCH_COMPONENT_SETS = (
+    ("iris_3b_components", "Iris-3B", "is_iris_3b_model"),
     ("zimage_components", "Z-Image", "is_zimage_model"),
     ("flux2_components", "FLUX.2", "is_flux2_model"),
     ("anima_components", "Anima", "is_anima_model"),
@@ -139,7 +140,7 @@ def offload_component_to_cpu(name: str, component, released: List[tuple]) -> int
     return nbytes
 
 
-class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
+class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, Ideogram4Mixin, MiniT2IMixin, Krea2Mixin, QwenImage21Mixin, MingImage01Mixin, LTX2Mixin, AceStepMixin, MiniMaxH3Mixin, MiniMaxMusic3Mixin, SenseNovaMixin, SenseNovaSDXLChimeraMixin, YuE2Mixin):
     def __init__(self):
         self.txt2img_pipeline: Optional[StableDiffusionPipeline] = None
         self.img2img_pipeline: Optional[StableDiffusionImg2ImgPipeline] = None
@@ -194,6 +195,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         self.is_ideogram4_model: bool = False
 
         # MiniT2I components (pixel-space MM-JiT + FLAN-T5, NO VAE). Flow matching, x0 pred.
+        self.iris_3b_components: Optional[Dict[str, Any]] = None
+        self.is_iris_3b_model = False
         self.minit2i_components: Optional[Dict[str, Any]] = None
         self.is_minit2i_model: bool = False
 
@@ -295,6 +298,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         generation request.  Returns one of:
           "flux2", "zimage", "sdxl", "sd15", or "unknown".
         """
+        if self.is_iris_3b_model:
+            return "iris_3b"
         if self.is_flux2_model:
             return "flux2"
         if self.is_zimage_model:
@@ -718,6 +723,21 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
                 self._save_last_model(source_type, source, pipeline_type)
 
                 print("[Pipeline] FLUX.2 model loaded successfully")
+                return
+
+            if isinstance(model_result, dict) and model_result.get("type") == "iris_3b":
+                from core.models.iris_3b.residual_unet import generation_model_info
+                self.iris_3b_components = model_result
+                self.is_iris_3b_model = True
+                self.current_model = model_id
+                self.current_attention_type = "normal"
+                self.current_model_info = {
+                    "source_type": source_type, "source": source, "type": "iris_3b",
+                    "is_v_prediction": False, "generation_available": True,
+                    "latent_channels": 3, "vae_type": "none", "vae_scale_factor": 1,
+                    **generation_model_info(model_result["transformer"]),
+                }
+                self._save_last_model(source_type, source, pipeline_type)
                 return
 
             # Check if Anima (must come before Z-Image since both have "transformer")
@@ -2177,13 +2197,17 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             torch.cuda.empty_cache()
 
     def load_override_te(self, te_path: Optional[str]):
-        """Swap the text encoder for SD1.5/SDXL (idempotent).
+        """Swap the text encoder for SD1.5/SDXL/Iris (idempotent).
 
         Two sound cases (FABLE decision): (1) a custom-TE checkpoint
         (``pipeline._sushi_te`` present) reloads its encoder body from ``te_path``
         via ``te_registry.load_te`` while the trained bridge adapters stay; (2) a
         stock CLIP encoder is substituted. ``te_path`` None RESTORES the original.
         """
+        if self.is_iris_3b_model:
+            from core.models.iris_3b.encoder_override import select_encoder
+            select_encoder(self, te_path)
+            return
         if not te_path:
             self._restore_override_te()
             return
@@ -4345,7 +4369,7 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         Returns:
             tuple: (image, actual_seed, actual_ancestral_seed). `image` is a raw
             torch.Tensor (the pre-unscale final latent) instead of a PIL.Image
-            when params["loop_decode"] == "none" (SD1.5/SDXL legacy path only,
+            when params["loop_decode"] == "none" (SD1.5/SDXL latent or Iris RGB,
             see custom_sampling_loop's Stage-3 site) -- callers must check
             isinstance(image, Image.Image) before treating it as a decoded image.
             Ming returns a request-owned MingGenerationOutput with all ordered
@@ -4390,6 +4414,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             return self._generate_txt2img_ideogram4(params, progress_callback, step_callback)
 
         # MiniT2I handling (pixel-space MM-JiT)
+        if self.is_iris_3b_model:
+            return self._generate_txt2img_iris_3b(params, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_txt2img_minit2i(params, progress_callback, step_callback)
         if self.is_krea2_model:
@@ -5066,7 +5092,7 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         Returns:
             tuple: (image, actual_seed, actual_ancestral_seed). `image` is a raw
             torch.Tensor (pre-unscale final latent) instead of a PIL.Image when
-            params["loop_decode"] == "none" (SD1.5/SDXL legacy path only) --
+            params["loop_decode"] == "none" (SD1.5/SDXL latent or Iris RGB) --
             see generate_txt2img's docstring for the same contract.
         """
         self._validate_qwen_partition_arch(params)
@@ -5082,11 +5108,13 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         self._flatten_in_loop_min_region = float(params.get("flatten_in_loop_min_region", 0.02) or 0.02)
         self._vae_drift_correction = bool(params.get("vae_drift_correction", False))
 
-        # Loop-generation latent passthrough (input_latent_id) is only wired
-        # into the legacy SD1.5/SDXL path below (custom_img2img_sampling_loop's
-        # init_latents_override). Refuse it up front for every other
-        # architecture rather than dispatching into a handler that expects a
-        # real PIL image and would fail deep inside with a confusing error.
+        if params.get("input_latent_id") and not self.is_iris_3b_model:
+            from core.inference.latent_cache import get_latent
+            cached=get_latent(params["input_latent_id"])
+            if cached is not None and cached[1].get("kind")=="iris_rgb_v1":
+                from api.error_handlers import ValidationError
+                raise ValidationError("Iris RGB loop input cannot be used as a VAE latent")
+        # Iris dispatch below owns its typed RGB cache input.
         if params.get("input_latent_id") and (
             self.is_zimage_model or self.is_flux2_model or self.is_anima_model
             or self.is_lens_model or self.is_ideogram4_model or self.is_minit2i_model
@@ -5096,7 +5124,7 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         ):
             from api.error_handlers import ValidationError
             raise ValidationError(
-                "input_latent_id (loop latent passthrough) is only supported for SD1.5/SDXL models",
+                "input_latent_id (loop latent passthrough) is only supported for SD1.5/SDXL and Iris models",
                 detail="The currently loaded model architecture does not support latent-passthrough "
                        "img2img; upload an image instead, or use loop_decode='cheap' for lower-cost "
                        "intermediate loop steps.",
@@ -5121,6 +5149,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
         if self.is_ideogram4_model:
             return self._generate_img2img_ideogram4(params, init_image, progress_callback, step_callback)
 
+        if self.is_iris_3b_model:
+            return self._generate_img2img_iris_3b(params, init_image, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_img2img_minit2i(params, init_image, progress_callback, step_callback)
         if self.is_krea2_model:
@@ -5893,6 +5923,8 @@ class DiffusionPipelineManager(ZImageMixin, Flux2Mixin, AnimaMixin, LensMixin, I
             return self._generate_inpaint_ideogram4(params, init_image, mask_image, progress_callback, step_callback)
 
         # MiniT2I inpaint (repaint approach)
+        if self.is_iris_3b_model:
+            return self._generate_inpaint_iris_3b(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_minit2i_model:
             return self._generate_inpaint_minit2i(params, init_image, mask_image, progress_callback, step_callback)
         if self.is_krea2_model:

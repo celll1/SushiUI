@@ -65,6 +65,78 @@ tags:
     description: Developer-mode diagnostics (VRAM inspection)
 
 paths:
+  /schema/iris-downstream-defaults:
+    get:
+      summary: Iris depth and restoration defaults
+      responses:
+        '200':
+          description: Canonical defaults
+          content:
+            application/json:
+              schema:
+                type: object
+  /generate/iris-downstream:
+    post:
+      summary: Estimate Iris relative log depth or restore an image
+      description: Uses a local task package and frozen empty prompt. Shares generation
+        status, cancellation and GPU coordination; no loaded T2I model is required.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/IrisDownstreamRequest'
+      responses:
+        '200':
+          description: Saved gallery image and optional raw depth image id
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  image:
+                    type: object
+                  actual_seed:
+                    type: integer
+                  depth_image_id:
+                    type: integer
+                    nullable: true
+                  warnings:
+                    type: array
+                    items:
+                      type: object
+        '400':
+          description: Invalid local task package, image or settings
+        '409':
+          description: Model state busy or cancelled
+        '422':
+          description: Invalid multipart values
+        '500':
+          description: Inference or publication failed
+  /images/{image_id}/iris-depth:
+    get:
+      summary: Download raw Iris relative log depth
+      parameters:
+      - in: path
+        name: image_id
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Float32 NumPy relative log depth, affine-invariant and not metric
+            depth
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '404':
+          description: Gallery image or array not found
+        '403':
+          description: Artifact escapes output directory
   /schema/captioner-batch-defaults:
     get:
       tags: [captioner]
@@ -528,6 +600,7 @@ paths:
               example:
                 _default: { distribution: uniform, min_timestep: 0.0, max_timestep: 1.0 }
                 minit2i: { distribution: logit_normal, mean: -0.8, std: 0.8, min_timestep: 0.0, max_timestep: 1.0 }
+                iris_3b: { distribution: logit_normal, mean: 0.0, std: 1.0, min_timestep: 0.0, max_timestep: 1.0 }
                 krea2: { distribution: uniform, min_timestep: 0.0, max_timestep: 1.0 }
                 qwen_image_21: { distribution: uniform, min_timestep: 0.0, max_timestep: 1.0 }
   /schema/bundle-vae-defaults-by-arch:
@@ -643,6 +716,16 @@ paths:
           output, and the branch stays resident instead of being offloaded with
           its block), `"offloaded"` (the branch is recursively packed with its
           block), or `"not_applicable"`. Ordinary LoRA is unaffected either way.
+        Native Iris Standard/LLLite ControlNet is accepted by the image-generation
+        routes. Iris reference style uses native RGB references with main-stream GQA
+        capture/injection per evaluation, conditional CFG ownership, step gating, late
+        release and ordered stack/common_concept references. Active style disables
+        Spectrum/FBCache with a warning. Independent style guidance, nonzero reference
+        RoPE offsets and reserved frame RoPE remain unsupported. Iris Reference Guide
+        blends native RGB references after each step; active references disable
+        Spectrum/FBCache with warnings. Iris controls require
+        architecture-bound artifacts, including matching saved U-Net topology.
+
         * `arch_display_names` — architecture id -> its user-facing spelling
           (`sensenova` -> `SenseNova U1.5`). An id with no entry falls back to
           itself.
@@ -682,10 +765,13 @@ paths:
               example:
                 unsupported:
                   sdxl:
-                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Krea 2, LTX-2.3, MiniMax H3, SenseNova U1.5 and Z-Image"
+                    quantized_gemm: "this architecture's checkpoints hold plain floating-point Linear weights; the quantized-GEMM path selection applies only to the weight-only quantized Linear layers used by ACE-Step, Anima, FLUX.2, Ideogram 4, Iris-3B, Krea 2, LTX-2.3, Ming-Image 0.1, MiniMax H3, SenseNova U1.5 and Z-Image"
                   krea2:
                     unet_quantization: "FP8 quantization on this architecture is selected by checkpoint format at load time (bf16 or weight-only FP8 checkpoints); the only per-generation unet_quantization value applied is 'int8', which converts an unquantized transformer in place once per model load"
                 supported_values:
+                  iris_3b:
+                    unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
+                    text_encoder_quantization: [fp8_e4m3fn, fp8_e5m2]
                   krea2:
                     unet_quantization: [int8]
                 feature_params:
@@ -694,8 +780,8 @@ paths:
                 feature_labels:
                   quantized_gemm: "quantized_gemm_mode (quantized GEMM path)"
                   unet_quantization: "unet_quantization"
-                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01]
-                quantized_linear_archs: [acestep, anima, flux2, ideogram4, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
+                runtime_int8_archs: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, iris_3b]
+                quantized_linear_archs: [acestep, anima, flux2, ideogram4, iris_3b, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
   /schema/generation-defaults:
     get:
       summary: Get default parameter values for txt2img/img2img/inpaint generation
@@ -903,7 +989,7 @@ paths:
                     type: object
                     description: >-
                       Architecture name -> the image default keys (`steps`,
-                      `cfg_scale`) that differ from the shared `txt2img`/
+                      `cfg_scale`, `sampler`) that differ from the shared `txt2img`/
                       `img2img`/`inpaint`/`outpaint` base defaults on that
                       architecture.
                     additionalProperties:
@@ -913,6 +999,19 @@ paths:
                       sensenova:
                         steps: 50
                         cfg_scale: 4.0
+                      iris_3b:
+                        steps: 100
+                        cfg_scale: 3.0
+                        sampler: dpmpp_2m
+                  controlnet_preprocessor:
+                    $ref: '#/components/schemas/ControlNetPreprocessorDefaults'
+                  controlnet_preprocessor_ui:
+                    type: object
+                    description: Explicit UI processor choices. Inherits API processor defaults except percentage blur_strength is 1.5; API omission remains kernel-based blur.
+                    additionalProperties: true
+                    example: {low_threshold: 100, high_threshold: 200, down_sampling_rate: 2.0, sharpness: 1.0, kernel_size: 15, blur_strength: 1.5}
+                  controlnet_item:
+                    $ref: '#/components/schemas/ControlNetItemDefaults'
                   lora_item:
                     type: object
                     description: >-
@@ -1062,6 +1161,7 @@ paths:
                     example:
                       _default: {sample_steps: 28, sample_cfg_scale: 7.0}
                       sensenova: {sample_steps: 50, sample_cfg_scale: 4.0}
+                      iris_3b: {sample_steps: 100, sample_cfg_scale: 3.0, sample_sampler: dpmpp_2m}
                   _guidance_loss_defaults_by_arch:
                     type: object
                     description: Architecture -> default guided-loss weight for an omitted request field.
@@ -1212,6 +1312,10 @@ paths:
         **ControlNet usage:**
         - Can upload images directly via `controlnet_images` field
         - Or use base64 encoding in `controlnets` JSON parameter
+        - Uploads match `controlnets` entries one-to-one in list order; do not mix
+          them with base64, input reuse or style-transfer entries.
+        - Iris native Standard and LLLite controls accept RGB or explicit RGBA
+          known-region conditions according to the control artifact. Uploads retain alpha.
       operationId: generateTxt2Img
       requestBody:
         required: true
@@ -3981,11 +4085,19 @@ paths:
                 required: [architecture, streams, base_config_sha256, block_layout_sha256, topology, default_spec, initial_spec, latent_scale_factor, pixel_alignment]
                 properties:
                   architecture: {type: string}
-                  streams: {type: array, items: {type: object}}
+                  streams:
+                    type: array
+                    description: Physical model streams; these may be smaller than the minimum required for configurable U-Net topology.
+                    items:
+                      type: object
+                      required: [name, block_count]
+                      properties:
+                        name: {type: string}
+                        block_count: {type: integer, minimum: 1}
                   hybrid_default_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
                     nullable: true
-                    description: Opt-in experimental hybrid preset for Anima, Ming and Qwen 2.1; does not replace an existing default or inherited checkpoint.
+                    description: Opt-in experimental hybrid preset for Anima, Ming, Qwen 2.1 and Iris-3B; does not replace an existing default or inherited checkpoint.
                   hybrid_candidates:
                     type: array
                     description: Explicit opt-in measured graph candidates for matching native layouts. These contain geometry only, not fitted weights or a quality guarantee; absent or empty when none matches. Existing defaults and inherited checkpoints are unchanged.
@@ -4001,7 +4113,7 @@ paths:
                   initialization:
                     allOf: [{$ref: '#/components/schemas/HybridInitializationRecord'}]
                     nullable: true
-                    description: Validated initialization lineage for Anima, Ming and Qwen. Null means unknown; its weights checksum describes initialization, not subsequent fine-tuning.
+                    description: Validated initialization lineage for Anima, Ming, Qwen and Iris. Null means unknown; its weights checksum describes initialization, not subsequent fine-tuning.
                   base_config_sha256: {type: string}
                   block_layout_sha256: {type: string}
                   topology_sha256: {type: string, nullable: true}
@@ -4014,9 +4126,11 @@ paths:
                   initial_spec:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringSpec'}]
                     nullable: true
-                    description: Explicit single-region starting topology; null for native streams too shallow to contain a U-Net region.
+                    description: Explicit single-region starting topology for custom layouts; selecting configure without a spec still uses default_spec. Null for valid Iris native layouts whose streams cannot satisfy configurable U-Net block-count bounds; model inspection and native generation/training remain available.
                   ming_partition_global:
                     $ref: '#/components/schemas/MingGlobalSummaryInfo'
+                  iris_partition_global:
+                    $ref: '#/components/schemas/IrisGlobalSummaryInfo'
                   parameter_counts:
                     allOf: [{$ref: '#/components/schemas/DiTRewiringParameterCounts'}]
                     nullable: true
@@ -4137,13 +4251,16 @@ paths:
         Reserves the model lifecycle gate before returning. Refuses generation,
         training, adapters, existing rewiring and VAE swap. Parent-token hybrid
         declarations use zero-output additions and are refused by this fitting endpoint.
-        Encodes selected dataset items with native VAE/TE residency, fits only added modules and publishes
-        a new Anima standalone checkpoint or Qwen/Ming package beside the source
+        Encodes selected dataset items with native VAE/TE residency (Iris uses RGB without a VAE), fits only added modules and publishes
+        a new Anima/Iris standalone checkpoint or Qwen/Ming package beside the source
         without overwriting it. Qwen reuses unchanged TE/VAE source assets by reference.
         Restores the loaded native model after completion, cancellation or failure.
         Runtime calibration has no rating filter; callers choose authorized data.
-        This execution binding supports native floating Anima and native floating
-        Qwen split packages and native floating Ming Design/Layer DiTs, including indexed shards.
+        Supports native floating Anima and Qwen split packages, native floating
+        Ming Design/Layer DiTs including indexed shards, plus official Iris packages
+        and single/indexed floating/packed Iris checkpoints. Iris uses native RGB data
+        noising and native DPM++ teacher trajectories, verifies every indexed shard
+        and copies native tensor payloads into a new standalone initialized file.
         Ming copies native component assets into a self-contained package; packed
         conditioner weights are retained. Layer calibration uses a native-generated
         auxiliary canvas and one ordered layer, with the selected image as reference.
@@ -5159,6 +5276,19 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ControlNetInfo'
+              examples:
+                trainedIrisControl:
+                  summary: Native Iris control with a bundled trained decoder
+                  value:
+                    name: iris_control.safetensors
+                    path: iris_control.safetensors
+                    layers: [blocks.0.attn.q_proj_x]
+                    is_lllite: true
+                    exists: true
+                    architecture: iris_3b
+                    input_channels: 3
+                    supports_layer_weights: true
+                    has_text_encoder: true
 
   /controlnet/detect-preprocessor:
     get:
@@ -5200,6 +5330,7 @@ paths:
       tags: [controlnet]
       summary: Preprocess image with ControlNet preprocessor
       operationId: preprocessImage
+      description: Native Iris preview uses the same RGB processing and alpha preservation as generation, with strict detector errors. Legacy previews retain existing fallback semantics.
       requestBody:
         required: true
         content:
@@ -5213,17 +5344,44 @@ paths:
                   format: binary
                 preprocessor:
                   type: string
-                resolution:
-                  type: integer
-                  default: 512
+                native_iris:
+                  type: boolean
+                  default: false
+                low_threshold:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/low_threshold'
+                high_threshold:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/high_threshold'
+                down_sampling_rate:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/down_sampling_rate'
+                sharpness:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/sharpness'
+                kernel_size:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/kernel_size'
+                blur_strength:
+                  $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/blur_strength'
       responses:
         '200':
-          description: Preprocessed image
+          description: PNG preview encoded as a data URL
           content:
-            image/png:
+            application/json:
               schema:
-                type: string
-                format: binary
+                type: object
+                required: [preprocessed_image, preprocessor]
+                properties:
+                  preprocessed_image:
+                    type: string
+                    example: data:image/png;base64,...
+                  preprocessor:
+                    type: string
+                    example: canny
+        '422':
+          description: Invalid form input or native Iris processor failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Legacy preprocessing failed
 
   /taglist/{category}:
     get:
@@ -6418,6 +6576,39 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/TrainingRunCreateRequest'
+            examples:
+              iris_vision_only:
+                summary: Iris Full with only dense Qwen Vision trainable (every item needs references)
+                value:
+                  run_name: iris_vision_only
+                  training_method: full_finetune
+                  base_model_path: models/iris-3b
+                  total_steps: 100
+                  train_unet: false
+                  train_text_encoder: false
+                  train_adapter: false
+                  use_reference_images: true
+                  train_vision_encoder: true
+                  cfg_uncond_drop_rate: 0.0
+                  dataset_configs:
+                    - dataset_id: 1
+                      caption_types: [caption]
+                      filters: {}
+              iris_reference_vision_source:
+                summary: Iris reference conditioning with a separate compatible Qwen Vision source
+                value:
+                  run_name: iris_reference_vision
+                  training_method: full_finetune
+                  base_model_path: models/iris-3b
+                  total_steps: 100
+                  use_reference_images: true
+                  vision_encoder_path: models/qwen3-vl-compatible
+                  train_vision_encoder: false
+                  gradient_routing_ve: true
+                  dataset_configs:
+                    - dataset_id: 1
+                      caption_types: [caption]
+                      filters: {}
       responses:
         '201':
           description: Training run created
@@ -6464,6 +6655,11 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
+                  error_message:
+                    type: string
+                    nullable: true
+                    description: Worker failure diagnostic, preserved by process monitoring. A generic message is used only when the worker saved no diagnostic; restart clears the prior attempt's error.
+                    example: Iris reference adapter frozen Vision identity disagrees
                   warnings:
                     type: array
                     description: |
@@ -6566,7 +6762,8 @@ paths:
         A field the stored YAML does not mention comes back as its
         `TrainingRunCreateRequest` default, except that `lora_rank`,
         `lora_alpha` and `lora_dtype` are reported as `null` for a run whose
-        training method is not `lora`. Either way the returned body validates,
+        training method is neither `lora` nor `relora`. ReLoRA merge/reset settings
+        are restored from `network.relora`. Either way the returned body validates,
         so it is accepted unchanged by `PUT /training/runs/{run_id}`.
       parameters:
         - name: run_id
@@ -6705,7 +6902,7 @@ paths:
         Requires a stopped or completed run with no live training process and
         a complete floating checkpoint with optimizer state. Never substitutes
         the export for a resumable checkpoint. A completed run may retry a
-        failed automatic export. INT8 ConvRot supports Qwen-Image 2.1 and Ming-Image 0.1.
+        failed automatic export. INT8 ConvRot supports Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B.
         Ming emits a six-component native package with a quantized DiT and
         preserved companion components; its U-Net topology is retained.
       parameters:
@@ -6978,7 +7175,8 @@ paths:
   /training/runs/{run_id}/checkpoints/{checkpoint_filename}:
     get:
       tags: [training]
-      summary: Download a checkpoint file
+      summary: Download a checkpoint file or complete checkpoint archive
+      description: Directory checkpoints and complete Iris ReLoRA bundles are returned as ZIP archives. Incomplete or changing Iris bundles return 409; retry after publication completes.
       parameters:
         - name: run_id
           in: path
@@ -6992,12 +7190,40 @@ paths:
             type: string
       responses:
         '200':
-          description: Checkpoint file
+          description: Checkpoint file or ZIP archive with all manifest-listed Iris ReLoRA resume companions
           content:
             application/octet-stream:
               schema:
                 type: string
                 format: binary
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        '400':
+          description: Requested checkpoint is neither a regular file nor a directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Checkpoint path is outside the run output directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Iris ReLoRA bundle is incomplete, changed during export, or failed integrity validation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Checkpoint archive could not be created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Run or checkpoint not found
           content:
@@ -12286,6 +12512,49 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
 components:
+  examples:
+    IrisRGBLoopStarter:
+      summary: "Cache an Iris float RGB result for the next Img2Img loop step"
+      value:
+        prompt: "a red fox"
+        width: 1024
+        height: 1024
+        loop_decode: "none"
+    IrisRGBLoopContinuation:
+      summary: "Continue from Iris cached RGB and publish the final image"
+      value:
+        prompt: "a red fox in fresh snow"
+        input_latent_id: "<latent_id from IrisRGBLoopStarter>"
+        width: 1024
+        height: 1024
+        denoising_strength: 0.5
+        loop_decode: "full"
+    IrisReferenceGuide:
+      summary: "Iris native RGB Reference Guide without a ControlNet artifact"
+      value:
+        prompt: "a red fox"
+        controlnets:
+          - model_path: "__reference_guide__"
+            is_reference_guide: true
+            image_base64: "<reference PNG or JPEG base64>"
+            strength: 0.4
+            start_step: 0
+            end_step: 1000
+            enable_preprocessor: false
+    IrisReferenceStyle:
+      summary: Iris ordered RGB style entry for the controlnets JSON array
+      value:
+        model_path: __style_transfer__
+        strength: 0.75
+        start_step: 0
+        end_step: 1000
+        is_lllite: false
+        is_style_transfer: true
+        enable_preprocessor: false
+        style_adain_strength: 0.6
+        style_combine_mode: stack
+        image_base64: iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAIAAAASFvFNAAAAFElEQVR4nGN0q9jHAAZMEIqBgQEAGnwBgDA4niYAAAAASUVORK5CYII=
+        style_blocks: 12-23
   securitySchemes:
     bearerAuth:
       type: http
@@ -12402,6 +12671,64 @@ components:
         started_at: {type: number}
         finished_at: {type: number, nullable: true}
       additionalProperties: true
+    IrisDownstreamRequest:
+      type: object
+      required:
+      - image
+      - model_path
+      properties:
+        image:
+          type: string
+          format: binary
+        model_path:
+          type: string
+          description: Existing local task package directory
+          example: <PRIVATE_PATH>
+        task:
+          type: string
+          enum:
+          - depth
+          - restoration
+          default: depth
+          example: depth
+        max_side:
+          type: integer
+          minimum: 0
+          maximum: 4096
+          default: 1024
+          example: 1024
+          description: Depth long-side limit; zero preserves source resolution
+        scale:
+          type: number
+          minimum: 0.25
+          maximum: 4
+          default: 4.0
+          example: 4.0
+          description: Restoration output scale after input budget resize
+        color_fix:
+          type: boolean
+          default: true
+          example: true
+          description: Native restoration wavelet color correction
+        attention_type:
+          type: string
+          default: native
+          example: native
+          description: Shared dense attention backend
+        input_short_side:
+          type: integer
+          minimum: 64
+          maximum: 512
+          default: 512
+          example: 512
+          description: Restoration input short-side budget; may downscale uploaded input
+        input_long_side:
+          type: integer
+          minimum: 64
+          maximum: 1024
+          default: 1024
+          example: 1024
+          description: Restoration input long-side budget; may downscale uploaded input
     HybridDiTActivationLayout:
       type: object
       required: [basis, entries, streams]
@@ -12432,7 +12759,7 @@ components:
               peak_phase: {type: string, enum: [before, after]}
     DiTRewiringParameterCounts:
       type: object
-      description: Logical native DiT parameter census for Anima, Ming-Image 0.1 and Qwen-Image 2.1. Includes internal conditioning bridges; excludes external text encoders, VAE and added hybrid modules.
+      description: Logical native DiT parameter census for Anima, Ming-Image 0.1, Qwen-Image 2.1 and Iris-3B. Includes internal conditioning bridges; excludes external text encoders, VAE and added hybrid modules.
       required: [scope, source, total, shared, added, blocks]
       properties:
         scope: {type: string, enum: [native_dit]}
@@ -12470,8 +12797,8 @@ components:
       additionalProperties: false
       required: [model_path, output_name, dataset_id]
       properties:
-        model_path: {type: string, minLength: 1, description: Must match the loaded native Anima source or Qwen/Ming package path}
-        output_name: {type: string, minLength: 1, example: anima-hybrid-initialized.safetensors, description: New safetensors filename for Anima or new package directory basename for Qwen/Ming}
+        model_path: {type: string, minLength: 1, description: Must match the loaded native Anima/Iris source or Qwen/Ming package path}
+        output_name: {type: string, minLength: 1, example: anima-hybrid-initialized.safetensors, description: New safetensors filename for Anima/Iris or new package directory basename for Qwen/Ming}
         dataset_id: {type: integer, minimum: 1}
         item_ids:
           type: array
@@ -12766,7 +13093,7 @@ components:
             schema_version: {enum: [2]}
             method: {enum: [hybrid_unet_ssdit]}
             architecture: {enum: [anima, ming_image_01, qwen_image_21]}
-          description: Experimental fixed-width Anima/Ming/Qwen 2.1 hybrid for full-parameter training. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
+          description: Experimental fixed-width Anima/Ming/Qwen 2.1/Iris hybrid for full-parameter or LoRA training. LoRA artifacts include complete structural module weights. Ming layer grids use independent spatial convolutions. Partition planning includes convolution context and full-canvas positions; full-frame attention equivalence is not promised. Editor integration remains under development.
     HybridDiTBoundary:
       type: object
       additionalProperties: false
@@ -14110,7 +14437,7 @@ components:
         output_kind:
           type: string
           enum: [single_file, native_package]
-          description: Native package directory for Ming; single-file layout for other architectures.
+          description: Native package directory for Ming; single-file layout for other architectures. Iris uses its strict native writer with a new destination, embedded component ownership and external text paths; sibling linking is unused and overwrite is refused. Owned runtime FP8 decoders are saved as floating effective-weight snapshots without changing live modules.
         job_id:
           type: string
           example: "61944768f00c"
@@ -14178,12 +14505,15 @@ components:
       properties:
         int8:
           type: integer
-          description: "`Int8Linear` modules (int8 weight + per-row float32 scale)."
+          description: "INT8 modules, including Iris ConvRot; int8 weights and floating scales."
           example: 231
         e4m3:
           type: integer
           description: "`Fp8Linear` modules (float8_e4m3fn weight + per-row float32 scale)."
           example: 1
+        e5m2:
+          type: integer
+          description: Optional Iris FP8 E5M2 module count.
         plain:
           type: integer
           description: Unquantized `nn.Linear` modules.
@@ -14412,6 +14742,9 @@ components:
               items:
                 type: string
           example:
+            iris_3b:
+              unet_quantization: [int8, fp8_e4m3fn, fp8_e5m2]
+              text_encoder_quantization: [fp8_e4m3fn, fp8_e5m2]
             krea2:
               unet_quantization: [int8]
         feature_params:
@@ -14508,6 +14841,9 @@ components:
               text_encoder_training:
                 reason: "ZImageLoRAAdapter injects no text-encoder LoRA (the Qwen3 encoder stays frozen); full fine-tuning does train it"
                 methods: [lora, relora]
+            iris_3b:
+              reference_images:
+                reason: "Iris integration of this training control is pending"
         training_feature_params:
           type: object
           description: Training feature name -> the training-config keys that arm it.
@@ -14517,6 +14853,7 @@ components:
               type: string
           example:
             block_swap: [blocks_to_swap, use_pinned_memory, block_swap_h2d_only, block_swap_ring_size]
+            folded_blockskip: [blockskip_enable, blockskip_front, blockskip_back]
         training_feature_labels:
           type: object
           description: Training feature name -> its human-readable label.
@@ -14524,6 +14861,7 @@ components:
             type: string
           example:
             block_swap: "Block Swap (per-block CPU offload during training)"
+            folded_blockskip: "Folded BlockSkip"
         training_sample_supported_params:
           type: object
           description: |
@@ -14538,6 +14876,7 @@ components:
           example:
             sd15: [sample_sampler, sample_schedule_type, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale, sample_nag_enable, sample_nag_scale, sample_nag_tau, sample_nag_alpha, sample_nag_sigma_end, sample_nag_negative_prompt]
             sdxl: [sample_sampler, sample_schedule_type, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale, sample_nag_enable, sample_nag_scale, sample_nag_tau, sample_nag_alpha, sample_nag_sigma_end, sample_nag_negative_prompt]
+            iris_3b: [sample_sampler, sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power, sample_cfg_rescale_snr_alpha, sample_dynamic_threshold_percentile, sample_dynamic_threshold_mimic_scale]
             zimage: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
             flux2: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
             anima: [sample_cfg_schedule_type, sample_cfg_schedule_min, sample_cfg_schedule_max, sample_cfg_schedule_power]
@@ -14583,6 +14922,13 @@ components:
             present, makes it conditional on the rest of the config. This table does not
             restate `training_feature_unsupported`: a parameter whose whole
             mechanism is missing is declared there instead.
+
+            Native Iris Control admits resize, center/random crops and epoch-dynamic
+            crops, with shared target/condition transforms. TREAD and compilation
+            remain off. Implemented block swap, optimizer groups
+            and canonical/legacy region-training flags are not pinned to zero.
+            Its three saved image encoding modes resolve to live RGB. Runtime
+            combination validation still applies.
           additionalProperties:
             type: object
             additionalProperties:
@@ -14655,6 +15001,29 @@ components:
                 value: true
                 reason: "the generation branch is the artefact: SenseNovaLoRAAdapter refuses to save an understanding-only LoRA, since inference applies both branches from one file"
                 methods: [lora]
+            iris_3b:
+              train_vision_encoder:
+                value: false
+                reason: Iris reference LoRA/ReLoRA/Control keep dense Qwen Vision frozen
+                methods: [lora, relora, controlnet]
+              bucket_strategy:
+                value: resize
+                reason: Native Iris Control replays the target resize/crop transforms on its conditions
+                values:
+                - resize
+                - crop
+                - random_crop
+                methods:
+                - controlnet
+              latent_encoding_mode:
+                value: swap_onthefly
+                reason: Native Iris resolves saved image encoding modes to live RGB without a VAE disk cache
+                values:
+                - swap_onthefly
+                - onthefly_gpu
+                - pre_encoded_cache
+                methods:
+                - controlnet
         training_feature_advisory:
           type: object
           description: |
@@ -14710,6 +15079,11 @@ components:
                 level: experimental
                 reason: "One interlocked setting, not two toggles. sensenova_mot_phase_eviction keeps only the phase-active half resident. Under LoRA it stands alone, on any branch. Under full fine-tuning it is the MORE constrained of the two flags, not the freer one: it is refused before the model loads unless train_unet and train_text_encoder are BOTH set, because a single-branch full fine-tune materializes only the half it trains and leaves the other one quantized, and the evictor requires the two halves to hold the same kind of weight (measured in both directions on the real checkpoint; that campaign's own write-up was condensed out of SENSENOVA_TRAINING_DESIGN.md and is not tracked). Training both halves in turn requires sensenova_four_phase_eviction, which splits the single backward at the prefix KV cache so a TRAINED understanding half can still be evicted, and which is itself refused before the load unless train_text_encoder, sensenova_mot_phase_eviction and training_method=full_finetune all hold. So under full fine-tuning the only accepted shape is both halves plus the split; train_text_encoder together with sensenova_mot_phase_eviction WITHOUT the split is refused, because the three-state evictor moves the understanding half to CPU before its backward. Understanding training without eviction needs neither flag. Two costs, measured apart and not interchangeable. The SPLIT alone, at 1024px with a 467-token prefix and understanding gradients supplied by a rank-4 both-branch LoRA over int8 halves (n=25, p50; SENSENOVA_TRAINING_DESIGN.md, section 'What the four-phase split costs and buys'): a 0.190 s recomputed understanding forward against a 1.758 s generation forward+backward, i.e. a 1.09-1.10x step, and it adds no weight transfer beyond the three-phase form's. What a both-branch full fine-tune actually pays is that split PLUS the eviction transfers -- a 7.60 GiB int8 half staged to pinned host memory and back measured 0.666 s per round trip and the step makes two, and a bf16 half is 15.09 GiB, so the full-fine-tune route moves twice that volume. End to end the train loop went 42.67 s to 80.51 s over 12 steps at 512px, i.e. 1.89x with eviction included (SENSENOVA_TRAINING_DESIGN.md, section 'Measured resolution campaign'). What it buys: the steady step peak falls from 33.94 to 18.76 GiB at 512px, and at 1024px the both-branch step fits at 19.26 GiB where without it the probe OOMed against its 34.551 GiB cap"
                 methods: [lora, full_finetune]
+            iris_3b:
+              text_encoder_training:
+                level: high_memory
+                reason: "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA/ReLoRA train its attention/MLP adapters. ReLoRA also saves a companion merged base and uses dense FP32 EMA when enabled. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Optimizer/EMA continuation adds memory and disk cost; official 4B GPU acceptance is pending."
+                methods: [full_finetune, lora, relora, controlnet]
         arch_display_names:
           type: object
           description: |
@@ -14934,7 +15308,7 @@ components:
             reported through the generation's `warnings[]`.
           items:
             type: string
-          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage]
+          example: [anima, krea2, flux2, ideogram4, ltx2, acestep, zimage, ming_image_01, iris_3b]
         quantized_linear_archs:
           type: array
           description: |
@@ -14950,7 +15324,7 @@ components:
             converter because there is no unquantized transformer to convert.
           items:
             type: string
-          example: [acestep, anima, flux2, ideogram4, krea2, ltx2, minimax_h3, sensenova, zimage]
+          example: [acestep, anima, flux2, ideogram4, iris_3b, krea2, ltx2, ming_image_01, minimax_h3, sensenova, zimage]
         audio_outpaint_placements:
           type: object
           description: |
@@ -15396,6 +15770,36 @@ components:
           nullable: true
           default: null
         halo_tokens: {type: integer, minimum: 0, multipleOf: 2, default: 16}
+    IrisGlobalSummaryInfo:
+      type: object
+      nullable: true
+      description: Header-only saved Iris RGB summaries. Parameter counts are logical; storage includes packed scales and markers. Tensor values are validated when loading, not by inspection.
+      required: [metadata, parameters, storage_bytes, loaded_in_model, packed_output]
+      properties:
+        parameters: {type: integer, minimum: 1}
+        storage_bytes: {type: integer, minimum: 1}
+        loaded_in_model: {type: boolean, enum: [false]}
+        packed_output: {type: boolean}
+        metadata:
+          type: object
+          additionalProperties: false
+          required: [schema_version, algorithm, channels, patch_size, hidden_dim, rank, summary_tokens, injection, coordinate_axes]
+          properties:
+            schema_version: {type: integer, enum: [1]}
+            algorithm: {type: string, enum: [iris_rgb_partition_global]}
+            channels: {type: integer, enum: [3]}
+            patch_size: {type: integer, minimum: 1}
+            hidden_dim: {type: integer, minimum: 1}
+            rank: {type: integer, minimum: 1, maximum: 512}
+            summary_tokens: {type: integer, minimum: 1, maximum: 256}
+            injection: {type: string, enum: [main_patch_embedding]}
+            coordinate_axes: {type: array, items: {type: string, enum: [height, width]}, minItems: 2, maxItems: 2}
+      example:
+        metadata: {schema_version: 1, algorithm: iris_rgb_partition_global, channels: 3, patch_size: 16, hidden_dim: 3072, rank: 64, summary_tokens: 16, injection: main_patch_embedding, coordinate_axes: [height, width]}
+        parameters: 345472
+        storage_bytes: 1381888
+        loaded_in_model: false
+        packed_output: false
     MingGlobalSummaryInfo:
       type: object
       nullable: true
@@ -15447,6 +15851,7 @@ components:
           type: string
           default: euler
           example: "euler_a"
+          description: Omission resolves through image_arch_overlays for the loaded architecture (Iris-3B uses dpmpp_2m); an explicit sampler is preserved. GET /samplers lists compatible choices.
         schedule_type:
           type: string
           default: uniform
@@ -15652,6 +16057,9 @@ components:
             ming_image_01_profile in checkpoint metadata. Saved residual topology
             must agree across adapters and with a rewired base checkpoint. Conditioner
             adapters are not enabled; Ming DiT/caption LoRA training is available.
+            Iris adapters use the shared session, require model_type=iris_3b metadata
+            and target native Linear paths, excluding shared modulation cores.
+            LoRA, LoHa, LoKr and dense DoRA are supported; DoHa/DoKr remain refused.
 
             Each of the four is honoured by a different subset of
             architectures. `step_range` is honoured on the SD1.5/SDXL
@@ -15722,7 +16130,10 @@ components:
           default: "[]"
           description: |
             JSON-encoded string (sent via multipart Form) containing an array of
-            ControlNet config objects. Each object may include: model_path (string),
+            ControlNet config objects. Canonical entry defaults are returned as
+            controlnet_item by /schema/generation-defaults; see ControlNetRequestItem
+            for native Iris RGB/known-mask and strict input semantics.
+            Each object may include: model_path (string),
             image_base64 (string), strength (number, default 1.0), start_step
             (integer, default 0), end_step (integer, default 1000), is_lllite
             (boolean, default false), is_reference_guide (boolean, default false —
@@ -15782,6 +16193,7 @@ components:
         nag_enable:
           type: boolean
           default: false
+          description: Normalized Attention Guidance. Iris applies L2 guidance to joint attention image tokens; its sigma cutoff is the noise-to-signal ratio s/(1-s).
         nag_scale:
           type: number
           default: 5.0
@@ -15817,7 +16229,7 @@ components:
             than full precision, not faster.
 
             `int8` — **`anima`, `krea2`, `flux2`, `ideogram4`, `ltx2`, `acestep`
-            `zimage` and `ming_image_01` only**
+            `zimage`, `ming_image_01` and `iris_3b` only**
             (the authoritative list is `runtime_int8_archs` from
             `GET /schema/arch-capabilities`). Converts the loaded
             transformer IN PLACE to the mixed weight-only int8/e4m3 layout the
@@ -15831,6 +16243,20 @@ components:
             precision back, load the model again with
             `POST /models/load` **`force=true`** (loading the already-loaded
             model without `force` is a no-op and undoes nothing).
+
+            Iris-3B uses its strict native CPU converter: `int8`, `fp8_e4m3fn`
+            and `fp8_e5m2` pack eligible DiT Linears in that one format rather
+            than the shared mixed int8/e4m3 selection. The conversion is applied
+            once and remains active until original weights are reloaded. Changing
+            runtime format requires reloading first; None keeps the packed model
+            and reports `runtime_quantization_persistent`. Prepared packed Iris
+            checkpoints retain their stored format and report
+            `quantization_superseded`. Cancellation, invalid weights and failed
+            publication preserve the original model and its shared aliases.
+            Iris converts before request adapters are installed. Text encoder FP8
+            conversion has the same persistent lifetime and uses dequantized
+            operations independently of transformer GEMM selection. The shared-converter
+            partial-conversion/resume behavior below does not apply to Iris.
 
             On any OTHER architecture `int8` is refused up front with
             `quantization_fallback` and the model runs at full precision.
@@ -15859,7 +16285,16 @@ components:
         text_encoder_quantization:
           type: string
           nullable: true
-          description: "Text encoder quantization mode. None = full precision."
+          description: |
+            Text encoder quantization mode. Iris-3B supports fp8_e4m3fn and
+            fp8_e5m2 for eligible Qwen3-VL decoder Linears, with floating
+            embeddings and norms. Conversion occurs once on CPU before request
+            adapters and invalidates the prior prompt-cache identity. FP8 is
+            weight-only with dequantized operations, independently of the
+            transformer quantized_gemm_mode. None retains an already-converted
+            decoder and warns runtime_quantization_persistent. Reload original
+            weights before changing format or restoring original precision.
+            On Iris, cancellation or failed publication preserves the decoder.
         quantized_gemm_mode:
           type: string
           nullable: true
@@ -15874,7 +16309,7 @@ components:
 
             Consumed only by the architectures whose loaders swap in the
             quantized Linear classes — `acestep`, `anima`, `flux2`, `ideogram4`,
-            `krea2`, `ltx2`, `ming_image_01`, `minimax_h3`, `sensenova`, `zimage`
+            `iris_3b`, `krea2`, `ltx2`, `ming_image_01`, `minimax_h3`, `sensenova`, `zimage`
             (the `quantized_linear_archs` list of
             `GET /schema/arch-capabilities`, which is derived from the backend's
             own tuple and is the authority if this sentence ever drifts).
@@ -15895,10 +16330,11 @@ components:
             instead of `Int8Linear` and are NOT covered by the pin above — a
             ConvRot checkpoint always runs W8A8 through a fused kernel
             regardless of this parameter's value, so `"dequant"` is a no-op
-            there in the opposite direction — and a silent one, since only a
-            `"w8a8"` request is ever reported through `warnings[]` (that one
-            does warn, naming the fixed Comfy-Kitchen path it does not
-            control). See `docs/guides/MODEL_FACTS.md`'s sensenova row for
+            there in the opposite direction. Both explicit modes report a
+            warning naming the fixed Comfy-Kitchen path they do not control.
+            Iris-3B plain INT8 and E4M3 use the shared switches; E5M2 is pinned
+            to dequant and ConvRot uses its fixed operator. Packed-base Iris
+            adapters preserve their saved dequant execution contract. See `docs/guides/MODEL_FACTS.md`'s sensenova row for
             the measured comparison between the two checkpoint files.
             Whether a given layer is FP8 or INT8 is
             fixed by the checkpoint, not by this parameter, so this is ONE axis
@@ -15957,6 +16393,10 @@ components:
             packing valid keys/values while preserving all query rows. Its conditioner
             retains native eager attention; SLA and the legacy diffusers implementation
             are refused. GPU kernel availability, dtype and training guards still apply.
+            Iris-3B routes dual/single trunk, text adapter and PiT attention through
+            this conduit with GQA preserved. Masked text calls resolve to native when
+            the selected backend cannot consume masks. Iris supports conduit only;
+            SLA and legacy diffusers selections are refused.
 
             The enum is the FULL accepted vocabulary and is derived server-side from the
             attention registry (`core.attention.known_backends`): `native`/`sdpa`/`none`
@@ -15987,6 +16427,7 @@ components:
         use_torch_compile:
           type: boolean
           default: false
+          description: "Experimental generation compilation. Iris compiles main/pixel block forwards for the request while retaining native sampler, topology and transfer hooks; CUDA graphs are disabled. Compiler setup/Dynamo failures warn and revert to eager. Initial compilation can be slow and acceleration is workload dependent."
         keep_models_hot:
           type: boolean
           default: false
@@ -16146,6 +16587,11 @@ components:
             over actual passes. Most effective at high step counts (>=30); little
             benefit on low-step/distilled models. Auto-disabled with prompt-editing,
             or ControlNet (per-step conditioning changes).
+            Iris-3B forecasts raw native outputs before CFG, with separate
+            histories for CFG batch layouts, NAG activation and Heun corrections.
+            LoRA activation changes discard previous histories and restart warmup.
+            Short effective trajectories and ControlNet use actual passes with
+            warnings; block mode resolves to output with spectrum_output_mode.
           example: false
         spectrum_w:
           type: number
@@ -16217,7 +16663,17 @@ components:
         fbcache_enable:
           type: boolean
           default: false
-          description: "First Block Cache (FBCache): dynamic per-step output caching. Mutually exclusive with Spectrum."
+          description: |
+            First Block Cache (FBCache): dynamic per-step caching. Mutually
+            exclusive with Spectrum. Iris-3B probes its first main block and
+            reuses the full trunk residual when relative-L1 changes are small.
+            Native, residual and hybrid Iris trunks are connected; pixel head
+            and the final sampling-step trunk are computed each time. Histories
+            separate CFG layouts, NAG activation and Heun corrections, and reset
+            on LoRA activation changes. Active Spectrum, ControlNet, Block Swap,
+            training mode or untracked dynamic conditioning disable Iris caching
+            with fbcache_guard. The U-Net cache-branch field does not select an
+            Iris trunk block.
           example: false
         fbcache_threshold:
           type: number
@@ -16256,11 +16712,11 @@ components:
         enable_block_swap:
           type: boolean
           default: false
-          description: "Enable CPU/GPU block swap offloading for the diffusion backbone."
+          description: "Enable CPU/GPU block swap offloading for the diffusion backbone. Iris streams immutable main and pixel blocks on CUDA; scheduled GPU text encoding suspends and rebuilds placement."
         blocks_to_swap:
           type: integer
           default: 20
-          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled."
+          description: "Number of transformer/U-Net blocks to offload to CPU when block swap is enabled. Iris accepts 0 through the loaded generation_block_swap_max (27 for official weights)."
           example: 20
         use_pinned_memory:
           type: boolean
@@ -16290,8 +16746,9 @@ components:
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file. When set, reference images are encoded via SigLIP2 and concatenated to text embeddings."
-          example: "models/siglip2_base_vision_encoder.safetensors"
+          default: null
+          description: "SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."
+          example: "models/qwen3-vl-compatible"
         vae_path:
           type: string
           nullable: true
@@ -16308,10 +16765,12 @@ components:
           type: string
           nullable: true
           description: |
-            Per-generation text-encoder override (SD1.5/SDXL only). Path to a
-            standalone text encoder. On other architectures it is
-            accepted-but-ignored with a warning. None uses the loaded model's own
-            text encoder.
+            Per-generation text-encoder override for SD1.5/SDXL and Iris-3B.
+            Iris requires a local dense Qwen3-VL directory with matching hidden
+            width and all configured hidden layers. Invalid Iris candidates
+            return 400 before generation; a load failure preserves the active
+            encoder and fails the request. None restores the original encoder.
+            Other architectures accept but ignore this field with a warning.
           example: "models/text_encoders/clip-vit-large"
         pid_sr_output:
           type: string
@@ -16394,17 +16853,21 @@ components:
           example: false
         ref_images:
           type: array
+          default: []
           items:
             type: string
             format: binary
-          description: "Reference images for FLUX.2 Image Edit or SigLIP2 vision encoder conditioning (multipart upload)"
+          example: []
+          description: "Ordered multipart reference images for native image editing or vision conditioning. Iris uses Qwen image-prefix conditioning; native and learned decoder checkpoints are promoted without replacing decoder weights, learned Vision bundles retain their immutable processor/token budget. Only the positive prompt receives images; negative CFG/NAG branches remain text-only."
         loop_decode:
           type: string
           enum: [full, cheap, none]
           default: full
           description: |
-            Loop-generation decode mode (SD1.5/SDXL only in this phase; other
-            architectures accept the field but always behave as "full").
+            Loop-generation decode mode. SD1.5/SDXL cache VAE latents; Iris
+            Txt2Img/Img2Img cache clean floating RGB pixels. Other architectures
+            retain their existing full-decode behavior. Iris full/cheap both
+            convert RGB to an image; none skips that conversion and publication.
             `full` decodes with the active VAE (the PiD decoder if a PiD VAE
             override is applied) and saves + galleries as usual. `cheap`
             decodes with the real SDXL VAE embedded in a PiD override instead
@@ -16558,10 +17021,11 @@ components:
               description: "Number of images to generate in this request."
             controlnet_images:
               type: array
+              default: []
               items:
                 type: string
                 format: binary
-              description: "Optional ControlNet images for direct upload (alternative to base64)"
+              description: "Optional ControlNet images for direct upload, one per controlnets entry in matching order. Do not combine uploads with image_base64, input-image reuse or style-transfer entries. Iris RGBA uploads retain alpha as the known-region channel."
             cpu_text_encoding:
               type: boolean
               default: false
@@ -19141,6 +19605,13 @@ components:
             loop-generation step chaining from a prior loop_decode="none" step
             (no VAE round-trip). Omitting both, or supplying neither, is a 400.
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -19149,7 +19620,7 @@ components:
               type: string
               nullable: true
               description: |
-                Loop-generation latent passthrough (SD1.5/SDXL only). Opaque id
+                Loop-generation passthrough (SD1.5/SDXL VAE latents or Iris RGB). Opaque id
                 returned by a prior request's loop_decode="none" response.
                 When set, `image` is not read (may be omitted) -- denoising
                 starts directly from the cached latent instead of an
@@ -19157,7 +19628,10 @@ components:
                 doesn't match this request's width/height, it is resized
                 in latent space (using resampling_method) before denoising.
                 A missing/expired id (LRU-evicted or server restarted) returns
-                400 with a message asking the client to restart the loop.
+                400 with a message asking the client to restart the loop. Iris requires
+                an Iris RGB entry and returns HTTP422 iris_loop_invalid for missing,
+                foreign or malformed entries; it resizes floating RGB without an
+                8-bit round-trip. Cache capacity is bounded by entry count and bytes.
               example: "3f9a7c2e1b4d4a2c8e6f0a1b2c3d4e5f"
             denoising_strength:
               type: number
@@ -19171,7 +19645,7 @@ components:
             resize_mode:
               type: string
               default: image
-              description: "How the input image is resized/cropped to the target width/height."
+              description: "How the input image is resized/cropped to the target width/height. Iris uses RGB pixels; latent mode filters float pixels without an intermediate 8-bit resize."
             resampling_method:
               type: string
               default: lanczos
@@ -19200,6 +19674,13 @@ components:
             - image
             - mask
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -19424,6 +19905,13 @@ components:
             generated (and is what is recorded as width/height in the
             response image's metadata).
           properties:
+            controlnet_images:
+              type: array
+              default: []
+              items:
+                type: string
+                format: binary
+              description: "Optional direct condition uploads, one per controlnets entry in matching order. Reference Guide uploads are supported; do not combine uploads with image_base64, input reuse or Style Transfer entries. Iris RGBA controls retain known-region alpha."
             image:
               type: string
               format: binary
@@ -20339,7 +20827,7 @@ components:
           nullable: true
           description: |
             Present only when the request had loop_decode="none": an opaque id
-            for the cached final latent (no decode/save/gallery happened this
+            for the cached final latent, or floating RGB on Iris (no decode/save/gallery happened this
             request). Pass it as the next loop step's input_latent_id. Absent
             (or null) for a normal "full"/"cheap" decode response.
         filename:
@@ -21045,9 +21533,32 @@ components:
           example: zero_token_tail_v1
 
     LoadedModelInfo:
+      description: Loaded image/video/audio model facts; Iris-3B uses type iris_3b and native RGB pixel-space generation with no VAE. Iris shared full_finetune and LoRA/LoHa/LoKr/dense DoRA training are registered; native frozen-base Standard/LLLite training has bounded CPU runner/update/resume receipts for paired RGB and RGB/RGBA outpaint, with required settings in schema/arch-capabilities. Independent Standard DiT copy/random branches are connected; canonical training preprocessors and both cache modes are connected. Native and exported floating weights plus validated INT8/INT8 ConvRot/FP8 files load through the same model path; native DiT runtime INT8/E4M3/E5M2 is applied once per model load with atomic publication; unfinished generation and training controls are reported through schema/arch-capabilities.
       type: object
       additionalProperties: true
       properties:
+        generation_dimension_multiples:
+          type: object
+          required: [width, height]
+          properties:
+            width:
+              type: integer
+              minimum: 1
+            height:
+              type: integer
+              minimum: 1
+          description: "Loaded Iris width/height divisibility, including native patch stride and cumulative main/pixel U-net region reductions. Used by loop editing, enqueue and scale compounding."
+          example: {width: 64, height: 32}
+        generation_style_block_max:
+          type: integer
+          minimum: 0
+          description: "Loaded Iris main-stream final block index for reference style selection."
+          example: 23
+        generation_block_swap_max:
+          type: integer
+          minimum: 0
+          description: Loaded Iris main plus pixel block count minus one; generation swap must leave at least one execution unit resident.
+          example: 27
         loaded_video_constraints:
           $ref: '#/components/schemas/LoadedVideoConstraints'
         generation_available:
@@ -21109,7 +21620,7 @@ components:
         dit_rewiring_token_stride:
           type: integer
           minimum: 1
-          description: Native image pixels per DiT token on each spatial axis, used for the restored-topology preview.
+          description: Native image pixels per DiT token on each spatial axis, used for restored-topology preview. Iris loop dimensions use generation_dimension_multiples, which additionally includes U-net region reductions.
           example: 16
         source_type:
           type: string
@@ -23456,33 +23967,291 @@ components:
             `segments[].reference_ids` recomputed) when validation succeeded,
             else null.
 
+    ControlNetPreprocessorDefaults:
+      type: object
+      required: [low_threshold, high_threshold, down_sampling_rate, sharpness, kernel_size, blur_strength]
+      properties:
+        low_threshold:
+          type: integer
+          default: 100
+        high_threshold:
+          type: integer
+          default: 200
+        down_sampling_rate:
+          type: number
+          default: 2.0
+        sharpness:
+          type: number
+          default: 1.0
+        kernel_size:
+          type: integer
+          default: 15
+        blur_strength:
+          type: number
+          nullable: true
+          default: null
+
+    ControlNetPreprocessorParams:
+      type: object
+      additionalProperties: false
+      description: Optional explicit processor arguments, persisted with the control entry. Null percentage blur retains kernel-based behavior.
+      properties:
+        low_threshold:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/low_threshold'
+        high_threshold:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/high_threshold'
+        down_sampling_rate:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/down_sampling_rate'
+        sharpness:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/sharpness'
+        kernel_size:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/kernel_size'
+        blur_strength:
+          $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/blur_strength'
+
+    ControlNetItemDefaults:
+      type: object
+      description: Defaults of one controlnets entry from backend/api/param_defaults.py. Step bounds use the inclusive 0..1000 sampling-step scale.
+      required: [image_base64, strength, start_step, end_step, layer_weights, prompt, is_lllite, is_reference_guide, preprocessor, enable_preprocessor, is_style_transfer, use_input_image, preprocessor_params]
+      properties:
+        image_base64:
+          type: string
+          nullable: true
+          default: null
+        strength:
+          type: number
+          default: 1.0
+        start_step:
+          type: integer
+          default: 0
+        end_step:
+          type: integer
+          default: 1000
+        layer_weights:
+          type: object
+          nullable: true
+          additionalProperties:
+            type: number
+          default: null
+        prompt:
+          type: string
+          nullable: true
+          default: null
+        is_lllite:
+          type: boolean
+          default: false
+        is_reference_guide:
+          type: boolean
+          default: false
+        preprocessor:
+          type: string
+          nullable: true
+          default: null
+        enable_preprocessor:
+          type: boolean
+          default: true
+        is_style_transfer:
+          type: boolean
+          default: false
+
+        use_input_image:
+          type: boolean
+          default: false
+        preprocessor_params:
+          allOf:
+            - $ref: '#/components/schemas/ControlNetPreprocessorParams'
+          nullable: true
+          default: null
+
+    ControlNetRequestItem:
+      type: object
+      required: [model_path]
+      properties:
+        model_path:
+          type: string
+          example: iris_control.safetensors
+        image_base64:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/image_base64'
+        strength:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/strength'
+        start_step:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/start_step'
+        end_step:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/end_step'
+        layer_weights:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/layer_weights'
+        prompt:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/prompt'
+        is_lllite:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_lllite'
+        is_reference_guide:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_reference_guide'
+        preprocessor:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/preprocessor'
+        enable_preprocessor:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/enable_preprocessor'
+        is_style_transfer:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/is_style_transfer'
+        use_input_image:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/use_input_image'
+        preprocessor_params:
+          $ref: '#/components/schemas/ControlNetItemDefaults/properties/preprocessor_params'
+        style_transfer_type:
+          type: string
+          nullable: true
+          default: null
+          description: "Reference recipe label; style or character. Explicit knobs determine Iris injection."
+        style_combine_mode:
+          type: string
+          nullable: true
+          default: null
+          description: "Ordered references: stack or common_concept; first style entry selects the mode."
+        style_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: "Image Q/K AdaIN blend, within [0,1] for Iris."
+        style_blocks:
+          type: string
+          nullable: true
+          default: null
+          description: "Inclusive main-stream lo-hi block range. Iris validates against loaded main blocks."
+        style_high_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: "Initial high-frequency reference K scale."
+        style_high_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: "Final high-frequency reference K scale."
+        style_low_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: "Initial low-frequency reference K scale."
+        style_low_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: "Final low-frequency reference K scale."
+        style_beta:
+          type: number
+          nullable: true
+          default: null
+          description: "Nonnegative frequency-curve exponent."
+        style_value_mode:
+          type: string
+          nullable: true
+          default: null
+          description: "target_adain or ref_raw reference Value conditioning."
+        style_value_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: "Reference Value AdaIN blend, within [0,1] for Iris."
+        style_ref_value_mix:
+          type: number
+          nullable: true
+          default: null
+          description: "Raw reference Value mix, within [0,1] for Iris."
+        style_late_release:
+          type: number
+          nullable: true
+          default: null
+          description: "Progress fraction after which Iris fades injection linearly to zero; 0 disables fade, 1 leaves it active through the last step."
+        style_rope_offset:
+          type: integer
+          nullable: true
+          default: null
+          description: "Reference positional offset. Iris accepts only null or zero."
+        style_guidance_scale:
+          type: number
+          nullable: true
+          default: null
+          description: "Independent style guidance. Iris accepts only null or zero; other architectures may add a guidance pass."
+      description: >-
+        One controlnets JSON entry (or corresponding uploaded condition image).
+        Omitted fields resolve from controlnet_item schema defaults. Native Iris
+        LLLite accepts RGB conditions or RGBA source conditions whose alpha is the
+        known mask; unknown RGB becomes neutral gray. use_input_image selects the
+        generation source image instead of an uploaded control. Inpaint/outpaint
+        reuse derives known alpha from the prepared inverse generation mask;
+        img2img mask control still requires explicit alpha or a mask.
+        preprocessor_params carries the same arguments used by preview. Strength must be finite;
+        integer bounds must satisfy 0 <= start_step <= end_step <= 1000. Layer
+        weights use exact native projection names. Separate control prompts
+        are unsupported for native Iris controls. Reference Guide entries instead
+        blend native RGB state after each step at the next sigma, in input order,
+        with strength in [-2,2] and ordered 0..1000 bounds. They do not load a
+        ControlNet artifact. Input-image reuse requires an image operation; missing
+        guide images and Txt2Img input reuse use HTTP422 and code iris_reference_invalid.
+        Known inpaint/outpaint pixels are restored after guide blending. Entries with
+        is_style_transfer=true instead prepare RGB style references without loading
+        a ControlNet artifact. Style values must be finite/nonnegative, blend values
+        lie within [0,1], and style_blocks is an inclusive main-stream lo-hi range.
+        Independent style guidance and nonzero RoPE offsets are refused. Mixed
+        control/reference/input-reuse modes on a style entry are refused.
+        Invalid native settings use ErrorResponse with HTTP422 and code iris_control_invalid;
+        missing/invalid style images or loaded-model style block-range violations use HTTP422 and code iris_style_invalid.
+        When enabled, shared preprocessing runs on RGB and preserves the known
+        alpha channel; disabling preprocessing consumes the supplied image.
+      example:
+        model_path: iris_control.safetensors
+        strength: 0.8
+        start_step: 0
+        end_step: 1000
+        enable_preprocessor: false
+
     ControlNetInfo:
       type: object
-      required:
-        - name
-        - path
+      description: Header-based model information. Native Iris payload values are validated when loading, not during discovery.
+      required: [name, path, layers, is_lllite, exists, architecture, input_channels, supports_layer_weights, has_text_encoder]
       properties:
         name:
           type: string
-          description: ControlNet model name
-          example: "control_canny-fp16"
+          description: ControlNet model filename
+          example: iris_control.safetensors
         path:
           type: string
-          description: Relative path to model file
-          example: "controlnet/control_canny-fp16.safetensors"
-        type:
+          description: Requested relative or absolute model path
+          example: iris_control.safetensors
+        layers:
+          type: array
+          items:
+            type: string
+          description: Standard SD layer identifiers, exact native Iris LLLite projection names or native Standard DiT block names. Legacy SD LLLite reports an empty list.
+          example: [blocks.0.attn.q_proj_x, pixel_blocks.0.attn.q_proj_x]
+        is_lllite:
+          type: boolean
+          example: true
+        exists:
+          type: boolean
+          description: False for missing paths or invalid native Iris headers; error explains the failure.
+          example: true
+        architecture:
           type: string
-          enum: [standard, lllite]
-          description: ControlNet type
-          default: standard
-        size:
+          nullable: true
+          description: iris_3b for validated native Iris controls; null for legacy/unknown architecture or failed inspection.
+          example: iris_3b
+        input_channels:
           type: integer
-          description: File size in bytes
-          example: 1456734208
-        hash:
+          nullable: true
+          description: Native Iris condition channels (3 RGB or 4 RGB plus known mask); null for legacy controls or failed inspection.
+          example: 4
+        has_text_encoder:
+          type: boolean
+          description: True when a validated native Iris control includes a trained text decoder. Generation uses it for the whole request and restores the previously loaded decoder afterward; controls with different decoders cannot be combined.
+          example: false
+        supports_layer_weights:
+          type: boolean
+          description: True for standard SD and native Iris Standard/LLLite; false for legacy SD LLLite and failed inspection.
+          example: true
+        error:
           type: string
-          description: Model hash (SHA256)
-          example: "a1b2c3d4e5f6..."
+          description: Inspection failure message, present when exists is false.
+          example: ControlNet model not found
 
     ControlNetListResponse:
       type: object
@@ -24658,6 +25427,11 @@ components:
           type: string
           description: Run state (pending, starting, running, completed, stopped, failed)
           example: running
+        error_message:
+          type: string
+          nullable: true
+          description: Worker diagnostic for the failed attempt, or null. Process monitoring preserves it; restart clears the prior error.
+          example: Iris reference adapter frozen Vision identity disagrees
         progress:
           type: number
           format: float
@@ -24692,7 +25466,7 @@ components:
         phase:
           type: string
           nullable: true
-          description: Current phase (initializing, bucketing, latent_cache, text_encoder_cache, training, sampling). "latent_cache" is emitted by both latent encoding modes that have a pre-pass -- the pre_encoded_cache disk pass and the swap_onthefly in-memory buffer, which writes no cache -- so phase_detail reads "Encoding latents", not "cache". "sampling" is a temporary takeover of the bar while a training sample image is being generated, and only advances (phase_progress moving within the sample) for architectures whose sample loop reports per-step progress -- currently SD1.5/SDXL; other architectures show "sampling" without phase_progress moving until the sample finishes. On success the trainer restores phase="training" once the sample batch completes (including a step-0 base-model sample and the run's final step); if sample generation raises, the run fails instead and no restore happens.
+          description: Current phase (initializing, bucketing, latent_cache, condition_cache, text_encoder_cache, training, sampling). condition_cache prepares Iris generated control conditions and reports phase_detail plus cancellable per-image progress. "latent_cache" is emitted by both latent encoding modes that have a pre-pass -- the pre_encoded_cache disk pass and the swap_onthefly in-memory buffer, which writes no cache -- so phase_detail reads "Encoding latents", not "cache". "sampling" is a temporary takeover of the bar while a training sample image is being generated, and only advances (phase_progress moving within the sample) for architectures whose sample loop reports per-step progress -- currently SD1.5/SDXL; other architectures show "sampling" without phase_progress moving until the sample finishes. On success the trainer restores phase="training" once the sample batch completes (including a step-0 base-model sample and the run's final step); if sample generation raises, the run fails instead and no restore happens.
           example: training
         phase_progress:
           type: number
@@ -24775,6 +25549,26 @@ components:
         negative: {type: string}
         condition_image_path: {type: string}
         reference_image_path: {type: string}
+        reference_image_paths:
+          type: array
+          nullable: true
+          items: {type: string, minLength: 1}
+          example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
+          description: Ordered Iris Qwen prefix images, separate from diagnostic reference_image_path. Requires a reference-conditioned full_finetune, lora, relora or controlnet run; uploads become run-owned assets. LoRA/ReLoRA/Control keep Vision frozen.
+    TrainingSamplePrompt:
+      type: object
+      additionalProperties: {type: string}
+      properties:
+        positive: {type: string}
+        negative: {type: string}
+        condition_image_path: {type: string}
+        reference_image_path: {type: string}
+        reference_image_paths:
+          type: array
+          nullable: true
+          items: {type: string, minLength: 1}
+          example: ["temp_img://reference-a.png", "temp_img://reference-b.png"]
+          description: Ordered Iris Qwen prefix images. Requires use_reference_images and full_finetune, lora, relora or controlnet. Missing uploads refuse saving rather than drop conditioning.
     TrainingLiveSampleConfig:
       type: object
       required: [sample_every, prompts, width, height, sample_steps, guidance_scale, seed]
@@ -24807,6 +25601,9 @@ components:
       type: object
       required: [run_id, is_running, config, desired_revision, applied_revision, pending]
       properties:
+        reference_images_supported:
+          type: boolean
+          description: True for an Iris Full run configured with reference conditioning; allows ordered preview prefix upload/edit controls.
         run_id: {type: integer}
         is_running: {type: boolean}
         config: {$ref: '#/components/schemas/TrainingLiveSampleConfig'}
@@ -27019,6 +27816,7 @@ components:
       required:
         - training_method
         - base_model_path
+      description: Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews.
       properties:
         training_method:
           type: string
@@ -27412,8 +28210,11 @@ components:
 
             The ramp is composed on top of the existing schedule and anchored at
             the resumed step, so the underlying schedule keeps its absolute
-            position (a cosine or plateau segment is not restarted). Every fused
-            optimizer group's scheduler is re-armed, not just the first.
+            position (a cosine or plateau segment is not restarted). This also
+            applies to fused optimizer groups. When only some moments are fresh,
+            only those tensors receive the new ramp; restored tensors keep their
+            scheduled learning rate. Architecture-specific resume scope checks
+            still apply: Iris LoRA refuses changed adapter target scopes.
 
             No effect when the optimizer state restores normally, and none when
             `lr_warmup_steps` is 0.
@@ -27478,7 +28279,8 @@ components:
           example: "native"
         attention_impl:
           type: string
-          enum: ["conduit", "diffusers"]
+          nullable: true
+          enum: ["conduit", "diffusers", null]
           default: "conduit"
           description: |
             Attention implementation registry used during training. Selects WHICH
@@ -27493,6 +28295,9 @@ components:
             diffusers varlen dispatcher. Backward-compat: a fresh run defaults to
             `conduit`; a resume whose saved config lacks this key defaults to
             `diffusers` to reproduce prior numerics, and the resolved value is persisted.
+            Iris always uses conduit, including old resumes with an omitted/null key;
+            explicit non-conduit values are refused before loading weights. Resolved
+            attention settings are persisted only after successful model initialization.
           example: "conduit"
         tq_backward_mode:
           type: string
@@ -27523,6 +28328,7 @@ components:
             section), `false` for all other architectures (their loaders fall back to
             the default VAE resolution when the section is absent). An explicit
             boolean always wins. Ignored for LoRA and for pixel-space MiniT2I (no VAE).
+            Iris has no VAE: null/false are accepted, while true is refused before weights load.
           example: null
         use_flash_attention:
           type: boolean
@@ -27532,7 +28338,9 @@ components:
             DEPRECATED compat mirror of `attention_backend`. Kept so existing YAML/presets
             that only set the boolean still enable FlashAttention (`true` maps to
             `attention_backend='flash'`). Prefer `attention_backend`. When both are supplied,
-            `attention_backend` wins.
+            `attention_backend` wins. An omitted or null backend resolves the legacy
+            boolean before the request default is applied. Iris persists its canonical
+            backend and derived compatibility mirror for restoration.
           example: false
         # LoRA parameters (used by lora and relora methods)
         lora_rank:
@@ -27587,7 +28395,7 @@ components:
             `dora_scale`, on top of the algebra's own factors.
 
             Enabled for DoRA (`adapter_algorithm: lora`) on the architectures
-            whose row is open; DoHa and DoKr are still refused everywhere.
+            whose row is open. Iris also enables dense DoHa and DoKr.
             Refused together with `blocks_to_swap > 0` (no block offloader moves
             a bare `dora_scale`) and with `fp8_base_dtype` (the epilogue reads
             the base weight's direction and norm every forward, and that setting
@@ -27655,7 +28463,11 @@ components:
           default: 0.9
           minimum: 0.0
           maximum: 1.0
-          description: Fraction of optimizer state to prune (for pruning strategies)
+          description: >-
+            ReLoRA moment pruning fraction. Zero preserves moments; one clears
+            them. Magnitude ties at the threshold are removed, so the exact
+            removed count may differ from the requested fraction. Unused with
+            full_reset.
           example: 0.9
         # Reference image conditioning
         use_reference_images:
@@ -27666,11 +28478,12 @@ components:
             reference latents; SenseNova inserts understanding-tower image tokens
             into the prompt prefix; SD1.5/SDXL append SigLIP2 VE tokens and require
             vision_encoder_path (selecting one automatically arms this flag).
-        # SigLIP2 Vision Encoder
+        # Architecture-specific Vision source
         vision_encoder_path:
           type: string
           nullable: true
-          description: "Path to SigLIP2 vision encoder safetensors file for SD/SDXL training"
+          default: null
+          description: "SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true. Full resume retains checkpoint Vision weights and validates source compatibility. Frozen adapter/Control resume requires matching Vision weight identity."
           example: "models/siglip2_base_vision_encoder.safetensors"
         train_vision_encoder:
           type: boolean
@@ -27711,25 +28524,30 @@ components:
         activation_dispatch_margin_gb:
           type: number
           format: float
+          minimum: 0
           default: 1.0
-          description: Safety headroom (GB) kept free when deciding offload, to avoid driver spill
+          description: Finite nonnegative safety headroom (GB) kept free when deciding offload, to avoid driver spill
           example: 1.0
         activation_dispatch_seed_coef:
           type: number
           format: float
+          minimum: 0
           default: 0.000024
-          description: Initial GB per (batch_size * latent-pixel) used to predict unseen buckets, refined by online calibration
+          description: Finite nonnegative initial GB per workload cell used to predict unseen buckets, refined by online calibration. Iris uses RGB pixels rather than VAE latents.
           example: 0.000024
         activation_dispatch_residual_frac:
           type: number
           format: float
+          minimum: 0
+          maximum: 1
           default: 0.85
-          description: Fraction of activation that stays on GPU with offload under gradient checkpointing
+          description: Finite initial resident activation fraction in [0,1], superseded by measured offload calibration.
           example: 0.85
         activation_dispatch_threshold_mb:
           type: integer
+          minimum: 0
           default: 4
-          description: Minimum saved-tensor size (MB) to offload to CPU
+          description: Nonnegative integer minimum saved-tensor size (MB) to offload to CPU. Zero includes every otherwise eligible tensor.
           example: 4
         activation_offload_transfer_mode:
           type: string
@@ -27766,7 +28584,9 @@ components:
             that declare partial DiT checkpoint support. Null selects the
             architecture policy; validation against the actual depth occurs
             before training begins. Ming applies this count to main-stream blocks only;
-            its refiners follow the global gradient_checkpointing switch.
+            its refiners follow the global gradient_checkpointing switch. Iris applies
+            the count to its patch trunk only; pixel blocks follow the global switch,
+            and swapped trunk blocks remain checkpointed regardless of the prefix.
         dit_partition_gradient_checkpointing_blocks:
           type: integer
           nullable: true
@@ -27794,6 +28614,12 @@ components:
           description: >-
             Inherit the checkpoint topology, or configure a new residual U-Net.
             Supported architectures are reported by /schema/dit-rewiring runtime_architectures.
+            Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream
+            whose tokens own all pixels in each patch. Both use the image patch grid.
+            Iris Full and LoRA support residual/hybrid structures, including RGB region
+            and global-summary training; full-frame and region REPA are supported. Iris Standard/LLLite
+            Control inherits saved structures and accepts matching explicit inherited specs;
+            create and save a new Full base before Control training. Hybrid Iris full-frame/region Block Swap supports Full/LoRA and Standard/LLLite Control with conventional backward and zero optimizer groups; encoder replay and token/block skipping remain refused.
             SenseNova residual training requires batch_size 1. Resume requires the same topology.
             New Anima presets use one nearest-delta region and parent-average RoPE.
             Compatible full-passthrough swaps additionally lift parent tokens to preserve original token density;
@@ -27816,14 +28642,22 @@ components:
             spec asserts the required checkpoint topology instead of replacing it.
             Schema-2 hybrid training Block Swap is supported for Anima full-frame
             training without EMA, with gradient_checkpointing=true. Swapped Anima tail blocks are always checkpointed,
-            in addition to the configured native checkpoint selection. Ming/Qwen hybrid graphs
+            in addition to any configured native prefix. Iris hybrid full-frame/region training supports Full/LoRA and Standard/LLLite Control with a conventional CPU-capable optimizer and zero optimizer groups; encoder replay is refused. Ming/Qwen hybrid graphs
             require blocks_to_swap=0; activation offload remains supported.
         dit_partition_training_enabled:
           type: boolean
           default: false
           description: >-
-            Enable architecture-gated complete-coverage DiT partition training.
-            Unsupported attention topologies are refused before model loading.
+            Architecture-gated complete-coverage DiT region training. Iris supports
+            native RGB Full/LoRA on native/residual/hybrid topology with conventional
+            backward, including trainable global summaries. Noise and shifted timesteps
+            are shared across the full canvas; cores contribute area-weighted loss.
+            Native Iris Standard/LLLite Control also supports aligned condition fields,
+            ring-weighted outpaint maps and full-image loss normalization. Control
+            outpaint seam-gradient loss includes region boundaries. Nonzero seam
+            weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame.
+            Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused.
+            Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual/hybrid Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap supports full-frame and region training through host gradient accumulation with a conventional CPU-capable optimizer (including non-fused Adafactor) and zero optimizer groups; encoder replay, ReLoRA and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.
         dit_partition_mode:
           type: string
           enum: [fixed, token_threshold]
@@ -27873,7 +28707,7 @@ components:
         dit_partition_global_adapter_enabled:
           type: boolean
           default: false
-          description: Enable the architecture adapter's trainable full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved with the full checkpoint and used in generation.
+          description: Enable the architecture adapter's full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris trainable summaries require Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. Iris Control reuses existing saved summaries frozen with matching rank/tokens, with or without region training; it cannot introduce new summaries. LoRA on a saved Iris global-summary Full base freezes the original summaries and trains an additive summary payload; generation and resume require matching base summary weight identity. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.
         dit_partition_global_rank:
           type: integer
           minimum: 1
@@ -27950,13 +28784,25 @@ components:
           default: null
           deprecated: true
           description: Record synchronized per-region CUDA forward/backward timings for partition validation.
+        iris_reference_max_tokens:
+          type: integer
+          nullable: true
+          minimum: 1
+          default: null
+          example: 2048
+          description: >-
+            Iris-3B image-prefix token budget. Null inherits a declared reference bundle's budget;
+            native source construction resolves the central native limit within the local Qwen context.
+            Explicit values must match an existing reference bundle. Caption/suffix output length is unchanged.
+            Reference conditioning is admitted for full_finetune, lora, relora and controlnet; dense Vision training requires full_finetune.
         qwen_full_kv_query_chunk_tokens:
           type: integer
           minimum: 0
           default: 0
           description: >-
-            Qwen-Image 2.1 and Ming-Image 0.1 training. Split attention queries into chunks while retaining full-canvas keys and values.
+            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B training. Split attention queries into chunks while retaining full-canvas keys and values.
             Ming chunks every joint-stream query row, retaining captions, references, padding masks, RoPE and all Layer frames in K/V.
+            Iris chunks native joint, single-stream and pixel-head queries, preserving GQA and query-dependent masks.
             Zero disables the exact experimental path; FlashAttention may gain no memory because it already tiles internally.
         qwen_partition_global_adapter_enabled:
           type: boolean
@@ -28021,7 +28867,7 @@ components:
             weights. CFG-null items always retain ordinary MSE. Omission
             resolves to 1.0 for a new Qwen run and 0.0 for other
             architectures; explicit 0.0 remains ordinary MSE. Existing YAML
-            values are preserved. Requires a frozen text encoder.
+            values are preserved. Requires a frozen text encoder except Iris, which recomputes its empty-caption teacher through the current decoder. Iris uses clean RGB space and shifted discrete model sigma.
         guidance_loss_mix_mode:
           type: string
           enum: [stochastic, blend]
@@ -28102,7 +28948,7 @@ components:
           default: false
           example: true
           description: >-
-            Qwen and Ming. First select guided loss with probability p(sigma), then
+            Qwen, Ming and Iris. First select guided loss with probability p(sigma), then
             apply cfg_uncond_drop_rate=q_max only among ordinary-MSE choices.
             The marginal native-null probability is
             (1-p(sigma))*q_max. Requires stochastic loss selection, a positive
@@ -28294,11 +29140,13 @@ components:
             with the sampled timestep (sigma for Qwen-Image 2.1). Applies to
             ordinary optimizer steps; use before enabling adaptive clipping.
             Every 10 steps it also writes a sample to
-            `per_parameter_grad_probe.jsonl` (up to 500 records per process).
+            `per_parameter_grad_probe.jsonl` (up to 500 records per process),
+            including when adaptive clipping is active or the gradient spike
+            log is disabled. Global-spike records require the spike log enabled.
             This adds per-parameter reductions and is off by default.
         fused_grad_clip_warmup_steps:
           type: 'integer'
-          minimum: 1
+          minimum: 0
           default: 200
           description: |
             Updates a parameter must contribute before `fused_grad_clip_factor`
@@ -28407,6 +29255,8 @@ components:
           type: 'string'
           nullable: true
           default: 'lora'
+          deprecated: true
+          description: Retained legacy field with no dispatch effect. Use training_method to select Full or LoRA and adapter_algorithm to select adapter algebra.
         save_every:
           type: 'integer'
           minimum: 0
@@ -28414,11 +29264,13 @@ components:
           description: |
             Periodic checkpoint interval, in the unit given by
             `save_every_unit`. **0 means never save periodically** — the run
-            still writes a checkpoint on interrupt or on an emergency exit.
+            still writes a final checkpoint on successful completion and attempts
+            a checkpoint on interrupt or on an emergency exit.
             Negative values are refused.
         save_every_unit:
           type: 'string'
           default: 'steps'
+          description: Steps or completed dataset epochs. Epoch cadence follows actual batches and MNT, including bucketing.
         max_step_saves_to_keep:
           type: 'integer'
           nullable: true
@@ -28455,10 +29307,8 @@ components:
           default:
             - positive: ''
               negative: ''
-          description: Positive and negative prompt pairs used for in-training previews. Ideogram 4 experimental native dual-DiT samples require an empty negative prompt and do not accept NAG or reference/condition images; architecture-specific controls and acceptance limits come from /schema/arch-capabilities.
-          items:
-            type: 'object'
-            additionalProperties: true
+          description: Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora, relora or controlnet run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.
+          items: {$ref: '#/components/schemas/TrainingSamplePrompt'}
         resume_from_checkpoint:
           type: 'string'
           nullable: true
@@ -28501,15 +29351,47 @@ components:
             Qwen-Image 2.1, Ming-Image 0.1 and Anima debug comparison mode. Pixel additionally decodes
             target, noisy and predicted-clean latents to WebP after backward;
             latent keeps the existing false-color tensor display only.
+        crop_decode_loss_enable:
+          type: boolean
+          default: false
+          description: Enable crop reconstruction auxiliary loss. Iris applies it directly to native RGB without a VAE. Anima supports full-frame and partition training with VAE swap and U-Net topology; partition crops retain decoder context and restore the VAE device after backward.
+          example: true
+        crop_decode_loss_weight:
+          type: number
+          default: 0.0
+          minimum: 0.0
+          description: Additive auxiliary loss coefficient. Zero disables crop sampling and metric construction.
+          example: 0.1
+        crop_decode_loss_margin_cells:
+          type: integer
+          default: 16
+          minimum: 0
+          description: Context padding in target-codec latent cells for VAE decoding; Anima partition halos retain this margin. Iris has no decoder and this field has no effect.
+        crop_decode_loss_out_cells:
+          type: integer
+          default: 32
+          minimum: 4
+          description: Crop interior side in latent cells, or pixels for Iris. Clamped to the image size. Iris LPIPS requires at least 32 pixels per side.
+          example: 32
+        crop_decode_loss_metric:
+          type: string
+          default: lpips
+          description: Crop reconstruction metric. Iris accepts lpips, l1, mse or ycbcr_dc; its active LPIPS crop requires out_cells >= 32 and images at least 32 pixels per side.
+          example: l1
+        crop_decode_loss_snr_range:
+          type: string
+          default: ''
+          description: Inclusive SNR band as min,max, one lower bound, or empty. Use none for an open endpoint. Iris uses its actual shifted flow sigma, SNR=((1-sigma)/sigma)^2; invalid or reversed finite nonnegative bounds are refused.
+          example: '0.1,10'
         convergence_diagnostics_enable:
           type: 'boolean'
           default: false
-          description: Enable convergence diagnostics instrumentation (Phase 1).
+          description: Enable convergence diagnostics instrumentation. Iris-3B uses normalized RGB for single-step and channel statistics without a VAE; GT metrics require a reference image in the first sample prompt.
         convergence_diagnostics_interval:
           type: 'integer'
           minimum: 0
           default: 100
-          description: Convergence diagnostics evaluation interval in steps.
+          description: Convergence diagnostics evaluation interval in steps. Runs at matching scheduled sample boundaries; zero disables evaluation.
         enable_bucketing:
           type: 'boolean'
           default: false
@@ -28521,10 +29403,12 @@ components:
         bucket_strategy:
           type: 'string'
           default: 'resize'
+          description: 'Image geometry: resize, aspect-preserving center crop or random crop. Native Iris Control replays the exact target transforms on paired/generated conditions and builds outpaint from the transformed target RGB.'
         multi_resolution_mode:
           type: 'string'
           default: 'max'
         crop_augment_enable:
+          description: Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris plans newly injected sources before grouping by target shape and starting text prefetch. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.
           type: 'boolean'
           default: false
         crop_full_image_prob:
@@ -28562,36 +29446,6 @@ components:
         crop_plan_seed:
           type: 'integer'
           default: 0
-        crop_decode_loss_enable:
-          type: boolean
-          default: false
-          description: Enable differentiable pixel-space crop reconstruction on architectures declaring support. Anima supports full-frame and partition training, including VAE swap and U-Net topology. Partition training samples one core by area, provides a decoder-context halo, and restores the VAE device after backward.
-          example: true
-        crop_decode_loss_weight:
-          type: number
-          minimum: 0
-          default: 0.0
-          description: Additive coefficient of the auxiliary crop loss; zero disables decode work and region sampling.
-          example: 0.1
-        crop_decode_loss_margin_cells:
-          type: integer
-          minimum: 0
-          default: 16
-          description: Decoder context margin in target-codec latent cells. Anima partition halos are expanded to retain this margin around sampled output crops.
-        crop_decode_loss_out_cells:
-          type: integer
-          minimum: 4
-          default: 32
-          description: Output crop size in target-codec latent cells, clipped to the available supervised core. Pixel size scales with the selected VAE compression ratio.
-        crop_decode_loss_metric:
-          type: string
-          default: lpips
-          description: Auxiliary decoded-crop metric. Recognized values are lpips, l1, mse and ycbcr_dc; unrecognized values fall back to lpips.
-        crop_decode_loss_snr_range:
-          type: string
-          default: ''
-          description: Optional minimum,maximum SNR band. Empty applies to all samples; batches with no eligible samples skip VAE initialization and decode.
-          example: '1,100'
         reconstruction_loss_weight:
           type: 'number'
           format: 'float'
@@ -28609,6 +29463,8 @@ components:
         train_text_encoder:
           type: 'boolean'
           default: false
+          description: Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora and relora. Full and native Control checkpoints bundle the decoder; ReLoRA requires its companion merged base and complete continuation bundle. Retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while trainable. Official-weight GPU acceptance remains pending.
+          example: false
         train_image_encoder:
           type: 'boolean'
           default: false
@@ -28630,6 +29486,11 @@ components:
             txt_in only when true; Ming LoRA similarly targets cap_embedder.1 only
             when true. Ming full fine-tuning null inherits DiT trainability; true/false
             explicitly train/freeze its caption bridge, including normalization.
+            Iris full/LoRA null inherits train_unet for y_embedder; true/false
+            independently train/freeze that bridge. Iris LoRA uses adapter branches
+            on bridge Linears, and full fine-tuning includes bridge normalization.
+            Iris conditioner-only runs may freeze this bridge while training the
+            Qwen decoder, or Vision in reference-enabled full fine-tuning.
             This is not text-encoder training or a VAE swap.
           example: true
         adapter_lr:
@@ -28649,7 +29510,8 @@ components:
             Ming-Image 0.1 INT8/ConvRot/E4M3 fallback DiT weights and the
             conditioner when native conditioner groups are trainable into
             floating weights on the full-fine-tune backward path once before
-            optimizer creation. Quantization loss remains in the starting
+            optimizer creation. Iris-3B also supports INT8/ConvRot/FP8 denoiser
+            materialization with shared-core references preserved. Quantization loss remains in the starting
             weights. Unsupported for other architectures and training methods.
         training_export_format:
           type: string
@@ -28659,7 +29521,7 @@ components:
             Optional inference export after normal full fine-tune completion.
             It is separate from the floating resumable checkpoint; no periodic
             export is performed. INT8 ConvRot is currently implemented for
-            Qwen-Image 2.1 and Ming-Image 0.1. Ming preserves companion stored
+            Qwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights and retains any bundled dense language decoder; local tokenizer/config assets remain required. Ming preserves companion stored
             precision and writes a separate six-component native package.
         ming_conditioner_groups:
           type: array
@@ -28892,6 +29754,8 @@ components:
             SigLIP2 so400m: `tagger` = this repo's Danbooru/anime fine-tuned
             tagger encoder (domain-matched), `siglip2` = an off-the-shelf
             checkpoint from `repa_siglip2_repo`.
+            Iris accepts pixel targets; an existing unreadable, nonfinite or
+            geometrically incompatible projector refuses restoration.
           example: 'tagger'
         repa_tagger_model_dir:
           type: 'string'
@@ -28982,12 +29846,30 @@ components:
         cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            On Iris, save checkpoint-region inputs on CPU using PyTorch saved-tensor
+            hooks and restore them for backward. Requires gradient checkpointing;
+            the native prefix and pixel checkpoint policy still apply. Non-checkpoint
+            regions are unaffected. Hybrid down/up, refiner, skip and boundary-fusion
+            module checkpoints use the same CPU storage policy.
         async_cpu_offload_checkpointing:
           type: 'boolean'
           default: false
+          description: |
+            On Iris, use pinned CPU storage and non-blocking restoration for the
+            checkpoint inputs. CPU packing remains blocking; this does not promise
+            overlapping D2H transfers or a speedup. Takes precedence over blocking
+            CPU-offload when both flags are enabled. Same region boundary applies.
         fp8_base_dtype:
           type: 'string'
           nullable: true
+          default: null
+          description: >-
+            Optional frozen-base FP8 conversion. Iris LoRA supports
+            fp8_e4m3fn/fp8_e5m2, preserves shared-core aliases, saves newly converted
+            generation bases in the run directory and reuses matching packed inputs. Iris full-parameter runs
+            ignore this setting with a warning. An incompatible already-packed
+            base is refused.
         audio_loss_weight:
           type: 'number'
           default: 1.0
@@ -29019,7 +29901,7 @@ components:
         torch_compile:
           type: 'string'
           default: 'off'
-          enum: ['off', 'default', 'reduce-overhead', 'max-autotune-no-cudagraphs']
+          enum: ['off', 'default', 'reduce-overhead', 'max-autotune', 'max-autotune-no-cudagraphs']
           description: |
             Opt-in torch.compile (Inductor) acceleration for DiT training. The
             transformer's forward is compiled once, after model/dtype/device and
@@ -29029,12 +29911,18 @@ components:
             - `off` (default): eager, no compile.
             - `default`: torch.compile(mode="default").
             - `reduce-overhead`: CUDA-graphs mode (higher VRAM).
+            - `max-autotune`: autotuned kernels with CUDA graphs.
             - `max-autotune-no-cudagraphs`: autotuned kernels, no CUDA graphs.
 
             Gated to DiT architectures (Anima/Z-Image/Lens/FLUX.2/Krea2/etc.) and
-            full-parameter fine-tuning only; skipped with a log warning for LoRA
+            full-parameter fine-tuning and native Iris Standard/LLLite Control;
+            skipped with a log warning for LoRA
             and when block swap is active (blocks_to_swap > 0). Any Inductor
-            failure at runtime falls back to eager. The forward is replaced
+            setup or forward failure falls back to eager; backward failures still
+            propagate. Iris restores Torch CPU/selected-CUDA RNG before forward
+            retry. Mutable inputs/buffers/callback side effects are not rolled back.
+            Speedup and GPU memory behavior require run-specific verification.
+            The forward is replaced
             in-place, so checkpoint state_dict keys stay unprefixed.
           example: 'off'
         torch_compile_dynamic:
@@ -29049,64 +29937,56 @@ components:
         tread_enable:
           type: 'boolean'
           default: false
-          description: |
-            TREAD token routing (arXiv 2501.04765) for DiT training (anima).
-            During training forwards only, a random token subset bypasses the
-            middle transformer blocks and is reintroduced before the final
-            blocks; sampling always runs the full network.
+          description: "Training-only image-token routing for native Anima and Iris. Kept tokens share one sorted index set across the batch. Iris retains every text token, restores the complete patch grid before pixel refinement, and samples with all tokens. Iris Standard and LLLite Control share the base routing indices. Native topology only; Iris Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Native Iris region training selects one sorted local set per region and reuses it through Control and full-canvas auxiliary replay; all pixel outputs remain present. Active routed spans are excluded from the shared stochastic-depth mask. Anima region-routing combinations remain unavailable."
         tread_drop_ratio:
           type: 'number'
           default: 0.5
-          description: "Fraction of tokens routed around the span (0-1 exclusive)."
+          description: "Fraction of image tokens bypassing the routed span. Iris requires a finite ratio in [0,1); zero or fewer than one rounded-away token disables routing without an RNG draw."
         tread_start_block:
           type: 'integer'
           default: 2
-          description: "First block index of the routed span."
+          description: "Inclusive first trunk block in the routed span. Iris requires nonnegative integer bounds with start < end and start below the trunk depth."
         tread_end_block:
           type: 'integer'
           default: 26
-          description: "End (exclusive) block index of the routed span."
+          description: "Exclusive last trunk block in the routed span. Iris caps this bound at its trunk depth; routed tokens are restored immediately after the last routed block."
         block_skip_rate:
           type: 'number'
           default: 0.0
-          description: |
-            Low-rate stochastic depth (per-batch block dropout) for DiT training
-            (anima). Training-only regularization: each step, eligible blocks
-            (front/back, outside the protected middle span) are independently
-            dropped with this probability; executed eligible blocks rescale their
-            residual by 1/(1-rate) so the expected contribution matches the full
-            eval network. Sampling always runs every block. 0.0 = off; capped to
-            0.35 (high block dropout on a pretrained DiT degrades quality).
+          description: "Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology only; Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Native Iris region training shares one mask across all regions and Control branches, including seam replay. Sampling runs every block."
         block_skip_protect_start:
           type: 'integer'
           default: 6
-          description: |
-            Start (inclusive) index of the PROTECTED middle block span that is
-            never dropped. Middle DiT blocks are semantically critical; only
-            blocks before this index are front-eligible for dropout.
+          description: "Inclusive start of the protected trunk-block span. Protected blocks always execute without residual scaling; the span is clamped to the trunk depth."
         block_skip_protect_end:
           type: 'integer'
           default: 22
-          description: |
-            End (exclusive) index of the PROTECTED middle block span. Blocks at or
-            after this index are back-eligible for dropout.
+          description: "Exclusive end of the protected trunk-block span. Iris requires nonnegative integer bounds with start <= end. Blocks outside the clamped span are eligible for dropout."
         blockskip_enable:
           type: 'boolean'
           default: false
           description: |
             DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-            LoRA and full fine-tune training (anima). Skips the first blockskip_front
+            LoRA and full fine-tune training (Anima, LTX-2.3 and native Iris). Skips the first blockskip_front
             and last blockskip_back transformer blocks; only the unskipped middle
-            blocks train (LoRA injected there, or full parameters when
-            training_method=full_finetune — the skipped blocks are frozen and
-            excluded from the optimizer). Each step, a no_grad full forward captures
+            trunk blocks receive gradients. Adapter/parameter ownership stays
+            unchanged. Each step, a no_grad full forward captures
             the skipped spans' residual features (Delta = span input->output), which
             are re-added during the gradient forward so backprop flows only through
             the middle blocks — eliminating the skipped blocks' backward-activation
-            memory (and, for full-FT, their gradient + optimizer-state memory).
-            Supported for LoRA and full fine-tune; unsupported for ReLoRA and
-            ControlNet. Mutually exclusive with tread_enable, block_skip_rate and
-            blocks_to_swap. Default off.
+            memory. Skipped parameters remain in optimizer groups but receive no gradient.
+            Supported for LoRA, full fine-tune and native Iris Standard/LLLite
+            Control. ReLoRA and other ControlNet architectures are unsupported.
+            Mutually exclusive with tread_enable and block_skip_rate. Block Swap is
+            supported only for native Iris with region training enabled, a conventional
+            CPU-capable optimizer and zero optimizer groups; host gradients preserve
+            fixed weights through the folded full pass and middle replay. Other
+            Block Swap combinations remain refused. Iris folds both image and text
+            streams, replays middle dropout randomness and keeps pixel refinement
+            trainable. Native Iris supports region training; residual/hybrid folded
+            topology remains refused. REPA captures
+            must lie in the middle. Iris Control shares the folded base/branch span.
+            Default off.
         blockskip_front:
           type: 'integer'
           default: 4
@@ -29125,9 +30005,9 @@ components:
             Resolution curriculum (training-only, arch-agnostic data-pipeline
             feature): warm up at a lower resolution, then switch to the target
             (base_resolutions) at an epoch boundary. Lower resolution => fewer
-            latent tokens => cheaper attention per step, so warmup steps are far
-            faster. Default off; requires res_curriculum_warmup_steps > 0 to take
-            effect.
+            latent or RGB patch tokens => cheaper attention per step. Default off;
+            requires res_curriculum_warmup_steps > 0 to take effect. Epoch-dynamic
+            crop augmentation takes precedence and disables this curriculum.
         res_curriculum_warmup_steps:
           type: 'integer'
           default: 0
@@ -29135,7 +30015,9 @@ components:
             Number of warmup steps at the scaled resolution. Rounds UP to the end
             of the epoch that contains it (the resolution switch happens at an
             epoch boundary so per-epoch batch planning stays intact). 0 = no
-            warmup (feature inert even if enabled).
+            warmup (feature inert even if enabled). Iris priority warmup rounding
+            includes repeated batches and multi_noise_timesteps passes; warmup
+            and normal resolution partitions may have different batch counts.
         res_curriculum_warmup_scale:
           type: 'number'
           default: 0.5
@@ -29147,6 +30029,7 @@ components:
         danbooru_aug_enable:
           type: 'boolean'
           default: false
+          description: Online image batch injection. Iris native RGB Full/LoRA and Control training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.
         danbooru_aug_queries:
           type: 'string'
           default: ''
@@ -29249,6 +30132,7 @@ components:
         vae_dtype:
           type: 'string'
           default: 'fp16'
+          description: VAE compute dtype; retained but unused for native RGB Iris training.
         mixed_precision:
           type: 'boolean'
           default: true
@@ -29267,15 +30151,26 @@ components:
         latent_encoding_mode:
           type: 'string'
           default: 'swap_onthefly'
+          description: Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control reuses the target image transforms for aligned conditions. Other architectures retain their latent encoding behavior.
         latent_encoding_swap_interval:
           type: 'integer'
           default: 256
+          description: >-
+            VAE swap buffer interval. Native Iris uses on-the-fly RGB
+            processing, so this saved setting is unused.
         blocks_to_swap:
           type: 'integer'
           default: 0
           description: >-
             Number of transformer layers streamed between CPU and GPU during
-            training. SenseNova accepts 0 through 41 and uses branch-aware
+            training. Iris counts trunk blocks followed by Pixel-head blocks
+            (0 through 27 for the official 24+4 layout). Its shared modulation
+            cores remain resident. Iris requires CUDA and gradient checkpointing;
+            shared fused-update restrictions apply. Native Iris Control streams the
+            frozen base; Standard also streams its independent branch; native/residual Standard requires fused optimizer groups or a fused-backward optimizer outside region training, while hybrid Standard uses conventional host accumulation. With region training enabled, native/residual Full/LoRA and Standard/LLLite instead require a conventional CPU-capable optimizer and zero groups; streamed gradients accumulate on CPU before the ordinary update, including token-threshold full-frame fallback. This uses additional host memory and blocking transfers; physical CUDA acceptance is pending. LLLite keeps its
+            adapter parameters resident and supports a regular optimizer with zero
+            groups. Native Control sampling preserves mutable CPU masters.
+            Hybrid Iris uses host gradient accumulation for full-frame or region execution with conventional CPU-capable optimizers and zero groups; encoder replay/ReLoRA/fused updates remain refused. SenseNova accepts 0 through 41 and uses branch-aware
             slots: the understanding and generation halves of the same physical
             layer are independent transfer keys. It requires gradient
             checkpointing when non-zero. With SenseNova LoRA only frozen base
@@ -29284,6 +30179,11 @@ components:
         use_pinned_memory:
           type: 'boolean'
           default: false
+          description: >-
+            Request pinned host buffers for block swap, including Iris trunk
+            and Pixel-head blocks. Effective only when block swap is active;
+            allocation may fall back to unpinned buffers. Separate from
+            optimizer_state_host_resident.
         sensenova_mot_phase_eviction:
           type: 'boolean'
           default: false
@@ -29782,6 +30682,14 @@ components:
         num_optimizer_groups:
           type: 'integer'
           default: 0
+          description: >-
+            Fused optimizer group count. Iris requires Block Swap and at least one
+            group per streamed block plus one resident group. Groups never span
+            streamed blocks, and unused parameters do not delay their updates.
+            Native Iris Standard Control separates resident weights and streamed
+            branch blocks; frozen base parameters are excluded. Native LLLite
+            groups contain only its resident adapter parameters.
+            Zero selects the architecture's ordinary or per-parameter fused route.
         multi_noise_timesteps:
           type: 'integer'
           default: 1
@@ -29845,23 +30753,25 @@ components:
             sampler's median timestep and reports the cosine between them, per
             branch, on the `grad_cos_t_*` extra-metrics series.
 
-            This answers what gradient NORMS cannot: whether the noisy and clean
-            ends of the timestep range merely differ, or actively disagree. A
-            cosine near 0 means they are uncorrelated — a variance problem, which
-            `stratified_timesteps` already addresses. A negative cosine means real
-            negative transfer, which is the premise the timestep-clustering and
-            gradient-surgery literature rests on.
+            Cosines describe the observed training gradient stream. Sequential
+            optimizer updates and conditioning/noise draws may differ within a
+            window; a negative estimate alone does not establish negative transfer.
 
             Gradients are compressed by a bilinear sketch (L^T G R) before
-            accumulation, so the cost is ~0.1% of a parameter's backward and the
-            memory is k^2 floats per parameter rather than a second copy of the
-            gradient. Requires the fused backward path and
-            `multi_noise_timesteps` > 1; disabled with a log line otherwise.
+            accumulation, using independent left/right projections. Each bucket
+            stores k^2 floats per observed 2-D parameter plus cached projections;
+            no full-gradient copy is retained. Cost depends on shape and k.
+            Supports ordinary pre-accumulation gradient hooks and fused backward.
+            Requires batch_size=1 and `multi_noise_timesteps` > 1; disabled with
+            a log line otherwise. Non-2-D parameters are omitted. GradScaler's
+            current scale is removed from each pass's sketch. Finite-sketch
+            cosine is an estimate, not a proof of negative transfer.
           example: false
         grad_timestep_cosine_sketch_dim:
           type: 'integer'
           default: 8
           minimum: 1
+          maximum: 64
           description: |
             Bilinear sketch width for `grad_timestep_cosine_probe`. The
             concatenated sketch has (trainable Linears) x k^2 dimensions.
@@ -29869,23 +30779,34 @@ components:
         regularization_type:
           type: 'string'
           nullable: true
+          default: null
+          enum: ['none', 'snr', 'energy', 'both', null]
+          description: >-
+            Select SNR, energy, or both auxiliary losses. Null or none disables
+            both while preserving their configured weights. Iris applies these
+            losses to predicted clean RGB using the shifted noise sigma.
+          example: 'both'
         snr_regularization_weight:
           type: 'number'
+          minimum: 0
           default: 0.1
         snr_timestep_adaptive:
           type: 'boolean'
           default: true
         snr_penalty_mode:
           type: 'string'
+          enum: ['relu', 'abs']
           default: 'relu'
         energy_regularization_weight:
           type: 'number'
+          minimum: 0
           default: 0.05
         energy_timestep_adaptive:
           type: 'boolean'
           default: true
         energy_penalty_mode:
           type: 'string'
+          enum: ['under', 'abs']
           default: 'abs'
         energy_normalize_by_pixels:
           type: 'boolean'
@@ -29925,7 +30846,7 @@ components:
         sample_schedule_type:
           type: 'string'
           default: 'sgm_uniform'
-          description: Timestep schedule requested for training previews; support is architecture-specific. Resolved by the same code as `GenerationParams.schedule_type`, so the 2026-09-09 change to `exponential` moves preview images for runs that select it.
+          description: Timestep schedule requested for training previews; support is architecture-specific. Iris accepts uniform (also legacy sgm_uniform), karras and exponential. Uniform preserves the official shifted flow grid; named schedules interpolate shifted positive flow sigmas down to the first positive training sigma, then append zero.
         sample_cfg_schedule_type:
           type: string
           default: constant
@@ -29959,7 +30880,7 @@ components:
         sample_nag_enable:
           type: boolean
           default: false
-          description: Enables Normalized Attention Guidance for SD1.5/SDXL previews.
+          description: Enables Normalized Attention Guidance for supported previews, including Iris pixel-space joint attention. Iris sigma cutoff uses the noise-to-signal ratio s/(1-s).
         sample_nag_scale:
           type: number
           default: 5.0
@@ -29996,15 +30917,21 @@ components:
         noise_process:
           type: 'string'
           default: 'auto'
+          description: Iris-3B accepts auto or flow only; incompatible objectives are rejected before model weights load.
+          example: auto
         prediction_target:
           type: 'string'
           default: 'auto'
+          description: Iris-3B accepts auto or velocity only, matching its native RGB flow objective.
+          example: auto
         strict_validation:
           type: 'boolean'
           default: false
+          description: Controls generic mismatch validation; does not allow unsupported Iris-3B noise or prediction objectives.
         sdxl_micro_conditioning:
           type: 'boolean'
           default: true
+          description: SDXL/Chimera size and crop conditioning. Unused for Iris, which has no matching input.
         vae_swap_source:
           type: 'string'
           default: ''
@@ -30012,7 +30939,8 @@ components:
             VAE to migrate this full fine-tune to, as `registry:<key>` (a family
             in the shared VAE table), `file:<path>` (a standalone VAE file or
             diffusers directory) or `model:<path>` (the VAE inside another full
-            checkpoint). Empty keeps the base model's own VAE.
+            checkpoint). Empty keeps the base model's own VAE. Iris native RGB training
+            refuses every nonempty swap source and active legacy sdxl_vae_type alias.
 
             Candidates and their per-architecture compatibility come from
             `GET /training/vae-sources`. The latent input/output layers are
@@ -30295,9 +31223,11 @@ components:
         gradient_routing_ve:
           type: 'boolean'
           default: false
+          description: Block text-encoder parameter gradients for batches with active reference images. Iris requires use_reference_images and preserves Vision and RGB-model gradients through the Qwen decoder; decoder checkpoint recomputation is bypassed for those forwards. CFG-null batches without active images retain normal decoder learning. Changing this policy is refused on reference checkpoint resume.
         param_tracking:
           type: 'boolean'
           default: false
+          description: Track trainable component update norms and cumulative drift on CPU. Iris Control tracks its Control branch and any trainable decoder; branch metrics use dedicated extra series rather than frozen RGB-base columns.
         param_tracking_interval:
           type: 'integer'
           minimum: 1
@@ -30306,29 +31236,37 @@ components:
           type: 'object'
           additionalProperties: true
           nullable: true
+          default: null
+          description: Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.
         concept_batch_order:
           $ref: '#/components/schemas/ConceptBatchOrderRequest'
         controlnet_type:
           type: 'string'
           default: 'standard'
+          description: Iris-3B accepts native Standard DiT and LLLite, using a frozen RGB base and paired references or self-supervised outpaint; Standard is an independent full DiT branch with zero image-block output projections and shares the run checkpoint-prefix, gradient-checkpoint and checkpoint-input CPU-offload settings; canonical source preprocessing and pre_generate/on_the_fly generated-condition modes use the same full-source processing then target resize.
         controlnet_pretrained_path:
           type: 'string'
           nullable: true
         controlnet_init_from_unet:
           type: 'boolean'
           default: true
+          description: Standard ControlNet can initialize from UNet. Native Iris Standard copies the base DiT and saved U-Net topology into an independent floating branch when true (INT8, ConvRot and FP8 sources are dequantized without changing the base), initializes randomly when false, and uses zero block-output projections in both cases. Native pretrained weights override initialization. Native Iris LLLite creates zero-output projections and does not copy base weights for either flag value.
         lllite_conditioning_channels:
           type: 'integer'
           default: 32
+          description: Condition encoder feature width for native Iris Standard and LLLite. RGB or RGB-plus-known-mask input channels are derived from conditioning_mode and outpaint_mask_channel.
         lllite_rank:
           type: 'integer'
           default: 64
+          description: Low-rank residual width for LLLite; native Iris Standard uses a full DiT branch and ignores this value.
         condition_preprocessors:
+          description: Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint cannot combine with generated preprocessing. Online injected Control images require a selected processor and derive conditions from the same source as their targets; pre_generate caches new sources on first use.
           type: 'array'
           items:
             type: 'string'
           nullable: true
         condition_cache_mode:
+          description: Native Iris on_the_fly runs the selected processor per batch without disk caching. pre_generate prepares all choices for the initial file dataset before training and uses validated atomic derived PNG entries; later new/changed items are refreshed on demand. Only generated conditions are cached.
           type: 'string'
           default: 'on_the_fly'
         conditioning_mode:
@@ -30382,7 +31320,7 @@ components:
           example: 1
         outpaint_seam_grad_lambda:
           type: 'number'
-          description: "Outpaint conditioning: weight of the cross-seam prediction-error continuity term, computed on the native prediction (model output minus target) across known/generate boundary pairs and added to the per-sample loss before Min-SNR weighting. 0.0 (default) disables the term entirely."
+          description: "Outpaint conditioning: weight of the cross-seam prediction-error continuity term, computed on the native prediction (model output minus target) across known/generate boundary pairs and added to the per-sample loss before Min-SNR weighting. 0.0 (default) disables the term entirely. Native Iris region training includes seams across partition boundaries; a nonzero weight adds a second forward pass per region."
           default: 0.0
           minimum: 0.0
           example: 0.0

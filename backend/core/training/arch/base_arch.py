@@ -104,6 +104,7 @@ class TrainStepContext:
 
     use_condition_images: bool = False
     condition_images: Optional[torch.Tensor] = None
+    condition_loss_weight_map: Optional[torch.Tensor] = None
 
     # --- aligned CFG null condition (strategy §5) ---
     # CPU boolean [B], sampled ONCE per assembled optimization batch before any
@@ -164,6 +165,7 @@ class SampleContext:
     # Chimera-only explicit probe. Receives scalar-only records; ordinary and
     # scheduled samples leave it unset and pay no diagnostic reductions.
     cfg_probe_callback: Optional[Callable[[Dict[str, Any]], None]] = None
+    reference_image_paths: Optional[List[str]] = None
 
 
 # ---------------------------------------------------------------------------

@@ -67,6 +67,36 @@ machine-local working material.
 | [docs/guides/SPECTRUM.md](SPECTRUM.md) | Spectrum forecasting behavior and constraints. |
 | [docs/guides/MINIMAX_H3_HYBRID_LOADER_DESIGN.md](MINIMAX_H3_HYBRID_LOADER_DESIGN.md) | Current MiniMax-H3 hybrid-loader contract. |
 | [docs/guides/MINIMAX_MUSIC3_DESIGN.md](MINIMAX_MUSIC3_DESIGN.md) | Current MiniMax Music 3 integration and refusal boundary. |
+| [docs/guides/IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) | Iris generation/training contracts, implementation tables, bounded evidence and remaining acceptance gates. |
+| [docs/guides/IRIS_3B_TRAINING_OPTION_CENSUS.md](IRIS_3B_TRAINING_OPTION_CENSUS.md) | Exhaustive central training-default inventory with bounded Iris evidence and outstanding individual reviews. |
+| [docs/guides/IRIS_3B_IMPLEMENTATION_PLAN.md](IRIS_3B_IMPLEMENTATION_PLAN.md) | Iris generation/training/UI plan and option feasibility evaluation. |
+| [docs/audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md](../audits/IRIS_3B_COMPLETION_AUDIT_2026_10.md) | P0–P8 reconciliation, aggregate frontend contract evidence and finite remaining acceptance gates. |
+| [docs/audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md](../audits/IRIS_3B_VISION_REFERENCE_FEASIBILITY_2026_10.md) | Real tiny Qwen Vision/DeepStack-to-Iris flow feasibility, component guards and remaining reference-training implementation plan. |
+| [docs/audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ENCODER_CPU_AUDIT_2026_10.md) | Actual Iris image-prefix processor/encoder foundation, CPU/native regression and open public artifact/training/generation gates. |
+| [docs/audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ARTIFACT_CPU_AUDIT_2026_10.md) | Strict Iris Vision/decoder reference bundles, rollback, private CPU continuation and open public wiring gates. |
+| [docs/audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_TRAINING_REFERENCE_CPU_AUDIT_2026_10.md) | Iris shared caption/Full/MNT reference paths, nulls, image ownership, Vision gradients and pending public admission. |
+| [docs/audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_FULL_VISION_CPU_AUDIT_2026_10.md) | Iris dense Full Vision optimizer/LR, EMA, private latest/pending continuation and complete weight budgeting. |
+| [docs/audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_LOADING_CPU_AUDIT_2026_10.md) | Actual Iris native/decoder/reference source selection, immutable token budgets and API/YAML/gated UI contracts. |
+| [docs/audits/IRIS_3B_REFERENCE_RESUME_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_RESUME_CPU_AUDIT_2026_10.md) | Iris Full reference conditioning/ownership state receipts, early semantic mismatch refusal and remaining public/content gates. |
+| [docs/audits/IRIS_3B_REFERENCE_SAMPLING_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_SAMPLING_CPU_AUDIT_2026_10.md) | Actual Iris ordered-prefix conditioning, internal shared previews/PNG metadata, cache and ownership cleanup; public transport pending. |
+| [docs/audits/IRIS_3B_SAMPLE_REFERENCE_TRANSPORT_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_SAMPLE_REFERENCE_TRANSPORT_CPU_AUDIT_2026_10.md) | Iris ordered sample prompt types, run-owned create/edit/live uploads and actual ASGI-to-preview CPU evidence; public flag/UI gates pending. |
+| [docs/audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md) | Public Full reference/Vision admission, actual runner/CPU continuation and ordered sample UI static evidence; GPU/generation gates remain. |
+| [docs/audits/IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md) | Ordinary learned Vision bundle generation, single/sharded restoration and atomic multimodal TE override CPU evidence; image-prefix transport pending. |
+| [docs/audits/IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md) | Ordered Iris multipart image-prefix generation in four operations, native promotion, PNG/gallery and UI static CPU receipt. |
+| [docs/audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md) | Selective native Vision loading, meta-only decoder construction, real source formats and precision/ownership CPU evidence. |
+| [docs/audits/IRIS_3B_REFERENCE_COMPOSITION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_COMPOSITION_CPU_AUDIT_2026_10.md) | Ordered Qwen prefixes with dense Control companions, six adapter families, style/Reference Guide and request cleanup; bounded CPU evidence. |
+| [docs/audits/IRIS_3B_PACKED_CONTROL_DECODER_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_PACKED_CONTROL_DECODER_CPU_AUDIT_2026_10.md) | Private FP8 Control decoder companions, borrowed Vision/original decoder ownership and bounded failure/precision CPU evidence. |
+| [docs/audits/IRIS_3B_REFERENCE_ADAPTER_ARTIFACT_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ADAPTER_ARTIFACT_CPU_AUDIT_2026_10.md) | Frozen Vision/image-prefix adapter declarations, export-generation oracles and weight/moment continuation CPU foundation; public admission pending. |
+| [docs/audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md) | Public reference ReLoRA, complete conditioner bases, active-branch generation and shared continuation CPU evidence. |
+| [docs/audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md) | Public frozen-Vision reference LoRA, shared samples/latest semantic continuation and frontend CPU evidence. |
+| [docs/audits/IRIS_3B_REFERENCE_ADAPTER_BUDGET_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_ADAPTER_BUDGET_CPU_AUDIT_2026_10.md) | Saved reference-adapter budgets in four-operation HTTP generation, native borrowed views, immutable bundles and text-only/prefix refusal CPU evidence. |
+| [docs/audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_GENERATION_SWAP_CPU_AUDIT_2026_10.md) | Immutable Iris generation swap CPU transport evidence and open CUDA/encoder gates. |
+| [docs/audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_STYLE_ATTENTION_CPU_AUDIT_2026_10.md) | Iris interwoven RoPE/GQA style attention foundation; public wiring is superseded by the generation audit. |
+| [docs/audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md) | Public Iris RGB style generation/API/frontend contracts, CPU compositions and open GPU/browser acceptance. |
+| [docs/audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_REFERENCE_GUIDE_CPU_AUDIT_2026_10.md) | Public Iris RGB Reference Guide, ordered post-step blends, image transports and open GPU/browser acceptance. |
+| [docs/audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_RGB_LOOP_CPU_AUDIT_2026_10.md) | Iris typed float RGB loop cache, real API chaining, capacity/ownership and frontend boundaries. |
+| [docs/audits/IRIS_3B_LOOP_GEOMETRY_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_LOOP_GEOMETRY_CPU_AUDIT_2026_10.md) | Loaded Iris axis-specific native/U-net grid, RGB loop scaling, API refusal and frontend static evidence. |
+| [docs/audits/IRIS_3B_GENERATION_COMPILE_CPU_AUDIT_2026_10.md](../audits/IRIS_3B_GENERATION_COMPILE_CPU_AUDIT_2026_10.md) | Request-scoped Iris block compilation, actual CPU AOT graphs, fallback ownership and open Inductor/CUDA acceptance. |
 | [docs/guides/MING_IMAGE_01_DESIGN.md](MING_IMAGE_01_DESIGN.md) | Implemented Ming Design/Layer integration contract, Qwen feature mapping, U-Net layout and unverified owner/GPU gates. |
 | [docs/audits/MING_IMAGE_01_SOURCE_AUDIT.md](../audits/MING_IMAGE_01_SOURCE_AUDIT.md) | Pinned Ming source/configuration audit and provenance constraints; no GPU/API acceptance. |
 | [docs/audits/MING_IMAGE_01_PARITY_AUDIT.md](../audits/MING_IMAGE_01_PARITY_AUDIT.md) | Source/wiring parity audit, CPU evidence, native differences and remaining owner/GPU acceptance. |
@@ -207,3 +237,95 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 Local strategies, research notes, raw measurements, drafts, and historical work
 logs are intentionally not enumerated here: they may be absent in a fresh clone
 and must not be referenced as current contracts.
+
+- [Iris public reference Control CPU implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md): Standard/LLLite, optional decoder, schema-v4 continuation and four generation APIs.
+
+- [Iris reference Control real-worker CPU audit](../audits/IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md): runner reference forwarding, actual manager/subprocess/DB stop and latest restart.
+
+- [Iris Control priority/tracking CPU audit](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md): runner options, branch metrics and batch-entry stop continuation.
+- [Iris priority epoch CPU audit](../audits/IRIS_3B_PRIORITY_EPOCH_ACCOUNTING_CPU_AUDIT_2026_10.md): no-bucket repeated batch targets, saved counts and normal-tail continuation.
+- [Iris priority bucket/crop CPU audit](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md): retained crop windows, repeated epoch plans, variable batch rounding and configured batch size.
+- [Iris priority curriculum CPU audit](../audits/IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md): repeated warmup/normal counts, path-seeded phase assignment and saved-epoch continuation.
+- [Iris Control priority transform CPU audit](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md): crop/curriculum condition oracles, Control weight continuation and inherited constructor resume.
+
+- [Iris ReLoRA priority transforms CPU receipt](../audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md) — crop/curriculum continuation and frontend defaults.
+
+- [Iris Control priority transforms real-worker CPU receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md) — public stop/latest crop/curriculum continuation.
+
+- [Iris reference gradient-routing feasibility](../audits/IRIS_3B_GRADIENT_ROUTING_FEASIBILITY_2026_10.md) — decoder/Vision gradient separation and checkpointing constraint.
+
+- [Iris public gradient-routing CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) — Full/adapter update, checkpoint policy and frontend wiring.
+
+- [Iris Control reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md) — decoder freeze/recovery, persisted metrics and latest policy across real workers.
+
+- [Iris all-method reference-routing worker CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md) — Full/LoRA/ReLoRA/Control worker gradients, public lifecycle and ReLoRA runner entry fix.
+
+- [Iris separate training Vision source CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md) — selective ownership and public training path.
+- [Iris Vision-only public worker CPU acceptance](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) — frozen RGB/decoder/bridge, API admission, positive Vision updates, latest and bundle generation.
+- [Iris dense Vision resume worker CPU acceptance](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md) — checkpoint preservation with external source, mixed Full worker, ve SQL metrics and learned-bundle generation.
+- [Iris training Vision source worker CPU acceptance](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md) — five methods, selected weights and public stop/latest continuation in real CPU workers.
+- [Iris generation Vision source CPU acceptance](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md) — request ownership/rollback, all four image operations, adapter identity and ordered Outpaint references.
+
+- [Iris Vision source-change worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md) — Full checkpoint ownership, frozen adapter/Control refusals and API/UI diagnostics.
+
+- [Iris frozen Vision recovery worker CPU acceptance](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md) — same-run source restoration, retry/stop/latest completion and cleared diagnostics.
+
+- [Iris BF16 reference Full CPU acceptance](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md) — six ownership/autocast cases, exact CPU continuation and learned-bundle generation.
+
+- [Iris additive summaries on saved Full bases](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md) — frozen original plus trainable payload, base identity, six families and native/residual/hybrid continuation.
+
+- [Iris packed saved-summary base CPU acceptance](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md) — four formats, floating additive payloads, native/residual/hybrid continuation and FP8 companions.
+
+- [Iris saved-summary header inspection](../audits/IRIS_3B_GLOBAL_INSPECTION_CPU_AUDIT_2026_10.md) — API inspection, saved dimension action and frontend static review.
+- [Iris Control saved-summary settings](../audits/IRIS_3B_CONTROL_GLOBAL_SETTINGS_CPU_AUDIT_2026_10.md) — frozen-base UI reuse and public region preflight.
+- [Iris public Control topology](../audits/IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md) — inherited structure editor, explicit public assertions and latest continuation.
+- [Iris region folded BlockSkip](../audits/IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md) — folded trunk/Control auxiliary replay, gradients and continuation.
+- [Iris region TREAD](../audits/IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md) — cached local routes, Control/auxiliary replay and mixed dropout scopes.
+
+- [Iris region stochastic depth](../audits/IRIS_3B_PARTITION_STOCHASTIC_DEPTH_CPU_AUDIT_2026_10.md) — shared canvas/Control mask, seam replay gradient fix and actual continuation.
+
+- [Iris full-image region regularization](../audits/IRIS_3B_PARTITION_REGULARIZATION_CPU_AUDIT_2026_10.md) — original SNR/Energy statistics, sequential replay and actual continuation.
+
+- [Iris full-image region RGB crop loss](../audits/IRIS_3B_PARTITION_CROP_LOSS_CPU_AUDIT_2026_10.md) — four metrics, global crop/SNR gate, replay RNG and actual continuation.
+
+- [Iris native folded-region Block Swap](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — folded full/middle ownership, auxiliary gradients, threshold/MNT/GAS continuation and public settings.
+- [Iris region Block Swap](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — host gradient accumulation, mutable CPU-engine continuation, threshold fallback and strengthened REPA body oracle.
+- [Iris region REPA](../audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md) — one full-image teacher grid, core alignment, scaler gradients and projector continuation.
+
+- [Iris fixed main U-Net merge](../audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md) — reconciled fusion/multigrid/offload, full-rank region REPA and projector continuation.
+
+- [Iris packed region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — four packed formats, frozen bytes, Full materialization, actual continuation and generation rollback CPU subsets.
+
+- [Iris packed Control region Block Swap](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — packed Standard/LLLite, projector/optimizer restoration, generation and H2D-only UI recovery.
+
+- [Iris packed Control swap numerical continuation](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md) — independent continuous/resumed state comparison with retained optimizer sidecars.
+
+- [Iris common REPA auxiliary execution](../audits/IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md) — actual shared-helper loss setup, whole-canvas crop/regularizer calls and corrected historical scope.
+
+- [Iris training memory recipe recovery](../audits/IRIS_3B_TRAINING_MEMORY_UI_RECOVERY_AUDIT_2026_10.md) — explicit checkpoint/group/H2D recovery and region-specific optimizer guidance with served-default callback tests.
+
+- [Iris inspected Block Swap count](../audits/IRIS_3B_INSPECTED_BLOCK_COUNT_UI_AUDIT_2026_10.md) — physical stream bounds, disabled-pixel ownership, header-to-TSX flow and cancellation/retry.
+
+- [Iris patch-only RGB runtime](../audits/IRIS_3B_PATCH_ONLY_TRAINING_CPU_AUDIT_2026_10.md) — Math SDPA sampler/training continuation with a recorded default CPU precision boundary.
+
+- [Iris resident-region optimizer UI](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md) — swap-scoped CPU requirements and preserved GPU-optimizer admission.
+
+- [Iris short native inspection](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md) — physical metadata without a U-Net template, nullable contract and editor guards.
+
+- [Iris loaded quantized export job](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md) — strict native publication, learned bundles and API/job/UI CPU evidence.
+
+- [Iris owned runtime FP8 decoder export](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md) — floating effective-weight snapshots with exact CPU outputs and no live mutation.
+
+- [Iris packed export topology and CPU alignment](../audits/IRIS_3B_PACKED_EXPORT_TOPOLOGY_CPU_AUDIT_2026_10.md) — actual RGB reloads, nonzero hybrid/summary state and alignment repair.
+
+- [Iris hybrid region Block Swap](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — resident spatial and streamed block ownership, public alias recovery and packed lifecycle subsets.
+
+- [Iris hybrid packed Control numeric continuation](../audits/IRIS_3B_HYBRID_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md) — cross-directory resume versus continuous optimizer/projector/control/RNG state.
+
+- [Iris full-frame hybrid Block Swap](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md) — host gradients without regions, inherited Control preflight and matching-inspection recovery UI.
+
+- [Iris accumulated Adafactor](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md) — whole-optimizer updates, floating CPU alignment, actual continuation and clipping guidance.
+
+- [Iris patch-only default CPU attention](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md) — strict continuation and saved RGB samplers after floating Linear alignment, including hybrid Swap.
+
+- [Iris hybrid conventional Swap EMA](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md) — applied-update cadence, shadow-backed generation and numeric Control continuation.

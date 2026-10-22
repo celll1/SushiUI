@@ -27,6 +27,8 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from api.param_defaults import TRAINING_DEFAULTS
+
 from core.inference.context_tiled_decode import spatial_compression_of
 from core.models.components.vae_registry import denormalize
 from core.training.ops.crop_decode import decode_crop_with_context, make_crop_rect
@@ -75,11 +77,11 @@ class CropDecodeLossModule(nn.Module):
 
     def __init__(
         self,
-        vae: nn.Module,
-        metric: str = "lpips",
-        margin_cells: int = 16,
-        out_cells: int = 32,
-        snr_range: str = "",
+        vae: Optional[nn.Module],
+        metric: str = TRAINING_DEFAULTS["crop_decode_loss_metric"],
+        margin_cells: int = TRAINING_DEFAULTS["crop_decode_loss_margin_cells"],
+        out_cells: int = TRAINING_DEFAULTS["crop_decode_loss_out_cells"],
+        snr_range: str = TRAINING_DEFAULTS["crop_decode_loss_snr_range"],
         device: Optional[torch.device] = None,
     ):
         super().__init__()
@@ -89,6 +91,8 @@ class CropDecodeLossModule(nn.Module):
         self.out_cells = max(4, int(out_cells))
         self.snr_min, self.snr_max = parse_snr_range(snr_range)
 
+        if vae is None and device is None:
+            raise ValueError("Native RGB crop loss requires an explicit device")
         target_device = device if device is not None else next(vae.parameters()).device
 
         # Configure VaeLossBank for single metric evaluation
@@ -116,8 +120,9 @@ class CropDecodeLossModule(nn.Module):
         # Freeze VAE and loss bank parameters
         for p in self.loss_bank.parameters():
             p.requires_grad = False
-        for p in self.vae.parameters():
-            p.requires_grad = False
+        if self.vae is not None:
+            for p in self.vae.parameters():
+                p.requires_grad = False
 
 
 def crop_decode_or_x0_capture_needed(trainer: Any) -> bool:
@@ -130,8 +135,8 @@ def crop_decode_or_x0_capture_needed(trainer: Any) -> bool:
     that asks for neither is bit-identical -- pinned by
     ``convergence_diagnostics_test.py`` against the gate source at 032cf977.
     """
-    crop_on = (bool(getattr(trainer, "crop_decode_loss_enable", False))
-               and float(getattr(trainer, "crop_decode_loss_weight", 0.0) or 0.0) > 0.0)
+    crop_on = (bool(getattr(trainer, "crop_decode_loss_enable", TRAINING_DEFAULTS["crop_decode_loss_enable"]))
+               and float(getattr(trainer, "crop_decode_loss_weight", TRAINING_DEFAULTS["crop_decode_loss_weight"]) or 0.0) > 0.0)
     return crop_on or bool(getattr(trainer, "convergence_diagnostics_enable", False))
 
 
@@ -199,6 +204,7 @@ def compute_crop_decode_loss(
     alphas_cumprod_cached: Optional[torch.Tensor] = None,
     predicted_latent: Optional[torch.Tensor] = None,
     main_loss: Optional[torch.Tensor] = None,
+    pixel_space: bool = False,
     crop_bounds: Optional[Tuple[int, int, int, int]] = None,
 ) -> Tuple[Optional[torch.Tensor], float]:
     """Compute crop decode auxiliary loss and log gradient norm diagnostics (Phase 3-2 & 3-3).
@@ -206,13 +212,13 @@ def compute_crop_decode_loss(
     Returns:
         (scaled_aux_loss_tensor, detached_raw_aux_loss)
     """
-    enable = getattr(trainer, "crop_decode_loss_enable", False)
-    weight = getattr(trainer, "crop_decode_loss_weight", 0.0)
+    enable = getattr(trainer, "crop_decode_loss_enable", TRAINING_DEFAULTS["crop_decode_loss_enable"])
+    weight = getattr(trainer, "crop_decode_loss_weight", TRAINING_DEFAULTS["crop_decode_loss_weight"])
     crop_on = bool(enable) and float(weight or 0.0) > 0.0
 
     # The one producer of the diagnostics' single-step x_0: every arch that
     # reaches this op supplies one, and none of them did before.
-    if getattr(trainer, "convergence_diagnostics_enable", False):
+    if not pixel_space and getattr(trainer, "convergence_diagnostics_enable", False):
         _capture_predicted_latent(
             trainer, predicted_latent,
             model_pred=model_pred, noisy_latents=noisy_latents, timesteps=timesteps,
@@ -223,10 +229,15 @@ def compute_crop_decode_loss(
         return None, 0.0
 
     vae = getattr(trainer, "vae", None)
-    if vae is None:
+    if vae is None and not pixel_space:
         return None, 0.0
+    if pixel_space:
+        if predicted_latent is None:
+            raise ValueError("Native RGB crop loss requires predicted x0")
+        if getattr(trainer, "crop_decode_loss_metric", TRAINING_DEFAULTS["crop_decode_loss_metric"]) == "lpips" and min(predicted_latent.shape[-2:]) < 32:
+            raise ValueError("Iris LPIPS crop loss requires images at least 32 pixels per side")
 
-    snr_min, snr_max = parse_snr_range(getattr(trainer, "crop_decode_loss_snr_range", ""))
+    snr_min, snr_max = parse_snr_range(getattr(trainer, "crop_decode_loss_snr_range", TRAINING_DEFAULTS["crop_decode_loss_snr_range"]))
     mask = None
     if snr_min is not None or snr_max is not None:
         mask = snr_band_mask(noise_process=noise_process, timesteps=timesteps,
@@ -238,18 +249,21 @@ def compute_crop_decode_loss(
     # Lazy initialization of module on trainer (or re-init if VAE instance changed via VAE swap)
     loss_module: Optional[CropDecodeLossModule] = getattr(trainer, "_crop_decode_loss_module", None)
     if loss_module is None or getattr(loss_module, "vae", None) is not vae:
-        loss_module = CropDecodeLossModule(
-            vae=vae,
-            metric=getattr(trainer, "crop_decode_loss_metric", "lpips"),
-            margin_cells=getattr(trainer, "crop_decode_loss_margin_cells", 16),
-            out_cells=getattr(trainer, "crop_decode_loss_out_cells", 32),
-            snr_range=getattr(trainer, "crop_decode_loss_snr_range", ""),
-            device=trainer.device,
-        )
+        from contextlib import nullcontext
+        # Frozen perceptual-network construction must not shift Iris resume RNG.
+        with torch.random.fork_rng(devices=[]) if pixel_space else nullcontext():
+            loss_module = CropDecodeLossModule(
+                vae=vae,
+                metric=getattr(trainer, "crop_decode_loss_metric", TRAINING_DEFAULTS["crop_decode_loss_metric"]),
+                margin_cells=getattr(trainer, "crop_decode_loss_margin_cells", TRAINING_DEFAULTS["crop_decode_loss_margin_cells"]),
+                out_cells=getattr(trainer, "crop_decode_loss_out_cells", TRAINING_DEFAULTS["crop_decode_loss_out_cells"]),
+                snr_range=getattr(trainer, "crop_decode_loss_snr_range", TRAINING_DEFAULTS["crop_decode_loss_snr_range"]),
+                device=trainer.device,
+            )
         trainer._crop_decode_loss_module = loss_module
 
     # Ensure VAE parameters are on the trainer's execution device (handles swap_onthefly CPU offload)
-    if hasattr(loss_module.vae, "parameters"):
+    if not pixel_space and hasattr(loss_module.vae, "parameters"):
         vae_p = next(loss_module.vae.parameters(), None)
         if vae_p is not None and vae_p.device != trainer.device:
             loss_module.vae.to(device=trainer.device, dtype=getattr(trainer, "vae_dtype", None))
@@ -291,19 +305,19 @@ def compute_crop_decode_loss(
     if clean_latents_sub.ndim == 5 and clean_latents_sub.shape[2] == 1:
         clean_latents_sub = clean_latents_sub.squeeze(2)
 
-    # Every caller's latents are NORMALISED, so the decoder's own domain is one
-    # denormalisation away -- cast first, then denormalise, as latent_space.decode
-    # does. Whole-tensor, before the crop: a 2x2-packed domain (FLUX.2, Lens) is
-    # not slice-invariant.
-    spec = getattr(trainer, "wiring", None)
-    vae_param = next(loss_module.vae.parameters(), None)
-    cast = ({"device": vae_param.device, "dtype": vae_param.dtype}
-            if vae_param is not None else {})
-    pred_x0_sub = denormalize(pred_x0_sub.to(**cast), loss_module.vae, spec)
-    with torch.no_grad():
-        clean_latents_sub = denormalize(
-            clean_latents_sub.detach().to(**cast), loss_module.vae, spec)
-
+    # Packed VAE domains require whole-tensor denormalization before cropping.
+    if pixel_space:
+        pred_x0_sub = pred_x0_sub.float()
+        clean_latents_sub = clean_latents_sub.detach().float()
+    else:
+        spec = getattr(trainer, "wiring", None)
+        vae_param = next(loss_module.vae.parameters(), None)
+        cast = ({"device": vae_param.device, "dtype": vae_param.dtype}
+                if vae_param is not None else {})
+        pred_x0_sub = denormalize(pred_x0_sub.to(**cast), loss_module.vae, spec)
+        with torch.no_grad():
+            clean_latents_sub = denormalize(
+                clean_latents_sub.detach().to(**cast), loss_module.vae, spec)
     lat_h, lat_w = pred_x0_sub.shape[-2], pred_x0_sub.shape[-1]
     out_c = loss_module.out_cells
     margin = loss_module.margin_cells
@@ -321,16 +335,19 @@ def compute_crop_decode_loss(
     x0 = bx0 + (int(torch.randint(0, max_x + 1, (1,)).item()) if max_x > 0 else 0)
     y1 = y0 + c_h
     x1 = x0 + c_w
-    rect = make_crop_rect(lat_h, lat_w, y0, y1, x0, x1, margin_cells=margin)
-    scale = spatial_compression_of(loss_module.vae)
+    if pixel_space:
+        pred_crop_rgb = pred_x0_sub[..., y0:y1, x0:x1]
+        gt_crop_rgb = clean_latents_sub[..., y0:y1, x0:x1]
+    else:
+        rect = make_crop_rect(lat_h, lat_w, y0, y1, x0, x1, margin_cells=margin)
+        scale = spatial_compression_of(loss_module.vae)
 
-    # Decode predicted crop (differentiable into pred_x0_sub and model_pred_sub)
-    pred_crop_rgb = decode_crop_with_context(loss_module.vae, pred_x0_sub, rect, scale=scale)
+        # Decode predicted crop (differentiable into pred_x0_sub and model_pred_sub)
+        pred_crop_rgb = decode_crop_with_context(loss_module.vae, pred_x0_sub, rect, scale=scale)
 
-    # Decode target crop (detached GT)
-    with torch.no_grad():
-        gt_crop_rgb = decode_crop_with_context(loss_module.vae, clean_latents_sub, rect, scale=scale)
-
+        # Decode target crop (detached GT)
+        with torch.no_grad():
+            gt_crop_rgb = decode_crop_with_context(loss_module.vae, clean_latents_sub, rect, scale=scale)
     # VAE Loss Bank evaluation
     bank_out = loss_module.loss_bank(pred_crop_rgb, gt_crop_rgb)
     if isinstance(bank_out, tuple):
@@ -353,13 +370,14 @@ def compute_crop_decode_loss(
     if main_loss is not None and hasattr(trainer, "log_extra_metric"):
         try:
             # Measure gradient norms with respect to model_pred_sub (retains backward graph)
+            grad_target = model_pred if pixel_space else model_pred_sub
             g_aux = torch.autograd.grad(
-                raw_aux_loss, model_pred_sub,
+                raw_aux_loss, grad_target,
                 retain_graph=True, create_graph=False,
                 allow_unused=True
             )[0]
             g_main = torch.autograd.grad(
-                main_loss, model_pred_sub,
+                main_loss, grad_target,
                 retain_graph=True, create_graph=False,
                 allow_unused=True
             )[0]

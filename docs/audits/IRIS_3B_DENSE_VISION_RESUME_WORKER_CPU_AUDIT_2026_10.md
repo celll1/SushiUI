@@ -1,0 +1,27 @@
+# Iris dense Vision source, continuation and tracking CPU acceptance
+
+Date: 2026-10-12. Full training with a compatible alternate Qwen Vision source now has a real public process-manager/worker receipt with train_vision_encoder=true. Verification found and fixed two missing behaviors: dense Vision parameter-change tracking, and preservation of learned Vision weights on resume when vision_encoder_path remains configured.
+
+## Corrections
+
+BaseTrainer adds the prepared Iris Vision module to the existing ve tracker component when dense Vision training is selected. Existing TensorBoard/SQL fields and metrics API carry update norm and cumulative drift; frontend TrainingMetricsContext and metricCatalog already consume those fields through periodic polling. API/default/schema fields did not change. Global gradient clipping continues to collect all optimizer groups.
+
+Dense Vision resume previously loaded the complete checkpoint and then replaced its learned Vision with the initial external source. The resume loader now requires a complete Vision checkpoint and preserves that Vision object. It checks the configured source's decoder/tokenizer/processor/DeepStack recipe without constructing or reading replacement Vision weights. The source path remains recorded for the run contract. Initial training and explicit generation source selection retain their existing source-weight selection behavior; frozen-Vision adapter/Control resume checks remain unchanged.
+
+## Evidence and failure history
+
+The first real worker test fails1 in41.19s: the saved Vision at step6 differs from step4 despite no reference-bearing updates after restart. This is the production reset bug, not an accepted result. After the production fix, combined regression passes56 and fails1 in92.60s: the old worker fixture still expects initial source tensors in every constructor, and rejects correctly restored learned tensors before the second worker trains. The fixture now compares resumed dense Vision exactly to its selected step2/4 checkpoint. Final corrected worker test passes1 in40.71s. These are separate receipts; there is no claim that all57 cases ran together on the final fixture.
+
+The real CPU worker uses public create/start/edit/stop/latest paths, isolated SQL databases and the actual manager/reporter/train_runner/shared loop. An external source changes Vision tensors by.002 and language tensors by.4. The initial worker sees that Vision and native decoder embeddings. Dense Vision updates through reference/priority steps2 and4 while gradient routing keeps the decoder exact. The normal-image suffix reaches6 with zero Vision update/drift for that restart segment and a positive decoder update. SQL ve parameter norms are positive at2/4 and zero at6; the segment baseline resets on worker restart, as for the other components.
+
+Every dense resume constructor matches all saved Vision tensors before updates. Final saved Vision exactly matches step4, differs from the initial source, and reloads through the ordinary complete-bundle generation loader. Actual native txt2img sampling encodes ordered images using that learned Vision and returns a32x32 image. Existing assertions cover denoiser updates, EMA/artifacts/previews, ordered sample metadata, SQL histories and coordinator cleanup. This is a mixed Full denoiser/decoder/Vision worker with FP32, checkpointing, MNT2/GAS2 and routing; it is not all Full scopes/options or uninterrupted numerical worker parity.
+
+The56 passing regression cases cover source selection/receipt guards, source compatibility and atomic rollback, selective preservation without source-weight reload, missing-bundle refusal, dense Vision shared save/latest/EMA and LR/gradient continuation, Vision-only parameter tracking at positive and zero LR, and all four request-scoped generation source operations. Evidence: backend/tests/iris_3b_training_vision_source_test.py, backend/tests/iris_3b_full_vision_training_test.py, backend/tests/iris_3b_generation_vision_source_test.py. Worker evidence: backend/tests/iris_3b_control_training_api_lifecycle_test.py::test_public_dense_selected_vision_stop_resume_worker and backend/tests/iris_3b_control_worker_bootstrap.py.
+
+Nine changed Python files compile. All five changed production modules and importable test modules pass API-first real imports; the bootstrap executes in the actual workers. CUDA remains uninitialized. Local ignored logs: iris_dense_selected_vision_worker.tmp.log, iris_dense_vision_resume_fixed.tmp.log, iris_dense_vision_worker_final.tmp.log.
+
+## Remaining acceptance
+
+This supersedes the dense-Vision-worker gap only for the mixed Full configuration above. Worker Vision-only/zero-LR and other scopes, source-tamper failures through the worker API, live TCP/WebSocket, packed/dtype/U-Net/swap compositions, official-weight GPU memory/quality and owner frontend build/type-check/browser remain open. Frontend static review confirms existing periodic ve metrics consumption; no new UI execution receipt is claimed. No server was started, stopped or restarted.
+
+Vision-only successor: [IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md](IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md) fixes public frozen-bridge admission and verifies positive-LR Vision-only workers with references in every update. Its receipts supersede that scope gap above; zero-LR/other combinations and GPU/UI remain open.

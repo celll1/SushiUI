@@ -48,8 +48,8 @@ def validate_hybrid_spec(value):
     base = legacy_topology(value)
     if base.get('phase_regions') and any(skip_storage(item)=='recompute' for item in value.get('skips', ())):
         raise ValueError('Phase regions do not support compressed-skip encoder replay')
-    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21"):
-        raise ValueError("Hybrid native integration currently supports Anima, Ming and Qwen 2.1 only")
+    if base["architecture"] not in ("anima", "ming_image_01", "qwen_image_21", "iris_3b"):
+        raise ValueError("Hybrid native integration currently supports Anima, Ming, Qwen 2.1 and Iris only")
     if set(value) != set(base) | EXTRA_KEYS:
         raise ValueError("Hybrid topology has missing or unsupported fields")
     result = deepcopy(value)

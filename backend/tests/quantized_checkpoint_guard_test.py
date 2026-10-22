@@ -187,7 +187,7 @@ class SupportedLoaderTest(unittest.TestCase):
         from core.models.ming_image_01.quantization import load_quantized_transformer, prepare_quantized_transformer
 
         self.assertTrue(callable(load_quantized_transformer) and callable(prepare_quantized_transformer))
-        self.assertEqual(set(self.SUPPORTED) | {'ming_image_01'}, set(QUANTIZED_LINEAR_ARCHS))
+        self.assertEqual(set(self.SUPPORTED) | {'ming_image_01', 'iris_3b'}, set(QUANTIZED_LINEAR_ARCHS))
 
     def test_no_arch_both_refuses_and_supports(self):
         # The guard's message is built from QUANTIZED_LINEAR_ARCHS, so an arch

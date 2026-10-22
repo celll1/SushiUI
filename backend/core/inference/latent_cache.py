@@ -7,16 +7,15 @@ When ``loop_decode="none"``, a loop step skips the VAE/PiD decode entirely and
 hands back an opaque ``latent_id`` instead of an image. The stored tensor is
 the model's clean denoised latent, PRE-unscale -- i.e. the SAME frame img2img's
 own initial-image encode produces (``(vae.encode(img) - shift_factor) *
-scaling_factor``). The NEXT loop step (img2img/inpaint ``input_latent_id``)
+scaling_factor``). The NEXT loop step (img2img ``input_latent_id``)
 retrieves it and feeds it directly as the denoise loop's starting latent, with
 no re-scaling and no VAE round-trip.
 
 In-RAM only (cleared on process restart), matching the WS preview-frame cache
 in routes.py -- this is a short-lived hand-off between two HTTP requests of the
-same client-driven loop, not a persisted artifact. Bounded to a small LRU so an
-abandoned/failed loop can't leak memory indefinitely; entries are tiny (a
-1024px SDXL latent is [1,4,128,128] fp32 ~256KB), so the bound is about hygiene,
-not capacity.
+same client-driven loop, not a persisted artifact. Entry-count and byte LRU
+bounds prevent abandoned loops from retaining unbounded CPU memory. Iris stores
+clean floating RGB pixels with a typed metadata tag; it has no VAE latent.
 """
 
 from __future__ import annotations
@@ -31,6 +30,7 @@ import torch
 # Small on purpose: entries are hand-offs between consecutive loop steps, not a
 # durable store. 32 covers many concurrent/overlapping loop chains with margin.
 _MAX_ENTRIES = 32
+_MAX_BYTES = 256 * 1024 * 1024
 
 _lock = threading.Lock()
 _cache: "OrderedDict[str, Tuple[torch.Tensor, Dict[str, Any]]]" = OrderedDict()
@@ -52,12 +52,14 @@ def store_latent(latent: torch.Tensor, meta: Optional[Dict[str, Any]] = None) ->
     Returns:
         A uuid4 hex string identifying this entry.
     """
+    if latent.numel() * latent.element_size() > _MAX_BYTES:
+        raise ValueError("Loop tensor exceeds the CPU cache byte limit")
     latent_id = uuid.uuid4().hex
     cpu_latent = latent.detach().to("cpu")
     with _lock:
         _cache[latent_id] = (cpu_latent, dict(meta or {}))
         _cache.move_to_end(latent_id)
-        while len(_cache) > _MAX_ENTRIES:
+        while len(_cache) > _MAX_ENTRIES or sum(value.numel()*value.element_size() for value, _ in _cache.values()) > _MAX_BYTES:
             _cache.popitem(last=False)
     return latent_id
 

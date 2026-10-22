@@ -234,7 +234,7 @@ def _build_train_section(
         "noise_process": p.get("noise_process", "auto"),
         "prediction_target": p.get("prediction_target", "auto"),
         "strict_validation": p.get("strict_validation", False),
-        "sdxl_micro_conditioning": p.get("sdxl_micro_conditioning", True),
+        "sdxl_micro_conditioning": p.get("sdxl_micro_conditioning", _TD["sdxl_micro_conditioning"]),
         "vae_swap_source": p.get("vae_swap_source", _TD["vae_swap_source"]),
         "vae_swap_token_policy": p.get("vae_swap_token_policy", _TD["vae_swap_token_policy"]),
         "vae_swap_channel_policy": p.get("vae_swap_channel_policy", _TD["vae_swap_channel_policy"]),
@@ -405,36 +405,36 @@ def _build_train_section(
 
     # Bucketing
     if bucketing_always_emit:
-        train["enable_bucketing"] = p.get("enable_bucketing", False)
-        train["base_resolutions"] = p.get("base_resolutions") or [1024]
-        train["bucket_strategy"] = p.get("bucket_strategy", "resize")
-        train["multi_resolution_mode"] = p.get("multi_resolution_mode", "max")
+        train["enable_bucketing"] = p.get("enable_bucketing", TRAINING_DEFAULTS["enable_bucketing"])
+        train["base_resolutions"] = p.get("base_resolutions") or TRAINING_DEFAULTS["base_resolutions"]
+        train["bucket_strategy"] = p.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
+        train["multi_resolution_mode"] = p.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"])
     else:
         # base_resolutions is meaningful even without bucketing: the no-bucketing
         # path fits oversized items into the base-resolution area (bounds VAE-encode
         # and training memory). Emit it always so the trainer does not silently fall
         # back to its [1024] default when bucketing is off.
-        train["base_resolutions"] = p.get("base_resolutions") or [1024]
+        train["base_resolutions"] = p.get("base_resolutions") or TRAINING_DEFAULTS["base_resolutions"]
         if p.get("enable_bucketing"):
             train["enable_bucketing"] = True
-            train["bucket_strategy"] = p.get("bucket_strategy", "resize")
-            train["multi_resolution_mode"] = p.get("multi_resolution_mode", "max")
+            train["bucket_strategy"] = p.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"])
+            train["multi_resolution_mode"] = p.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"])
 
-    # Epoch-dynamic crop augmentation (SDXL only). Emit the switch always; emit details
+    # Epoch-dynamic crop augmentation (SDXL and Iris RGB). Emit the switch always; emit details
     # only when enabled (the trainer falls back to TRAINING_DEFAULTS for absent keys).
-    train["crop_augment_enable"] = p.get("crop_augment_enable", False)
+    train["crop_augment_enable"] = p.get("crop_augment_enable", TRAINING_DEFAULTS["crop_augment_enable"])
     if train["crop_augment_enable"]:
-        train["crop_full_image_prob"] = p.get("crop_full_image_prob", 0.7)
-        train["crop_max_bucket_prob"] = p.get("crop_max_bucket_prob", 0.7)
-        train["crop_min_area_ratio"] = p.get("crop_min_area_ratio", 0.25)
-        train["crop_min_short_side_px"] = p.get("crop_min_short_side_px", 512)
-        train["crop_aspect_mode"] = p.get("crop_aspect_mode", "source")
-        train["crop_position_mode"] = p.get("crop_position_mode", "random")
-        train["crop_smaller_bucket_mode"] = p.get("crop_smaller_bucket_mode", "base_res")
-        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or [0.5, 0.9]
-        train["full_crop_position_mode"] = p.get("full_crop_position_mode", "center")
-        train["crop_microcond_mode"] = p.get("crop_microcond_mode", "kohya")
-        train["crop_plan_seed"] = p.get("crop_plan_seed", 0)
+        train["crop_full_image_prob"] = p.get("crop_full_image_prob", TRAINING_DEFAULTS["crop_full_image_prob"])
+        train["crop_max_bucket_prob"] = p.get("crop_max_bucket_prob", TRAINING_DEFAULTS["crop_max_bucket_prob"])
+        train["crop_min_area_ratio"] = p.get("crop_min_area_ratio", TRAINING_DEFAULTS["crop_min_area_ratio"])
+        train["crop_min_short_side_px"] = p.get("crop_min_short_side_px", TRAINING_DEFAULTS["crop_min_short_side_px"])
+        train["crop_aspect_mode"] = p.get("crop_aspect_mode", TRAINING_DEFAULTS["crop_aspect_mode"])
+        train["crop_position_mode"] = p.get("crop_position_mode", TRAINING_DEFAULTS["crop_position_mode"])
+        train["crop_smaller_bucket_mode"] = p.get("crop_smaller_bucket_mode", TRAINING_DEFAULTS["crop_smaller_bucket_mode"])
+        train["crop_smaller_scale_range"] = p.get("crop_smaller_scale_range") or TRAINING_DEFAULTS["crop_smaller_scale_range"]
+        train["full_crop_position_mode"] = p.get("full_crop_position_mode", TRAINING_DEFAULTS["full_crop_position_mode"])
+        train["crop_microcond_mode"] = p.get("crop_microcond_mode", TRAINING_DEFAULTS["crop_microcond_mode"])
+        train["crop_plan_seed"] = p.get("crop_plan_seed", TRAINING_DEFAULTS["crop_plan_seed"])
 
     # Common training fields
     # Attention backend (string selector). Back-compat: an old preset that only
@@ -443,12 +443,12 @@ def _build_train_section(
     train["attention_backend"] = p.get("attention_backend") or (
         "flash" if p.get("use_flash_attention") else "native"
     )
-    train["use_flash_attention"] = p.get("use_flash_attention", False)
+    train["use_flash_attention"] = p.get("use_flash_attention", _TD["use_flash_attention"])
     # Attention implementation registry ("conduit" | "diffusers"). Persisted into
     # the run config so resumes reproduce the same registry. Fresh runs default to
     # "conduit"; base_trainer applies the resume backward-compat (missing key on a
     # resume -> "diffusers"). Orthogonal to attention_backend.
-    train["attention_impl"] = p.get("attention_impl", "conduit")
+    train["attention_impl"] = p.get("attention_impl", TRAINING_DEFAULTS["attention_impl"])
     train["tq_backward_mode"] = p.get("tq_backward_mode", _TD["tq_backward_mode"])
     train["min_snr_gamma"] = p.get("min_snr_gamma", 5.0)
     train["reconstruction_loss_weight"] = validate_reconstruction_loss_weight(
@@ -457,7 +457,7 @@ def _build_train_section(
     # Block Swap (training VRAM optimization) - LoRA/Full FT only
     if include_block_swap:
         train["blocks_to_swap"] = p.get("blocks_to_swap", 0)
-        train["use_pinned_memory"] = p.get("use_pinned_memory", False)
+        train["use_pinned_memory"] = p.get("use_pinned_memory", _TD["use_pinned_memory"])
         train["sensenova_mot_phase_eviction"] = p.get(
             "sensenova_mot_phase_eviction", _TD["sensenova_mot_phase_eviction"]
         )
@@ -576,6 +576,7 @@ def _build_train_section(
         train[key] = train[key]
 
     for key in (
+        "iris_reference_max_tokens",
         "qwen_full_kv_query_chunk_tokens", "qwen_convrot_training_forward",
         "qwen_convrot_backward_cache_blocks",
         "qwen_convrot_backward_prefetch_depth", "qwen_cfg_null_sigma_schedule",
@@ -607,13 +608,8 @@ def _build_train_section(
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)
     train["anima_mod_lr_factor"] = p.get("anima_mod_lr_factor", 1.0)
     train["anima_llm_adapter_lr_factor"] = p.get("anima_llm_adapter_lr_factor", 1.0)
-    # Phase D memory optimisations (Anima only — other archs ignore).
-    # Full-parameter save: embed the VAE into the single-file checkpoint.
-    # None passes through = per-arch default resolved by the adapters
-    # (BUNDLE_VAE_DEFAULTS_BY_ARCH in api/param_defaults.py; sd15/sdxl True,
-    # others False); an explicit boolean always wins.
-    # Read unconditionally; LoRA / pixel-space archs ignore it.
-    train["bundle_vae"] = p.get("bundle_vae", None)
+    # Codec-owning adapters resolve null via the per-architecture defaults.
+    train["bundle_vae"] = p.get("bundle_vae", _TD["bundle_vae"])
     # SenseNova full-fine-tune save format. Written unconditionally (it is not a
     # block-swap option and full FT does not go through that branch); every other
     # architecture reads it and ignores it.
@@ -636,42 +632,31 @@ def _build_train_section(
     ):
         train[key] = p.get(key, _TD[key])
     train["gradient_checkpointing"] = p.get("gradient_checkpointing", True)
-    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", False)
-    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", False)
-    train["fp8_base_dtype"] = p.get("fp8_base_dtype", None)
+    train["cpu_offload_checkpointing"] = p.get("cpu_offload_checkpointing", TRAINING_DEFAULTS["cpu_offload_checkpointing"])
+    train["async_cpu_offload_checkpointing"] = p.get("async_cpu_offload_checkpointing", TRAINING_DEFAULTS["async_cpu_offload_checkpointing"])
+    train["fp8_base_dtype"] = p.get("fp8_base_dtype", _TD["fp8_base_dtype"])
     # MiniMax-H3 joint video+audio objective weight. Read unconditionally; every
     # other architecture ignores it. SSoT: api/param_defaults.TRAINING_DEFAULTS.
     train["audio_loss_weight"] = p.get("audio_loss_weight", _TD["audio_loss_weight"])
     # torch.compile (opt-in DiT training acceleration). Persisted so resumes
     # reproduce the same compile mode. Non-DiT / LoRA / block-swap runs read it
     # but the trainer no-ops with a warning.
-    train["torch_compile"] = p.get("torch_compile", "off")
-    train["torch_compile_dynamic"] = p.get("torch_compile_dynamic", None)
-    # TREAD token routing (arXiv 2501.04765) — training-only. Read unconditionally;
-    # non-Anima trainers ignore it (base_trainer only builds self.tread_config when
-    # tread_enable is True). SSoT: api/param_defaults.TRAINING_DEFAULTS.
-    train["tread_enable"] = p.get("tread_enable", False)
-    train["tread_drop_ratio"] = p.get("tread_drop_ratio", 0.5)
-    train["tread_start_block"] = p.get("tread_start_block", 2)
-    train["tread_end_block"] = p.get("tread_end_block", 26)
-    # Low-rate stochastic depth (per-batch block dropout) — training-only. Read
-    # unconditionally; non-Anima trainers ignore it (base_trainer only builds
-    # self.block_skip_config when block_skip_rate > 0). SSoT: TRAINING_DEFAULTS.
-    train["block_skip_rate"] = p.get("block_skip_rate", 0.0)
-    train["block_skip_protect_start"] = p.get("block_skip_protect_start", 6)
-    train["block_skip_protect_end"] = p.get("block_skip_protect_end", 22)
-    # DiT-BlockSkip (arXiv 2603.20755) — training-only memory-reduction for Anima
-    # LoRA. Read unconditionally; base_trainer only builds self.blockskip_config
-    # when blockskip_enable is True. SSoT: api/param_defaults.TRAINING_DEFAULTS.
-    train["blockskip_enable"] = p.get("blockskip_enable", False)
-    train["blockskip_front"] = p.get("blockskip_front", 4)
-    train["blockskip_back"] = p.get("blockskip_back", 4)
+    train["torch_compile"] = p.get("torch_compile", TRAINING_DEFAULTS["torch_compile"])
+    train["torch_compile_dynamic"] = p.get("torch_compile_dynamic", TRAINING_DEFAULTS["torch_compile_dynamic"])
+    for key in ('tread_enable','tread_drop_ratio','tread_start_block','tread_end_block'):
+        train[key] = p.get(key, TRAINING_DEFAULTS[key])
+    # Native Anima/Iris training consumes patch-trunk stochastic depth.
+    for key in ('block_skip_rate','block_skip_protect_start','block_skip_protect_end'):
+        train[key] = p.get(key, TRAINING_DEFAULTS[key])
+    train["blockskip_enable"] = p.get("blockskip_enable", TRAINING_DEFAULTS["blockskip_enable"])
+    train["blockskip_front"] = p.get("blockskip_front", TRAINING_DEFAULTS["blockskip_front"])
+    train["blockskip_back"] = p.get("blockskip_back", TRAINING_DEFAULTS["blockskip_back"])
     # Resolution curriculum (low-res warmup -> target) — training-only, arch-agnostic.
     # Read unconditionally; inert unless res_curriculum_enable and warmup_steps>0.
     # SSoT: TRAINING_DEFAULTS.
-    train["res_curriculum_enable"] = p.get("res_curriculum_enable", False)
-    train["res_curriculum_warmup_steps"] = p.get("res_curriculum_warmup_steps", 0)
-    train["res_curriculum_warmup_scale"] = p.get("res_curriculum_warmup_scale", 0.5)
+    train["res_curriculum_enable"] = p.get("res_curriculum_enable", TRAINING_DEFAULTS["res_curriculum_enable"])
+    train["res_curriculum_warmup_steps"] = p.get("res_curriculum_warmup_steps", TRAINING_DEFAULTS["res_curriculum_warmup_steps"])
+    train["res_curriculum_warmup_scale"] = p.get("res_curriculum_warmup_scale", TRAINING_DEFAULTS["res_curriculum_warmup_scale"])
 
     # ---- Lens (bf16-native dual-stream DiT) — other archs ignore. ----
     # These were reachable from param_defaults, routes, openapi and the training
@@ -797,20 +782,20 @@ def _build_train_section(
         # SigLIP2 VE is itself the opt-in; mirror that into the common flag so
         # persisted configs describe the conditioning they actually perform.
         train["use_reference_images"] = bool(
-            p.get("use_reference_images", False) or p.get("vision_encoder_path")
+            p.get("use_reference_images", TRAINING_DEFAULTS["use_reference_images"]) or p.get("vision_encoder_path")
         )
     if include_vision_encoder:
         if p.get("vision_encoder_path"):
             train["vision_encoder_path"] = p["vision_encoder_path"]
-        train["train_vision_encoder"] = p.get("train_vision_encoder", False)
+        train["train_vision_encoder"] = p.get("train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"])
         if p.get("vision_encoder_lr") is not None:
             train["vision_encoder_lr"] = p["vision_encoder_lr"]
-        train["gradient_routing_ve"] = p.get("gradient_routing_ve", False)
+        train["gradient_routing_ve"] = p.get("gradient_routing_ve", TRAINING_DEFAULTS["gradient_routing_ve"])
 
     # Param tracking
     if include_param_tracking:
-        train["param_tracking"] = p.get("param_tracking", False)
-        train["param_tracking_interval"] = p.get("param_tracking_interval", 100)
+        train["param_tracking"] = p.get("param_tracking", TRAINING_DEFAULTS["param_tracking"])
+        train["param_tracking_interval"] = p.get("param_tracking_interval", TRAINING_DEFAULTS["param_tracking_interval"])
 
     # Priority training
     if include_priority_training and p.get("priority_training"):
@@ -819,7 +804,7 @@ def _build_train_section(
         train["concept_batch_order"] = p["concept_batch_order"]
 
     train["latent_encoding_mode"] = p.get("latent_encoding_mode", "swap_onthefly")
-    train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", 256)
+    train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", TRAINING_DEFAULTS["latent_encoding_swap_interval"])
 
     train["debug_latents"] = p.get("debug_latents", False)
     train["debug_latents_every"] = p.get("debug_latents_every", 50)
@@ -865,27 +850,19 @@ def _build_train_section(
     train["resume_dataset_change_policy"] = p.get(
         "resume_dataset_change_policy", TRAINING_DEFAULTS["resume_dataset_change_policy"])
 
-    # Pre-flight dataset rescan mode. Not read by the trainer subprocess; it is
-    # persisted here because config_yaml is the only per-run config store for
-    # model training (TrainingRun has no JSON config column, unlike
-    # TaggerTrainingRun) and the /training/runs/{id}/start handler reads it back
-    # from the YAML before spawning the trainer.
-    # No literal fallback here: param_defaults.py owns the default (the API
-    # request model supplies it), and a missing key normalizes to "off" in
-    # normalize_rescan_mode() anyway. Importing api.param_defaults from this
-    # module would be a circular import (api/__init__ -> api.routes -> here).
-    train["rescan_before_training"] = p.get("rescan_before_training")
+    # The API start handler reads this persisted pre-flight setting.
+    train["rescan_before_training"] = p.get("rescan_before_training", TRAINING_DEFAULTS["rescan_before_training"])
 
     # Regularization
     if p.get("regularization_type"):
         train["regularization_type"] = p["regularization_type"]
-    train["snr_regularization_weight"] = p.get("snr_regularization_weight", 0.1)
-    train["snr_timestep_adaptive"] = p.get("snr_timestep_adaptive", True)
-    train["snr_penalty_mode"] = p.get("snr_penalty_mode", "relu")
-    train["energy_regularization_weight"] = p.get("energy_regularization_weight", 0.05)
-    train["energy_timestep_adaptive"] = p.get("energy_timestep_adaptive", True)
-    train["energy_penalty_mode"] = p.get("energy_penalty_mode", "abs")
-    train["energy_normalize_by_pixels"] = p.get("energy_normalize_by_pixels", True)
+    train["snr_regularization_weight"] = p.get("snr_regularization_weight", TRAINING_DEFAULTS["snr_regularization_weight"])
+    train["snr_timestep_adaptive"] = p.get("snr_timestep_adaptive", TRAINING_DEFAULTS["snr_timestep_adaptive"])
+    train["snr_penalty_mode"] = p.get("snr_penalty_mode", TRAINING_DEFAULTS["snr_penalty_mode"])
+    train["energy_regularization_weight"] = p.get("energy_regularization_weight", TRAINING_DEFAULTS["energy_regularization_weight"])
+    train["energy_timestep_adaptive"] = p.get("energy_timestep_adaptive", TRAINING_DEFAULTS["energy_timestep_adaptive"])
+    train["energy_penalty_mode"] = p.get("energy_penalty_mode", TRAINING_DEFAULTS["energy_penalty_mode"])
+    train["energy_normalize_by_pixels"] = p.get("energy_normalize_by_pixels", TRAINING_DEFAULTS["energy_normalize_by_pixels"])
 
     return train
 
@@ -1211,6 +1188,9 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
 
+        from core.training.relora_utils import validate_pruning_ratio
+        pruning_ratio = validate_pruning_ratio(p.get("optimizer_pruning_ratio", TRAINING_DEFAULTS["optimizer_pruning_ratio"]))
+
         # Generate base LoRA config YAML using the same params dict
         lora_yaml = TrainingConfigGenerator.generate_lora_config(
             p,
@@ -1227,11 +1207,11 @@ class TrainingConfigGenerator:
         process = config["config"]["process"][0]
         process["network"]["type"] = "relora"
         process["network"]["relora"] = {
-            "merge_every": p.get("relora_merge_every", 500),
-            "merge_unit": p.get("relora_merge_unit", "steps"),
-            "restart_warmup_steps": p.get("restart_warmup_steps", 100),
-            "optimizer_reset_strategy": p.get("optimizer_reset_strategy", "full_reset"),
-            "optimizer_pruning_ratio": p.get("optimizer_pruning_ratio", 0.9),
+            "merge_every": p.get("relora_merge_every", TRAINING_DEFAULTS["relora_merge_every"]),
+            "merge_unit": p.get("relora_merge_unit", TRAINING_DEFAULTS["relora_merge_unit"]),
+            "restart_warmup_steps": p.get("restart_warmup_steps", TRAINING_DEFAULTS["restart_warmup_steps"]),
+            "optimizer_reset_strategy": p.get("optimizer_reset_strategy", TRAINING_DEFAULTS["optimizer_reset_strategy"]),
+            "optimizer_pruning_ratio": pruning_ratio,
         }
 
         return yaml.dump(config, default_flow_style=False, sort_keys=False, allow_unicode=True)
@@ -1281,7 +1261,7 @@ class TrainingConfigGenerator:
             "train_text_encoder": resolve_full_finetune_train_text_encoder(
                 None, arch
             ),
-            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch == "ming_image_01" else "add_noise",
+            "noise_process": TRAINING_DEFAULTS["noise_process"] if arch in {"ming_image_01", "iris_3b"} else "add_noise",
             "strict_validation": True,
         }
         for k, v in full_ft_defaults.items():
@@ -1351,9 +1331,8 @@ class TrainingConfigGenerator:
     ) -> str:
         """Generate ControlNet training configuration YAML.
 
-        ControlNet does NOT train UNet/TE (hardcoded). It uses unet_lr as the
-        ControlNet LR. No block swap, vision encoder, param tracking, reference
-        images, priority training, image_encoder_lr, or split TE LRs.
+        ControlNet freezes the denoiser; Iris optionally trains its dense text
+        decoder. The Control branch uses unet_lr; Iris preserves decoder LRs.
 
         ControlNet-specific params (in p):
         - controlnet_type: "standard" or "lllite"
@@ -1381,9 +1360,10 @@ class TrainingConfigGenerator:
         }
         if p.get("controlnet_pretrained_path"):
             controlnet_network_config["pretrained_path"] = p["controlnet_pretrained_path"]
+        if p.get("controlnet_type") == "lllite" or arch == "iris_3b":
+            controlnet_network_config["lllite_conditioning_channels"] = p.get("lllite_conditioning_channels", TRAINING_DEFAULTS["lllite_conditioning_channels"])
         if p.get("controlnet_type") == "lllite":
-            controlnet_network_config["lllite_conditioning_channels"] = p.get("lllite_conditioning_channels", 32)
-            controlnet_network_config["lllite_rank"] = p.get("lllite_rank", 64)
+            controlnet_network_config["lllite_rank"] = p.get("lllite_rank", TRAINING_DEFAULTS["lllite_rank"])
         if p.get("condition_preprocessors"):
             controlnet_network_config["condition_preprocessors"] = p["condition_preprocessors"]
             controlnet_network_config["condition_cache_mode"] = p.get("condition_cache_mode", "on_the_fly")
@@ -1434,17 +1414,17 @@ class TrainingConfigGenerator:
                             total_steps=total_steps,
                             epochs=epochs,
                             train_unet=False,
-                            train_text_encoder=False,
+                            train_text_encoder=p.get("train_text_encoder", TRAINING_DEFAULTS["train_text_encoder"]) if arch == "iris_3b" else False,
                             train_image_encoder=False,
                             component_lr_always_emit=False,
-                            bucketing_always_emit=False,
-                            include_block_swap=False,
-                            include_vision_encoder=False,
-                            include_param_tracking=False,
-                            include_reference_images=False,
-                            include_priority_training=False,
+                            bucketing_always_emit=arch == "iris_3b",
+                            include_block_swap=arch == "iris_3b",
+                            include_vision_encoder=arch == "iris_3b",
+                            include_param_tracking=arch == "iris_3b",
+                            include_reference_images=arch == "iris_3b",
+                            include_priority_training=arch == "iris_3b",
                             include_image_encoder_lr=False,
-                            include_te_split_lrs=False,
+                            include_te_split_lrs=arch == "iris_3b",
                             arch=arch,
                         ),
                         "model": {

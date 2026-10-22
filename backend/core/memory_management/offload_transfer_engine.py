@@ -382,6 +382,18 @@ class MutableLruTransferEngine:
         if self.cuda_available:
             self.stream.synchronize()
 
+    def invalidate_cache(self) -> None:
+        """Reload edited CPU masters without reallocating idle device slots."""
+        if self.active:
+            raise RuntimeError("cannot invalidate mutable offload during active layers")
+        self.synchronize()
+        for key in self.keys:
+            self.point_bundle(key,self.masters[key])
+        self.key_slot.clear()
+        self.slot_key=[None]*self.ring_size
+        self.ready_event=[None]*self.ring_size
+        self.lru=list(range(self.ring_size))
+
     def park_slots(self) -> None:
         """Free idle device slots while retaining mutable CPU masters and hooks."""
         if self.active:

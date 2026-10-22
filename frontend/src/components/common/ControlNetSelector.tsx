@@ -14,6 +14,7 @@ import {
   getControlNets,
   getControlNetInfo,
   ControlNetInfo,
+  ControlNetPreprocessorParams,
   detectControlNetPreprocessor,
   preprocessControlNetImage,
   getAvailablePreprocessors,
@@ -22,6 +23,7 @@ import {
 import RangeSlider from "./RangeSlider";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import { useStartup } from "@/contexts/StartupContext";
+import { createControlNetItem } from "@/utils/controlNetDefaults";
 
 export type { ControlNetConfig } from "@/utils/api";
 
@@ -43,7 +45,7 @@ interface ControlNetLayerWeightsProps {
   weights: { [layerName: string]: number };
   onChange: (weights: { [layerName: string]: number }) => void;
   disabled?: boolean;
-  loadControlNetInfo: (path: string) => Promise<ControlNetInfo | null>;
+  loadControlNetInfo: (path: string, forceReload?: boolean) => Promise<ControlNetInfo | null>;
   modelLoaded?: boolean;
 }
 
@@ -51,31 +53,43 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   const [layers, setLayers] = useState<string[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLllite, setIsLllite] = useState(false);
+  const [nativeChannels, setNativeChannels] = useState<number | null>(null);
+  const [hasTextEncoder, setHasTextEncoder] = useState(false);
+  const [infoError, setInfoError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (controlnetPath) {
-      loadLayers();
+    let active = true;
+    setLayers([]);
+    setIsLllite(false);
+    setNativeChannels(null);
+    setHasTextEncoder(false);
+    setInfoError(null);
+    if (!controlnetPath) {
+      setIsLoading(false);
+      return;
     }
+    setIsLoading(true);
+    loadControlNetInfo(controlnetPath, true).then((info) => {
+      if (!active) return;
+      if (!info || !info.exists) {
+        setInfoError(info?.error || "Model information unavailable");
+        return;
+      }
+      const native = info.architecture === "iris_3b";
+      const weighted = info.supports_layer_weights ?? !info.is_lllite;
+      setIsLllite(info.is_lllite && !weighted);
+      setNativeChannels(native ? info.input_channels ?? null : null);
+      setHasTextEncoder(native && info.has_text_encoder === true);
+      setLayers(weighted ? info.layers : []);
+    }).catch((error) => {
+      if (active) setInfoError(String(error));
+    }).finally(() => {
+      if (active) setIsLoading(false);
+    });
+    return () => { active = false; };
   }, [controlnetPath, modelLoaded]);
 
-  const loadLayers = async () => {
-    setIsLoading(true);
-    try {
-      const info = await loadControlNetInfo(controlnetPath);
-      if (info) {
-        setIsLllite(info.is_lllite);
-        if (info.layers && !info.is_lllite) {
-          setLayers(info.layers);
-        } else {
-          setLayers([]);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to load ControlNet layers:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  if (infoError) return <div className="p-4 text-sm text-red-400">{infoError}</div>;
 
   if (isLoading) {
     return (
@@ -93,6 +107,41 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
         </div>
         <div className="text-xs text-gray-400">
           This is a lightweight ControlNet model. Layer weights are not applicable.
+        </div>
+      </div>
+    );
+  }
+
+  if (nativeChannels !== null) {
+    return (
+      <div className="space-y-2">
+        <p className="text-xs text-gray-400">
+          {nativeChannels === 4 ? "Iris condition: RGBA image; alpha marks the known region." : "Iris condition: RGB image."}
+        </p>
+        {hasTextEncoder && <p className="text-xs text-amber-300">
+          Includes a trained text encoder, applied for this request at full weight. Controls with different text encoders cannot be combined. Use the tokenizer and text-conditioning settings from its training run.
+        </p>}
+        <button type="button" className="text-xs text-blue-400" disabled={disabled}
+          onClick={() => onChange({})}>Use default weights</button>
+        <div className="max-h-64 overflow-y-auto space-y-1">
+          {layers.map((layer) => (
+            <label key={layer} className="flex items-center gap-2 text-xs">
+              <span className="flex-1 min-w-0 truncate" title={layer}>{layer}</span>
+              <input type="number" step="any" value={weights[layer] ?? ""} placeholder="Default"
+                aria-label={`${layer} weight`} disabled={disabled}
+                className="w-24 rounded bg-gray-800 px-2 py-1"
+                onChange={(event) => {
+                  const next = { ...weights };
+                  if (event.currentTarget.value === "") delete next[layer];
+                  else {
+                    const weight = event.currentTarget.valueAsNumber;
+                    if (!Number.isFinite(weight)) return;
+                    next[layer] = weight;
+                  }
+                  onChange(next);
+                }} />
+            </label>
+          ))}
         </div>
       </div>
     );
@@ -119,13 +168,18 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
 export default function ControlNetSelector({ value, onChange, disabled, storageKey, inputImagePreview, hideImageInput, imageInputOverride }: ControlNetSelectorPropsWithStorage) {
   const { isBackendReady, modelLoaded, modelInfo, generationDefaults } = useStartup();
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
+  const irisNativeConditioning = modelInfo?.type === "iris_3b";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
+  const conditionalStyleOnly = mingNativeConditioning || irisNativeConditioning;
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [controlnetInfoCache, setControlnetInfoCache] = useState<Map<string, ControlNetInfo>>(new Map());
   const [modelTypes, setModelTypes] = useState<Map<number, string>>(new Map());
   const mountedRef = useRef(true);
+  const lastConfigSnapshotRef = useRef(JSON.stringify(value));
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
 
   // Use panel-specific storage key for images, fallback to generic key
   const IMAGE_STORAGE_KEY = storageKey ? `${storageKey}_images` : "controlnet_images";
@@ -141,16 +195,45 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const [preprocessedPreviews, setPreprocessedPreviews] = useState<Map<number, string>>(new Map());
   const [showPreprocessed, setShowPreprocessed] = useState<Map<number, boolean>>(new Map());
   const [isPreprocessing, setIsPreprocessing] = useState<Map<number, boolean>>(new Map());
-  const [downSamplingRate, setDownSamplingRate] = useState<Map<number, number>>(new Map());
-  const [sharpness, setSharpness] = useState<Map<number, number>>(new Map());
-  const [blurStrength, setBlurStrength] = useState<Map<number, number>>(new Map());
+  const [preprocessorErrors, setPreprocessorErrors] = useState<Map<number, string>>(new Map());
+  const previewRevisionRef = useRef(new Map<number, number>());
+  const sourcePreviewRef = useRef(inputImagePreview);
+  sourcePreviewRef.current = inputImagePreview;
+  const imagePreviewsRef = useRef(imagePreviews);
+  imagePreviewsRef.current = imagePreviews;
+  const processorOptions = (cn: ControlNetConfig) => ({
+    ...(cn.preprocessor_params != null
+      ? generationDefaults?.controlnet_preprocessor
+      : generationDefaults?.controlnet_preprocessor_ui),
+    ...cn.preprocessor_params,
+  });
+  const invalidatePreview = (index: number) => {
+    previewRevisionRef.current.set(index, (previewRevisionRef.current.get(index) ?? 0) + 1);
+    setPreprocessedPreviews(prev => { const next = new Map(prev); next.delete(index); return next; });
+    setIsPreprocessing(prev => new Map(prev).set(index, false));
+    setPreprocessorErrors(prev => { const next = new Map(prev); next.delete(index); return next; });
+  };
 
   // Helper function to call onChange without image_base64 to prevent localStorage overflow
   const notifyChange = (configs: ControlNetConfig[]) => {
     // Remove image_base64 from configs before passing to parent
     const cleanConfigs = configs.map(({ image_base64, ...rest }) => rest as ControlNetConfig);
+    lastConfigSnapshotRef.current = JSON.stringify(cleanConfigs);
+    latestValueRef.current = cleanConfigs;
     onChange(cleanConfigs);
   };
+
+  useEffect(() => {
+    for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+  }, [inputImagePreview, irisNativeConditioning]);
+
+  useEffect(() => {
+    const snapshot = JSON.stringify(value);
+    if (snapshot !== lastConfigSnapshotRef.current) {
+      for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+      lastConfigSnapshotRef.current = snapshot;
+    }
+  }, [value]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -310,15 +393,15 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
     }
   };
 
-  const loadControlNetInfo = async (controlnetPath: string): Promise<ControlNetInfo | null> => {
+  const loadControlNetInfo = async (controlnetPath: string, forceReload?: boolean): Promise<ControlNetInfo | null> => {
     // Check cache first
-    if (controlnetInfoCache.has(controlnetPath)) {
+    if (!forceReload && controlnetInfoCache.has(controlnetPath)) {
       return controlnetInfoCache.get(controlnetPath)!;
     }
 
     try {
       const info = await getControlNetInfo(controlnetPath);
-      if (mountedRef.current) setControlnetInfoCache((prev) => new Map(prev).set(controlnetPath, info));
+      if (info.exists && mountedRef.current) setControlnetInfoCache((prev) => new Map(prev).set(controlnetPath, info));
       return info;
     } catch (error) {
       console.error("Failed to load ControlNet info:", error);
@@ -328,9 +411,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
   const detectModelType = async (controlnetPath: string, index: number) => {
     try {
-      const info = await loadControlNetInfo(controlnetPath);
-      if (info && mountedRef.current) {
-        const modelType = info.is_lllite ? "LLLite" : "Standard";
+      const info = await loadControlNetInfo(controlnetPath, true);
+      if (info?.exists && mountedRef.current && latestValueRef.current[index]?.model_path === controlnetPath) {
+        const modelType = info.architecture === "iris_3b" ? (info.is_lllite ? "Iris LLLite" : "Iris Standard") : info.is_lllite ? "LLLite" : "Standard";
         setModelTypes((prev) => new Map(prev).set(index, modelType));
       }
     } catch (error) {
@@ -341,17 +424,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   const addControlNet = () => {
     if (availableControlNets.length === 0) return;
 
-    const newControlNet: ControlNetConfig = {
-      model_path: availableControlNets[0]?.path || "",
-      strength: 1.0,
-      start_step: 0,
-      end_step: 1000,
-      layer_weights: {},  // Will be initialized by LayerWeightGraph
-      is_lllite: false,
-      is_reference_guide: false,
-      preprocessor: undefined,
-      enable_preprocessor: true,
-    };
+    const newControlNet = createControlNetItem(generationDefaults?.controlnet_item, availableControlNets[0]?.path || "", generationDefaults?.controlnet_preprocessor_ui);
+    if (!newControlNet) return;
+
     notifyChange([...value, newControlNet]);
   };
 
@@ -386,6 +461,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const removeControlNet = async (index: number) => {
+    for (const key of previewRevisionRef.current.keys()) invalidatePreview(key);
+    setPreprocessedPreviews(new Map());
+    setPreprocessorErrors(new Map());
     // Delete the image reference before removing the ControlNet
     await deleteImageReference(index);
 
@@ -411,8 +489,12 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
   const updateControlNet = async (index: number, updates: Partial<ControlNetConfig>) => {
     console.log('[ControlNetSelector] updateControlNet called:', { index, updates });
-    const newValue = [...value];
+    invalidatePreview(index);
+    const newValue = [...latestValueRef.current];
     newValue[index] = { ...newValue[index], ...updates };
+    if (updates.model_path && updates.model_path !== value[index].model_path && updates.layer_weights === undefined) {
+      newValue[index].layer_weights = {};
+    }
     console.log('[ControlNetSelector] New value:', newValue[index]);
     notifyChange(newValue);
 
@@ -437,7 +519,9 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
       const result = await detectControlNetPreprocessor(modelPath);
       console.log(`[ControlNetSelector] Detected preprocessor for ${modelPath}:`, result);
 
-      const newValue = [...currentValue];
+      if (!mountedRef.current || latestValueRef.current[index]?.model_path !== modelPath) return;
+      invalidatePreview(index);
+      const newValue = [...latestValueRef.current];
       newValue[index] = {
         ...newValue[index],
         preprocessor: result.preprocessor,
@@ -455,46 +539,46 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
   };
 
   const preprocessImage = async (index: number, forcePreprocessor?: string) => {
-    const imageData = imagePreviews.get(index);
-    const cn = value[index];
-
-    // Use forced preprocessor or current config
+    let cn = latestValueRef.current[index];
+    if (!cn) return;
+    const imageData = cn.use_input_image ? sourcePreviewRef.current : imagePreviewsRef.current.get(index);
     const preprocessor = forcePreprocessor || cn.preprocessor;
-
-    if (!imageData || !cn.enable_preprocessor || !preprocessor || preprocessor === "none") {
-      console.log(`[ControlNetSelector] Skipping preprocessing: imageData=${!!imageData}, enable=${cn.enable_preprocessor}, preprocessor=${preprocessor}`);
-      return;
+    invalidatePreview(index);
+    if (!imageData || !cn.enable_preprocessor || !preprocessor || preprocessor === "none") return;
+    const options = processorOptions(cn);
+    if (!cn.preprocessor_params) {
+      cn = { ...cn, preprocessor_params: options };
+      const updated = [...latestValueRef.current]; updated[index] = cn; notifyChange(updated);
     }
-
+    const revision = previewRevisionRef.current.get(index);
+    const fingerprint = JSON.stringify(cn);
+    const isCurrent = () => mountedRef.current && previewRevisionRef.current.get(index) === revision
+      && JSON.stringify(latestValueRef.current[index]) === fingerprint
+      && (cn.use_input_image ? sourcePreviewRef.current : imagePreviewsRef.current.get(index)) === imageData;
     setIsPreprocessing(prev => new Map(prev).set(index, true));
-
     try {
       const response = await fetch(imageData);
+      if (!response.ok) throw new Error("Control image could not be loaded");
       const blob = await response.blob();
-
-      console.log(`[ControlNetSelector] Preprocessing image with ${preprocessor}...`);
-      const result = await preprocessControlNetImage(blob, preprocessor, {
-        downSamplingRate: downSamplingRate.get(index) ?? 2.0,
-        sharpness: sharpness.get(index) ?? 1.0,
-        blurStrength: blurStrength.get(index) ?? 1.5
-      });
-
-      setPreprocessedPreviews(prev => new Map(prev).set(index, result.preprocessed_image));
-      console.log(`[ControlNetSelector] Preprocessing complete for index ${index}`);
+      if (!isCurrent()) return;
+      const result = await preprocessControlNetImage(blob, preprocessor, options, irisNativeConditioning);
+      if (isCurrent()) setPreprocessedPreviews(prev => new Map(prev).set(index, result.preprocessed_image));
     } catch (error) {
-      console.error("Failed to preprocess image:", error);
+      if (isCurrent()) setPreprocessorErrors(prev => new Map(prev).set(index, error instanceof Error ? error.message : String(error)));
     } finally {
-      setIsPreprocessing(prev => new Map(prev).set(index, false));
+      if (isCurrent()) setIsPreprocessing(prev => new Map(prev).set(index, false));
     }
   };
 
   const handleImageUpload = (index: number, file: File) => {
+    invalidatePreview(index);
     const reader = new FileReader();
     reader.onload = async (e) => {
       const fullDataUrl = e.target?.result as string;
       const base64Data = fullDataUrl.split(",")[1];
 
-      setImagePreviews(prev => new Map(prev).set(index, fullDataUrl));
+      imagePreviewsRef.current = new Map(imagePreviewsRef.current).set(index, fullDataUrl);
+      setImagePreviews(imagePreviewsRef.current);
 
       await saveImageReference(index, base64Data);
 
@@ -642,12 +726,12 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                   <div className="mt-1">
                     <span
                       className={`inline-block text-xs px-2 py-0.5 rounded ${
-                        modelTypes.get(index) === "LLLite"
+                        modelTypes.get(index)?.endsWith("LLLite")
                           ? "bg-blue-600 text-blue-100"
                           : "bg-gray-600 text-gray-100"
                       }`}
                     >
-                      {modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
+                      {modelTypes.get(index) === "Iris LLLite" ? "Iris ControlNet-LLLite" : modelTypes.get(index) === "Iris Standard" ? "Iris Standard DiT Control" : modelTypes.get(index) === "LLLite" ? "⚡ ControlNet-LLLite" : "🎯 Standard ControlNet"}
                     </span>
                   </div>
                 )}
@@ -668,10 +752,21 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {/* Left column: Control Image */}
               <div>
+                {irisNativeConditioning && cn.is_reference_guide && (
+                  <label className="block text-xs text-gray-300 mb-2">
+                    <input type="checkbox" checked={!!cn.use_input_image}
+                      disabled={disabled || (!inputImagePreview && !cn.use_input_image)}
+                      onChange={e => void updateControlNet(index, { use_input_image: e.target.checked })} />
+                    Use generation input image (known pixels are restored after blending)
+                  </label>
+                )}
                 {/* Custom override content (e.g., for loop generation checkbox) */}
                 {imageInputOverride}
 
-                {!hideImageInput && (
+                {irisNativeConditioning && cn.use_input_image && inputImagePreview && (
+                  <img src={inputImagePreview} alt="Generation input reference" className="w-full aspect-square object-contain" />
+                )}
+                {!hideImageInput && !(irisNativeConditioning && cn.use_input_image) && (
                   <>
                     <label className="block text-sm font-medium text-gray-300 mb-2">
                       Control Image
@@ -850,7 +945,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                 {!cn.is_reference_guide && !cn.is_style_transfer && (
                 <div>
                   <label className="block text-sm font-medium text-gray-300 mb-2">
-                    U-Net Block Weights
+                    {modelTypes.get(index) === "Iris LLLite" ? "Control Projection Weights" : modelTypes.get(index) === "Iris Standard" ? "DiT Block Weights" : "U-Net Block Weights"}
                   </label>
                   <ControlNetLayerWeights
                     controlnetPath={cn.model_path}
@@ -884,12 +979,18 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         value={cn.style_blocks ?? ""}
                         onChange={(e) => updateControlNet(index, { style_blocks: e.target.value })}
                         disabled={disabled}
-                        placeholder="Automatic mid-late blocks (or e.g. 7-27)"
+                        placeholder={irisNativeConditioning && modelInfo?.generation_style_block_max != null ? `Automatic mid-late blocks (valid 0-${modelInfo.generation_style_block_max})` : "Automatic mid-late blocks (or e.g. 7-27)"}
                         className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-gray-100 text-sm focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
                       />
                     </div>
                     <div>
-                      {mingNativeConditioning && (cn.style_guidance_scale ?? 0) > 0 && (
+                      {irisNativeConditioning && cn.style_rope_offset != null && cn.style_rope_offset !== 0 && (
+                        <button type="button" disabled={disabled} className="text-sm text-amber-300"
+                          onClick={() => updateControlNet(index, { style_rope_offset: 0 })}>
+                          Clear unsupported reference RoPE offset from this entry
+                        </button>
+                      )}
+                      {conditionalStyleOnly && (cn.style_guidance_scale ?? 0) !== 0 && (
                         <button type="button" disabled={disabled} className="text-sm text-amber-300"
                           onClick={() => updateControlNet(index, { style_guidance_scale: 0 })}>
                           Clear unsupported Style Guidance from this entry
@@ -902,10 +1003,10 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         step={0.5}
                         value={cn.style_guidance_scale ?? 0}
                         onChange={(e) => updateControlNet(index, { style_guidance_scale: parseFloat(e.target.value) })}
-                        disabled={disabled || mingNativeConditioning}
+                        disabled={disabled || conditionalStyleOnly}
                       />
                       <p className="text-xs text-gray-400 mt-1">
-                        {mingNativeConditioning ? "Ming uses conditional-branch style injection; independent Style Guidance is unavailable." : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
+                        {conditionalStyleOnly ? `${irisNativeConditioning ? "Iris" : "Ming"} uses conditional-branch style injection; independent Style Guidance is unavailable.` : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
                         Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content.
                       </p>
                     </div>
@@ -984,6 +1085,15 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                   )}
                 </div>
 
+                {irisNativeConditioning && (
+                  <label className="text-xs text-gray-300">
+                    <input type="checkbox" checked={!!cn.use_input_image}
+                      disabled={disabled || (!inputImagePreview && !cn.use_input_image)}
+                      onChange={e => void updateControlNet(index, { use_input_image: e.target.checked })} />
+                    Use generation input image (inpaint uses its known-region mask)
+                  </label>
+                )}
+                {preprocessorErrors.has(index) && <p role="alert" className="text-xs text-red-400">{preprocessorErrors.get(index)}</p>}
                 {/* Right column: Parameter sliders */}
                 {cn.enable_preprocessor && cn.preprocessor && (
                   <div className="space-y-2">
@@ -993,17 +1103,17 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         {/* Down Sampling Rate slider for tile preprocessors */}
                         <div>
                           <label className="block text-xs text-gray-400 mb-1">
-                            Down Sampling Rate: {(downSamplingRate.get(index) ?? 2.0).toFixed(1)}
+                            Down Sampling Rate: {processorOptions(cn).down_sampling_rate?.toFixed(1)}
                           </label>
                           <input
                             type="range"
                             min="1.0"
                             max="8.0"
                             step="0.1"
-                            value={downSamplingRate.get(index) ?? 2.0}
+                            value={processorOptions(cn).down_sampling_rate}
                             onChange={(e) => {
                               const newRate = parseFloat(e.target.value);
-                              setDownSamplingRate(prev => new Map(prev).set(index, newRate));
+                              void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), down_sampling_rate: newRate } });
                             }}
                             onMouseUp={() => preprocessImage(index)}
                             disabled={disabled}
@@ -1015,17 +1125,17 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                         {cn.preprocessor === "tile_colorfix+sharp" && (
                           <div>
                             <label className="block text-xs text-gray-400 mb-1">
-                              Sharpness: {(sharpness.get(index) ?? 1.0).toFixed(1)}
+                              Sharpness: {processorOptions(cn).sharpness?.toFixed(1)}
                             </label>
                             <input
                               type="range"
                               min="0.0"
                               max="3.0"
                               step="0.1"
-                              value={sharpness.get(index) ?? 1.0}
+                              value={processorOptions(cn).sharpness}
                               onChange={(e) => {
                                 const newSharpness = parseFloat(e.target.value);
-                                setSharpness(prev => new Map(prev).set(index, newSharpness));
+                                void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), sharpness: newSharpness } });
                               }}
                               onMouseUp={() => preprocessImage(index)}
                               disabled={disabled}
@@ -1040,22 +1150,30 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                     {cn.preprocessor === "blur" && (
                       <div>
                         <label className="block text-xs text-gray-400 mb-1">
-                          Blur Strength: {(blurStrength.get(index) ?? 1.5).toFixed(1)}% of image size
+                          Blur Strength: {processorOptions(cn).blur_strength == null
+                            ? `kernel ${processorOptions(cn).kernel_size ?? "(API default)"}`
+                            : `${processorOptions(cn).blur_strength?.toFixed(1)}% of image size`}
                         </label>
                         <input
                           type="range"
                           min="0.1"
                           max="10.0"
                           step="0.1"
-                          value={blurStrength.get(index) ?? 1.5}
+                          value={processorOptions(cn).blur_strength ?? ""}
                           onChange={(e) => {
                             const newStrength = parseFloat(e.target.value);
-                            setBlurStrength(prev => new Map(prev).set(index, newStrength));
+                            void updateControlNet(index, { preprocessor_params: { ...processorOptions(cn), blur_strength: newStrength } });
                           }}
                           onMouseUp={() => preprocessImage(index)}
-                          disabled={disabled}
+                          disabled={disabled || processorOptions(cn).blur_strength == null}
                           className="w-full"
                         />
+                        {processorOptions(cn).blur_strength == null && generationDefaults?.controlnet_preprocessor_ui?.blur_strength != null && (
+                          <button type="button" disabled={disabled} className="text-xs text-blue-400"
+                            onClick={() => void updateControlNet(index, { preprocessor_params: {
+                              ...processorOptions(cn), blur_strength: generationDefaults?.controlnet_preprocessor_ui?.blur_strength,
+                            } })}>Use percentage blur</button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1119,12 +1237,17 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           captures target K/V with normal attention; Layer frame zero is excluded
           from direct style statistics. Partition mode cannot use either option.
         </p>}
+        {irisNativeConditioning && <p className="text-xs text-amber-300">
+          Iris transfers style from RGB references in its main attention blocks.
+          Active style disables Spectrum/FBCache and adds one reference pass per active image per evaluation.
+          Reference Guide blends ordered RGB trajectories after each step without extra model passes and disables Spectrum/FBCache. Independent Style Guidance and nonzero reference RoPE offsets are unavailable.
+        </p>}
         {/* Add ControlNet / Reference Guide Buttons */}
         <div className="flex gap-2">
           {!qwenImage21NativeConditioning && !mingNativeConditioning && (
             <Button
               onClick={addControlNet}
-              disabled={disabled || availableControlNets.length === 0}
+              disabled={disabled || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}
               variant="secondary"
               className="flex-1"
             >

@@ -17,6 +17,8 @@ import Button from "../common/Button";
 import Slider from "../common/Slider";
 import Select from "../common/Select";
 import ModelLoadSection from "../common/ModelLoadSection";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import LoRASelector from "../common/LoRASelector";
 import ControlNetSelector from "../common/ControlNetSelector";
 import GenerationQueue from "../common/GenerationQueue";
@@ -28,6 +30,9 @@ import ResizableColumns, {
 import OutpaintPlacementCanvas, { OutpaintPlacementParams } from "./OutpaintPlacementCanvas";
 import OutpaintTimeline from "./OutpaintTimeline";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
+import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisCompileNotice from "./IrisCompileNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import MiniMaxH3ReferenceSelector from "../common/MiniMaxH3ReferenceSelector";
 import H3PromptAssist from "../common/H3PromptAssist";
 import Qwen21PromptUpsample from "../common/Qwen21PromptUpsample";
@@ -59,7 +64,7 @@ import {
   LoRAConfig,
   ControlNetConfig,
   unetQuantizationOptions,
-  normalizeUnetQuantization,
+  normalizeUnetQuantization, normalizeIrisGenerationSwap,
   transformerQuantizationLabel,
   videoOutpaintPlacements,
   audioOutpaintPlacements,
@@ -626,6 +631,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   const [isMounted, setIsMounted] = useState(false);
   const [isInitialLoad, setIsInitialLoad] = useState(true);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("outpaint_iris_reference_images");
+  useEffect(() => {
+    setParams((prev) => {
+      const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_block_swap_max, prev.enable_block_swap, prev.blocks_to_swap);
+      return next.enable_block_swap === prev.enable_block_swap && next.blocks_to_swap === prev.blocks_to_swap
+        ? prev : { ...prev, ...next };
+    });
+  }, [currentModelInfo?.model_info?.type, currentModelInfo?.model_info?.generation_block_swap_max]);
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
   // holds a value absent from its options and renders blank, while the panel
@@ -1709,6 +1724,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       else if (prevHadOverlay && base?.steps !== undefined) next.steps = base.steps as number;
       if ("cfg_scale" in overlay) next.cfg_scale = overlay.cfg_scale as number;
       else if (prevHadOverlay && base?.cfg_scale !== undefined) next.cfg_scale = base.cfg_scale as number;
+      if ("sampler" in overlay) next.sampler = overlay.sampler as typeof next.sampler;
+      else if (prevHadOverlay && base?.sampler !== undefined) next.sampler = base.sampler as typeof next.sampler;
       return next;
     });
   }, [isVideo, isAudio, imageDefaultsArch, generationDefaults, params.image_defaults_arch]);
@@ -1973,6 +1990,11 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     // whose message is about the wrong thing. The cached flags remain the
     // render-time hint; only the dispatch decision is re-verified.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
     if (modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose") {
       alert("Ming Layer supports txt2img with references and img2img. Load the Design checkpoint for outpaint.");
       return;
@@ -2199,6 +2221,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       panel: "outpaint",
       params: {
         ...params,
+        ...(modality.modelInfo?.type === "iris_3b" ? { ref_images: irisFiles ?? [] } : {}),
         prompt: processedPrompt,
         negative_prompt: processedNegativePrompt,
         // Frozen at enqueue: the dispatcher has no view of this panel's UI state.
@@ -3235,6 +3258,19 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           storageKeyPrefix="outpaint"
         />
 
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
+
         <GenerationLeadGrid
           prompt={promptPanel}
           conditioning={(
@@ -3937,7 +3973,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={1}
                       max={30}
                       step={0.5}
-                      value={params.cfg_schedule_max || params.cfg_scale || 7.0}
+                      value={params.cfg_schedule_max ?? params.cfg_scale ?? 7.0}
                       onChange={(e) => setParams({ ...params, cfg_schedule_max: parseFloat(e.target.value) })}
                     />
                     {(params.cfg_schedule_type === "quadratic" || params.cfg_schedule_type === "exponential") && (
@@ -4009,7 +4045,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={1}
                       max={10}
                       step={0.5}
-                      value={params.nag_scale ?? 5.0}
+                      value={params.nag_scale ?? (generationDefaults?.outpaint.nag_scale as number)}
                       onChange={(e) => setParams({ ...params, nag_scale: parseFloat(e.target.value) })}
                     />
                     <Slider
@@ -4017,7 +4053,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={1.0}
                       max={5.0}
                       step={0.1}
-                      value={params.nag_tau ?? 3.5}
+                      value={params.nag_tau ?? (generationDefaults?.outpaint.nag_tau as number)}
                       onChange={(e) => setParams({ ...params, nag_tau: parseFloat(e.target.value) })}
                     />
                     <Slider
@@ -4025,7 +4061,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={0.05}
                       max={1.0}
                       step={0.05}
-                      value={params.nag_alpha ?? 0.25}
+                      value={params.nag_alpha ?? (generationDefaults?.outpaint.nag_alpha as number)}
                       onChange={(e) => setParams({ ...params, nag_alpha: parseFloat(e.target.value) })}
                     />
                     <Slider
@@ -4033,7 +4069,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                       min={0.0}
                       max={5.0}
                       step={0.1}
-                      value={params.nag_sigma_end ?? 3.0}
+                      value={params.nag_sigma_end ?? (generationDefaults?.outpaint.nag_sigma_end as number)}
                       onChange={(e) => setParams({ ...params, nag_sigma_end: parseFloat(e.target.value) })}
                     />
                   </div>
@@ -4092,14 +4128,14 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         ]}
                       />
                     </div>
-                    {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
                           Transformer FP8 reduces VRAM. Weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                         </p>
                       </div>
                     )}
-                    {params.unet_quantization === "int8" && (
+                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
                           INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
@@ -4119,14 +4155,14 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         options={unetQuantizationOptions(archCapabilities, currentModelInfo?.model_info?.type as string | undefined)}
                       />
                     </div>
-                    {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                       <div className="bg-yellow-900/20 border border-yellow-600/30 rounded-lg p-3">
                         <p className="text-xs text-yellow-200">
                           Quantization reduces VRAM but may affect quality. FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization. Original model kept on CPU.
                         </p>
                       </div>
                     )}
-                    {params.unet_quantization === "int8" && (
+                    {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                       <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3">
                         <p className="text-xs text-blue-200">
                           INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
@@ -4136,6 +4172,17 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   </>
                 )}
 
+                <IrisTextEncoderQuantizationSelect
+                  arch={currentModelInfo?.model_info?.type as string | undefined}
+                  capabilities={archCapabilities}
+                  value={params.text_encoder_quantization ?? null}
+                  onChange={value => setParams({...params, text_encoder_quantization: value})}
+                />
+                <IrisRuntimeQuantizationNotice
+                  arch={currentModelInfo?.model_info?.type as string | undefined}
+                  value={params.unet_quantization ?? null}
+                  textValue={params.text_encoder_quantization ?? null}
+                />
                 <QuantizedGemmSelect
                   arch={currentModelInfo?.model_info?.type as string | undefined}
                   value={params.quantized_gemm_mode ?? null}
@@ -4223,7 +4270,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         torch.compile (Experimental, slow first run)
                       </label>
                     </div>
+                    {params.use_torch_compile && currentModelInfo?.model_info?.type === "iris_3b" && <IrisCompileNotice />}
 
+                    {archSupportsFeature(archCapabilities, loadedArchType, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (<>
                     <div className="flex items-center gap-2 mt-4">
                       <input
                         type="checkbox"
@@ -4241,7 +4290,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         <Slider
                           label="Blocks to Swap"
                           min={1}
-                          max={29}
+                          max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                           step={1}
                           value={params.blocks_to_swap || 20}
                           onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
@@ -4271,6 +4320,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                         </p>
                       </div>
                     )}
+                    </>)}
                   </>
                 )}
               </div>

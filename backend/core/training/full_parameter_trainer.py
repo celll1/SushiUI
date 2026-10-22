@@ -154,6 +154,10 @@ class FullParameterTrainer(BaseTrainer):
                     writer = getattr(self, "writer", None)
                     if writer is not None:
                         writer.close()
+            if "resume_from_checkpoint" not in kwargs:
+                requested = getattr(self, "resume_from_checkpoint", None)
+                if requested:
+                    kwargs["resume_from_checkpoint"] = requested
             return super().train(*args, **kwargs)
         finally:
             four_phase = getattr(self, "sensenova_four_phase", None)
@@ -222,6 +226,9 @@ class FullParameterTrainer(BaseTrainer):
         elif self.is_ideogram4:
             self.adapter = Ideogram4FullParameterAdapter(self)
             print(f"{self.log_prefix} Using Ideogram4FullParameterAdapter")
+        elif self.is_iris_3b:
+            from .adapters.iris_3b_adapter import Iris3BFullParameterAdapter
+            self.adapter = Iris3BFullParameterAdapter(self)
         elif self.is_minit2i:
             self.adapter = MiniT2IFullParameterAdapter(self)
             print(f"{self.log_prefix} Using MiniT2IFullParameterAdapter")
@@ -277,6 +284,12 @@ class FullParameterTrainer(BaseTrainer):
             List of parameter groups for optimizer
         """
         return self.adapter.setup_trainable_parameters()
+
+    def _estimate_checkpoint_set_bytes(self, parts):
+        if getattr(self, 'is_iris_3b', False):
+            from core.models.iris_3b.full_vision_training import estimate_checkpoint_bytes
+            return estimate_checkpoint_bytes(self, parts)
+        return super()._estimate_checkpoint_set_bytes(parts)
 
     def save_checkpoint(self, step: int, epoch: int):
         """

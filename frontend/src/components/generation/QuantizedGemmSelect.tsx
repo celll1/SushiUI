@@ -115,6 +115,16 @@ export default function QuantizedGemmSelect({
         VRAM. &quot;Default&quot; sends nothing and leaves the process-level
         setting (Settings &rarr; Quantized GEMM) in force.
       </p>
+      {arch === "iris_3b" && (
+        <p className="text-xs text-gray-500">
+          Iris plain INT8 and E4M3 use this switch. ConvRot uses a fixed
+          operator; E5M2 and adapters trained on a packed base preserve their
+          dequantized execution. The generation result reports the resolved path
+          and warns when the selected path cannot run. Runtime weight quantization
+          is applied once; reload original weights before changing the format
+          or returning to full precision.
+        </p>
+      )}
     </div>
   );
 }

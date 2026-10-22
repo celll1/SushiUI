@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import Button from "../common/Button";
 import Slider from "../common/Slider";
 import Select from "../common/Select";
@@ -102,6 +103,8 @@ export interface LoopGenerationConfig {
 }
 
 interface LoopGenerationPanelProps {
+  arch?: string;
+  dimensionMultiples?: {width: number; height: number};
   config: LoopGenerationConfig;
   onChange: (config: LoopGenerationConfig) => void;
   mode: "txt2img" | "img2img" | "inpaint";
@@ -112,6 +115,8 @@ interface LoopGenerationPanelProps {
 }
 
 export default function LoopGenerationPanel({
+  arch,
+  dimensionMultiples,
   config,
   onChange,
   mode,
@@ -130,10 +135,9 @@ export default function LoopGenerationPanel({
     }
   }, []);
 
-  // Ensure dimension is multiple of 8 (required for VAE)
-  const roundToMultipleOf8 = (value: number): number => {
-    return Math.round(value / 8) * 8;
-  };
+  const widthStep = dimensionMultiples?.width ?? 8;
+  const heightStep = dimensionMultiples?.height ?? 8;
+  const roundDimension = (value: number, axis: "width" | "height") => roundLoopDimension(value, axis === "width" ? widthStep : heightStep);
 
   const addStep = () => {
     // Calculate initial size based on previous step's output
@@ -158,11 +162,11 @@ export default function LoopGenerationPanel({
       enabled: true,
       sizeMode: sendSizeMode === 'scale' ? 'scale' : 'absolute',
       width: sendSizeMode === 'scale'
-        ? Math.round(initialWidth * sendDefaultScale / 64) * 64
-        : initialWidth,
+        ? roundLoopDimension(initialWidth * sendDefaultScale, dimensionMultiples?.width ?? 64)
+        : dimensionMultiples ? roundDimension(initialWidth, "width") : initialWidth,
       height: sendSizeMode === 'scale'
-        ? Math.round(initialHeight * sendDefaultScale / 64) * 64
-        : initialHeight,
+        ? roundLoopDimension(initialHeight * sendDefaultScale, dimensionMultiples?.height ?? 64)
+        : dimensionMultiples ? roundDimension(initialHeight, "height") : initialHeight,
       scale: sendSizeMode === 'scale' ? sendDefaultScale : 1.0,
       linkAspectRatio: true,
       resizeMode: "latent",
@@ -213,17 +217,19 @@ export default function LoopGenerationPanel({
   };
 
   const updateStepWithAspectRatio = (id: string, field: "width" | "height", e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value);
+    const raw = parseInt(e.target.value);
+    if (!Number.isFinite(raw) || raw <= 0) return;
+    const value = dimensionMultiples ? roundDimension(raw, field) : raw;
     const step = config.steps.find(s => s.id === id);
     if (!step) return;
 
     if (step.linkAspectRatio) {
       const aspectRatio = mainWidth / mainHeight;
       if (field === "width") {
-        const newHeight = roundToMultipleOf8(value / aspectRatio);
+        const newHeight = roundDimension(value / aspectRatio, "height");
         updateStep(id, { width: value, height: newHeight });
       } else {
-        const newWidth = roundToMultipleOf8(value * aspectRatio);
+        const newWidth = roundDimension(value * aspectRatio, "width");
         updateStep(id, { width: newWidth, height: value });
       }
     } else {
@@ -233,6 +239,7 @@ export default function LoopGenerationPanel({
 
   const updateStepScale = (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
     const newScale = parseFloat(e.target.value);
+    if (!Number.isFinite(newScale) || newScale <= 0) return;
 
     // Calculate base size for this step (output of previous step)
     const currentIndex = config.steps.findIndex(s => s.id === id);
@@ -246,8 +253,8 @@ export default function LoopGenerationPanel({
       baseHeight = prevStep.height || mainHeight;
     }
 
-    const scaledWidth = roundToMultipleOf8(baseWidth * newScale);
-    const scaledHeight = roundToMultipleOf8(baseHeight * newScale);
+    const scaledWidth = roundDimension(baseWidth * newScale, "width");
+    const scaledHeight = roundDimension(baseHeight * newScale, "height");
     updateStep(id, { scale: newScale, width: scaledWidth, height: scaledHeight });
   };
 
@@ -270,8 +277,8 @@ export default function LoopGenerationPanel({
 
       // Switch to scale mode - calculate scale based on current dimensions or use default
       const currentScale = step.scale || 1.0;
-      const scaledWidth = roundToMultipleOf8(baseWidth * currentScale);
-      const scaledHeight = roundToMultipleOf8(baseHeight * currentScale);
+      const scaledWidth = roundDimension(baseWidth * currentScale, "width");
+      const scaledHeight = roundDimension(baseHeight * currentScale, "height");
       updateStep(id, { sizeMode: newMode, width: scaledWidth, height: scaledHeight });
     } else {
       updateStep(id, { sizeMode: newMode });
@@ -321,8 +328,8 @@ export default function LoopGenerationPanel({
           label="Decode Mode"
           options={[
             { value: "every", label: "Decode every step" },
-            { value: "final-cheap", label: "Final step full-decode, intermediates cheap VAE" },
-            { value: "final-only", label: "Final step only (latent passthrough; image-upscale steps fall back to cheap VAE)" },
+            { value: "final-cheap", label: arch === "iris_3b" ? "Save RGB at every step" : "Final step full-decode, intermediates cheap VAE" },
+            { value: "final-only", label: arch === "iris_3b" ? "Final step only (float RGB; image resize steps save without gallery)" : "Final step only (latent passthrough; image-upscale steps fall back to cheap VAE)" },
           ]}
           value={config.decodeMode ?? "every"}
           onChange={(e) => onChange({ ...config, decodeMode: e.target.value as "every" | "final-cheap" | "final-only" })}
@@ -426,17 +433,17 @@ export default function LoopGenerationPanel({
                         label="Width"
                         value={step.width || mainWidth}
                         onChange={(e) => updateStepWithAspectRatio(step.id, "width", e)}
-                        min={64}
-                        max={2048}
-                        step={8}
+                        min={Math.ceil(64 / widthStep) * widthStep}
+                        max={Math.max(widthStep, Math.floor(2048 / widthStep) * widthStep)}
+                        step={widthStep}
                       />
                       <Slider
                         label="Height"
                         value={step.height || mainHeight}
                         onChange={(e) => updateStepWithAspectRatio(step.id, "height", e)}
-                        min={64}
-                        max={2048}
-                        step={8}
+                        min={Math.ceil(64 / heightStep) * heightStep}
+                        max={Math.max(heightStep, Math.floor(2048 / heightStep) * heightStep)}
+                        step={heightStep}
                       />
                     </div>
                     <div className="flex items-center gap-2">
@@ -465,8 +472,8 @@ export default function LoopGenerationPanel({
                         }
 
                         const scale = step.scale || 1.0;
-                        const outputWidth = roundToMultipleOf8(baseWidth * scale);
-                        const outputHeight = roundToMultipleOf8(baseHeight * scale);
+                        const outputWidth = roundDimension(baseWidth * scale, "width");
+                        const outputHeight = roundDimension(baseHeight * scale, "height");
                         return `${outputWidth}x${outputHeight}`;
                       })()})`}
                       value={step.scale || 1.0}
@@ -498,7 +505,7 @@ export default function LoopGenerationPanel({
                     label="Resize Mode"
                     options={[
                       { value: "image", label: "Resize Image" },
-                      { value: "latent", label: "Resize Latent" },
+                      { value: "latent", label: arch === "iris_3b" ? "Resize Float RGB" : "Resize Latent" },
                     ]}
                     value={step.resizeMode}
                     onChange={(e) => updateStep(step.id, { resizeMode: e.target.value as "image" | "latent" })}

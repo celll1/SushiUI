@@ -1,14 +1,14 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from "react";
-import { GenerationParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
+import { GenerationParams, IrisDownstreamParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
 // Type-only (videoChain.ts imports QueueItem from here the same way), so this
 // mutual reference is erased at compile time and creates no runtime cycle.
 import type { MingImageResultGroup, Img2TxtResponse } from "@/utils/api";
 import type { ChainDriftPause } from "@/utils/videoChain";
 import { CFGMetrics, wsClient } from "@/utils/websocket";
 
-export type GenerationPanelId = "txt2img" | "img2img" | "img2txt" | "inpaint" | "outpaint" | "upscale";
+export type GenerationPanelId = "txt2img" | "img2img" | "img2txt" | "inpaint" | "outpaint" | "upscale" | "iris_downstream";
 
 /** Fallback owner for an item that did not record its origin panel. Several
  *  types (ref2vid, chain_vid) can be enqueued from more than one panel, so
@@ -36,6 +36,8 @@ export function typeToPanel(type: QueueItem["type"]): GenerationPanelId {
       return "outpaint";
     case "upscale":
       return "upscale";
+    case "iris_downstream":
+      return "iris_downstream";
   }
 }
 
@@ -128,6 +130,7 @@ type GenerationResultDraft =
  *  that is not the enqueuing panel and (b) let an edit made mid-run retarget a
  *  loop that is already in flight. */
 export interface LoopStepFrozenConfig {
+  dimensionMultiples?: {width: number; height: number};
   sizeMode: "absolute" | "scale";
   scale?: number;
   useMainControlNets: boolean;
@@ -140,8 +143,8 @@ export interface QueueItem {
   // progress and its result. Set at enqueue because the dispatcher is global
   // and several types (ref2vid, chain_vid) have more than one possible origin.
   panel?: GenerationPanelId;
-  type: "txt2img" | "img2img" | "img2txt" | "inpaint" | "inpaint_vid" | "outpaint" | "outpaint_vid" | "outpaint_aud" | "upscale" | "txt2vid" | "img2vid" | "ref2vid" | "txt2aud" | "aud2aud" | "chain_vid";
-  params: GenerationParams | Img2ImgParams | Img2TxtParams | InpaintParams | InpaintVideoParams | OutpaintParams | OutpaintVideoParams | OutpaintAudioParams | UpscaleParams | Txt2VidParams | Img2VidParams | Ref2VidParams | Txt2AudParams | Aud2AudParams;
+  type: "iris_downstream" | "txt2img" | "img2img" | "img2txt" | "inpaint" | "inpaint_vid" | "outpaint" | "outpaint_vid" | "outpaint_aud" | "upscale" | "txt2vid" | "img2vid" | "ref2vid" | "txt2aud" | "aud2aud" | "chain_vid";
+  params: IrisDownstreamParams | GenerationParams | Img2ImgParams | Img2TxtParams | InpaintParams | InpaintVideoParams | OutpaintParams | OutpaintVideoParams | OutpaintAudioParams | UpscaleParams | Txt2VidParams | Img2VidParams | Ref2VidParams | Txt2AudParams | Aud2AudParams;
   // Identity captured with the request. Img2txt refuses to silently run a
   // queued instruction against a different checkpoint after a model swap.
   modelIdentity?: { type: string; source: string };

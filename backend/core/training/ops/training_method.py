@@ -30,6 +30,10 @@ def resolve_training_method(trainer: Any) -> str:
     # because importing FullParameterTrainer would cycle via base_trainer.
     if any(cls.__name__ == "FullParameterTrainer" for cls in type(trainer).__mro__):
         return _FULL_FINETUNE_METHOD
+    if any(cls.__name__ == "ControlNetTrainer" for cls in type(trainer).__mro__):
+        return "controlnet"
+    if any(cls.__name__ == "ReLoRATrainer" for cls in type(trainer).__mro__):
+        return "relora"
     config = getattr(trainer, "config", None) or {}
     declared = str(config.get("training_method") or "lora").strip().lower()
     return _FULL_FINETUNE_METHOD if declared in _FULL_FINETUNE_ALIASES else declared

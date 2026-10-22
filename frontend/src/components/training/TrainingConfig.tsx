@@ -2,18 +2,21 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { X, Save, FolderOpen, Trash2 } from "lucide-react";
-import { getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
+import { inspectDiTRewiring, getDiTRewiringSchema, createTrainingRun, updateTrainingRun, listDatasets, Dataset, TrainingRun, getModels, DatasetConfigItem, SenseNovaTaskView, getRandomCaption, getSamplers, getScheduleTypes, listTrainingPresets, createTrainingPreset, deleteTrainingPreset, TrainingPreset, getTrainingRunParams, updateTrainingConfig, getControlNets, getAvailablePreprocessors, SamplePrompt, TrainingRunCreateRequest, listTrainingRuns, trainingMethodUnsupportedReason, trainingFeatureUnsupportedReason, trainingRequiredValues, TrainingRequiredValue, trainingFeatureAdvisory, TrainingFeatureAdvisory, archDisplayName, cfgUncondDropDefault, trainingSampleParameterSupported, trainingSampleNote, trainableAdapterAlgorithms, adapterTrainingRefusalReason, weightDecomposeTrainable, decomposedAdapterFamily, getLrSchedulePreview, LrSchedulePreview, getDatasetLatentCache, LatentCacheStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
 import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
+import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
 import TrainingObjective from "./TrainingObjective";
 import MingConditionerTraining from "./MingConditionerTraining";
+import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
-import type { DiTRewiringSpec } from "@/utils/api";
+import { irisBlockSwapLayerCount, irisHybridBlockSwapActive } from "./irisBlockSwap";
+import type { DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
 import GpuSelect from "./GpuSelect";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
 import VaeSwapTokenPolicySelector from "./VaeSwapTokenPolicySelector";
@@ -83,8 +86,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [restoredEditRunId, setRestoredEditRunId] = useState<number | null>(null);
   const restoredRecipeRef = useRef<Partial<TrainingRunCreateRequest> | null>(null);
   const { trainingDefaults, trainingSampleDefaultsByArch, trainingGuidanceLossDefaultsByArch, timestepDefaultsByArch, bundleVaeDefaultsByArch, archCapabilities } = useStartup();
+  const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
+  const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
-  const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; input: DiTRewiringSpec | null | undefined } | null>(null);
+  const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
+  const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
+  const [irisBlockCountRequest, setIrisBlockCountRequest] = useState<{ modelPath: string; method: string; pending: boolean; error?: string } | null>(null);
+  const [irisBlockCountRevision, setIrisBlockCountRevision] = useState(0);
+  const [controlSummaryInspection, setControlSummaryInspection] = useState<{ modelPath: string; status: "loading" | "ready" | "error"; error?: string } | null>(null);
   useEffect(() => {
     let cancelled = false;
     getDiTRewiringSchema().then(value => {
@@ -202,13 +211,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [scratchVaeType, setScratchVaeType] = useState("sdxl");
 
   // ControlNet parameters
-  // ControlNet parameters (Phase 3l: migrated to params)
-  const controlnetType = (params.controlnet_type ?? "standard") as "standard" | "lllite";
+  const controlnetType = (params.controlnet_type ?? schemaTrainingDefaults?.controlnet_type) as "standard" | "lllite";
   const controlnetPretrainedPath = params.controlnet_pretrained_path ?? "";
-  const controlnetInitFromUnet = params.controlnet_init_from_unet ?? true;
+  const controlnetInitFromUnet = params.controlnet_init_from_unet ?? schemaTrainingDefaults?.controlnet_init_from_unet;
   const [availableControlNets, setAvailableControlNets] = useState<{path: string; name: string}[]>([]);
-  const llliteConditioningChannels = params.lllite_conditioning_channels ?? 32;
-  const llliteRank = params.lllite_rank ?? 64;
+  const llliteConditioningChannels = params.lllite_conditioning_channels ?? schemaTrainingDefaults?.lllite_conditioning_channels;
+  const llliteRank = params.lllite_rank ?? schemaTrainingDefaults?.lllite_rank;
   const conditionPreprocessors = params.condition_preprocessors ?? [];
   const conditionCacheMode = (params.condition_cache_mode ?? "on_the_fly") as "on_the_fly" | "pre_generate";
   const conditioningMode = (params.conditioning_mode ?? "preprocessor") as "preprocessor" | "outpaint";
@@ -223,12 +231,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const outpaintSeamGradLambda = params.outpaint_seam_grad_lambda ?? 0.0;
   const outpaintLossNormalize = params.outpaint_loss_normalize ?? false;
 
-  // ReLoRA parameters (Phase 3d: migrated to params)
-  const reloraMergeEvery = params.relora_merge_every ?? 500;
-  const reloraMergeUnit = params.relora_merge_unit ?? "steps";
-  const restartWarmupSteps = params.restart_warmup_steps ?? 100;
-  const optimizerResetStrategy = params.optimizer_reset_strategy ?? "full_reset";
-  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? 0.9;
+  // ReLoRA parameters
+  const reloraMergeEvery = params.relora_merge_every ?? schemaTrainingDefaults?.relora_merge_every;
+  const reloraMergeUnit = params.relora_merge_unit ?? schemaTrainingDefaults?.relora_merge_unit;
+  const restartWarmupSteps = params.restart_warmup_steps ?? schemaTrainingDefaults?.restart_warmup_steps;
+  const optimizerResetStrategy = params.optimizer_reset_strategy ?? schemaTrainingDefaults?.optimizer_reset_strategy;
+  const optimizerPruningRatio = params.optimizer_pruning_ratio ?? schemaTrainingDefaults?.optimizer_pruning_ratio;
 
   // Training parameters (Phase 3b: migrated to params)
   const [useEpochs, setUseEpochs] = useState(false);
@@ -239,17 +247,27 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const epochs = params.epochs ?? 10;
   const batchSize = params.batch_size ?? 1;
   const learningRate = localLrText;
-  const lrScheduler = params.lr_scheduler ?? "constant";
-  const lrWarmupSteps = params.lr_warmup_steps ?? 0;
-  const lrDecayStartRatio = params.lr_decay_start_ratio ?? 0.85;
-  const lrFloorRatio = params.lr_floor_ratio ?? 0.25;
-  const lrDecayStartStep = params.lr_decay_start_step ?? 0;
-  const lrDecaySteps = params.lr_decay_steps ?? 0;
-  const lrDecayShape = params.lr_decay_shape ?? "cosine";
-  const lrCycleSteps = params.lr_cycle_steps ?? 0;
-  const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? 1.0;
-  const lrLayerDecay = params.lr_layer_decay ?? 1.0;
+  const lrScheduler = params.lr_scheduler ?? schemaTrainingDefaults?.lr_scheduler;
+  const lrWarmupSteps = params.lr_warmup_steps ?? schemaTrainingDefaults?.lr_warmup_steps;
+  const lrDecayStartRatio = params.lr_decay_start_ratio ?? schemaTrainingDefaults?.lr_decay_start_ratio;
+  const lrFloorRatio = params.lr_floor_ratio ?? schemaTrainingDefaults?.lr_floor_ratio;
+  const lrDecayStartStep = params.lr_decay_start_step ?? schemaTrainingDefaults?.lr_decay_start_step;
+  const lrDecaySteps = params.lr_decay_steps ?? schemaTrainingDefaults?.lr_decay_steps;
+  const lrDecayShape = params.lr_decay_shape ?? schemaTrainingDefaults?.lr_decay_shape;
+  const lrCycleSteps = params.lr_cycle_steps ?? schemaTrainingDefaults?.lr_cycle_steps;
+  const lrCyclePeakDecay = params.lr_cycle_peak_decay ?? schemaTrainingDefaults?.lr_cycle_peak_decay;
+  const lrLayerDecayDefault = schemaTrainingDefaults?.lr_layer_decay;
+  const lrLayerDecay = params.lr_layer_decay ?? lrLayerDecayDefault;
   const lrGroupSchedules = params.lr_group_schedules ?? null;
+  const lrSettingsReady = typeof lrScheduler === "string"
+    && typeof lrWarmupSteps === "number"
+    && typeof lrDecayStartRatio === "number"
+    && typeof lrFloorRatio === "number"
+    && typeof lrDecayStartStep === "number"
+    && typeof lrDecaySteps === "number"
+    && typeof lrDecayShape === "string"
+    && typeof lrCycleSteps === "number"
+    && typeof lrCyclePeakDecay === "number";
   // The curve is sampled by the backend with the trainer's own code (there is
   // deliberately no schedule maths in this file).
   const [lrPreview, setLrPreview] = useState<LrSchedulePreview | null>(null);
@@ -257,6 +275,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   useEffect(() => {
     let cancelled = false;
+    if (!lrSettingsReady) return;
     const timer = setTimeout(() => {
       getLrSchedulePreview({
         lr_scheduler: lrScheduler,
@@ -289,7 +308,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [lrScheduler, totalSteps, params.gradient_accumulation_steps, lrWarmupSteps,
+  }, [lrSettingsReady, lrScheduler, totalSteps, params.gradient_accumulation_steps, lrWarmupSteps,
       lrFloorRatio, lrDecayStartRatio, lrDecayStartStep, lrDecaySteps,
       lrDecayShape, lrCycleSteps, lrCyclePeakDecay]);
 
@@ -305,10 +324,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       })
       .join(" ");
   }, [lrPreview]);
-  const useEma = params.use_ema ?? false;
-  const emaDecay = params.ema_decay ?? 0.9999;
-  const emaUpdateEvery = params.ema_update_every ?? 1;
-  const emaDevice = params.ema_device ?? "cpu";
+  const useEma = params.use_ema ?? schemaTrainingDefaults?.use_ema;
+  const emaDecay = params.ema_decay ?? schemaTrainingDefaults?.ema_decay;
+  const emaUpdateEvery = params.ema_update_every ?? schemaTrainingDefaults?.ema_update_every;
+  const emaDevice = params.ema_device ?? schemaTrainingDefaults?.ema_device;
   const optimizer = params.optimizer ?? "adamw8bit";
 
   // Optimizer-specific options (Phase 3c: migrated to params)
@@ -336,16 +355,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     : "auto";
 
   // LoRA parameters (Phase 3d: migrated to params)
-  const loraRank = params.lora_rank ?? 16;
-  const loraAlpha = params.lora_alpha ?? 16;
-  const loraDtype = params.lora_dtype ?? "fp32";
-  const adapterAlgorithm = params.adapter_algorithm ?? "lora";
-  const weightDecompose = params.weight_decompose ?? false;
+  const loraRank = params.lora_rank ?? schemaTrainingDefaults?.lora_rank!;
+  const loraAlpha = params.lora_alpha ?? schemaTrainingDefaults?.lora_alpha!;
+  const loraDtype = params.lora_dtype ?? schemaTrainingDefaults?.lora_dtype!;
+  const adapterAlgorithm = params.adapter_algorithm ?? schemaTrainingDefaults?.adapter_algorithm!;
+  const weightDecompose = params.weight_decompose ?? schemaTrainingDefaults?.weight_decompose!;
 
   // Advanced (Phase 3e: migrated to params)
   const [availableCheckpoints, setAvailableCheckpoints] = useState<Array<{step: number, filename: string}>>([]);
-  const saveEvery = params.save_every ?? 100;
-  const saveEveryUnit = (params.save_every_unit ?? "steps") as "steps" | "epochs";
+  const saveEvery = params.save_every ?? schemaTrainingDefaults?.save_every;
+  const saveEveryUnit = (params.save_every_unit ?? schemaTrainingDefaults?.save_every_unit) as "steps" | "epochs";
   const maxStepSavesToKeep = params.max_step_saves_to_keep ?? null;
   const maxOptimizerSavesToKeep = params.max_optimizer_saves_to_keep ?? DEFAULT_PARAMS.max_optimizer_saves_to_keep;
   const sampleEvery = params.sample_every ?? DEFAULT_PARAMS.sample_every!;
@@ -383,10 +402,24 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const conditionImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
   const [referenceImagePreviews, setReferenceImagePreviews] = useState<Record<number, string>>({});
   const referenceImageInputRefs = useRef<Record<number, HTMLInputElement | null>>({});
+  const currentSamplePromptsRef = useRef(samplePrompts);
+  currentSamplePromptsRef.current = samplePrompts;
+  const referenceUploadsRef = useRef(new Map<number, symbol>());
+  const orderedReferenceUploadsRef = useRef(new Set<symbol>());
+  const referenceUploadMountedRef = useRef(true);
+  useEffect(() => {
+    referenceUploadMountedRef.current = true;
+    return () => {
+      referenceUploadMountedRef.current = false;
+      referenceUploadsRef.current.clear();
+    };
+  }, []);
 
   // Debug options (Phase 3f: migrated to params)
-  const debugLatents = params.debug_latents ?? false;
-  const debugLatentsEvery = params.debug_latents_every ?? 50;
+  const convergenceDiagnostics = params.convergence_diagnostics_enable ?? schemaTrainingDefaults?.convergence_diagnostics_enable;
+  const convergenceDiagnosticsInterval = params.convergence_diagnostics_interval ?? schemaTrainingDefaults?.convergence_diagnostics_interval;
+  const debugLatents = params.debug_latents ?? schemaTrainingDefaults?.debug_latents;
+  const debugLatentsEvery = params.debug_latents_every ?? schemaTrainingDefaults?.debug_latents_every;
 
   // Reference image conditioning — Phase 3k: migrated to params
   const useReferenceImages = params.use_reference_images ?? false;
@@ -394,13 +427,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // SigLIP2 Vision Encoder — Phase 3k: migrated to params
   const visionEncoderPath = params.vision_encoder_path ?? "";
   const trainVisionEncoder = params.train_vision_encoder ?? false;
-  const gradientRoutingVE = params.gradient_routing_ve ?? false;
+  const gradientRoutingVE = params.gradient_routing_ve ?? schemaTrainingDefaults?.gradient_routing_ve;
   const [localVisionEncoderLrText, setLocalVisionEncoderLrText] = useState<string>("");
   const visionEncoderLr = localVisionEncoderLrText;
 
   // Parameter change tracking — Phase 3k: migrated to params
-  const paramTracking = params.param_tracking ?? false;
-  const paramTrackingInterval = params.param_tracking_interval ?? 100;
+  const paramTracking = params.param_tracking ?? schemaTrainingDefaults?.param_tracking;
+  const paramTrackingInterval = params.param_tracking_interval ?? schemaTrainingDefaults?.param_tracking_interval;
 
   // Priority training (one entry per line in textarea)
   const [priorityEnabled, setPriorityEnabled] = useState(false);
@@ -418,7 +451,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     return () => { cancelled = true; };
   }, []);
   const conceptDefaults = freshConceptDefaults
-    ?? (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.concept_batch_order;
+    ?? schemaTrainingDefaults?.concept_batch_order;
   const conceptOrder = conceptDefaults
     ? { ...conceptDefaults, ...params.concept_batch_order }
     : params.concept_batch_order;
@@ -426,7 +459,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [conceptIncludeText, setConceptIncludeText] = useState("");
   const [conceptExcludeText, setConceptExcludeText] = useState("");
   useEffect(() => {
-    const defaults = (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.concept_batch_order;
+    const defaults = schemaTrainingDefaults?.concept_batch_order;
     if (defaults && !editRunId) {
       setConceptAliasText(JSON.stringify(defaults.caption_aliases || {}, null, 2));
       setConceptIncludeText((defaults.include || []).join(", "));
@@ -438,10 +471,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   };
 
   // Bucketing options (Phase 3f: migrated to params)
-  const enableBucketing = params.enable_bucketing ?? false;
-  const baseResolutions = params.base_resolutions ?? [1024];
-  const bucketStrategy = (params.bucket_strategy ?? "resize") as "resize" | "crop" | "random_crop";
-  const multiResolutionMode = (params.multi_resolution_mode ?? "max") as "max" | "random";
+  const enableBucketing = params.enable_bucketing ?? schemaTrainingDefaults?.enable_bucketing;
+  const baseResolutions = params.base_resolutions ?? schemaTrainingDefaults?.base_resolutions ?? [];
+  const bucketStrategy = (params.bucket_strategy ?? schemaTrainingDefaults?.bucket_strategy) as "resize" | "crop" | "random_crop";
+  const multiResolutionMode = (params.multi_resolution_mode ?? schemaTrainingDefaults?.multi_resolution_mode) as "max" | "random";
 
   // Outside bucketing the trainer uses only max(base_resolutions) as an area
   // ceiling, so retain one value rather than presenting inert extra choices.
@@ -452,9 +485,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   }, [enableBucketing, baseResolutions, updateParam]);
 
   // Component-specific training (Phase 3g: migrated to params)
-  const trainUnet = params.train_unet ?? true;
-  const trainTextEncoder = params.train_text_encoder ?? true;
-  const trainImageEncoder = params.train_image_encoder ?? false;
+  const trainUnet = params.train_unet ?? schemaTrainingDefaults?.train_unet;
+  const trainTextEncoder = params.train_text_encoder ?? schemaTrainingDefaults?.train_text_encoder;
+  const trainImageEncoder = params.train_image_encoder ?? schemaTrainingDefaults?.train_image_encoder;
   // Local text states preserve in-progress numeric input (scientific notation)
   const [localUnetLrText, setLocalUnetLrText] = useState<string>("");
   const [localTextEncoderLrText, setLocalTextEncoderLrText] = useState<string>("");
@@ -468,16 +501,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const imageEncoderLr = localImageEncoderLrText;
 
   // Precision and dtype settings (Phase 3h: migrated to params)
-  const weightDtype = params.weight_dtype ?? "fp32";
-  const trainingDtype = params.training_dtype ?? "fp16";
-  const outputDtype = params.output_dtype ?? "fp32";
-  const vaeDtype = params.vae_dtype ?? "fp16";
-  const mixedPrecision = params.mixed_precision ?? true;
+  const weightDtype = params.weight_dtype ?? schemaTrainingDefaults?.weight_dtype;
+  const trainingDtype = params.training_dtype ?? schemaTrainingDefaults?.training_dtype;
+  const outputDtype = params.output_dtype ?? schemaTrainingDefaults?.output_dtype;
+  const vaeDtype = params.vae_dtype ?? schemaTrainingDefaults?.vae_dtype;
+  const mixedPrecision = params.mixed_precision ?? schemaTrainingDefaults?.mixed_precision;
   // attention_backend is authoritative; use_flash_attention is a derived compat mirror.
   const attentionBackend = params.attention_backend ?? "native";
   // Attention implementation registry (conduit|diffusers). See DEFAULT_CONFIG note.
-  const attentionImpl = params.attention_impl ?? "conduit";
-  const tqBackwardMode = params.tq_backward_mode ?? "triton";
+  const attentionImpl = params.attention_impl ?? trainingDefaults?.attention_impl ?? undefined;
+  const tqBackwardMode = params.tq_backward_mode ?? schemaTrainingDefaults?.tq_backward_mode;
   const minSnrGamma = params.min_snr_gamma ?? 5.0;
   const reconstructionLossWeight = params.reconstruction_loss_weight ?? 0.0;
   const audioLossWeight = params.audio_loss_weight ?? 1.0;
@@ -521,17 +554,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const blocksToSwap = params.blocks_to_swap ?? 0;
   const usePinnedMemory = params.use_pinned_memory ?? false;
   const senseNovaBlockSwap = isSenseNovaModel(baseModelPath);
-  const blockSwapLayerCount = senseNovaBlockSwap ? 42 : 30;
-  const numOptimizerGroups = params.num_optimizer_groups ?? 0;
+  const numOptimizerGroups = params.num_optimizer_groups ?? schemaTrainingDefaults?.num_optimizer_groups;
 
   // Per-bucket activation offload dispatcher
-  const activationDispatchEnable = params.activation_dispatch_enable ?? false;
-  const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? 1.0;
+  const activationDispatchEnable = params.activation_dispatch_enable ?? schemaTrainingDefaults?.activation_dispatch_enable;
+  const activationDispatchMarginGb = params.activation_dispatch_margin_gb ?? schemaTrainingDefaults?.activation_dispatch_margin_gb;
 
   // Multi Noise-Timestep (MNT) settings
-  const multiNoiseTimesteps = params.multi_noise_timesteps ?? 1;
-  const multiNoiseMode = params.multi_noise_mode ?? "independent";
-  const trajectoryBlendAlpha = params.trajectory_blend_alpha ?? 0.7;
+  const multiNoiseTimesteps = params.multi_noise_timesteps ?? schemaTrainingDefaults?.multi_noise_timesteps;
+  const multiNoiseMode = params.multi_noise_mode ?? schemaTrainingDefaults?.multi_noise_mode;
+  const trajectoryBlendAlpha = params.trajectory_blend_alpha ?? schemaTrainingDefaults?.trajectory_blend_alpha;
+  const stratifiedTimesteps = params.stratified_timesteps ?? schemaTrainingDefaults?.stratified_timesteps;
   const [timestepDistribution, setTimestepDistribution] = useState<string>("uniform");
   const [timestepMin, setTimestepMin] = useState<number>(0.0);
   const [timestepMax, setTimestepMax] = useState<number>(1.0);
@@ -561,25 +594,31 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const [adaptiveAutoMinBinObservations, setAdaptiveAutoMinBinObservations] = useState<number>(8);
   const [adaptiveAutoMinBinProbability, setAdaptiveAutoMinBinProbability] = useState<number>(0.01);
 
-  // Regularization settings (prevent overbaking)
-  // Regularization (Phase 3j: migrated to params)
-  const regularizationType = params.regularization_type ?? "none";
-  const snrRegularizationWeight = params.snr_regularization_weight ?? 0.0;
-  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? true;
-  const snrPenaltyMode = params.snr_penalty_mode ?? "relu";
-  const energyRegularizationWeight = params.energy_regularization_weight ?? 0.0;
-  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? true;
-  const energyPenaltyMode = params.energy_penalty_mode ?? "under";
-  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? true;
+  const regularizationType = params.regularization_type !== undefined ? params.regularization_type : schemaTrainingDefaults?.regularization_type;
+  const snrRegularizationEnabled = regularizationType === "snr" || regularizationType === "both";
+  const energyRegularizationEnabled = regularizationType === "energy" || regularizationType === "both";
+  const snrRegularizationWeight = params.snr_regularization_weight ?? schemaTrainingDefaults?.snr_regularization_weight;
+  const snrTimestepAdaptive = params.snr_timestep_adaptive ?? schemaTrainingDefaults?.snr_timestep_adaptive;
+  const snrPenaltyMode = params.snr_penalty_mode ?? schemaTrainingDefaults?.snr_penalty_mode;
+  const energyRegularizationWeight = params.energy_regularization_weight ?? schemaTrainingDefaults?.energy_regularization_weight;
+  const energyTimestepAdaptive = params.energy_timestep_adaptive ?? schemaTrainingDefaults?.energy_timestep_adaptive;
+  const energyPenaltyMode = params.energy_penalty_mode ?? schemaTrainingDefaults?.energy_penalty_mode;
+  const energyNormalizeByPixels = params.energy_normalize_by_pixels ?? schemaTrainingDefaults?.energy_normalize_by_pixels;
+  const setRegularizationEnabled = (kind: "snr" | "energy", enabled: boolean) => {
+    const snr = kind === "snr" ? enabled : snrRegularizationEnabled;
+    const energy = kind === "energy" ? enabled : energyRegularizationEnabled;
+    updateParam("regularization_type", snr ? (energy ? "both" : "snr") : (energy ? "energy" : null));
+  };
 
   // Unified Training Framework settings
   // Unified Training Framework (Phase 3j: migrated to params)
-  const noiseProcess = params.noise_process ?? "auto";
-  const predictionTarget = params.prediction_target ?? "auto";
-  const strictValidation = params.strict_validation ?? false;
+  const noiseProcess = params.noise_process ?? schemaTrainingDefaults?.noise_process;
+  const predictionTarget = params.prediction_target ?? schemaTrainingDefaults?.prediction_target;
+  const strictValidation = params.strict_validation ?? schemaTrainingDefaults?.strict_validation;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [adapterConfigError, setAdapterConfigError] = useState<string | null>(null);
 
   // State for samplers and schedule types from API
   const [samplers, setSamplers] = useState<Array<{ id: string; name: string }>>([]);
@@ -654,7 +693,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // / resolve_timestep_convention(). SD15/SDXL flip between the two
   // conventions depending on noise_process (ops/sd_sdxl_ops.py ddpm/flow
   // branches), so "auto" cannot be resolved client-side.
-  const getTimestepConvention = (modelPath: string, noiseProcessValue: string): "t0" | "t1" | "auto" => {
+  const getTimestepConvention = (modelPath: string, noiseProcessValue: string | undefined): "t0" | "t1" | "auto" => {
     const arch = getModelArchitecture(modelPath);
     if (arch === "sensenova" || arch === "sensenova_sdxl_chimera" || arch === "minit2i") return "t1";
     if (arch === "sd15" || arch === "sdxl") {
@@ -686,6 +725,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     );
   const blockSwapUnsupported = unsupportedTrainingFeature("block_swap");
   const conceptOrderUnsupported = unsupportedTrainingFeature("concept_batch_order");
+  const stochasticDepthUnsupported = unsupportedTrainingFeature("stochastic_depth");
+  const tokenRoutingUnsupported = unsupportedTrainingFeature("token_routing");
+  const foldedBlockskipUnsupported = unsupportedTrainingFeature("folded_blockskip");
   const conceptOrderAdvisory = trainingFeatureAdvisory(
     archCapabilities, getModelArchitecture(baseModelPath), "concept_batch_order", trainingMethod);
   const fusedGroupsUnsupported = unsupportedTrainingFeature("fused_optimizer_groups");
@@ -798,12 +840,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // exists. Mirrors the three conditions in base_trainer.setup_optimizer, and
   // says the same thing base_trainer._warn_grad_clipping_ignored_under_fused
   // says as a trainer notice once the run has started.
+  const maxGradNorm = params.max_grad_norm ?? schemaTrainingDefaults?.max_grad_norm;
+  const perParameterClipFactor = params.fused_grad_clip_factor ?? schemaTrainingDefaults?.fused_grad_clip_factor;
+  const perParameterClipWarmup = params.fused_grad_clip_warmup_steps ?? schemaTrainingDefaults?.fused_grad_clip_warmup_steps;
+  const gradientSpikeFactor = params.grad_spike_log_factor ?? schemaTrainingDefaults?.grad_spike_log_factor;
+  const trainingCompileMode = params.torch_compile ?? schemaTrainingDefaults?.torch_compile;
+  const trainingCompileDynamic = params.torch_compile_dynamic === undefined
+    ? schemaTrainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
+  const gradientCosineProbe = params.grad_timestep_cosine_probe ?? schemaTrainingDefaults?.grad_timestep_cosine_probe;
+  const gradientCosineSketchDim = params.grad_timestep_cosine_sketch_dim ?? schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim;
+  const isIris3BModel = getModelArchitecture(baseModelPath) === "iris_3b";
+  const irisRegionTraining = isIris3BModel && Boolean(
+    (params.dit_partition_training_enabled ?? schemaTrainingDefaults?.dit_partition_training_enabled)
+      || params.qwen_partition_training_enabled);
+  const irisHybridSwap = isIris3BModel && irisHybridBlockSwapActive(rewiringInspection,
+    baseModelPath, trainingMethod, params.dit_rewiring_mode, params.dit_rewiring_spec, blocksToSwap);
+  const irisConventionalBackward = irisRegionTraining || irisHybridSwap;
+  const irisConventionalAdafactor = irisConventionalBackward && blocksToSwap > 0
+    && numOptimizerGroups === 0 && optimizer === "adafactor";
   const gradClippingIgnoredReason: string | undefined = (() => {
-    if ((params.max_grad_norm ?? 1.0) <= 0) return undefined;
+    if (maxGradNorm == null || maxGradNorm <= 0) return undefined;
     const fusedOptimizer = ["adafactor", "adamw8bit", "adamw8bit_ringbuffer",
-      "lion8bit_ringbuffer"].includes(optimizer);
+      "lion8bit_ringbuffer"].includes(optimizer) && !irisConventionalAdafactor;
     const route =
-      blocksToSwap > 0 && numOptimizerGroups > 0
+      blocksToSwap > 0 && numOptimizerGroups !== undefined && numOptimizerGroups > 0
         ? "Block Swap with fused optimizer groups"
         : blocksToSwap > 0 && fusedOptimizer
         ? `Block Swap with ${optimizer}`
@@ -843,12 +903,59 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       setParams(prev => ({ ...prev, dit_structure_transition: undefined }));
     }
   }, [trainingMethod, baseModelArch, rewiringArchitectures, params.dit_structure_transition]);
+  const blockSwapLayerCount = baseModelArch === "iris_3b"
+    ? irisBlockSwapLayerCount(rewiringInspection, baseModelPath, trainingMethod)
+    : senseNovaBlockSwap ? 42 : 30;
+  const onRewiringInspected = useCallback((info: DiTRewiringModelInfo | null) => {
+    setRewiringInspection(info ? { modelPath: baseModelPath, method: trainingMethod, info } : null);
+  }, [baseModelPath, trainingMethod]);
+  const onRewiringInspectionStatus = useCallback((status: "loading" | "ready" | "error", error?: string) => {
+    if (baseModelArch === "iris_3b" && trainingMethod === "controlnet") {
+      setControlSummaryInspection({ modelPath: baseModelPath, status, error });
+    }
+  }, [baseModelArch, baseModelPath, trainingMethod]);
+  const savedIrisSummary = baseModelArch === "iris_3b" && rewiringInspection?.modelPath === baseModelPath
+    && rewiringInspection.method === trainingMethod && rewiringInspection.info.architecture === "iris_3b"
+    && ["lora", "full_finetune", "controlnet"].includes(trainingMethod)
+    ? rewiringInspection.info.iris_partition_global : null;
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
-    setValidatedRewiring(value ? { modelPath: rewiringModelPath, input: params.dit_rewiring_spec } : null);
-  }, [rewiringModelPath, params.dit_rewiring_spec]);
+    setValidatedRewiring(value ? { modelPath: rewiringModelPath, method: trainingMethod, input: params.dit_rewiring_spec } : null);
+  }, [rewiringModelPath, trainingMethod, params.dit_rewiring_spec]);
+  const rewiringMethodSupported = ["full_finetune", "lora"].includes(trainingMethod)
+    || (baseModelArch === "iris_3b" && trainingMethod === "controlnet");
+  useEffect(() => {
+    if (baseModelArch !== "iris_3b" || rewiringMethodSupported || blockSwapUnsupported || !baseModelPath) return;
+    let cancelled = false;
+    onRewiringInspected(null);
+    setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: true });
+    inspectDiTRewiring(baseModelPath).then(info => {
+      if (!cancelled) {
+        if (irisBlockSwapLayerCount({ modelPath: baseModelPath, method: trainingMethod, info }, baseModelPath, trainingMethod) === null) {
+          throw new Error("Model inspection did not return a valid Iris block layout");
+        }
+        onRewiringInspected(info);
+        setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: false });
+      }
+    }).catch(error => {
+      if (!cancelled) {
+        const detail = error?.response?.data?.detail;
+        setIrisBlockCountRequest({ modelPath: baseModelPath, method: trainingMethod, pending: false,
+          error: typeof detail === "string" ? detail : typeof error?.message === "string" ? error.message : "Model block inspection failed" });
+      }
+    });
+    return () => { cancelled = true; };
+  }, [baseModelArch, rewiringMethodSupported, blockSwapUnsupported, baseModelPath,
+      trainingMethod, onRewiringInspected, irisBlockCountRevision]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
-  const hybridSaveBlocked = hybridValidationNeeded && (trainingMethod !== "full_finetune"
-    || validatedRewiring?.modelPath !== rewiringModelPath || validatedRewiring?.input !== params.dit_rewiring_spec);
+  const rewiringValidationStale = validatedRewiring?.modelPath !== rewiringModelPath
+    || validatedRewiring?.method !== trainingMethod || validatedRewiring?.input !== params.dit_rewiring_spec;
+  const hybridSaveBlocked = hybridValidationNeeded && (!rewiringMethodSupported || rewiringValidationStale);
+  const controlTopologySaveBlocked = baseModelArch === "iris_3b" && trainingMethod === "controlnet"
+    && (params.dit_rewiring_mode === "configure" || (!!params.dit_rewiring_spec && rewiringValidationStale));
+  const rewiringSaveBlocked = hybridSaveBlocked || controlTopologySaveBlocked;
+  const rewiringSaveError = controlTopologySaveBlocked
+    ? "Validate the inherited Control topology, or use the checkpoint topology before saving."
+    : "Validate and apply the hybrid U-Net draft with a supported training method before saving.";
   // Which params can LIFT a conditional requirement here, read off the served
   // table: the backend owns that list (SenseNova's batch_size names
   // enable_bucketing), and a copy kept here would go stale silently.
@@ -949,6 +1056,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const isMiniMaxH3Model = getModelArchitecture(baseModelPath) === "minimax_h3";
   const isQwenImage21Model = getModelArchitecture(baseModelPath) === "qwen_image_21";
   const isMingImageModel = getModelArchitecture(baseModelPath) === "ming_image_01";
+  const irisGradientCheckpointing = params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing;
+  const [nativeConditionProcessors, setNativeConditionProcessors] = useState<string[]>([]);
+  const [nativeConditionProcessorError, setNativeConditionProcessorError] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (!isIris3BModel || !capabilitiesReady) return;
+    setNativeConditionProcessorError(null);
+    getAvailablePreprocessors().then(result => {
+      if (active) setNativeConditionProcessors(result.preprocessors.map(value => value.id));
+    }).catch(error => {
+      if (active) setNativeConditionProcessorError(error instanceof Error ? error.message : String(error));
+    });
+    return () => { active = false; };
+  }, [isIris3BModel, capabilitiesReady]);
   const preservingRestoredRecipe = restoredRecipeRef.current?.base_model_path === baseModelPath
     && restoredRecipeRef.current?.training_method === trainingMethod;
   useEffect(() => {
@@ -1006,18 +1127,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       ming_conditioner_groups: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_groups : null,
       ming_conditioner_lrs: isMingImageModel && trainingMethod === "full_finetune" ? params.ming_conditioner_lrs : null,
       train_adapter: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) ? params.train_adapter : null,
+        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isIris3BModel) ? params.train_adapter : null,
       adapter_lr: (trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) ? params.adapter_lr : null,
+        (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isIris3BModel) ? params.adapter_lr : null,
       qwen_convrot_training_forward: params.qwen_convrot_training_forward,
-      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      full_finetune_dequantize_int8_base: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.full_finetune_dequantize_int8_base : undefined,
-      training_export_format: (isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune"
+      training_export_format: (isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune"
         ? params.training_export_format : undefined,
       train_text_encoder: textEncoderTrainingUnsupported ? false : params.train_text_encoder,
       guidance_loss_weight: guidanceLossUnsupported ? 0 : params.guidance_loss_weight,
       guidance_loss_weight_schedule: guidanceLossUnsupported ? "constant" : params.guidance_loss_weight_schedule,
-      qwen_cfg_null_sigma_schedule: (isQwenImage21Model || isMingImageModel) &&
+      qwen_cfg_null_sigma_schedule: isIris3BModel ? params.qwen_cfg_null_sigma_schedule : (isQwenImage21Model || isMingImageModel) &&
         (params.cfg_uncond_drop_rate ?? cfgUncondDropDefaultRate ?? 0) > 0
         ? params.qwen_cfg_null_sigma_schedule : false,
       dataset_configs: datasetConfigs.filter(c => c.dataset_id !== 0),
@@ -1074,9 +1195,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         : params.base_resolutions,
       bucket_strategy: params.enable_bucketing ? params.bucket_strategy : undefined,
       multi_resolution_mode: params.enable_bucketing ? params.multi_resolution_mode : undefined,
-      // Epoch-dynamic crop augmentation (SDXL only; requires bucketing)
-      crop_augment_enable: params.enable_bucketing ? params.crop_augment_enable : false,
-      crop_smaller_scale_range: params.crop_smaller_scale_range ?? [0.5, 0.9],
+      // Epoch-dynamic crop augmentation requires bucketing.
+      crop_augment_enable: params.enable_bucketing && (isSDXLModel(baseModelPath) || isIris3BModel)
+        ? params.crop_augment_enable : false,
+      crop_smaller_scale_range: params.crop_smaller_scale_range ?? schemaTrainingDefaults?.crop_smaller_scale_range,
       unet_lr: localUnetLrText ? parseFloat(localUnetLrText) : null,
       text_encoder_lr: localTextEncoderLrText ? parseFloat(localTextEncoderLrText) : null,
       text_encoder_1_lr: localTextEncoder1LrText ? parseFloat(localTextEncoder1LrText) : null,
@@ -1085,14 +1207,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       use_reference_images: isSDOrSDXLModel(baseModelPath)
         ? !!params.vision_encoder_path
         : params.use_reference_images,
-      vision_encoder_path: isSDOrSDXLModel(baseModelPath)
+      vision_encoder_path: isSDOrSDXLModel(baseModelPath) || (isIris3BModel && params.use_reference_images)
         ? params.vision_encoder_path || null
         : null,
-      train_vision_encoder: isSDOrSDXLModel(baseModelPath)
+      sample_prompts: samplePrompts.map(prompt => {
+        const { reference_image_paths, ...native } = prompt;
+        return isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora" || trainingMethod === "controlnet") && params.use_reference_images
+          ? { ...native, reference_image_paths: reference_image_paths ?? [] } : native;
+      }),
+      train_vision_encoder: isSDOrSDXLModel(baseModelPath) ||
+        (isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images)
         ? params.train_vision_encoder
         : false,
       vision_encoder_lr: localVisionEncoderLrText ? parseFloat(localVisionEncoderLrText) : null,
-      gradient_routing_ve: isSDOrSDXLModel(baseModelPath)
+      gradient_routing_ve: isSDOrSDXLModel(baseModelPath) || (isIris3BModel && params.use_reference_images)
         ? params.gradient_routing_ve
         : false,
       timestep_sampling: {
@@ -1134,7 +1262,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           auto_min_bin_probability: adaptiveAutoMinBinProbability,
         },
       },
-      regularization_type: regularizationType !== "none" ? regularizationType : null,
+      regularization_type: regularizationType === "none" ? null : regularizationType,
       controlnet_type: trainingMethod === "controlnet" ? params.controlnet_type : undefined,
       controlnet_pretrained_path: trainingMethod === "controlnet" && params.controlnet_pretrained_path ? params.controlnet_pretrained_path : undefined,
       controlnet_init_from_unet: trainingMethod === "controlnet" ? params.controlnet_init_from_unet : undefined,
@@ -1153,7 +1281,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       outpaint_seam_ring_width: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_ring_width : undefined,
       outpaint_seam_grad_lambda: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_seam_grad_lambda : undefined,
       outpaint_loss_normalize: trainingMethod === "controlnet" && params.conditioning_mode === "outpaint" ? params.outpaint_loss_normalize : undefined,
-      rescan_before_training: params.rescan_before_training ?? "off",
+      rescan_before_training: rescanBeforeTraining,
       priority_training: priorityEnabled && priorityText.trim() ? {
         entries: priorityText.trim().split("\n").map(line => line.trim()).filter(Boolean),
         multiplier: priorityMultiplier,
@@ -1317,7 +1445,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (incoming.priority_training) {
       setPriorityEnabled(true);
       const entries = incoming.priority_training.entries || [];
-      setPriorityText(entries.map((e: any) => typeof e === "string" ? e : JSON.stringify(e)).join("\n"));
+      setPriorityText(entries.map((e: any) => {
+        if (typeof e === "string") return e;
+        if (e && typeof e.caption_contains === "string") return `caption:${e.caption_contains}`;
+        if (e && Array.isArray(e.tags)) return e.tags.join(", ");
+        return JSON.stringify(e);
+      }).join("\n"));
       setPriorityMultiplier(incoming.priority_training.multiplier || 1);
     }
     if (incoming.concept_batch_order) {
@@ -1463,6 +1596,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   }, [editRunId, loadTrainingRunParams]);
 
+  useEffect(() => {
+    if (getModelArchitecture(baseModelPath) !== "iris_3b" || !schemaTrainingDefaults
+      || dtypeExplicitlySetRef.current) return;
+    setParams(prev => ({
+      ...prev,
+      weight_dtype: schemaTrainingDefaults.weight_dtype,
+      training_dtype: schemaTrainingDefaults.training_dtype,
+      output_dtype: schemaTrainingDefaults.output_dtype,
+      vae_dtype: schemaTrainingDefaults.vae_dtype,
+      mixed_precision: schemaTrainingDefaults.mixed_precision,
+    }));
+  }, [baseModelPath, schemaTrainingDefaults]);
+
   // Auto-configure precision settings when model changes (only if not explicitly set)
   useEffect(() => {
     if (!baseModelPath) return;
@@ -1471,6 +1617,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (dtypeExplicitlySetRef.current) return;
 
     const arch = getModelArchitecture(baseModelPath);
+    if (arch === "iris_3b") return;
 
     // SenseNova: the flag selects the second 294-Linear MoT half, so a `true`
     // carried over from another architecture turns the run into the both-half
@@ -1581,8 +1728,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       ...prev,
       sample_steps: overlay.sample_steps as number,
       sample_cfg_scale: overlay.sample_cfg_scale as number,
+      sample_sampler: (overlay.sample_sampler ?? trainingDefaults?.sample_sampler ?? prev.sample_sampler) as typeof prev.sample_sampler,
     }));
-  }, [baseModelPath, sampleDefaultArch, trainingSampleDefaultsByArch]);
+  }, [baseModelPath, sampleDefaultArch, trainingSampleDefaultsByArch, trainingDefaults]);
 
   useEffect(() => {
     if (!baseModelPath || !trainingGuidanceLossDefaultsByArch) return;
@@ -1651,7 +1799,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (senseNovaBlockSwap && params.block_swap_h2d_only) {
       updateParam("block_swap_h2d_only", false);
     }
-    if (fusedGroupsUnsupported && params.num_optimizer_groups) {
+    if ((fusedGroupsUnsupported || (baseModelArch === "iris_3b" && blocksToSwap === 0)) && params.num_optimizer_groups) {
       updateParam("num_optimizer_groups", 0);
     }
     if (referenceImagesUnsupported && params.use_reference_images) {
@@ -1716,26 +1864,28 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       params.sensenova_four_phase_shared_prefix, params.sensenova_mot_pageable_staging,
       params.sensenova_mot_overlap_transfer,
       params.train_unet, params.train_text_encoder, senseNovaBlockSwap,
-      params.block_swap_h2d_only]);
+      params.block_swap_h2d_only, baseModelArch, blocksToSwap, params.num_optimizer_groups]);
 
-  // SigLIP2 selection is SD/SDXL's reference-conditioning opt-in. Clear it
-  // when moving to an architecture whose reference path is unrelated.
+  // SD/SDXL and Iris use architecture-specific Vision sources.
   useEffect(() => {
     if (restoringFromYAMLRef.current || preservingRestoredRecipe || !baseModelPath) return;
+    if (isIris3BModel && trainingMethod !== "full_finetune" && params.train_vision_encoder) {
+      updateParam("train_vision_encoder", false);
+    }
     if (isSDOrSDXLModel(baseModelPath)) {
       if (!!visionEncoderPath !== useReferenceImages) {
         updateParam("use_reference_images", !!visionEncoderPath);
       }
       return;
     }
-    if (visionEncoderPath) {
+    if (visionEncoderPath && !isIris3BModel) {
       updateParam("vision_encoder_path", "");
       updateParam("train_vision_encoder", false);
       updateParam("gradient_routing_ve", false);
       updateParam("use_reference_images", false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [baseModelPath, visionEncoderPath, useReferenceImages]);
+  }, [baseModelPath, visionEncoderPath, useReferenceImages, trainingMethod, isIris3BModel, params.train_vision_encoder]);
 
   // Keep the pinned parameters at their required values, and record what was
   // replaced. Recorded rather than applied silently: the backend refuses (or
@@ -1816,6 +1966,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       updateParam("optimizer_state_host_resident", false);
     }
   }, [params.optimizer, updateParam]);
+
+  useEffect(() => {
+    if (!schemaTrainingDefaults || restoringFromYAMLRef.current
+      || restoredRecipeRef.current?.optimizer === optimizer
+      || OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree) return;
+    updateParam("optimizer_schedule_free", schemaTrainingDefaults.optimizer_schedule_free);
+    updateParam("optimizer_use_radam", schemaTrainingDefaults.optimizer_use_radam);
+    updateParam("optimizer_schedule_free_r", schemaTrainingDefaults.optimizer_schedule_free_r);
+    updateParam("optimizer_schedule_free_weight_lr_power", schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power);
+    setLocalScheduleFreeRText(String(schemaTrainingDefaults.optimizer_schedule_free_r ?? ""));
+    setLocalScheduleFreeWeightLrPowerText(String(schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power ?? ""));
+  }, [optimizer, schemaTrainingDefaults, updateParam]);
 
   const loadDatasets = async () => {
     const startTime = performance.now();
@@ -1999,37 +2161,67 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     }
   };
 
-  // Reference image handlers for VE/FLUX.2 sample generation
+  // Prompt edits invalidate pending uploads so an index cannot attach to another prompt.
   const handleReferenceImageUpload = async (promptIndex: number, file: File) => {
+    const promptsAtStart = currentSamplePromptsRef.current;
+    const token = Symbol();
+    referenceUploadsRef.current.set(promptIndex, token);
+    const finish = () => {
+      if (referenceUploadsRef.current.get(promptIndex) === token) {
+        referenceUploadsRef.current.delete(promptIndex);
+      }
+    };
+    const active = () => referenceUploadMountedRef.current &&
+      referenceUploadsRef.current.get(promptIndex) === token;
     const reader = new FileReader();
     reader.onload = async (e) => {
       const base64 = e.target?.result as string;
       try {
+        if (!active()) return;
         const reference = await saveTempImage(base64);
-        const updated = [...samplePrompts];
-        updated[promptIndex] = { ...updated[promptIndex], reference_image_path: reference };
-        setSamplePrompts(updated);
+        if (!reference.startsWith("temp_img://")) {
+          throw new Error("Reference image upload did not reach server storage. Please retry.");
+        }
+        if (!active() || currentSamplePromptsRef.current !== promptsAtStart) {
+          await deleteTempImageRef(reference);
+          if (active()) setError("Sample prompts changed during upload. Please select the reference image again.");
+          return;
+        }
+        setSamplePrompts(prev => prev === promptsAtStart
+          ? prev.map((prompt, index) => index === promptIndex
+            ? { ...prompt, reference_image_path: reference } : prompt)
+          : prev);
         setReferenceImagePreviews(prev => ({ ...prev, [promptIndex]: base64 }));
       } catch (err) {
-        console.error("Failed to save reference image:", err);
+        if (active()) setError(err instanceof Error ? err.message : "Failed to upload reference image");
+      } finally {
+        finish();
       }
     };
-    reader.readAsDataURL(file);
+    reader.onerror = () => {
+      if (active()) setError("Failed to read reference image");
+      finish();
+    };
+    reader.onabort = finish;
+    try {
+      reader.readAsDataURL(file);
+    } catch (err) {
+      finish();
+      setError(err instanceof Error ? err.message : "Failed to read reference image");
+    }
   };
 
   const handleReferenceImageRemove = async (promptIndex: number) => {
+    referenceUploadsRef.current.delete(promptIndex);
     const currentPath = samplePrompts[promptIndex]?.reference_image_path;
-    if (currentPath) {
-      await deleteTempImageRef(currentPath);
-    }
-    const updated = [...samplePrompts];
-    updated[promptIndex] = { ...updated[promptIndex], reference_image_path: "" };
-    setSamplePrompts(updated);
+    setSamplePrompts(prev => prev.map((prompt, index) => index === promptIndex
+      ? { ...prompt, reference_image_path: "" } : prompt));
     setReferenceImagePreviews(prev => {
       const next = { ...prev };
       delete next[promptIndex];
       return next;
     });
+    if (currentPath) await deleteTempImageRef(currentPath);
   };
 
   // Apply reference image dimensions (floor to multiple of 8) to sample width/height
@@ -2112,7 +2304,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           sampleDefaultsExplicitlySetRef.current = true;
           updateParam("sample_steps", params.steps);
         }
-        if (params.cfg_scale) {
+        if (params.cfg_scale !== undefined && params.cfg_scale !== null) {
           sampleDefaultsExplicitlySetRef.current = true;
           updateParam("sample_cfg_scale", params.cfg_scale);
         }
@@ -2171,8 +2363,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
   // Save current config as preset
   const handleSavePreset = async () => {
-    if (hybridSaveBlocked) {
-      alert("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+    if ((trainingMethod === "lora" || trainingMethod === "relora") && adapterConfigError) {
+      setError(adapterConfigError);
+      return;
+    }
+
+    if (rewiringSaveBlocked) {
+      alert(rewiringSaveError);
       return;
     }
     if (!presetName.trim()) {
@@ -2228,6 +2425,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
+    if (referenceUploadsRef.current.size > 0 || orderedReferenceUploadsRef.current.size > 0) {
+      e.preventDefault();
+      setError("Wait for reference image uploads to finish before saving.");
+      return;
+    }
     if (editRunId && restoredEditRunId !== editRunId) {
       e.preventDefault();
       setError("Wait for the saved configuration to load before saving. Reopen Edit Config if loading failed.");
@@ -2241,8 +2443,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
-    if (hybridSaveBlocked) {
-      setError("Validate and apply the hybrid U-Net draft with full-parameter training before saving.");
+    if ((trainingMethod === "lora" || trainingMethod === "relora") && adapterConfigError) {
+      setError(adapterConfigError);
+      return;
+    }
+
+    if (rewiringSaveBlocked) {
+      setError(rewiringSaveError);
       return;
     }
 
@@ -2313,7 +2520,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
     // Validate that at least one component is being trained (not applicable for ControlNet)
     if (trainingMethod !== "controlnet" && !trainUnet && !effectiveTrainTextEncoder
-        && !(isMingImageModel && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
+        && !(isIris3BModel && trainingMethod === "full_finetune" && params.use_reference_images && params.train_vision_encoder)
+        && !((isMingImageModel || isIris3BModel) && (trainingMethod === "lora" || trainingMethod === "full_finetune") && params.train_adapter === true)) {
       setError("At least one component (DiT/U-Net or conditioner) must be trained");
       return;
     }
@@ -2937,6 +3145,101 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
           )}
 
+          {!tokenRoutingUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
+            <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
+              <label className="flex gap-2 text-sm text-gray-300">
+                <input type="checkbox" checked={Boolean(params.tread_enable ?? schemaTrainingDefaults?.tread_enable)}
+                  disabled={params.tread_enable === undefined && !schemaTrainingDefaults}
+                  onChange={(e) => updateParam("tread_enable", e.target.checked)} />
+                TREAD Token Routing
+              </label>
+              {(params.tread_enable ?? schemaTrainingDefaults?.tread_enable) && (
+                <div className="grid grid-cols-3 gap-2">
+                  {([
+                    ["tread_drop_ratio", "Drop ratio [0,1)", 1, 0.05],
+                    ["tread_start_block", "First routed block", undefined, 1],
+                    ["tread_end_block", "End (exclusive)", undefined, 1],
+                  ] as const).map(([key, label, max, step]) => (
+                    <label key={key} className="text-xs text-gray-400">
+                      {label}
+                      <input type="number" min={0} max={max} step={step}
+                        value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                        disabled={params[key] === undefined && !schemaTrainingDefaults}
+                        onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                        className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                A random image-token subset bypasses the routed span and returns afterward.
+                Sampling uses all tokens. Keep REPA taps outside the span.
+                {isIris3BModel && " Iris keeps every text token and restores the complete patch grid before pixel refinement. The end is capped at trunk depth. Standard and LLLite Control use the same kept tokens as the base. Native region training caches one local set per region for Control and auxiliary replay; active routed spans are protected from stochastic depth. Block Swap must remain disabled for region training. Outside region training it requires CUDA, checkpointing and its usual fused-update ownership rules; quality effects are unmeasured."}
+              </p>
+            </div>
+          )}
+
+          {!foldedBlockskipUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
+            <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
+              <label className="flex gap-2 text-sm text-gray-300">
+                <input type="checkbox"
+                  checked={Boolean(params.blockskip_enable ?? schemaTrainingDefaults?.blockskip_enable)}
+                  disabled={loading || !schemaTrainingDefaults}
+                  onChange={(e) => updateParam("blockskip_enable", e.target.checked)} />
+                Folded BlockSkip
+              </label>
+              {(params.blockskip_enable ?? schemaTrainingDefaults?.blockskip_enable) && (
+                <div className="grid grid-cols-2 gap-2">
+                  {([ ["blockskip_front", "Leading blocks"], ["blockskip_back", "Trailing blocks"] ] as const).map(([key,label]) => (
+                    <label key={key} className="text-xs text-gray-400">
+                      {label}
+                      <input type="number" min={0} step={1}
+                        value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                        disabled={loading || !schemaTrainingDefaults}
+                        onChange={(e) => updateParam(key,e.target.value === "" ? undefined : Number(e.target.value))}
+                        className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                    </label>
+                  ))}
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                Runs a full pass without gradients, then trains the middle using detached span residuals.
+                Keep at least one middle block. Disable TREAD and stochastic depth.
+                {!isIris3BModel && " Disable Block Swap."}
+                {isIris3BModel && " Native Full/LoRA and Standard/LLLite Control support region training; Control folds the same base/branch span. Use native topology. Block Swap requires region training enabled, CUDA/checkpointing, mutable transfers and a conventional CPU-capable optimizer with zero groups. Host gradient buffers require extra RAM; physical CUDA acceptance is pending. Sampling runs every block."}
+                Skipped parameters stay in optimizer groups and receive no gradient. Sampling runs all blocks.
+                {isIris3BModel && " Iris folds image and text streams, preserves dropout masks, and trains pixel refinement. Use native topology; REPA taps must stay in the middle. GPU memory and quality effects are unmeasured."}
+              </p>
+            </div>
+          )}
+
+          {!stochasticDepthUnsupported && (trainingMethod === "lora" || trainingMethod === "full_finetune" || (isIris3BModel && trainingMethod === "controlnet")) && (
+            <div className="mt-2 p-3 bg-gray-800/60 border border-gray-700 rounded space-y-2">
+              <h4 className="text-sm text-gray-300">Stochastic Depth</h4>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["block_skip_rate", "Drop probability", 0.35, 0.01],
+                  ["block_skip_protect_start", "Protected start", undefined, 1],
+                  ["block_skip_protect_end", "Protected end", undefined, 1],
+                ] as const).map(([key, label, max, step]) => (
+                  <label key={key} className="text-xs text-gray-400">
+                    {label}
+                    <input type="number" min={0} max={max} step={step}
+                      value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                      disabled={params[key] === undefined && !schemaTrainingDefaults}
+                      onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                      className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                  </label>
+                ))}
+              </div>
+              <p className="text-xs text-gray-500">
+                Zero disables dropout. Protected blocks always run; eligible blocks are randomly
+                skipped during training. Sampling runs every block.
+                {isIris3BModel && " Iris applies this to the patch trunk and keeps all pixel refinement blocks. Standard and LLLite Control share the base drop mask; TREAD spans are protected. Use native topology. Region training shares one mask across regions and seam replay; keep Block Swap disabled for region training. Block Swap outside region training requires CUDA, checkpointing and its usual fused-update ownership rules. Its effect on image quality has not been evaluated."}
+              </p>
+            </div>
+          )}
+
           {/* REPA (Representation Alignment): aligns a DiT hidden state with frozen
               clean-image features to accelerate convergence (arXiv:2410.06940). Offered
               where the backend declares a tap, never from an architecture name here. */}
@@ -2945,33 +3248,41 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={!!params.repa_enable}
+                  checked={!!(params.repa_enable ?? schemaTrainingDefaults?.repa_enable)}
                   onChange={(e) => updateParam("repa_enable", e.target.checked)}
                   className="w-3.5 h-3.5"
                 />
                 <span className="text-sm text-gray-300">REPA (Representation Alignment)</span>
               </label>
+              {isIris3BModel && (params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
+                <p className="text-xs text-blue-300">
+                  Iris aligns native RGB patch features to a frozen teacher. Latent stems are unavailable.
+                  Region mode aligns core tokens to one full-image teacher target, without counting halo tokens twice.
+                  An unreadable, nonfinite or incompatible saved projector stops restoration. Profiling uses CUDA timers.
+                </p>
+              )}
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Profile calls (0 = off)</label>
                 <input
                   type="number"
                   min={0}
-                  value={params.repa_profile_steps ?? 0}
+                  value={params.repa_profile_steps ?? schemaTrainingDefaults?.repa_profile_steps ?? ""}
                   onChange={(e) => updateParam("repa_profile_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_profile_steps", 0); }}
+                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_profile_steps", schemaTrainingDefaults?.repa_profile_steps); }}
                   className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                 />
                 <p className="mt-1 text-xs text-gray-500">
                   Direct timing for an on/off diagnostic; no database timestamps.
+                  {isIris3BModel && " Region REPA sums projector time across cores and runs the teacher once per full-canvas training pair."}
                 </p>
               </div>
-              {params.repa_enable && (
+              {(params.repa_enable ?? schemaTrainingDefaults?.repa_enable) && (
                 <>
                   <div className="flex gap-2">
                     <div className="flex-1">
                       <label className="block text-xs text-gray-400 mb-1">Encoder source</label>
                       <select
-                        value={params.repa_encoder_source || "tagger"}
+                        value={params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source}
                         onChange={(e) => updateParam("repa_encoder_source", e.target.value)}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       >
@@ -2983,14 +3294,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Align depth (-1 = auto)</label>
                       <input
                         type="number"
-                        value={params.repa_align_depth ?? -1}
+                        value={params.repa_align_depth ?? schemaTrainingDefaults?.repa_align_depth ?? ""}
                         onChange={(e) => updateParam("repa_align_depth", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_align_depth", -1); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_align_depth", schemaTrainingDefaults?.repa_align_depth); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>
                   </div>
-                  {(params.repa_encoder_source || "tagger") === "tagger" ? (
+                  {(params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source) === "tagger" ? (
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Tagger model path (empty = auto-pick)</label>
                       <input
@@ -3017,20 +3328,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <div className="flex-1">
                       <label className="block text-xs text-gray-400 mb-1">Teacher input</label>
                       <select
-                        value={params.repa_target_source || "pixel"}
+                        value={params.repa_target_source ?? schemaTrainingDefaults?.repa_target_source}
                         onChange={(e) => updateParam("repa_target_source", e.target.value)}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       >
                         <option value="pixel">Clean pixels</option>
                         <option
                           value="latent_stem"
-                          disabled={!isSDXLModel(baseModelPath) || (params.repa_encoder_source || "tagger") !== "tagger"}
+                          disabled={!isSDXLModel(baseModelPath) || (params.repa_encoder_source ?? schemaTrainingDefaults?.repa_encoder_source) !== "tagger"}
                         >
                           Distilled latent stem (SDXL + tagger)
                         </option>
                       </select>
                     </div>
-                    {(params.repa_target_source || "pixel") === "latent_stem" && (
+                    {(params.repa_target_source ?? schemaTrainingDefaults?.repa_target_source) === "latent_stem" && (
                       <div className="flex-[2]">
                         <label className="block text-xs text-gray-400 mb-1">Latent stem artifact</label>
                         <input
@@ -3049,9 +3360,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="number"
                         step="any"
-                        value={params.repa_weight ?? 0.5}
+                        value={params.repa_weight ?? schemaTrainingDefaults?.repa_weight ?? ""}
                         onChange={(e) => updateParam("repa_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_weight", 0.5); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_weight", schemaTrainingDefaults?.repa_weight); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>
@@ -3060,9 +3371,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <input
                         type="number"
                         step="any"
-                        value={params.repa_proj_lr_factor ?? 1.0}
+                        value={params.repa_proj_lr_factor ?? schemaTrainingDefaults?.repa_proj_lr_factor ?? ""}
                         onChange={(e) => updateParam("repa_proj_lr_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_proj_lr_factor", 1.0); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("repa_proj_lr_factor", schemaTrainingDefaults?.repa_proj_lr_factor); }}
                         min={0}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
@@ -3071,9 +3382,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Enc. res (0 = native)</label>
                       <input
                         type="number"
-                        value={params.repa_encoder_resolution ?? 0}
+                        value={params.repa_encoder_resolution ?? schemaTrainingDefaults?.repa_encoder_resolution ?? ""}
                         onChange={(e) => updateParam("repa_encoder_resolution", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_encoder_resolution", 0); }}
+                        onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("repa_encoder_resolution", schemaTrainingDefaults?.repa_encoder_resolution); }}
                         className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                       />
                     </div>
@@ -3125,7 +3436,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   value={loraRank}
-                  onChange={(e) => updateParam("lora_rank", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_rank", 16); }}
+                  onChange={(e) => updateParam("lora_rank", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_rank", schemaTrainingDefaults?.lora_rank!); }}
                   min="1"
                   max="256"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
@@ -3137,7 +3448,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="number"
                   value={loraAlpha}
-                  onChange={(e) => updateParam("lora_alpha", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_alpha", 16); }}
+                  onChange={(e) => updateParam("lora_alpha", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("lora_alpha", schemaTrainingDefaults?.lora_alpha!); }}
                   min="1"
                   max="256"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
@@ -3182,6 +3493,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 )}
               </div>
             )}
+            <AdapterOptionsEditor value={params.adapter_config}
+              defaults={schemaTrainingDefaults?.adapter_config ?? undefined}
+              disabled={loading || !schemaTrainingDefaults}
+              onChange={value => updateParam("adapter_config", value)} onError={setAdapterConfigError} />
             {adapterAlgorithmCollapsedNote && (
               <p className="text-xs text-gray-500">{adapterAlgorithmCollapsedNote}</p>
             )}
@@ -3219,9 +3534,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="block text-xs text-gray-400 mb-1">Merge Interval</label>
                 <input
                   type="number"
-                  value={reloraMergeEvery}
+                  value={reloraMergeEvery ?? ""}
                   onChange={(e) => updateParam("relora_merge_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("relora_merge_every", 500); }}
+                  onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("relora_merge_every", schemaTrainingDefaults?.relora_merge_every); }}
                   min="1"
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 />
@@ -3230,7 +3545,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Merge Unit</label>
                 <select
-                  value={reloraMergeUnit}
+                  value={reloraMergeUnit ?? ""}
                   onChange={(e) => updateParam("relora_merge_unit", e.target.value as "steps" | "epochs")}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                 >
@@ -3244,9 +3559,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Restart Warmup Steps</label>
               <input
                 type="number"
-                value={restartWarmupSteps}
+                value={restartWarmupSteps ?? ""}
                 onChange={(e) => updateParam("restart_warmup_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("restart_warmup_steps", 100); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("restart_warmup_steps", schemaTrainingDefaults?.restart_warmup_steps); }}
                 min="0"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
@@ -3256,31 +3571,31 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <div>
               <label className="block text-xs text-gray-400 mb-1">Optimizer Reset Strategy</label>
               <select
-                value={optimizerResetStrategy}
+                value={optimizerResetStrategy ?? ""}
                 onChange={(e) => updateParam("optimizer_reset_strategy", e.target.value as "full_reset" | "magnitude_pruning" | "random_pruning")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
                 <option value="full_reset">Full Reset (Clear all optimizer state)</option>
-                <option value="magnitude_pruning">Magnitude Pruning (Keep top-N% by magnitude)</option>
-                <option value="random_pruning">Random Pruning (Randomly keep N%)</option>
+                <option value="magnitude_pruning">Magnitude Pruning (clear smallest moments)</option>
+                <option value="random_pruning">Random Pruning (clear moments randomly)</option>
               </select>
             </div>
 
-            {optimizerResetStrategy !== "full_reset" && (
+            {optimizerResetStrategy && optimizerResetStrategy !== "full_reset" && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">
-                  Pruning Ratio: {optimizerPruningRatio.toFixed(2)}
+                  Pruning Ratio: {optimizerPruningRatio?.toFixed(2) ?? ""}
                 </label>
                 <input
                   type="range"
                   min="0"
                   max="1"
                   step="0.05"
-                  value={optimizerPruningRatio}
+                  value={optimizerPruningRatio ?? ""}
                   onChange={(e) => updateParam("optimizer_pruning_ratio", parseFloat(e.target.value))}
                   className="w-full h-2 bg-gray-700 rounded-lg appearance-none cursor-pointer"
                 />
-                <p className="text-xs text-gray-500 mt-1">Fraction of optimizer state entries to prune (set to 0)</p>
+                <p className="text-xs text-gray-500 mt-1">Fraction of moment entries to clear. 0 preserves them; 1 clears them all. Magnitude ties can increase the cleared fraction.</p>
               </div>
             )}
           </div>
@@ -3290,6 +3605,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {trainingMethod === "controlnet" && (
           <div className="break-inside-avoid bg-gray-800/50 rounded-lg p-3 space-y-3">
             <h3 className="text-sm font-semibold">ControlNet Settings</h3>
+            {isIris3BModel && <p className="text-xs text-yellow-300">Iris LLLite freezes the RGB transformer; the text decoder can also be trained. CPU update, resume and preview checks pass; official-weight GPU and owner UI acceptance are pending. Init from UNet does not copy weights into LLLite.</p>}
 
             <div>
               <label className="block text-xs text-gray-400 mb-1">ControlNet Type</label>
@@ -3298,8 +3614,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("controlnet_type", e.target.value as "standard" | "lllite")}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="standard">Standard (diffusers ControlNetModel)</option>
-                <option value="lllite" disabled={conditioningMode === "outpaint"}>LLLite (kohya-ss sd-scripts compatible){conditioningMode === "outpaint" ? " - unavailable in Outpaint-native mode" : ""}</option>
+                <option value="standard">{isIris3BModel ? "Native Iris Standard DiT (RGB / known-mask)" : "Standard (diffusers ControlNetModel)"}</option>
+                <option value="lllite" disabled={conditioningMode === "outpaint" && !isIris3BModel}>{isIris3BModel ? "Native Iris LLLite (RGB / known-mask)" : "LLLite (kohya-ss sd-scripts compatible)"}{conditioningMode === "outpaint" && !isIris3BModel ? " - unavailable in Outpaint-native mode" : ""}</option>
               </select>
             </div>
 
@@ -3310,24 +3626,25 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => {
                   const mode = e.target.value as "preprocessor" | "outpaint";
                   updateParam("conditioning_mode", mode);
-                  // Outpaint conditioning is structurally incompatible with LLLite
-                  // (4-ch crop+mask cond vs. LLLite's hardcoded 3-ch encoder).
-                  if (mode === "outpaint" && controlnetType === "lllite") {
+                  if (mode === "outpaint" && isIris3BModel) updateParam("condition_preprocessors", []);
+                  // Legacy LLLite accepts RGB only.
+                  if (mode === "outpaint" && controlnetType === "lllite" && !isIris3BModel) {
                     updateParam("controlnet_type", "standard");
                   }
                 }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                <option value="preprocessor">Preprocessor (paired / aux)</option>
+                <option value="preprocessor">{isIris3BModel ? "Paired reference / source preprocessing" : "Preprocessor (paired / aux)"}</option>
                 <option value="outpaint">Outpaint-native (crop→full)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">Outpaint-native builds a self-supervised crop-to-full conditioning pair from each dataset item&apos;s own image (no paired condition images needed).</p>
             </div>
 
             {conditioningMode === "outpaint" && (
-              <div className={`text-xs rounded p-2 border ${bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
-                Outpaint-native conditioning requires <strong>ControlNet Type = Standard</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.
-                {(bucketStrategy !== "resize" || params.crop_augment_enable) && (
+              <div className={`text-xs rounded p-2 border ${isIris3BModel || bucketStrategy === "resize" && !params.crop_augment_enable ? "border-gray-700 bg-gray-900/50 text-gray-400" : "border-yellow-700 bg-yellow-900/20 text-yellow-300"}`}>
+                {isIris3BModel ? <>Native Iris Standard and LLLite build outpaint from the exact transformed target RGB, including priority repeats and lower-resolution warmup. Resize, center/random crop and epoch-dynamic crop augmentation are supported; epoch-dynamic crops require bucketing.</>
+                  : <>Outpaint-native conditioning requires <strong>ControlNet Type = Standard</strong>, <strong>Bucketing Strategy = Resize</strong>, and <strong>Crop Augmentation = disabled</strong> (Dataset / Bucketing section). Mismatched settings will fail training at startup.</>}
+                {!isIris3BModel && (bucketStrategy !== "resize" || params.crop_augment_enable) && (
                   <> Current: bucket_strategy=&quot;{bucketStrategy}&quot;, crop_augment_enable={String(!!params.crop_augment_enable)}.</>
                 )}
               </div>
@@ -3417,7 +3734,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Seam Ring Width (latent cells)</label>
+                    <label className="block text-xs text-gray-400 mb-1">Seam Ring Width ({isIris3BModel ? "pixels" : "latent cells"})</label>
                     <select
                       value={outpaintSeamRingWidth}
                       onChange={(e) => updateParam("outpaint_seam_ring_width", parseInt(e.target.value, 10))}
@@ -3481,9 +3798,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     onChange={(e) => updateParam("controlnet_init_from_unet", e.target.checked)}
                     className="w-4 h-4"
                   />
-                  <span className="text-sm">Initialize from UNet weights</span>
+                  <span className="text-sm">{isIris3BModel ? "Initialize from base DiT weights" : "Initialize from UNet weights"}</span>
                 </label>
-                <p className="text-xs text-gray-500 mt-1">Copy UNet encoder weights to ControlNet for faster convergence</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Copies the base DiT and its U-Net topology into an independent floating branch. INT8, ConvRot and FP8 weights are dequantized for this copy; the base stays quantized. Uncheck for random initialization. Pretrained weights override this choice. A full trainable DiT branch requires substantially more memory than LLLite. Gradient checkpointing and checkpoint CPU offload also apply to this branch." : "Copy UNet encoder weights to ControlNet for faster convergence"}</p>
               </div>
             )}
 
@@ -3499,41 +3816,42 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option key={cn.path} value={cn.path}>{cn.name}</option>
                 ))}
               </select>
-              <p className="text-xs text-gray-500 mt-1">Select an existing ControlNet checkpoint to resume training from</p>
+              <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Initialize native control weights. Optimizer/cursor continuation uses Resume from Checkpoint separately." : "Select an existing ControlNet checkpoint to resume training from"}</p>
             </div>
 
-            {controlnetType === "lllite" && (
+            {(controlnetType === "lllite" || isIris3BModel) && (
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">Conditioning Channels</label>
+                  <label className="block text-xs text-gray-400 mb-1">{isIris3BModel ? "Condition encoder width" : "Conditioning Channels"}</label>
                   <input
                     type="number"
                     value={llliteConditioningChannels}
-                    onChange={(e) => updateParam("lllite_conditioning_channels", parseInt(e.target.value) || 32)}
-                    min="8"
+                    onChange={(e) => updateParam("lllite_conditioning_channels", parseInt(e.target.value) || schemaTrainingDefaults?.lllite_conditioning_channels)}
+                    min={isIris3BModel ? 1 : 8}
                     max="128"
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
                 </div>
-                <div>
+                {controlnetType === "lllite" && <div>
                   <label className="block text-xs text-gray-400 mb-1">Rank</label>
                   <input
                     type="number"
                     value={llliteRank}
-                    onChange={(e) => updateParam("lllite_rank", parseInt(e.target.value) || 64)}
-                    min="4"
+                    onChange={(e) => updateParam("lllite_rank", parseInt(e.target.value) || schemaTrainingDefaults?.lllite_rank)}
+                    min={isIris3BModel ? 1 : 4}
                     max="256"
                     className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                   />
-                </div>
+                </div>}
               </div>
             )}
 
             {conditioningMode === "preprocessor" && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Condition Image Preprocessors</label>
+                {isIris3BModel && nativeConditionProcessorError && <p role="alert" className="text-xs text-red-400">Could not load processor choices: {nativeConditionProcessorError}</p>}
                 <div className="flex flex-wrap gap-2 mt-1">
-                  {["canny", "hed", "lineart", "lineart_anime", "depth_midas", "depth_zoe", "normal_bae", "openpose", "pidi", "shuffle", "teed", "anyline"].map((pp) => (
+                  {(isIris3BModel ? nativeConditionProcessors : ["canny", "hed", "lineart", "lineart_anime", "depth_midas", "depth_zoe", "normal_bae", "openpose", "pidi", "shuffle", "teed", "anyline"]).map((pp) => (
                     <label key={pp} className="flex items-center space-x-1 cursor-pointer">
                       <input
                         type="checkbox"
@@ -3551,7 +3869,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                   ))}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">Auto-generate condition images when reference images are not provided. Multiple selections = random per image.</p>
+                <p className="text-xs text-gray-500 mt-1">{isIris3BModel ? "Paired references take priority. Otherwise preprocess the full source, then resize to the target. Selection is deterministic per image and epoch. Online images derive conditions from their training source. Pre-generate mode caches new images on first use." : "Auto-generate condition images when reference images are not provided. Multiple selections = random per image."}</p>
               </div>
             )}
 
@@ -3571,7 +3889,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Condition image for sample generation is now configured per-prompt in the Sample Generation section */}
 
-            <p className="text-xs text-gray-500">ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained.</p>
+            <p className="text-xs text-gray-500">{isIris3BModel ? "Iris Control training freezes the RGB transformer. Enable Train Text Encoder to also train and bundle its language decoder; retain matching local tokenizer/config assets." : "ControlNet training freezes UNet/VAE/Text Encoder. Only the ControlNet module is trained."}</p>
           </div>
         )}
 
@@ -3660,12 +3978,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 step="any"
-                value={params.max_grad_norm ?? 1.0}
-                onChange={(e) => updateParam("max_grad_norm", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("max_grad_norm", 1.0); }}
+                value={maxGradNorm ?? ""}
+                onChange={(e) => updateParam("max_grad_norm", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("max_grad_norm", undefined); }}
                 min="0"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
-              <p className="text-xs text-gray-500 mt-1">Gradient clipping threshold. 0 disables clipping.</p>
+              <p className="text-xs text-gray-500 mt-1">Clips one shared norm across all optimizer groups. 0 disables clipping.</p>
               {gradClippingIgnoredReason && (
                 <p className="text-xs text-amber-400 mt-1">{gradClippingIgnoredReason}</p>
               )}
@@ -3679,9 +3998,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.fused_grad_clip_factor ?? 0}
+                value={perParameterClipFactor ?? ""}
                 onChange={(e) => updateParam("fused_grad_clip_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", 0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("fused_grad_clip_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
@@ -3690,7 +4009,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 Grad Norm; on fused backward steps Max Grad Norm cannot apply.
                 Running scales are relearned after a resume.
               </p>
-              {(params.fused_grad_clip_factor ?? 0) > 0 && (
+              {perParameterClipFactor != null && perParameterClipFactor > 0 && (
                 <div className="mt-2">
                   <label className="block text-xs text-gray-400 mb-1">
                     Clip warmup (updates per parameter)
@@ -3699,9 +4018,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="number"
                     min="0"
                     step="1"
-                    value={params.fused_grad_clip_warmup_steps ?? 200}
+                    value={perParameterClipWarmup ?? ""}
                     onChange={(e) => updateParam("fused_grad_clip_warmup_steps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", 200); }}
+                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("fused_grad_clip_warmup_steps", undefined); }}
                     className="w-full px-2 py-1 bg-gray-900 border border-gray-700 rounded text-xs"
                   />
                   <p className="text-xs text-gray-500 mt-1">
@@ -3717,15 +4036,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="flex items-center gap-2 text-xs text-gray-400">
                 <input
                   type="checkbox"
-                  checked={params.per_parameter_grad_probe ?? false}
+                  checked={!!(params.per_parameter_grad_probe ?? schemaTrainingDefaults?.per_parameter_grad_probe)}
                   onChange={(e) => updateParam("per_parameter_grad_probe", e.target.checked)}
                 />
                 Probe per-parameter gradient spikes
               </label>
               <p className="text-xs text-gray-500 mt-1">
-                Logs the top pre-clip parameter norms and relative spikes with
-                timestep on global spike steps and every 10 steps in a separate
-                file. With clip factor 0 this observes without clipping.
+                Records pre-clip parameter norms and ratios every 10 steps, even
+                with clipping enabled or spike logging disabled. Global spike records
+                include these values when spike logging is enabled. Clip factor 0
+                observes without clipping.
               </p>
             </div>
 
@@ -3737,9 +4057,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 type="number"
                 step="any"
                 min="0"
-                value={params.grad_spike_log_factor ?? 8.0}
+                value={gradientSpikeFactor ?? ""}
                 onChange={(e) => updateParam("grad_spike_log_factor", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", 8.0); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("grad_spike_log_factor", undefined); }}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
@@ -3758,22 +4078,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </label>
               <input
                 type="number"
-                value={multiNoiseTimesteps}
-                onChange={(e) => updateParam("multi_noise_timesteps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("multi_noise_timesteps", 1); }}
+                value={multiNoiseTimesteps ?? ""}
+                onChange={(e) => updateParam("multi_noise_timesteps", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
+                onBlur={(e) => {
+                  if ((e.target.value === '' || isNaN(parseInt(e.target.value)))
+                      && schemaTrainingDefaults?.multi_noise_timesteps !== undefined) {
+                    updateParam("multi_noise_timesteps", schemaTrainingDefaults.multi_noise_timesteps);
+                  }
+                }}
                 min="1"
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               />
               <p className="text-xs text-gray-500 mt-1">
-                Process each batch with multiple different timesteps (default: 1)
+                Process each batch with multiple different timesteps
               </p>
             </div>
 
-            {multiNoiseTimesteps > 1 && (
+            {typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1 && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.stratified_timesteps ?? true}
+                    checked={Boolean(stratifiedTimesteps)}
+                    disabled={stratifiedTimesteps === undefined}
                     onChange={(e) => updateParam("stratified_timesteps", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3788,12 +4115,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
-            {multiNoiseTimesteps > 1 && (
+            {((typeof multiNoiseTimesteps === "number" && multiNoiseTimesteps > 1) || gradientCosineProbe) && (
               <div>
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.grad_timestep_cosine_probe ?? false}
+                    checked={!!gradientCosineProbe}
                     onChange={(e) => updateParam("grad_timestep_cosine_probe", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
@@ -3801,17 +4128,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   Diagnostic. Splits each MNT window&apos;s gradients at the sampler&apos;s median
-                  timestep and charts the cosine between the two halves per branch
-                  (grad_cos_t_*). Near 0 means distant timesteps are uncorrelated;
-                  negative means they conflict. Needs the fused backward path.
+                  timestep and charts a sketched cosine estimate per branch
+                  (grad_cos_t_*). Supports ordinary and fused backward. Requires
+                  batch size 1 and MNT greater than 1; otherwise disabled.
+                  Only 2-D trainable parameters are measured. A negative estimate
+                  suggests conflict; check sampling variance before drawing conclusions.
                 </p>
-                {params.grad_timestep_cosine_probe && (
+                {gradientCosineProbe && gradientCosineSketchDim != null && (
                   <div className="mt-2">
                     <label className="block text-xs text-gray-400 mb-1">Sketch dimension</label>
                     <NumberInput
-                      value={params.grad_timestep_cosine_sketch_dim ?? 8}
+                      value={gradientCosineSketchDim}
                       onCommit={(v) => updateParam("grad_timestep_cosine_sketch_dim", v)}
-                      defaultValue={8}
+                      defaultValue={schemaTrainingDefaults?.grad_timestep_cosine_sketch_dim}
                       min={1}
                       max={64}
                       step={1}
@@ -3836,13 +4165,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateSelectParam("multi_noise_mode", e.target.value, ["independent","shared","trajectory","antithetic"])}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
+                {multiNoiseMode === undefined && <option value="" disabled>Loading defaults...</option>}
                 <option value="independent">Independent (Different noise)</option>
                 <option value="shared">Shared (Same noise)</option>
                 <option value="trajectory">Trajectory (Correlated noise)</option>
                 <option value="antithetic">Antithetic (Paired noise)</option>
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                {multiNoiseMode === "independent" && "Each MNT iteration uses different noise (default)"}
+                {multiNoiseMode === "independent" && "Each MNT iteration uses different noise"}
                 {multiNoiseMode === "shared" && "All MNT iterations lie on one clean-to-noise trajectory"}
                 {multiNoiseMode === "trajectory" && "Each noise draw keeps unit variance while sharing the selected correlation with one trajectory anchor"}
                 {multiNoiseMode === "antithetic" && "Pair each noise draw with its negative to reduce finite-window noise bias"}
@@ -3857,8 +4187,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <input
                   type="number"
-                  value={trajectoryBlendAlpha}
-                  onChange={(e) => updateParam("trajectory_blend_alpha", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("trajectory_blend_alpha", 0.7); }}
+                  value={trajectoryBlendAlpha ?? ""}
+                  onChange={(e) => updateParam("trajectory_blend_alpha", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
+                  onBlur={(e) => {
+                    if ((e.target.value === '' || isNaN(parseFloat(e.target.value)))
+                        && schemaTrainingDefaults?.trajectory_blend_alpha !== undefined) {
+                      updateParam("trajectory_blend_alpha", schemaTrainingDefaults.trajectory_blend_alpha);
+                    }
+                  }}
                   min="0.0"
                   max="1.0"
                   step="any"
@@ -3866,7 +4202,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="text-xs text-gray-500 mt-1">
                   Correlation with the shared trajectory: 0.0=independent,
-                  1.0=fully shared. Unit noise variance is preserved (default: 0.7).
+                  1.0=fully shared. Unit noise variance is preserved.
                 </p>
               </div>
             )}
@@ -4239,7 +4575,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   Regularization (Prevent Overbaking)
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  Both SNR and Energy regularization can be enabled simultaneously for comprehensive overbaking prevention.
+                  SNR and energy losses compare predicted clean samples with the training target. Enable either or both independently.
                 </p>
               </div>
 
@@ -4247,14 +4583,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="space-y-3 p-2 bg-gray-800/30 rounded border border-gray-700/30">
                 <div className="flex items-center justify-between">
                   <label className="block text-xs text-gray-300 font-semibold">
-                    SNR Regularization (Frequency Domain)
+                    SNR Regularization (Signal Statistics)
                   </label>
                   <div className="flex items-center space-x-2">
                     <input
                       type="checkbox"
                       id="enable-snr-reg"
-                      checked={snrRegularizationWeight > 0}
-                      onChange={(e) => updateParam("snr_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={snrRegularizationEnabled}
+                      onChange={(e) => setRegularizationEnabled("snr", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-snr-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4263,10 +4599,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes high SNR in predicted latents (prevents over-denoising in frequency domain)
+                  Penalizes a change in signal power relative to spatial variance in predicted clean samples.
                 </p>
 
-              {snrRegularizationWeight > 0 && (
+              {snrRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">
@@ -4274,14 +4610,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                     <input
                       type="number"
-                      value={snrRegularizationWeight}
-                      onChange={(e) => updateParam("snr_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("snr_regularization_weight", 0.0); }}
+                      value={snrRegularizationWeight ?? ""}
+                      onChange={(e) => updateParam("snr_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) { if (schemaTrainingDefaults?.snr_regularization_weight !== undefined) updateParam("snr_regularization_weight", schemaTrainingDefaults.snr_regularization_weight); } }}
                       min="0.0"
                       max="1.0"
                       step="any"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Recommended: 0.1</p>
+                    <p className="text-xs text-gray-500 mt-1">Default weight: {schemaTrainingDefaults?.snr_regularization_weight}</p>
                   </div>
 
                   <div className="flex items-center space-x-2">
@@ -4324,8 +4660,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="enable-energy-reg"
-                      checked={energyRegularizationWeight > 0}
-                      onChange={(e) => updateParam("energy_regularization_weight", e.target.checked ? 0.1 : 0.0)}
+                      checked={energyRegularizationEnabled}
+                      onChange={(e) => setRegularizationEnabled("energy", e.target.checked)}
                       className="w-4 h-4"
                     />
                     <label htmlFor="enable-energy-reg" className="text-xs text-gray-400 cursor-pointer">
@@ -4334,10 +4670,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 </div>
                 <p className="text-xs text-gray-500">
-                  Penalizes energy deviation in predicted latents (prevents detail loss in spatial domain)
+                  Penalizes energy deviation in predicted clean samples.
                 </p>
 
-              {energyRegularizationWeight > 0 && (
+              {energyRegularizationEnabled && (
                 <>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">
@@ -4345,14 +4681,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </label>
                     <input
                       type="number"
-                      value={energyRegularizationWeight}
-                      onChange={(e) => updateParam("energy_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("energy_regularization_weight", 0.0); }}
+                      value={energyRegularizationWeight ?? ""}
+                      onChange={(e) => updateParam("energy_regularization_weight", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) { if (schemaTrainingDefaults?.energy_regularization_weight !== undefined) updateParam("energy_regularization_weight", schemaTrainingDefaults.energy_regularization_weight); } }}
                       min="0.0"
                       max="1.0"
                       step="any"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Recommended: 0.1</p>
+                    <p className="text-xs text-gray-500 mt-1">Default weight: {schemaTrainingDefaults?.energy_regularization_weight}</p>
                   </div>
 
                   <div className="flex items-center space-x-2">
@@ -4377,7 +4713,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       onChange={(e) => updateParam("energy_penalty_mode", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
-                      <option value="under">Under (one-sided, penalize only energy loss - recommended)</option>
+                      <option value="under">Under (one-sided, penalize only energy loss)</option>
                       <option value="abs">Absolute (two-sided, penalize any deviation)</option>
                     </select>
                   </div>
@@ -4415,13 +4751,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       Noise Process
                     </label>
                     <select
-                      value={noiseProcess}
+                      value={noiseProcess ?? ""}
+                      disabled={noiseProcess === undefined}
                       onChange={(e) => updateParam("noise_process", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
                       <option value="auto">Auto (detect from model)</option>
-                      <option value="ddpm">DDPM (Scheduled, for SDXL/SD1.5)</option>
-                      <option value="flow">Flow Matching (Linear, for Z-Image)</option>
+                      {isIris3BModel && noiseProcess !== undefined
+                        && !["auto", "ddpm", "flow"].includes(noiseProcess) && (
+                        <option value={noiseProcess} disabled>Unsupported restored value ({noiseProcess})</option>
+                      )}
+                      <option value="ddpm" disabled={isIris3BModel}>DDPM (Scheduled, for SDXL/SD1.5)</option>
+                      <option value="flow">Flow Matching</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
                       How noise is added during training. Auto-detect uses model&apos;s original configuration.
@@ -4433,19 +4774,51 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       Prediction Target
                     </label>
                     <select
-                      value={predictionTarget}
+                      value={predictionTarget ?? ""}
+                      disabled={predictionTarget === undefined}
                       onChange={(e) => updateParam("prediction_target", e.target.value)}
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     >
                       <option value="auto">Auto (detect from model)</option>
-                      <option value="epsilon">Epsilon (predict noise)</option>
+                      {isIris3BModel && predictionTarget !== undefined
+                        && !["auto", "epsilon", "velocity", "sample"].includes(predictionTarget) && (
+                        <option value={predictionTarget} disabled>Unsupported restored value ({predictionTarget})</option>
+                      )}
+                      <option value="epsilon" disabled={isIris3BModel}>Epsilon (predict noise)</option>
                       <option value="velocity">Velocity (predict direction)</option>
-                      <option value="sample">Sample (predict x₀)</option>
+                      <option value="sample" disabled={isIris3BModel}>Sample (predict x₀)</option>
                     </select>
                     <p className="text-xs text-gray-500 mt-1">
                       What the model predicts during training. Auto-detect uses model&apos;s original configuration.
                     </p>
                   </div>
+
+                  {isIris3BModel && <p className="text-xs text-amber-400">
+                    Iris requires flow matching and velocity prediction. Other objectives
+                    are rejected even when strict validation is off. For a restored recipe,
+                    select Auto or the native objective above.
+                  </p>}
+
+                  {isIris3BModel && <div className="text-xs text-gray-400 space-y-1">
+                    <p>Iris trains RGB pixels without a VAE. VAE dtype and SDXL crop conditioning are unused.
+                      A restored VAE bundle or swap request must be cleared before training.</p>
+                    <p>Saved latent cache modes resolve to live RGB processing for Full/LoRA and native Control.
+                      No VAE latent disk cache is created; Control reuses the target image transforms.</p>
+                    <p>The Qwen encoder stays frozen. Text, image and vision encoder learning rates do not apply;
+                      use the DiT and conditioning adapter learning rate controls.</p>
+                    {(params.bundle_vae === true || !!params.vae_swap_source
+                      || !!params.sdxl_vae_type && !["none", "sdxl"].includes(String(params.sdxl_vae_type).trim().toLowerCase())) && (
+                      <button type="button" disabled={loading || !schemaTrainingDefaults}
+                        onClick={() => setParams(prev => ({ ...prev,
+                          bundle_vae: schemaTrainingDefaults?.bundle_vae,
+                          vae_swap_source: schemaTrainingDefaults?.vae_swap_source,
+                          sdxl_vae_type: schemaTrainingDefaults?.sdxl_vae_type,
+                        }))}
+                        className="text-blue-300 underline disabled:opacity-50">
+                        Clear restored VAE bundle and swap settings
+                      </button>
+                    )}
+                  </div>}
 
                   {!vaeSwapUnsupported && trainingMethod === "full_finetune" && (
                     <VaeSwapSourceSelector
@@ -4676,7 +5049,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="strict-validation"
-                      checked={strictValidation}
+                      checked={Boolean(strictValidation)}
                       onChange={(e) => updateParam("strict_validation", e.target.checked)}
                       className="w-4 h-4"
                     />
@@ -4720,9 +5093,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="train-unet"
-                  checked={trainUnet}
+                  checked={trainUnet && !(isIris3BModel && trainingMethod === "controlnet")}
                   onChange={(e) => updateParam("train_unet", e.target.checked)}
-                  disabled={!!requiredValue("train_unet")}
+                  disabled={!!requiredValue("train_unet") || (isIris3BModel && trainingMethod === "controlnet")}
                   className="w-4 h-4 disabled:opacity-50 disabled:cursor-not-allowed"
                 />
                 <label htmlFor="train-unet" className="text-xs text-gray-300 cursor-pointer">
@@ -4752,22 +5125,31 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 {!textEncoderTrainingUnsupported && textEncoderTrainingAdvisory && (
                   <p className="text-xs text-amber-400 mt-1">{textEncoderTrainingAdvisory.reason}</p>
                 )}
+                {isIris3BModel && trainingMethod === "relora" && (
+                  <p className="text-xs text-gray-400 mt-1">ReLoRA merges adapters into floating base weights. Keep the adapter, companion merged base and complete checkpoint set together. Training previews use the merged base. For generation, load the companion base with its adapter; official-weight GPU acceptance is pending.</p>
+                )}
+                {isIris3BModel && trainingMethod === "controlnet" && trainTextEncoder && (
+                  <p className="text-xs text-gray-400 mt-1">Control and the language decoder train together. Encoding runs live each step. Checkpoints bundle both components; resume requires their complete checkpoint set and matching local tokenizer/config assets.</p>
+                )}
+                {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora") && trainTextEncoder && (
+                  <p className="text-xs text-gray-400 mt-1">Disable denoiser and bridge training for decoder-only training. Encoding runs live each step. {trainingMethod === "full_finetune" ? "Checkpoints include decoder weights;" : "LoRA checkpoints include decoder attention/MLP adapters;"} keep the local tokenizer/config package.</p>
+                )}
               </div>}
 
             </div>
 
             {isMingImageModel && trainingMethod === "full_finetune" && (
               <MingConditionerTraining groups={params.ming_conditioner_groups} rates={params.ming_conditioner_lrs}
-                trainTextEncoder={trainTextEncoder}
+                trainTextEncoder={Boolean(trainTextEncoder)}
                 onGroups={value => updateParam("ming_conditioner_groups", value)}
                 onRates={value => updateParam("ming_conditioner_lrs", value)} />
             )}
 
             {/* U-Net Learning Rate */}
-            {trainUnet && (
+            {(trainUnet || (isIris3BModel && trainingMethod === "controlnet")) && (
               <div className="mb-3">
                 <label className="block text-xs text-gray-400 mb-1">
-                  Denoiser LR <span className="text-xs text-gray-500">(empty = use base LR)</span>
+                  {isIris3BModel && trainingMethod === "controlnet" ? "Control LR" : "Denoiser LR"} <span className="text-xs text-gray-500">(empty = use base LR)</span>
                 </label>
                 <input
                   type="text"
@@ -4781,10 +5163,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {(trainingMethod === "lora" || trainingMethod === "full_finetune") &&
-             (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel) && (
+             (isQwenImage21Model || isAnimaModel(baseModelPath) || isMingImageModel || isIris3BModel) && (
               <div className="mb-3 space-y-2 rounded border border-gray-700 p-3">
                 <label className="block text-xs text-gray-300">
-                  Conditioning adapter ({isQwenImage21Model ? "Qwen txt_in" : isMingImageModel ? "Ming caption projection" : "Anima LLM Adapter"})
+                  Conditioning adapter ({isIris3BModel ? "Iris y_embedder" : isQwenImage21Model ? "Qwen txt_in" : isMingImageModel ? "Ming caption projection" : "Anima LLM Adapter"})
                 </label>
                 <select
                   value={params.train_adapter == null ? "inherit" : String(params.train_adapter)}
@@ -4806,12 +5188,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <p className="text-xs text-gray-500">
                   This is the bridge inside the denoiser, not the text encoder or LoRA algorithm.
-                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune inherits DiT trainability unless overridden. Qwen full fine-tune and Anima retain their established adapter policy.
+                  Qwen and Ming LoRA default to frozen; enable this for projection-only training. Ming full fine-tune inherits DiT trainability unless overridden. Qwen full fine-tune and Anima retain their established adapter policy. Iris full/LoRA inherit DiT trainability; explicit Train adapter supports bridge-only training, and Freeze adapter excludes the bridge.
                 </p>
               </div>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune" && (
               <label className="mb-3 flex items-start gap-2 text-xs text-gray-300">
                 <input
                   type="checkbox"
@@ -4819,11 +5201,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   onChange={(e) => updateParam("full_finetune_dequantize_int8_base", e.target.checked)}
                   className="mt-0.5 h-4 w-4"
                 />
-                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen supports ConvRot. The starting weights remain lossy; training uses floating weights.</span>
+                <span>Allow one-time quantized-base dequantization for full fine-tuning. Ming supports INT8, E4M3 fallback and ConvRot in the DiT and trainable conditioner path; Qwen supports ConvRot; Iris supports INT8, FP8 and ConvRot denoiser weights. The starting weights remain lossy; training uses floating weights.</span>
               </label>
             )}
 
-            {(isQwenImage21Model || isMingImageModel) && trainingMethod === "full_finetune" && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && trainingMethod === "full_finetune" && (
               <div className="mb-3">
                 <label className="block text-xs text-gray-400 mb-1">Inference export after normal completion</label>
                 <select
@@ -4930,7 +5312,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <input
                       type="checkbox"
                       id="gradient-routing-ve"
-                      checked={gradientRoutingVE}
+                      checked={!!gradientRoutingVE}
                       onChange={(e) => updateParam("gradient_routing_ve", e.target.checked)}
                       className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
                     />
@@ -4944,6 +5326,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             </div>
 
+            {lrSettingsReady ? (<>
             <div>
               <label className="block text-xs text-gray-400 mb-1">LR Scheduler</label>
               <select
@@ -4973,7 +5356,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <NumberInput
                 value={lrWarmupSteps}
                 onCommit={(v) => updateParam("lr_warmup_steps", v)}
-                defaultValue={0}
+                defaultValue={schemaTrainingDefaults?.lr_warmup_steps}
                 min={0}
                 step={1}
                 parse="int"
@@ -4989,7 +5372,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <NumberInput
                     value={lrDecayStartRatio}
                     onCommit={(v) => updateParam("lr_decay_start_ratio", v)}
-                    defaultValue={0.85}
+                    defaultValue={schemaTrainingDefaults?.lr_decay_start_ratio}
                     min={0}
                     max={1}
                     step="any"
@@ -5008,7 +5391,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <NumberInput
                     value={lrFloorRatio}
                     onCommit={(v) => updateParam("lr_floor_ratio", v)}
-                    defaultValue={0.25}
+                    defaultValue={schemaTrainingDefaults?.lr_floor_ratio}
                     min={0}
                     max={1}
                     step="any"
@@ -5025,7 +5408,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrDecayStartStep}
                       onCommit={(v) => updateParam("lr_decay_start_step", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_decay_start_step}
                       min={0}
                       step={1}
                       parse="int"
@@ -5042,7 +5425,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrDecaySteps}
                       onCommit={(v) => updateParam("lr_decay_steps", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_decay_steps}
                       min={0}
                       step={1}
                       parse="int"
@@ -5078,7 +5461,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrCycleSteps}
                       onCommit={(v) => updateParam("lr_cycle_steps", v)}
-                      defaultValue={0}
+                      defaultValue={schemaTrainingDefaults?.lr_cycle_steps}
                       min={0}
                       step={1}
                       parse="int"
@@ -5094,7 +5477,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <NumberInput
                       value={lrCyclePeakDecay}
                       onCommit={(v) => updateParam("lr_cycle_peak_decay", v)}
-                      defaultValue={1.0}
+                      defaultValue={schemaTrainingDefaults?.lr_cycle_peak_decay}
                       min={0.01}
                       max={1}
                       step="any"
@@ -5112,13 +5495,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
             {/* Layer-wise LR decay. Hidden where the backend says the
                 architecture's blocks have no forward order to be deep in. */}
-            {!layerDecayUnsupported && (
+            {!layerDecayUnsupported && lrLayerDecay !== undefined && (
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Layer-wise LR Decay</label>
                 <NumberInput
                   value={lrLayerDecay}
                   onCommit={(v) => updateParam("lr_layer_decay", v)}
-                  defaultValue={1.0}
+                  defaultValue={lrLayerDecayDefault}
                   min={0.01}
                   max={1}
                   step="any"
@@ -5219,28 +5602,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center gap-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.rewarmup_on_optimizer_reset ?? true}
+                    checked={!!(params.rewarmup_on_optimizer_reset ?? schemaTrainingDefaults?.rewarmup_on_optimizer_reset)}
                     onChange={(e) => updateParam("rewarmup_on_optimizer_reset", e.target.checked)}
                     className="w-3.5 h-3.5"
                   />
                   <span className="text-xs text-gray-400">Re-apply warmup if a resume resets the optimizer</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
-                  When a resume finds no usable optimizer state, the schedule has already
-                  advanced past its warmup. This re-applies the {lrWarmupSteps}-step ramp
-                  from the resumed step without moving the schedule.
+                  Fresh optimizer moments receive a new {lrWarmupSteps}-step ramp from
+                  the resumed step. Restored moments keep their scheduled rate; the
+                  underlying schedule stays at its original position.
                 </p>
               </div>
             )}
+
+            </>) : <p className="text-xs text-gray-400">Loading learning-rate defaults…</p>}
 
             <div className="space-y-2">
               <div className="flex items-center space-x-2">
                 <input
                   type="checkbox"
                   id="use-ema"
-                  checked={useEma}
+                  checked={!!useEma}
                   onChange={(e) => updateParam("use_ema", e.target.checked)}
-                  disabled={!!requiredValue("use_ema")}
+                  disabled={useEma === undefined || !!requiredValue("use_ema")}
                   title={requiredValue("use_ema")?.reason}
                   className="w-4 h-4 disabled:opacity-60"
                 />
@@ -5254,14 +5639,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 as a separate, loadable checkpoint alongside each normal checkpoint
                 (run name suffix &quot;_ema&quot;).
               </p>
-              {useEma && (
+              {isIris3BModel && trainingMethod === "relora" && useEma && (
+                <p className="text-xs text-amber-400">
+                  Iris ReLoRA EMA keeps dense FP32 weights, including enabled text-encoder targets.
+                  Allow extra RAM/VRAM at 4 bytes per averaged parameter and larger checkpoints.
+                </p>
+              )}
+              {useEma && emaDecay !== undefined && emaUpdateEvery !== undefined && emaDevice !== undefined && (
                 <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">EMA Decay</label>
                     <NumberInput
                       value={emaDecay}
                       onCommit={(v) => updateParam("ema_decay", v)}
-                      defaultValue={0.9999}
+                      defaultValue={schemaTrainingDefaults?.ema_decay}
                       min={0}
                       max={1}
                       step="any"
@@ -5270,17 +5661,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     />
                   </div>
                   <div>
-                    <label className="block text-xs text-gray-400 mb-1">Update Every N Steps</label>
+                    <label className="block text-xs text-gray-400 mb-1">Update Every N Optimizer Steps</label>
                     <NumberInput
                       value={emaUpdateEvery}
                       onCommit={(v) => updateParam("ema_update_every", Math.max(1, Math.round(v)))}
-                      defaultValue={1}
+                      defaultValue={schemaTrainingDefaults?.ema_update_every}
                       min={1}
                       step={1}
                       parse="int"
                       className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
                     />
-                    <p className="text-xs text-gray-500 mt-1">Decay is raised to the power N to keep the averaging horizon constant.</p>
+                    <p className="text-xs text-gray-500 mt-1">Decay is raised to the power N. The update cadence is preserved when resuming training.</p>
                   </div>
                   <div>
                     <label className="block text-xs text-gray-400 mb-1">Shadow Device</label>
@@ -5364,8 +5755,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 )}
 
-                {/* schedule-free option (Ring Buffer optimizers only) */}
-                {OPTIMIZER_CONFIGS[optimizer]?.supportsCautious && (
+                {/* Lion Schedule-Free is refused by the optimizer. */}
+                {OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree && (
                   <div className="space-y-2">
                     <div className="flex items-center space-x-2">
                       <input
@@ -5428,24 +5819,40 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </div>
                 )}
 
-                {/* Stochastic Rounding.
-                    Applies to BF16 parameters only (should_use_stochastic_rounding
-                    returns false for FP16/FP32), so the control is disabled when
-                    the run will not have BF16 parameters. That is NOT simply the
-                    dtype dropdown: train_runner forces weight_dtype=bf16 for the
-                    architectures in FORCED_BF16_ARCHITECTURES below whatever the
-                    dropdown says, and it leaves SD1.5 / SDXL / Flux 2 on the
-                    configured dtype (fp16 by default).
-                    It used to be nested inside the Schedule-Free block and
-                    limited to the two Ring Buffer optimizers, which made it
-                    unreachable for a default configuration. Every optimizer here
-                    supports it except AdamW, which updates all of its parameters
-                    in one call with no per-parameter seam to apply it at. */}
+                {!OPTIMIZER_CONFIGS[optimizer]?.supportsScheduleFree && (
+                  optimizerScheduleFree || optimizerUseRadam || (schemaTrainingDefaults && (
+                    (params.optimizer_schedule_free_r !== undefined
+                      && params.optimizer_schedule_free_r !== schemaTrainingDefaults.optimizer_schedule_free_r)
+                    || (params.optimizer_schedule_free_weight_lr_power !== undefined
+                      && params.optimizer_schedule_free_weight_lr_power !== schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power)
+                  ))
+                ) && (
+                  <div className="text-xs text-amber-400">
+                    This restored recipe contains Schedule-Free options for an unsupported optimizer.
+                    Choose AdamW 8-bit Ring Buffer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults}
+                      onClick={() => {
+                        if (!schemaTrainingDefaults) return;
+                        updateParam("optimizer_schedule_free", schemaTrainingDefaults.optimizer_schedule_free);
+                        updateParam("optimizer_use_radam", schemaTrainingDefaults.optimizer_use_radam);
+                        updateParam("optimizer_schedule_free_r", schemaTrainingDefaults.optimizer_schedule_free_r);
+                        updateParam("optimizer_schedule_free_weight_lr_power", schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power);
+                        setLocalScheduleFreeRText(String(schemaTrainingDefaults.optimizer_schedule_free_r ?? ""));
+                        setLocalScheduleFreeWeightLrPowerText(String(schemaTrainingDefaults.optimizer_schedule_free_weight_lr_power ?? ""));
+                      }}>reset Schedule-Free options</button>.
+                  </div>
+                )}
+
+                {/* Iris LoRA rounding follows trainable adapter dtype. */}
                 {optimizer !== "adamw" && (() => {
                   const forcedBf16 = FORCED_BF16_ARCHITECTURES.has(
                     getModelArchitecture(baseModelPath) ?? ""
                   );
-                  const bf16Params = forcedBf16 || weightDtype === "bf16" || trainingDtype === "bf16";
+                  const iris = getModelArchitecture(baseModelPath) === "iris_3b";
+                  const parameterDtype = iris && trainingMethod !== "full_finetune" ? loraDtype : weightDtype;
+                  const bf16Params = iris
+                    ? parameterDtype === "bf16"
+                    : forcedBf16 || weightDtype === "bf16" || trainingDtype === "bf16";
                   return (
                     <div className="col-span-2">
                       <label className={`block text-xs mb-1 ${bf16Params ? "text-gray-300" : "text-gray-500"}`}>
@@ -5468,13 +5875,39 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <option value="off">Off</option>
                       </select>
                       <p className="text-xs text-gray-500 mt-1">
-                        {bf16Params
-                          ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. On unless set to Off; SenseNova and YuE2 full fine-tunes refuse Off."
-                          : `Unavailable: this run's parameters are ${weightDtype.toUpperCase()}. Stochastic rounding applies to BF16 parameters only. Set the weight or training dtype to BF16 to enable it.`}
+                        {iris
+                          ? bf16Params
+                            ? "Rounds BF16 trainable updates stochastically. Iris enables BF16 rounding unless explicitly Off. Mixed base/LoRA dtypes require compatible autocast. Adafactor uses the shared per-parameter implementation when On. Running rounding consumes RNG; new Iris checkpoints restore its stream on resume."
+                            : `Unavailable for ${parameterDtype?.toUpperCase() ?? "unset"} trainable parameters. Iris LoRA uses LoRA dtype; full fine-tuning uses weight dtype. Set that dtype to BF16 to enable rounding.`
+                          : bf16Params
+                            ? "Rounds each BF16 parameter update up or down with probability equal to its fractional part. Without it, an update smaller than half a BF16 step is rounded away every step and the weight never changes. On unless set to Off; SenseNova and YuE2 full fine-tunes refuse Off."
+                            : `Unavailable: this run's parameters are ${weightDtype.toUpperCase()}. Stochastic rounding applies to BF16 parameters only. Set the weight or training dtype to BF16 to enable it.`}
                       </p>
                     </div>
                   );
                 })()}
+
+                {optimizer === "adamw" && params.optimizer_stochastic_rounding === true && (
+                  <p className="col-span-2 text-xs text-amber-400">
+                    This recipe requests stochastic rounding, but ordinary AdamW cannot apply it.
+                    Choose a supported optimizer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults}
+                      onClick={() => {
+                        if (schemaTrainingDefaults) updateParam("optimizer_stochastic_rounding", schemaTrainingDefaults.optimizer_stochastic_rounding);
+                      }}>reset to the schema default</button>.
+                  </p>
+                )}
+
+                {isIris3BModel && !optimizer.endsWith("_ringbuffer") && params.optimizer_state_host_resident === true && (
+                  <p className="col-span-2 text-xs text-amber-400">
+                    This optimizer cannot use the saved host-resident state setting.
+                    Choose a ring-buffer optimizer or
+                    <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults || loading}
+                      onClick={() => {
+                        if (schemaTrainingDefaults) updateParam("optimizer_state_host_resident", schemaTrainingDefaults.optimizer_state_host_resident);
+                      }}>reset to the schema default</button>.
+                  </p>
+                )}
 
                 {/* Ring-buffer-only allocator choice. SenseNova full
                     fine-tuning REFUSES those two optimizers without it. */}
@@ -5598,6 +6031,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Weight dtype</label>
               <select
                 value={weightDtype}
+                disabled={params.weight_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("weight_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5614,6 +6048,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Training dtype</label>
               <select
                 value={trainingDtype}
+                disabled={params.training_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("training_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5632,6 +6067,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">Output dtype</label>
               <select
                 value={outputDtype}
+                disabled={params.output_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("output_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5647,6 +6083,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="block text-xs text-gray-400 mb-1">VAE dtype</label>
               <select
                 value={vaeDtype}
+                disabled={params.vae_dtype === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("vae_dtype", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
@@ -5666,7 +6103,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="checkbox"
                 id="mixed-precision"
-                checked={mixedPrecision}
+                checked={Boolean(mixedPrecision)}
+                disabled={params.mixed_precision === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("mixed_precision", e.target.checked)}
                 className="w-4 h-4"
               />
@@ -5727,6 +6165,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 <select
                   id="tq-backward-mode"
+                  disabled={loading || !schemaTrainingDefaults}
                   value={tqBackwardMode}
                   onChange={(e) => updateSelectParam("tq_backward_mode", e.target.value, ["auto","triton","fa2","fa2_deterministic"])}
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
@@ -5737,29 +6176,36 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <option value="auto">Auto (FA2 hybrid when available)</option>
                 </select>
                 <p className="text-xs text-gray-500 mt-1">
-                  Triton preserves bit-exact repeatability and compact saved activations. FA2 hybrid trades backward VRAM and determinism for speed.
+                  Selects the backward implementation only where TQ is supported; masks and unsupported dimensions use native attention.
+                  A TQ kernel failure stops training.
+                  CUDA repeatability, memory and speed depend on the kernel and have not been accepted for Iris.
                 </p>
               </div>
             )}
 
             {/* Only these training paths consume attention_impl. */}
-            {(baseModelArch === "sd15" || baseModelArch === "sdxl" || baseModelArch === "flux2") &&
+            {(baseModelArch === "sd15" || baseModelArch === "sdxl" || baseModelArch === "flux2" || isIris3BModel) &&
             <div className="space-y-1">
               <label htmlFor="attention-impl" className="block text-xs text-gray-300">
                 Attention Impl
               </label>
               <select
                 id="attention-impl"
-                value={attentionImpl}
+                disabled={loading || !trainingDefaults}
+                value={attentionImpl ?? ""}
                 onChange={(e) => updateParam("attention_impl", e.target.value)}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               >
+                {attentionImpl == null && <option value="" disabled>Loading training defaults...</option>}
                 <option value="conduit">Conduit (unified dispatch)</option>
-                <option value="diffusers">Diffusers (legacy set_attention_backend)</option>
+                {!isIris3BModel && <option value="diffusers">Diffusers (legacy set_attention_backend)</option>}
+                {isIris3BModel && attentionImpl != null && attentionImpl !== "conduit" && (
+                  <option value={attentionImpl} disabled>Unsupported saved value ({attentionImpl})</option>
+                )}
               </select>
               <p className="text-xs text-gray-500 mt-1">
-                Selects which registry runs the attention kernel (orthogonal to the backend above).
-                &quot;diffusers&quot; reproduces the legacy path on SDXL/SD1.5 and FLUX.2.
+                {isIris3BModel ? "Iris uses conduit for fresh and resumed runs. Select conduit to replace an unsupported saved value."
+                  : 'Selects which registry runs the attention kernel. "diffusers" reproduces the legacy path on SDXL/SD1.5 and FLUX.2.'}
               </p>
             </div>}
 
@@ -6503,6 +6949,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         {/* Block Swap Settings (VRAM Optimization) */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Block Swap (Training VRAM Optimization)</h3>
+          {baseModelArch === "iris_3b" && <p className="text-xs text-gray-400">
+            Counts trunk blocks followed by Pixel-head blocks. Shared modulation cores stay resident.
+            Requires CUDA and gradient checkpointing. Hybrid U-Net is currently incompatible.
+            {trainingMethod === "controlnet" ? (controlnetType === "standard"
+              ? " Standard streams both the frozen base and its independent branch; choose optimizer groups or a fused-backward optimizer."
+              : " LLLite streams the frozen base and keeps its adapter resident; regular optimizers can use zero groups.")
+              : " A fused optimizer update path is required."}
+          </p>}
 
           {blockSwapUnsupported && (
             <p className="text-xs text-yellow-500">
@@ -6523,16 +6977,77 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 value={blocksToSwap}
                 onChange={(e) => updateParam("blocks_to_swap", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("blocks_to_swap", 0); }}
                 min={0}
-                max={senseNovaBlockSwap ? 41 : undefined}
+                max={baseModelArch === "iris_3b" ? (blockSwapLayerCount === null ? undefined : blockSwapLayerCount - 1) : senseNovaBlockSwap ? 41 : undefined}
                 step={1}
                 className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
               />
               <p className="text-xs text-gray-500 mt-1">
                 Number of transformer blocks to swap between GPU and CPU during training. Higher values reduce resident weight memory but may slow training. Default: 0 (disabled).{senseNovaBlockSwap ? " SenseNova accepts 1-41 of its 42 layers and requires gradient checkpointing." : ""}
               </p>
-              {blocksToSwap > 0 && (
-                <p className="text-xs text-blue-400 mt-1">
-                  Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%
+              {isIris3BModel && blocksToSwap > 0 && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Iris region Block Swap requires native or residual topology, CUDA, gradient checkpointing,
+                  mutable transfers and a conventional CPU-capable optimizer with zero groups.
+                  Region gradients use additional host RAM and blocking copies.
+                  Packed LoRA and Control keep the frozen base packed; Full requires explicit dequantization
+                  and trains floating weights. Native Folded BlockSkip is supported.
+                  Physical CUDA memory and speed for these combinations remain unverified.
+                </p>
+              )}
+              {isIris3BModel && blocksToSwap > 0 && !!params.block_swap_h2d_only && (
+                <p className="text-xs text-amber-400">
+                  Iris Block Swap requires mutable transfers. This recipe has H2D-only mode enabled.
+                  <button id="iris-block-swap-h2d-reset" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) {
+                        updateParam("block_swap_h2d_only", schemaTrainingDefaults.block_swap_h2d_only);
+                      }
+                    }}>Reset to the schema default</button>.
+                </p>
+              )}
+              {isIris3BModel && blocksToSwap > 0 && irisGradientCheckpointing === false && (
+                <p className="text-xs text-amber-400">
+                  Iris Block Swap requires gradient checkpointing.
+                  <button id="iris-block-swap-checkpoint-enable" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) updateParam("gradient_checkpointing", true);
+                    }}>Enable gradient checkpointing</button>.
+                </p>
+              )}
+              {irisConventionalBackward && numOptimizerGroups !== undefined && numOptimizerGroups > 0 && (
+                <p className="text-xs text-amber-400">
+                  Iris region or hybrid Block Swap requires zero optimizer groups.
+                  <button id="iris-region-optimizer-groups-reset" type="button" className="underline ml-1"
+                    disabled={!schemaTrainingDefaults || loading}
+                    onClick={() => {
+                      if (schemaTrainingDefaults && !loading) {
+                        updateParam("num_optimizer_groups", schemaTrainingDefaults.num_optimizer_groups);
+                      }
+                    }}>Reset groups to the schema default</button>.
+                </p>
+              )}
+              {baseModelArch === "iris_3b" && blockSwapLayerCount !== null && <p className="text-xs text-gray-500 mt-1">
+                Inspected swap layers: {blockSwapLayerCount}. Choose 0–{blockSwapLayerCount - 1}; at least one layer stays resident.
+              </p>}
+              {baseModelArch === "iris_3b" && blockSwapLayerCount !== null && blocksToSwap >= blockSwapLayerCount && <p className="text-xs text-amber-400" role="alert">
+                This recipe streams too many blocks for the selected model. Reduce Blocks to Swap to {blockSwapLayerCount - 1} or less.
+              </p>}
+              {baseModelArch === "iris_3b" && blockSwapLayerCount === null && <p className="text-xs text-gray-500 mt-1">
+                Block count is unavailable until model inspection succeeds.
+                {irisBlockCountRequest?.modelPath === baseModelPath && irisBlockCountRequest.method === trainingMethod
+                  && irisBlockCountRequest.error && !rewiringMethodSupported && <>
+                    {" "}{irisBlockCountRequest.error}{" "}
+                    <button id="iris-block-count-retry" type="button" className="underline"
+                      disabled={loading || irisBlockCountRequest.pending}
+                      onClick={() => setIrisBlockCountRevision(value => value + 1)}>Retry block inspection</button>.
+                  </>}
+              </p>}
+              {blocksToSwap > 0 && blockSwapLayerCount !== null && (baseModelArch !== "iris_3b" || blocksToSwap < blockSwapLayerCount) && (
+                <p id="training-block-swap-share" className="text-xs text-blue-400 mt-1">
+                  {baseModelArch === "iris_3b" ? <>Streamed blocks: {blocksToSwap}/{blockSwapLayerCount} ({Math.round((blocksToSwap / blockSwapLayerCount) * 100)}% of blocks)</>
+                    : <>Approximate transformer-layer share streamed: ~{Math.min(100, Math.round((blocksToSwap / blockSwapLayerCount) * 100))}%</>}
                 </p>
               )}
               {senseNovaBlockSwap && blocksToSwap > 0 && (
@@ -6554,7 +7069,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   className="w-4 h-4"
                 />
                 <label htmlFor="use-pinned-memory" className="text-xs text-gray-300 cursor-pointer">
-                  Use Pinned Memory (faster CPU-GPU transfer)
+                  Use Pinned Memory {isIris3BModel ? "(request pinned block-swap buffers; allocation may fall back)" : "(faster CPU-GPU transfer)"}
                 </label>
               </div>
             )}
@@ -6613,6 +7128,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   setParams(prev => ({ ...prev, dit_structure_transition: enabled }));
                 } : undefined}
                 onValidated={onRewiringValidated}
+                onInspected={onRewiringInspected}
+                onInspectionStatus={onRewiringInspectionStatus}
+                inheritOnly={baseModelArch === "iris_3b" && trainingMethod === "controlnet"}
                 onInitialized={async (path) => {
                   const response = await getModels(true);
                   const models: ModelInfo[] = response.models ?? [];
@@ -6636,7 +7154,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input
                   type="checkbox"
                   id="activation-dispatch-enable"
-                  checked={activationDispatchEnable}
+                  checked={Boolean(activationDispatchEnable)}
+                  disabled={params.activation_dispatch_enable === undefined && !schemaTrainingDefaults}
                   onChange={(e) => updateParam("activation_dispatch_enable", e.target.checked)}
                   className="w-4 h-4"
                 />
@@ -6654,7 +7173,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="flex items-center gap-2 text-xs text-gray-300 cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={params.activation_dispatch_allow_batch_reduction ?? true}
+                      checked={Boolean(params.activation_dispatch_allow_batch_reduction ?? schemaTrainingDefaults?.activation_dispatch_allow_batch_reduction)}
                       onChange={(e) => updateParam("activation_dispatch_allow_batch_reduction", e.target.checked)}
                       className="w-4 h-4"
                     />
@@ -6665,7 +7184,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   </p>
                   <label className="block text-xs text-gray-300">Activation Transfer</label>
                   <select
-                    value={params.activation_offload_transfer_mode ?? "sync"}
+                    value={params.activation_offload_transfer_mode ?? schemaTrainingDefaults?.activation_offload_transfer_mode ?? ""}
                     onChange={(e) => updateParam("activation_offload_transfer_mode", e.target.value as "sync" | "async")}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                   >
@@ -6675,13 +7194,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <p className="text-xs text-gray-500">
                     Async overlaps device-to-host saves with compute. Restores wait on CUDA events; tensors beyond the fixed pinned budget fall back to synchronous pageable copies.
                   </p>
-                  {(params.activation_offload_transfer_mode ?? "sync") === "async" && (
+                  {(params.activation_offload_transfer_mode ?? schemaTrainingDefaults?.activation_offload_transfer_mode) === "async" && (
                     <div>
                       <label className="block text-xs text-gray-300 mb-1">Pinned Arena Budget (MB)</label>
                       <input
                         type="number" min={64} max={16384} step={64}
-                        value={params.activation_offload_pinned_budget_mb ?? 2048}
-                        onChange={(e) => updateParam("activation_offload_pinned_budget_mb", Math.max(64, Math.min(16384, parseInt(e.target.value) || 2048)))}
+                        value={params.activation_offload_pinned_budget_mb ?? schemaTrainingDefaults?.activation_offload_pinned_budget_mb ?? ""}
+                        onChange={(e) => updateParam("activation_offload_pinned_budget_mb", e.target.value === "" ? undefined : Number(e.target.value))}
                         className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                       />
                     </div>
@@ -6692,9 +7211,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <input
                     type="number"
                     id="activation-dispatch-margin"
-                    value={activationDispatchMarginGb}
-                    onChange={(e) => updateParam("activation_dispatch_margin_gb", e.target.value === '' ? (undefined as any) : parseFloat(e.target.value))}
-                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("activation_dispatch_margin_gb", 1.0); }}
+                    value={activationDispatchMarginGb ?? ""}
+                    onChange={(e) => updateParam("activation_dispatch_margin_gb", e.target.value === '' ? undefined : Number(e.target.value))}
+                    onBlur={(e) => { if (e.target.value === '' || isNaN(parseFloat(e.target.value))) updateParam("activation_dispatch_margin_gb", undefined); }}
                     min={0}
                     step="any"
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
@@ -6702,26 +7221,198 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <p className="text-xs text-gray-500 mt-1">
                     Headroom kept free when deciding offload, to avoid driver spill.
                   </p>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      ["activation_dispatch_seed_coef", "Initial GiB / workload cell", undefined, "any"],
+                      ["activation_dispatch_residual_frac", "Initial resident fraction", 1, 0.05],
+                      ["activation_dispatch_threshold_mb", "Saved-tensor threshold (MB)", undefined, 1],
+                    ] as const).map(([key, label, max, step]) => (
+                      <label key={key} className="text-xs text-gray-400">
+                        {label}
+                        <input type="number" min={0} max={max} step={step}
+                          value={params[key] ?? schemaTrainingDefaults?.[key] ?? ""}
+                          disabled={params[key] === undefined && !schemaTrainingDefaults}
+                          onChange={(e) => updateParam(key, e.target.value === "" ? undefined : Number(e.target.value))}
+                          className="mt-1 w-full px-2 py-1 bg-gray-700 rounded" />
+                      </label>
+                    ))}
+                  </div>
+                  <p className="text-xs text-gray-500">
+                    Initial estimates are calibrated from measured peaks and packed bytes.
+                    {isIris3BModel && " Iris uses full RGB dimensions and a separate predictor. GPU offload speed and memory savings remain unmeasured."}
+                  </p>
                 </div>
               )}
             </div>
 
-            {(isQwenImage21Model || isMingImageModel) && (
+            {(isQwenImage21Model || isMingImageModel || isIris3BModel) && (
               <div className="pt-2 border-t border-gray-700">
                 <label className="block text-xs text-gray-400 mb-1">Full-KV Query Chunk Tokens</label>
                 <input type="number" min={0} step={128}
-                  value={params.qwen_full_kv_query_chunk_tokens ?? DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens}
+                  value={params.qwen_full_kv_query_chunk_tokens ?? schemaTrainingDefaults?.qwen_full_kv_query_chunk_tokens ?? ""}
+                  disabled={loading || !schemaTrainingDefaults}
                   onChange={(event) => {
                     const value = Number.parseInt(event.target.value);
                     updateParam("qwen_full_kv_query_chunk_tokens", Number.isFinite(value)
-                      ? Math.max(0, value) : DEFAULT_PARAMS.qwen_full_kv_query_chunk_tokens);
+                      ? Math.max(0, value) : schemaTrainingDefaults?.qwen_full_kv_query_chunk_tokens);
                   }}
                   className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
                 <p className="text-xs text-gray-500 mt-1">
                   Chunk query rows while retaining full-canvas keys and values. 0 disables it.
                   {isMingImageModel && " Ming retains every target layer, reference and caption in the joint context."}
+                  {isIris3BModel && " Iris retains image and text K/V at each trunk site and all local pixel K/V in its head. CUDA memory and speed are unmeasured."}
                   FlashAttention may already provide the same memory behavior internally.
                 </p>
+              </div>
+            )}
+
+            {isIris3BModel && (
+              <div className="pt-2 border-t border-gray-700 space-y-2">
+                <label className="block text-xs text-gray-400">Checkpointed Patch-Trunk Blocks</label>
+                <input type="number" min={0} step={1} placeholder="auto"
+                  value={params.dit_gradient_checkpointing_blocks ?? ""}
+                  onChange={(e) => updateParam("dit_gradient_checkpointing_blocks",
+                    e.target.value === "" ? null : Number(e.target.value))}
+                  className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                <p className="text-xs text-gray-500">
+                  Empty uses every trunk block when gradient checkpointing is enabled.
+                  A count selects the prefix; pixel refinement follows the global switch.
+                  Swapped trunk blocks remain checkpointed. The server validates the model's saved depth.
+                  Lower counts trade activation memory for less recomputation; Iris performance is unmeasured.
+                </p>
+              </div>
+            )}
+
+            {isIris3BModel && schemaTrainingDefaults && (
+              <div className="pt-2 border-t border-gray-700 space-y-2">
+                {trainingMethod === "controlnet" && controlSummaryInspection?.modelPath === baseModelPath && <>
+                  {controlSummaryInspection.status === "loading" && <p className="text-xs text-gray-400">Reading saved summary headers…</p>}
+                  {controlSummaryInspection.status === "error" && <div className="text-xs text-amber-400" role="alert">
+                    <p>{controlSummaryInspection.error}</p>
+                  </div>}
+                  {controlSummaryInspection.status === "ready" && !savedIrisSummary && <p className="text-xs text-gray-400">
+                    This model has no saved RGB summaries. Control cannot introduce new summaries; disable summary reuse.
+                  </p>}
+                </>}
+                {savedIrisSummary && <div className="space-y-1 text-xs text-gray-400">
+                  <p>Saved summaries require rank {savedIrisSummary.metadata.rank} and {savedIrisSummary.metadata.summary_tokens} tokens.</p>
+                  {((params.dit_partition_global_rank ?? schemaTrainingDefaults.dit_partition_global_rank) !== savedIrisSummary.metadata.rank
+                    || (params.dit_partition_global_tokens ?? schemaTrainingDefaults.dit_partition_global_tokens) !== savedIrisSummary.metadata.summary_tokens)
+                    && <p className="text-amber-400">Current summary dimensions differ from this checkpoint.</p>}
+                  <button type="button" disabled={loading} className="px-2 py-1 bg-gray-700 rounded"
+                    onClick={() => setParams(prev => {
+                      const next = { ...prev, dit_partition_global_adapter_enabled: true,
+                        dit_partition_global_rank: savedIrisSummary.metadata.rank, dit_partition_global_tokens: savedIrisSummary.metadata.summary_tokens };
+                      if (trainingMethod !== "controlnet") {
+                        next.dit_partition_training_enabled = true;
+                        delete next.qwen_partition_training_enabled;
+                      }
+                      delete next.qwen_partition_global_adapter_enabled;
+                      delete next.qwen_partition_global_rank;
+                      delete next.qwen_partition_global_tokens;
+                      return next;
+                    })}>Use saved summary settings</button>
+                  <p>{trainingMethod === "controlnet"
+                    ? "Reuses frozen summary weights. Region and DiT training settings are preserved."
+                    : "Enables region and summary training. DiT training must also be enabled."}</p>
+                </div>}
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox" disabled={loading}
+                    checked={params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled}
+                    onChange={(e) => updateParam("dit_partition_training_enabled", e.target.checked)} />
+                  Complete-Coverage Iris Region Training
+                </label>
+                <p className="text-xs text-gray-500">
+                  Shares full-image noise and timesteps; each pixel contributes once through its core.
+                  Local attention changes the training objective. CUDA memory, speed and quality remain unmeasured.
+                  Requires conventional backward. Native/residual/hybrid region Block Swap uses CUDA, checkpointing, mutable H2D/D2H policy and a CPU-capable conventional optimizer with zero optimizer groups. Streamed gradients accumulate on CPU, requiring additional host memory and blocking transfers; physical CUDA acceptance is pending. Token-threshold full-frame fallback keeps the original full-frame objective. Hybrid Block Swap supports full-frame or region training without encoder replay; ReLoRA and fused backward remain refused. REPA uses one full-image teacher grid and area-weighted core alignment on native/residual/hybrid Full/LoRA and Standard/LLLite Control; taps must satisfy routing, folding and dropout constraints. Native TREAD caches one local token set per region for Control and auxiliary replay; active routed spans are excluded from stochastic depth. Native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including auxiliary replay and region Block Swap with host gradient accumulation and zero optimizer groups; residual/hybrid folded combinations remain refused. Native RGB crop loss chooses one full-image crop with the selected metric and SNR band; it uses a second forward pass per region shared with seam and regularization replay. SNR/Energy regularization preserves full-image statistics with a second forward pass per region. Native stochastic depth shares one mask across all regions and Control branches, including seam replay.
+                  Standard and LLLite Control support aligned conditions and full-image outpaint loss normalization.
+                  Outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region.
+                </p>
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox" disabled={loading || (trainingMethod === "controlnet" && !savedIrisSummary
+                    && !(params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled))}
+                    checked={params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled}
+                    onChange={(e) => updateParam("dit_partition_global_adapter_enabled", e.target.checked)} />
+                  {trainingMethod === "controlnet" ? "Reuse frozen RGB summaries from checkpoint" : "Train full-image RGB summaries"}
+                </label>
+                {(params.dit_partition_global_adapter_enabled ?? schemaTrainingDefaults.dit_partition_global_adapter_enabled) && <>
+                  <div className="grid grid-cols-2 gap-2">
+                    {([
+                      ["dit_partition_global_rank", "Summary rank", 512],
+                      ["dit_partition_global_tokens", "Summary tokens", 256],
+                    ] as const).map(([key, label, maximum]) => (
+                      <label key={key} className="text-xs text-gray-400">{label}
+                        <input type="number" min={1} max={maximum} step={1} disabled={loading || (trainingMethod === "controlnet" && !!savedIrisSummary)}
+                          value={params[key] ?? schemaTrainingDefaults[key] ?? ""}
+                          onChange={(e) => updateParam(key, e.target.value === "" ? schemaTrainingDefaults[key] : Number(e.target.value))}
+                          className="block w-full bg-gray-800 text-gray-200" />
+                      </label>
+                    ))}
+                  </div>
+                  {trainingMethod === "controlnet" ? <p className="text-xs text-gray-500">
+                    Control retains the checkpoint's existing summaries frozen. Use its saved dimensions;
+                    Control cannot create or resize summaries. Full-frame and region training both support reuse.
+                  </p> : <p className="text-xs text-gray-500">
+                    Full saves the complete summary module; LoRA includes its full weights alongside low-rank branches.
+                    Generation restores the module. Resume requires the same rank and token count.
+                    Hybrid structural payloads still require strength 1 and a full generation step range.
+                    LoRA on a Full checkpoint keeps its existing summaries frozen and trains an additional summary branch. Use matching summary dimensions and retain the same base for resume and generation.
+                  </p>}
+                  {trainingMethod !== "controlnet" && (!(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled)
+                    || !trainUnet || !["full_finetune", "lora"].includes(trainingMethod)) && <p className="text-xs text-amber-400">
+                    Enable region training and DiT training with Full or LoRA, or disable summaries before submitting.
+                  </p>}
+                </>}
+                {(params.dit_partition_training_enabled ?? schemaTrainingDefaults.dit_partition_training_enabled) && <div className="grid grid-cols-2 gap-2">
+                  <label className="text-xs text-gray-400">When to partition
+                    <select disabled={loading} value={params.dit_partition_mode ?? schemaTrainingDefaults.dit_partition_mode}
+                      onChange={(e) => updateParam("dit_partition_mode", e.target.value as "fixed" | "token_threshold")}
+                      className="block w-full bg-gray-800 text-gray-200">
+                      <option value="token_threshold">Full / 2 / 4 regions by patch tokens</option>
+                      <option value="fixed">Fixed count for every image</option>
+                    </select>
+                  </label>
+                  <label className="text-xs text-gray-400">Fixed region count
+                    <select disabled={loading} value={params.dit_partition_fixed_count ?? schemaTrainingDefaults.dit_partition_fixed_count}
+                      onChange={(e) => updateParam("dit_partition_fixed_count", Number(e.target.value) as 2 | 4)}
+                      className="block w-full bg-gray-800 text-gray-200">
+                      <option value={2}>2</option><option value={4}>4</option>
+                    </select>
+                  </label>
+                  {([
+                    ["dit_partition_full_frame_max_tokens", "Full-frame patch-token limit", 1, undefined, 1],
+                    ["dit_partition_halo_tokens", "Halo in patch tokens (even)", 0, undefined, 2],
+                    ["dit_partition_split_ratio_min", "Minimum split ratio", 0.0001, 0.5, 0.01],
+                    ["dit_partition_split_ratio_max", "Maximum split ratio", 0.5, 0.9999, 0.01],
+                    ["dit_partition_seed", "Partition seed", undefined, undefined, 1],
+                  ] as const).map(([key, label, minimum, maximum, step]) => (
+                    <label key={key} className="text-xs text-gray-400">{label}
+                      <input type="number" disabled={loading} min={minimum} max={maximum} step={step}
+                        value={params[key] ?? schemaTrainingDefaults[key] ?? ""}
+                        onChange={(e) => updateParam(key, e.target.value === "" ? schemaTrainingDefaults[key] : Number(e.target.value))}
+                        className="block w-full bg-gray-800 text-gray-200" />
+                    </label>
+                  ))}
+                  <label className="text-xs text-gray-400">Partition checkpoint prefix
+                    <input type="number" disabled={loading} min={0} step={1} placeholder="Use main policy"
+                      value={params.dit_partition_gradient_checkpointing_blocks ?? ""}
+                      onChange={(e) => updateParam("dit_partition_gradient_checkpointing_blocks", e.target.value === "" ? null : Number(e.target.value))}
+                      className="block w-full bg-gray-800 text-gray-200" />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs text-gray-400">
+                    <input type="checkbox" disabled={loading}
+                      checked={params.dit_partition_profile ?? schemaTrainingDefaults.dit_partition_profile}
+                      onChange={(e) => updateParam("dit_partition_profile", e.target.checked)} />
+                    Record region wall time and token counts
+                  </label>
+                  <p className="col-span-2 text-xs text-gray-500">
+                    Counts (pixel H / native patch size) × (pixel W / native patch size).
+                    At the limit: full frame; above: 2 regions; at 4×: 4 regions.
+                    U-net and hybrid inputs expand to aligned halos; small canvases may keep full-image inputs.
+                    Empty checkpoint prefix preserves the main policy. The server checks the saved depth.
+                  </p>
+                </div>}
               </div>
             )}
 
@@ -6953,6 +7644,29 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     )}
                   </div>
                 )}
+              </div>
+            )}
+
+            {isIris3BModel && (
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={!!(params.cpu_offload_checkpointing ?? schemaTrainingDefaults?.cpu_offload_checkpointing)}
+                    onChange={(e) => updateParam("cpu_offload_checkpointing", e.target.checked)} />
+                  CPU-offload checkpoint inputs
+                </label>
+                <label className="flex items-center gap-2 text-xs text-gray-300">
+                  <input type="checkbox"
+                    checked={!!(params.async_cpu_offload_checkpointing ?? schemaTrainingDefaults?.async_cpu_offload_checkpointing)}
+                    onChange={(e) => updateParam("async_cpu_offload_checkpointing", e.target.checked)} />
+                  Pinned CPU storage and asynchronous restore
+                </label>
+                <p className="text-xs text-gray-500">
+                  Requires gradient checkpointing. Applies to checkpointed trunk and pixel
+                  blocks and hybrid down/up, refiner, skip and boundary-fusion modules.
+                  Pinned mode takes precedence when both are enabled. CPU packing is blocking;
+                  restore can be asynchronous. Speed and VRAM savings depend on the run.
+                </p>
               </div>
             )}
 
@@ -7278,6 +7992,37 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             )}
 
+            {isIris3BModel && trainingMethod === "lora" && (
+              <div>
+                <label htmlFor="iris-fp8-base-dtype" className="block text-xs text-gray-300 mb-1">
+                  FP8 frozen base weights
+                </label>
+                <select id="iris-fp8-base-dtype" value={params.fp8_base_dtype ?? ""}
+                  disabled={!schemaTrainingDefaults || loading}
+                  onChange={(e) => updateParam("fp8_base_dtype", e.target.value || schemaTrainingDefaults?.fp8_base_dtype)}
+                  className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs">
+                  <option value="">None (floating base)</option>
+                  <option value="fp8_e4m3fn">FP8 E4M3</option>
+                  <option value="fp8_e5m2">FP8 E5M2</option>
+                </select>
+                <p className="text-xs text-gray-500 mt-1">
+                  Converts aligned frozen Linear weights before installing adapters.
+                  Newly converted bases are saved in the run folder; an already matching packed base is reused.
+                  Select that matching base when generating with this adapter.
+                  CUDA memory and speed gains remain unmeasured.
+                </p>
+              </div>
+            )}
+            {isIris3BModel && trainingMethod === "full_finetune" && !!params.fp8_base_dtype && (
+              <p className="text-xs text-amber-400">
+                Iris full-parameter training keeps a floating base and ignores this saved FP8 setting.
+                <button type="button" className="underline ml-1" disabled={!schemaTrainingDefaults || loading}
+                  onClick={() => {
+                    if (schemaTrainingDefaults) updateParam("fp8_base_dtype", schemaTrainingDefaults.fp8_base_dtype);
+                  }}>Reset to the schema default</button>.
+              </p>
+            )}
+
             {/* LTX-2.3-only options */}
             {isLtx2Model(baseModelPath) && trainingMethod === "lora" && (
               <div>
@@ -7597,23 +8342,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {/* Fused Optimizer Groups */}
-            {!fusedGroupsUnsupported && blocksToSwap > 0 && (
+            {!fusedGroupsUnsupported && (blocksToSwap > 0 || (baseModelArch === "iris_3b" && numOptimizerGroups !== undefined && numOptimizerGroups > 0)) && (
               <div>
                 <label htmlFor="num-optimizer-groups" className="block text-xs text-gray-300 mb-1">
-                  Fused Optimizer Groups (0 to disable, recommended 4-10)
+                  {baseModelArch === "iris_3b" ? "Fused Optimizer Groups (0 to disable)" : "Fused Optimizer Groups (0 to disable, recommended 4-10)"}
                 </label>
                 <input
                   type="number"
                   id="num-optimizer-groups"
-                  value={numOptimizerGroups}
-                  onChange={(e) => updateParam("num_optimizer_groups", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("num_optimizer_groups", 0); }}
+                  value={numOptimizerGroups ?? ""}
+                  onChange={(e) => updateParam("num_optimizer_groups", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if ((e.target.value === '' || isNaN(parseInt(e.target.value))) && schemaTrainingDefaults?.num_optimizer_groups !== undefined) updateParam("num_optimizer_groups", schemaTrainingDefaults.num_optimizer_groups); }}
                   min={0}
-                  max={20}
+                  max={baseModelArch === "iris_3b" ? undefined : 20}
                   step={1}
                   className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).
+                  {baseModelArch === "iris_3b" ? <>
+                    Keeps each streamed block in a separate ownership group. Choose 0 or at least {blocksToSwap + 1} groups;
+                    resident weights have their own group. Positive counts require Block Swap. Compatible non-8-bit optimizers can use this path. Iris region training requires zero groups and conventional accumulated updates; region Block Swap also requires a CPU-capable optimizer.
+                  </> : <>Divides parameters into N groups with separate optimizers. Updates each group immediately after gradients are computed. Works with ANY optimizer (AdamW, AdamW8bit, Lion8bit, etc.). Set to 0 to use Fused Backward Pass (Adafactor only).</>}
                 </p>
               </div>
             )}
@@ -7622,9 +8370,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <div className="text-xs text-gray-500 space-y-1">
             <p><strong>Block Swap:</strong> Offloads transformer blocks to CPU during training, reducing VRAM usage. Only active during forward and backward passes.</p>
             <p><strong>Pinned Memory:</strong> Uses CUDA pinned memory for faster transfer between CPU and GPU. Recommended if you have sufficient system RAM.</p>
-            <p><strong>Fused Optimizer Groups:</strong> Enables ANY optimizer to work with Block Swap by dividing parameters into groups. Recommended: 4-10 groups for large models.</p>
-            <p className="text-blue-500"><strong>Optimizer Compatibility:</strong> If &quot;Fused Optimizer Groups&quot; is 0, only Adafactor works with Block Swap (uses per-parameter updates). If Fused Optimizer Groups &gt; 0, ANY optimizer works (AdamW, AdamW8bit, Lion8bit, etc.).</p>
-            <p className="text-yellow-500"><strong>Note:</strong> Only supported for Full Fine-tuning (not LoRA). Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
+            <p><strong>Fused Optimizer Groups:</strong> Divides parameters into ownership groups for supported optimizers. Required group counts depend on the architecture and streamed blocks.</p>
+            <p id="iris-block-swap-optimizer-help" className="text-blue-500"><strong>Optimizer Compatibility:</strong>{" "}
+              {irisConventionalBackward
+                ? blocksToSwap > 0
+                  ? "Iris region training and full-frame hybrid Block Swap use conventional backward with zero optimizer groups; active Block Swap requires a CPU-capable optimizer. AdamW and non-fused Adafactor have bounded CPU acceptance with native/residual/hybrid region and full-frame hybrid Block Swap; physical CUDA memory and speed remain unverified. Fused updates, hybrid encoder replay and hybrid ReLoRA Block Swap are refused."
+                  : "Iris region training uses conventional accumulated updates with zero optimizer groups. With Block Swap disabled, optimizer device compatibility follows the selected optimizer. Fused backward remains refused."
+                : "Streamed trainable weights require supported fused-backward updates or fused optimizer groups. Fused groups reject 8-bit optimizers. Resident-only Iris LLLite parameters can use a regular optimizer with zero groups."}
+            </p>
+            <p className="text-yellow-500"><strong>Note:</strong> Supported training methods depend on the architecture. Training speed may decrease with higher block swap counts. Requires PyTorch 2.1+ for fused backward/optimizer.</p>
           </div>
         </div>
 
@@ -7792,7 +8546,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
         {/* Reference Image Conditioning (hidden where the trainer has no such path) */}
         {!referenceImagesUnsupported &&
-          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath)) && (
+          (isFlux2Model(baseModelPath) || isSenseNovaModel(baseModelPath) || isIris3BModel) && (
         <div className="border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Reference Image Conditioning</h3>
           <div className="flex items-center space-x-3">
@@ -7804,12 +8558,66 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
             <label htmlFor="use-reference-images" className="text-sm text-gray-400">
-              Enable reference image conditioning ({isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
+              Enable reference image conditioning ({isIris3BModel ? "Iris-3B" : isSenseNovaModel(baseModelPath) ? "SenseNova" : "FLUX.2"})
             </label>
           </div>
+          {isIris3BModel && (
+            <div>
+              <label className="flex items-center gap-2 text-xs text-gray-400">
+                <input type="checkbox" checked={!!params.train_vision_encoder}
+                  disabled={loading || !useReferenceImages || trainingMethod !== "full_finetune"}
+                  onChange={event => updateParam("train_vision_encoder", event.target.checked)} />
+                Train Qwen Vision
+              </label>
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Vision learning rate (Auto uses text/global rate)</label>
+              <input type="number" min={0} step="any" value={localVisionEncoderLrText}
+                disabled={loading || !params.train_vision_encoder || !useReferenceImages || trainingMethod !== "full_finetune"}
+                onChange={event => setLocalVisionEncoderLrText(event.target.value)}
+                onBlur={event => { const value = Number.parseFloat(event.target.value);
+                  updateParam("vision_encoder_lr", Number.isFinite(value) && value >= 0 ? value : null); }}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Qwen Vision source directory (optional)</label>
+              <input type="text" value={visionEncoderPath} disabled={loading || !useReferenceImages}
+                placeholder="Use the model's Qwen Vision source"
+                onChange={event => updateParam("vision_encoder_path", event.target.value)}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-xs text-gray-500 mt-1">Selects Vision weights from a compatible local Qwen3-VL directory. Keeps the text decoder and tokenizer. Image processor and Vision configuration must preserve the model's conditioning recipe. Full resume keeps the checkpoint Vision weights; the directory is checked for compatibility. Keep the same source weights when resuming adapter/Control training. For adapter generation, select the same Vision directory or use a base bundle containing it.</p>
+              <p className="text-xs text-gray-500 mt-1">Dense Vision updates require Full training. For Vision-only Full, every update needs reference images and CFG unconditional drop must be zero. Mixed Full can also train on text-only items without updating Vision. LoRA/ReLoRA/Control keep Vision frozen.</p>
+              <label className="flex items-center gap-2 text-xs text-gray-400 mt-2">
+                <input type="checkbox" checked={!!gradientRoutingVE}
+                  disabled={loading || !useReferenceImages}
+                  onChange={event => updateParam("gradient_routing_ve", event.target.checked)} />
+                Freeze text decoder gradients in reference batches
+              </label>
+              <p className="text-xs text-gray-500 mt-1">Keeps Vision and RGB/Control gradients. The whole batch uses this policy when any active reference remains after CFG dropout. Decoder-only reference updates have no gradient path. Decoder checkpoint recomputation is bypassed in these forwards, which can increase memory use. Keep this setting unchanged when resuming.</p>
+              {trainingMethod === "controlnet" && useReferenceImages && (
+                <p className="text-xs text-gray-500 mt-1">Reference Control checkpoints require the matching Qwen Vision source or learned reference model. Keep that source and the complete checkpoint set for generation and resume.</p>
+              )}
+              {trainingMethod === "relora" && useReferenceImages && (
+                <p className="text-xs text-gray-500 mt-1">Reference ReLoRA saves the full decoder and frozen Vision in each base, including EMA bases. Keep the complete checkpoint set; these saves use more disk space.</p>
+              )}
+              <label className="block text-xs text-gray-400 mt-2 mb-1">Reference Image Token Budget</label>
+              <input type="number" min={1} step={1}
+                value={params.iris_reference_max_tokens ?? schemaTrainingDefaults?.iris_reference_max_tokens ?? ""}
+                placeholder="Auto"
+                disabled={loading || !schemaTrainingDefaults}
+                onChange={(event) => {
+                  const value = Number.parseInt(event.target.value);
+                  updateParam("iris_reference_max_tokens", Number.isFinite(value)
+                    ? Math.max(1, value) : null);
+                }}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-xs text-gray-500 mt-1">
+                Auto inherits the saved reference recipe or uses the native limit within Qwen's context.
+                An explicit budget must match an existing reference bundle.
+              </p>
+            </div>
+          )}
           <div className="text-xs text-gray-500 space-y-1">
             <p>
-              {isSenseNovaModel(baseModelPath)
+              {isIris3BModel
+                ? "Ordered reference images enter the Qwen Vision prompt prefix; caption and suffix output length stays fixed."
+                : isSenseNovaModel(baseModelPath)
                 ? "Reference images are encoded by the understanding vision tower and inserted as a prompt prefix."
                 : "Reference images are encoded to latents and concatenated to the FLUX.2 image sequence."}
             </p>
@@ -8026,6 +8834,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 />
                 <span className="text-xs text-gray-500">x per epoch</span>
               </div>
+              {isIris3BModel && (
+                <p className="text-xs text-gray-500">Iris repeats matching batches at the beginning of each epoch. With epoch-dynamic crops enabled, repeats use the same crop within that epoch.</p>
+              )}
 
               <div>
                 <div className="flex items-center justify-between mb-1">
@@ -8101,7 +8912,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           </div>
         )}
 
-        <DanbooruAugmentationSection params={params} updateParam={updateParam} />
+        <DanbooruAugmentationSection params={params} updateParam={updateParam}
+          notice={isIris3BModel ? (trainingMethod === "controlnet"
+            ? (conditioningMode === "outpaint"
+              ? "Online Iris Control images supply both the RGB target and outpaint known region. Enabled epoch crops are planned at injection."
+              : "Online Iris Control images require a selected condition preprocessor. Enabled epoch crops are planned at injection. Paired references remain usable for local dataset images.")
+            : "Iris has no VAE and processes RGB images on the fly. Saved latent cache modes resolve to on-the-fly processing; the latent swap interval is unused. Online images remain active and receive enabled epoch crops at injection.") : null} />
         {/* Advanced Settings */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-3">Advanced Settings</h3>
@@ -8110,7 +8926,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <label className="flex items-center space-x-2 cursor-pointer">
               <input
                 type="checkbox"
-                checked={params.gradient_checkpointing ?? true}
+                checked={Boolean(params.gradient_checkpointing ?? schemaTrainingDefaults?.gradient_checkpointing)}
+                disabled={params.gradient_checkpointing === undefined && !schemaTrainingDefaults}
                 onChange={(e) => updateParam("gradient_checkpointing", e.target.checked)}
                 className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
               />
@@ -8125,25 +8942,26 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div>
                 <label className="block text-xs text-gray-400 mb-1">torch.compile</label>
                 <select
-                  value={params.torch_compile ?? "off"}
+                  value={trainingCompileMode ?? ""}
                   onChange={(e) => updateParam("torch_compile", e.target.value)}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm"
                 >
                   <option value="off">Off</option>
                   <option value="default">Default</option>
                   <option value="reduce-overhead">Reduce overhead</option>
-                  <option value="max-autotune">Max autotune</option>
+                  <option value="max-autotune">Max autotune (CUDA graphs)</option>
+                  <option value="max-autotune-no-cudagraphs">Max autotune (no CUDA graphs)</option>
                 </select>
               </div>
               <div>
                 <label className="block text-xs text-gray-400 mb-1">Dynamic shapes</label>
                 <select
-                  value={params.torch_compile_dynamic == null ? "auto" : String(params.torch_compile_dynamic)}
+                  value={trainingCompileDynamic == null ? "auto" : String(trainingCompileDynamic)}
                   onChange={(e) => updateParam(
                     "torch_compile_dynamic",
                     e.target.value === "auto" ? null : e.target.value === "true"
                   )}
-                  disabled={(params.torch_compile ?? "off") === "off"}
+                  disabled={trainingCompileMode === "off"}
                   className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm disabled:opacity-50"
                 >
                   <option value="auto">Auto</option>
@@ -8153,7 +8971,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </div>
             </div>
             <p className="text-xs text-gray-500">
-              Compilation is opt-in and may spend extra time compiling each resolution shape.
+              Compilation is opt-in, applies to full-parameter DiT training and native Iris
+              Standard/LLLite Control, and skips LoRA or Block Swap. Each resolution may require
+              compilation. Setup/forward failures fall back to eager; backward errors propagate. Speedup is not guaranteed.
             </p>
           </div>
 
@@ -8184,14 +9004,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               type="number"
               min="0"
               value={saveEvery}
-              onChange={(e) => updateParam("save_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("save_every", 100); }}
+              onChange={(e) => updateParam("save_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("save_every", schemaTrainingDefaults?.save_every); }}
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
               placeholder={saveEveryUnit === "steps" ? "e.g., 100" : "e.g., 1"}
             />
+            {saveEveryUnit === "epochs" && (
+              <p className="text-xs text-gray-500 mt-1">Epoch intervals use completed dataset passes, including bucketing and multiple noise timesteps.</p>
+            )}
             {saveEvery === 0 && (
               <p className="text-xs text-yellow-400 mt-1">
-                0 = never save periodically. A checkpoint is still attempted if you
-                stop the run or it fails, but that attempt can produce nothing —
+                0 = never save periodically. Successful completion writes a final checkpoint.
+                A checkpoint is also attempted if you stop the run or it fails, but that attempt can produce nothing —
                 a failure that leaves the CUDA context dead, or one detected
                 before any training happened, writes no checkpoint. With 0 there
                 is no earlier checkpoint to fall back on.
@@ -8260,7 +9083,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <label className="block text-sm text-gray-400 mb-1.5">Dataset Changes on Resume</label>
             <select
               value={params.resume_dataset_change_policy ??
-                (trainingDefaults as Partial<TrainingRunCreateRequest> | null)?.resume_dataset_change_policy ?? ""}
+                schemaTrainingDefaults?.resume_dataset_change_policy ?? ""}
               onChange={(e) => updateParam("resume_dataset_change_policy", e.target.value as TrainingRunCreateRequest["resume_dataset_change_policy"])}
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
             >
@@ -8272,6 +9095,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <p className="text-xs text-gray-500 mt-1">
               Restart epoch keeps weights, optimizer and step count, rebuilding batch order
               from the new dataset. Previously seen images can be trained again.
+              In restart mode, completed steps still count toward the run's step limit.
+              An epoch-based limit is recalculated from the selected data; increase the limit
+              if you want to train a complete new epoch after restarting.
               Continue remaining batches requires a checkpoint saved with this mode enabled.
               It accepts dataset selection changes and rejects changes inside retained datasets.
               Validation runs after model and optimizer loading, so an incompatible selection stops then.
@@ -8318,7 +9144,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <label className="text-sm text-gray-300">Convergence Diagnostics</label>
               <input
                 type="checkbox"
-                checked={params.convergence_diagnostics_enable ?? false}
+                checked={Boolean(convergenceDiagnostics)}
                 onChange={(e) => updateParam("convergence_diagnostics_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
@@ -8328,22 +9154,44 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </p>
           </div>
 
-          {/* Crop decode is consumed only by these four training paths. */}
-          {(["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
-          <div className="pt-2 border-t border-gray-700/60">
+          {convergenceDiagnostics && <div>
+            <label className="block text-xs text-gray-400 mb-1">Diagnostics interval (steps)</label>
+            <input type="number" min="0" step="1" value={convergenceDiagnosticsInterval ?? ""}
+              disabled={convergenceDiagnosticsInterval === undefined}
+              onChange={(e) => updateParam("convergence_diagnostics_interval",
+                e.target.value === "" ? undefined : parseInt(e.target.value))}
+              onBlur={(e) => {
+                const value = Number(e.target.value);
+                if (e.target.value === "" || !Number.isInteger(value) || value < 0) {
+                  updateParam("convergence_diagnostics_interval", schemaTrainingDefaults?.convergence_diagnostics_interval);
+                }
+              }}
+              className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-sm" />
+            <p className="text-xs text-gray-500 mt-1">0 disables evaluation. Measurements run at scheduled sample boundaries.</p>
+          </div>}
+
+          {isIris3BModel && <p className="text-xs text-gray-400">
+            Iris diagnostics use RGB pixels directly. Channel mean/std measure normalized
+            RGB, and GT metrics need a reference image on the first sample prompt.
+          </p>}
+
+          {(isIris3BModel || ["sd15", "sdxl", "sensenova", "zimage"].includes(baseModelArch ?? "")) &&
+          <fieldset className="pt-2 border-t border-gray-700/60" disabled={!schemaTrainingDefaults}>
             <div className="flex items-center justify-between">
-              <label className="text-sm text-gray-300">Crop Decode Auxiliary Loss</label>
+              <label className="text-sm text-gray-300">{isIris3BModel ? "RGB Crop Auxiliary Loss" : "Crop Decode Auxiliary Loss"}</label>
               <input
                 type="checkbox"
-                checked={params.crop_decode_loss_enable ?? false}
+                checked={!!(params.crop_decode_loss_enable ?? schemaTrainingDefaults?.crop_decode_loss_enable)}
                 onChange={(e) => updateParam("crop_decode_loss_enable", e.target.checked)}
                 className="rounded bg-gray-700 border-gray-600 text-blue-600 focus:ring-blue-500"
               />
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss, eliminating grid artifacts without whole-image decode overhead.
+              {isIris3BModel
+                ? "Applies reconstruction loss to a crop of predicted RGB and target pixels. No VAE or decode margin is used. Region training chooses one full-image crop and uses a second forward pass per region, shared with seam and regularization replay. LPIPS requires crops and images at least 32 pixels per side; quality effects need validation."
+                : "Decodes a context-padded crop into pixel space to apply auxiliary reconstruction loss without whole-image decode overhead."}
             </p>
-            {params.crop_decode_loss_enable && (
+            {(params.crop_decode_loss_enable ?? schemaTrainingDefaults?.crop_decode_loss_enable) && (
               <div className="mt-3 grid grid-cols-2 gap-3 pl-2 border-l-2 border-blue-600/40">
                 <div>
                   <label className="block text-xs text-gray-400 mb-1">Loss Weight</label>
@@ -8351,8 +9199,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     type="number"
                     step="0.01"
                     min="0"
-                    value={params.crop_decode_loss_weight ?? 0.0}
-                    onChange={(e) => updateParam("crop_decode_loss_weight", parseFloat(e.target.value) || 0.0)}
+                    value={params.crop_decode_loss_weight ?? schemaTrainingDefaults?.crop_decode_loss_weight ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_weight", Number.isFinite(parseFloat(e.target.value)) ? parseFloat(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_weight)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
@@ -8369,23 +9217,23 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <option value="ycbcr_dc">YCbCr DC</option>
                   </select>
                 </div>
-                <div>
+                {!isIris3BModel && <div>
                   <label className="block text-xs text-gray-400 mb-1">Margin Cells</label>
                   <input
                     type="number"
                     min="0"
-                    value={params.crop_decode_loss_margin_cells ?? 16}
-                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", parseInt(e.target.value) || 0)}
+                    value={params.crop_decode_loss_margin_cells ?? schemaTrainingDefaults?.crop_decode_loss_margin_cells ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_margin_cells", Number.isFinite(parseInt(e.target.value)) ? parseInt(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_margin_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
-                </div>
+                </div>}
                 <div>
-                  <label className="block text-xs text-gray-400 mb-1">Out Cells (Interior)</label>
+                  <label className="block text-xs text-gray-400 mb-1">{isIris3BModel ? "Crop Pixels (Interior)" : "Out Cells (Interior)"}</label>
                   <input
                     type="number"
-                    min="4"
-                    value={params.crop_decode_loss_out_cells ?? 32}
-                    onChange={(e) => updateParam("crop_decode_loss_out_cells", parseInt(e.target.value) || 32)}
+                    min={isIris3BModel && (params.crop_decode_loss_metric ?? schemaTrainingDefaults?.crop_decode_loss_metric) === "lpips" ? 32 : 4}
+                    value={params.crop_decode_loss_out_cells ?? schemaTrainingDefaults?.crop_decode_loss_out_cells ?? ""}
+                    onChange={(e) => updateParam("crop_decode_loss_out_cells", Number.isFinite(parseInt(e.target.value)) ? parseInt(e.target.value) : schemaTrainingDefaults?.crop_decode_loss_out_cells)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
@@ -8393,15 +9241,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   <label className="block text-xs text-gray-400 mb-1">SNR Range (min,max or empty)</label>
                   <input
                     type="text"
-                    placeholder="e.g. 0.1,10.0 or leave empty for full range"
-                    value={params.crop_decode_loss_snr_range ?? ""}
+                    placeholder="e.g. 0.1,10.0 or empty for full range"
+                    value={params.crop_decode_loss_snr_range ?? schemaTrainingDefaults?.crop_decode_loss_snr_range ?? ""}
                     onChange={(e) => updateParam("crop_decode_loss_snr_range", e.target.value)}
                     className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-xs text-white"
                   />
                 </div>
+                {isIris3BModel && <p className="col-span-2 text-xs text-gray-500">SNR uses the shifted model sigma, ((1-sigma)/sigma)^2. Bounds are inclusive; use none for an open endpoint.</p>}
               </div>
             )}
-          </div>}
+          </fieldset>}
 
           {/* Sample Prompts */}
           <div>
@@ -8529,13 +9378,20 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       </p>
                     </div>
                   )}
+                  {isIris3BModel && (trainingMethod === "full_finetune" || trainingMethod === "lora" || trainingMethod === "relora" || trainingMethod === "controlnet") && useReferenceImages && (
+                    <OrderedSampleReferences paths={prompt.reference_image_paths} owner={prompt} disabled={loading}
+                      onBusyChange={(busy, token) => { if (busy) orderedReferenceUploadsRef.current.add(token);
+                        else orderedReferenceUploadsRef.current.delete(token); }}
+                      onChange={paths => setSamplePrompts(prev => prev.map((entry, position) => position === index
+                        ? { ...entry, reference_image_paths: paths } : entry))} />
+                  )}
                   {trainingMethod !== "controlnet" &&
-                    referenceConditioningEnabled && (
+                    (referenceConditioningEnabled || (isIris3BModel && convergenceDiagnostics && index === 0)) && (
                     <div>
                       <label className="block text-xs text-gray-500 mb-1">
-                        Reference Image
+                        {isIris3BModel ? "Diagnostics reference image" : "Reference Image"}
                         <span className="text-gray-600 ml-1">
-                          ({isFlux2Model(baseModelPath)
+                          ({isIris3BModel ? "GT comparison" : isFlux2Model(baseModelPath)
                             ? "Latent concat"
                             : isSenseNovaModel(baseModelPath)
                               ? "Understanding prompt prefix"
@@ -8594,7 +9450,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         )}
                       </div>
                       <p className="text-xs text-gray-500 mt-1">
-                        If set, this image is used for reference conditioning during sample generation.
+                        {isIris3BModel
+                          ? "Used only to compare diagnostic predictions with GT. It does not condition Iris generation; the uploaded image is saved with the run."
+                          : "If set, this image is used for reference conditioning during sample generation."}
                       </p>
                     </div>
                   )}
@@ -8689,7 +9547,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_sampler", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
-                {samplers.map((sampler) => (
+                {(trainingSampleArch === "iris_3b" ? [
+                  { id: "dpmpp_2m", name: "DPM++ 2M" },
+                  { id: "euler", name: "Euler" },
+                  { id: "heun", name: "Heun" },
+                ] : samplers).map((sampler) => (
                   <option key={sampler.id} value={sampler.id}>
                     {sampler.name}
                   </option>
@@ -8703,6 +9565,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onChange={(e) => updateParam("sample_schedule_type", e.target.value)}
                 className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500"
               >
+                {isIris3BModel && sampleScheduleType === "sgm_uniform" && (
+                  <option value="sgm_uniform">Uniform (legacy sgm_uniform)</option>
+                )}
                 {scheduleTypes.map((scheduleType) => (
                   <option key={scheduleType.id} value={scheduleType.id}>
                     {scheduleType.name}
@@ -8785,14 +9650,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
                 <label className="text-xs text-gray-400">CFG schedule
                   <select value={sampleCfgScheduleType} onChange={(e) => updateParam("sample_cfg_schedule_type", e.target.value)} className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
-                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic'].map(v => <option key={v} value={v}>{v}</option>)}
+                    {['constant', 'linear', 'cosine', 'exponential', 'quadratic',
+                      ...(trainingSampleParameterSupported(archCapabilities, trainingSampleArch,
+                        'sample_cfg_rescale_snr_alpha') ? ['snr_based'] : [])
+                    ].map(v => <option key={v} value={v}>{v}</option>)}
                   </select>
                 </label>
                 {([
                   ['sample_cfg_schedule_min', 'CFG start (noise)'],
                   ['sample_cfg_schedule_max', 'CFG end (clean; blank = scale)'],
                   ['sample_cfg_schedule_power', 'CFG power'],
-                  ['sample_cfg_rescale_snr_alpha', 'SNR rescale alpha'],
+                  ['sample_cfg_rescale_snr_alpha', 'SNR alpha (SNR-based only)'],
                   ['sample_dynamic_threshold_percentile', 'Dynamic threshold %'],
                   ['sample_dynamic_threshold_mimic_scale', 'Mimic scale'],
                 ] as const).filter(([key]) => trainingSampleParameterSupported(archCapabilities, trainingSampleArch, key)).map(([key, label]) => (
@@ -8807,6 +9675,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <input type="checkbox" checked={Boolean(params.sample_nag_enable)} onChange={(e) => updateParam("sample_nag_enable", e.target.checked)} />
                 Enable NAG
               </label>}
+              {sampleNagSupported && params.sample_nag_enable && trainingSampleArch === "iris_3b" && <p className="text-xs text-gray-500 mt-2">Iris applies NAG to joint attention image tokens. Sigma end uses the noise-to-signal ratio; 0 keeps NAG active throughout sampling.</p>}
               {sampleNagSupported && params.sample_nag_enable && <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mt-3">
                 {([
                   ['sample_nag_scale', 'NAG scale'], ['sample_nag_tau', 'NAG tau'],
@@ -8853,14 +9722,16 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             </label>
             <select
               id="rescan-before-training"
+              disabled={!schemaTrainingDefaults}
               value={
-                typeof params.rescan_before_training === "boolean"
-                  ? (params.rescan_before_training ? "path" : "off")
-                  : (params.rescan_before_training ?? "off")
+                typeof rescanBeforeTraining === "boolean"
+                  ? (rescanBeforeTraining ? "path" : "off")
+                  : (rescanBeforeTraining ?? "")
               }
               onChange={(e) => updateParam("rescan_before_training", e.target.value as "off" | "path" | "smart" | "force")}
               className="w-full px-2 py-1 bg-gray-700 border border-gray-600 rounded text-sm text-gray-200 focus:ring-blue-500 focus:border-blue-500"
             >
+              {!schemaTrainingDefaults && <option value="" disabled>Loading defaults...</option>}
               <option value="off">Off — skip pre-flight check</option>
               <option value="path">Path drift only — detect added / missing files</option>
               <option value="smart">Smart — path drift + caption mtime (catches in-place edits)</option>
@@ -8878,7 +9749,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <input
               type="checkbox"
               id="debug-latents"
-              checked={debugLatents}
+              checked={Boolean(debugLatents)}
               onChange={(e) => updateParam("debug_latents", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8894,8 +9765,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 min="0"
-                value={debugLatentsEvery}
-                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", 50); }}
+                value={debugLatentsEvery ?? ""}
+                disabled={debugLatentsEvery === undefined}
+                onChange={(e) => updateParam("debug_latents_every", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))} onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("debug_latents_every", schemaTrainingDefaults?.debug_latents_every); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 50"
               />
@@ -8928,7 +9800,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             <input
               type="checkbox"
               id="param-tracking"
-              checked={paramTracking}
+              checked={Boolean(paramTracking)}
+              disabled={paramTracking === undefined}
               onChange={(e) => updateParam("param_tracking", e.target.checked)}
               className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500"
             />
@@ -8936,6 +9809,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               Track per-component parameter change norms (Update Norm / Cumulative Drift)
             </label>
           </div>
+          {isIris3BModel && trainingMethod === "controlnet" && (
+            <p className="text-xs text-gray-500">Tracks the Control branch and any trainable decoder. Frozen RGB-base and Vision weights are excluded.</p>
+          )}
 
           {paramTracking && (
             <div>
@@ -8943,9 +9819,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               <input
                 type="number"
                 min="1"
-                value={paramTrackingInterval}
+                value={paramTrackingInterval ?? ""}
+                disabled={paramTrackingInterval === undefined}
                 onChange={(e) => updateParam("param_tracking_interval", e.target.value === '' ? (undefined as any) : parseInt(e.target.value))}
-                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("param_tracking_interval", 100); }}
+                onBlur={(e) => { if (e.target.value === '' || isNaN(parseInt(e.target.value))) updateParam("param_tracking_interval", schemaTrainingDefaults?.param_tracking_interval); }}
                 className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
                 placeholder="e.g., 100"
               />
@@ -9041,7 +9918,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.res_curriculum_enable ?? false}
+                    checked={params.res_curriculum_enable ?? schemaTrainingDefaults?.res_curriculum_enable}
                     onChange={(e) => updateParam("res_curriculum_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
@@ -9050,15 +9927,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-xs text-gray-500">
                   Starts below the selected base resolutions, then switches to them at an
                   epoch boundary. This reduces early-step attention cost.
+                  {isIris3BModel && priorityEnabled && " Iris counts priority repeats and MNT passes when rounding warmup to whole epochs."}
+                  {params.enable_bucketing && (isSDXLModel(baseModelPath) || isIris3BModel) && params.crop_augment_enable && " Epoch-dynamic crop augmentation takes precedence; warmup is inactive while crop augmentation is enabled."}
                 </p>
-                {params.res_curriculum_enable && (
+                {(params.res_curriculum_enable ?? schemaTrainingDefaults?.res_curriculum_enable) && (
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs text-gray-400 mb-1">Warmup steps</label>
                       <NumberInput
                         min={0} step={1}
-                        value={params.res_curriculum_warmup_steps ?? 0}
-                        defaultValue={0}
+                        value={params.res_curriculum_warmup_steps ?? schemaTrainingDefaults?.res_curriculum_warmup_steps!}
+                        defaultValue={schemaTrainingDefaults?.res_curriculum_warmup_steps!}
                         placeholder="e.g. 500"
                         onCommit={(v) => updateParam("res_curriculum_warmup_steps", v)}
                         className="w-full px-3 py-2 text-sm"
@@ -9068,8 +9947,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">Linear scale</label>
                       <NumberInput
                         min={0.1} max={0.99} step="any" parse="float"
-                        value={params.res_curriculum_warmup_scale ?? 0.5}
-                        defaultValue={0.5}
+                        value={params.res_curriculum_warmup_scale ?? schemaTrainingDefaults?.res_curriculum_warmup_scale!}
+                        defaultValue={schemaTrainingDefaults?.res_curriculum_warmup_scale!}
                         placeholder="0.5"
                         onCommit={(v) => updateParam("res_curriculum_warmup_scale", v)}
                         className="w-full px-3 py-2 text-sm"
@@ -9096,7 +9975,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <option value="random">Random (randomly select resolution)</option>
                   </select>
                   <p className="text-xs text-gray-500 mt-1">
-                    How to assign images to resolutions when multiple are specified
+                    Random chooses from the selected resolutions independently for each image.
+                    Small datasets may use only one resolution.
                   </p>
                 </div>
               )}
@@ -9118,35 +9998,35 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </p>
               </div>
 
-              {/* Epoch-dynamic crop augmentation (SDXL only) */}
-              {isSDXLModel(baseModelPath) && (
+              {/* Epoch-dynamic crop augmentation */}
+              {schemaTrainingDefaults && (isSDXLModel(baseModelPath) || isIris3BModel) && (
               <div className="border-t border-gray-700 pt-3">
                 <label className="flex items-center space-x-2 cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={params.crop_augment_enable ?? false}
+                    checked={params.crop_augment_enable ?? schemaTrainingDefaults.crop_augment_enable!}
                     onChange={(e) => updateParam("crop_augment_enable", e.target.checked)}
                     className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded"
                   />
-                  <span className="text-sm text-gray-300">Epoch-dynamic crop augmentation (SDXL)</span>
+                  <span className="text-sm text-gray-300">Epoch-dynamic crop augmentation ({isIris3BModel ? "Iris RGB" : "SDXL"})</span>
                 </label>
                 <p className="text-xs text-gray-500 mt-1">
                   Per (image, epoch), two independent axes decide presentation: crop
                   (full image vs random crop) and bucket size (largest-fitting vs smaller).
-                  Re-bucketed each epoch. Forces on-the-fly latent encoding (no latent
-                  cache). SDXL only.
+                  Re-bucketed each epoch. Forces on-the-fly {isIris3BModel ? "RGB" : "latent"} encoding
+                  without a fixed image cache.
                 </p>
 
-                {params.crop_augment_enable && (
+                {(params.crop_augment_enable ?? schemaTrainingDefaults.crop_augment_enable!) && (
                   <div className="mt-3 space-y-3 pl-2 border-l-2 border-gray-700">
                     {/* Mix proportions (2x2 axes) */}
                     <div>
                       <label className="block text-sm text-gray-400 mb-1">
-                        Full-image probability: {(params.crop_full_image_prob ?? 0.7).toFixed(2)}
+                        Full-image probability: {(params.crop_full_image_prob ?? schemaTrainingDefaults.crop_full_image_prob!).toFixed(2)}
                       </label>
                       <input
                         type="range" min={0} max={1} step={0.05}
-                        value={params.crop_full_image_prob ?? 0.7}
+                        value={params.crop_full_image_prob ?? schemaTrainingDefaults.crop_full_image_prob!}
                         onChange={(e) => updateParam("crop_full_image_prob", parseFloat(e.target.value))}
                         className="w-full"
                       />
@@ -9154,11 +10034,11 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </div>
                     <div>
                       <label className="block text-sm text-gray-400 mb-1">
-                        Max-bucket probability: {(params.crop_max_bucket_prob ?? 0.7).toFixed(2)}
+                        Max-bucket probability: {(params.crop_max_bucket_prob ?? schemaTrainingDefaults.crop_max_bucket_prob!).toFixed(2)}
                       </label>
                       <input
                         type="range" min={0} max={1} step={0.05}
-                        value={params.crop_max_bucket_prob ?? 0.7}
+                        value={params.crop_max_bucket_prob ?? schemaTrainingDefaults.crop_max_bucket_prob!}
                         onChange={(e) => updateParam("crop_max_bucket_prob", parseFloat(e.target.value))}
                         className="w-full"
                       />
@@ -9171,8 +10051,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Min area ratio</label>
                         <NumberInput
                           min={0.01} max={1} step="any" parse="float"
-                          value={params.crop_min_area_ratio ?? 0.25}
-                          defaultValue={0.25}
+                          value={params.crop_min_area_ratio ?? schemaTrainingDefaults.crop_min_area_ratio!}
+                          defaultValue={schemaTrainingDefaults.crop_min_area_ratio!}
                           placeholder="0.25"
                           onCommit={(v) => updateParam("crop_min_area_ratio", v)}
                           className="w-full px-3 py-2 text-sm"
@@ -9182,8 +10062,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Min short side (px)</label>
                         <NumberInput
                           min={64} step={64}
-                          value={params.crop_min_short_side_px ?? 512}
-                          defaultValue={512}
+                          value={params.crop_min_short_side_px ?? schemaTrainingDefaults.crop_min_short_side_px!}
+                          defaultValue={schemaTrainingDefaults.crop_min_short_side_px!}
                           placeholder="512"
                           onCommit={(v) => updateParam("crop_min_short_side_px", v)}
                           className="w-full px-3 py-2 text-sm"
@@ -9195,7 +10075,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Crop aspect</label>
                         <select
-                          value={params.crop_aspect_mode ?? "source"}
+                          value={params.crop_aspect_mode ?? schemaTrainingDefaults.crop_aspect_mode!}
                           onChange={(e) => updateParam("crop_aspect_mode", e.target.value as "source" | "free")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9206,7 +10086,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Crop position</label>
                         <select
-                          value={params.crop_position_mode ?? "random"}
+                          value={params.crop_position_mode ?? schemaTrainingDefaults.crop_position_mode!}
                           onChange={(e) => updateParam("crop_position_mode", e.target.value as "random" | "corner")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9221,7 +10101,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Smaller-bucket mode</label>
                         <select
-                          value={params.crop_smaller_bucket_mode ?? "base_res"}
+                          value={params.crop_smaller_bucket_mode ?? schemaTrainingDefaults.crop_smaller_bucket_mode!}
                           onChange={(e) => updateParam("crop_smaller_bucket_mode", e.target.value as "base_res" | "scale_range")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9233,7 +10113,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <div>
                         <label className="block text-sm text-gray-400 mb-1">Full-image crop position</label>
                         <select
-                          value={params.full_crop_position_mode ?? "center"}
+                          value={params.full_crop_position_mode ?? schemaTrainingDefaults.full_crop_position_mode!}
                           onChange={(e) => updateParam("full_crop_position_mode", e.target.value as "center" | "fixed_corner" | "random")}
                           className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm"
                         >
@@ -9249,10 +10129,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Smaller scale min</label>
                         <NumberInput
                           min={0.1} max={1} step="any" parse="float"
-                          value={(params.crop_smaller_scale_range ?? [0.5, 0.9])[0]}
-                          defaultValue={0.5}
+                          value={(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[0]}
+                          defaultValue={schemaTrainingDefaults.crop_smaller_scale_range![0]}
                           placeholder="0.5"
-                          onCommit={(v) => updateParam("crop_smaller_scale_range", [v, (params.crop_smaller_scale_range ?? [0.5, 0.9])[1]])}
+                          onCommit={(v) => updateParam("crop_smaller_scale_range", [v, (params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[1]])}
                           className="w-full px-3 py-2 text-sm"
                         />
                       </div>
@@ -9260,10 +10140,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <label className="block text-sm text-gray-400 mb-1">Smaller scale max (≤ 1.0)</label>
                         <NumberInput
                           min={0.1} max={1} step="any" parse="float"
-                          value={(params.crop_smaller_scale_range ?? [0.5, 0.9])[1]}
-                          defaultValue={0.9}
+                          value={(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[1]}
+                          defaultValue={schemaTrainingDefaults.crop_smaller_scale_range![1]}
                           placeholder="0.9"
-                          onCommit={(v) => updateParam("crop_smaller_scale_range", [(params.crop_smaller_scale_range ?? [0.5, 0.9])[0], v])}
+                          onCommit={(v) => updateParam("crop_smaller_scale_range", [(params.crop_smaller_scale_range ?? schemaTrainingDefaults.crop_smaller_scale_range!)[0], v])}
                           className="w-full px-3 py-2 text-sm"
                         />
                       </div>
@@ -9273,15 +10153,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-sm text-gray-400 mb-1">Plan seed (0 = train seed)</label>
                       <NumberInput
                         min={0} step={1}
-                        value={params.crop_plan_seed ?? 0}
-                        defaultValue={0}
+                        value={params.crop_plan_seed ?? schemaTrainingDefaults.crop_plan_seed!}
+                        defaultValue={schemaTrainingDefaults.crop_plan_seed!}
                         placeholder="0"
                         onCommit={(v) => updateParam("crop_plan_seed", v)}
                         className="w-full px-3 py-2 text-sm"
                       />
                     </div>
                     <p className="text-xs text-gray-500">
-                      Micro-conditioning: kohya (original_size = full image). Crops are
+                      {isIris3BModel ? "Iris uses the cropped RGB pixels directly." : "Micro-conditioning: kohya (original_size = full image)."} Crops are
                       deterministic per (seed, epoch, image) for reproducible resume.
                     </p>
                   </div>
@@ -9307,7 +10187,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <button
             type="submit"
             className="px-3 sm:px-4 py-1.5 sm:py-2 bg-blue-600 hover:bg-blue-500 rounded text-xs sm:text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={loading || hybridSaveBlocked || (!!editRunId && restoredEditRunId !== editRunId)}
+            disabled={loading || rewiringSaveBlocked || (!!editRunId && restoredEditRunId !== editRunId)}
           >
             {loading ? (editRunId ? "Updating..." : "Creating...") : (editRunId ? "Update Training Run" : "Create Training Run")}
           </button>

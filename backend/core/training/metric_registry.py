@@ -72,6 +72,14 @@ _ITEM_RATE = {"family": "other", "scale_group": "items_per_second", "range": _AU
 _TOKEN_RATE = {"family": "other", "scale_group": "tokens_per_second", "range": _AUTO_0, "sampling": "dense"}
 
 EXTRA_METRIC_DEFS = {
+    "param_update_norm_controlnet": {
+        "label": "Update (Control branch)", "color": "#a78bfa", "dashed": False,
+        "family": "param_change", "scale_group": "param_update", "range": _AUTO_0, "sampling": "periodic",
+    },
+    "param_cumulative_drift_controlnet": {
+        "label": "Drift (Control branch)", "color": "#a78bfa", "dashed": True,
+        "family": "param_change", "scale_group": "param_drift", "range": _AUTO_0, "sampling": "periodic",
+    },
     "sn_refiner_delta_rel": {
         "label": "SenseNova refiner Δ/x₀", "color": "#a78bfa",
         "dashed": True, **_GUIDANCE_REL,
@@ -179,6 +187,14 @@ EXTRA_METRIC_DEFS = {
     "qwen_partition_peak_allocated_gb": {
         "label": "Qwen partition peak VRAM (GiB)", **_DATA_VOLUME_PEAK,
     },
+    "iris_guidance_loss_normal": {"label": "Iris ordinary loss", "color": "#38bdf8", **_LOSS},
+    "iris_guidance_loss_guided": {"label": "Iris guided loss", "color": "#fb923c", **_LOSS},
+    "iris_guidance_loss_mix_weight": {"label": "Iris guided probability", "color": "#a78bfa", **_UNIT_DIAG},
+    "iris_guidance_loss_selected_fraction": {"label": "Iris guided selected", "color": "#e879f9", **_UNIT_DIAG},
+    "iris_guidance_loss_effective_scale": {"label": "Iris effective target scale", "family": "bounded_diagnostic",
+        "scale_group": "iris_target_scale", "range": {"kind": "fixed", "min": 1, "max": 10}, "sampling": "dense"},
+    "iris_guidance_loss_null_clean_rms": {"label": "Iris empty-caption clean RGB RMS", "family": "bounded_diagnostic",
+        "scale_group": "iris_clean_rgb_rms", "range": _AUTO_0, "sampling": "dense"},
     "qwen_guidance_loss_normal": {"label": "Qwen ordinary loss", "color": "#38bdf8", **_LOSS},
     "qwen_guidance_loss_guided": {"label": "Qwen guided loss", "color": "#fb923c", **_LOSS},
     "qwen_guidance_loss_mix_weight": {"label": "Qwen guided probability", "color": "#a78bfa", **_UNIT_DIAG},

@@ -19,6 +19,7 @@ class MingImage01ArchHandler(ArchHandler):
     velocity_sign = "x0_minus_eps"
     wires_sample_step_progress = True
     consumes_reconstruction_loss_weight = True
+    consumes_crop_decode_loss = False
 
     def __init__(self, trainer=None):
         super().__init__(trainer)

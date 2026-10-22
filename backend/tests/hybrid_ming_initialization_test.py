@@ -43,13 +43,12 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
                                                 skip_learning_rate_multiplier=.25),
                                            dict(kind="native_trajectory",updates=1,learning_rate=.003)])
     events = []
-    fitting_shapes = []
-    def capture_shape(module,args,kwargs,output):
+    fitting_shapes=[]
+    def capture(module,args,kwargs,output):
         if getattr(module,"_residual_unet_spec",None) is not None:
             fitting_shapes.append(tuple(kwargs["x"][0].shape))
-    shape_hook = native.transformer.register_forward_hook(capture_shape,with_kwargs=True)
-    if mixed:
-        options["additional_resolutions"] = [256]
+    shape_hook=native.transformer.register_forward_hook(capture,with_kwargs=True)
+    if mixed:options["additional_resolutions"]=[256]
     if outcome == "failure":
         def fail(*args,**kwargs):
             raise OSError("publication failed")
@@ -74,6 +73,7 @@ def test_real_native_owner_initializes_and_restores_every_component(tmp_path,pro
             assert max(event["total"] for event in events if event["stage"] == "encoding_latents") == 4
             assert max(event["total"] for event in events if event["stage"] == "teacher_trajectory") == 2
             assert len({shape[-1] for shape in fitting_shapes}) == 2
+        else:assert "additional_resolutions" not in result["initialization"]["recipe"]["settings"]
     else:
         with pytest.raises(InitializationCancelled if outcome.startswith("cancel") else OSError):
             execute()

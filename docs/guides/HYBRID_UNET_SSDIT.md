@@ -267,6 +267,10 @@ preserved both CPU and CUDA RNG state. The benchmark resets exposure RNG explici
 per update, so this isolation does not change its measured inputs.
 
 Training Block Swap is supported for Anima full-frame execution without EMA.
+Iris hybrid full-frame/region training supports Full/LoRA and Standard/LLLite Control with
+conventional backward, zero optimizer groups and no encoder replay; token-threshold
+full-frame fallback is supported. Region-disabled execution now has a
+[full-frame Iris CPU receipt](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md). See [Iris hybrid swap CPU audit](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
 Ming/Qwen hybrid training still requires zero swapped blocks. The earlier Anima
 failure after five fused updates was quarantined without overwriting consistent
 state. Its fix coordinates native checkpoint coverage, internal recomputation
@@ -782,8 +786,12 @@ caption contents; existing records without a recipe remain readable.
 
 The public execution binding supports floating native Anima and unsharded,
 floating native Qwen split packages, plus floating Ming Design/Layer DiTs including indexed shards.
+Iris accepts an official package or single/indexed floating/packed checkpoint; it
+fits native RGB inputs without a VAE and publishes a standalone initialized file.
+Iris verifies each shard and copies its native payload into the standalone result.
+See `IRIS_3B_DESIGN.md` for source identity and CPU acceptance.
 Ming retains packed conditioner assets if present. Qwen/Ming save a sibling package directory;
-`output_name` is its directory basename, while Anima requires a safetensors
+`output_name` is its directory basename, while Anima/Iris require a safetensors
 filename. Existing topology, VAE swap, adapters and missing source assets are
 refused before dispatch.
 Training's native Anima topology editor exposes calibration dataset selection,
@@ -956,7 +964,7 @@ changed fitted weights or publication failure leave no partial model or temporar
 file. The caller must own model exclusivity throughout fitting and publication;
 this function does not acquire the application lifecycle gate itself.
 
-`POST /models/rewiring/inspect` returns `initialization` for Anima, Ming and Qwen.
+`POST /models/rewiring/inspect` returns `initialization` for Anima, Ming, Qwen and Iris.
 The Training topology editor shows source-checkpoint sample count, fitting update
 count and seed, while explicitly distinguishing lineage from current weights.
 Unknown lineage stays unknown. Model-path changes clear prior inspection state,

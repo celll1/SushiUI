@@ -85,6 +85,31 @@ def test_mutable_ring_pause_preserves_updated_masters_and_reloads_fresh_slots():
     engine.close()
 
 
+def test_mutable_cache_invalidation_reloads_edits_without_reallocating():
+    masters={0:{torch.float32:torch.tensor([1.,2.])},1:{torch.float32:torch.tensor([3.,4.])}}
+    pointed={}
+    engine=MutableLruTransferEngine(keys=[0,1],masters=masters,ring_size=1,device=torch.device('cpu'),
+        point_bundle=lambda key,bundle:pointed.update({key:bundle[torch.float32]}))
+    engine.acquire(0)
+    slots=[{plane:tensor.data_ptr() for plane,tensor in bundle.items()} for bundle in engine.slots]
+    mapping=dict(engine.key_slot)
+    with pytest.raises(RuntimeError,match='active layers'):
+        engine.invalidate_cache()
+    assert engine.key_slot==mapping
+    pointed[0].add_(5)
+    engine.release(0,dirty=True)
+    engine.synchronize()
+    masters[0][torch.float32].add_(7)
+    engine.invalidate_cache()
+    assert not engine.key_slot
+    assert pointed[0].data_ptr()==masters[0][torch.float32].data_ptr()
+    assert slots==[{plane:tensor.data_ptr() for plane,tensor in bundle.items()} for bundle in engine.slots]
+    engine.acquire(0)
+    torch.testing.assert_close(pointed[0],torch.tensor([13.,14.]),rtol=0,atol=0)
+    engine.release(0,dirty=False)
+    engine.close()
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
 @pytest.mark.parametrize("frozen_input", [False, True])
 @pytest.mark.parametrize("internal_checkpoint", [False, True])

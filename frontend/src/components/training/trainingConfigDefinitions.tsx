@@ -25,6 +25,7 @@ export const FORCED_BF16_ARCHITECTURES = new Set([
 export const OPTIMIZER_CONFIGS: Record<string, {
   label: string;
   supportsCautious?: boolean;
+  supportsScheduleFree?: boolean;
   defaults: {
     beta1?: string;
     beta2?: string;
@@ -43,6 +44,7 @@ export const OPTIMIZER_CONFIGS: Record<string, {
   "adamw8bit_ringbuffer": {
     label: "AdamW 8-bit Ring Buffer",
     supportsCautious: true,
+    supportsScheduleFree: true,
     defaults: { beta1: "0.9", beta2: "0.999", epsilon: "1e-8", weight_decay: "0.01" }
   },
   "lion8bit": {
@@ -198,18 +200,9 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   // Tri-state: null = "not specified", let the architecture decide.
   optimizer_stochastic_rounding: null,
   optimizer_state_host_resident: false,
-  lora_rank: 16,
-  lora_alpha: 16,
-  lora_dtype: "fp32",
-  adapter_algorithm: "lora",
   full_finetune_dequantize_int8_base: false,
   training_export_format: "none",
-  // No UI: accepted, refused (DoRA is Phase 3). Present so an edit-form PUT
-  // round-trips the value the run was created with instead of dropping it.
-  weight_decompose: false,
-  // API-only (LoKr's factor/decompose_both). Dropping it on a PUT reset the
-  // factorization to -1, changing every tensor shape and orphaning the run's
-  // own checkpoints.
+  // Preserve legacy unspecified options when restoring/editing checkpoints.
   adapter_config: null,
   relora_merge_every: 500,
   relora_merge_unit: "steps",
@@ -269,12 +262,6 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   text_encoder_1_lr: null,
   text_encoder_2_lr: null,
   image_encoder_lr: null,
-  weight_dtype: "fp32",
-  training_dtype: "fp16",
-  output_dtype: "fp32",
-  vae_dtype: "fp16",
-  mixed_precision: true,
-  gradient_checkpointing: true,
   torch_compile: "off",
   torch_compile_dynamic: null,
   // Attention backend for training: "native" | "flash" | "tq" (sage is inference-only).
@@ -459,8 +446,6 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   train_vision_encoder: false,
   vision_encoder_lr: null,
   gradient_routing_ve: false,
-  param_tracking: false,
-  param_tracking_interval: 100,
   controlnet_type: "standard",
   controlnet_pretrained_path: null,
   controlnet_init_from_unet: true,

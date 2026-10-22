@@ -15,12 +15,11 @@ import os
 
 def process_controlnet_configs(
     controlnet_configs: List[Dict],
-    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False
+    generation_type: str = "txt2img", *, preserve_style_alpha: bool = False, strict_native: bool = False,
+    uploaded_images: Optional[List[bytes]] = None, native_style_model=None
 ) -> "tuple[List[Dict], Optional[Dict], List[Dict], str]":
     """
-    ControlNet設定を処理し、base64画像をデコード
-
-    重複削減: 105行 → 35行（70行削減）
+    Decode condition images with their matching ControlNet settings.
 
     An entry with ``is_style_transfer: true`` is NOT a ControlNet: it carries a
     training-free reference-style-transfer request (StyleAligned/VSP-style KV
@@ -54,18 +53,44 @@ def process_controlnet_configs(
     style_transfer = None
     style_transfers: List[Dict] = []
     style_combine_mode = "stack"
+    if strict_native and not isinstance(controlnet_configs,list):
+        from api.error_handlers import APIError
+        raise APIError("Iris controlnets requires a JSON array",status_code=422,code="iris_control_invalid")
+    if uploaded_images and (not isinstance(controlnet_configs,list) or len(uploaded_images)!=len(controlnet_configs)):
+        from api.error_handlers import APIError
+        raise APIError("ControlNet uploads require one image per config in matching order",status_code=422,code="controlnet_upload_invalid")
     if not controlnet_configs:
         return controlnet_images, style_transfer, style_transfers, style_combine_mode
 
     print(f"Processing {len(controlnet_configs)} ControlNet(s)...")
 
+    from api.controlnet_inputs import resolve_controlnet_item
     for idx, cn_config in enumerate(controlnet_configs):
+        try:cn_config=resolve_controlnet_item(cn_config,native=strict_native)
+        except ValueError as exc:
+            if strict_native:
+                from api.error_handlers import APIError
+                raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
+            raise
+        uploaded=uploaded_images[idx] if uploaded_images else None
+        if uploaded is not None and (cn_config["image_base64"] or cn_config["use_input_image"] or cn_config["is_style_transfer"]):
+            from api.error_handlers import APIError
+            raise APIError("ControlNet uploads cannot combine base64, input reuse or style transfer",status_code=422,code="controlnet_upload_invalid")
+        if strict_native and cn_config["use_input_image"]:
+            if cn_config["is_reference_guide"] and generation_type=="txt2img":
+                from api.error_handlers import APIError
+                raise APIError("Iris Reference Guide input reuse requires an image operation",status_code=422,code="iris_reference_invalid")
+            controlnet_images.append(dict(cn_config,image=None))
+            continue
         if cn_config.get("is_style_transfer"):
             if not cn_config.get("image_base64"):
+                if strict_native:
+                    from api.error_handlers import APIError
+                    raise APIError("Iris style requires a reference image",status_code=422,code="iris_style_invalid")
                 print(f"[ControlNet {idx}] WARNING: is_style_transfer entry has no image_base64; skipping.")
                 continue
             try:
-                image_data = base64.b64decode(cn_config["image_base64"])
+                image_data = base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data)).convert("RGBA" if preserve_style_alpha else "RGB")
                 print(f"[StyleTransfer {idx}] Reference image decoded successfully: {image.size}")
                 entry = {
@@ -109,32 +134,46 @@ def process_controlnet_configs(
                     style_transfer = entry
                     style_combine_mode = str(cn_config.get("style_combine_mode", "stack") or "stack")
             except Exception as e:
+                if strict_native:
+                    from api.error_handlers import APIError
+                    raise APIError("Invalid Iris style reference image",status_code=422,code="iris_style_invalid") from e
                 print(f"[StyleTransfer {idx}] Error decoding reference image: {e}")
             continue
 
         print(f"[ControlNet {idx}] model_path: {cn_config.get('model_path')}, "
               f"has_image_base64: {bool(cn_config.get('image_base64'))}")
 
-        if cn_config.get("image_base64"):
+        if cn_config.get("image_base64") or uploaded is not None:
             try:
-                image_data = base64.b64decode(cn_config["image_base64"])
+                image_data = uploaded if uploaded is not None else base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data))
+                image.load()
                 print(f"[ControlNet {idx}] Image decoded successfully: {image.size}")
 
                 controlnet_images.append({
                     "model_path": cn_config["model_path"],
                     "image": image,
-                    "strength": cn_config.get("strength", 1.0),
-                    "start_step": cn_config.get("start_step", 0.0),
-                    "end_step": cn_config.get("end_step", 1.0),
+                    "strength": cn_config["strength"],
+                    "start_step": cn_config["start_step"],
+                    "end_step": cn_config["end_step"],
                     "layer_weights": cn_config.get("layer_weights"),
                     "prompt": cn_config.get("prompt"),
                     "is_lllite": cn_config.get("is_lllite", False),
-                    "is_reference_guide": cn_config.get("is_reference_guide", False),
+                    "is_reference_guide": cn_config["is_reference_guide"],
+                    "preprocessor": cn_config["preprocessor"],
+                    "enable_preprocessor": cn_config["enable_preprocessor"],
+                    "use_input_image": cn_config["use_input_image"],
+                    "preprocessor_params": cn_config["preprocessor_params"],
                 })
             except Exception as e:
+                if strict_native or uploaded is not None:
+                    from api.error_handlers import APIError
+                    raise APIError(f"ControlNet image {idx} cannot be decoded",status_code=422,code="iris_control_invalid" if strict_native else "controlnet_upload_invalid") from e
                 print(f"[ControlNet {idx}] Error decoding image: {e}")
         else:
+            if strict_native and cn_config["is_reference_guide"]:
+                from api.error_handlers import APIError
+                raise APIError("Iris Reference Guide requires a reference image",status_code=422,code="iris_reference_invalid")
             print(f"[ControlNet {idx}] WARNING: No image_base64 provided for {generation_type}. "
                   "ControlNet will be skipped.")
 
@@ -153,6 +192,12 @@ def process_controlnet_configs(
             if entry.get("adain_strength") is None:
                 entry["adain_strength"] = 0.0
 
+    if strict_native and native_style_model is not None and style_transfers:
+        from core.models.iris_3b.style_generation import normalize_styles
+        try:normalize_styles(native_style_model,dict(style_transfers=style_transfers,style_combine_mode=style_combine_mode))
+        except ValueError as exc:
+            from api.error_handlers import APIError
+            raise APIError(str(exc),status_code=422,code="iris_style_invalid") from exc
     print(f"[Routes] Total controlnet_images added to params: {len(controlnet_images)}")
     return controlnet_images, style_transfer, style_transfers, style_combine_mode
 
@@ -161,7 +206,7 @@ def process_controlnet_configs(
 # model's current clean-image estimate from the very first step.
 _PRED_X0_PREVIEW_ARCHS = frozenset({
     "anima", "zimage", "flux2", "lens", "ideogram4", "minit2i", "krea2",
-    "qwen_image_21", "ming_image_01", "sensenova",
+    "qwen_image_21", "ming_image_01", "sensenova", "iris_3b",
 })
 
 
@@ -255,7 +300,7 @@ def preview_arch_kwargs(
         # checkpoint that declares a VAE emits latents instead, and
         # `vae_preview_kind` (set just above, non-None exactly then) clears this
         # flag inside decode_latent.
-        "is_minit2i": is_minit2i or model_type == "sensenova",
+        "is_minit2i": is_minit2i or model_type in {"sensenova", "iris_3b"},
         "minit2i_vae_type": (
             (pipeline_manager.minit2i_components or {}).get("vae_type", "none")
             if is_minit2i else "none"
@@ -570,7 +615,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     if "controlnet_images" in params_for_db:
         params_for_db["controlnet_images"] = [
             {
-                k: (calculate_image_hash(v) if k == "image" else v)
+                k: (calculate_image_hash(v) if k == "image" and v is not None else v)
                 for k, v in cn.items()
             }
             for cn in params_for_db["controlnet_images"]
@@ -584,7 +629,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     _st = params_for_db.get("style_transfer")
     if isinstance(_st, dict):
         params_for_db["style_transfer"] = {
-            k: (calculate_image_hash(v) if k == "image" else v)
+            k: (calculate_image_hash(v) if k == "image" and v is not None else v)
             for k, v in _st.items()
         }
 
@@ -598,7 +643,7 @@ def prepare_params_for_db(params: Dict[str, Any], calculate_image_hash) -> Dict[
     if isinstance(_sts, list):
         params_for_db["style_transfers"] = [
             {
-                k: (calculate_image_hash(v) if k == "image" else v)
+                k: (calculate_image_hash(v) if k == "image" and v is not None else v)
                 for k, v in entry.items()
             } if isinstance(entry, dict) else entry
             for entry in _sts
@@ -1077,6 +1122,8 @@ def extract_fp8_gemm_info(pipeline_manager) -> str:
         return ""
     comp_attr = f"{arch}_components"
     comps = getattr(pipeline_manager, comp_attr, None) or {}
+    if arch == "iris_3b" and isinstance(comps.get("_quantized_gemm_path"), str):
+        return comps["_quantized_gemm_path"]
     describers = []
     for module_path, attr in (
         ("core.models.ideogram4.vendor.fp8_linear", "describe_gemm_path"),

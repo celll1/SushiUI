@@ -21,13 +21,16 @@ interface Props {
   onChange: (mode: "inherit" | "configure", spec: DiTRewiringSpec | null) => void;
   onValidated?: (spec: DiTRewiringSpec | null) => void;
   onInitialized?: (path: string) => void | Promise<void>;
+  onInspected?: (info: DiTRewiringModelInfo | null) => void;
+  onInspectionStatus?: (status: "loading" | "ready" | "error", error?: string) => void;
+  inheritOnly?: boolean;
 }
 const message = (error: unknown): string => {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized }: Props) {
+export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, inheritOnly = false }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -38,6 +41,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
   const [pixels, setPixels] = useState({ height: resolution, width: resolution });
   const [frames, setFrames] = useState<number | null>(null);
   const [pending, setPending] = useState(false);
+  const [inspectionRevision, setInspectionRevision] = useState(0);
   const [hybridEditing, setHybridEditing] = useState(false);
   const hybridEditingRef = useRef(false);
   const onHybridEditingChange = useCallback((editing: boolean) => {
@@ -50,14 +54,16 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
   useEffect(() => {
     let cancelled = false;
     onValidated?.(null);
+    onInspected?.(null);
+    onInspectionStatus?.("loading");
     setInfo(null); setPlan(null); setValidatedSpec(null); setSelected(""); setSelectedStream(""); setFrames(null); setError(null); setPending(true);
     inspectDiTRewiring(modelPath).then(value => {
-      if (!cancelled) { setInfo(value); setFrames(value.temporal_geometry?.preview_frames ?? null); }
-    }).catch(err => { if (!cancelled) setError(message(err)); })
+      if (!cancelled) { setInfo(value); onInspected?.(value); onInspectionStatus?.("ready"); setFrames(value.temporal_geometry?.preview_frames ?? null); }
+    }).catch(err => { if (!cancelled) { setError(message(err)); onInspectionStatus?.("error", message(err)); } })
       .finally(() => { if (!cancelled) setPending(false); });
     return () => { cancelled = true; };
-  }, [modelPath, onValidated]);
-  const configuring = mode === "configure";
+  }, [modelPath, onValidated, onInspected, onInspectionStatus, inspectionRevision]);
+  const configuring = mode === "configure" && !inheritOnly;
   const current = configuring ? (transition ? spec ?? null : spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
   const conversion = useRef(0);
   const conversionSource = useRef({ current, modelPath, mode });
@@ -92,7 +98,14 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     onValidated?.(null);
     if (!info) return;
     setPending(false);
+    if (inheritOnly && mode === "configure") {
+      setError("Control must inherit its frozen base topology. Use the checkpoint topology before saving.");
+      setPlan(null); return;
+    }
     if (hybridEditing) return;
+    if (configuring && !current && !info.initial_spec) {
+      setPlan(null); setError("This model has no configurable U-Net template. Use Inherit checkpoint for native training."); return;
+    }
     if (!current) { setPlan(null); setError(null); return; }
     if ((current.base_config_sha256 !== info.base_config_sha256 && current.base_config_sha256 !== info.topology?.base_config_sha256) || current.block_layout_sha256 !== info.block_layout_sha256) {
       setError("This topology belongs to a different model configuration. Select the model preset to start a new topology.");
@@ -131,7 +144,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         .finally(() => { if (!cancelled) setPending(false); });
     }, 120);
     return () => { cancelled = true; clearTimeout(timer); };
-  }, [current, info, configuring, spec, pixels, frames, onValidated, hybridEditing]);
+  }, [current, info, configuring, mode, inheritOnly, spec, pixels, frames, onValidated, hybridEditing]);
   let timeGrid: { native: number; padded: number } | null = null;
   if (current && info?.temporal_geometry) {
     try { timeGrid = temporalRewiringGrid(current, frames ?? info.temporal_geometry.preview_frames,
@@ -212,14 +225,26 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     {transition && <p className="text-amber-300">Keeps native DiT width and compatible named optimizer moments. Removing learned branches can change the output; resume requires a saved optimizer boundary.</p>}
     {transition && onTokenPolicyChange && <VaeSwapTokenPolicySelector value={tokenPolicy} onChange={onTokenPolicyChange} />}
     {transition && <p className="text-gray-400">The preview describes the supplied topology. The target token grid is resolved against the checkpoint&apos;s codec on resume.</p>}
+    {info?.architecture === "iris_3b" && <p className="text-gray-400">
+      Main controls the text-conditioned patch trunk. Pixel controls the pixel head;
+      both use the image patch grid, keeping each patch&apos;s pixels together.
+      {" "}Standard and LLLite Control also support these structures while keeping the RGB base frozen.
+    </p>}
+    {info && !info.initial_spec && <p className="text-gray-400">
+      Native model inspection is available. Configurable U-Net layouts require 3–4096 blocks in every stream.
+    </p>}
     <div className="flex flex-wrap items-center gap-3">
       <select aria-label="Topology source" value={mode ?? ""} disabled={!info}
         className="rounded bg-gray-800 p-2" onChange={e => onChange(e.target.value as "inherit" | "configure",
           e.target.value === "configure" ? (spec ?? info?.topology ?? info?.default_spec ?? null) : null)}>
         {mode === undefined && <option value="">Loading training defaults…</option>}
         <option value="inherit">Inherit checkpoint</option>
-        <option value="configure">Configure a new U-Net</option>
+        {!inheritOnly && <option value="configure" disabled={!info?.initial_spec}>Configure a new U-Net</option>}
+        {inheritOnly && mode === "configure" && <option value="configure" disabled>Configured draft requires a Full base</option>}
       </select>
+      {inheritOnly && <button type="button" disabled={!info || pending}
+        className="rounded bg-gray-700 px-3 py-2"
+        onClick={() => onChange("inherit", null)}>Use checkpoint topology</button>}
       {transition && <button type="button" className="rounded bg-gray-700 px-3 py-2"
         onClick={() => onChange("configure", null)}>Flatten (keep selected token policy)</button>}
       {configuring && <button type="button" disabled={!info?.default_spec} className="rounded bg-gray-700 px-3 py-2"
@@ -239,10 +264,10 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         </select>
       </label>}
       {editable && info && <button type="button" className="rounded bg-gray-700 px-3 py-2"
-        disabled={!!current && !freeInterval(null)} onClick={() => addRegion(null)}>
+        disabled={!info.initial_spec || (!!current && !freeInterval(null))} onClick={() => addRegion(null)}>
         {current ? "Add independent region" : "Create first region"}</button>}
       {editable && info && current && <button type="button" className="rounded bg-gray-700 px-3 py-2"
-        title="Replace the topology with one editable region in the selected stream" onClick={() => {
+        disabled={!info.initial_spec} title="Replace the topology with one editable region in the selected stream" onClick={() => {
           const layout = customLayout();
           if (layout) { onChange("configure", layout); setSelected(layout.regions[0].id); }
         }}>Start custom layout</button>}
@@ -299,7 +324,21 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     {configuring && info?.hybrid_candidates?.map(candidate => <p key={candidate.id} className="text-gray-400">
       {candidate.label}: {candidate.description}
     </p>)}
-    {onInitialized && info && !info.topology && !current?.token_lift && !current?.parent_grid &&
+    {!inheritOnly && configuring && info?.hybrid_candidates?.map(candidate => <p key={candidate.id} className="text-gray-400">
+      {candidate.label}: {candidate.description}
+    </p>)}
+    {info?.iris_partition_global && <p className="text-xs text-gray-400">
+      Saved Iris RGB summaries: rank {info.iris_partition_global.metadata.rank}, tokens {info.iris_partition_global.metadata.summary_tokens};
+      {" "}{info.iris_partition_global.parameters.toLocaleString()} logical parameters,
+      {" "}{info.iris_partition_global.storage_bytes.toLocaleString()} saved bytes.
+      {info.iris_partition_global.packed_output ? " Packed output projection." : " Floating output projection."}
+      {" "}Header inspection does not load or validate tensor values.
+    </p>}
+    {inheritOnly && <p className="text-gray-400">
+      Control inherits the saved RGB base structure. Create and save a new structure with Full training first,
+      then select that checkpoint as the Control base. Using the checkpoint topology clears the current draft.
+    </p>}
+    {!inheritOnly && onInitialized && info && !info.topology && !current?.token_lift && !current?.parent_grid &&
       <HybridInitializationPanel key={modelPath} modelPath={modelPath} architecture={info.architecture}
         spec={!pending && !error && !hybridEditing && validatedSpec?.method === "hybrid_unet_ssdit" ? validatedSpec : null}
         onUse={onInitialized} />}
@@ -308,7 +347,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         ? `Checkpoint initialized with a native teacher: ${info.initialization.sample_count} samples, ${info.initialization.phases.reduce((total, phase) => total + phase.updates, 0)} updates, seed ${info.initialization.seed}. This records its origin; weights may have been fine-tuned since initialization.`
         : "Checkpoint initialization lineage is unknown."}
     </p>}
-    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.token_lift || current.parent_grid || current.detail_skip === "adaptive_parent_v1" ? "Parent-token and adaptive detail-skip topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
+    {current?.method === "hybrid_unet_ssdit" && <p className="text-gray-400">Experimental learned spatial convolutions and compressed skips. {current.token_lift || current.parent_grid || current.detail_skip === "adaptive_parent_v1" ? "Parent-token and adaptive detail-skip topologies require full-parameter training." : "Full-parameter and LoRA training are supported; LoRA checkpoints also save the complete spatial and skip weights."} {current.architecture === "anima" ? "Training Block Swap supports full-frame execution without EMA; partition training and encoder replay require Block Swap disabled." : current.architecture === "iris_3b" ? "Training Block Swap supports Full/LoRA and inherited Standard/LLLite Control full-frame or region training with conventional backward and zero optimizer groups. Encoder replay and ReLoRA/fused updates are refused." : "Training Block Swap must be disabled (0 blocks)."} Activation offload is supported. Partition halos may expand to cover the learned convolutions. {transition ? "Explicit conversion retains compatible optimizer moments when the layout changes." : "Ordinary optimizer resume requires the saved layout; enable explicit conversion to change it."}</p>}
     {info && <DiTParameterSummary counts={info.parameter_counts} plan={plan} spec={current} />}
     {current && <>
       {info?.video_geometry && <p className="my-2 text-gray-400">Spatial grids and skip connections apply independently to each video frame. Frame count and audio tokens stay at native resolution.</p>}
@@ -388,5 +427,8 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     {info && <DepthConversionPanel modelPath={modelPath} architecture={info.architecture} onUse={onInitialized} />}
     {pending && <p className="text-gray-400">Validating topology…{plan && " The graph shows the last validated configuration."}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
+    {error && !info && <button type="button" disabled={pending}
+      className="rounded bg-gray-700 px-3 py-2"
+      onClick={() => setInspectionRevision(value => value + 1)}>Retry model inspection</button>}
   </section>;
 }

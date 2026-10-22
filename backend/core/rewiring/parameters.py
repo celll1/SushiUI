@@ -2,6 +2,19 @@
 
 
 def parameter_counts(architecture, config):
+    if architecture == "iris_3b":
+        import torch
+        from omegaconf import OmegaConf
+        from core.models.iris_3b.vendor.config import ModelConfig
+        from core.models.iris_3b.vendor.models import IrisDiT
+        cfg=OmegaConf.to_object(OmegaConf.merge(OmegaConf.structured(ModelConfig),config))
+        with torch.device('meta'):model=IrisDiT(cfg)
+        total=sum(p.numel() for p in model.parameters())
+        blocks=[dict(stream=name,index=index,count=sum(p.numel() for p in block.parameters()))
+                for name,layers in [('main',model.blocks),('pixel',model.pixel_blocks or [])]
+                for index,block in enumerate(layers)]
+        return dict(scope='native_dit',source='native_config_census',total=total,
+                    shared=total-sum(block['count'] for block in blocks),added=0,blocks=blocks)
     if architecture == "anima":
         return _anima_parameter_counts(config)
     if architecture == "ming_image_01":

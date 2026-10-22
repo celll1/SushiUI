@@ -123,6 +123,7 @@ def test_base_trainer_normalizes_every_interval_it_moduloes():
     """train() must clamp the four intervals before the loop reads them."""
     for name, minimum in (
         ("save_every_n_steps", ""),
+        ("save_every_n_epochs", ""),
         ("sample_every_n_steps", ""),
         ("debug_latents_every", ""),
         ("gradient_accumulation_steps", ", minimum=1"),
@@ -158,6 +159,7 @@ def test_no_unguarded_periodic_division_remains_in_base_trainer():
     # set so a new interval added with EITHER fails this test.
     assert divisors == [
         "_danbooru_inj_interval",      # guarded by `self._danbooru_inj_interval > 0`
+        "accum",                       # max(1, ...) in _mnt_update_offsets
         "align",                       # bucket alignment, not a periodic interval
         "batch_size",                  # structural divisor
         "debug_latents_every",         # guarded by `debug_latents_every > 0`
@@ -166,12 +168,15 @@ def test_no_unguarded_periodic_division_remains_in_base_trainer():
         "interval",                    # LR scheduler advance interval, clamped
                                        # max(1, ...) in
                                        # lr_scheduler_advance_interval()
+        "latent_stride",               # positive architecture VAE/packing factor
         "lh",                          # latent dims, guarded by `lh <= 0 or lw <= 0`
         "lw",
         "mnt",                         # multi_noise_timesteps, structural
         "sample_every_n_steps",        # guarded by `sample_every_n_steps > 0`
+        "scale",                       # architecture VAE factor; zero folds to 8
         "step_throttle",               # clamped max(1, total_steps // 10) where defined
         "steps_per_epoch",             # structural divisor
+        "stride",                      # positive architecture packing factor
         "vsf",                         # VAE scale factor, structural
     ], divisors
 
@@ -198,7 +203,9 @@ def test_no_interval_named_divisor_escapes_via_true_division():
 
 
 def test_save_site_uses_due():
-    assert "if interval_due(global_step, save_every_n_steps):" in BASE_TRAINER_SRC
+    assert "save_due = interval_due(global_step, save_every_n_steps)" in BASE_TRAINER_SRC
+    assert "interval_due(epoch + 1, save_every_n_epochs)" in BASE_TRAINER_SRC
+    assert "and batch_idx == len(batches) - 1" in BASE_TRAINER_SRC
     assert "if global_step % save_every_n_steps == 0:" not in BASE_TRAINER_SRC
 
 

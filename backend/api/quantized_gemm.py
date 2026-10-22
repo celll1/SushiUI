@@ -1,8 +1,8 @@
 """Per-generation selection of the quantized-GEMM path (``quantized_gemm_mode``).
 
 Two process-level flags govern how ALREADY-quantized Linear weights are
-multiplied on the nine architectures whose loaders swap in the quantized
-Linear classes (``QUANTIZED_LINEAR_ARCHS`` below: Ideogram 4, Krea 2, Anima,
+multiplied on the architectures whose loaders swap in the quantized
+Linear classes (``QUANTIZED_LINEAR_ARCHS`` below: Iris-3B, Ideogram 4, Krea 2, Anima,
 FLUX.2, LTX-2.3, ACE-Step, Z-Image, MiniMax-H3, SenseNova -- the last two
 accept this parameter but their loaders pin every owned layer to the
 dequant path, so it is a no-op for them; see their ``ARCH_QUANT_POLICY``
@@ -200,6 +200,11 @@ def _dequant_cause(label: str, arch: Optional[str]) -> str:
                 f"The {fmt} W8A8 process flag is off: this request could not set it "
                 "(see the console for the setter failure)."
             )
+        elif arch == "iris_3b":
+            policy=("the saved packed-base adapter contract" if fmt=="INT8" else
+                    "the native E5M2 or saved packed-base adapter contract")
+            reasons.append(f"The {fmt} path is pinned to dequantized execution by {policy}; "
+                           "this is independent of the W8A8 switch and device capability.")
         else:
             reasons.append(
                 f"The {fmt} W8A8 flag is on and this is NOT a device or build "
@@ -221,7 +226,7 @@ def _dequant_cause(label: str, arch: Optional[str]) -> str:
 def report_quantized_gemm_outcome(
     mode: Optional[str], fp8_gemm_label: str, arch: Optional[str]
 ) -> Optional[str]:
-    """Warn when an explicit ``"w8a8"`` request did not actually run W8A8.
+    """Warn when an explicit mode cannot select the requested quantized operator.
 
     Called AFTER the generation, with the label
     ``generation_utils.extract_fp8_gemm_info`` already computed for the image
@@ -229,12 +234,12 @@ def report_quantized_gemm_outcome(
     witness (the flag can be on while the per-device probe rejected every
     scaling mode, in which case every layer ran the dequantized matmul).
 
-    Two degradations are reported:
+    Reported fallbacks:
 
     * the loaded checkpoint carries no quantized Linear layers at all (empty
       label), so the request was a no-op;
-    * the label resolved to a ``dequant`` stem (``dequant...`` for FP8,
-      ``int8_dequant...`` for INT8) on every owned module.
+    * a W8A8 request resolved to a ``dequant`` stem (FP8 or INT8);
+    * either explicit mode reached a fixed ConvRot/W4A8 operator.
 
     A MIXED checkpoint reports both stems joined with "+"; it counts as degraded
     only when NO stem is a ``w8a8`` one, since a file whose fp8 half ran W8A8
@@ -242,10 +247,14 @@ def report_quantized_gemm_outcome(
 
     Returns the warning message, or None. Never raises.
     """
-    if mode != "w8a8":
+    if mode not in VALID_MODES:
         return None
     try:
         label = (fp8_gemm_label or "").strip()
+        fixed = any(part.startswith(("w4a8_int8", "convrot_int8"))
+                    for part in label.split("+"))
+        if mode == "dequant" and not fixed:
+            return None
         if not label:
             if arch not in QUANTIZED_GEMM_ARCHS:
                 # Handled by arch_capabilities' unsupported-parameter warning;
@@ -256,14 +265,14 @@ def report_quantized_gemm_outcome(
                 f"'{arch}' checkpoint carries no weight-only quantized Linear "
                 "layers, so there is no quantized GEMM to select."
             )
-        elif any(part.startswith("w8a8") for part in label.split("+")):
+        elif mode == "w8a8" and any(part.startswith("w8a8") for part in label.split("+")):
             return None
         elif any(
             part.startswith(("w4a8_int8", "convrot_int8"))
             for part in label.split("+")
         ):
             message = (
-                "quantized_gemm_mode='w8a8' does not control this checkpoint's fixed "
+                f"quantized_gemm_mode={mode!r} does not control this checkpoint's fixed "
                 f"quantized operator (resolved path: {label}); its Comfy-Kitchen path runs "
                 "independently of the FP8/INT8 W8A8 toggle."
             )

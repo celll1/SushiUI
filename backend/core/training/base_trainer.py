@@ -14,9 +14,11 @@ Architecture:
 - Bucketing support for variable resolutions
 """
 
+import sys
 import os
 import torch
 import torch.nn.functional as F
+from contextlib import nullcontext
 from pathlib import Path
 from typing import Optional, Callable, Dict, Any, List, Mapping, Tuple, Union, Sequence
 from io import BytesIO
@@ -116,6 +118,18 @@ def _resolve_activation_dispatch_settings(
     explicit arguments remain the fallback for direct programmatic callers.
     """
     config = train_config or {}
+    from .activation_dispatch_config import validate_options
+    fallbacks = {
+        "activation_dispatch_enable": enable,
+        "activation_dispatch_allow_batch_reduction": allow_batch_reduction,
+        "activation_dispatch_margin_gb": margin_gb,
+        "activation_dispatch_seed_coef": seed_coef,
+        "activation_dispatch_residual_frac": residual_frac,
+        "activation_dispatch_threshold_mb": threshold_mb,
+        "activation_offload_transfer_mode": transfer_mode,
+        "activation_offload_pinned_budget_mb": pinned_budget_mb,
+    }
+    validate_options(fallbacks | dict(config))
     return {
         "enable": bool(config.get("activation_dispatch_enable", enable)),
         "allow_batch_reduction": bool(config.get(
@@ -1826,7 +1840,8 @@ def _list_checkpoint_entries(
             continue
         entries.append(p)
     for p in output_dir.glob("*_step_*.safetensors"):
-        if _is_shard_member(p.name) or _is_provisional_shard(p.name):
+        if (_is_shard_member(p.name) or _is_provisional_shard(p.name)
+                or p.name.endswith((".repa.safetensors", "_relora_base.safetensors"))):
             continue
         if _is_excluded(p.name):
             continue
@@ -1855,10 +1870,19 @@ def _checkpoint_member_files(entry_path: Path) -> List[Path]:
         return [path for path in entry_path.rglob("*") if path.is_file()]
 
     name = entry_path.name
+    projector=entry_path.parent/(_checkpoint_aux_base(entry_path)+".repa.safetensors")
     if not name.endswith(_INDEX_SUFFIX):
-        return [entry_path]
+        companion=entry_path.with_name(entry_path.stem+"_relora_base.safetensors")
+        files = [entry_path, companion] if companion.is_file() else [entry_path]
+        if projector.is_file():files.append(projector)
+        for suffix in ("_relora_bundle.json", "_control_bundle.json"):
+            manifest = entry_path.with_name(entry_path.stem + suffix)
+            if manifest.is_file():
+                files.append(manifest)
+        return files
 
     files: List[Path] = [entry_path]
+    if projector.is_file():files.append(projector)
     directory = entry_path.parent
     seen: set = set()
     try:
@@ -2406,15 +2430,8 @@ def _repa_pixel_cache_entries(size: int) -> int:
 
 
 def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
-    """Whether this run's forward folds the crop-decode auxiliary loss in.
-
-    ControlNet training answers False on every architecture: its forward is
-    ``BaseTrainer.train_step_controlnet``, which never calls
-    ``compute_crop_decode_loss``. Otherwise the run's own ArchHandler decides,
-    via ``consumes_crop_decode_loss``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
+    """Iris control dispatches native ops; SD-style control bypasses this producer."""
+    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
         return False
     arch_handler = getattr(trainer, "arch", None)
     if arch_handler is None:
@@ -2424,16 +2441,8 @@ def crop_decode_loss_is_consumed(trainer, arch_name: str) -> bool:
 
 
 def predicted_latent_is_supplied(trainer, arch_name: str) -> bool:
-    """Whether this run's forward reaches the producer of the diagnostics' x_0.
-
-    Same shape and same ControlNet caveat as ``crop_decode_loss_is_consumed``:
-    ``train_step_controlnet`` never calls ``compute_crop_decode_loss``, which is
-    the sole producer, so a ControlNet run answers False on every architecture.
-    Otherwise the run's own ArchHandler decides via
-    ``supplies_predicted_latent``; the registry is only the fallback for a
-    trainer that has not bound one yet.
-    """
-    if bool(getattr(trainer, "use_condition_images", False)):
+    """Iris control dispatches native ops; SD-style control bypasses this producer."""
+    if bool(getattr(trainer, "use_condition_images", False)) and arch_name != "iris_3b":
         return False
     arch_handler = getattr(trainer, "arch", None)
     if arch_handler is None:
@@ -2553,7 +2562,7 @@ class BaseTrainer(ABC):
         vae_dtype: str = "fp16",
         mixed_precision: bool = True,
         debug_vram: bool = False,
-        use_flash_attention: bool = False,
+        use_flash_attention: bool = _TRAINING_DEFAULTS["use_flash_attention"],
         attention_backend: Optional[str] = None,
         attention_impl: Optional[str] = None,
         min_snr_gamma: float = 5.0,
@@ -2569,7 +2578,7 @@ class BaseTrainer(ABC):
         image_encoder_lr: Optional[float] = None,  # Image Encoder (future T2I support)
         # Block Swap settings (training VRAM optimization)
         blocks_to_swap: int = 0,
-        use_pinned_memory: bool = False,
+        use_pinned_memory: bool = _TRAINING_DEFAULTS["use_pinned_memory"],
         # Per-bucket activation offload dispatcher (proactive, OOM-detection-free)
         activation_dispatch_enable: bool = _TRAINING_DEFAULTS["activation_dispatch_enable"],
         activation_dispatch_allow_batch_reduction: bool = _TRAINING_DEFAULTS[
@@ -2754,16 +2763,13 @@ class BaseTrainer(ABC):
         self.block_swap_h2d_only = bool(_tc.get("block_swap_h2d_only", False))
         self.block_swap_ring_size = int(_tc.get("block_swap_ring_size", 2))
 
-        # TREAD token routing (arXiv 2501.04765) — training-only, currently wired
-        # for the Anima DiT (other archs ignore self.tread_config). When enabled,
-        # the arch ops attach this dict to the transformer for each training
-        # forward (cleared for sampling). Default OFF (self.tread_config is None).
+        # Native Anima/Iris route a shared image-token subset during training.
         self.tread_config = None
-        if bool(_tc.get("tread_enable", False)):
+        if bool(_tc.get("tread_enable", _TRAINING_DEFAULTS["tread_enable"])):
             self.tread_config = {
-                "drop_ratio": float(_tc.get("tread_drop_ratio", 0.5)),
-                "start_block": int(_tc.get("tread_start_block", 2)),
-                "end_block": int(_tc.get("tread_end_block", 26)),
+                "drop_ratio": float(_tc.get("tread_drop_ratio", _TRAINING_DEFAULTS["tread_drop_ratio"])),
+                "start_block": int(_tc.get("tread_start_block", _TRAINING_DEFAULTS["tread_start_block"])),
+                "end_block": int(_tc.get("tread_end_block", _TRAINING_DEFAULTS["tread_end_block"])),
             }
             print(f"[TREAD] Token routing ENABLED: {self.tread_config} "
                   f"(training-only; sampling runs the full network)")
@@ -2774,14 +2780,9 @@ class BaseTrainer(ABC):
                 print("[TREAD] WARNING: torch_compile is on with routing - expect an "
                       "extra one-time recompile for the routed (reduced-token) shape.")
 
-        # Low-rate stochastic depth (per-batch block dropout) — training-only,
-        # currently wired for the Anima DiT (other archs ignore self.block_skip_config).
-        # Each step, eligible blocks (front/back, outside the protected middle span)
-        # are independently dropped with prob block_skip_rate; executed eligible
-        # blocks rescale their residual by 1/(1-rate). Sampling runs every block.
-        # Default OFF (self.block_skip_config is None).
+        # Native Anima/Iris drop eligible trunk blocks only during training.
         self.block_skip_config = None
-        _skip_rate = float(_tc.get("block_skip_rate", 0.0))
+        _skip_rate = float(_tc.get("block_skip_rate", _TRAINING_DEFAULTS["block_skip_rate"]))
         if _skip_rate > 0.0:
             # Cap the rate: high dropout on a pretrained DiT degrades quality fast.
             if _skip_rate > 0.35:
@@ -2791,8 +2792,8 @@ class BaseTrainer(ABC):
                 _skip_rate = 0.35
             self.block_skip_config = {
                 "skip_rate": _skip_rate,
-                "protect_start": int(_tc.get("block_skip_protect_start", 6)),
-                "protect_end": int(_tc.get("block_skip_protect_end", 22)),
+                "protect_start": int(_tc.get("block_skip_protect_start", _TRAINING_DEFAULTS["block_skip_protect_start"])),
+                "protect_end": int(_tc.get("block_skip_protect_end", _TRAINING_DEFAULTS["block_skip_protect_end"])),
             }
             print(f"[BlockSkip] Stochastic depth ENABLED: {self.block_skip_config} "
                   f"(training-only; sampling runs every block)")
@@ -2801,34 +2802,12 @@ class BaseTrainer(ABC):
                       "dropout - the skip pattern varies each step (dynamic control "
                       "flow), causing recompiles; prefer torch_compile=off.")
 
-        # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for
-        # LoRA fine-tuning. Skips the first `front` and last `back` transformer
-        # blocks; LoRA lives ONLY in the unskipped middle blocks. Each training
-        # step the arch ops attach this dict to the transformer, whose forward
-        # then (a) runs a no_grad full pass to capture the skipped spans' residual
-        # features Delta and (b) runs a gradient pass over ONLY the middle blocks,
-        # re-adding Delta at the span boundaries. Backprop flows only through the
-        # middle blocks, so the skipped blocks retain NO backward activations and
-        # hold NO optimizer state (frozen, no LoRA). Wired for the Anima DiT
-        # (anima_ops.py) and for LTX-2.3 video (ltx2_ops.py + the DUAL-stream
-        # fold in Ltx2BlockLoopWrapper._blockskip_forward, which folds BOTH the
-        # video and audio streams); other archs ignore self.blockskip_config.
-        # Default OFF.
+        # Folded spans carry detached residuals; skipped parameters remain owned.
         self.blockskip_config = None
-        if bool(_tc.get("blockskip_enable", False)):
+        if bool(_tc.get("blockskip_enable", _TRAINING_DEFAULTS["blockskip_enable"])):
             trainer_cls = type(self).__name__
-            # The skipped front/back blocks run ONLY inside the per-step no_grad
-            # precompute pass, so they retain NO backward activations (the memory
-            # saving) and receive NO gradient; the middle blocks run under grad and
-            # carry the training signal (LoRA adapters or full parameters). NOTE:
-            # the skipped blocks are NOT requires_grad_(False) / optimizer-excluded
-            # here — any adapter/params they own simply stay gradient-starved (they
-            # keep optimizer slots but never update). The fold is exact because both
-            # passes use identical (LoRA-active) weights, so the precomputed span
-            # residual equals what the full network would produce.
-            # ReLoRATrainer (subclass of LoRATrainer, exact name "ReLoRATrainer")
-            # and ControlNet are NOT supported.
-            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer"):
+            # Native Iris Control owns matching folded base/branch spans.
+            if trainer_cls not in ("LoRATrainer", "FullParameterTrainer", "Iris3BControlTrainer"):
                 raise ValueError(
                     "blockskip_enable is supported only for LoRA and full "
                     f"fine-tune training (trainer is {trainer_cls}). BlockSkip "
@@ -2836,15 +2815,14 @@ class BaseTrainer(ABC):
                     "blocks; ReLoRA and ControlNet are unsupported. Disable "
                     "blockskip_enable or switch to LoRA / full-parameter training."
                 )
-            _bs_front = int(_tc.get("blockskip_front", 4))
-            _bs_back = int(_tc.get("blockskip_back", 4))
+            _bs_front = int(_tc.get("blockskip_front", _TRAINING_DEFAULTS["blockskip_front"]))
+            _bs_back = int(_tc.get("blockskip_back", _TRAINING_DEFAULTS["blockskip_back"]))
             if _bs_front < 0 or _bs_back < 0:
                 raise ValueError(
                     f"blockskip_front/back must be >= 0 (got front={_bs_front}, "
                     f"back={_bs_back})."
                 )
-            # Mutual exclusion: these all rewrite the block loop / stream and cannot
-            # compose with BlockSkip's precompute+reconstruct.
+            # Folded spans cannot share token routing or stochastic depth.
             if self.tread_config is not None:
                 raise ValueError(
                     "blockskip_enable is mutually exclusive with tread_enable "
@@ -2855,7 +2833,13 @@ class BaseTrainer(ABC):
                     "blockskip_enable is mutually exclusive with block_skip_rate "
                     "(stochastic depth). Enable only one."
                 )
+            _folded_region_swap = False
             if self.blocks_to_swap > 0:
+                from core.model_loader import ModelLoader
+                if ModelLoader.detect_model_type(self.model_path) == "iris_3b":
+                    from core.models.iris_3b.partition_training import config_value
+                    _folded_region_swap = config_value(_tc,"training_enabled")
+            if self.blocks_to_swap > 0 and not _folded_region_swap:
                 raise ValueError(
                     "blockskip_enable requires blocks_to_swap=0. BlockSkip already "
                     "removes the skipped blocks from the backward graph; the "
@@ -2998,6 +2982,8 @@ class BaseTrainer(ABC):
         # existing `if self.use_flash_attention:` guard sites keep firing AND the
         # string selector (e.g. 'flash'/'sage') triggers them. sage is refused
         # per-hook by resolve_backend(mode=TRAINING) (R4 defense-in-depth).
+        self._attention_backend_requested = attention_backend
+        self._use_flash_attention_requested = use_flash_attention
         self.attention_backend = normalize_backend(
             attention_backend or ('flash' if use_flash_attention else 'native')
         )
@@ -3017,6 +3003,7 @@ class BaseTrainer(ABC):
         # consume self.attention_impl (conduit branch installs the conduit processors with
         # mode=TRAINING; diffusers branch keeps set_attention_backend). Ideogram4 remains on
         # diffusers dispatch (head_dim=256 rules out conduit-only backends) and ignores the flag.
+        self._attention_impl_requested = attention_impl
         if attention_impl is None:
             self.attention_impl = "diffusers" if self.resume_from_checkpoint else "conduit"
         else:
@@ -3026,7 +3013,6 @@ class BaseTrainer(ABC):
             _tc.get("tq_backward_mode"), resuming=bool(self.resume_from_checkpoint)
         )
         set_tq_backward_policy(self.tq_backward_mode)
-        self._persist_attention_impl()
         self.min_snr_gamma = min_snr_gamma
         # Hand-written YAML reaches the trainer without passing the Pydantic
         # request model, so the range is enforced here too.
@@ -3122,11 +3108,17 @@ class BaseTrainer(ABC):
         # the latent/text caching that setup_optimizer sits behind. The calls in
         # the two _setup_fused_* methods stay as the backstop.
         if self.use_grad_scaler and self.blocks_to_swap > 0:
-            _optimizer_type = str(self.config.get("optimizer", "adamw8bit")).lower()
+            _optimizer_type = str(self.config.get("optimizer", _TRAINING_DEFAULTS["optimizer"])).lower()
+            _iris_accumulated_adafactor = False
+            if _optimizer_type == 'adafactor' and not self.num_optimizer_groups:
+                from core.models.iris_3b.partition_memory import conventional_adafactor_requested
+                _iris_accumulated_adafactor = conventional_adafactor_requested(
+                    dict(self.config,optimizer=_optimizer_type,blocks_to_swap=self.blocks_to_swap,
+                        num_optimizer_groups=self.num_optimizer_groups),model_path=self.model_path)
             if self.num_optimizer_groups > 0:
                 refuse_grad_scaler_under_fused_path(
                     self, _optimizer_type, "fused optimizer groups")
-            elif _optimizer_type in FUSED_BACKWARD_OPTIMIZERS:
+            elif _optimizer_type in FUSED_BACKWARD_OPTIMIZERS and not _iris_accumulated_adafactor:
                 refuse_grad_scaler_under_fused_path(
                     self, _optimizer_type, "fused backward pass")
 
@@ -3156,9 +3148,9 @@ class BaseTrainer(ABC):
         # Opt-in torch.compile for DiT training. "off" (default) disables it;
         # any other value is a torch.compile mode string. Resolved/gated later
         # by _maybe_compile_transformer() (called once before the training loop).
-        _tc = self.config.get("torch_compile", "off")
+        _tc = self.config.get("torch_compile", _TRAINING_DEFAULTS["torch_compile"])
         self.torch_compile = str(_tc) if _tc not in (None, False) else "off"
-        self.torch_compile_dynamic = self.config.get("torch_compile_dynamic", None)
+        self.torch_compile_dynamic = self.config.get("torch_compile_dynamic", _TRAINING_DEFAULTS["torch_compile_dynamic"])
         self._transformer_compiled = False
 
         # Legacy dtype for compatibility
@@ -3355,6 +3347,7 @@ class BaseTrainer(ABC):
         # corruption fallback) has finished, the arch handler that owns the tap
         # is bound, and no optimizer exists yet.
         self._setup_repa()
+        self._persist_attention_impl()
 
     def _load_model_components(self):
         """Load model components (dispatcher for different model types)."""
@@ -3366,6 +3359,7 @@ class BaseTrainer(ABC):
         self.is_lens  = (model_type == "lens")
         self.is_ideogram4 = (model_type == "ideogram4")
         self.is_minit2i = (model_type == "minit2i")
+        self.is_iris_3b = (model_type == "iris_3b")
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
@@ -3390,7 +3384,10 @@ class BaseTrainer(ABC):
             minit2i_ops, krea2_ops, qwen_image_21_ops, flux2_ops, ltx2_ops, acestep_ops,
             minimax_h3_ops, sensenova_ops, sensenova_sdxl_chimera_ops, yue2_ops,
         )
-        if self.is_ming_image_01:
+        if self.is_iris_3b:
+            from core.training.ops import iris_3b_ops
+            iris_3b_ops.load_components(self)
+        elif self.is_ming_image_01:
             from core.training.ops import ming_image_01_ops
             ming_image_01_ops.load_components(self)
         elif self.is_yue2:
@@ -3535,14 +3532,14 @@ class BaseTrainer(ABC):
         block depth so the forward stashes the grad-connected image hidden state
         for the alignment loss.
         """
-        self.repa_enable = bool(self.config.get("repa_enable", False))
+        self.repa_enable = bool(self.config.get("repa_enable", _TRAINING_DEFAULTS["repa_enable"]))
         self.repa_target_source = str(
-            self.config.get("repa_target_source", "pixel") or "pixel").strip().lower()
+            self.config.get("repa_target_source", _TRAINING_DEFAULTS["repa_target_source"]) or "pixel").strip().lower()
         if self.repa_target_source not in ("pixel", "latent_stem"):
             raise ValueError(
                 f"Unknown repa_target_source={self.repa_target_source!r}; expected "
                 "'pixel' or 'latent_stem'")
-        self.repa_profile_steps = max(0, int(self.config.get("repa_profile_steps", 0) or 0))
+        self.repa_profile_steps = max(0, int(self.config.get("repa_profile_steps", _TRAINING_DEFAULTS["repa_profile_steps"]) or 0))
         self._repa_profile_calls = 0
         self._repa_profile_samples = []
         self._repa_profile_events = None
@@ -3565,9 +3562,9 @@ class BaseTrainer(ABC):
         # video archs held back, refuse here.
         tap = self.arch.repa_tap(self)
 
-        source = str(self.config.get("repa_encoder_source", "tagger") or "tagger").strip().lower()
-        tagger_dir = str(self.config.get("repa_tagger_model_dir", "") or "").strip()
-        siglip2_repo = str(self.config.get("repa_siglip2_repo", "") or "").strip()
+        source = str(self.config.get("repa_encoder_source", _TRAINING_DEFAULTS["repa_encoder_source"]) or "tagger").strip().lower()
+        tagger_dir = str(self.config.get("repa_tagger_model_dir", _TRAINING_DEFAULTS["repa_tagger_model_dir"]) or "").strip()
+        siglip2_repo = str(self.config.get("repa_siglip2_repo", _TRAINING_DEFAULTS["repa_siglip2_repo"]) or "").strip()
         if source == "tagger" and not tagger_dir:
             tagger_dir = self._discover_default_tagger_dir()
             print(f"{self.log_prefix} [REPA] auto-selected tagger dir: {tagger_dir}")
@@ -3605,13 +3602,13 @@ class BaseTrainer(ABC):
             )
             teacher_identity = teacher_content_identity(encoder)
             self.repa_latent_stem, self.repa_latent_stem_metadata = load_latent_stem(
-                self.config.get("repa_latent_stem_path", ""), vae=self.vae,
+                self.config.get("repa_latent_stem_path", _TRAINING_DEFAULTS["repa_latent_stem_path"]), vae=self.vae,
                 teacher_identity=teacher_identity, encoder_dim=enc_dim,
                 device=self.device, dtype=repa_dtype)
         else:
             self.repa_latent_stem = None
 
-        res_override = int(self.config.get("repa_encoder_resolution", 0) or 0)
+        res_override = int(self.config.get("repa_encoder_resolution", _TRAINING_DEFAULTS["repa_encoder_resolution"]) or 0)
         sized = [s for s in (res_override, native, declared_size) if s and s > 0]
         self.repa_size = sized[0] if sized else 384
         if not sized:
@@ -3622,15 +3619,15 @@ class BaseTrainer(ABC):
 
         hidden = tap.hidden_size
         depth = tap.depth
-        align = resolve_align_depth(self.config.get("repa_align_depth", -1), depth)
+        align = resolve_align_depth(self.config.get("repa_align_depth", _TRAINING_DEFAULTS["repa_align_depth"]), depth)
         if getattr(self.arch, "consumes_block_loop_features", False):
             # Only worth checking where the architecture's forward reads these:
             # elsewhere the config keys are built and then ignored, so refusing
             # on them would reject a run that used to train.
             assert_repa_depth_compatible(self, align, depth)
         self.repa_align_depth = align
-        self.repa_weight = float(self.config.get("repa_weight", 0.5))
-        self.repa_proj_lr_factor = float(self.config.get("repa_proj_lr_factor", 1.0))
+        self.repa_weight = float(self.config.get("repa_weight", _TRAINING_DEFAULTS["repa_weight"]))
+        self.repa_proj_lr_factor = float(self.config.get("repa_proj_lr_factor", _TRAINING_DEFAULTS["repa_proj_lr_factor"]))
 
         self.repa_projector = RepaProjector(hidden, enc_dim).to(
             device=self.device, dtype=PROJECTOR_PARAM_DTYPE)
@@ -3639,14 +3636,16 @@ class BaseTrainer(ABC):
         self._repa_tap_module = tap.module
         self._repa_moved = True
 
-        # Resume: load a sibling projector saved next to the base checkpoint, if present
-        # (dims must match the current encoder/variant; otherwise keep the fresh head).
+        # Iris refuses corrupt or incompatible projector payloads.
         try:
             sib = self._repa_resume_sidecar_path()
             if sib is not None:
                 if os.path.isfile(sib):
                     from safetensors.torch import load_file as _load_file
-                    self.repa_projector.load_state_dict(_load_file(sib))
+                    projector_state = _load_file(sib)
+                    if getattr(self,"is_iris_3b",False) and any(not torch.isfinite(value).all() for value in projector_state.values()):
+                        raise ValueError("saved projector contains nonfinite tensors")
+                    self.repa_projector.load_state_dict(projector_state)
                     print(f"{self.log_prefix} [REPA] resumed projector from {sib}")
                 else:
                     # Silence here used to mean a sharded resume threw away a
@@ -3654,6 +3653,10 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [REPA] no projector beside the base "
                           f"({sib}); starting from a fresh head")
         except Exception as _e:
+            if getattr(self,"is_iris_3b",False):
+                writer=getattr(self,"writer",None)
+                if writer is not None:writer.close()
+                raise ValueError(f"Iris REPA projector restore failed: {_e}") from _e
             print(f"{self.log_prefix} [REPA] projector resume skipped (using fresh head): {_e}")
 
         site = f" ({tap.site_labels[align]})" if align < len(tap.site_labels) else ""
@@ -3668,6 +3671,14 @@ class BaseTrainer(ABC):
     def _repa_resume_sidecar_path(self) -> Optional[str]:
         """Projector state for a resume checkpoint or step-zero warm start."""
         model_path = str(getattr(self, "model_path", "") or "")
+        resume = getattr(self, "resume_from_checkpoint", None)
+        if (resume and getattr(self, "_manages_own_resume", False)
+                and hasattr(self, "lora_layers")):
+            from core.training.lora_trainer import resolve_lora_resume_checkpoint
+            checkpoint = resolve_lora_resume_checkpoint(self, resume)
+            if checkpoint is None:
+                return None
+            model_path = str(checkpoint)
         if not model_path:
             return None
         from core.training.repa import repa_sidecar_path
@@ -4014,6 +4025,10 @@ class BaseTrainer(ABC):
                 ow, oh = item.get("width", 1024), item.get("height", 1024)
             reference_images = item.get("reference_images", [])
             has_reference = len(reference_images) > 0
+            forced_bucket = None
+            if getattr(self, "is_iris_3b", False) and getattr(self, "_iris_priority_config", None) is not None:
+                from core.training.priority_training import select_priority_bucket
+                forced_bucket = select_priority_bucket(bucket_manager, item["image_path"], ow, oh)
             _, image_info = bucket_manager.assign_image_to_bucket(
                 image_path=item["image_path"],
                 width=ow, height=oh,
@@ -4022,6 +4037,7 @@ class BaseTrainer(ABC):
                 has_reference=has_reference,
                 reference_images=reference_images if reference_images else None,
                 item_metadata=self._sensenova_bucket_metadata(item),
+                forced_bucket=forced_bucket,
             )
             if item.get("_ve_reconstruction_mode"):
                 image_info["_ve_reconstruction_mode"] = True
@@ -4044,6 +4060,12 @@ class BaseTrainer(ABC):
             multi_resolution_mode=live_manager.multi_resolution_mode,
             separate_by_reference=live_manager.separate_by_reference,
         )
+        priority_config = getattr(self, "_iris_priority_config", None)
+        if getattr(self, "is_iris_3b", False) and priority_config is not None:
+            from core.training.priority_training import build_bucketed_priority_epoch
+            prepared = self._prepare_iris_priority_items(all_items, tmp, 0)
+            return len(build_bucketed_priority_epoch(
+                prepared, priority_config, batch_size, tmp, shuffle=False))
         _rng = _random.Random(0)  # isolated: never touches the global shuffle RNG
         counts = {}
         for item, dataset in all_items:
@@ -4250,6 +4272,27 @@ class BaseTrainer(ABC):
         return annotate_datasets(datasets, profile=self.ming_image_01_components.artifact.profile,
             progress_callback=progress_callback, stop_check=self._check_stop_requested,
             validation_cache_path=None if output_dir is None else Path(output_dir)/".dataset_cache"/"ming_preflight_sizes_v1.json")
+
+    def _prepare_iris_priority_items(self, pairs, bucket_manager, epoch):
+        from core.training.priority_training import select_priority_bucket
+        prepared = []
+        for item, dataset in pairs:
+            copy = dict(item)
+            self._seed_orig_size_from_db(item)
+            ow, oh = self._get_original_size_for_item(item)
+            if self.crop_planner is not None:
+                spec = self.crop_planner.spec_for(epoch, item["image_path"], ow, oh)
+                width, height = spec.bucket_w, spec.bucket_h
+                copy["_crop_spec"] = spec
+            else:
+                bucket = select_priority_bucket(bucket_manager, item["image_path"], ow, oh)
+                width, height = bucket.width, bucket.height
+            if (width, height) in self._unfittable_buckets:
+                continue
+            copy["width"], copy["height"] = width, height
+            copy["bucket_width"], copy["bucket_height"] = width, height
+            prepared.append((copy, dataset))
+        return prepared
 
     def _prepare_epoch_items(self, datasets, epoch, run_id, bucket_manager, base_resolutions):
         """Materialize one epoch's ``[(item, dataset)]`` and re-establish the invariants
@@ -4474,6 +4517,7 @@ class BaseTrainer(ABC):
         self.is_lens  = (model_type == "lens")
         self.is_ideogram4 = (model_type == "ideogram4")
         self.is_minit2i = (model_type == "minit2i")
+        self.is_iris_3b = (model_type == "iris_3b")
         self.is_krea2 = (model_type == "krea2")
         self.is_qwen_image_21 = (model_type == "qwen_image_21")
         self.is_ming_image_01 = (model_type == "ming_image_01")
@@ -4484,6 +4528,12 @@ class BaseTrainer(ABC):
         self.is_sensenova_sdxl_chimera = (model_type == "sensenova_sdxl_chimera")
         self.is_yue2 = (model_type == "yue2")
         self.is_sdxl = False
+
+        if self.is_iris_3b:
+            self.model_path = checkpoint_path
+            from core.training.ops import iris_3b_ops
+            iris_3b_ops.load_components(self,resuming=True)
+            return
 
         if self.is_ideogram4:
             self.model_path = checkpoint_path
@@ -5077,17 +5127,15 @@ class BaseTrainer(ABC):
             with open(config_path, "r", encoding="utf-8") as f:
                 cfg = yaml.safe_load(f)
             train = cfg["config"]["process"][0]["train"]
-            if (
-                train.get("attention_impl") == self.attention_impl
-                and train.get("tq_backward_mode") == self.tq_backward_mode
-            ):
+            resolved={"attention_impl":self.attention_impl,"tq_backward_mode":self.tq_backward_mode}
+            if getattr(self,"is_iris_3b",False):
+                resolved.update(attention_backend=self.attention_backend,
+                                use_flash_attention=self.use_flash_attention)
+            if all(train.get(key)==value for key,value in resolved.items()):
                 return
-            train["attention_impl"] = self.attention_impl
-            train["tq_backward_mode"] = self.tq_backward_mode
+            train.update(resolved)
             with open(config_path, "w", encoding="utf-8") as f:
                 yaml.safe_dump(cfg, f, sort_keys=False, allow_unicode=True)
-            # log_prefix is assigned later in __init__; this method runs before that,
-            # so use a safe fallback to avoid an AttributeError masking the real work.
             _lp = getattr(self, "log_prefix", "[Trainer]")
             print(
                 f"{_lp} Persisted attention_impl='{self.attention_impl}', "
@@ -5322,39 +5370,11 @@ class BaseTrainer(ABC):
         return result
 
     def _warn_unused_loss_weighting_keys(self, arch_name: str) -> None:
-        """Warn once, in a single block, about configured loss-weighting keys
-        that this run will not read.
-
-        Consumption is verified against the actual op-dispatch code, not
-        inferred:
-          - min_snr_gamma: read only in ops/sd_sdxl_ops.py (sd15, sdxl), gated
-            on prediction_target == "epsilon". BaseTrainer.train_step_controlnet
-            (ControlNet training, self.use_condition_images) reads it too, for
-            every architecture ControlNetTrainer supports (sd15, sdxl, zimage,
-            flux2), with the same prediction_target == "epsilon" gate. No other
-            op module references min_snr_gamma.
-          - snr_regularization_loss / energy_regularization_loss: read only in
-            ops/sd_sdxl_ops.py, ops/flux2_ops.py, ops/zimage_ops.py (sd15, sdxl,
-            flux2, zimage). train_step_controlnet never reads either attribute,
-            so ControlNet training does not consume them on any architecture.
-          - reconstruction_loss_weight: per-arch consumption is declared by
-            ArchHandler.consumes_reconstruction_loss_weight, not listed here
-            (unused_loss_regularization_warning_test.py pins each declaration
-            against the arch's ops module). train_step_controlnet never reads
-            it, so a ControlNet run drops it on every architecture.
-          - crop_decode_loss_weight: same shape, declared by
-            ArchHandler.consumes_crop_decode_loss and decided by
-            crop_decode_loss_is_consumed(), which the "Crop decode auxiliary
-            loss: ENABLED" line in train() reads too so the two cannot disagree.
-        This function only prints; it does not alter self.min_snr_gamma,
-        self.snr_regularization_loss, self.energy_regularization_loss,
-        self.reconstruction_loss_weight, or self.crop_decode_loss_*, so loss
-        computation is unaffected either way.
-        """
+        """Report actual loss consumption; Iris control uses the native RGB ops."""
         use_condition_images = bool(getattr(self, "use_condition_images", False))
         prediction_target = getattr(self, "prediction_target", "epsilon")
         min_snr_archs = {"sd15", "sdxl", "zimage", "flux2"} if use_condition_images else {"sd15", "sdxl"}
-        regularization_archs = set() if use_condition_images else {"sd15", "sdxl", "flux2", "zimage"}
+        regularization_archs = {"iris_3b"} if use_condition_images else {"sd15", "sdxl", "flux2", "zimage", "iris_3b"}
 
         unused = []
         if self.min_snr_gamma > 0:
@@ -5372,14 +5392,14 @@ class BaseTrainer(ABC):
                 )
         if getattr(self, "snr_regularization_loss", None) is not None and arch_name not in regularization_archs:
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
             unused.append(f"snr_regularization_* (regularization_type=snr): {reason}")
         if getattr(self, "energy_regularization_loss", None) is not None and arch_name not in regularization_archs:
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
@@ -5390,10 +5410,10 @@ class BaseTrainer(ABC):
             if arch_handler is None:
                 from core.training.arch import ARCH_REGISTRY
                 arch_handler = ARCH_REGISTRY.get(arch_name)
-            if use_condition_images:
+            if use_condition_images and arch_name != "iris_3b":
                 unused.append(
                     f"reconstruction_loss_weight={recon_weight}: not read by ControlNet "
-                    f"training (train_step_controlnet) on any architecture"
+                    f"training (train_step_controlnet) on this architecture"
                 )
             elif not getattr(arch_handler, "consumes_reconstruction_loss_weight", False):
                 unused.append(
@@ -5404,7 +5424,7 @@ class BaseTrainer(ABC):
         if (bool(getattr(self, "crop_decode_loss_enable", False)) and crop_weight > 0
                 and not crop_decode_loss_is_consumed(self, arch_name)):
             reason = (
-                "not read by ControlNet training (train_step_controlnet) on any architecture"
+                "not read by ControlNet training (train_step_controlnet) on this architecture"
                 if use_condition_images
                 else f"not read by architecture '{arch_name or 'unknown'}'"
             )
@@ -5612,6 +5632,24 @@ class BaseTrainer(ABC):
             "state": list(random_state[1]),
             "gauss_next": random_state[2],
         }
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.reference_resume import STATE_KEY, capture as capture_reference
+            reference_resume = capture_reference(self)
+            if reference_resume is not None:
+                state_serializable[STATE_KEY] = reference_resume
+            if self.config.get("training_method") == "controlnet":
+                state_serializable["iris_control_condition_seed"] = self.run_seed
+            outer_rng=getattr(self,"_occurrence_outer_rng",None)
+            live_random = outer_rng["python"] if outer_rng is not None else random.getstate()
+            state_serializable["iris_step_python_random_state"] = {
+                "version": live_random[0], "state": list(live_random[1]),
+                "gauss_next": live_random[2],
+            }
+            from core.models.iris_3b.training_rng import capture
+            state_serializable["iris_stochastic_rng_state"] = (
+                dict(version=1,cpu=outer_rng['cpu'].tolist(),
+                     cuda=outer_rng['cuda'].tolist() if outer_rng['cuda'] is not None else None)
+                if outer_rng is not None else capture(self.device))
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -5625,6 +5663,15 @@ class BaseTrainer(ABC):
                 self._concept_exposure.publish(wait=True)
             except OSError as exc:
                 print(f"{self.log_prefix} WARNING: Failed to publish concept exposure: {exc}")
+
+    def _resume_sidecar_path(self, step: int, suffix: str) -> Path:
+        """Explicit Iris checkpoints own their sidecars across output directories."""
+        selected = getattr(self, "resume_from_checkpoint", None)
+        if getattr(self, "is_iris_3b", False) and selected:
+            entry = Path(selected)
+            if entry.is_file() and _checkpoint_step_from_name(entry.name) == step:
+                return entry.parent / f"{_checkpoint_aux_base(entry)}{suffix}"
+        return self.output_dir / f"{self.run_name}_step_{step:06d}{suffix}"
 
     def load_training_state(self, step: int) -> Optional[dict]:
         """
@@ -5642,19 +5689,22 @@ class BaseTrainer(ABC):
         import re
 
         # Try new naming format first (consistent with model checkpoint)
-        state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_state.json"
+        state_file = self._resume_sidecar_path(step, "_state.json")
 
         # Fallback to old naming format (short name, no leading zeros) for backward compatibility
         if not state_file.exists():
             match = re.match(r'\d{8}_\d{6}_([a-f0-9]+)', self.run_name)
             if match:
                 short_name = match.group(1)
-                state_file_legacy = self.output_dir / f"{short_name}_step_{step}_state.json"
+                state_file_legacy = state_file.parent / f"{short_name}_step_{step}_state.json"
                 if state_file_legacy.exists():
                     state_file = state_file_legacy
                     print(f"{self.log_prefix} Using legacy training state file: {state_file.name}")
 
         if not state_file.exists():
+            if getattr(self, "is_iris_3b", False):
+                from core.models.iris_3b.reference_resume import validate as validate_reference_resume
+                validate_reference_resume(self, None)
             print(f"{self.log_prefix} No training state file found: {state_file.name}")
             from core.rewiring.transition import guard_resume
             guard_resume(self, None)
@@ -5675,6 +5725,9 @@ class BaseTrainer(ABC):
         guard_resume_state(self, state)
         from core.rewiring.transition import guard_resume
         guard_resume(self, state)
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.reference_resume import validate as validate_reference_resume
+            validate_reference_resume(self, state)
 
         # Captured here rather than in train()'s two resume branches: both call
         # this, and both then reach the fast-forward through the same helper.
@@ -5907,14 +5960,14 @@ class BaseTrainer(ABC):
             return False
 
         # Try new naming format first (consistent with model checkpoint)
-        optimizer_file = self.output_dir / f"{self.run_name}_step_{step:06d}_optimizer.pt"
+        optimizer_file = self._resume_sidecar_path(step, "_optimizer.pt")
 
         # Fallback to old naming format (short name, no leading zeros) for backward compatibility
         if not optimizer_file.exists():
             match = re.match(r'\d{8}_\d{6}_([a-f0-9]+)', self.run_name)
             if match:
                 short_name = match.group(1)
-                optimizer_file_legacy = self.output_dir / f"{short_name}_step_{step}_optimizer.pt"
+                optimizer_file_legacy = optimizer_file.parent / f"{short_name}_step_{step}_optimizer.pt"
                 if optimizer_file_legacy.exists():
                     optimizer_file = optimizer_file_legacy
                     print(f"{self.log_prefix} Using legacy optimizer state file: {optimizer_file.name}")
@@ -7069,13 +7122,17 @@ class BaseTrainer(ABC):
             marker = f"_step_{int(step):06d}"
             after_entries = set(self.output_dir.iterdir()) if self.output_dir.exists() else set()
             new_entries = [p for p in (after_entries - before_entries) if marker in p.name]
-            aux_markers = ("_optimizer.pt", "_state.json", "_gradients.pt", EMA_ENTRY_MARKER, "vision_encoder")
+            aux_markers = ("_optimizer.pt", "_state.json", "_gradients.pt", ".repa.safetensors", "_control_bundle.json", EMA_ENTRY_MARKER, "vision_encoder")
             primary = [p for p in new_entries if not any(m in p.name for m in aux_markers)]
             if not primary:
                 return
 
             index_entries = [p for p in primary if p.name.endswith(_INDEX_SUFFIX)]
-            entry_path = index_entries[0] if index_entries else primary[0]
+            candidates = [path for path in primary
+                          if not path.name.endswith(("_relora_base.safetensors", "_relora_bundle.json"))]
+            if not candidates:
+                return
+            entry_path = index_entries[0] if index_entries else candidates[0]
             if entry_path.is_dir():
                 size = sum(f.stat().st_size for f in entry_path.rglob("*") if f.is_file())
             else:
@@ -7179,6 +7236,19 @@ class BaseTrainer(ABC):
                 continue
             print(f"{self.log_prefix} Removing partial save artefact: {path.name}")
             self._safe_unlink(path)
+
+    def _try_transactional_interrupted_save(self, step, epoch, batch_idx, multi_noise_timesteps):
+        writer = getattr(self, '_interrupted_checkpoint_bundle_writer', None)
+        if writer is None:
+            return None
+        try:
+            self._abort_layer_offload_step()
+            writer(step, epoch, batch_idx, multi_noise_timesteps, save_kind="interrupted")
+            return True, True, True
+        except Exception as error:
+            print(f"{self.log_prefix} Interrupted bundle save failed: {error}")
+            self._delete_partial_step_artifacts(step)
+            return False, False, False
 
     def _save_checkpoint_bundle(self, step: int, epoch: int, batch_idx: int,
                                 multi_noise_timesteps: int,
@@ -7674,20 +7744,10 @@ class BaseTrainer(ABC):
     def _maybe_build_grad_t_cos_probe(self, timestep_sampler,
                                       multi_noise_timesteps: int,
                                       batch_size: int = 1) -> None:
-        """Arm the noisy-vs-clean gradient cosine probe, if the config asks for it.
-
-        Answers one question the measured gradient NORMS cannot: are the two
-        ends of the timestep range merely different, or do they disagree? That
-        decides whether the negative-transfer literature (Min-SNR's multi-task
-        framing, timestep clustering, per-interval experts, PCGrad) applies here
-        at all, or whether this is purely a variance problem that stratified
-        sampling already addresses.
-
-        Requires the fused backward path, which is where the gradient is
-        observable: it is cleared per parameter inside the hook, so there is no
-        later point at which both buckets' gradients exist. That is also the
-        SenseNova full-fine-tune contract, which is the run this exists for.
-        """
+        """Build an opt-in MNT diagnostic before gradients are accumulated or cleared."""
+        previous = getattr(self, "_grad_t_cos_probe", None)
+        if previous is not None:
+            previous.close()
         self._grad_t_cos_probe = None
         if not self.config.get(
             "grad_timestep_cosine_probe",
@@ -7705,19 +7765,12 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} grad_timestep_cosine_probe needs batch_size=1 "
                   f"(a batch's items have different timesteps); disabled")
             return
-        if not getattr(self, "use_fused_backward", False):
-            print(f"{self.log_prefix} grad_timestep_cosine_probe needs the fused "
-                  f"backward path (the gradient is cleared per parameter inside "
-                  f"the hook); disabled")
-            return
         try:
             split = float(timestep_sampler.icdf(torch.tensor([0.5])).item())
         except Exception:
             split = 0.5
         try:
             from .probes.grad_timestep_cosine import GradTimestepCosineProbe
-
-            from .optimizers.fused_grad_norm import attach_grad_observer
 
             self._grad_t_cos_probe = GradTimestepCosineProbe(
                 t_split=split,
@@ -7726,38 +7779,43 @@ class BaseTrainer(ABC):
                     _TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"])),
                 components=self._grad_t_cos_components(),
             )
-            # Every optimizer, not just self.optimizer: under fused optimizer
-            # groups each one owns a slice of the parameters and runs its own
-            # hooks, so attaching to the first would silently sketch 1/N of the
-            # gradient.
-            attached = 0
-            for optimizer in all_optimizers(self):
-                attach_grad_observer(optimizer, self._grad_t_cos_probe)
-                attached += 1
+            optimizers = all_optimizers(self)
+            if getattr(self, "use_fused_backward", False) or getattr(self, "fused_optimizer_groups", None) is not None:
+                for optimizer in optimizers:
+                    self._grad_t_cos_probe.attach_fused(optimizer)
+                attached = len(optimizers)
+                path = "fused optimizers"
+            else:
+                parameters = [p for optimizer in optimizers for group in optimizer.param_groups for p in group["params"]]
+                attached = self._grad_t_cos_probe.attach_ordinary(parameters)
+                path = "ordinary gradient hooks"
             print(f"{self.log_prefix} grad_timestep_cosine_probe armed: split at "
-                  f"t={split:.4f} (the sampler's median), sketch dim "
-                  f"{self._grad_t_cos_probe.k}, attached to {attached} optimizer(s)")
+                  f"t={split:.4f}, sketch dim {self._grad_t_cos_probe.k}, "
+                  f"attached to {attached} {path}")
         except Exception as exc:
             print(f"{self.log_prefix} grad_timestep_cosine_probe failed to arm "
                   f"({exc}); continuing without it")
+            if self._grad_t_cos_probe is not None:
+                self._grad_t_cos_probe.close()
             self._grad_t_cos_probe = None
 
     def _grad_t_cos_components(self) -> Dict[int, str]:
-        """``id(param) -> component`` for the probe's per-branch cosines.
-
-        Reuses the adapter's own classification -- the same one
-        ``_calculate_grad_norms`` consults -- rather than re-deriving it from
-        parameter names, which is what mis-binned every architecture whose keys
-        are plain module paths (SenseNova among them). Mapped through
-        ``grad_norm_bucket`` so the metric names match the grad-norm slots the
-        chart already uses ('unet' for the generation half, 'te1' for
-        SenseNova's understanding half).
-        """
+        """Use the existing full/LoRA and optimizer ownership classifications."""
+        raw = {}
         try:
-            raw = self._full_parameter_grad_components() or {}
-            return {key: grad_norm_bucket(value) for key, value in raw.items()}
+            raw.update(self._full_parameter_grad_components() or {})
         except Exception:
-            return {}
+            pass
+        components = getattr(self, "lora_components", {})
+        for name, layer in getattr(self, "lora_layers", {}).items():
+            for parameter in layer.parameters():
+                if parameter.requires_grad:
+                    raw[id(parameter)] = components.get(name)
+        for optimizer in all_optimizers(self):
+            for group in optimizer.param_groups:
+                for parameter in group["params"]:
+                    raw.setdefault(id(parameter), group.get("component"))
+        return {key: grad_norm_bucket(value) for key, value in raw.items()}
 
     def _stratified_mnt_timesteps(self, timestep_sampler, multi_noise_timesteps: int,
                                   batch_size: int, global_step: int = 0,
@@ -8507,6 +8565,7 @@ class BaseTrainer(ABC):
         ("optimizer_schedule_free_r", 0.0),
         ("optimizer_schedule_free_weight_lr_power", 2.0),
         ("optimizer_use_radam", False),
+        ("optimizer_state_host_resident", _TRAINING_DEFAULTS["optimizer_state_host_resident"]),
     )
 
     def _ringbuffer_optimizer_kwargs(self) -> Dict[str, Any]:
@@ -8692,6 +8751,18 @@ class BaseTrainer(ABC):
             total_steps: Total training steps
         """
         from core.training.adapters.base_adapter import resolve_component_lr
+        _iris_conventional_adafactor = False
+        if getattr(self,'is_iris_3b',False):
+            from core.models.iris_3b.partition_memory import hybrid_swap_enabled,conventional_adafactor_requested
+            _iris_conventional_adafactor = conventional_adafactor_requested(
+                dict(self.config,optimizer=optimizer_type,blocks_to_swap=self.blocks_to_swap,
+                    num_optimizer_groups=self.num_optimizer_groups),
+                topology=getattr(self.transformer,'_residual_unet_spec',None))
+            if hybrid_swap_enabled(dict(self.config,blocks_to_swap=self.blocks_to_swap),
+                    getattr(self.transformer,'_residual_unet_spec',None)):
+                if (self.num_optimizer_groups or optimizer_type.lower() in self._BLOCK_SWAP_UNSUPPORTED_OPTIMIZERS
+                        or optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS and not _iris_conventional_adafactor):
+                    raise ValueError('Iris hybrid Block Swap requires a conventional CPU-capable optimizer and zero groups')
 
         param_groups = self.setup_trainable_parameters()
 
@@ -8914,7 +8985,7 @@ class BaseTrainer(ABC):
                         f"(3) disable Block Swap (blocks_to_swap=0)"
                     )
 
-                if getattr(self, "use_ema", False):
+                if getattr(self, "use_ema", False) and not self._supports_fused_ema():
                     raise NotImplementedError(
                         "use_ema is not yet supported together with Block Swap + Fused "
                         "Optimizer Groups (num_optimizer_groups>0). The EMA update is "
@@ -8927,8 +8998,8 @@ class BaseTrainer(ABC):
 
                 # Fused optimizer groups: works with non-8bit optimizers only
                 self._setup_fused_optimizer_groups(optimizer_type, total_steps, lr_scheduler_type)
-            elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS:
-                if getattr(self, "use_ema", False):
+            elif optimizer_type.lower() in FUSED_BACKWARD_OPTIMIZERS and not _iris_conventional_adafactor:
+                if getattr(self, "use_ema", False) and not self._supports_fused_ema():
                     raise NotImplementedError(
                         "use_ema is not yet supported together with the fused backward "
                         "pass (Block Swap + Adafactor/AdamW8bit/ring-buffer optimizers). "
@@ -9179,11 +9250,16 @@ class BaseTrainer(ABC):
         if factor is None:
             factor = TRAINING_DEFAULTS["grad_spike_log_factor"]
         factor = float(factor or 0.0)
-        if factor <= 0:
+        probe = bool(config.get("per_parameter_grad_probe",
+                                TRAINING_DEFAULTS["per_parameter_grad_probe"]))
+        if factor <= 0 and not probe:
             self._grad_spike_log = None
             return
         self._grad_spike_log = GradSpikeLog(self.output_dir, factor,
                                             log_prefix=self.log_prefix)
+        if factor <= 0:
+            print(f"{self.log_prefix} Per-parameter probe logging enabled; spike logging disabled")
+            return
         print(f"{self.log_prefix} Gradient spike log: a step whose gradient norm "
               f"exceeds {factor:g}x the trailing median is recorded with its "
               f"batch in {self._grad_spike_log.path.name}")
@@ -9204,19 +9280,23 @@ class BaseTrainer(ABC):
             baseline = log.baseline() if log is not None and log.enabled else None
             spike = (baseline is not None and baseline > 0 and grad_norm is not None
                      and float(grad_norm) > baseline * log.factor)
-            probe_sample = (clipper is not None and clipper.monitor_only
-                            and step % 10 == 0)
+            config = getattr(self, "config", None) or {}
+            probe_sample = (clipper is not None and step % 10 == 0
+                            and (clipper.monitor_only or config.get("per_parameter_grad_probe",
+                                 _TRAINING_DEFAULTS["per_parameter_grad_probe"])))
             summary = (clipper.take_step_summary(include_topk=spike or probe_sample)
                        if clipper is not None else None)
             if summary is not None and summary.get("clipped_parameters", 0):
                 self._clipped_steps = getattr(self, "_clipped_steps", 0) + 1
-            if log is None or not log.enabled:
+            if log is None:
                 return
             if probe_sample and summary is not None:
                 top = summary.get("pre_clip_top_parameters")
                 if top:
                     log.record_probe(step=step, grad_norm=grad_norm,
                                      timesteps=timesteps, top=top)
+            if not log.enabled:
+                return
             record = log.observe(
                 grad_norm, step=step, epoch=epoch, loss=loss,
                 learning_rate=learning_rate, batch=batch, timesteps=timesteps,
@@ -9546,7 +9626,12 @@ class BaseTrainer(ABC):
         group_kwargs: Dict[str, Any] = {}
         if "lion" in optimizer_type.lower():
             group_kwargs["lion_betas"] = (hyper["beta1"], hyper["beta2"])
+        iris_partitions = None
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_memory import optimizer_partitions
+            iris_partitions = optimizer_partitions(self, trainable_params)
         optimizers = create_optimizer_groups(
+            parameter_partitions=iris_partitions,
             params=trainable_params,
             optimizer_type=optimizer_type,
             num_groups=self.num_optimizer_groups,
@@ -9588,7 +9673,12 @@ class BaseTrainer(ABC):
         setup_fused_grad_norm(self, optimizers)
         setup_fused_grad_clip(self, optimizers)
 
+        expected_parameters = None
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_memory import expected_group_parameters
+            expected_parameters = lambda parameters: expected_group_parameters(self, parameters)
         self.fused_optimizer_groups = FusedOptimizerGroups(
+            expected_parameter_ids=expected_parameters,
             optimizers=optimizers,
             # No clipping: the hook's clip is per parameter, which is not the
             # global-norm clip max_grad_norm names. _warn_grad_clipping_ignored_
@@ -9657,10 +9747,10 @@ class BaseTrainer(ABC):
           update); "cuda" keeps the shadow on the parameter's own device
           (no sync, costs ~one extra copy of the trainable params in VRAM).
         """
-        self.use_ema = bool(self.config.get("use_ema", False))
-        self.ema_decay = float(self.config.get("ema_decay", 0.9999))
-        self.ema_update_every = max(1, int(self.config.get("ema_update_every", 1)))
-        ema_device = str(self.config.get("ema_device", "cpu")).lower()
+        self.use_ema = bool(self.config.get("use_ema", _TRAINING_DEFAULTS["use_ema"]))
+        self.ema_decay = float(self.config.get("ema_decay", _TRAINING_DEFAULTS["ema_decay"]))
+        self.ema_update_every = max(1, int(self.config.get("ema_update_every", _TRAINING_DEFAULTS["ema_update_every"])))
+        ema_device = str(self.config.get("ema_device", _TRAINING_DEFAULTS["ema_device"])).lower()
         self.ema_device = ema_device if ema_device in ("cpu", "cuda") else "cpu"
         self.ema_shadow: Dict[str, torch.Tensor] = {}
         self._ema_param_order: List[Tuple[str, torch.Tensor]] = []
@@ -9703,6 +9793,9 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Weight EMA enabled: decay={self.ema_decay}, "
               f"update_every={self.ema_update_every}, shadow_device={self.ema_device}, "
               f"{len(self._ema_param_order)} tensors ({format_param_count(n_params)} params)")
+
+    def _supports_fused_ema(self):
+        return False
 
     def _update_ema(self):
         """Update the EMA shadow in-place after an optimizer.step().
@@ -9769,7 +9862,7 @@ class BaseTrainer(ABC):
         """
         if not getattr(self, "use_ema", False):
             return False
-        ema_state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_ema_state.pt"
+        ema_state_file = self._resume_sidecar_path(step, "_ema_state.pt")
         if not ema_state_file.exists():
             from core.rewiring.transition import model_receipt
             if model_receipt(self) is not None:
@@ -9780,14 +9873,15 @@ class BaseTrainer(ABC):
         try:
             saved = torch.load(ema_state_file, map_location="cpu")
             shadow = saved.get("shadow", {}) if isinstance(saved, dict) else {}
+            # Older states have no counter; their checkpoint step approximates cadence.
+            counter = saved.get("step_counter", step) if isinstance(saved, dict) else step
+            if type(counter) is not int or counter < 0:
+                raise ValueError("EMA state has an invalid update counter")
+            self._ema_step_counter = counter
             from core.rewiring.transition import restore_ema as restore_structure_ema, model_receipt
             restore_structure_ema(self, shadow)
             from core.training.local_refiner import restore_ema
             restore_ema(self, shadow)
-            if (getattr(getattr(self, "transformer", None), "latent_detail_refiner", None) is not None
-                    or getattr(self, 'local_refiner_detached', None)
-                    or model_receipt(self) is not None):
-                self._ema_step_counter = int(saved.get("step_counter", 0))
             restored = 0
             for name, param in self._ema_param_order:
                 if name in shadow:
@@ -10058,11 +10152,8 @@ class BaseTrainer(ABC):
             cfg_null: Encode the architecture's inference CFG null condition.
                 The caption stage encodes an empty caption; the encode stage
                 delegates to its handler. Collated nulls are built later.
-            reference_image_paths: SenseNova ONLY -- the item's reference image
-                paths, spliced into the prompt prefix as understanding-tower
-                tokens (``ops/sensenova_ops.encode_prompt``). Every other arch
-                ignores this argument; FLUX.2 conditions on references through
-                VAE latents in the train loop instead.
+            reference_image_paths: Ordered SenseNova/Iris prompt-prefix images.
+                FLUX.2 uses reference VAE latents in the train loop instead.
             lyrics: ACE-Step ONLY -- the item's per-item lyrics text ("" for
                 instrumental / no-lyrics, the default; every other arch ignores
                 this argument). See ``ops/acestep_ops.py``'s module docstring.
@@ -10081,6 +10172,8 @@ class BaseTrainer(ABC):
         """
         if cfg_null and self.arch.cfg_null_stage == "caption":
             caption = ""
+            if self.is_iris_3b:
+                reference_image_paths = None
             cfg_null = False
         if cfg_null:
             # THE call site of the encode-stage hook, the counterpart of
@@ -10111,6 +10204,9 @@ class BaseTrainer(ABC):
             return self.encode_prompt_lens(caption)
         elif self.is_ideogram4:
             return self.encode_prompt_ideogram4(caption)
+        elif self.is_iris_3b:
+            return self.arch.encode_prompt(self, caption, requires_grad=requires_grad,
+                                          reference_image_paths=reference_image_paths)
         elif self.is_minit2i:
             return self.encode_prompt_minit2i(caption, requires_grad=requires_grad)
         elif self.is_krea2:
@@ -10275,7 +10371,8 @@ class BaseTrainer(ABC):
     # only the anima handler overrides the base_arch no-op default.
 
     @reuse_caption_batch
-    def encode_captions_batched(self, captions, requires_grad: bool = False, lyrics=None):
+    def encode_captions_batched(self, captions, requires_grad: bool = False, lyrics=None,
+                                reference_image_paths=None, cfg_null=None):
         """Encode a list of captions in one forward pass when possible.
 
         Returns a list of (embedding, auxiliary_data) tuples in the same
@@ -10295,7 +10392,10 @@ class BaseTrainer(ABC):
         """
         if not captions:
             return []
-
+        if self.is_iris_3b:
+            from core.training.ops.iris_3b_ops import encode_prompts
+            return encode_prompts(self, captions, requires_grad=requires_grad,
+                                  reference_image_paths=reference_image_paths, cfg_null=cfg_null)
         if self.is_anima:
             from core.models.anima.anima_pipeline_ops import encode_prompts_batched
             results = encode_prompts_batched(
@@ -10339,6 +10439,11 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_gpu(self):
         """Move Text Encoder(s) to GPU for encoding."""
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_references import reference_capable
+            if reference_capable(self.iris_3b_encoder):
+                self.iris_3b_encoder.to(self.device)
+                return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.stage(self.device)
@@ -10392,6 +10497,11 @@ class BaseTrainer(ABC):
 
     def move_text_encoder_to_cpu(self):
         """Move Text Encoder(s) to CPU to free VRAM."""
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_references import reference_capable
+            if reference_capable(self.iris_3b_encoder):
+                self.iris_3b_encoder.to("cpu")
+                return
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             frozen.park()
@@ -10436,7 +10546,7 @@ class BaseTrainer(ABC):
         if move_with_mutable_conductors(
                 self._main_model_module(), self.device, self._layer_offload_conductors()):
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to(self.device)
         else:
@@ -10462,7 +10572,7 @@ class BaseTrainer(ABC):
                 self._main_model_module(), "cpu", self._layer_offload_conductors()):
             torch.cuda.empty_cache()
             return
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             if self.transformer_original is not None:
                 self.transformer_original.to("cpu")
         else:
@@ -10513,7 +10623,7 @@ class BaseTrainer(ABC):
         """Return the main module for device and optimizer-state ownership."""
         if getattr(self, "is_ming_image_01", False):
             return self.ming_image_01_components.transformer
-        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
+        if self.is_zimage or self.is_anima or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21 or self.is_ltx2 or self.is_acestep or self.is_minimax_h3 or self.is_sensenova:
             return getattr(self, "transformer_original", None)
         return getattr(self, "unet", None)
 
@@ -10608,6 +10718,7 @@ class BaseTrainer(ABC):
         # below. REPA's teacher must encode the same region as the latent, and for
         # random_crop / crop-augment this is the only record of which one it was.
         _src_region = None
+        _control_ops=[] if getattr(self,"is_iris_3b",False) and getattr(self,"use_condition_images",False) else None
 
         if crop_box is not None:
             # Epoch-dynamic crop path (CropPlanner): crop the exact region from the
@@ -10619,8 +10730,10 @@ class BaseTrainer(ABC):
             cw = max(1, min(cw, img_width - cx))
             ch = max(1, min(ch, img_height - cy))
             region = image.crop((cx, cy, cx + cw, cy + ch))
+            if _control_ops is not None:_control_ops.append(("crop",(cx,cy,cx+cw,cy+ch)))
             if region.size != (width, height):
                 region = region.resize((width, height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(width,height)))
             image = region
             crop_left, crop_top = cx, cy
             _src_region = (cx, cy, cx + cw, cy + ch)
@@ -10635,6 +10748,7 @@ class BaseTrainer(ABC):
             if bucket_strategy == "resize":
                 # Direct resize (may distort aspect ratio)
                 image = image.resize((width, height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(width,height)))
                 _src_region = (0, 0, orig_w, orig_h)
 
             elif bucket_strategy == "crop":
@@ -10644,12 +10758,14 @@ class BaseTrainer(ABC):
                 new_height = int(img_height * scale)
 
                 image = image.resize((new_width, new_height), Image.LANCZOS)
+                if _control_ops is not None:_control_ops.append(("resize",(new_width,new_height)))
 
                 # Center crop
                 left = (new_width - width) // 2
                 top = (new_height - height) // 2
                 crop_left, crop_top = left, top
                 image = image.crop((left, top, left + width, top + height))
+                if _control_ops is not None:_control_ops.append(("crop",(left,top,left+width,top+height)))
                 _src_region = crop_window_in_original(
                     orig_w, orig_h, new_width, new_height, left, top, width, height)
 
@@ -10664,6 +10780,7 @@ class BaseTrainer(ABC):
                     new_width = int(img_width * scale)
                     new_height = int(img_height * scale)
                     image = image.resize((new_width, new_height), Image.LANCZOS)
+                    if _control_ops is not None:_control_ops.append(("resize",(new_width,new_height)))
                     img_width, img_height = new_width, new_height
 
                 # Random crop from original (or upscaled) resolution
@@ -10673,6 +10790,7 @@ class BaseTrainer(ABC):
                 top = random.randint(0, max_top) if max_top > 0 else 0
                 crop_left, crop_top = left, top
                 image = image.crop((left, top, left + width, top + height))
+                if _control_ops is not None:_control_ops.append(("crop",(left,top,left+width,top+height)))
                 # img_width/img_height are the post-upscale dims the window was
                 # drawn in; orig_w/orig_h are still the file's.
                 _src_region = crop_window_in_original(
@@ -10702,6 +10820,11 @@ class BaseTrainer(ABC):
             image if (getattr(self, "repa_enable", False)
                       and getattr(self, "repa_target_source", "pixel") == "pixel") else None)
 
+        if _control_ops is not None:
+            from core.models.iris_3b.condition_geometry import IrisConditionGeometry
+            self._iris_control_geometry=IrisConditionGeometry((orig_w,orig_h),(width,height),tuple(_control_ops))
+            self._iris_control_bucketed_image=image
+
         image_array = np.array(image).astype(np.float32) / 255.0
         image_array = (image_array - 0.5) * 2.0
 
@@ -10712,7 +10835,7 @@ class BaseTrainer(ABC):
         # fully self-contained (pixel no-VAE + latent early-return paths) and returns
         # the final CPU/training-dtype tensor directly (no shared post-amble). The two
         # sub-branch bodies moved VERBATIM to ops/minit2i_ops.vae_encode (P5).
-        if self.is_minit2i or self.is_sensenova:
+        if self.is_minit2i or self.is_sensenova or self.is_iris_3b:
             return self.arch.vae_encode(self, image_tensor, image=image, width=width, height=height)
 
         vae_device = next(self.vae.parameters()).device
@@ -11633,7 +11756,7 @@ class BaseTrainer(ABC):
         guidance_draw = getattr(self, "_guidance_draw_for_step", None)
         if (
             guidance_draw is None
-            and _guidance._has_mode(self.config)
+            and (self.is_iris_3b or _guidance._has_mode(self.config))
             and _guidance.mix_mode(self.config) == "stochastic"
             and _guidance.active(self.config)
         ):
@@ -11879,6 +12002,11 @@ class BaseTrainer(ABC):
             return "sensenova_text", max(1, mean_tokens), 1, 1, len(token_rows)
 
         shape = mnt_latents.shape
+        if architecture == "iris_3b":
+            if len(shape) != 4 or shape[1] != 3:
+                raise ValueError("Iris activation workload requires RGB [B,3,H,W]")
+            lh,lw,lt,bs = BaseTrainer._actdispatch_latent_key(mnt_latents)
+            return "iris_3b",lh,lw,lt,bs
         if len(shape) == 3:
             # ACE-Step and Qwen 2.1 both use [B, sequence, channels]. Keep their
             # predictors separate: their per-token activation costs differ by
@@ -11933,7 +12061,8 @@ class BaseTrainer(ABC):
         OOM), which is required on Windows WDDM where overruns spill silently
         instead of raising. Disabled / non-CUDA paths return (None, None).
         """
-        if not self.activation_dispatch_enable or not torch.cuda.is_available():
+        device = torch.device(self.device)
+        if not self.activation_dispatch_enable or device.type != "cuda" or not torch.cuda.is_available():
             return None, None
         workload = None
         hook = getattr(getattr(self, 'arch', None), 'activation_dispatch_workload', None)
@@ -11956,10 +12085,10 @@ class BaseTrainer(ABC):
         # serving inference/UI during training), unlike a one-shot startup budget
         # (which could latch a transiently-low value and choke the whole run).
         GB = 1024 ** 3
-        resident_gb = torch.cuda.memory_allocated() / GB
-        free_gb = torch.cuda.mem_get_info()[0] / GB
-        reserved_gb = torch.cuda.memory_reserved() / GB
-        total_gb = torch.cuda.get_device_properties(0).total_memory / GB
+        resident_gb = torch.cuda.memory_allocated(device) / GB
+        free_gb = torch.cuda.mem_get_info(device)[0] / GB
+        reserved_gb = torch.cuda.memory_reserved(device) / GB
+        total_gb = torch.cuda.get_device_properties(device).total_memory / GB
         headroom_gb = (free_gb + (reserved_gb - resident_gb)) - self.activation_dispatch_margin_gb
         if getattr(self, "is_ming_image_01", False):
             from core.models.ming_image_01.training_memory import pending_gradient_bytes
@@ -11974,7 +12103,7 @@ class BaseTrainer(ABC):
             # adapts to co-located VRAM use) is what actually prevents spills.
             try:
                 frac = max(0.80, min(0.985, (total_gb - 1.0) / total_gb))
-                torch.cuda.set_per_process_memory_fraction(frac)
+                torch.cuda.set_per_process_memory_fraction(frac, device)
                 print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
                       f"resident~{resident_gb:.1f}GB, headroom~{headroom_gb:.1f}GB, "
                       f"margin={self.activation_dispatch_margin_gb}GB, "
@@ -12065,7 +12194,7 @@ class BaseTrainer(ABC):
             )
         from core.memory_management import AsyncActivationOffloader, offload_activations
         try:
-            torch.cuda.reset_peak_memory_stats()
+            torch.cuda.reset_peak_memory_stats(device)
         except Exception:
             pass
         # Measured offloadable volume for this step: offload_activations increments
@@ -12113,7 +12242,7 @@ class BaseTrainer(ABC):
         if disp is None:
             return
         try:
-            peak_gb = torch.cuda.max_memory_allocated() / (1024 ** 3)
+            peak_gb = torch.cuda.max_memory_allocated(self.device) / (1024 ** 3)
             if getattr(self, "_actdispatch_oom", False):
                 # This step raised OOM under the cap -> its true activation exceeds
                 # the headroom (the measured peak is only the capped lower bound).
@@ -12617,7 +12746,7 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
-        elif self.is_minit2i:
+        elif self.is_minit2i or self.is_iris_3b:
             # mnt_latents: [B, 3, H, W] in [-1,1] (pixel-space, no VAE)
             # mnt_text_embeddings: [B, L, 1024]; mnt_attention_mask: [B, L]
             # P6c: route via the arch handler; ops/minit2i_ops.train_step (verbatim).
@@ -12633,7 +12762,17 @@ class BaseTrainer(ABC):
                 debug_reference_image_paths=batch_reference_paths if debug_save_path else None,
                 repa_pixels=mnt_repa_pixels,
                 cfg_drop_mask=cfg_drop_mask,
+                use_condition_images=bool(self.is_iris_3b and use_condition_images),
+                condition_images=condition_images_batch if self.is_iris_3b and use_condition_images else None,
+                condition_loss_weight_map=loss_weight_maps_batch if self.is_iris_3b and use_condition_images else None,
             )
+            if self.is_iris_3b:
+                from core.models.iris_3b.partition_training import region_count,config_value
+                from core.models.iris_3b.partition_memory import hybrid_swap_enabled
+                hybrid_swap=hybrid_swap_enabled(dict(self.config,blocks_to_swap=self.blocks_to_swap),
+                    getattr(self.transformer,"_residual_unet_spec",None))
+                if region_count(self,mnt_latents)>1 or (getattr(self,"blocks_to_swap",0) and config_value(self.config,"training_enabled")) or hybrid_swap:
+                    return self._execute_iris_partitioned_forward_backward(ctx,loss_scale=loss_scale)
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_flux2:
             # FLUX.2 training with position IDs. The packing / position-ID prep
@@ -12835,6 +12974,35 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} [debug_latents] VAE decode failed: {debug_error}")
 
         return loss_value, pred_loss_value, recon_loss_value
+
+    def _execute_iris_partitioned_forward_backward(self, ctx, *, loss_scale):
+        from core.models.iris_3b.partition_training import backward_regions,training_plan,region_count
+        if fused_backward_active(self):
+            raise ValueError("Iris partition training requires conventional accumulated backward")
+        plan=training_plan(self,ctx.latents) if region_count(self,ctx.latents)>1 else None
+        self._reset_fused_group_counters()
+        applied_before=self._applied_updates_now()
+        try:
+            scale=float(loss_scale)/float(getattr(self,"_grad_accum_steps",1) or 1)
+            if plan is None:
+                from core.models.iris_3b.partition_memory import accumulated_blocks
+                with accumulated_blocks(self):
+                    loss,pred_loss,recon_loss=self.arch.train_step(self,ctx)
+                    scaled=loss*scale
+                    if self.use_grad_scaler:self.grad_scaler.scale(scaled).backward()
+                    else:scaled.backward()
+                    result=tuple(float(value.detach()) for value in (loss,pred_loss,recon_loss))
+            else:
+                result=backward_regions(self,ctx,plan=plan,backward_scale=scale)
+        except BaseException as exc:
+            self._note_partial_step_taint(applied_before,exc)
+            raise
+        self._flush_deferred_predicted_latent()
+        self._flush_deferred_controlnet_metrics()
+        self._flush_deferred_extra_metrics()
+        self._finish_repa_profile_call(0.0,self._flush_repa_loss_metric_after_backward())
+        self._flush_concept_sample_loss()
+        return result
 
     def _execute_anima_partitioned_forward_backward(self, *, mnt_latents, mnt_text_embeddings,
             anima_aux, timesteps, loss_scale, debug_save_path=None, debug_captions=None,
@@ -13828,6 +13996,7 @@ class BaseTrainer(ABC):
         seed: int,
         negative_prompt: str = "",
         reference_image_path: Optional[str] = None,
+        reference_image_paths: Optional[List[str]] = None,
         condition_image_path: Optional[str] = None,
         current_step: int = 0,
         sampler: str = _TRAINING_DEFAULTS["sample_sampler"],
@@ -13874,6 +14043,7 @@ class BaseTrainer(ABC):
             seed=seed,
             negative_prompt=negative_prompt,
             reference_image_path=reference_image_path,
+            reference_image_paths=reference_image_paths,
             condition_image_path=condition_image_path,
             current_step=current_step,
             sampler=sampler,
@@ -13899,8 +14069,7 @@ class BaseTrainer(ABC):
     def capture_predicted_latent(self, latent: Optional[torch.Tensor]) -> None:
         """Take this forward's single-step x_0 for the convergence diagnostics.
 
-        Called from ``ops/crop_decode_loss.compute_crop_decode_loss`` -- the one
-        producer -- on every step of a diagnostics run, so what
+        Called by the architecture's x0 producer on each diagnostics forward; what
         ``_run_convergence_diagnostics`` reads is the LAST micro-batch of the
         step just finished, not a value re-derived at the sampling step. The
         step-0 sample runs before any forward, so its diagnostics have no x_0.
@@ -13919,6 +14088,13 @@ class BaseTrainer(ABC):
                 latent.device.type != "cpu" or latent.dtype != torch.float32):
             self._last_predicted_latent = latent.to("cpu", torch.float32)
 
+    def _convergence_diagnostics_due(self, step: int) -> bool:
+        enabled = getattr(self, "convergence_diagnostics_enable",
+                          _TRAINING_DEFAULTS["convergence_diagnostics_enable"])
+        interval = getattr(self, "convergence_diagnostics_interval",
+                           _TRAINING_DEFAULTS["convergence_diagnostics_interval"])
+        return bool(enabled) and interval > 0 and step % interval == 0
+
     def _run_convergence_diagnostics(
         self,
         current_step: int,
@@ -13927,10 +14103,7 @@ class BaseTrainer(ABC):
     ) -> None:
         """Phase 1: Convergence diagnostics measurement and companion snapshot saving.
 
-        ``_last_predicted_latent`` (``capture_predicted_latent``) and
-        ``_diag_gt_latent`` are both in the DECODER's domain -- a raw
-        ``vae.encode`` sample, not a normalised training latent -- which is what
-        makes the ``vae.decode`` below and the channel gap comparable.
+        Prediction and GT share decoder-domain latents, or normalized RGB for Iris.
 
         Saves up to 3 companion images:
           1. Single-step x0 prediction (samples/step_{step:06d}_diag_single_x0.png)
@@ -13973,6 +14146,8 @@ class BaseTrainer(ABC):
                     ref_pil = Image.open(gt_ref_path).convert("RGB")
                     # Try VAE encode -> decode roundtrip if trainer.vae exists
                     roundtrip_pil = ref_pil
+                    if getattr(self, "is_iris_3b", False):
+                        self._diag_gt_latent = TF.to_tensor(ref_pil).unsqueeze(0) * 2.0 - 1.0
                     if hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "encode") and hasattr(self.vae, "decode"):
                         with torch.no_grad():
                             ref_tensor = TF.to_tensor(ref_pil).unsqueeze(0).to(device=self.device, dtype=self.vae.dtype) * 2.0 - 1.0
@@ -13997,7 +14172,10 @@ class BaseTrainer(ABC):
 
             single_x0_img: Optional[Image.Image] = None
             single_x0_t: Optional[torch.Tensor] = None
-            if self._last_predicted_latent is not None and hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "decode"):
+            if self._last_predicted_latent is not None and getattr(self, "is_iris_3b", False):
+                pixels = self._last_predicted_latent.detach().float().cpu()
+                single_x0_img = TF.to_pil_image(((pixels.clamp(-1, 1) + 1) / 2).squeeze(0))
+            elif self._last_predicted_latent is not None and hasattr(self, "vae") and self.vae is not None and hasattr(self.vae, "decode"):
                 try:
                     with torch.no_grad():
                         z = self._last_predicted_latent.to(device=self.device, dtype=self.vae.dtype)
@@ -14214,6 +14392,7 @@ class BaseTrainer(ABC):
         sensenova_cfg_norm: str,
         condition_image_path: Optional[str] = None,
         reference_image_path: Optional[str] = None,
+        reference_image_paths: Optional[List[str]] = None,
     ) -> None:
         # Only what this architecture's sample path actually reads. A SenseNova
         # preview is produced by its own prefix + Euler loop, which has no
@@ -14260,6 +14439,9 @@ class BaseTrainer(ABC):
             metadata.add_text("condition_image_path", condition_image_path)
         if reference_image_path:
             metadata.add_text("reference_image_path", reference_image_path)
+        if reference_image_paths and _arch_name == "iris_3b":
+            metadata.add_text("reference_image_paths", json.dumps([str(path) for path in reference_image_paths]))
+            metadata.add_text("iris_reference_recipe_sha256", sample._iris_reference_recipe_sha256)
         metadata.add_text("sample_settings_revision", str(getattr(self, "_live_sample_revision", 0)))
         if getattr(sample, "_ming_result_group", None) is not None:
             from core.models.ming_image_01.training_sampling import publish_training_sample
@@ -14355,6 +14537,7 @@ class BaseTrainer(ABC):
             negative_prompt=negative_prompt,
             condition_image_path=condition_image_path,
             reference_image_path=reference_image_path,
+            reference_image_paths=prompt_config.get('reference_image_paths'),
             current_step=0,
             sampler=sample_sampler,
             schedule_type=sample_schedule_type,
@@ -14404,10 +14587,11 @@ class BaseTrainer(ABC):
                 sensenova_cfg_norm=sensenova_sample_cfg_norm,
                 condition_image_path=condition_image_path,
                 reference_image_path=reference_image_path,
+                reference_image_paths=prompt_config.get('reference_image_paths'),
             )
             self._mark_step0_sample_done()
             print(f"{self.log_prefix} [Step 0] Saved sample to {step0_sample_path.relative_to(self.output_dir)}")
-            if getattr(self, "convergence_diagnostics_enable", False):
+            if self._convergence_diagnostics_due(0):
                 self._run_convergence_diagnostics(
                     0,
                     rollout_sample=sample,
@@ -15294,8 +15478,8 @@ class BaseTrainer(ABC):
         """
         # MiniT2I: pixel-space, no VAE. The "latent" is just the [-1,1] RGB image,
         # so encode_image is a cheap CPU op — no model offloading needed.
-        if self.is_minit2i:
-            print(f"{self.log_prefix} [Latent Regeneration] MiniT2I pixel-latent for: {image_path}")
+        if self.is_minit2i or self.is_iris_3b:
+            print(f"{self.log_prefix} [Latent Regeneration] Pixel input for: {image_path}")
             image = Image.open(image_path)
             latent = self.encode_image(image=image, target_width=width, target_height=height)
             image.close()
@@ -15519,6 +15703,9 @@ class BaseTrainer(ABC):
         (the critical correctness point for per-item lyrics support).
         """
         import hashlib
+        if getattr(self, "is_iris_3b", False):
+            payload = self.iris_text_cache_identity + "\0" + caption
+            return hashlib.sha256(payload.encode()).hexdigest()
         if lyrics:
             return hashlib.md5(f"{caption}\x1elyrics:{lyrics}".encode()).hexdigest()
         return hashlib.md5(caption.encode()).hexdigest()
@@ -15604,7 +15791,7 @@ class BaseTrainer(ABC):
                     caption_hash = self._text_cache_key(caption, lyrics)
                     embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
                     elif self.is_ltx2:
                         # LTX-2.3 aux is a dict {audio_text_embedding, mask, fps};
@@ -15664,7 +15851,7 @@ class BaseTrainer(ABC):
                         try:
                             torch.save(embeds_cpu, embeds_path)
 
-                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
+                            if (self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21) and auxiliary_cpu is not None:
                                 mask_path = cache_dir / f"{caption_hash}_mask.pt"
                                 torch.save(auxiliary_cpu, mask_path)
                             elif self.is_ltx2 and auxiliary_cpu is not None:
@@ -15736,7 +15923,7 @@ class BaseTrainer(ABC):
         caption_hash = self._text_cache_key(caption, lyrics)
         embeds_path = cache_dir / f"{caption_hash}_embeds.pt"
 
-        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+        if self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
             auxiliary_path = cache_dir / f"{caption_hash}_mask.pt"
         elif self.is_ltx2:
             auxiliary_path = cache_dir / f"{caption_hash}_ltx2aux.pt"
@@ -15824,32 +16011,10 @@ class BaseTrainer(ABC):
                                 log=log, strict=True)
 
     def _maybe_compile_transformer(self):
-        """Opt-in torch.compile for DiT training (config key ``torch_compile``).
+        """Compile forward in place; preserve state keys and gate adapter/swap paths.
 
-        Compiles the DiT transformer's ``forward`` IN PLACE (replaces the
-        instance ``forward`` attribute with the compiled callable) rather than
-        wrapping the module in an ``OptimizedModule``. This is deliberate:
-
-          * ``self.transformer`` stays the SAME nn.Module object, so
-            ``state_dict()`` keys remain UNPREFIXED (no ``_orig_mod.``) and every
-            checkpoint save path (e.g. AnimaFullParameterAdapter.save_checkpoint
-            reads ``trainer.transformer.state_dict()``) is byte-for-byte
-            unaffected.
-          * Optimizer parameter references, block-swap attribute access, and the
-            sampling helpers that call ``self.transformer(...)`` all keep working
-            unchanged (nn.Module.__call__ dispatches to the compiled forward).
-
-        Gating (each skip is logged, never raises):
-          * DiT only — ``self.transformer`` must be set (U-Net archs skip).
-          * Full-parameter FT only — LoRA skips (compile over freshly-inserted
-            LoRA wrappers is recompile-heavy and not the measurement target).
-          * Incompatible with block swap (``blocks_to_swap > 0``) — the
-            LayerOffloadConductor's CPU<->GPU hooks and Dynamo conflict; skip.
-
-        Any Inductor / compile failure at call time is caught and the module is
-        left in eager mode (safe fallback). Must be called once, AFTER the model
-        is on device/dtype, AFTER gradient-checkpointing + adapter/optimizer
-        setup, and BEFORE the training loop.
+        Forward fallback restores Iris Torch RNG, not arbitrary module side effects.
+        AOT backward errors propagate outside this guard.
         """
         mode = getattr(self, "torch_compile", "off") or "off"
         if mode == "off":
@@ -15859,15 +16024,14 @@ class BaseTrainer(ABC):
                   f"architecture has no DiT transformer (U-Net archs are not "
                   f"supported yet); skipping compile.")
             return
-        # Gate to full-parameter FT: adapter paths (LoRA/ReLoRA/ControlNet) freeze
-        # the base, and compiling over freshly-inserted adapter wrappers is
-        # recompile-heavy and off-target.
-        from core.training.ops.training_method import is_full_finetune
+        # Native Iris Control keeps parameter ownership outside the compiled forward.
+        from core.training.ops.training_method import is_full_finetune, resolve_training_method
         trainer_cls = type(self).__name__
-        if not is_full_finetune(self):
+        native_control = getattr(self, "is_iris_3b", False) and resolve_training_method(self) == "controlnet"
+        if not is_full_finetune(self) and not native_control:
             print(f"{self.log_prefix} torch_compile={mode!r} requested but trainer "
-                  f"is {trainer_cls} (not full-parameter FT); compile is gated to "
-                  f"full-parameter FT - skipping (adapter paths run eager).")
+                  f"is {trainer_cls}; compile requires full-parameter FT or native "
+                  f"Iris Control - skipping (other adapter paths run eager).")
             return
         if getattr(self, "blocks_to_swap", 0) > 0:
             print(f"{self.log_prefix} torch_compile={mode!r} requested but block "
@@ -15879,39 +16043,26 @@ class BaseTrainer(ABC):
 
         dynamic = getattr(self, "torch_compile_dynamic", None)
         try:
-            # Inductor/Triton compilation is LAZY: it runs on the first forward
-            # per input shape, NOT at the torch.compile() call below. Two layers
-            # of fallback so a compile failure never crashes training:
-            #   1. Dynamo suppress_errors: falls back to eager for any graph it
-            #      cannot trace/lower (covers most inductor-lowering failures and
-            #      per-shape recompiles under bucketing).
-            #   2. A guarded forward wrapper: some Triton codegen errors (e.g.
-            #      "CantSplit" on an awkward bucket shape) are raised at kernel
-            #      launch and are NOT intercepted by suppress_errors. The wrapper
-            #      catches ANY exception from the compiled FORWARD path and
-            #      permanently reverts self.transformer.forward to the original
-            #      eager forward, then re-runs the forward eagerly (side-effect-
-            #      free, so a re-run is safe).
-            #      LIMITATION: only the forward is guarded. The AOTAutograd
-            #      backward graph executes inside loss.backward(), outside this
-            #      wrapper — a Triton kernel-launch failure there still crashes
-            #      the run. The feature is opt-in (default "off") precisely for
-            #      this reason.
             import torch._dynamo
-            torch._dynamo.config.suppress_errors = True
+            from core.training.compile_rng import capture, restore
             orig_forward = self.transformer.forward
+            setup_rng = capture(self.device) if getattr(self, "is_iris_3b", False) else None
             compiled_forward = torch.compile(orig_forward, mode=mode, dynamic=dynamic)
             _fb = {"eager": False}
 
             def _guarded_compiled_forward(*args, **kwargs):
                 if _fb["eager"]:
                     return orig_forward(*args, **kwargs)
+                rng = capture(self.device) if getattr(self, "is_iris_3b", False) else None
                 try:
-                    return compiled_forward(*args, **kwargs)
+                    with torch._dynamo.config.patch(suppress_errors=True):
+                        return compiled_forward(*args, **kwargs)
                 except Exception as ce:  # Triton/Inductor runtime codegen failure
                     print(f"{self.log_prefix} WARNING: compiled DiT forward failed "
                           f"({type(ce).__name__}: {str(ce)[:200]}); permanently "
                           f"falling back to EAGER for the rest of training.")
+                    if rng is not None:
+                        restore(rng, self.device)
                     _fb["eager"] = True
                     self._transformer_compiled = False
                     # Bypass the wrapper on all subsequent calls.
@@ -15922,9 +16073,11 @@ class BaseTrainer(ABC):
             self._transformer_compiled = True
             print(f"{self.log_prefix} torch.compile ENABLED for DiT transformer "
                   f"(mode={mode!r}, dynamic={dynamic}). First training step will "
-                  f"pay a one-time compilation cost; steady-state should speed up. "
-                  f"(Guarded: any compile failure reverts to eager.)")
+                  f"pay compilation cost; speedup is workload-dependent. "
+                  f"(Setup/forward failures revert to eager; backward errors propagate.)")
         except Exception as e:
+            if getattr(self, "is_iris_3b", False) and "setup_rng" in locals() and setup_rng is not None:
+                restore(setup_rng, self.device)
             print(f"{self.log_prefix} WARNING: torch.compile(mode={mode!r}) failed "
                   f"to set up ({type(e).__name__}: {e}); continuing in eager mode.")
             self._transformer_compiled = False
@@ -15994,19 +16147,20 @@ class BaseTrainer(ABC):
         text_encoding_swap_interval: int = 256,
         text_encoding_prefetch_depth: int = 4,
         latent_encoding_mode: str = "swap_onthefly",
-        latent_encoding_swap_interval: int = 256,
+        latent_encoding_swap_interval: int = _TRAINING_DEFAULTS["latent_encoding_swap_interval"],
         use_reference_images: bool = False,
         train_vision_encoder: bool = False,
         vision_encoder_path: Optional[str] = None,
         vision_encoder_lr: Optional[float] = None,
-        gradient_routing_ve: bool = False,
-        param_tracking: bool = False,
-        param_tracking_interval: int = 100,
-        priority_training: Optional[Dict] = None,
+        gradient_routing_ve: bool = _TRAINING_DEFAULTS["gradient_routing_ve"],
+        param_tracking: bool = _TRAINING_DEFAULTS["param_tracking"],
+        param_tracking_interval: int = _TRAINING_DEFAULTS["param_tracking_interval"],
+        priority_training: Optional[Dict] = _TRAINING_DEFAULTS["priority_training"],
         concept_batch_order: Optional[Dict] = None,
         resume_dataset_change_policy: str = _TRAINING_DEFAULTS["resume_dataset_change_policy"],
         *,
         sample_image_format: str = _TRAINING_DEFAULTS["sample_image_format"],
+        save_every_n_epochs: int = 0,
     ):
         """
         Main training loop.
@@ -16016,6 +16170,7 @@ class BaseTrainer(ABC):
             num_epochs: Number of training epochs
             batch_size: Batch size per step
             save_every_n_steps: Save checkpoint every N steps
+            save_every_n_epochs: Save at completed epoch boundaries; overrides step cadence
             sample_every_n_steps: Generate sample every N steps
             sample_prompts: List of sample prompt dicts [{positive, negative, condition_image_path?}, ...]
             optimizer_type: Optimizer type
@@ -16047,6 +16202,9 @@ class BaseTrainer(ABC):
         # periodic_intervals. gradient_accumulation_steps is not optional, so 0
         # folds to 1 rather than disabling the optimizer step.
         save_every_n_steps = normalize_interval(save_every_n_steps)
+        save_every_n_epochs = normalize_interval(save_every_n_epochs)
+        if save_every_n_epochs:
+            save_every_n_steps = 0
         sample_every_n_steps = normalize_interval(sample_every_n_steps)
         debug_latents_every = normalize_interval(debug_latents_every)
         convergence_diagnostics_interval = normalize_interval(convergence_diagnostics_interval)
@@ -16113,6 +16271,12 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} Debug latents: {debug_latents} (every {debug_latents_every} steps)")
         self.convergence_diagnostics_enable = bool(convergence_diagnostics_enable)
         self.convergence_diagnostics_interval = convergence_diagnostics_interval
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.training_contract import validate_crop_loss
+            validate_crop_loss(dict(crop_decode_loss_enable=crop_decode_loss_enable,
+                crop_decode_loss_weight=crop_decode_loss_weight,crop_decode_loss_margin_cells=crop_decode_loss_margin_cells,
+                crop_decode_loss_out_cells=crop_decode_loss_out_cells,crop_decode_loss_metric=crop_decode_loss_metric,
+                crop_decode_loss_snr_range=crop_decode_loss_snr_range))
         self.crop_decode_loss_enable = bool(crop_decode_loss_enable)
         self.crop_decode_loss_weight = float(crop_decode_loss_weight)
         self.crop_decode_loss_margin_cells = int(crop_decode_loss_margin_cells)
@@ -16150,9 +16314,11 @@ class BaseTrainer(ABC):
         if (self.crop_decode_loss_enable and self.crop_decode_loss_weight > 0
                 and crop_decode_loss_is_consumed(self, _arch_name)):
             print(f"{self.log_prefix} Crop decode auxiliary loss: ENABLED (weight={self.crop_decode_loss_weight}, metric={self.crop_decode_loss_metric}, margin={self.crop_decode_loss_margin_cells}, out={self.crop_decode_loss_out_cells})")
-        if save_every_n_steps == 0:
+        if save_every_n_epochs:
+            print(f"{self.log_prefix} Periodic checkpointing: every {save_every_n_epochs} completed epochs")
+        elif save_every_n_steps == 0:
             print(f"{self.log_prefix} Periodic checkpointing: DISABLED (save_every=0); "
-                  f"only interrupt/emergency saves will write a checkpoint")
+                  f"final/interrupt/emergency saves remain enabled")
 
         # Compute dataset fingerprint for change detection on resume
         # This is stored in training state and compared when resuming
@@ -16160,12 +16326,24 @@ class BaseTrainer(ABC):
         self._dataset_fingerprint = self._compute_dataset_fingerprint(datasets)
         print(f"{self.log_prefix} Dataset fingerprint: {self._dataset_fingerprint['total_item_count']} items, hash={self._dataset_fingerprint['image_paths_hash'][:8]}...")
 
+        if self.is_iris_3b:
+            selected = getattr(self.iris_3b_encoder, "_iris_training_vision_source", None)
+            vision_encoder_path = vision_encoder_path or self.config.get("vision_encoder_path")
+            if vision_encoder_path:
+                if not use_reference_images:
+                    raise ValueError("Iris vision_encoder_path requires use_reference_images=true")
+                from core.models.iris_3b.encoder_override import inspect_encoder
+                if inspect_encoder(vision_encoder_path, self.iris_3b_encoder.cfg) != selected:
+                    raise ValueError("Iris Vision source was not selected during model preparation")
+                vision_encoder_path = selected
+
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.occurrences)
         self._concept_packing_starts = {}
         self._occurrence_pending_gradients = None
+        self._iris_pending_stochastic_rng = None
         self._concept_order_seed = self.run_seed
         if resume_dataset_change_policy not in ("existing", "strict", "rebase_remaining"):
             raise ValueError("Invalid resume_dataset_change_policy")
@@ -16176,7 +16354,7 @@ class BaseTrainer(ABC):
         if resume_dataset_change_policy == "rebase_remaining":
             if (self.is_sensenova or self.is_sensenova_sdxl_chimera or
                     self._temporal_spec() is not None or
-                    self.is_acestep or self.config.get("danbooru_aug_enable") or
+                    self.is_acestep or self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]) or
                     self.config.get("res_curriculum_enable")):
                 raise ValueError("rebase_remaining requires fixed image datasets without online augmentation or resolution curriculum")
             if any(item.get("item_type") in ("video", "audio")
@@ -16213,17 +16391,23 @@ class BaseTrainer(ABC):
                                    text_encoding_mode=text_encoding_mode, datasets=datasets)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
-            if self.config.get("danbooru_aug_enable"):
+            if self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"]):
                 raise ValueError("concept_batch_order does not support online Danbooru augmentation")
 
         self._warn_unused_loss_weighting_keys(_arch_name)
         _sd_ve_arch = _arch_name in ("sd15", "sdxl")
-        if vision_encoder_path and not _sd_ve_arch:
+        if vision_encoder_path and not (_sd_ve_arch or self.is_iris_3b):
             raise ValueError(
-                "vision_encoder_path is supported only for SD1.5/SDXL training; "
+                "vision_encoder_path requires SD1.5/SDXL or Iris reference training; "
                 f"selected architecture is {_arch_name or 'unknown'}"
             )
-        if train_vision_encoder and not vision_encoder_path:
+        if self.is_iris_3b and train_vision_encoder:
+            vision = getattr(self, 'iris_3b_vision', None)
+            if vision is None or not any(p.requires_grad for p in vision.parameters()):
+                raise ValueError("Iris Vision training was not selected during model preparation")
+            if vision_encoder_lr is not None:
+                self.config['vision_encoder_lr'] = vision_encoder_lr
+        elif train_vision_encoder and not vision_encoder_path:
             raise ValueError("train_vision_encoder=True requires vision_encoder_path")
         if _sd_ve_arch and vision_encoder_path and not use_reference_images:
             print(
@@ -16232,6 +16416,19 @@ class BaseTrainer(ABC):
             )
             use_reference_images = True
 
+        if self.is_iris_3b:
+            if type(gradient_routing_ve) is not bool:
+                raise ValueError("Iris gradient_routing_ve requires a boolean")
+            self._iris_gradient_routing_ve = gradient_routing_ve or self.config.get(
+                "gradient_routing_ve", _TRAINING_DEFAULTS["gradient_routing_ve"])
+            if self._iris_gradient_routing_ve and not use_reference_images:
+                raise ValueError("Iris gradient_routing_ve requires use_reference_images=true")
+            self._iris_reference_enabled = use_reference_images
+        if self.is_iris_3b and use_reference_images:
+            from core.models.iris_3b.training_references import reference_capable
+            if not reference_capable(self.iris_3b_encoder):
+                raise ValueError("Iris reference training requires its multimodal encoder")
+
         if use_reference_images:
             print(f"{self.log_prefix} Reference images: ENABLED (conditioning will be applied)")
             if _sd_ve_arch and not vision_encoder_path:
@@ -16239,14 +16436,15 @@ class BaseTrainer(ABC):
                     "SD1.5/SDXL use_reference_images=True requires "
                     "vision_encoder_path"
                 )
-            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch):
+            elif not (self.is_flux2 or self.is_sensenova or _sd_ve_arch or
+                      (self.is_iris_3b and hasattr(self.iris_3b_encoder, "reference_model"))):
                 print(
                     f"{self.log_prefix} WARNING: use_reference_images is supported "
                     "only for FLUX.2, SenseNova, and SD1.5/SDXL with a SigLIP2 "
                     "vision encoder; it will be ignored"
                 )
 
-        if vision_encoder_path:
+        if vision_encoder_path and _sd_ve_arch:
             print(f"{self.log_prefix} Vision Encoder: Loading from {vision_encoder_path}")
             try:
                 from core.vision_encoder import SigLIP2VisionEncoderWrapper
@@ -16343,6 +16541,14 @@ class BaseTrainer(ABC):
             ve_trainable_tensors = sum(1 for p in self.vision_encoder.parameters() if p.requires_grad)
             ve_trainable_scalars = sum(p.numel() for p in self.vision_encoder.parameters() if p.requires_grad)
             print(f"{self.log_prefix}   Vision Encoder:    tensors={ve_trainable_tensors}, params={format_param_count(ve_trainable_scalars)}")
+
+        if self.is_iris_3b:
+            from core.models.iris_3b.training_references import reference_capable, has_trainable_conditioner
+            if reference_capable(self.iris_3b_encoder):
+                text_encoder_trainable = has_trainable_conditioner(self.iris_3b_encoder)
+                if text_encoding_mode != "onthefly_gpu":
+                    print(f"{self.log_prefix} Iris references require live conditioning; overriding '{text_encoding_mode}'")
+                    text_encoding_mode = "onthefly_gpu"
 
         # A weight-only quantized base costs MORE memory than the bf16 base it
         # replaced when gradient checkpointing is off, because every quantized
@@ -16444,19 +16650,19 @@ class BaseTrainer(ABC):
         if self._temporal_spec() is not None:
             self._annotate_video_items(datasets, base_resolutions)
 
-        # Epoch-dynamic crop planner (SDXL only). Re-buckets each item per epoch from a
-        # constrained random crop (scale/crop extrapolation). Requires bucketing + SDXL.
-        # When disabled (default), the code path below is unchanged.
+        # SDXL consumes crop time_ids; Iris consumes the same planned RGB window.
         self.crop_planner = None
-        if bool(self.config.get("crop_augment_enable", False)):
-            if not self.is_sdxl:
-                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL")
+        if bool(self.config.get("crop_augment_enable", _TRAINING_DEFAULTS["crop_augment_enable"])):
+            if not (self.is_sdxl or self.is_iris_3b):
+                print(f"{self.log_prefix} crop_augment_enable ignored: only supported for SDXL and Iris-3B")
+            elif bucket_manager is None and self.is_iris_3b:
+                raise ValueError("Iris epoch-dynamic crop augmentation requires enable_bucketing")
             elif bucket_manager is None:
                 print(f"{self.log_prefix} crop_augment_enable ignored: requires enable_bucketing")
             else:
                 from core.training.crop_planner import CropPlanner
                 _cfg = dict(self.config)
-                if int(_cfg.get("crop_plan_seed", 0) or 0) == 0:
+                if int(_cfg.get("crop_plan_seed", _TRAINING_DEFAULTS["crop_plan_seed"]) or 0) == 0:
                     # Only a CONFIGURED run seed derives the crop plan. A drawn
                     # one would change the plan's fingerprint every launch, and
                     # a resume reads a changed fingerprint as "crop params
@@ -16467,7 +16673,7 @@ class BaseTrainer(ABC):
                     config=_cfg,
                     base_resolutions=bucket_manager.base_resolutions,
                     multi_resolution_mode=bucket_manager.multi_resolution_mode,
-                    divisibility=8,
+                    divisibility=self._arch_pixel_align(),
                 )
                 print(f"{self.log_prefix} Epoch-dynamic crop augmentation ENABLED "
                       f"(full_prob={self.crop_planner.full_image_prob}, "
@@ -16491,6 +16697,7 @@ class BaseTrainer(ABC):
             # uniform [0,1]. This keeps non-UI/API callers consistent with the UI.
             from api.param_defaults import TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH
             arch = (
+                "iris_3b" if self.is_iris_3b else
                 "minit2i" if self.is_minit2i else
                 "zimage" if self.is_zimage else
                 "flux2" if self.is_flux2 else
@@ -16562,9 +16769,9 @@ class BaseTrainer(ABC):
             "qwen_cfg_null_sigma_schedule", _TRAINING_DEFAULTS["qwen_cfg_null_sigma_schedule"]
         ))
         if self._qwen_sigma_null_enabled:
-            if not (self.is_qwen_image_21 or self.is_ming_image_01) or not _guidance_active or not _cfg_null_rate:
+            if not (self.is_qwen_image_21 or self.is_ming_image_01 or self.is_iris_3b) or not _guidance_active or not _cfg_null_rate:
                 raise ValueError(
-                    "Qwen sigma-dependent CFG-null drop requires Qwen or Ming training, "
+                    "Qwen sigma-dependent CFG-null drop requires Qwen, Ming or Iris training, "
                     "positive guidance loss weight, and positive cfg_uncond_drop_rate"
                 )
             if _guidance.mix_mode(self.config) != "stochastic":
@@ -16579,20 +16786,20 @@ class BaseTrainer(ABC):
             from api.arch_capabilities import training_feature_unsupported_reason
             _guidance_refusal = (training_feature_unsupported_reason(self.arch.name, "guidance_loss")
                                  or ("ControlNet training runs its own step without a guidance teacher"
-                                     if getattr(self, "use_condition_images", False) else None)
+                                     if getattr(self, "use_condition_images", False) and not self.is_iris_3b else None)
                                  or self.arch.guidance_loss_refusal(self))
             if _guidance_refusal:
                 raise ValueError(f"Guidance loss is not available for {self.arch.name}: {_guidance_refusal}")
             _guidance_mode = (_guidance.mix_mode(self.config)
-                              if _guidance._has_mode(self.config) else "blend")
-            if text_encoder_trainable:
+                              if self.is_iris_3b or _guidance._has_mode(self.config) else "blend")
+            if text_encoder_trainable and not self.is_iris_3b:
                 raise ValueError("Guidance loss requires a frozen text encoder")
             _guidance_scale, _guidance_schedule = _guidance.scale_and_schedule(self.config)
             _weight_schedule = _guidance.resolve_weight_schedule(self.config, _guidance_weight)
             _guidance.extrapolation_cap(self.config)
-            if not self.is_qwen_image_21 and self.arch.cfg_null_stage in ("caption", "encode"):
+            if not (self.is_qwen_image_21 or self.is_iris_3b) and self.arch.cfg_null_stage in ("caption", "encode"):
                 self._guidance_null_encoding = self._encode_cfg_null_on_gpu()
-            if self.is_qwen_image_21:
+            if self.is_qwen_image_21 or self.is_iris_3b:
                 blank_emb, blank_mask = self.encode_caption("")
                 self._qwen_guidance_blank_encoding = (
                     blank_emb.detach().cpu(), blank_mask.detach().cpu()
@@ -16639,6 +16846,29 @@ class BaseTrainer(ABC):
 
         total_items = sum(len(dataset.items) for dataset in datasets)
         batches_per_epoch = (total_items + batch_size - 1) // batch_size
+        if (priority_training and bucket_manager is None and not concept_config
+                and all(item.get("item_type") not in ("video", "audio")
+                        for dataset in datasets for item in dataset.items)):
+            from core.training.priority_training import (
+                PriorityTrainingConfig, classify_items, build_priority_batches,
+            )
+            try:
+                if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                    _priority_preview = PriorityTrainingConfig.load(priority_training["_legacy_path"])
+                else:
+                    _priority_preview = PriorityTrainingConfig.from_dict(priority_training)
+                _priority_items, _normal_items = classify_items(
+                    [(item, dataset) for dataset in datasets for item in dataset.items],
+                    _priority_preview,
+                )
+                batches_per_epoch = (
+                    len(build_priority_batches(_priority_items, batch_size)) * _priority_preview.multiplier
+                    + (len(_normal_items) + batch_size - 1) // batch_size
+                )
+            except Exception as exc:
+                if resume_dataset_change_policy == "rebase_remaining":
+                    raise ValueError("Cannot build priority batch ledger") from exc
+                print(f"{self.log_prefix} WARNING: Cannot preview priority batches: {exc}")
         steps_per_epoch = batches_per_epoch * multi_noise_timesteps  # MNT multiplier
         # Persist for save_training_state() so a batch_size-only change (which the dataset
         # fingerprint does NOT capture) is detectable by the resume structure-change guard.
@@ -16671,23 +16901,18 @@ class BaseTrainer(ABC):
         # (batches are planned per epoch; a mid-epoch resolution swap would strand the
         # remaining batches at the wrong dims). This keeps per-epoch batch planning intact.
         #
-        # Accounting: the aspect-ratio bucket PARTITION is scale-invariant (scaling a base
-        # resolution changes each bucket's pixel dims but not which items share a bucket),
-        # so steps_per_epoch is identical in both phases and total_steps / per-epoch offsets
-        # are unaffected. (Step-based runs skip the per-epoch recalc entirely.)
+        # Scaling can change bucket partitions; Iris phase counts include priority repeats.
         _rc_normal_res = sorted(base_resolutions) if base_resolutions else [1024]
         self._rc_active = False
         self._rc_normal_res = _rc_normal_res
         self._rc_warmup_res = None
         self._rc_switch_epoch = 0
         self._rc_current_phase = None  # "warmup" | "normal"
-        _rc_enable = bool(self.config.get("res_curriculum_enable", False))
-        _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", 0) or 0)
-        _rc_scale = float(self.config.get("res_curriculum_warmup_scale", 0.5) or 0.5)
+        _rc_enable = bool(self.config.get("res_curriculum_enable", _TRAINING_DEFAULTS["res_curriculum_enable"]))
+        _rc_warmup_steps = int(self.config.get("res_curriculum_warmup_steps", _TRAINING_DEFAULTS["res_curriculum_warmup_steps"]) or 0)
+        _rc_scale = float(self.config.get("res_curriculum_warmup_scale", _TRAINING_DEFAULTS["res_curriculum_warmup_scale"]) or _TRAINING_DEFAULTS["res_curriculum_warmup_scale"])
         if _rc_enable and self.crop_planner is not None:
-            # Crop augmentation owns per-epoch re-bucketing (SDXL); the curriculum's
-            # phase re-bucket would fight it. Disable explicitly instead of logging
-            # ENABLED and silently being overridden.
+            # Crop planning owns the resolution grid in both SDXL and Iris.
             print(f"{self.log_prefix} [ResCurriculum] DISABLED: crop augmentation is "
                   f"active and owns per-epoch bucketing - the two features do not combine.")
             _rc_enable = False
@@ -16717,7 +16942,7 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: switch epoch "
                           f"({_rc_switch_epoch}) >= num_epochs ({num_epochs}) - the entire "
                           f"run stays in warmup (never reaches the target resolution).")
-                if str(self.config.get("torch_compile", "off")).lower() not in ("off", "", "none"):
+                if str(self.config.get("torch_compile", _TRAINING_DEFAULTS["torch_compile"])).lower() not in ("off", "", "none"):
                     print(f"{self.log_prefix} [ResCurriculum] WARNING: torch_compile is on - "
                           f"the resolution switch changes token shapes and forces a one-time "
                           f"recompile at the switch epoch.")
@@ -16768,6 +16993,85 @@ class BaseTrainer(ABC):
                   f"(batches/epoch: {[self.crop_planner.batches_per_epoch(e) for e in range(min(num_epochs, 8))]}"
                   f"{'...' if num_epochs > 8 else ''})")
             actual_total_steps = _crop_total
+
+        _iris_priority_counts = None
+        _iris_priority_setup_buckets = {}
+        self._iris_priority_config = None
+        if (self.is_iris_3b and priority_training and bucket_manager is not None
+                and not concept_config):
+            from core.training.priority_training import (
+                PriorityTrainingConfig, build_bucketed_priority_epoch,
+            )
+            try:
+                if isinstance(priority_training, dict) and "_legacy_path" in priority_training:
+                    _iris_priority_config = PriorityTrainingConfig.load(priority_training["_legacy_path"])
+                else:
+                    _iris_priority_config = PriorityTrainingConfig.from_dict(priority_training)
+            except Exception as exc:
+                if resume_dataset_change_policy == "rebase_remaining":
+                    raise ValueError("Cannot build priority batch ledger") from exc
+                print(f"{self.log_prefix} WARNING: Cannot preview priority batches: {exc}")
+                _iris_priority_config = PriorityTrainingConfig()
+            if _iris_priority_config.entries:
+                self._iris_priority_config = _iris_priority_config
+                _priority_pairs = [(item, ds) for ds in datasets for item in ds.items]
+                _iris_priority_counts = []
+                if self._rc_active:
+                    from core.training.bucketing import BucketManager
+                    _phase_counts = {}
+                    for _phase, _resolutions in [("warmup", self._rc_warmup_res), ("normal", self._rc_normal_res)]:
+                        _phase_manager = BucketManager(
+                            base_resolutions=_resolutions, divisibility=bucket_manager.divisibility,
+                            strategy=bucket_manager.strategy,
+                            multi_resolution_mode=bucket_manager.multi_resolution_mode,
+                            separate_by_reference=bucket_manager.separate_by_reference)
+                        _prepared_priority = self._prepare_iris_priority_items(
+                            _priority_pairs, _phase_manager, 0)
+                        _phase_counts[_phase] = len(build_bucketed_priority_epoch(
+                            _prepared_priority, _iris_priority_config, batch_size,
+                            _phase_manager, shuffle=False))
+                        if _phase == "warmup":
+                            _setup_priority = _prepared_priority
+                    _warm_steps = _phase_counts["warmup"] * multi_noise_timesteps
+                    if _warm_steps <= 0:
+                        raise ValueError("Iris priority curriculum has no trainable warmup batches")
+                    self._rc_switch_epoch = min(num_epochs, (_rc_warmup_steps + _warm_steps - 1) // _warm_steps)
+                    _iris_priority_counts = [
+                        _phase_counts["warmup" if e < self._rc_switch_epoch else "normal"]
+                        for e in range(num_epochs)
+                    ]
+                    print(f"{self.log_prefix} [PriorityTraining] Curriculum counts: {_phase_counts}, "
+                          f"switch_epoch={self._rc_switch_epoch}")
+                else:
+                    for _priority_epoch in range(num_epochs if self.crop_planner is not None else 1):
+                        _prepared_priority = self._prepare_iris_priority_items(
+                            _priority_pairs, bucket_manager, _priority_epoch)
+                        _iris_priority_counts.append(len(build_bucketed_priority_epoch(
+                            _prepared_priority, _iris_priority_config, batch_size,
+                            bucket_manager, shuffle=False)))
+                    _setup_priority = _prepared_priority
+                if self.crop_planner is None:
+                    from core.training.bucketing import BucketResolution
+                    _iris_priority_setup_buckets = {
+                        (str(ds.unique_id), item["image_path"]):
+                            BucketResolution(item["width"], item["height"])
+                        for item, ds in _setup_priority
+                    }
+                batches_per_epoch = _iris_priority_counts[0]
+                self._batches_per_epoch = batches_per_epoch
+                steps_per_epoch = batches_per_epoch * multi_noise_timesteps
+                if self.crop_planner is not None:
+                    self.crop_planner._batches_per_epoch = _iris_priority_counts
+                    self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
+                if total_steps is not None:
+                    actual_total_steps = total_steps
+                elif self.crop_planner is not None:
+                    actual_total_steps = self._crop_step_offsets[-1]
+                elif self._rc_active:
+                    actual_total_steps = sum(_iris_priority_counts) * multi_noise_timesteps
+                else:
+                    actual_total_steps = steps_per_epoch * num_epochs
+                print(f"{self.log_prefix} [PriorityTraining] Planned batch counts: {_iris_priority_counts[:8]}")
 
         if concept_config:
             from core.training.concept_batch_order import build_concept_batch_plan
@@ -16888,6 +17192,8 @@ class BaseTrainer(ABC):
                         has_reference=has_reference,
                         reference_images=reference_images if reference_images else None,
                         item_metadata=self._sensenova_bucket_metadata(item),
+                        forced_bucket=_iris_priority_setup_buckets.get(
+                            (str(dataset.unique_id), item["image_path"])),
                     )
                     # Propagate _ve_reconstruction_mode into image_info so training step
                     # can zero text embeddings for these items.
@@ -16940,9 +17246,9 @@ class BaseTrainer(ABC):
         # RGB image, so a disk latent cache would store full-resolution RGB tensors
         # (~48x a VAE latent) while saving only a trivial resize/normalise. Force
         # on-the-fly GPU encoding to skip the upfront caching pass and disk usage.
-        if self.is_minit2i and not getattr(self, "minit2i_latent", False) \
+        if (self.is_iris_3b or (self.is_minit2i and not getattr(self, "minit2i_latent", False))) \
                 and latent_encoding_mode != "onthefly_gpu":
-            print(f"{self.log_prefix} MiniT2I (pixel-space) detected: forcing "
+            print(f"{self.log_prefix} {self.arch.name} (pixel-space) detected: forcing "
                   f"latent_encoding_mode='onthefly_gpu' (was '{latent_encoding_mode}') - "
                   f"no VAE, so disk latent caching is wasteful")
             latent_encoding_mode = "onthefly_gpu"
@@ -17352,6 +17658,8 @@ class BaseTrainer(ABC):
         if concept_config and resume_from_checkpoint and global_step > 0 and resume_training_state is None:
             raise ValueError("Cannot resume concept batch order without matching training state")
         if resume_training_state is not None:
+            if getattr(self,"is_iris_3b",False):
+                self._iris_pending_stochastic_rng = resume_training_state.get("iris_stochastic_rng_state")
             if self._concept_multiplier_active:
                 self._occurrence_pending_gradients = resume_training_state.get("occurrence_gradients")
                 if resume_training_state.get("gradient_accumulation_steps") != gradient_accumulation_steps:
@@ -17408,6 +17716,10 @@ class BaseTrainer(ABC):
                     raise ValueError("Cannot strictly resume: batch settings or dataset manifest changed")
             saved_fp = resume_training_state.get('dataset_fingerprint')
             fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
+            if _iris_priority_counts is not None and (self.crop_planner is not None or self._rc_active):
+                batches_per_epoch = _iris_priority_counts[min(start_epoch, len(_iris_priority_counts) - 1)]
+                self._batches_per_epoch = batches_per_epoch
+                steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             saved_bpe = resume_training_state.get('batches_per_epoch')
             bpe_changed = (saved_bpe is not None and saved_bpe != batches_per_epoch)
             if (fp_changed or bpe_changed) and not _concept_epoch_transition and not (
@@ -17637,6 +17949,13 @@ class BaseTrainer(ABC):
             if (getattr(self, '_train_vision_encoder', False)
                     and getattr(self, 'vision_encoder', None) is not None):
                 tracked_components['ve'] = self.vision_encoder
+            if self.is_iris_3b and train_vision_encoder:
+                tracked_components['ve'] = self.iris_3b_vision
+            if self.is_iris_3b and getattr(self, 'controlnet', None) is not None:
+                tracked_components.pop('unet', None)
+                tracked_components['controlnet'] = self.controlnet
+                tracked_components = {name: module for name, module in tracked_components.items()
+                                      if any(p.requires_grad for p in module.parameters())}
             if tracked_components:
                 print(f"{self.log_prefix} [ParamTracker] Initializing "
                       f"(interval={param_tracking_interval} steps, "
@@ -17694,23 +18013,24 @@ class BaseTrainer(ABC):
         # training samples.  Injection encodes via the existing swap-buffer
         # refill cycle, so it is only enabled for the on-the-fly-capable latent
         # modes (pre_encoded_cache / disk caches offload the VAE differently).
+        if getattr(self, "is_iris_3b", False):
+            from core.models.iris_3b.training_contract import validate_online_augmentation
+            validate_online_augmentation(self.config)
         self._danbooru_collector = None
         self._danbooru_inj_batch_size = 0
         self._danbooru_inj_interval = 0
         self._danbooru_metrics_path = None
         self._danbooru_caption_config = None
         try:
-            if bool(self.config.get("danbooru_aug_enable", False)):
+            if bool(self.config.get("danbooru_aug_enable", _TRAINING_DEFAULTS["danbooru_aug_enable"])):
                 if latent_encoding_mode not in ("swap_onthefly", "onthefly_gpu"):
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: requires "
                           f"latent_encoding_mode swap_onthefly/onthefly_gpu "
                           f"(got {latent_encoding_mode}).")
-                elif getattr(self, "use_condition_images", False) and not getattr(self, "_is_outpaint_mode", False):
-                    # ControlNet condition-image training needs a paired condition
-                    # image per sample, which Danbooru-injected samples don't have.
-                    # Outpaint conditioning_mode is exempt: its condition is built
-                    # from each item's OWN image (no paired dataset), so a
-                    # Danbooru-injected sample is just as usable as any other item.
+                elif (getattr(self,"use_condition_images",False)
+                        and not getattr(self,"_is_outpaint_mode",False)
+                        and not getattr(self,"supports_generated_online_conditions",False)):
+                    # Injected images need generated conditioning or outpaint.
                     print(f"{self.log_prefix} [DanbooruAug] Disabled: not supported "
                           f"with ControlNet condition-image training.")
                 else:
@@ -17723,7 +18043,7 @@ class BaseTrainer(ABC):
                     # Cap the scan so startup stays bounded on multi-million-item
                     # datasets (a sample is enough to surface the rarest tags).
                     _defic_queries = []
-                    if bool(self.config.get("danbooru_aug_deficiency_enable", True)):
+                    if bool(self.config.get("danbooru_aug_deficiency_enable", _TRAINING_DEFAULTS["danbooru_aug_deficiency_enable"])):
                         _an = DatasetTagFrequencyAnalyzer()
                         _MAX_SCAN = 100000
                         _scanned = 0
@@ -17742,13 +18062,13 @@ class BaseTrainer(ABC):
                                         [t.strip() for t in _cap.replace("\n", ",").split(",") if t.strip()]
                                     )
                         _defic_queries = _an.deficient_queries(
-                            min_count=int(self.config.get("danbooru_aug_deficiency_min_count", 20)),
-                            top_k=int(self.config.get("danbooru_aug_deficiency_top_k", 200)),
+                            min_count=int(self.config.get("danbooru_aug_deficiency_min_count", _TRAINING_DEFAULTS["danbooru_aug_deficiency_min_count"])),
+                            top_k=int(self.config.get("danbooru_aug_deficiency_top_k", _TRAINING_DEFAULTS["danbooru_aug_deficiency_top_k"])),
                         )
                         print(f"{self.log_prefix} [DanbooruAug] Scanned {_scanned} captions "
                               f"({_an.total_unique_tags} unique tags) -> {len(_defic_queries)} deficiency queries")
                     # Manual deficiency: explicit user top-up tags.
-                    _manual = self.config.get("danbooru_aug_deficiency_manual", "") or ""
+                    _manual = self.config.get("danbooru_aug_deficiency_manual", _TRAINING_DEFAULTS["danbooru_aug_deficiency_manual"]) or ""
                     _manual_q = [
                         q.strip().replace(" ", "_")
                         for q in _manual.replace("\n", ",").split(",") if q.strip()
@@ -17757,18 +18077,18 @@ class BaseTrainer(ABC):
 
                     _static = [
                         q.strip()
-                        for q in (self.config.get("danbooru_aug_queries", "") or "").splitlines()
+                        for q in (self.config.get("danbooru_aug_queries", _TRAINING_DEFAULTS["danbooru_aug_queries"]) or "").splitlines()
                         if q.strip()
                     ]
                     # Default buffer scales with batch size so a same-bucket
                     # injection batch can be filled even when images spread across
                     # several aspect-ratio buckets.
-                    _bs = self.config.get("danbooru_aug_buffer_size") or max(32, 16 * batch_size)
+                    _bs = self.config.get("danbooru_aug_buffer_size", _TRAINING_DEFAULTS["danbooru_aug_buffer_size"]) or max(32, 16 * batch_size)
                     self._danbooru_inj_batch_size = max(
-                        1, round(float(self.config.get("danbooru_aug_injection_ratio", 1.0)) * batch_size)
+                        1, round(float(self.config.get("danbooru_aug_injection_ratio", _TRAINING_DEFAULTS["danbooru_aug_injection_ratio"])) * batch_size)
                     )
                     self._danbooru_inj_interval = max(
-                        1, int(self.config.get("danbooru_aug_injection_interval", 4))
+                        1, int(self.config.get("danbooru_aug_injection_interval", _TRAINING_DEFAULTS["danbooru_aug_injection_interval"]))
                     )
                     self._danbooru_metrics_path = os.path.join(
                         str(self.output_dir), "danbooru_metrics.json"
@@ -17777,17 +18097,17 @@ class BaseTrainer(ABC):
                     # (separate from per-dataset caption_processing). Consumed by
                     # process_caption_with_tag_data() at splice time, per-epoch.
                     self._danbooru_caption_config = {
-                        "caption_dropout_rate": float(self.config.get("danbooru_aug_caption_dropout_rate", 0.0)),
-                        "keep_tokens": int(self.config.get("danbooru_aug_keep_tokens", 0)),
-                        "shuffle_tokens": bool(self.config.get("danbooru_aug_shuffle_tags", False)),
+                        "caption_dropout_rate": float(self.config.get("danbooru_aug_caption_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_caption_dropout_rate"])),
+                        "keep_tokens": int(self.config.get("danbooru_aug_keep_tokens", _TRAINING_DEFAULTS["danbooru_aug_keep_tokens"])),
+                        "shuffle_tokens": bool(self.config.get("danbooru_aug_shuffle_tags", _TRAINING_DEFAULTS["danbooru_aug_shuffle_tags"])),
                         "shuffle_per_epoch": True,
-                        "shuffle_keep_first_n": int(self.config.get("danbooru_aug_shuffle_keep_first_n", 0)),
+                        "shuffle_keep_first_n": int(self.config.get("danbooru_aug_shuffle_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_shuffle_keep_first_n"])),
                         "shuffle_tag_groups": ["General", "Character", "Copyright", "Artist", "Meta"],
                         "shuffle_groups_together": False,
                         "exclude_person_count_from_shuffle": True,
-                        "tag_dropout_rate": float(self.config.get("danbooru_aug_tag_dropout_rate", 0.0)),
+                        "tag_dropout_rate": float(self.config.get("danbooru_aug_tag_dropout_rate", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_rate"])),
                         "tag_dropout_per_epoch": True,
-                        "tag_dropout_keep_first_n": int(self.config.get("danbooru_aug_tag_dropout_keep_first_n", 0)),
+                        "tag_dropout_keep_first_n": int(self.config.get("danbooru_aug_tag_dropout_keep_first_n", _TRAINING_DEFAULTS["danbooru_aug_tag_dropout_keep_first_n"])),
                         "tag_dropout_category_rates": {},
                         "tag_dropout_exclude_person_count": True,
                         "category_order": ["Rating", "General", "Character", "Copyright", "Artist", "Meta"],
@@ -17796,28 +18116,28 @@ class BaseTrainer(ABC):
                         static_queries=_static,
                         deficiency_queries=_defic_queries,
                         bucket_resolutions=_bucket_res,
-                        weight_static=float(self.config.get("danbooru_aug_weight_static", 1.0)),
-                        weight_deficiency=float(self.config.get("danbooru_aug_weight_deficiency", 1.0)),
-                        min_score=int(self.config.get("danbooru_aug_min_score", 0)),
-                        max_posts_per_query=int(self.config.get("danbooru_aug_max_posts_per_query", 200)),
-                        api_interval=float(self.config.get("danbooru_aug_api_interval", 1.4)),
-                        dl_speed_kbps=int(self.config.get("danbooru_aug_dl_speed_kbps", 500)),
+                        weight_static=float(self.config.get("danbooru_aug_weight_static", _TRAINING_DEFAULTS["danbooru_aug_weight_static"])),
+                        weight_deficiency=float(self.config.get("danbooru_aug_weight_deficiency", _TRAINING_DEFAULTS["danbooru_aug_weight_deficiency"])),
+                        min_score=int(self.config.get("danbooru_aug_min_score", _TRAINING_DEFAULTS["danbooru_aug_min_score"])),
+                        max_posts_per_query=int(self.config.get("danbooru_aug_max_posts_per_query", _TRAINING_DEFAULTS["danbooru_aug_max_posts_per_query"])),
+                        api_interval=float(self.config.get("danbooru_aug_api_interval", _TRAINING_DEFAULTS["danbooru_aug_api_interval"])),
+                        dl_speed_kbps=int(self.config.get("danbooru_aug_dl_speed_kbps", _TRAINING_DEFAULTS["danbooru_aug_dl_speed_kbps"])),
                         buffer_size=int(_bs),
-                        include_rating_tag=bool(self.config.get("danbooru_aug_include_rating_tag", False)),
-                        max_caption_tags=int(self.config.get("danbooru_aug_max_caption_tags", 0)),
-                        quality_tag_enable=bool(self.config.get("danbooru_quality_tag_enable", False)),
-                        quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", "") or ""),
-                        quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", False)),
+                        include_rating_tag=bool(self.config.get("danbooru_aug_include_rating_tag", _TRAINING_DEFAULTS["danbooru_aug_include_rating_tag"])),
+                        max_caption_tags=int(self.config.get("danbooru_aug_max_caption_tags", _TRAINING_DEFAULTS["danbooru_aug_max_caption_tags"])),
+                        quality_tag_enable=bool(self.config.get("danbooru_quality_tag_enable", _TRAINING_DEFAULTS["danbooru_quality_tag_enable"])),
+                        quality_tag_thresholds=str(self.config.get("danbooru_quality_tag_thresholds", _TRAINING_DEFAULTS["danbooru_quality_tag_thresholds"]) or ""),
+                        quality_tag_attach_negative=bool(self.config.get("danbooru_quality_tag_attach_negative", _TRAINING_DEFAULTS["danbooru_quality_tag_attach_negative"])),
                         control_dir=str(self.output_dir),
                     )
                     # Configure the download-speed safety monitor (throttle/ban guard).
                     from core.tagger.download_speed_monitor import get_speed_monitor
                     get_speed_monitor().configure(
-                        enabled=bool(self.config.get("danbooru_speed_check_enable", True)),
-                        degraded_kbps=int(self.config.get("danbooru_speed_degraded_kbps", 250)),
-                        min_slow_streak=int(self.config.get("danbooru_speed_min_slow_streak", 8)),
-                        min_slow_seconds=float(self.config.get("danbooru_speed_min_slow_seconds", 90)),
-                        cooldown_seconds=float(self.config.get("danbooru_speed_cooldown_seconds", 3600)),
+                        enabled=bool(self.config.get("danbooru_speed_check_enable", _TRAINING_DEFAULTS["danbooru_speed_check_enable"])),
+                        degraded_kbps=int(self.config.get("danbooru_speed_degraded_kbps", _TRAINING_DEFAULTS["danbooru_speed_degraded_kbps"])),
+                        min_slow_streak=int(self.config.get("danbooru_speed_min_slow_streak", _TRAINING_DEFAULTS["danbooru_speed_min_slow_streak"])),
+                        min_slow_seconds=float(self.config.get("danbooru_speed_min_slow_seconds", _TRAINING_DEFAULTS["danbooru_speed_min_slow_seconds"])),
+                        cooldown_seconds=float(self.config.get("danbooru_speed_cooldown_seconds", _TRAINING_DEFAULTS["danbooru_speed_cooldown_seconds"])),
                     )
                     self._danbooru_collector.start()
                     print(f"{self.log_prefix} [DanbooruAug] Enabled: "
@@ -17911,6 +18231,8 @@ class BaseTrainer(ABC):
                 self._current_epoch = epoch
                 self._epochs_entered += 1
                 self._epoch_batch_offset = 0  # only the resumed epoch is truncated
+                # A preparation-time stop must not inherit the previous epoch's cursor.
+                batch_idx = -1
                 print(f"\n{self.log_prefix} Epoch {epoch + 1}/{num_epochs}")
 
                 _epoch_skips_before = self._batches_skipped
@@ -17970,6 +18292,9 @@ class BaseTrainer(ABC):
                             raise ValueError("Cannot resume concept batch order: dataset or crop plan changed")
                         if _ledger_resume:
                             random.setstate(resume_training_state['random_state'])
+                            restore_step_rng = getattr(self, '_restore_step_random_state', None)
+                            if restore_step_rng is not None:
+                                restore_step_rng(resume_training_state)
                         else:
                             print(f"{self.log_prefix} WARNING: Dataset has changed since checkpoint was saved!")
                             print(f"{self.log_prefix} Saved shuffle state is invalid - using fresh random state")
@@ -17979,6 +18304,9 @@ class BaseTrainer(ABC):
                     else:
                         print(f"{self.log_prefix} Dataset unchanged - restoring random state for mid-epoch resume...")
                         random.setstate(resume_training_state['random_state'])
+                        restore_step_rng = getattr(self, '_restore_step_random_state', None)
+                        if restore_step_rng is not None:
+                            restore_step_rng(resume_training_state)
 
                 # Load priority training config (if specified)
                 priority_config = None
@@ -17999,17 +18327,19 @@ class BaseTrainer(ABC):
 
                 # Epoch-dynamic crop re-bucketing (SDXL crop augmentation). Re-populate
                 # bucket_manager.buckets for THIS epoch from per-(item,epoch) crop specs,
-                # and attach item["_crop_spec"] (read by the encode path). Skipped for
-                # priority training (the priority path builds its own bucket managers);
-                # in that case crop augmentation degrades to full-image bucketing.
+                # and attach item["_crop_spec"] for the encode path. Iris priority
+                # retains this assignment in both the repeated prefix and normal tail.
+                _iris_priority_crop_items = None
                 if self.crop_planner is not None and bucket_manager is not None:
-                    if priority_config and priority_config.entries:
+                    if priority_config and priority_config.entries and not self.is_iris_3b:
                         if epoch == start_epoch:
                             print(f"{self.log_prefix} WARNING: crop augmentation is not applied "
                                   f"together with priority training (using full-image bucketing)")
                     else:
                         from core.training.bucketing import BucketResolution
                         bucket_manager.buckets = {}
+                        if self.is_iris_3b and priority_config and priority_config.entries:
+                            _iris_priority_crop_items = []
                         _crop_count = 0
                         _excluded_unfit = 0
                         for item, dataset in all_items:
@@ -18042,6 +18372,9 @@ class BaseTrainer(ABC):
                             image_info["_crop_spec"] = spec
                             image_info["width"] = spec.bucket_w
                             image_info["height"] = spec.bucket_h
+                            if _iris_priority_crop_items is not None:
+                                item.update(image_info)
+                                _iris_priority_crop_items.append((item, dataset))
                             if not spec.is_full:
                                 _crop_count += 1
                         _unfit_note = (f", {_excluded_unfit} excluded (un-fittable buckets: "
@@ -18116,6 +18449,9 @@ class BaseTrainer(ABC):
                     if (_has_ltx2_video or _has_acestep_audio) else all_items
                 )
 
+                if _iris_priority_crop_items is not None:
+                    _image_all_items = _iris_priority_crop_items
+
                 # Snapshot the RNG state right here, BEFORE the shuffle(s) below consume
                 # it -- this is the state that reproduces this epoch's batch order, unlike
                 # random.getstate() at checkpoint time (already advanced by every shuffle
@@ -18150,6 +18486,16 @@ class BaseTrainer(ABC):
                             _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
                             packing_start_batch=self._concept_packing_starts.get(epoch, 0))
                         batches = concept_plan.batches
+                    elif self.is_iris_3b and priority_config and priority_config.entries:
+                        from core.training.priority_training import build_bucketed_priority_epoch
+                        _priority_epoch_items = [
+                            (item, ds) for item, ds in _image_all_items
+                            if (item["width"], item["height"]) not in self._unfittable_buckets
+                        ]
+                        priority_items, normal_items = classify_items(_priority_epoch_items, priority_config)
+                        batches = build_bucketed_priority_epoch(
+                            _priority_epoch_items, priority_config, batch_size, bucket_manager)
+                        self._batches_per_epoch = len(batches)
                     elif priority_config and priority_config.entries:
                         # Priority training: split items, build priority batches first.
                         # LTX-2.3 video items are excluded here (batched separately below)
@@ -18334,6 +18680,13 @@ class BaseTrainer(ABC):
                     batches = batches[resume_batch_idx:]
                     self._epoch_batch_offset = resume_batch_idx
 
+                    # Restore augmentation draws after replaying the batch-order shuffle.
+                    if self.is_iris_3b:
+                        live_random = resume_training_state.get("iris_step_python_random_state")
+                        if live_random is not None:
+                            random.setstate((live_random["version"], tuple(live_random["state"]),
+                                             live_random["gauss_next"]))
+
                     # Clear resume state so we don't skip batches in subsequent epochs
                     resume_training_state = None
 
@@ -18477,12 +18830,16 @@ class BaseTrainer(ABC):
                                         "_danbooru_image_bytes": _ri.image_bytes,
                                         "_danbooru": True,
                                     }, _pseudo_ds))
-                                _spliced.append(_danb_batch)
-                                _injected += 1
+                                if self.is_iris_3b and self.crop_planner is not None:
+                                    from core.models.iris_3b.online_crops import plan_batches
+                                    _planned=plan_batches(_danb_batch,self.crop_planner,epoch,self._unfittable_buckets)
+                                else:_planned=[_danb_batch]
+                                _spliced.extend(_planned)
+                                _injected += len(_planned)
                     if _injected:
                         batches = _spliced
                         print(f"{self.log_prefix} [DanbooruAug] Injected {_injected} batch(es) "
-                              f"x{_inj_n} img into epoch {epoch + 1} (total batches now {len(batches)})")
+                              f"into epoch {epoch + 1} (total batches now {len(batches)})")
 
                 # Initialize swap mode buffer if needed (all architectures)
                 # Use dict keyed by image_path for robust lookup (immune to index misalignment)
@@ -18798,7 +19155,7 @@ class BaseTrainer(ABC):
                         and not self._concept_multiplier_active
                         and not (_ledger_resume and self._resume_plan_rebased)):
                     # Calculate actual steps per epoch (before mid-epoch slicing)
-                    if concept_config or bucket_manager or bool(getattr(
+                    if concept_config or priority_config or bucket_manager or bool(getattr(
                         self, "config", {}
                     ).get("_sensenova_explicit_tasks")):
                         # For bucketing: use the full batch count before resume slicing.
@@ -18913,9 +19270,15 @@ class BaseTrainer(ABC):
                           f"{self._occurrence_pending_gradients['parameter_count']} parameter(s)")
                     self._occurrence_pending_gradients = None
 
+                if self._iris_pending_stochastic_rng is not None:
+                    from core.models.iris_3b.training_rng import restore
+                    restore(self._iris_pending_stochastic_rng,self.device)
+                    self._iris_pending_stochastic_rng = None
+
                 for batch_idx, batch in enumerate(tqdm(
-                        occurrence_batches(batches, self.device), total=len(batches),
+                        occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
+                    _batch_entry_step = global_step
                     _exposure_items = batch
                     self._current_batch_position = (
                         int(batch_idx) + int(getattr(self, "_epoch_batch_offset", 0) or 0)
@@ -19299,9 +19662,14 @@ class BaseTrainer(ABC):
                     # SenseNova is excluded: its prefix takes a separate branch that
                     # never fills these lists, and _sensenova_mnt_conditioning reuses
                     # the assembly prefix for iteration 0.
+                    # Iris routing defers single passes until aligned nulls are known.
+                    _iris_routing_live = False
+                    if self.is_iris_3b and use_reference_images:
+                        from core.models.iris_3b.training_references import routing_enabled
+                        _iris_routing_live = routing_enabled(self)
                     _te_recompute_per_mnt = (
                         text_encoder_trainable
-                        and multi_noise_timesteps > 1
+                        and (multi_noise_timesteps > 1 or _iris_routing_live)
                         and text_encoding_mode == "onthefly_gpu"
                         and not self.is_sensenova
                     )
@@ -19366,6 +19734,9 @@ class BaseTrainer(ABC):
                         width = item.get("width") or item.get("bucket_width")
                         height = item.get("height") or item.get("bucket_height")
                         image_path = item["image_path"]
+                        _iris_condition_geometry=_iris_bucketed_image=None
+                        _iris_condition_source_bytes=(item.get("_danbooru_image_bytes")
+                            if self.is_iris_3b and getattr(self,"use_condition_images",False) else None)
                         # Outside the per-mode try/except below on purpose: this must not
                         # be absorbed as a corrupt image (run 121).
                         self._assert_item_pixel_align(item, width, height)
@@ -19484,7 +19855,7 @@ class BaseTrainer(ABC):
                                         print(f"{self.log_prefix}   Expected: [1, C, {eh}, {ew}]  Got: {list(latent.shape)}")
                                         print(f"{self.log_prefix}   Regenerating latent...")
                                         latent = self._regenerate_single_latent(item["image_path"], width, height, cache, latent_caches)
-                                elif self.is_minit2i:
+                                elif self.is_minit2i or self.is_iris_3b:
                                     # Pixel-space: "latent" is the [-1,1] RGB image [1, 3, H, W] (full res, no VAE downscale).
                                     if (latent.ndim != 4 or latent.shape[1] != 3
                                             or latent.shape[2] != height or latent.shape[3] != width):
@@ -19584,6 +19955,10 @@ class BaseTrainer(ABC):
                                         time_ids_override=_spec.time_ids if _spec is not None else None,
                                     )
                                     latents_list.append(latent)
+                                    if self.is_iris_3b and getattr(self,"use_condition_images",False):
+                                        _iris_condition_geometry=self._iris_control_geometry
+                                        _iris_bucketed_image=self._iris_control_bucketed_image
+                                        self._iris_control_geometry=self._iris_control_bucketed_image=None
                                     if _danb_b is not None:
                                         item["_danbooru_image_bytes"] = None
                                     if _repa_pixel_mode:
@@ -19759,7 +20134,9 @@ class BaseTrainer(ABC):
                             else:
                                 # Encode on GPU without cache
                                 embeddings, auxiliary = self.encode_caption(
-                                    caption, requires_grad=True, lyrics=item.get("lyrics", "")
+                                    caption, requires_grad=True, lyrics=item.get("lyrics", ""),
+                                    **({"reference_image_paths": item.get("reference_images")}
+                                       if self.is_iris_3b and use_reference_images and not caption_is_cfg_null else {})
                                 )
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
@@ -19824,22 +20201,15 @@ class BaseTrainer(ABC):
                                 # images are ignored entirely in this mode.
                                 try:
                                     from core.utils.crop_mask_condition import build_crop_mask_condition
-                                    # Danbooru-injected items (fake "danbooru://" image_path,
-                                    # no real file on disk) carry their pixels in
-                                    # _danbooru_image_bytes instead -- same convention as the
-                                    # latent-load branch above. NOTE: onthefly_gpu latent
-                                    # loading nulls this after its own use (same item, earlier
-                                    # in this per-item loop), so it is only available here for
-                                    # modes that don't consume it first.
-                                    _danb_b = item.get("_danbooru_image_bytes")
-                                    if _danb_b is not None:
-                                        full_image = flatten_to_rgb(Image.open(BytesIO(_danb_b))).resize(
-                                            (width, height), Image.LANCZOS
-                                        )
+                                    if self.is_iris_3b:
+                                        if _iris_bucketed_image is None:raise ValueError("Iris outpaint requires the encoded target pixels")
+                                        full_image=_iris_bucketed_image
                                     else:
-                                        full_image = flatten_to_rgb(Image.open(image_path)).resize(
-                                            (width, height), Image.LANCZOS
-                                        )
+                                        _danb_b = item.get("_danbooru_image_bytes")
+                                        if _danb_b is not None:
+                                            full_image=flatten_to_rgb(Image.open(BytesIO(_danb_b))).resize((width,height),Image.LANCZOS)
+                                        else:
+                                            full_image=flatten_to_rgb(Image.open(image_path)).resize((width,height),Image.LANCZOS)
                                     full_np = np.array(full_image)
                                     _op_planner = self.get_outpaint_planner()
                                     rect = _op_planner.rect_for(epoch, image_path, width, height)
@@ -19856,42 +20226,22 @@ class BaseTrainer(ABC):
                                         cond_np = cond_np[:, :, :3]
                                     cond_tensor = torch.from_numpy(cond_np).permute(2, 0, 1).unsqueeze(0).float()  # [1, C, H, W]
 
-                                    # Loss weight map (latent space [1,1,H/8,W/8]): the
-                                    # KNOWN region (inside rect, gate==0) is down-weighted
-                                    # to outpaint_known_loss_weight; the GENERATE region
-                                    # (gate==1) stays at full weight 1.0. Derived from the
-                                    # same gate the conditioning was built from (pixel-exact
-                                    # agreement), then downsampled with the codebase's
-                                    # standard mask->latent convention (nearest, /8) --
-                                    # see custom_sampling.py's inpaint mask_latent build.
-                                    # Computed BEFORE the two list appends so an exception
-                                    # here can never desync condition_images_list from
-                                    # loss_weight_maps_list (both append together, below).
+                                    # Iris predicts full-resolution RGB; SD maps retain the /8 grid.
                                     _F = torch.nn.functional
                                     known_w = float(self.outpaint_known_loss_weight)
                                     gate_t = torch.from_numpy(gate_np).unsqueeze(0).unsqueeze(0).float()  # [1,1,H,W]
                                     weight_t = known_w + (1.0 - known_w) * gate_t
-                                    weight_latent = _F.interpolate(
-                                        weight_t, size=(height // 8, width // 8), mode="nearest"
-                                    )
-                                    # Optional seam-ring boost: add extra loss weight on the
-                                    # GENERATE-side latent cells immediately adjacent to the
-                                    # known region (the boundary the model must render a
-                                    # coherent continuation across). 0 (default) = no boost.
+                                    loss_size = (height, width) if self.is_iris_3b else (height // 8, width // 8)
+                                    weight_latent = _F.interpolate(weight_t, size=loss_size, mode="nearest")
+                                    # Rings use the prediction grid; Iris measures their widths in pixels.
                                     seam_boost = float(self.outpaint_seam_loss_boost)
                                     if seam_boost > 0.0:
                                         known_latent = _F.interpolate(
-                                            (1.0 - gate_t), size=(height // 8, width // 8), mode="nearest"
-                                        )  # 1 on known, 0 on generate (latent res, binary)
+                                            (1.0 - gate_t), size=loss_size, mode="nearest"
+                                        )
                                         dil1 = _F.max_pool2d(known_latent, kernel_size=3, stride=1, padding=1)
                                         ring1 = (dil1 > 0.5).float() * (known_latent <= 0.5).float()  # generate cells touching known
                                         weight_latent = weight_latent + seam_boost * ring1
-                                        # Optional 2nd ring (outpaint_seam_ring_width=2, default 1 =
-                                        # byte-identical to the single-ring behavior above): one more
-                                        # dilation step outward (k=5), weighted at HALF the boost
-                                        # increment -- the seam physics (visible discontinuity +
-                                        # VAE encode-bleed floor) spans roughly the first 1-2 latent
-                                        # cells, not a hard cliff at cell 1.
                                         if int(getattr(self, "outpaint_seam_ring_width", 1)) >= 2:
                                             dil2 = _F.max_pool2d(known_latent, kernel_size=5, stride=1, padding=2)
                                             ring2 = (dil2 > 0.5).float() * (known_latent <= 0.5).float() * (1.0 - ring1)
@@ -19904,6 +20254,11 @@ class BaseTrainer(ABC):
                                     print(f"{self.log_prefix} WARNING: Failed to build outpaint condition for {image_path}: {e}")
                                     condition_images_list.append(None)
                                     loss_weight_maps_list.append(None)
+                            elif self.is_iris_3b:
+                                condition_images_list.append(self.load_native_condition(item,width,height,epoch,
+                                    **({"source_bytes":_iris_condition_source_bytes} if _iris_condition_source_bytes is not None else {}),
+                                    **({"geometry":_iris_condition_geometry} if bucket_strategy!="resize" or item.get("_crop_spec") is not None else {})))
+                                loss_weight_maps_list.append(None)
                             else:
                                 reference_images = item.get("reference_images", [])
                                 if reference_images:
@@ -20070,7 +20425,7 @@ class BaseTrainer(ABC):
                     if _te_recompute_per_mnt:
                         # Placeholders only -- the MNT loop rebuilds aux per iteration.
                         pass
-                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                    elif self.is_zimage or self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                         attention_mask = self._collate_text_masks(
                             auxiliary_data_list, text_seq_len
                         )
@@ -20177,7 +20532,7 @@ class BaseTrainer(ABC):
                     ]
                     batch_reference_paths = _ref_paths if any(p is not None for p in _ref_paths) else None
 
-                    batch_size = latents.shape[0]
+                    current_batch_size = latents.shape[0]
 
                     # The one aligned-null label, drawn before the assembly loop
                     # and re-indexed by the latent-size filter, is MNT iteration
@@ -20191,10 +20546,10 @@ class BaseTrainer(ABC):
                     # dropped like every other unusable batch, not by aborting a
                     # run that may be days old. The skip is counted and warned so
                     # it cannot pass as a healthy step.
-                    if cfg_drop_mask is not None and cfg_drop_mask.numel() != batch_size:
+                    if cfg_drop_mask is not None and cfg_drop_mask.numel() != current_batch_size:
                         emit_training_warning(
                             f"cfg_drop_mask carries {cfg_drop_mask.numel()} labels "
-                            f"for a batch of {batch_size}; the per-item label lost "
+                            f"for a batch of {current_batch_size}; the per-item label lost "
                             f"its alignment during batch assembly. Batch skipped.",
                             code="cfg_null_mask_misaligned", prefix=self.log_prefix)
                         global_step += multi_noise_timesteps
@@ -20221,7 +20576,7 @@ class BaseTrainer(ABC):
                     # everywhere this one is read.
                     need_recompute_text_embeddings = (
                         text_encoder_trainable and
-                        multi_noise_timesteps > 1 and
+                        (multi_noise_timesteps > 1 or _iris_routing_live) and
                         text_encoding_mode == "onthefly_gpu"
                     )
 
@@ -20230,7 +20585,7 @@ class BaseTrainer(ABC):
                     # None => this sampler has no quantile function, or the
                     # feature is off; the per-iteration IID draw below stands.
                     mnt_timestep_block = self._stratified_mnt_timesteps(
-                        timestep_sampler, multi_noise_timesteps, batch_size,
+                        timestep_sampler, multi_noise_timesteps, current_batch_size,
                         global_step, gradient_accumulation_steps)
                     mnt_noise_window = MNTNoiseWindow(
                         multi_noise_mode,
@@ -20261,7 +20616,7 @@ class BaseTrainer(ABC):
                         # Every downstream consumer in this iteration reads
                         # this variable, never the batch-level cfg_drop_mask.
                         mnt_cfg_drop_mask = self.cfg_drop_mask_for_mnt(
-                            cfg_drop_mask, mnt_idx, batch_size)
+                            cfg_drop_mask, mnt_idx, current_batch_size)
 
                         # A skipped batch discarded this window's shared boundary
                         # cut. The remaining iterations have no cut to accumulate
@@ -20275,17 +20630,22 @@ class BaseTrainer(ABC):
 
                         # Sample timesteps for this MNT iteration
                         if _sensenova_text_batch_active:
-                            timesteps = torch.zeros(batch_size, device=self.device)
+                            timesteps = torch.zeros(current_batch_size, device=self.device)
                         elif mnt_timestep_block is not None:
                             timesteps = mnt_timestep_block[mnt_idx]
                         else:
-                            timesteps = timestep_sampler.sample(batch_size, self.device)
+                            timesteps = timestep_sampler.sample(current_batch_size, self.device)
 
                         self._guidance_draw_for_step = None
                         if self._qwen_sigma_null_enabled:
-                            from core.training.ops.qwen_image_21_ops import sigma_null_drop_mask
+                            if self.is_iris_3b:
+                                from core.models.iris_3b.training_guidance import sigma_null_drop_mask,model_sigma
+                                null_sigma=model_sigma(self,latents,timesteps)
+                            else:
+                                from core.training.ops.qwen_image_21_ops import sigma_null_drop_mask
+                                null_sigma=timesteps
                             mnt_cfg_drop_mask, self._guidance_draw_for_step = sigma_null_drop_mask(
-                                self.config, timesteps, float(_cfg_null_rate)
+                                self.config, null_sigma, float(_cfg_null_rate)
                             )
 
                         if not _sensenova_text_batch_active:
@@ -20304,7 +20664,8 @@ class BaseTrainer(ABC):
                             # Bucket this pass BEFORE its backward, since the
                             # hook fires during it.
                             self._grad_t_cos_probe.begin_pass(
-                                float(timesteps.reshape(-1)[0]))
+                                float(timesteps.reshape(-1)[0]),
+                                gradient_scale=self.grad_scaler.get_scale() if self.use_grad_scaler else 1.)
 
                         # Determine if we should save debug latents (only on first MNT iteration)
                         # With MNT > 1, global_step increments multiple times per batch.
@@ -20340,6 +20701,10 @@ class BaseTrainer(ABC):
                         # SDXL time_ids are per-item (size/crop), timestep-independent.
                         mnt_time_ids = time_ids_batch
 
+                        _iris_route_mnt = False
+                        if self.is_iris_3b and use_reference_images:
+                            from core.models.iris_3b.training_references import batch_routing_enabled, route_decoder_gradients
+                            _iris_route_mnt = batch_routing_enabled(self, batch, mnt_cfg_drop_mask)
                         mnt_sensenova_prefix = None
                         if ming_prepared is not None:
                             from core.models.ming_image_01.dataset import shared_inputs_for_mnt
@@ -20364,8 +20729,8 @@ class BaseTrainer(ABC):
                                 cfg_null=(
                                     ([bool(x) for x in mnt_cfg_drop_mask.tolist()]
                                      if mnt_cfg_drop_mask is not None
-                                     else [False] * batch_size)
-                                    if batch_size > 1
+                                     else [False] * current_batch_size)
+                                    if current_batch_size > 1
                                     else (mnt_cfg_drop_mask is not None
                                           and bool(mnt_cfg_drop_mask[0]))
                                 ),
@@ -20384,14 +20749,18 @@ class BaseTrainer(ABC):
                             # `caption`-only (no per-item lyrics) here is therefore never a lyrics gap.
                             mnt_text_embeddings_list = []
                             mnt_auxiliary_data_list = []
-                            for item_index, caption in enumerate(batch_captions):
-                                if (self.arch.cfg_null_stage == "caption"
-                                        and mnt_cfg_drop_mask is not None
-                                        and bool(mnt_cfg_drop_mask[item_index])):
-                                    caption = ""
-                                embeddings, auxiliary = self.encode_caption(caption, requires_grad=True)
-                                mnt_text_embeddings_list.append(embeddings)
-                                mnt_auxiliary_data_list.append(auxiliary)
+                            with route_decoder_gradients(self, True) if _iris_route_mnt else nullcontext():
+                                for item_index, caption in enumerate(batch_captions):
+                                    if (self.arch.cfg_null_stage == "caption"
+                                            and mnt_cfg_drop_mask is not None
+                                            and bool(mnt_cfg_drop_mask[item_index])):
+                                        caption = ""
+                                    embeddings, auxiliary = self.encode_caption(caption, requires_grad=True,
+                                        **({"reference_image_paths": batch[item_index][0].get("reference_images")}
+                                           if self.is_iris_3b and use_reference_images and not (
+                                               mnt_cfg_drop_mask is not None and bool(mnt_cfg_drop_mask[item_index])) else {}))
+                                    mnt_text_embeddings_list.append(embeddings)
+                                    mnt_auxiliary_data_list.append(auxiliary)
 
                             # Stack embeddings (handle variable sequence lengths).
                             # Normalize 2D [L, D] per-item embeds (Anima/Z-Image drop
@@ -20410,7 +20779,7 @@ class BaseTrainer(ABC):
                                     mnt_auxiliary_data_list, mnt_text_seq_len
                                 )
                                 mnt_pooled_embeddings = None
-                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or self.is_krea2 or self.is_qwen_image_21:
+                            elif self.is_lens or self.is_ideogram4 or self.is_minit2i or getattr(self, "is_iris_3b", False) or self.is_krea2 or self.is_qwen_image_21:
                                 # encoder_mask per sample: [L] → stacked to [B, L]
                                 mnt_attention_mask = self._collate_text_masks(
                                     mnt_auxiliary_data_list, mnt_text_seq_len
@@ -20475,11 +20844,22 @@ class BaseTrainer(ABC):
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
 
-                        if self._qwen_sigma_null_enabled and self.is_qwen_image_21:
-                            from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
+                        if _iris_route_mnt:
+                            from core.models.iris_3b.training_references import validate_routed_gradient_path
+                            validate_routed_gradient_path(self, mnt_text_embeddings)
+
+                        if self._qwen_sigma_null_enabled and (self.is_qwen_image_21 or self.is_iris_3b):
+                            if self.is_iris_3b:
+                                from core.models.iris_3b.training_guidance import apply_null_condition as apply_sigma_null_condition
+                            else:
+                                from core.training.ops.qwen_image_21_ops import apply_sigma_null_condition
+                            sigma_null_encoding = self._qwen_guidance_blank_encoding
+                            if self.is_iris_3b and text_encoder_trainable and bool(mnt_cfg_drop_mask.any()):
+                                with route_decoder_gradients(self, True) if _iris_route_mnt else nullcontext():
+                                    sigma_null_encoding = self.encode_caption("", requires_grad=True)
                             mnt_text_embeddings, mnt_attention_mask = apply_sigma_null_condition(
                                 mnt_text_embeddings, mnt_attention_mask,
-                                mnt_cfg_drop_mask, self._qwen_guidance_blank_encoding,
+                                mnt_cfg_drop_mask, sigma_null_encoding,
                             )
 
                         # === Vision Encoder: per-item encoding (SD1.5/SDXL only) ===
@@ -21004,6 +21384,11 @@ class BaseTrainer(ABC):
                                         torch.cuda.max_memory_reserved() / 2 ** 30,
                                     )
 
+                        # Emit on the window's final pass before its metric row is drained.
+                        if self._grad_t_cos_probe is not None and mnt_idx == multi_noise_timesteps - 1:
+                            for key, value in self._grad_t_cos_probe.finish_window().items():
+                                self.log_extra_metric(key, value)
+
                         # TensorBoard logging (per-iteration for loss only)
                         self.writer.add_scalar("train/loss", mnt_loss_value, global_step)
                         self.writer.add_scalar("train/pred_loss", mnt_pred_loss_value, global_step)
@@ -21216,6 +21601,8 @@ class BaseTrainer(ABC):
                                 # possible here - see the warning.
                                 self._warn_grad_clipping_ignored_under_fused(max_grad_norm)
                                 grad_norm_total, grad_norm_te, grad_norm_te1, grad_norm_te2, grad_norm_unet, grad_norm_ve = self._calculate_grad_norms()
+                                if self._supports_fused_ema():
+                                    self._update_ema()
 
                             # LR scheduler step
                             if self.fused_optimizer_groups is not None:
@@ -21274,6 +21661,9 @@ class BaseTrainer(ABC):
                                         self.writer.add_scalar(f"param/update_norm_{name}", val, global_step)
                                     for name, val in cd.items():
                                         self.writer.add_scalar(f"param/cumulative_drift_{name}", val, global_step)
+                                    if 'controlnet' in un:
+                                        self.log_extra_metric('param_update_norm_controlnet', un['controlnet'])
+                                        self.log_extra_metric('param_cumulative_drift_controlnet', cd['controlnet'])
                                     if self.run_id is not None:
                                         self._log_metrics_to_db(
                                             step=global_step,
@@ -21290,7 +21680,8 @@ class BaseTrainer(ABC):
                             # ReLoRA merge-reinit cycle hook
                             # Only active for ReLoRATrainer (has should_merge method)
                             if hasattr(self, 'should_merge'):
-                                is_first_batch = (batch_idx == 0 and mnt_idx == 0)
+                                is_first_batch = (batch_idx * multi_noise_timesteps + mnt_idx + 1
+                                                  <= gradient_accumulation_steps)
                                 if self.should_merge(global_step, epoch, is_first_batch):
                                     self.perform_merge_reinit_cycle(global_step, epoch)
 
@@ -21306,13 +21697,9 @@ class BaseTrainer(ABC):
                             elif should_step_optimizer and _weights_updated:
                                 self._advance_optimizer_update(timestep_sampler)
 
-                    # Noisy-vs-clean gradient cosine for the window just finished.
-                    # Emitted through the generic extra-metrics channel, so it
-                    # rides the next completed step's row (the same way
-                    # batches_skipped does) rather than needing a DB column.
-                    if self._grad_t_cos_probe is not None:
-                        for _k, _v in self._grad_t_cos_probe.finish_window().items():
-                            self.log_extra_metric(_k, _v)
+                    record_boundary = getattr(self, '_record_completed_training_batch', None)
+                    if record_boundary is not None:
+                        record_boundary(global_step, epoch, self._epoch_batch_position(batch_idx))
 
                     # Free batch tensors AFTER all MNT iterations complete
                     del latents, text_embeddings
@@ -21345,8 +21732,12 @@ class BaseTrainer(ABC):
                         # Also bound cached pools for variable video/audio shapes.
                         torch.cuda.empty_cache()
 
-                    # Save checkpoint (check against global_step which increments per MNT iteration)
-                    if interval_due(global_step, save_every_n_steps):
+                    if save_every_n_epochs:
+                        save_due = (interval_due(epoch + 1, save_every_n_epochs)
+                                    and batch_idx == len(batches) - 1)
+                    else:
+                        save_due = interval_due(global_step, save_every_n_steps)
+                    if save_due:
                         # Transient Windows file locks (antivirus / indexer) can raise
                         # PermissionError mid-save; a single such failure must NOT kill a
                         # multi-hour run. Treat the periodic save as best-effort: log and
@@ -21542,6 +21933,7 @@ class BaseTrainer(ABC):
                                     seed=actual_seed,
                                     negative_prompt=prompt_config.get('negative', ''),
                                     reference_image_path=reference_image_path,
+                                    reference_image_paths=prompt_config.get('reference_image_paths'),
                                     condition_image_path=condition_image_path,
                                     current_step=global_step,
                                     sampler=sample_sampler,
@@ -21610,6 +22002,7 @@ class BaseTrainer(ABC):
                                     sensenova_cfg_norm=sensenova_sample_cfg_norm,
                                     condition_image_path=condition_image_path,
                                     reference_image_path=reference_image_path,
+                                    reference_image_paths=prompt_config.get('reference_image_paths'),
                                 )
                                 if on_demand_request is None and sample_step == 0 and sample_idx == 0:
                                     self._mark_step0_sample_done()
@@ -21621,7 +22014,7 @@ class BaseTrainer(ABC):
                                 else:
                                     on_demand_files.extend(path.name for path in saved_paths)
                                     on_demand_seeds.extend([actual_seed] * len(saved_paths))
-                                if getattr(self, "convergence_diagnostics_enable", False) and sample_idx == 0:
+                                if sample_idx == 0 and self._convergence_diagnostics_due(sample_step):
                                     self._run_convergence_diagnostics(
                                         sample_step,
                                         rollout_sample=sample,
@@ -21780,45 +22173,53 @@ class BaseTrainer(ABC):
                 raise
             print(f"{self.log_prefix} Saving checkpoint at step {global_step}, epoch {epoch}...")
 
-            # Try to save checkpoint (even if it fails, continue to save state)
-            checkpoint_saved = False
-            try:
-                self._abort_layer_offload_step()
-                self._flush_layer_offload_conductors()
-                self.save_checkpoint(step=global_step, epoch=epoch)
-                checkpoint_saved = True
-                print(f"{self.log_prefix} Checkpoint saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save checkpoint: {e}")
-                import traceback
-                traceback.print_exc()
-                # Nothing else has been written for this step yet, so anything
-                # on disk for it is this failed write's own partial output.
-                self._delete_partial_step_artifacts(global_step)
+            interrupt_cursor = self._epoch_batch_position(batch_idx)
+            if global_step == locals().get('_batch_entry_step', -1):
+                interrupt_cursor -= 1
+            bundle_result = self._try_transactional_interrupted_save(
+                global_step, epoch, interrupt_cursor, multi_noise_timesteps)
+            if bundle_result is None:
+                # Try to save checkpoint (even if it fails, continue to save state)
+                checkpoint_saved = False
+                try:
+                    self._abort_layer_offload_step()
+                    self._flush_layer_offload_conductors()
+                    self.save_checkpoint(step=global_step, epoch=epoch)
+                    checkpoint_saved = True
+                    print(f"{self.log_prefix} Checkpoint saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save checkpoint: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    # Nothing else has been written for this step yet, so anything
+                    # on disk for it is this failed write's own partial output.
+                    self._delete_partial_step_artifacts(global_step)
 
-            # Try to save training state (independent of checkpoint save)
-            # Note: If stopped mid-MNT, skip the current batch and resume from next batch
-            # This is acceptable as MNT iterations are gradient accumulation (can skip partial progress)
-            state_saved = False
-            try:
-                self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
-                state_saved = True
-                print(f"{self.log_prefix} Training state saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save training state: {e}")
+                # Try to save training state (independent of checkpoint save)
+                # A stop before the first MNT iteration keeps the current batch.
+                state_saved = False
+                try:
+                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=interrupt_cursor, multi_noise_timesteps=multi_noise_timesteps)
+                    state_saved = True
+                    print(f"{self.log_prefix} Training state saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save training state: {e}")
 
-            # Try to save optimizer state (independent of checkpoint/state save)
-            optimizer_saved = False
-            try:
-                self.save_optimizer_state(step=global_step)
-                self.save_ema_state(step=global_step)
-                self._save_ema_checkpoint(step=global_step, epoch=epoch)
-                optimizer_saved = True
-                print(f"{self.log_prefix} Optimizer state saved successfully")
-            except Exception as e:
-                print(f"{self.log_prefix} ERROR: Failed to save optimizer state: {e}")
-                import traceback
-                traceback.print_exc()
+                # Try to save optimizer state (independent of checkpoint/state save)
+                optimizer_saved = False
+                try:
+                    self.save_optimizer_state(step=global_step)
+                    self.save_ema_state(step=global_step)
+                    self._save_ema_checkpoint(step=global_step, epoch=epoch)
+                    optimizer_saved = True
+                    print(f"{self.log_prefix} Optimizer state saved successfully")
+                except Exception as e:
+                    print(f"{self.log_prefix} ERROR: Failed to save optimizer state: {e}")
+                    import traceback
+                    traceback.print_exc()
+
+            else:
+                checkpoint_saved, state_saved, optimizer_saved = bundle_result
 
             try:
                 self._cleanup_complete_interrupted_save(
@@ -21959,40 +22360,46 @@ class BaseTrainer(ABC):
                 except Exception:
                     pass  # Ignore - CUDA may be in bad state
 
-                # Try to save checkpoint
-                checkpoint_saved = False
-                try:
-                    self.save_checkpoint(step=global_step, epoch=epoch)
-                    checkpoint_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Checkpoint saved successfully")
-                except Exception as save_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save checkpoint: {save_error}")
-                    import traceback
-                    traceback.print_exc()
-                    # The save may have mkdir'd a directory-style checkpoint before
-                    # failing mid-write; don't leave it for resume to trip over.
-                    self._cleanup_incomplete_step_checkpoint_dir(global_step)
-                    self._delete_partial_step_artifacts(global_step)
+                bundle_result = self._try_transactional_interrupted_save(
+                    global_step, epoch, self._epoch_batch_position(batch_idx), multi_noise_timesteps)
+                if bundle_result is None:
+                    # Try to save checkpoint
+                    checkpoint_saved = False
+                    try:
+                        self.save_checkpoint(step=global_step, epoch=epoch)
+                        checkpoint_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Checkpoint saved successfully")
+                    except Exception as save_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save checkpoint: {save_error}")
+                        import traceback
+                        traceback.print_exc()
+                        # The save may have mkdir'd a directory-style checkpoint before
+                        # failing mid-write; don't leave it for resume to trip over.
+                        self._cleanup_incomplete_step_checkpoint_dir(global_step)
+                        self._delete_partial_step_artifacts(global_step)
 
-                # Try to save training state
-                state_saved = False
-                try:
-                    self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
-                    state_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Training state saved successfully")
-                except Exception as state_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save training state: {state_error}")
+                    # Try to save training state
+                    state_saved = False
+                    try:
+                        self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
+                        state_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Training state saved successfully")
+                    except Exception as state_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save training state: {state_error}")
 
-                # Try to save optimizer state
-                optimizer_saved = False
-                try:
-                    self.save_optimizer_state(step=global_step)
-                    self.save_ema_state(step=global_step)
-                    self._save_ema_checkpoint(step=global_step, epoch=epoch)
-                    optimizer_saved = True
-                    print(f"{self.log_prefix} [EMERGENCY] Optimizer state saved successfully")
-                except Exception as opt_error:
-                    print(f"{self.log_prefix} [EMERGENCY] Failed to save optimizer state: {opt_error}")
+                    # Try to save optimizer state
+                    optimizer_saved = False
+                    try:
+                        self.save_optimizer_state(step=global_step)
+                        self.save_ema_state(step=global_step)
+                        self._save_ema_checkpoint(step=global_step, epoch=epoch)
+                        optimizer_saved = True
+                        print(f"{self.log_prefix} [EMERGENCY] Optimizer state saved successfully")
+                    except Exception as opt_error:
+                        print(f"{self.log_prefix} [EMERGENCY] Failed to save optimizer state: {opt_error}")
+
+                else:
+                    checkpoint_saved, state_saved, optimizer_saved = bundle_result
 
                 try:
                     self._cleanup_complete_interrupted_save(
@@ -22025,6 +22432,12 @@ class BaseTrainer(ABC):
             if getattr(self, "is_ming_image_01", False):
                 from core.models.ming_image_01.training_buffer import close_training_buffer
                 close_training_buffer(self)
+            if sys.exc_info()[0] is not None:
+                # Interrupted runs still own buffered metrics and offload hooks.
+                try:
+                    self.cleanup()
+                except Exception as cleanup_error:
+                    print(f"{self.log_prefix} WARNING: Training cleanup failed: {cleanup_error}")
 
         self._training_complete_epilogue()
 
@@ -22425,7 +22838,8 @@ class BaseTrainer(ABC):
         for name, pair in events.items():
             start, end = pair
             end.synchronize()
-            values[name] = float(start.elapsed_time(end)) / 1000.0
+            key = "projector" if name.startswith("projector_region_") else name
+            values[key] = values.get(key, 0.0) + float(start.elapsed_time(end)) / 1000.0
         values["peak_allocated_gb"] = float(
             torch.cuda.max_memory_allocated(self.device)
         ) / (1024.0 ** 3)
@@ -22827,6 +23241,16 @@ class BaseTrainer(ABC):
         - Close TensorBoard writer
         """
         print(f"{self.log_prefix} Cleaning up training resources...")
+        collector = getattr(self, "_danbooru_collector", None)
+        if collector is not None:
+            try:
+                collector.stop()
+            except Exception as exc:
+                print(f"{self.log_prefix} WARNING: Online augmentation cleanup failed: {exc}")
+        probe = getattr(self, "_grad_t_cos_probe", None)
+        if probe is not None:
+            probe.close()
+            self._grad_t_cos_probe = None
         frozen = getattr(self, "_ltx2_frozen_conditioner", None)
         if frozen is not None:
             try:
@@ -22847,7 +23271,8 @@ class BaseTrainer(ABC):
         # Flush any remaining metrics to database
         if hasattr(self, '_metrics_buffer') and self._metrics_buffer and self.run_id is not None:
             print(f"{self.log_prefix} Flushing {len(self._metrics_buffer)} remaining metrics to database...")
-            self._log_metrics_to_db(step=0, force_flush=True)  # step ignored, force_flush processes buffer
+            buffer_to_flush, self._metrics_buffer = self._metrics_buffer, []
+            self._flush_metrics_to_db(buffer_to_flush)
 
         # Shutdown DB executor (wait for async writes to complete)
         self._shutdown_db_executor()

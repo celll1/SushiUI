@@ -22,11 +22,13 @@ all session-backed architectures without an architecture name list.
 | Architectures | Generation | Training |
 |---|---|---|
 | SD1.5, SDXL | LoRA | LoRA |
+| Iris-3B | LoRA, LoHa, LoKr, DoRA, DoHa, DoKr | LoRA, LoHa, LoKr, DoRA, DoHa, DoKr |
 | Z-Image, Lens, MiniT2I | LoRA, LoHa, LoKr, DoRA | LoRA, LoHa, LoKr, DoRA |
 | Anima, Ideogram 4, Krea 2, FLUX.2, LTX-2.3, ACE-Step | LoRA, LoHa, LoKr | LoRA, LoHa, LoKr |
 | MiniMax-H3, SenseNova | LoRA, LoHa, LoKr | LoRA |
 
-DoHa and DoKr are refused on every architecture. A generation capability means
+DoHa and DoKr are enabled on floating Iris-3B bases; other architectures refuse
+them. Iris packed INT8/ConvRot/FP8 bases retain additive adapters only. A generation capability means
 that a checkpoint can be loaded and applied; a training capability additionally
 means that the trainer can construct, save, resume, and reload it through that
 architecture's generation path.

@@ -45,6 +45,7 @@ class StateHarness:
 
     save_training_state = BaseTrainer.save_training_state
     load_training_state = BaseTrainer.load_training_state
+    _resume_sidecar_path = BaseTrainer._resume_sidecar_path
     _epoch_batch_position = BaseTrainer._epoch_batch_position
     _resolve_start_epoch = BaseTrainer._resolve_start_epoch
     _timestep_sampler_state = BaseTrainer._timestep_sampler_state

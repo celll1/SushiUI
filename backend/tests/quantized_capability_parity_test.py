@@ -149,6 +149,7 @@ def _quantized_linears(in_features=8, out_features=8):
 def _lora_modules(arch):
     candidates = [
         f"core.models.{arch}.{arch}_lora",
+        f"core.models.{arch}.lora",
         f"core.training.adapters.{arch}_adapter",
         f"core.pipeline_backends.{arch}",
         f"core.models.{arch}.loader",
@@ -222,6 +223,7 @@ def _witness_component(arch):
 # not a component dict. Folding those in would only ADD accepted key names,
 # i.e. weaken exactly the assertion this table exists to make.
 _LOADER_ENTRY_POINTS = {
+    "iris_3b": (("core.models.iris_3b.loader", "load_components"),),
     "acestep": (("core.models.acestep.loader", "load_acestep_from_path"),),
     "anima": (("core.models.anima.anima_loader", "load_anima_components"),),
     "flux2": (("core.model_loader", "ModelLoader.load_flux2_from_safetensors"),),
@@ -665,6 +667,8 @@ _UNQUANTIZED_GENERATE_ROUTES = frozenset({
     # SenseNova's image-to-text head uses the already-loaded model and exposes
     # neither diffusion-weight conversion nor quantized GEMM selection.
     "/generate/img2txt",
+    # Iris downstream regression uses a separate loaded task model with its native operator.
+    "/generate/iris-downstream",
 })
 
 
@@ -1206,7 +1210,20 @@ def _zimage_case(quantization):
     manager._zimage_runtime_int8({"unet_quantization": quantization})
 
 
+def _iris_case(quantization):
+    from core.pipeline_backends.iris_3b import Iris3BMixin
+    from core.adapters import LoRALinearLayer
+    from iris_3b_quantization_test import fixture
+    model,_=fixture()
+    layer=model.t_embedder.mlp[0]
+    model.t_embedder.mlp[0]=LoRALinearLayer(layer,rank=4,alpha=4,lora_name="stale")
+    manager=_FakeManager(iris_3b_components={"transformer":model})
+    Iris3BMixin._iris_3b_runtime_int8(manager,{"unet_quantization":quantization})
+    return manager
+
+
 _GUARD_CASES = {
+    "iris_3b": _iris_case,
     "acestep": _acestep_case,
     "zimage": _zimage_case,
     "ltx2": _ltx2_case,
@@ -1260,6 +1277,7 @@ def _mixin_for(arch):
 # components, their NAMES and the assertion are not. Completeness is checked
 # against RUNTIME_INT8_ARCHS below.
 _INT8_INVOCATIONS = {
+    "iris_3b": lambda m, mods, q: m._iris_3b_runtime_int8({"unet_quantization": q}),
     "acestep": lambda m, mods, q: m._acestep_runtime_int8({"unet_quantization": q}),
     "anima": lambda m, mods, q: m._anima_runtime_int8(q),
     "krea2": lambda m, mods, q: m._krea2_runtime_int8({"unet_quantization": q}),
@@ -1286,8 +1304,12 @@ def _run_runtime_int8(arch, quantization):
     """
     from core.models.common.quantized_export import layout_module_specs
 
-    modules = {name: _quantizable_component()
-               for name, _prefix in layout_module_specs(arch)}
+    if arch == "iris_3b":
+        from iris_3b_quantization_test import fixture
+        modules={"transformer":fixture()[0]}
+    else:
+        modules = {name: _quantizable_component()
+                   for name, _prefix in layout_module_specs(arch)}
     manager = _FakeManager(**{f"{arch}_components": dict(modules)})
     manager.__class__ = type(f"Fake{arch}", (_FakeManager, _mixin_for(arch)), {})
     with mock.patch.object(torch.cuda, "is_available", return_value=False):
@@ -1325,7 +1347,7 @@ class RuntimeInt8ConversionPositiveControlTest(unittest.TestCase):
                 modules = _run_runtime_int8(arch, "int8")
                 self.assertTrue(modules, arch)
                 for name, module in modules.items():
-                    layer = module[0]
+                    layer = module.t_embedder.mlp[0] if arch == "iris_3b" else module[0]
                     self.assertIsInstance(
                         layer, (Int8Linear, Fp8Linear),
                         f"{arch}: after _{arch}_runtime_int8 with "
@@ -1343,12 +1365,13 @@ class RuntimeInt8ConversionPositiveControlTest(unittest.TestCase):
         for arch in RUNTIME_INT8_ARCHS:
             if arch not in _INT8_INVOCATIONS:
                 continue
-            for quantization in (None, "none", "fp8_e4m3fn"):
+            choices=(None,"none") if arch == "iris_3b" else (None,"none","fp8_e4m3fn")
+            for quantization in choices:
                 with self.subTest(arch=arch, quantization=quantization):
                     modules = _run_runtime_int8(arch, quantization)
                     for name, module in modules.items():
                         self.assertIs(
-                            type(module[0]), nn.Linear,
+                            type(module.t_embedder.mlp[0] if arch == "iris_3b" else module[0]), nn.Linear,
                             f"{arch}: a request for {quantization!r} converted {name} "
                             f"anyway")
 
@@ -1401,7 +1424,8 @@ class RuntimeInt8GuardOrderingTest(unittest.TestCase):
             case = _GUARD_CASES.get(arch)
             if case is None:
                 continue  # reported above
-            for quantization in (None, "none", "", "fp8_e4m3fn"):
+            choices=(None,"none","") if arch == "iris_3b" else (None,"none","","fp8_e4m3fn")
+            for quantization in choices:
                 with self.subTest(arch=arch, quantization=quantization):
                     try:
                         case(quantization)

@@ -779,7 +779,7 @@ def test_a_run_without_layer_decay_resumes_exactly_as_before():
 # Which architectures expose a depth axis
 # ---------------------------------------------------------------------------
 
-_DECLINES_DEPTH = {"sd15", "sdxl"}
+_DECLINES_DEPTH = {"sd15", "sdxl", "sensenova_sdxl_chimera"}
 
 
 @pytest.mark.parametrize("arch", sorted(TRAINING_DECLARED_ARCHS))

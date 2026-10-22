@@ -1143,7 +1143,7 @@ def _assert_training_scope_is_nonempty(
 ) -> None:
     """Refuse a run that would train nothing, from the config and before the load.
 
-    Ming caption-only training has an explicit adapter scope. SenseNova names this case itself
+    Ming and Iris bridge-only training have explicit adapter scopes. SenseNova names this case itself
     (``resolve_full_finetune_branch``), but sd15/sdxl/krea2 collect no parameters
     and hand the optimizer an empty list minutes later, with the checkpoint
     already resident.
@@ -1154,9 +1154,14 @@ def _assert_training_scope_is_nonempty(
     """
     if network_type not in ("lora", "relora", "full_finetune"):
         return
+    if architecture == "iris_3b":
+        from core.models.iris_3b.training_contract import validate_training_components
+        validate_training_components(dict(train_config, training_method=network_type))
+        if network_type == "full_finetune" and train_config.get("train_vision_encoder") is True:
+            return
     if train_config.get("sensenova_train_scopes"):
         return
-    if architecture == "ming_image_01" and network_type in {"lora", "full_finetune"} and train_config.get("train_adapter") is True:
+    if architecture in {"ming_image_01", "iris_3b"} and network_type in {"lora", "full_finetune"} and train_config.get("train_adapter") is True:
         return
     on = [name for name in _TRAINING_SCOPE_FLAGS
           if _normalize_scope_flag(train_config, name, name == "train_unet")]
@@ -1227,12 +1232,16 @@ def _assert_adapter_algebra_contract(
 
 
 def _apply_reference_training_contract(
-    base_model_path: str, train_config: Dict[str, Any]
+    base_model_path: str, train_config: Dict[str, Any], *, method: str | None = None
 ) -> None:
     """Normalize and reject reference settings before model loading."""
     from core.model_loader import ModelLoader
 
     model_type = ModelLoader.detect_model_type(base_model_path)
+    if model_type == "iris_3b":
+        from core.models.iris_3b.training_contract import validate_training_components
+        validate_training_components(dict(train_config, training_method=method or train_config.get("training_method") or TRAINING_DEFAULTS["training_method"]))
+        return
     use_references = _normalize_scope_flag(
         train_config, "use_reference_images", False
     )
@@ -1640,6 +1649,15 @@ def _apply_dit_checkpoint_contract(
         depth = inspect_artifact(base_model_path, require_weights=False).configs["transformer"]["n_layers"]
         block_limit(train_config, depth)
         block_limit(train_config, depth, partition=True)
+    if architecture == "iris_3b":
+        from core.models.iris_3b.loader import inspect_package
+        from core.models.iris_3b.checkpointing import block_limit
+        depth = inspect_package(base_model_path)[0].model.depth
+        block_limit(train_config, depth)
+        from core.models.iris_3b.partition_training import validate_options,config_value
+        validate_options(train_config)
+        limit=config_value(train_config,"gradient_checkpointing_blocks")
+        if limit is not None and limit>depth:raise ValueError("Iris partition checkpoint depth exceeds trunk depth")
     if architecture == "anima":
         from core.models.anima.residual_unet import preflight_artifact
         from core.models.anima.checkpointing import block_limit
@@ -1678,6 +1696,8 @@ def _prepare_training_process_config(
     """Extract and preflight the process block before dataset work begins."""
     process_config = config['config']['process'][0]
     train_config = process_config['train']
+    from .activation_dispatch_config import validate_options
+    validate_options(train_config)
     network_config = process_config.get('network', {})
     network_type = network_config.get('type', 'lora')
     train_config['_rewiring_training_method'] = network_type
@@ -1704,11 +1724,30 @@ def _prepare_training_process_config(
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)
+    if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
+        from core.models.iris_3b.training_contract import validate_training_options
+        train_config["training_method"] = network_type
+        for key in _TRAINING_SCOPE_FLAGS:
+            _normalize_scope_flag(train_config, key, key == "train_unet")
+        validate_training_options(train_config)
+        if network_type == "controlnet":
+            from core.training.iris_3b_control_trainer import validate_control_configuration
+            control = network_config.get("controlnet") or {}
+            base_topology=None
+            if train_config.get('blocks_to_swap',TRAINING_DEFAULTS['blocks_to_swap']):
+                from core.models.iris_3b.loader import inspect_package
+                from core.rewiring.artifacts import read_artifact_topology
+                _,weights,prefixed=inspect_package(base_model_path)
+                base_topology=read_artifact_topology(weights) if prefixed else None
+            validate_control_configuration(train_config, control,topology=base_topology)
     mode, topology = validate_training_rewiring(
         train_config, ModelLoader.detect_model_type(base_model_path))
     train_config["dit_rewiring_mode"] = mode
     train_config["dit_rewiring_spec"] = topology
-    if (mode == "configure" or topology is not None) and network_type not in {"lora", "full_finetune"}:
+    rewiring_methods = {"lora", "full_finetune"}
+    if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
+        rewiring_methods.add("controlnet")
+    if (mode == "configure" or topology is not None) and network_type not in rewiring_methods:
         raise ValueError("Residual rewiring currently supports lora and full_finetune training")
     _apply_dit_checkpoint_contract(base_model_path, train_config)
     _apply_yue2_training_contract(base_model_path, network_type, train_config)
@@ -1726,7 +1765,7 @@ def _prepare_training_process_config(
             architecture=ModelLoader.detect_model_type(base_model_path))
     _assert_adapter_algebra_contract(network_type, network_config,
                                      base_model_path, train_config)
-    _apply_reference_training_contract(base_model_path, train_config)
+    _apply_reference_training_contract(base_model_path, train_config, method=network_type)
     _preflight_vae_swap(train_config, base_model_path, network_type)
     _apply_sensenova_training_contract(
         base_model_path, network_type, train_config, process_config
@@ -2800,6 +2839,8 @@ def _apply_training_progress(run, phase, step, total, epoch=0, loss=None,
         run.phase_detail = f"Planning crop schedule: {step}/{total} images"
     elif phase == "latent_cache":
         run.phase_detail = f"Encoding latents: {step}/{total} items"
+    elif phase == "condition_cache":
+        run.phase_detail = detail or f"Preparing control conditions: {step}/{total} images"
     elif phase == "text_encoder_cache":
         run.phase_detail = f"Encoding captions: {step}/{total} captions"
     elif phase == "sampling":
@@ -2919,17 +2960,7 @@ def _warn_removed_cache_keys(process_config: Dict[str, Any]) -> None:
 
 def _resolve_save_every_n_steps(save_every_unit: str, save_every: int,
                                  dataset_item_count: int, batch_size: int) -> int:
-    """
-    Convert a `save_every`/`save_every_unit` pair to save_every_n_steps.
-
-    This is an approximation used only to seed the trainer's save cadence
-    before bucketing/dataloader construction; the trainer recalculates the
-    real steps-per-epoch once the actual batch count is known. It does not
-    account for gradient_accumulation_steps or dataset repeats/multiplicity
-    (neither did the four call sites this replaces, which computed this
-    identically). Ceil division so a trailing partial batch counts as a step,
-    matching how the trainer's own dataloader yields a final short batch.
-    """
+    """Legacy step estimate; epoch mode uses the trainer's actual batch boundary."""
     if save_every_unit == 'epochs':
         steps_per_epoch = (dataset_item_count + batch_size - 1) // batch_size
         return save_every * steps_per_epoch
@@ -2957,7 +2988,7 @@ def _resolve_training_sample_config(
         "sample_steps": section.get("sample_steps", arch_defaults["sample_steps"]),
         "image_format": section.get("image_format", TRAINING_DEFAULTS["sample_image_format"]),
         "guidance_scale": section.get("guidance_scale", arch_defaults["sample_cfg_scale"]),
-        "sampler": section.get("sampler", TRAINING_DEFAULTS["sample_sampler"]),
+        "sampler": section.get("sampler", arch_defaults.get("sample_sampler", TRAINING_DEFAULTS["sample_sampler"])),
         "schedule_type": section.get("schedule_type", TRAINING_DEFAULTS["sample_schedule_type"]),
         "cfg_schedule_type": section.get("cfg_schedule_type", TRAINING_DEFAULTS["sample_cfg_schedule_type"]),
         "cfg_schedule_min": section.get("cfg_schedule_min", TRAINING_DEFAULTS["sample_cfg_schedule_min"]),
@@ -2977,6 +3008,27 @@ def _resolve_training_sample_config(
         "sensenova_img_cfg_scale": section.get("sensenova_img_cfg_scale", TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"]),
         "sensenova_cfg_norm": section.get("sensenova_cfg_norm", TRAINING_DEFAULTS["sensenova_sample_cfg_norm"]),
     }
+
+
+def create_controlnet_trainer(**kwargs):
+    """Select the trainer from the base package, never the checkpoint filename."""
+    from core.model_loader import ModelLoader
+    if ModelLoader.detect_model_type(kwargs.get("model_path")) == "iris_3b":
+        kwargs = dict(kwargs)
+        config = kwargs.get("train_config") or {}
+        for key in ("blocks_to_swap", "num_optimizer_groups", "use_pinned_memory"):
+            kwargs.setdefault(key, config.get(key, TRAINING_DEFAULTS[key]))
+        from core.training.iris_3b_control_trainer import Iris3BControlTrainer
+        pretrained = kwargs.get("controlnet_pretrained_path")
+        if pretrained:
+            from core.extensions.controlnet_manager import controlnet_manager
+            resolved = controlnet_manager._resolve_controlnet_path(pretrained)
+            if resolved is None or not resolved.is_file():
+                raise ValueError("Iris pretrained control artifact was not found")
+            kwargs = dict(kwargs, controlnet_pretrained_path=str(resolved.resolve()))
+        return Iris3BControlTrainer(**kwargs)
+    from core.training.controlnet_trainer import ControlNetTrainer
+    return ControlNetTrainer(**kwargs)
 
 
 def main():
@@ -3565,30 +3617,8 @@ def main():
                 trainer.prediction_target = training_prediction_target
                 _validate_latent_io(trainer, train_config)
 
-            regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
-                print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
-                trainer.config = train_config  # Pass config for factory function
-
-                if regularization_type.lower() == 'snr':
-                    from core.training.losses.snr_regularization import create_snr_regularization_loss
-                    trainer.snr_regularization_loss = create_snr_regularization_loss(train_config)
-                    print(f"[TrainRunner] SNR Regularization enabled:")
-                    print(f"  Weight: {train_config.get('snr_regularization_weight', 0.1)}")
-                    print(f"  Timestep adaptive: {train_config.get('snr_timestep_adaptive', True)}")
-                    print(f"  Penalty mode: {train_config.get('snr_penalty_mode', 'relu')}")
-                elif regularization_type.lower() == 'energy':
-                    from core.training.losses.energy_regularization import create_energy_regularization_loss
-                    trainer.energy_regularization_loss = create_energy_regularization_loss(train_config)
-                    print(f"[TrainRunner] Energy Regularization enabled:")
-                    print(f"  Weight: {train_config.get('energy_regularization_weight', 0.05)}")
-                    print(f"  Timestep adaptive: {train_config.get('energy_timestep_adaptive', True)}")
-                    print(f"  Penalty mode: {train_config.get('energy_penalty_mode', 'abs')}")
-                    print(f"  Normalize by pixels: {train_config.get('energy_normalize_by_pixels', True)}")
-                else:
-                    print(f"[TrainRunner] WARNING: Unknown regularization type '{regularization_type}', skipping")
-            else:
-                print(f"[TrainRunner] Regularization disabled (regularization_type not set)")
+            from core.training.losses.regularization import setup_regularization_losses
+            setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -3657,7 +3687,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -3684,7 +3714,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -3696,7 +3726,7 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
@@ -3714,6 +3744,7 @@ def main():
                 total_steps=total_steps_config,  # Pass total_steps from YAML
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
@@ -3886,7 +3917,7 @@ def main():
             relora_merge_unit = relora_config.get('merge_unit', 'steps')
             restart_warmup_steps = relora_config.get('restart_warmup_steps', 100)
             optimizer_reset_strategy = relora_config.get('optimizer_reset_strategy', 'full_reset')
-            optimizer_pruning_ratio = relora_config.get('optimizer_pruning_ratio', 0.9)
+            optimizer_pruning_ratio = relora_config.get('optimizer_pruning_ratio', TRAINING_DEFAULTS['optimizer_pruning_ratio'])
 
             print(f"[TrainRunner] ReLoRA config: merge_every={relora_merge_every} {relora_merge_unit}, "
                   f"restart_warmup={restart_warmup_steps}, reset_strategy={optimizer_reset_strategy}")
@@ -4011,21 +4042,8 @@ def main():
             # ============================================================
             # Setup Regularization Loss (same as LoRA)
             # ============================================================
-            regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
-                print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
-                trainer.config = train_config
-
-                if regularization_type.lower() == 'snr':
-                    from core.training.losses.snr_regularization import create_snr_regularization_loss
-                    trainer.snr_regularization_loss = create_snr_regularization_loss(train_config)
-                elif regularization_type.lower() == 'energy':
-                    from core.training.losses.energy_regularization import create_energy_regularization_loss
-                    trainer.energy_regularization_loss = create_energy_regularization_loss(train_config)
-                else:
-                    print(f"[TrainRunner] WARNING: Unknown regularization type '{regularization_type}', skipping")
-            else:
-                print(f"[TrainRunner] Regularization disabled (regularization_type not set)")
+            from core.training.losses.regularization import setup_regularization_losses
+            setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -4080,7 +4098,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4105,7 +4123,7 @@ def main():
             text_encoding_swap_interval = train_config.get('text_encoding_swap_interval', 256)
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Multi Noise Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4118,9 +4136,14 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
+
+            priority_training = train_config.get('priority_training', TRAINING_DEFAULTS['priority_training'])
+            concept_batch_order = train_config.get('concept_batch_order', TRAINING_DEFAULTS['concept_batch_order'])
+            if isinstance(priority_training, str):
+                priority_training = {"_legacy_path": priority_training}
 
             trainer.train(
                 datasets=training_datasets,
@@ -4128,6 +4151,7 @@ def main():
                 total_steps=total_steps_config,
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
@@ -4351,7 +4375,7 @@ def main():
                 min_snr_gamma=min_snr_gamma,
                 reconstruction_loss_weight=reconstruction_loss_weight,
                 blocks_to_swap=train_config.get('blocks_to_swap', 0),
-                use_pinned_memory=train_config.get('use_pinned_memory', False),
+                use_pinned_memory=train_config.get('use_pinned_memory', TRAINING_DEFAULTS['use_pinned_memory']),
                 activation_dispatch_enable=train_config.get('activation_dispatch_enable', False),
                 activation_dispatch_margin_gb=train_config.get('activation_dispatch_margin_gb', 1.0),
                 activation_dispatch_seed_coef=train_config.get('activation_dispatch_seed_coef', 24.0e-6),
@@ -4467,30 +4491,8 @@ def main():
             if model_type != "yue2":
                 _validate_latent_io(trainer, train_config)
 
-            regularization_type = train_config.get('regularization_type', None)
-            if regularization_type:
-                print(f"[TrainRunner] Initializing {regularization_type.upper()} regularization...")
-                trainer.config = train_config  # Pass config for factory function
-
-                if regularization_type.lower() == 'snr':
-                    from core.training.losses.snr_regularization import create_snr_regularization_loss
-                    trainer.snr_regularization_loss = create_snr_regularization_loss(train_config)
-                    print(f"[TrainRunner] SNR Regularization enabled:")
-                    print(f"  Weight: {train_config.get('snr_regularization_weight', 0.1)}")
-                    print(f"  Timestep adaptive: {train_config.get('snr_timestep_adaptive', True)}")
-                    print(f"  Penalty mode: {train_config.get('snr_penalty_mode', 'relu')}")
-                elif regularization_type.lower() == 'energy':
-                    from core.training.losses.energy_regularization import create_energy_regularization_loss
-                    trainer.energy_regularization_loss = create_energy_regularization_loss(train_config)
-                    print(f"[TrainRunner] Energy Regularization enabled:")
-                    print(f"  Weight: {train_config.get('energy_regularization_weight', 0.05)}")
-                    print(f"  Timestep adaptive: {train_config.get('energy_timestep_adaptive', True)}")
-                    print(f"  Penalty mode: {train_config.get('energy_penalty_mode', 'abs')}")
-                    print(f"  Normalize by pixels: {train_config.get('energy_normalize_by_pixels', True)}")
-                else:
-                    print(f"[TrainRunner] WARNING: Unknown regularization type '{regularization_type}', skipping")
-            else:
-                print(f"[TrainRunner] Regularization disabled (regularization_type not set)")
+            from core.training.losses.regularization import setup_regularization_losses
+            setup_regularization_losses(trainer, train_config)
 
             # Determine epochs or steps
             num_epochs = train_config.get('epochs', None)
@@ -4557,7 +4559,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4584,7 +4586,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4596,7 +4598,7 @@ def main():
             vision_encoder_path = train_config.get('vision_encoder_path', None)
             train_vision_encoder = train_config.get('train_vision_encoder', False)
             vision_encoder_lr = train_config.get('vision_encoder_lr', None)
-            gradient_routing_ve = train_config.get('gradient_routing_ve', False)
+            gradient_routing_ve = train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve'])
             param_tracking = train_config.get('param_tracking', False)
             param_tracking_interval = train_config.get('param_tracking_interval', 100)
 
@@ -4614,6 +4616,7 @@ def main():
                 total_steps=total_steps_config,  # Pass total_steps from YAML
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
@@ -4702,7 +4705,6 @@ def main():
 
         elif network_type == 'controlnet':
             print("[TrainRunner] Training method: ControlNet")
-            from core.training.controlnet_trainer import ControlNetTrainer
 
             # Get dtype settings from unified dtype section
             dtype_config = process_config.get('dtype', {})
@@ -4772,7 +4774,7 @@ def main():
             # Stochastic rounding for BF16 parameter updates; on unless explicitly off.
             optimizer_stochastic_rounding = train_config.get('optimizer_stochastic_rounding', True)
 
-            trainer = ControlNetTrainer(
+            trainer = create_controlnet_trainer(
                 model_path=run.base_model_path,
                 output_dir=run.output_dir,
                 run_name=run.run_name,
@@ -4934,7 +4936,7 @@ def main():
             save_every_n_steps = _resolve_save_every_n_steps(
                 save_every_unit, save_every, len(dataset_items), train_config.get('batch_size', 1))
             if save_every_unit == 'epochs':
-                print(f"[TrainRunner] Converted save_every={save_every} epochs to save_every_n_steps={save_every_n_steps}")
+                print(f"[TrainRunner] Checkpoint cadence: every {save_every} completed epochs (initial estimate: {save_every_n_steps} steps)")
 
             print(f"[TrainRunner] Max step saves to keep: {max_step_saves_to_keep} "
                   f"(optimizer states: {max_optimizer_saves_to_keep})")
@@ -4949,7 +4951,7 @@ def main():
             text_encoding_prefetch_depth = train_config.get('text_encoding_prefetch_depth', 4)
 
             latent_encoding_mode = train_config.get('latent_encoding_mode', 'swap_onthefly')
-            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', 256)
+            latent_encoding_swap_interval = train_config.get('latent_encoding_swap_interval', TRAINING_DEFAULTS['latent_encoding_swap_interval'])
 
             # Get Multi Noise-Timestep (MNT) settings
             multi_noise_timesteps = train_config.get('multi_noise_timesteps', 1)
@@ -4963,6 +4965,7 @@ def main():
                 total_steps=total_steps_config,
                 batch_size=train_config.get('batch_size', 1),
                 save_every_n_steps=save_every_n_steps,
+                save_every_n_epochs=save_every if save_every_unit == "epochs" else 0,
                 sample_every_n_steps=sample_config["sample_every"],
                 sample_image_format=sample_config["image_format"],
                 sample_prompts=sample_prompts,
@@ -5018,6 +5021,14 @@ def main():
                 text_encoding_prefetch_depth=text_encoding_prefetch_depth,
                 latent_encoding_mode=latent_encoding_mode,
                 latent_encoding_swap_interval=latent_encoding_swap_interval,
+                use_reference_images=train_config.get('use_reference_images', TRAINING_DEFAULTS['use_reference_images']),
+                train_vision_encoder=train_config.get('train_vision_encoder', TRAINING_DEFAULTS['train_vision_encoder']),
+                vision_encoder_path=train_config.get('vision_encoder_path', TRAINING_DEFAULTS['vision_encoder_path']),
+                vision_encoder_lr=train_config.get('vision_encoder_lr', TRAINING_DEFAULTS['vision_encoder_lr']),
+                gradient_routing_ve=train_config.get('gradient_routing_ve', TRAINING_DEFAULTS['gradient_routing_ve']),
+                param_tracking=train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking']),
+                param_tracking_interval=train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval']),
+                priority_training=train_config.get('priority_training', TRAINING_DEFAULTS['priority_training']),
                 multi_noise_timesteps=multi_noise_timesteps,
                 multi_noise_mode=multi_noise_mode,
                 trajectory_blend_alpha=trajectory_blend_alpha,
@@ -5107,31 +5118,16 @@ def main():
             sys.exit(1)
 
     except KeyboardInterrupt:
-        # Distinguish an intentional user stop (SIGTERM/SIGINT from
-        # TrainingProcess.stop(), or a .stop_training flag caught by
-        # _check_init_stop() during dataset scan/caption processing/
-        # bucketing) from an actual failure. KeyboardInterrupt is a
-        # BaseException, not an Exception, so it is never caught by the
-        # `except Exception` below -- an aborted initialization is always
-        # correctly reported as "stopped", never "failed".
-        #
-        # No model/checkpoint exists yet during init, and the dataset scan
-        # is in-memory (plus a tolerant pickle cache) with no incremental DB
-        # writes, so aborting anywhere here is inherently DB-consistent.
-        print(f"[TrainRunner] Training stopped by user during initialization")
+        # Scan and training stops share the same stopped status and exit code.
+        print(f"[TrainRunner] Training stopped by user")
 
-        # Reuse the existing long-lived training_db session (same as the
-        # "failed" path below) rather than opening a new one.
         run = training_db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
         if run:
             run.status = "stopped"
-            run.phase_detail = "Initialization stopped by user"
+            run.phase_detail = "Stopped by user"
             training_db.commit()
 
-        # Non-zero exit so the parent monitor's returncode != 0 / user-stopped
-        # path fires (matches the existing convention for the failed path,
-        # which exits 1; use 2 here so the two outcomes remain distinguishable
-        # in process exit codes if ever inspected).
+        # The parent distinguishes a user stop (2) from a failure (1).
         sys.exit(2)
 
     except Exception as e:

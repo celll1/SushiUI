@@ -13,7 +13,7 @@ class ConceptOrderSupport:
 _IMAGE = ConceptOrderSupport(True)
 CONCEPT_ORDER_SUPPORT = {
     arch: _IMAGE for arch in (
-        "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
+        "iris_3b", "sd15", "sdxl", "zimage", "flux2", "anima", "lens", "ideogram4",
         "minit2i", "krea2", "qwen_image_21", "ming_image_01", "sensenova",
         "sensenova_sdxl_chimera",
     )

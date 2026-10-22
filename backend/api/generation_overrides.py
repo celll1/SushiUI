@@ -5,7 +5,7 @@ overrides that swap a single component of the LOADED model without a full
 reload:
 
   * ``vae_path``          -> swap the decode/encode VAE
-  * ``text_encoder_path`` -> swap the text encoder (SD1.5 / SDXL only)
+  * ``text_encoder_path`` -> swap the text encoder (SD1.5 / SDXL / Iris-3B)
 
 The authoritative rules are the "RP2b — FABLE-DECIDED override rules" section of
 ``model_registry_spec.md``. This module implements the compatibility gate:
@@ -626,7 +626,13 @@ def check_override_compat(pipeline_manager, apply_vae_path: Optional[str],
         _check_vae_compat(loaded_vae, cand_vae)
         _warn_vae_training_provenance(apply_vae_path)
 
-    if apply_te_path:
+    if apply_te_path and info.get("type") == "iris_3b":
+        from core.models.iris_3b.encoder_override import inspect_encoder
+        try:
+            inspect_encoder(apply_te_path, pipeline_manager.iris_3b_components["config"].text_encoder)
+        except ValueError as exc:
+            raise ValidationError("Text-encoder override is incompatible with Iris-3B", detail=str(exc)) from exc
+    elif apply_te_path:
         loaded_te = describe_te(loaded_path, loaded_st) if loaded_path else describe_te("")
         cand_te = describe_te(apply_te_path)
         _check_te_compat(loaded_te, cand_te)
@@ -695,8 +701,8 @@ def apply_overrides(
     cap+bicubic path (see ``PidVaeWrapper``'s module docstring, F7/F9).
 
     Returns a metadata dict to fold into the generation params for the DB.
-    Never raises: an apply failure degrades to a warning so generation can
-    continue on the original component.
+    Iris TE load failures raise ValidationError and preserve the active encoder.
+    Other apply failures emit a warning and continue on the active component.
     """
     meta: Dict[str, Any] = {}
 
@@ -724,6 +730,8 @@ def apply_overrides(
     try:
         pipeline_manager.load_override_te(plan.get("te"))
     except Exception as e:
+        if (getattr(pipeline_manager, "current_model_info", None) or {}).get("type") == "iris_3b":
+            raise ValidationError("Iris text-encoder override could not be loaded", detail=str(e)) from e
         _warn(f"Text-encoder override could not be applied: {e}", code="te_override_error")
 
     if plan.get("vae"):

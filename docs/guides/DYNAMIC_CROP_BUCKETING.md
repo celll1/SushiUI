@@ -1,12 +1,12 @@
 # Epoch-dynamic crop and bucketing
 
-SDXL 学習において、**epoch ごとに各画像のクロップ/スケールを変化させ、それに応じて bucket 割当も
+SDXL と Iris-3B 学習において、**epoch ごとに各画像のクロップ/スケールを変化させ、それに応じて bucket 割当も
 epoch ごとに変動させる**ための設計書。狙いは、様々なクロップ範囲・拡大縮小率での学習による
 **外挿性（extrapolation）の獲得**。
 
-- 対象アーキテクチャ: **SDXL のみ**（time_ids を持つのは SDXL のみ）
+- 対象アーキテクチャ: **SDXL / Iris-3B**。Iris は RGB 画素を直接入力し、SDXL の time_ids は消費しない。
 - micro-conditioning 意味論: **kohya 式**（`original_size` = 元画像全体サイズ）
-- 本書は設計のみ。実装は別途。
+- 共通 trainer に実装済み。Iris の検証範囲は [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md) を参照。
 
 ---
 

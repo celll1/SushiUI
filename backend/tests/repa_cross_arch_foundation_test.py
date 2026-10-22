@@ -184,7 +184,8 @@ def test_every_lora_adapter_inherits_the_projector_group_and_sidecar():
     assert adapters
     for cls in adapters:
         assert cls.setup_trainable_parameters is BaseLoRAAdapter.setup_trainable_parameters, cls
-        assert cls.save_checkpoint is BaseLoRAAdapter.save_checkpoint, cls
+        if cls.__name__ != "Iris3BLoRAAdapter":
+            assert cls.save_checkpoint is BaseLoRAAdapter.save_checkpoint, cls
 
 
 def test_every_full_parameter_adapter_inherits_the_projector_group_and_sidecar():
@@ -352,7 +353,7 @@ REFUSAL_MARKERS = {
 # text-prefix architectures, repa_sensenova_tap_test.py for the MoT decoder);
 # here they are only excluded from the refusal sweep.
 WIRED_ARCHS = {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-               "sd15", "sdxl", "sensenova_sdxl_chimera"}
+               "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b"}
 
 
 @pytest.mark.parametrize("arch_name", sorted(ARCH_REGISTRY))
@@ -492,3 +493,21 @@ def test_the_conflict_check_is_skipped_where_the_arch_ignores_those_features(mon
     # but nothing on this architecture acts on tread_config.
     BaseTrainer._setup_repa(trainer)
     assert trainer.repa_align_depth == DEPTH // 3
+
+
+@pytest.mark.parametrize("relora", [False, True])
+def test_iris_save_wrapper_delegates_projector_sidecar(monkeypatch, relora):
+    from core.training.adapters.iris_3b_adapter import Iris3BLoRAAdapter
+    trainer_type = type("ReLoRATrainer" if relora else "LoRATrainer", (), {})
+    adapter = object.__new__(Iris3BLoRAAdapter)
+    adapter.trainer = trainer_type()
+    calls = []
+    def save(owner, *args):
+        calls.append((args, getattr(owner, "_relora_base_record", None)))
+        return "shared checkpoint"
+    monkeypatch.setattr(BaseLoRAAdapter, "save_checkpoint", save)
+    monkeypatch.setattr("core.models.iris_3b.relora_artifacts.write_base", lambda *args: "base lineage")
+    args = ({}, 2, 1, "checkpoint.safetensors")
+    assert adapter.save_checkpoint(*args) == "shared checkpoint"
+    assert calls == [(args, "base lineage" if relora else None)]
+    assert not hasattr(adapter, "_relora_base_record")

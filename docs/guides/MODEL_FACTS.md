@@ -9,6 +9,7 @@ them. No subjective performance claims.
 
 | arch | family | text encoder(s) | prediction / noise | latent/pixel + VAE | CFG convention | attention (infer / train) | single-file formats + completion sources | training adapter + constraints |
 |------|--------|-----------------|--------------------|--------------------|----------------|----------------------------|-------------------------------------------|--------------------------------|
+| iris_3b | Pixel MM-DiT, 8 dual + 16 single + 4 PiT | Frozen Qwen3-VL-4B, 12 selected hidden layers, 300 tokens, 2560-dim; native layerwise adapter trainable | velocity `noise - RGB`; discrete shifted rectified flow (shift 4), model-time sigma x 1000 | native RGB, stride 16, no VAE | standard CFG, cond-only at 1; native defaults 3 / 100 steps / DPM++ 2M; generation/training-preview uniform (legacy sgm_uniform), Karras rho7 and exponential shifted-flow grids CPU verified | instance-local conduit over trunk/text/PiT; native/flash/sage/tq inference; native/flash/tq training, mask/dtype/head guards shared; GPU external kernels pending | Native config.yaml + model.safetensors or strict Sushi single/sharded FP32/FP16/BF16/INT8/ConvRot/FP8; external local Qwen TE | `iris_3b_adapter.py`; dense LoRA/LoHa/LoKr/DoRA/DoHa/DoKr; packed additive dequant-forward contract; full packed initialization requires explicit floating materialization; CPU train/resume, EMA, residual full/LoRA, learned hybrid full, native RGB teacher fitting/rollback, public initialization job/streamed publication, initialization lineage and trunk/PiT mutable transport ownership verified; all ten shared guidance/null-sigma controls use native shifted model sigma, fresh detached text-prefix teacher and full-image RGB cap; bounded CPU Full/LoRA full/partition continuation and UI controls verified; physical CUDA swap, GPU/UI and remaining hybrid memory paths pending; see `IRIS_3B_DESIGN.md` |
 | sd15 | U-Net | CLIP ViT-L/14 (`CLIPTextModel`, 77 tok, 768) | epsilon / ddpm; v-pred via modelspec/state-dict `v_pred` marker | latent, `AutoencoderKL` 4ch, sf 0.18215 | `abs(cfg-1)>1e-5` else CFG short-circuits to cond-only | conduit; native only (head_dim 40/80/160 refuse flash/sage/tq) / native | `.safetensors` single-file (embedded VAE optional), diffusers dir; size <6GB heuristic | `sd15_adapter.py`; TE trainable optional |
 | sdxl | U-Net | CLIP ViT-L/14 (768) + OpenCLIP ViT-bigG (`CLIPTextModelWithProjection`, 1280, penultimate + pooled) | epsilon / ddpm; v-pred via modelspec/`v_pred` | latent, `AutoencoderKL` 4ch, sf 0.13025 | same as sd15 (`abs(cfg-1)>1e-5`); caption dropout trains the shared U-Net's text-null response while size/crop micro-conditioning remains | conduit; tq/flash/sage usable (head_dim 64) infer; tq/flash/native train (`attention_impl=conduit`) | `.safetensors` (>6GB heuristic or `XL` class), diffusers dir | `sdxl_adapter.py`; dual-TE LRs; time_ids micro-cond; see `CFG_UNCONDITIONAL_TRAINING.md` |
 | zimage | DiT | Qwen3-4B (`AutoModel`, official non-distilled package: 2560 features; chat template, penultimate) | velocity / flow (`FlowMatchEulerDiscreteScheduler`) | latent, FLUX VAE 16ch (SDXL 4ch VAE if in_ch==4), sf 0.3611 | `abs(cfg-1)>1e-5 and abs(cfg)>1e-5`; cfg_truncation can drop late steps to 1.0 | conduit; tq / tq (head_dim 128, GQA) | official Diffusers package, comfy fused-qkv or sushiUI official split-qkv single-file; new package-derived full saves preserve the local component directory (including scheduler shift); legacy single-file completion uses hub `Tongyi-MAI/Z-Image-Turbo` | `zimage_adapter.py`; TE frozen; frame-dim unsqueeze |
@@ -3475,3 +3476,768 @@ Paths below are relative to `backend/core/training/`.
   ti2i is not advertised before its independent image-conditioned bridge/joint
   gate passes, and transplant diffusion training remains refused while the
   bridge is unaligned.
+
+
+### Iris hybrid boundary feature fusion
+
+Optional `fusion: full_rank` is restored through the public hybrid factory for
+both trunk and packed PiT streams; omission remains central-default none.
+Iris CPU evidence covers independent three-field convolution/gradient math,
+fitted6-family LoRA/full artifacts, strict optimizer continuation and generation
+ownership restoration. Widths2560/4096 add19,660,800/50,331,648 parameters per
+boundary; these counts are not a measured GPU memory cost. See
+[the Iris implementation table](IRIS_3B_DESIGN.md) for bounded receipts and gates.
+
+
+### Iris native RGB crop auxiliary loss
+
+Iris applies opt-in crop reconstruction loss directly to predicted/target RGB,
+using L1/MSE/YCbCr-DC or frozen VGG LPIPS. Crop side is measured in pixels;
+VAE decode margin is inapplicable. Its SNR band uses actual shifted sigma.
+CPU FP32 numerical and native full/LoRA continuation receipts, plus L1/MSE/DC
+hybrid continuation, are recorded in [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+Official-weight GPU quality/performance and owner UI/build remain pending.
+
+
+### Iris multi-grid initialization
+
+Public hybrid initialization accepts up to3 additional square resolutions via
+central defaults, the strict REST request and the JSON settings panel. Iris
+prepares native RGB and separate teacher trajectory buckets per grid, cycles
+ordered grids per phase without changing update counts, and retains exact old
+single-grid weights and lineage. CPU generation/full/LoRA continuation and
+transactional restoration are verified; official-weight GPU quality and owner
+UI acceptance remain open. See [the implementation table](IRIS_3B_DESIGN.md).
+
+
+Iris initialization phases also accept the recorded compressed-skip LR multiplier
+from main bede3ecd. Default1 preserves uniform updates; reduced rates affect skip
+capture/restore modules only. Float/ConvRot CPU update scaling, REST lineage,
+full/LoRA continuation and rollback are verified. It does not set later training
+rates or establish GPU quality. See the latest Iris implementation-table section.
+
+
+### Iris native control training runner
+
+The public runner selects the Iris-specific frozen-base LLLite trainer.
+Paired RGB and self-supervised RGB/RGBA outpaint, native artifacts, inventory
+path weight initialization and MNT/GAS batch-boundary continuation have bounded
+CPU receipts. Seam rings use pixels rather than SD latent cells. Frontend/schema
+contracts expose its required settings. Canonical source preprocessing and validated pre-generated caches are connected
+for static resize-aligned datasets, with paired-reference priority and restored
+seed selection. Classical processors have bounded CPU receipts; learned detector
+success, online augmentation/crop alignment and Standard native control remain pending. Full worker/HTTP, official-weight control GPU and
+owner UI/build receipts remain open. See the latest
+[control design](IRIS_3B_CONTROL_TRAINING_DESIGN.md).
+
+
+Iris now has an independent Standard DiT control branch and strict native
+artifact/inventory/info handling with bounded CPU receipts. It preserves saved
+residual/hybrid U-Net topology; copy/random initialization starts with zero
+block outputs. Public Standard training/preview, packed copy, branch checkpoint
+management and official-weight GPU acceptance remain pending.
+
+
+Iris Standard control is now connected to the public runner, optimizer/artifact
+continuation and training previews alongside LLLite. Copy/random Standard,
+paired/generated conditions and RGB/RGBA outpaint have bounded CPU receipts.
+Full-worker/live HTTP, packed copy, branch memory controls, official-weight GPU
+and owner UI/build remain open; see the latest control design.
+
+
+Iris Standard control now honors branch gradient checkpointing, trunk prefix
+limits, checkpoint-input CPU offload and training attention/query-chunk settings.
+Copied initialization uses an independent meta-to-floating branch instead of
+overwriting random physical weights. CPU replay/gradient and saved-tensor-volume
+receipts exist; physical GPU memory/transfer benefit and packed copy remain open.
+
+
+Standard copied initialization now accepts INT8, ConvRot INT8 and both FP8
+formats, constructing an independent floating branch while preserving the packed
+base. CPU receipts cover dtype/storage, artifacts, residual/hybrid topology and
+public-runner update/resume; full-worker/live HTTP and official-weight control
+GPU acceptance remain pending. See the latest control design and385-row census.
+
+
+Native Iris Standard/LLLite ControlNet now has bounded public generation API
+acceptance for txt2img/img2img/inpaint/outpaint: RGB/RGBA, direct/base64 conditions,
+PNG/gallery publication and failure recovery. The capability table accepts native
+controls. Native RGB reference style now has bounded CPU acceptance through all
+four image routes, with ordered references, per-evaluation main attention capture,
+conditional CFG injection, step gates and late release. Loaded block bounds are
+validated before generation; active style guards Spectrum/FBCache. Separate style
+guidance, nonzero reference RoPE offset and reserved frame RoPE remain refused.
+See IRIS_3B_STYLE_GENERATION_CPU_AUDIT_2026_10.md for CPU composition and open
+GPU/frontend gates. Bounded CPU public training create/start/
+stop/update, real worker/manager/log monitoring and v2 history retention also pass
+for Standard/LLLite (iris_3b_control_training_api_lifecycle_test.py). Interrupted
+cleanup preserves metrics without a synthetic step-0 loss. Official-weight control
+GPU, live TCP, production GPU coordination and owner UI/build acceptance remain
+open; see the latest control design and iris_3b_control_job_api_test.py.
+
+Iris Standard/LLLite Control also accepts matching explicit inherited residual/hybrid
+topologies through public request/YAML/edit restoration and actual update/save/latest
+continuation. The training panel shares header inspection, graph/preview and retry;
+validation is scoped to model and method. Control requires a saved frozen base: new
+structures must be saved with Full first, and configure is refused through request,
+raw YAML and direct construction. See
+`IRIS_3B_CONTROL_PUBLIC_TOPOLOGY_CPU_AUDIT_2026_10.md`; owner UI/build and official
+GPU acceptance remain pending.
+
+Frozen Iris Control eval bases now honor requested checkpoint replay/input
+offload during autograd without enabling unrelated training-mode features.
+CPU oracles prove independent base/Standard branch mutable ownership and grouped
+optimizer continuation. Public native Control Block Swap/group constructor,
+sampling and resume are CPU verified with floating/ConvRot bases; Standard needs
+groups or fused backward, while LLLite adapters remain resident. Physical CUDA
+transfer and official-weight Control acceptance remain pending.
+See iris_3b_control_memory_test.py and the latest control design.
+
+
+Native Iris TREAD also supports sequential region Full/LoRA and Standard/LLLite
+Control. Local indices are selected once per region and shared with the batch,
+Control branch and full-canvas auxiliary replay. Only actively routed spans are
+excluded from the shared dropout mask; mixed/no-op regions retain ordinary dropout.
+Gradient, sampler/save/latest, global-summary and crop/regularization CPU subsets
+are in `IRIS_3B_PARTITION_TREAD_CPU_AUDIT_2026_10.md`. Region REPA/Block Swap and
+folded/residual/hybrid routing remain refused; official GPU and owner UI remain
+pending.
+
+Native Iris folded BlockSkip now supports sequential RGB region Full/LoRA and
+Standard/LLLite Control, including crop/SNR-Energy/seam canvas replay and global
+summary updates. Core/condition/bridge gradient comparisons, front/back/both-edge
+folding and actual sample/save/latest CPU subsets are recorded in
+`IRIS_3B_PARTITION_BLOCKSKIP_CPU_AUDIT_2026_10.md`. Region REPA/Block Swap and folding with TREAD or
+residual/hybrid remain refused; official GPU and owner UI remain pending.
+
+Native Iris Standard/LLLite Control region training is CPU verified for aligned
+full-canvas conditions, weighted/normalized outpaint maps, 2/4 regions and actual
+update/sample/save/resume. Partition outpaint seam-gradient loss now includes cross-region boundary pairs;
+official-weight GPU memory/quality remains pending. See the latest Control design.
+
+
+Iris Standard/LLLite online Control images now derive preprocessing or outpaint
+conditions from the same retained source as their RGB targets. Real collector
+CPU decoding/drain with mocked networking, RGBA alignment and trainer continuation
+are verified; paired-only online recipes without a processor are refused before
+loading. Live-network/learned-detector/official-weight GPU acceptance remains open.
+
+
+Iris native Control crop geometry records the target's executed PIL operations
+and replays them on paired/generated conditions; outpaint uses the transformed
+target RGB. Center/random crops and seeded epoch crop planning have bounded CPU
+update/sample/save/resume receipts. Legacy SD outpaint geometry gates remain.
+See the latest IRIS_3B_CONTROL_TRAINING_DESIGN.md section for exact scope and
+pending physical GPU/owner UI acceptance.
+
+
+### Iris Full and LoRA text encoder training
+
+Iris optionally trains the dense Qwen3-VL language decoder in Full or LoRA, with
+independent `text_encoder_1` optimizer/LR ownership. Full bundles decoder weights;
+LoRA saves decoder attention/MLP factors and configuration identity. The default remains frozen. TE-only and DiT+TE training, MNT/GAS,
+preview/save/latest continuation and live CFG/guidance null states have actual
+tiny-Qwen CPU receipts. Trainable text modes execute live each step. Tokenizer
+and architecture assets remain local companions. Six TE adapter families have
+actual tiny-Qwen shared-trainer save/generation/latest receipts. TE1-specific LR
+precedes the common TE LR and preserves explicit0. Vision/reference training remains refused; official 4B GPU acceptance and
+owner UI/build are pending. See the latest TE sections in
+[IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+
+
+### Iris ReLoRA effective-weight EMA foundation
+
+Public ReLoRA is available on floating bases. Its EMA path averages the FP32 dense
+`base + LoRA delta` weights across merge/reinit, with ordinary EMA for auxiliary
+structural/REPA parameters. EMA companions carry the averaged base and zero-delta
+adapters; full shadow/RNG/optimizer continuation and dense decoder exports are
+verified on tiny models. Shadow storage costs four bytes per averaged parameter,
+and EMA checkpoints/rollback require additional disk. CUDA/fused/offload and
+official-weight acceptance remain pending. See [IRIS_3B_DESIGN.md](IRIS_3B_DESIGN.md).
+
+
+Iris ReLoRA fused foundation additionally has CPU resident/fused Adafactor and
+grouped AdamW parity through real mutable-transfer-engine hooks, native/residual
+U-Net, dense EMA, pruning and step6 continuation. Merge/reinit invalidates cached
+slot mappings; EMA waits for master transfers. Factored Adafactor moments are
+pruned and random-mask order is stable across optimizer grouping. Physical CUDA/official-weight acceptance remains pending. See
+`iris_3b_relora_fused_offload_test.py` and the Iris design audit.
+
+
+Native Iris Control artifacts can optionally include a dense Qwen decoder.
+Generation installs it for the request before TE adapters and restores the live
+decoder on success/cancellation/failure; different decoder bundles conflict.
+The info API/detail UI reports this component. Actual joint tiny Control+Qwen
+updates, generation and next-step restoration are verified at the artifact
+boundary. Public Control TE shared-trainer support remains pending; see
+`iris_3b_control_text_artifacts_test.py` and the Iris design audit.
+
+
+Iris Control's public shared-trainer TE path has disjoint decoder
+ownership/LR, floating decoder checkpointing, dense save/validated resume,
+learned frozen pretrained decoder retention, first-save/EMA budgeting and actual
+local Qwen update/preview/step2-to4 continuation evidence. Explicit Iris resume
+now reads ordinary EMA sidecars from the source checkpoint. Public request/YAML
+and actual runner construction preserve the TE flag and TE1 LR. Conditioning
+identity and complete-bundle latest/run contracts are enforced; GPU acceptance
+is pending. See the Iris design audit and
+`iris_3b_control_text_training_test.py`.
+
+
+Iris native Control prompt identity: new shared-trainer exports carry a validated semantic conditioning declaration (tokenizer processing/vocabulary digest, prompt token recipe, hidden-layer selectors, output dimensions/length, padding and overflow/special-token policy). Generation, pretrained creation and resume compare it before weight mutation; selected-TE resume requires it. Legacy generation/pretrained artifacts remain compatible but do not prove semantic identity. Real tiny-Qwen CPU evidence: `backend/tests/iris_3b_conditioning_contract_test.py`. Public Control TE remains refused pending complete-bundle latest/run contracts and broader acceptance; see `IRIS_3B_DESIGN.md`.
+
+Iris Control selected-TE continuation now requires a durable SHA-256 completion receipt for weights, training state/RNG, named optimizer ownership and optional EMA; latest falls back to an earlier complete compatible set and refuses when all existing TE candidates are incomplete. TE ownership is also recorded in the weight header. Weights-only pretrained initialization remains separate. CPU evidence: `backend/tests/iris_3b_control_resume_bundle_test.py`; per-run/extended-option public acceptance, auxiliary-state wiring and official-weight GPU verification remain pending. See `IRIS_3B_DESIGN.md` for cost and same-step failure semantics.
+
+Iris Control TE pending gradients: receipt v2 now hashes and validates the optional occurrence gradient/scaler sidecar, while v1 remains compatible without it. Real tiny-Qwen Standard/LLLite exposure2 + GAS3 + MNT2 step2-to8 CPU continuation includes EMA on/off and input/final RNG parity. Iris checkpoints record the outer RNG of occurrence scopes; explicit gradient restore binds to the source directory. Shared CPU GradScaler next-update and refusal/cleanup evidence is in `backend/tests/occurrence_checkpoint_validation_test.py`. Public Control TE, auxiliary optimizer artifacts, full extended-option acceptance and physical/official GPU acceptance remain pending.
+
+Iris native Control REPA: projector now has its shared owned optimizer group/LR, atomic step/epoch-bound sidecar, pre-component-mutation validation and actual resume restoration. Selected-TE receipt v3 includes ordinary/EMA projector files and projector optimizer/shadow ownership; v1/v2 non-REPA compatibility remains. Checkpoint sizing/pruning and DB primary-entry selection account for the auxiliary file. CPU evidence: `backend/tests/iris_3b_control_repa_training_test.py` (tiny teacher, actual local Qwen, Standard/LLLite, TE on/off, MNT2/GAS2 continuation). Official teacher/GPU and remaining per-run/extended-option combinations remain pending; public Control TE is enabled with the receipt/conditioning contract described below.
+
+Iris native Standard/LLLite Control now exposes optional dense Qwen decoder training through the public API/YAML/UI. The generator no longer silently forces the selected flag off and preserves TE1-specific LR; the Iris trainer resolves those generated rates before constructing owned groups. Tiny real Qwen public-runner update/preview/optimizer/EMA/RNG continuation and isolated API create/start/stop/latest-resume lifecycles are covered by `iris_3b_control_public_text_training_test.py` and `iris_3b_control_training_api_lifecycle_test.py`. The transformer remains frozen; local tokenizer/config identity and complete continuation receipts remain required. Official 4B GPU and owner frontend build/type-check are pending.
+
+Iris public ReLoRA now retains ordinary adapter rank/dtype and merge/reset settings when editing generated YAML. Native floating-base merge/reinit, optional decoder adapters, complete-bundle save/resume and effective-weight dense EMA are public; frozen packed transformer bases are refused before training even for decoder-only runs because merged companion publication requires floating weights. Public request/YAML/actual-runner CPU continuation is covered by `iris_3b_relora_public_training_test.py`; foundation tests no longer bypass public capability checks. Retain the adapter and companion merged base together for generation and the complete bundle for continuation. Official-weight GPU and owner frontend build/type-check remain pending.
+
+
+Iris Reference Guide now projects native RGB state after each flow solver step,
+using fixed private reference noise and next-sigma blending in entry order.
+Signed strength [-2,2], effective-step bounds, source reuse and known-mask
+restoration are supported. Nonzero configured Guide disables Spectrum/FBCache;
+Style capture remains separate and Guide adds no transformer forwards. Public
+Base64/direct uploads across all four image operations and image-operation reuse
+have CPU ASGI/gallery evidence; frozen conductor and packed/residual/hybrid
+compositions have bounded CPU evidence. Physical GPU and owner UI/build remain
+pending. See IRIS_3B_DESIGN.md and the Reference Guide CPU audit; reference/vision
+training flags are not enabled by this generation feature.
+
+
+Iris Txt2Img/Img2Img support opaque cached `latent_id` responses for
+loop_decode=none, carrying typed clean float RGB rather than VAE latents.
+Img2Img input_latent_id preserves float precision or resizes in float RGB;
+full/cheap publish an RGB image. Cache is CPU/process-local, 32-entry/256 MiB LRU,
+with detached copies and RGB/VAE refusal. CPU actual API chains and native/
+residual/hybrid packed compositions are verified; owner UI/build, GPU acceptance
+remain pending. Loaded axis-specific loop dimensions are implemented using
+native patch stride and cumulative main/pixel U-net reductions; nested residual
+rectangles and isotropic hybrid geometry have CPU API evidence. See the RGB loop
+and loop-geometry CPU audits and latest IRIS_3B_DESIGN.md table.
+
+
+Iris generation consumes use_torch_compile via request-scoped main/pixel block
+forwards, preserving native module/parameter keys and eager sampler/U-net/transfer
+ownership. CUDA graphs are disabled. Compiler failures warn once and continue
+eager, with Torch RNG restored before a Dynamo retry; cancellation and native
+errors propagate. CPU AOT evidence is distinct from pending GPU Inductor and
+owner frontend acceptance. See the generation compile CPU audit.
+
+Iris public Full reference conditioning and optional dense Qwen Vision training
+now accept use_reference_images/train_vision_encoder through API/YAML/runner,
+including Vision-only scope. Vision requires references; other methods, external
+Vision path and Vision gradient routing remain refused. Actual tiny local
+Qwen/Iris CPU training, continuation and ordered shared previews no longer
+substitute admission. UI controls are wired and statically reviewed; official
+weights/GPU, owner build/type-check/browser, ordinary generation prefix and
+Vision-bundle loading remain pending. See
+[the public Full audit](../audits/IRIS_3B_PUBLIC_REFERENCE_FULL_CPU_AUDIT_2026_10.md).
+
+### Ordinary reference bundle generation loading (2026-10-11)
+
+The public Iris loader now recognizes learned Vision bundles and restores their
+strict dense decoder/Vision/processor recipe for ordinary text generation.
+Compatible text-encoder overrides retain learned Vision and atomically restore
+the original bundle on reset; mismatched processors refuse. Single/sharded
+Txt2Img/Img2Img/Inpaint and override ownership have actual tiny-Qwen CPU evidence.
+See [the generation-loading audit](../audits/IRIS_3B_REFERENCE_GENERATION_LOADING_CPU_AUDIT_2026_10.md). This supersedes the earlier
+ordinary-loader refusal; public ordered image-prefix generation API/UI transport
+and official-weight GPU acceptance remain pending.
+
+### Public ordered image-prefix generation (2026-10-11)
+
+Existing ref_images multipart inputs now condition the positive Qwen prefix in
+Txt2Img/Img2Img/Inpaint/Outpaint. Native sources are promoted without replacing
+learned/runtime-packed decoder parameters; learned Vision bundles retain their
+recipe/budget. Negative CFG/NAG is text-only. All three image panels have ordered
+uploads, persistence and queue/loop File snapshots; owner UI/build is pending.
+See [the public reference generation audit](../audits/IRIS_3B_REFERENCE_GENERATION_API_CPU_AUDIT_2026_10.md) for the 134-case
+CPU receipt, temporary promotion RAM cost and remaining composition/GPU gates.
+Earlier public image-prefix generation transport refusals are superseded.
+
+### Selective native reference source (2026-10-11)
+
+Native image-prefix generation now constructs the Qwen parent on meta, retains
+the existing learned/runtime-packed decoder, and loads source Vision only.
+Safetensors avoids language tensor reads and language-only shards. PyTorch zip
+uses mmap; old non-zip fallback still reads full source storage. FP16/BF16
+nonpersistent rotary buffers match the full loader.120 CPU cases passed;
+official source RSS/GPU and owner UI acceptance remain pending. See
+[the selective-source audit](../audits/IRIS_3B_SELECTIVE_REFERENCE_SOURCE_CPU_AUDIT_2026_10.md). Earlier duplicate-decoder promotion
+cost notes are superseded for Safetensors sources.
+
+
+### Public reference LoRA training (2026-10-11)
+
+Iris now admits public reference-conditioned LoRA for transformer/decoder or
+mixed scope with frozen Qwen Vision. Shared training, ordered HTTP previews,
+all six adapter pairs and latest EMA/moment/RNG continuation have bounded tiny
+CPU evidence. Dense Vision stays Full-only. Earlier Full-only/public-LoRA-pending
+notes are superseded by [the public LoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_LORA_CPU_AUDIT_2026_10.md).
+Official-weight GPU, owner build/type-check/browser and reference ReLoRA/Control
+remain pending.
+
+
+### Public reference ReLoRA (2026-10-11)
+
+Iris ReLoRA now supports frozen-Vision image prefixes with transformer/decoder
+or mixed targets. Merged and EMA bases retain the complete reference conditioner;
+reference loaders preserve decoder merged-base identity. Complete-base exports
+increase disk/I/O cost even for transformer-only training. Actual shared CPU
+merge/reset, active-branch generation, ordered preview and latest semantic
+continuation evidence is scoped in [the ReLoRA audit](../audits/IRIS_3B_PUBLIC_REFERENCE_RELORA_CPU_AUDIT_2026_10.md).
+This supersedes reference-ReLoRA refusal notes; dense Vision remains Full-only.
+Reference Control, official GPU and owner UI acceptance remain pending.
+
+
+### Public reference Control (2026-10-11)
+
+Iris Standard/LLLite Control now admits frozen-Vision image prefixes through
+public API/YAML, ordered shared previews and frontend controls. Dense decoder
+training is optional; the RGB transformer and Vision remain frozen. Control
+headers record the reference recipe and frozen Vision identity. Retain matching
+original Qwen source or a learned reference bundle: Control does not bundle Vision.
+Reference runs require schema-v4 complete continuation receipts even with a
+frozen decoder. LoRA and Control selections share one compatible prefix budget,
+and generation checks Vision before installing a private decoder.
+See [the implementation table](../audits/IRIS_3B_PUBLIC_REFERENCE_CONTROL_CPU_AUDIT_2026_10.md).
+Earlier reference-Control refusal/pending notes are superseded. Official-weight
+GPU, real subprocess/live TCP, owner UI/build/type-check, external Vision
+paths/routing and complete content/window receipts remain pending. Existing
+386-option status counts are unchanged; this is bounded CPU acceptance.
+
+
+### Reference Control real runner (2026-10-11)
+
+The Control main runner now forwards reference/Vision settings to trainer.train.
+Previously it reset dataset reference conditioning to false while reference
+previews still rendered, producing incomplete continuation declarations. See
+[the real-worker audit](../audits/IRIS_3B_REFERENCE_CONTROL_WORKER_CPU_AUDIT_2026_10.md)
+for actual manager/subprocess/DB acceptance and precise remaining gates. Other
+reference methods' worker lifecycles and live TCP remain pending. Source review
+also found Control worker parameter-tracking/priority forwarding still missing.
+
+
+### Iris Control priority and parameter tracking (2026-10-11)
+
+Control runner now forwards priority/tracking options. The tracker measures the
+trained branch and selected decoder, with dedicated Control update/drift metrics;
+frozen RGB/Vision are excluded. Public stop before the current batch's first MNT
+step no longer skips that batch on restart. See [the implementation table](../audits/IRIS_3B_CONTROL_PRIORITY_TRACKING_CPU_AUDIT_2026_10.md).
+This supersedes the Control forwarding-gap note. Priority's central None default
+adds its evaluation to the census (387 rows); broader epoch/crop priority
+accounting, GPU, uninterrupted equivalence and owner frontend gates remain.
+
+
+### Priority bucket/crop epoch plans (2026-10-11)
+
+Iris priority now retains assigned canvases and complete crop/reference metadata
+for prefix and normal tail. Crop per-epoch counts include repetitions and bucket
+rounding before scheduler/DB/save setup; saved-epoch count selection preserves
+mid-epoch continuation. A shared loop fix keeps configured batch size intact
+after small tails. Full/LoRA and variable-count batch2 CPU receipts are in
+[the implementation table](../audits/IRIS_3B_PRIORITY_CROP_BUCKET_CPU_AUDIT_2026_10.md).
+Resolution curriculum priority, other methods' crop/epoch workers, GPU and
+owner frontend gates remain pending. This supersedes the ordinary bucket/crop
+priority accounting gap, not the broader composition gates.
+
+
+### Priority resolution curriculum plans (2026-10-11)
+
+Iris priority now counts repeated buckets in warmup and normal resolution phases,
+rounds warmup against its repeated MNT plan, and initializes accurate epoch/step
+targets. Path-seeded selection matches phase re-bucketing and saved-epoch counts
+avoid false structure-change resumes. Native Full/LoRA max/random and checkpoint
+suffix receipts are in [the implementation table](../audits/IRIS_3B_PRIORITY_CURRICULUM_CPU_AUDIT_2026_10.md).
+This supersedes that fixed-dataset accounting gap. Control/ReLoRA workers,
+reference/Vision/hybrid, changed recipes, GPU and owner frontend gates remain.
+
+
+### Control priority crop/curriculum and constructor continuation (2026-10-11)
+
+Iris Control now inherits a constructor checkpoint request into train() unless
+the call explicitly overrides it, matching Full/LoRA continuation behavior.
+Standard/LLLite priority crop/bucket and max/random curriculum run real RGB
+condition oracles, frozen-base checks and Control weight continuation comparisons.
+See [the implementation table](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_CPU_AUDIT_2026_10.md).
+This supersedes the native in-process Control transform acceptance gap; real
+workers, decoder/reference/Vision combinations, ReLoRA, GPU and owner UI remain.
+
+### ReLoRA priority crop/curriculum continuation (2026-10-11)
+
+Native ReLoRA step-unit merging now has 12 CPU continuation cases for priority
+crop/bucket and resolution curriculum. Exact RGB suffixes, phase/merge counts,
+merged base and adapter states match continuous training. ReLoRA frontend
+fallbacks now read startup API defaults. See
+[receipt](../audits/IRIS_3B_PRIORITY_RELORA_CPU_AUDIT_2026_10.md) for scope and remaining worker/GPU/UI gates.
+
+### Control priority transforms through the public worker (2026-10-11)
+
+Standard/LLLite crop and resolution curriculum each pass public manager/runner
+stop/latest continuation with priority repeat2 and MNT2/GAS2. Four cases verify
+actual condition RGB, crop windows, phase canvases, frozen base and persistent
+metrics through12 worker launches. See [receipt](../audits/IRIS_3B_PRIORITY_CONTROL_TRANSFORMS_WORKER_CPU_AUDIT_2026_10.md).
+Live WebSocket, official-weight GPU and broader compositions remain separate.
+
+### Public reference gradient routing (2026-10-12)
+
+Full/LoRA/ReLoRA/native Control now accept gradient_routing_ve with references.
+Production batch-wide decoder freezing retains Vision/RGB/Control gradients;
+plain/CFG-null batches retain decoder learning. Semantic receipt v2 records the
+policy, treating legacy v1 as false. Frontend checkbox/submission and API defaults
+are wired. See [CPU acceptance](../audits/IRIS_3B_GRADIENT_ROUTING_TRAINING_CPU_AUDIT_2026_10.md) for the tested scope,
+checkpoint recomputation memory constraint and remaining worker/GPU/UI gates.
+
+### Native Control reference-routing worker acceptance (2026-10-12)
+
+Standard/LLLite reference routing now has public API/DB/process-manager evidence:
+six real workers preserve exact decoder weights at priority steps2/4, then update
+the decoder on ordinary data at step6. Persisted TE metrics are0,0,positive;
+latest checkpoints retain semantic receipt v2/routing=true. Two routing cases
+pass in82.40s; two routing-disabled reference regressions pass in81.46s.
+See [worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_CONTROL_WORKER_CPU_AUDIT_2026_10.md).
+Full/LoRA/ReLoRA routing workers, live WebSocket, official GPU and owner UI
+acceptance remain pending; this does not establish worker numerical continuation parity.
+
+### Public routing worker completion and ReLoRA entry fix (2026-10-12)
+
+Full/LoRA/ReLoRA and Standard/LLLite Control now have bounded actual worker
+routing receipts: priority decoder freeze, normal-data recovery, SQL TE metrics,
+public stop/latest continuation, ordered previews and v2 policy persistence.
+ReLoRA's worker passed uninitialized priority_training/concept_batch_order;
+the runner now reads both from YAML/central defaults and preserves legacy paths.
+Four matrix cases pass before that branch-local fix; corrected ReLoRA passes1
+with a merge at6. Routing-disabled worker regressions pass2; related shared
+regressions pass21. See [all-worker receipt](../audits/IRIS_3B_GRADIENT_ROUTING_ALL_WORKER_CPU_AUDIT_2026_10.md)
+for failed-run history and exact scope. Live TCP/WebSocket, dense Vision workers,
+worker numerical parity, official GPU and owner UI remain separate gates.
+
+### Separate compatible Qwen Vision training source (2026-10-12)
+
+Public Full/LoRA/ReLoRA/native Control accept vision_encoder_path with references.
+Only Vision weights come from the compatible local Qwen3-VL directory; decoder,
+tokenizer and conditioning recipe are retained. Shared training/save/latest,
+Full learned-Vision reload, frozen-weight resume guards and request/YAML/edit
+have bounded CPU receipts. Frontend source input/defaults/submission is wired.
+See [source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_CPU_AUDIT_2026_10.md).
+Public generation now accepts the same Vision directory per request and restores
+the loaded source on success, failure or cancellation. Adapter identity is checked.
+See [generation source receipt](../audits/IRIS_3B_GENERATION_VISION_SOURCE_CPU_AUDIT_2026_10.md).
+Real frozen-Vision source workers now pass Full/LoRA/ReLoRA/Standard/LLLite
+public stop/latest acceptance (5 CPU cases, 15 worker launches). See
+[worker source receipt](../audits/IRIS_3B_TRAINING_VISION_SOURCE_WORKER_CPU_AUDIT_2026_10.md).
+Mixed Full dense Vision now passes public worker stop/latest, learned-Vision
+restoration/generation and ve parameter tracking after fixing source reset on
+resume. See [dense worker receipt](../audits/IRIS_3B_DENSE_VISION_RESUME_WORKER_CPU_AUDIT_2026_10.md).
+Broader worker scopes, official GPU/compositions and owner UI remain pending.
+
+
+### Vision-only public Full worker (2026-10-12)
+
+Explicit frozen denoiser/decoder/bridge with dense Vision now passes public
+create/stop/latest worker acceptance after fixing the adapter-only admission
+rule. Ordered references in every update retain a Vision gradient path; native
+RGB/decoder remain frozen. Vision metrics, complete bundles and learned-Vision
+generation are CPU verified. OpenAPI example and UI guidance agree. See
+[Vision-only worker receipt](../audits/IRIS_3B_VISION_ONLY_PUBLIC_WORKER_CPU_AUDIT_2026_10.md).
+Broader combinations, official-weight GPU and owner UI remain pending.
+
+
+### Vision source changes on resume (2026-10-12)
+
+Full reference resume preserves all checkpoint Vision tensors, frozen or learned;
+the separate source is an initializer with compatibility validation. Frozen
+LoRA/ReLoRA/Standard/LLLite Control resume refuses changed Vision weight identity.
+Real CPU workers verify checkpoint preservation or refusal without advancing
+metrics/artifacts, plus manager/coordinator cleanup. API detail/status preserve
+the diagnostic; TrainingList/TrainingMonitor expose failed-run reasons and a new
+start clears the previous error. See [source-change worker receipt](../audits/IRIS_3B_VISION_SOURCE_CHANGE_WORKER_CPU_AUDIT_2026_10.md).
+Official code, Iris weights and Qwen3-VL-4B-Instruct cards were reconfirmed as
+Apache-2.0. Broader GPU/compositions, source restore-and-retry and owner UI remain
+pending.
+
+
+### Frozen Vision recovery worker acceptance (2026-10-12)
+
+LoRA/ReLoRA/Standard/LLLite now have a real-worker recovery receipt: restore the
+original source after the identity refusal, start the same run without editing,
+stop at4 and resume latest to6. Error detail/status clear, original artifacts
+remain intact and loss steps stay contiguous. Four CPU cases pass (16 worker
+launches). See [recovery receipt](../audits/IRIS_3B_VISION_SOURCE_RECOVERY_WORKER_CPU_AUDIT_2026_10.md).
+This closes the earlier source restore-and-retry CPU gap for these fixtures;
+official GPU, broader combinations and owner UI/build remain pending.
+
+
+### BF16 reference Full CPU acceptance (2026-10-12)
+
+Six actual trainer cases cover Vision-only, Vision+decoder and mixed DiT/decoder/
+Vision scopes, with BF16 weights/training/export and autocast off/on. Exact CPU
+checkpoint/optimizer/EMA/RNG continuation and learned-reference generation pass.
+See [BF16 receipt](../audits/IRIS_3B_BF16_REFERENCE_CPU_AUDIT_2026_10.md).
+Owner run176 was active; official CUDA, public BF16 workers, broader compositions
+and owner UI/build remain pending.
+
+
+### Saved summary Full base → additive LoRA (2026-10-12)
+
+The earlier refusal is superseded: Full summary weights stay frozen and LoRA
+trains a separate zero-output summary payload. Generation and resume validate
+the recorded summary-base identity. Six adapter families, native/residual/hybrid
+partition continuation and a genuinely trained native Full-to-LoRA lifecycle
+pass CPU checks; OpenAPI/API and UI guidance agree. See
+[additive-base receipt](../audits/IRIS_3B_GLOBAL_ADDITIVE_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, public workers, packed conversion/reference combinations and owner
+UI/build remain pending.
+
+
+### Packed saved summary bases (2026-10-12)
+
+A 26-case CPU matrix accepts INT8/ConvRot/FP8 E4M3/E5M2 original summaries with
+separate floating additive payloads. Direct LoRA/LoHa/LoKr and native/residual/
+hybrid shared LoRA continuation, plus native training-time FP8 companions, pass.
+The summary output layer is genuinely packed; frozen bytes and matching converted
+base identity are verified. See [packed summary receipt](../audits/IRIS_3B_GLOBAL_PACKED_BASE_CPU_AUDIT_2026_10.md).
+Official GPU, BF16 packed compute, public workers, reference/swap compositions and
+owner UI/build remain pending; earlier packed-composition CPU pending notes are
+superseded only for this matrix.
+
+
+Iris region REPA follow-up: native/residual/hybrid Full/LoRA and Standard/LLLite
+Control use one full-image teacher grid per canvas pair and area-weighted core
+student taps, with restored coarse grids, shared projector groups/sidecars and
+latest optimizer restoration. The CPU gradient/scaler/crop/regularization and
+public Control MNT/GAS scopes are recorded in
+`docs/audits/IRIS_3B_PARTITION_REPA_CPU_AUDIT_2026_10.md`; earlier region REPA
+refusals are superseded. Tap compatibility guards, region Block Swap/fused
+refusals and broader composition/GPU/owner UI acceptance remain unchanged.
+
+
+Iris current-main U-Net integration: main `7d24f293` is merged with Iris native
+RGB trunk/PiT geometry, strict fusion/artifact, multigrid and CPU offload
+contracts retained. Full-rank region REPA gradient/scaler/regularization and
+Full/LoRA/Standard/LLLite projector continuation CPU scope is recorded in
+`docs/audits/IRIS_3B_MAIN_UNET_MERGE_CPU_AUDIT_2026_10.md`. Anima measured
+candidates and codec/trend measurements retain their own architecture scope.
+Official GPU and owner frontend acceptance remain pending.
+
+
+### Iris region Block Swap follow-up (2026-10-12)
+
+Native/residual Full/LoRA and Standard/LLLite region training now uses host
+gradient accumulation with fixed weights until the conventional optimizer
+boundary. MNT/GAS save/latest continuation and token-threshold full-frame
+fallback have mutable CPU-engine receipts. Public Control memory forwarding
+and frozen U-Net checkpoint replay are corrected. The Full REPA oracle now
+unfreezes the entire body; earlier body-gradient evidence is superseded by its
+strengthened rerun. See [CPU receipt](../audits/IRIS_3B_PARTITION_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Extra host buffers/blocking copies are required; AdamW/groups0 is the tested
+optimizer scope. Hybrid/fused remains refused; physical CUDA, broader
+compositions and owner UI acceptance remain open.
+
+
+### Iris native folded-region swap follow-up (2026-10-12)
+
+Native Full/LoRA and Standard/LLLite permit Folded BlockSkip with region Block
+Swap using the conventional host-gradient accumulation path. Full/Control
+stitched-core gradients and auxiliaries, MNT/GAS and threshold continuation,
+summary/REPA updates and public setting restoration have bounded CPU evidence.
+See [folded swap audit](../audits/IRIS_3B_PARTITION_FOLDED_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Non-region/foreign folded swap, residual/hybrid folding and fused region updates
+remain refused. Host RAM/blocking copy costs persist; physical CUDA, broader
+compositions and owner frontend acceptance remain pending. UI help is corrected.
+
+## Packed region Block Swap acceptance (2026-10-12)
+
+Four packed source formats now have native/residual Full/LoRA and native folded
+CPU continuation evidence. Full explicitly materializes lossy floating weights;
+LoRA retains frozen bytes. Native runtime FP8 conversion, MNT2/GAS2 save2→4,
+checkpoint generation and exact adapter restoration on success/exception are
+verified. See [packed swap audit](../audits/IRIS_3B_PARTITION_PACKED_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Physical CUDA, Control/reference/summary compositions and owner UI remain open.
+
+## Packed Control region swap and UI recovery (2026-10-12)
+
+Standard/LLLite now have four-format packed native/residual and native folded
+CPU save/latest and generation evidence with REPA, crop and regularization.
+Frozen base bytes remain unchanged; Standard writes back its trainable branch
+and LLLite correctly has no base D2H writes. Iris UI explains region constraints
+and offers explicit schema-default recovery for a carried H2D-only=true flag.
+See [packed Control swap audit](../audits/IRIS_3B_PARTITION_PACKED_CONTROL_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions, full workers and owner UI remain open.
+
+## Packed Control swap numerical continuation (2026-10-12)
+
+Four packed formats and Standard/LLLite native/residual/native-folded profiles
+now compare separate step2→4 resume with a continuous step4 shared-trainer run.
+Control/projector, optimizer/scheduler and Python/PyTorch RNG match within the
+stated CPU scope. Older optimizer sidecars are explicitly retained.
+See [Control continuation audit](../audits/IRIS_3B_PARTITION_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions/full workers and owner UI remain open.
+
+## Common REPA auxiliary acceptance correction (2026-10-12)
+
+Full/LoRA actual-projector helpers now initialize configured regularizers and
+forward crop arguments to train. Public Standard/LLLite region helpers verify
+positive crop/SNR/Energy execution, including native/residual/hybrid and scoped
+swap/folding. Earlier constructor-only auxiliary claims are corrected;
+production runner already had the wiring.
+See [common REPA auxiliary audit](../audits/IRIS_3B_COMMON_REPA_AUXILIARY_CPU_AUDIT_2026_10.md).
+Physical CUDA, broader compositions/full workers and owner UI remain open.
+
+## Training memory recipe UI recovery (2026-10-12)
+
+Iris memory settings now offer explicit checkpointing enable and region groups
+schema-default reset, alongside H2D-only recovery. Canonical/legacy region flags
+are recognized; readiness/loading guards and restored fields are preserved.
+Region optimizer help now describes conventional groups0 updates. Served API
+defaults and actual TSX predicates/callbacks pass16 Node cases; related runtime
+regression passes17 Python cases.
+See [memory UI recovery audit](../audits/IRIS_3B_TRAINING_MEMORY_UI_RECOVERY_AUDIT_2026_10.md).
+Owner build/type-check/browser and physical CUDA extended acceptance remain open.
+
+## Inspected Block Swap count (2026-10-12)
+
+Iris UI uses inspected main/enabled-pixel counts and count-1 bounds, replacing
+the fixed30 estimate. Stale/missing metadata has no guessed bound/percentage;
+non-editor methods use scoped header inspection with cancellation/error/retry.
+Backend stream widths/counts and preset selection honor pixel.enabled=false.
+Six actual single/sharded package responses feed the TSX/helper tests;63 related
+Python regressions and the final focused2 tests pass.
+See [inspected count audit](../audits/IRIS_3B_INSPECTED_BLOCK_COUNT_UI_AUDIT_2026_10.md).
+Owner build/type-check/browser and physical CUDA extended acceptance remain open.
+
+## Patch-only RGB runtime acceptance (2026-10-12)
+
+Pixel-disabled layouts now have12 Math SDPA FP32 CPU Full/LoRA native/residual/
+hybrid and supported swap/folding cases: positive crop/SNR/Energy, MNT2/GAS2
+save2→4 versus continuous state, checkpoint/LoRA generation through3 solvers,
+source/mask preservation and sampler cancellation. Default CPU attention hybrid
+Full exceeds the unchanged3e-7 continuation bound at3.3155e-7; it remains open.
+See [patch-only CPU audit](../audits/IRIS_3B_PATCH_ONLY_TRAINING_CPU_AUDIT_2026_10.md).
+Physical CUDA, packed/Control/reference/summary compositions and owner UI remain
+open. Production attention/defaults are unchanged.
+
+## Resident region optimizer guidance (2026-10-12)
+
+UI now scopes CPU-capable optimizer requirements to active region Block Swap;
+resident region updates use conventional backward/groups0 and the selected
+optimizer device contract. Eight Full/LoRA canonical/legacy GPU-optimizer
+request/YAML/preflight restoration cases pass without GPU updates. Related25
+Python tests and16 served-default frontend cases pass.
+See [resident optimizer UI audit](../audits/IRIS_3B_RESIDENT_REGION_OPTIMIZER_UI_AUDIT_2026_10.md).
+Owner UI/build and physical GPU optimizer acceptance remain pending; owner
+main GPU training is active. No production optimizer/default changes are made.
+
+## Short native model inspection (2026-10-12)
+
+Valid short native layouts now return physical inspection metadata without
+requiring a configurable U-Net. initial_spec/hybrid_default_spec are null
+when streams cannot satisfy existing topology bounds. OpenAPI/type parity and
+editor null guards preserve native inspection and restored recipes. Depth1/2/3
+with pixel on/off, actual header responses and TSX logic pass58 regressions.
+See [small inspection audit](../audits/IRIS_3B_SMALL_NATIVE_INSPECTION_CPU_AUDIT_2026_10.md).
+Owner UI/build and broader runtime/GPU acceptance remain open; topology minimum
+and protected boundaries are unchanged.
+
+## Iris loaded quantized export job (2026-10-12)
+
+The shared API job now uses the strict Iris native writer for all four packed
+formats, retains owned learned conditioner bundles and publishes only new
+destinations. CPU API/round-trip/failure evidence passes135 tests plus12 subtests;
+five actual TSX callback/count/error tests pass. Earlier UI export job pending
+notes are superseded. Owner UI/build and official-weight GPU export remain open.
+See [export job CPU audit](../audits/IRIS_3B_QUANTIZED_EXPORT_JOB_CPU_AUDIT_2026_10.md).
+
+## Owned runtime FP8 decoder export (2026-10-12)
+
+Ordinary and reference learned bundles now export a floating snapshot of the
+runtime E4M3/E5M2 decoder without changing live packed modules. Eight FP32/BF16
+CPU job reloads preserve exact decoder outputs; three policy/scale failures leave
+no artifact. The combined suite passes146 tests plus12 subtests. The earlier
+packed-decoder export refusal is superseded for this dequantized runtime scope.
+Larger floating bundles and CPU staging are explicit; official CUDA/resource
+measurements and owner UI/build remain pending.
+See [runtime decoder export audit](../audits/IRIS_3B_RUNTIME_DECODER_EXPORT_CPU_AUDIT_2026_10.md).
+
+## Packed export topology and CPU alignment (2026-10-12)
+
+Actual API exports now cover native/residual/hybrid, four packed formats and
+learned global summary on/off. Exact stored state/declarations and72 sampler
+comparisons pass, with measured zero output difference in these CPU fixtures.
+The loader repairs an unaligned floating Linear view discrepancy amplified by
+ConvRot activation rounding, copying only affected packed-artifact CPU Linears.
+The combined export suite passes162 tests plus12 subtests. Official CUDA, memory
+measurements and owner UI/build remain open.
+See [packed export topology audit](../audits/IRIS_3B_PACKED_EXPORT_TOPOLOGY_CPU_AUDIT_2026_10.md).
+
+## Hybrid region Block Swap (2026-10-12)
+
+Full/LoRA and inherited Standard/LLLite hybrid region recipes now admit Block
+Swap with conventional backward/groups0 and no encoder replay. CPU gradient,
+MNT/GAS/optimizer latest, REPA/crop/regularizer and four-format packed subsets
+pass121 tests across the stated runs;14 frontend inspection/recovery tests pass.
+Legacy aliases are preserved through API/YAML/edit without injecting omitted
+canonical defaults. Earlier hybrid refusal notes are superseded for this scope.
+Standalone non-region swap, replay/ReLoRA/folding/fused updates remain refused.
+Physical CUDA and owner UI/build remain open.
+See [hybrid swap CPU audit](../audits/IRIS_3B_PARTITION_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+
+## Hybrid packed Control numerical continuation (2026-10-12)
+
+Eight Standard/LLLite hybrid cases cover four packed formats, MNT2/GAS2,
+REPA/crop/SNR/Energy and six streamed blocks. Step2 explicit cross-directory
+resume to4 matches continuous step4 Control/projector/optimizer/scheduler at
+the existing3e-7 bound; Python/PyTorch RNG and frozen base bytes match exactly.
+The earlier hybrid numeric-continuation pending note is superseded. Physical
+CUDA, official-weight quality/resources and owner UI/build remain pending.
+See [hybrid Control continuation audit](../audits/IRIS_3B_HYBRID_CONTROL_SWAP_CONTINUATION_CPU_AUDIT_2026_10.md).
+
+## Full-frame hybrid Block Swap (2026-10-12)
+
+Full/LoRA and inherited Standard/LLLite now use host gradient accumulation with
+region disabled, conventional CPU-capable optimizers and groups0. Four packed
+formats have actual update/continuation evidence.116 unique backend cases and18
+frontend helper/callback cases pass across the stated runs. Saved topology is
+resolved during Control preflight and UI inspection; default/readiness/error
+guards retain valid recipes. The old region-enable requirement is superseded.
+Replay/ReLoRA/folding/fused updates, physical CUDA and owner UI/build remain
+refused or pending as specified.
+See [full-frame hybrid swap CPU audit](../audits/IRIS_3B_FULLFRAME_HYBRID_BLOCK_SWAP_CPU_AUDIT_2026_10.md).
+
+## Accumulated Adafactor and floating CPU alignment (2026-10-12)
+
+Iris region and full-frame hybrid Swap now use ordinary Adafactor updates with
+groups0; automatic fused selection no longer rejects this CPU-capable optimizer.
+Floating CPU Linear checkpoint views receive the same alignment repair as
+packed loads, resolving a residual Full continuation discrepancy without changing
+optimizer algebra, attention or numerical bounds.83 backend and20 frontend
+cases pass. Actual clipping guidance, inherited topology and old fused policies
+are preserved. CPU-copy cost and physical CUDA/precision/owner UI acceptance
+remain open.
+See [accumulated Adafactor CPU audit](../audits/IRIS_3B_ACCUMULATED_ADAFACTOR_CPU_AUDIT_2026_10.md).
+
+## Patch-only default CPU attention (2026-10-12)
+
+The floating CPU Linear alignment repair also resolves the earlier default
+attention hybrid Full continuation gap at the unchanged3e-7 bound.14 Full/LoRA
+patch-only default-attention cases include hybrid Swap, positive crop/SNR/Energy,
+MNT2/GAS2, saved generation with three samplers, masks and cancellation/rollback.
+The combined default/inspection/rewiring suite passes45 tests. No Math SDPA is
+forced, and production defaults remain unchanged. Physical CUDA, extended
+compositions and owner UI/build remain pending.
+See [patch-only default CPU audit](../audits/IRIS_3B_PATCH_ONLY_DEFAULT_CPU_AUDIT_2026_10.md).
+
+## Hybrid conventional Swap EMA (2026-10-12)
+
+AdamW/Adafactor with region off/on now has19 EMA CPU cases across Full/LoRA and
+public Standard/LLLite Control. Update cadence, named FP32 shadows, complete
+EMA generation artifacts and shadow/counter optimizer continuation are checked
+with unchanged bounds. Control uses ConvRot, MNT2/GAS2 and auxiliary losses.
+This adds scoped evidence; production EMA/default/API/frontend are unchanged.
+Physical CUDA/precision, other formats/components and owner UI/build remain open.
+See [hybrid Swap EMA CPU audit](../audits/IRIS_3B_HYBRID_SWAP_EMA_CPU_AUDIT_2026_10.md).

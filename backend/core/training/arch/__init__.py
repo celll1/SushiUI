@@ -28,6 +28,7 @@ from core.training.arch.anima import AnimaArchHandler
 from core.training.arch.lens import LensArchHandler
 from core.training.arch.ideogram4 import Ideogram4ArchHandler
 from core.training.arch.minit2i import MiniT2IArchHandler
+from core.training.arch.iris_3b import Iris3BArchHandler
 from core.training.arch.krea2 import Krea2ArchHandler
 from core.training.arch.qwen_image_21 import QwenImage21ArchHandler
 from core.training.arch.ming_image_01 import MingImage01ArchHandler
@@ -47,6 +48,7 @@ ARCH_REGISTRY: Dict[str, Type[ArchHandler]] = {
     "lens": LensArchHandler,
     "ideogram4": Ideogram4ArchHandler,
     "minit2i": MiniT2IArchHandler,
+    "iris_3b": Iris3BArchHandler,
     "krea2": Krea2ArchHandler,
     "qwen_image_21": QwenImage21ArchHandler,
     "ming_image_01": MingImage01ArchHandler,
@@ -64,7 +66,7 @@ assert set(ARCH_REGISTRY) == set(CONCEPT_ORDER_SUPPORT), (
     "Every training architecture must declare its concept-order contract"
 )
 _EXPECTED_ARCH_KEYS = {
-    "sd15", "sdxl", "zimage", "anima", "lens",
+    "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens",
     "ideogram4", "minit2i", "krea2", "qwen_image_21", "flux2", "ltx2", "acestep",
     "minimax_h3", "sensenova", "sensenova_sdxl_chimera", "yue2", "ming_image_01",
 }
@@ -80,6 +82,8 @@ def resolve_arch_name(trainer: Any) -> str:
 
     Falls through to ``"sd15"`` (today's ``else`` behavior — SD1.5/SDXL share the
     flag set; ``is_sdxl`` distinguishes SDXL, everything else is SD1.5)."""
+    if getattr(trainer, "is_iris_3b", False):
+        return "iris_3b"
     if getattr(trainer, "is_ming_image_01", False):
         return "ming_image_01"
     if getattr(trainer, "is_acestep", False):

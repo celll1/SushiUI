@@ -56,10 +56,19 @@ def validate_training_features(config, architecture=None):
         if (any(skip_storage(item) == "recompute" for item in requested["skips"])
                 and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0):
             raise ValueError("Hybrid encoder replay is incompatible with Block Swap; use blocks_to_swap=0")
-        if config.get("training_method") not in (None, "full", "full_finetune", "lora"):
+        if (config.get("training_method") not in (None, "full", "full_finetune", "lora")
+                and not (architecture == "iris_3b" and config.get("training_method") in ("controlnet", "relora"))):
             raise ValueError("Hybrid U-Net supports full-parameter or LoRA training")
-        if architecture != "anima" and int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
-            raise ValueError("Hybrid U-Net training Block Swap currently supports Anima only; use blocks_to_swap=0 and activation offload for other architectures")
+        if int(config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"])) > 0:
+            if architecture == "iris_3b":
+                from core.models.iris_3b.partition_training import config_value
+                config_value(config, "training_enabled")
+                if config.get("training_method") not in (None, "full", "full_finetune", "lora", "controlnet"):
+                    raise ValueError("Iris hybrid Block Swap supports Full, LoRA and Control training")
+                if int(config.get("num_optimizer_groups", TRAINING_DEFAULTS["num_optimizer_groups"])):
+                    raise ValueError("Iris hybrid Block Swap requires zero optimizer groups")
+            elif architecture != "anima":
+                raise ValueError("Hybrid U-Net training Block Swap supports Anima full-frame or Iris full-frame/region training; use blocks_to_swap=0 and activation offload for other architectures")
     if float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Residual rewiring is incompatible with block_skip_rate")
     for key in ("dit_partition_training_enabled", "qwen_partition_training_enabled",
@@ -67,6 +76,11 @@ def validate_training_features(config, architecture=None):
                 "tread_enable", "repa_enable", "blockskip_enable"):
         if architecture in {"ming_image_01", "anima", "qwen_image_21"} and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
                 "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
+            continue
+        if architecture == "iris_3b" and key in {"dit_partition_training_enabled", "qwen_partition_training_enabled",
+                "dit_partition_global_adapter_enabled", "qwen_partition_global_adapter_enabled"}:
+            continue
+        if architecture == "iris_3b" and key == "repa_enable":
             continue
         if config.get(key):
             raise ValueError(f"Residual rewiring is incompatible with {key}")

@@ -153,6 +153,31 @@ class TrainingDbCase(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 class RegistrationLayoutTest(TrainingDbCase):
+    def test_repa_projector_and_control_receipt_do_not_become_primary_checkpoint(self):
+        trainer=FakeTrainer(self.dir)
+        before=set(self.dir.iterdir())
+        trainer.save_checkpoint(step=10,epoch=1)
+        (self.dir/'run121_step_000010.repa.safetensors').write_bytes(b'p'*64)
+        (self.dir/'run121_step_000010_control_bundle.json').write_text('{}')
+        trainer._record_checkpoint_db_row(step=10,epoch=1,before_entries=before)
+        rows=self.all_checkpoints()
+        self.assertEqual(len(rows),1)
+        self.assertEqual(rows[0].checkpoint_name,'run121_step_000010.safetensors')
+        self.assertEqual(rows[0].file_path,str(self.dir/'run121_step_000010.safetensors'))
+
+
+    def test_relora_companion_does_not_become_primary_checkpoint(self):
+        trainer = FakeTrainer(self.dir)
+        before = set(self.dir.iterdir())
+        trainer.save_checkpoint(step=10, epoch=1)
+        (self.dir / "run121_step_000010_relora_base.safetensors").write_bytes(b"b" * 64)
+        (self.dir / "run121_step_000010_relora_bundle.json").write_text("{}")
+        trainer._record_checkpoint_db_row(step=10, epoch=1, before_entries=before)
+        rows = self.all_checkpoints()
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0].checkpoint_name, "run121_step_000010.safetensors")
+        self.assertEqual(rows[0].file_path, str(self.dir / "run121_step_000010.safetensors"))
+
     def test_single_file_checkpoint_is_registered(self):
         trainer = FakeTrainer(self.dir, layout="single_file")
         before = set(self.dir.iterdir())

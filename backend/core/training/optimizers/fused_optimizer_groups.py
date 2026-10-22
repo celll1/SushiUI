@@ -22,7 +22,7 @@ Requirements:
 """
 
 import math
-from typing import List, Dict, Any
+from typing import List, Dict, Any, Callable, Optional, Set
 import torch
 from torch.optim import Optimizer
 
@@ -42,7 +42,8 @@ class FusedOptimizerGroups:
     def __init__(
         self,
         optimizers: List[Optimizer],
-        max_grad_norm: float = 0.0
+        max_grad_norm: float = 0.0,
+        expected_parameter_ids: Optional[Callable[[List[torch.nn.Parameter]], Set[int]]] = None,
     ):
         """
         Initialize fused optimizer groups.
@@ -63,6 +64,8 @@ class FusedOptimizerGroups:
             )
         self.optimizers = optimizers
         self.max_grad_norm = 0.0
+        self.expected_parameter_ids = expected_parameter_ids
+        self.expected_groups: Dict[int, Set[int]] = {}
 
         # Counters and mappings
         self.optimizer_hooked_count: Dict[int, int] = {}
@@ -95,18 +98,23 @@ class FusedOptimizerGroups:
 
                             i = self.parameter_optimizer_map[tensor]
 
-                            # Increment counter
+                            if self.expected_parameter_ids is not None and i not in self.expected_groups:
+                                parameters = [parameter for group in self.optimizers[i].param_groups
+                                              for parameter in group['params']]
+                                self.expected_groups[i] = self.expected_parameter_ids(parameters)
+                            if i in self.expected_groups and id(tensor) not in self.expected_groups[i]:
+                                raise RuntimeError('Fused optimizer group received an undeclared gradient')
                             self.optimizer_hooked_count[i] += 1
 
                             # If all parameters in this group are done, step the optimizer
-                            if self.optimizer_hooked_count[i] == self.num_parameters_per_group[i]:
+                            if self.optimizer_hooked_count[i] == self._expected_count(i):
                                 # Step optimizer
                                 self.optimizers[i].step()
                                 self.optimizers[i].zero_grad(set_to_none=True)
                                 # This group's weights now carry an update the
                                 # groups after it do not (see the ledger in
                                 # update_census).
-                                note_update_applied(self.num_parameters_per_group[i])
+                                note_update_applied(self._expected_count(i))
 
                         # Register hook
                         handle = parameter.register_post_accumulate_grad_hook(optimizer_hook)
@@ -142,6 +150,12 @@ class FusedOptimizerGroups:
         gradients.
         """
         self.optimizer_hooked_count = {i: 0 for i in range(len(self.optimizers))}
+        self.expected_groups = {}
+
+    def _expected_count(self, index: int) -> int:
+        if index in self.expected_groups:
+            return len(self.expected_groups[index])
+        return self.num_parameters_per_group[index]
 
     def step_incomplete_groups(self) -> List[int]:
         """Step the groups that got SOME, but not all, of their gradients.
@@ -166,7 +180,7 @@ class FusedOptimizerGroups:
         stepped = []
         for i, optimizer in enumerate(self.optimizers):
             count = self.optimizer_hooked_count.get(i, 0)
-            if 0 < count < self.num_parameters_per_group[i]:
+            if 0 < count < self._expected_count(i):
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
                 note_update_applied(count)
@@ -196,6 +210,7 @@ def create_optimizer_groups(
     weight_decay: float = 0.01,
     betas: tuple = (0.9, 0.999),
     eps: float = 1e-8,
+    parameter_partitions: Optional[List[List[torch.nn.Parameter]]] = None,
     **kwargs
 ) -> List[Optimizer]:
     """
@@ -209,6 +224,7 @@ def create_optimizer_groups(
         weight_decay: Weight decay coefficient
         betas: Betas for Adam-based optimizers
         eps: Epsilon for numerical stability
+        parameter_partitions: Ownership boundaries that groups must not cross
         **kwargs: Additional optimizer-specific arguments
 
     Returns:
@@ -229,12 +245,23 @@ def create_optimizer_groups(
     print(f"[FusedOptimizerGroups] Total parameters: {n_total_params}")
     print(f"[FusedOptimizerGroups] Parameters per group: ~{params_per_group}")
 
-    # Divide parameters into groups
+    if parameter_partitions is None:
+        groups = [flat_params[index:index + params_per_group]
+                  for index in range(0, n_total_params, params_per_group)]
+    else:
+        groups = [list(group) for group in parameter_partitions if group]
+        identities = [id(parameter) for group in groups for parameter in group]
+        if len(identities) != len(set(identities)) or set(identities) != {id(parameter) for parameter in flat_params}:
+            raise ValueError('Optimizer ownership partitions must cover every parameter exactly once')
+        if not len(groups) <= num_groups <= n_total_params:
+            raise ValueError(f'Optimizer ownership requires {len(groups)} through {n_total_params} groups')
+        while len(groups) < num_groups:
+            index = max(range(len(groups)), key=lambda item: len(groups[item]))
+            current = groups.pop(index)
+            half = len(current) // 2
+            groups[index:index] = [current[:half], current[half:]]
     optimizers = []
-    for i in range(num_groups):
-        start_idx = i * params_per_group
-        end_idx = min((i + 1) * params_per_group, n_total_params)
-        group_params = flat_params[start_idx:end_idx]
+    for group_params in groups:
 
         if not group_params:
             break

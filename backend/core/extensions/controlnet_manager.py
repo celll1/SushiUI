@@ -53,6 +53,7 @@ class ControlNetManager:
 
         self.loaded_controlnets: Dict[str, ControlNetModel] = {}
         self.loaded_lllites: Dict[str, Any] = {}
+        self.loaded_iris_controls: Dict[str, Any] = {}
 
         # Cache for validated ControlNet files (to avoid re-validation on every API call)
         self._controlnet_cache: Optional[List[str]] = None
@@ -99,6 +100,14 @@ class ControlNetManager:
         Returns:
             True if valid ControlNet model, False otherwise
         """
+        if file_path.suffix==".safetensors" and self.is_iris_control_model(str(file_path)):
+            from core.models.iris_3b.control_artifacts import inspect_control
+            try:
+                inspect_control(file_path)
+                return True
+            except Exception:
+                return False
+
         # Exclude known training artifacts by filename patterns
         filename = file_path.name.lower()
         exclude_patterns = [
@@ -247,6 +256,37 @@ class ControlNetManager:
         print(f"[ControlNetManager] Cache invalidated")
         self._controlnet_cache = None
 
+    def is_iris_control_model(self, controlnet_path: str) -> bool:
+        path=self._resolve_controlnet_path(controlnet_path)
+        if path is None or not path.is_file() or path.suffix!=".safetensors":return False
+        from safetensors import safe_open,SafetensorError
+        try:
+            with safe_open(str(path),framework="pt",device="cpu") as handle:
+                return (handle.metadata() or {}).get("artifact_type") in ("iris_control_lllite","iris_control_standard")
+        except (OSError,SafetensorError):return False
+
+    def load_iris_control(self, model_path, base_model, *, device, dtype):
+        from core.models.iris_3b.control_artifacts import load_control,base_contract
+        from core.rewiring.spec import canonical_json
+        path=self._resolve_controlnet_path(model_path)
+        if path is None:raise ValueError(f"Iris control artifact not found: {model_path}")
+        stat=path.stat()
+        identity=(str(path.resolve()),stat.st_mtime_ns,stat.st_size,canonical_json(base_contract(base_model)),str(device),str(dtype))
+        cached=self.loaded_iris_controls.get(model_path)
+        if cached is not None and cached["identity"]==identity:
+            module=cached["module"]
+            params=list(module.parameters())
+            if (not module.training and params and all(not p.requires_grad and p.dtype==dtype
+                    and p.device==torch.device(device) for p in params)):
+                return module
+        module,spec=load_control(path,base_model,device=device,dtype=dtype)
+        module.eval().requires_grad_(False)
+        current=path.stat()
+        if (stat.st_mtime_ns,stat.st_size)!=(current.st_mtime_ns,current.st_size):
+            raise ValueError("Iris control artifact changed while loading")
+        self.loaded_iris_controls[model_path]=dict(identity=identity,module=module,metadata=spec)
+        return module
+
     def is_lllite_model(self, controlnet_path: str) -> bool:
         """Check if a ControlNet model is LLLite format
 
@@ -268,6 +308,13 @@ class ControlNetManager:
         # directory raises PermissionError (Errno 13) on Windows.
         if full_path.is_dir():
             return False
+
+        if self.is_iris_control_model(controlnet_path):
+            from core.models.iris_3b.control_artifacts import inspect_control
+            try:
+                return inspect_control(full_path)["algorithm"]=="image_qkv_input_lllite"
+            except Exception:
+                return False
 
         try:
             if full_path.suffix == '.safetensors':
@@ -320,6 +367,10 @@ class ControlNetManager:
             print(f"[ControlNetManager] ControlNet not found: {controlnet_path}")
             return []
 
+        if self.is_iris_control_model(controlnet_path):
+            from core.models.iris_3b.control_artifacts import inspect_control,control_layers
+            return control_layers(inspect_control(full_path))
+
         try:
             # Standard ControlNet has 12 input blocks + 1 middle block
             # IN00-IN11 correspond to down_blocks.0-11
@@ -357,6 +408,9 @@ class ControlNetManager:
         if full_path is None:
             print(f"[ControlNetManager] ControlNet model not found: {model_path}")
             return None
+
+        if self.is_iris_control_model(model_path):
+            raise ValueError("Native Iris control requires load_iris_control with its compatible Iris base")
 
         try:
             if is_lllite:
@@ -424,6 +478,8 @@ class ControlNetManager:
 
     def unload_controlnet(self, model_path: str):
         """Unload a ControlNet model to free memory"""
+        self.loaded_iris_controls.pop(model_path,None)
+        self.loaded_lllites.pop(model_path,None)
         if model_path in self.loaded_controlnets:
             del self.loaded_controlnets[model_path]
             torch.cuda.empty_cache()
@@ -433,6 +489,7 @@ class ControlNetManager:
         """Unload all ControlNet models"""
         self.loaded_controlnets.clear()
         self.loaded_lllites.clear()
+        self.loaded_iris_controls.clear()
         torch.cuda.empty_cache()
         print("All ControlNets unloaded")
 

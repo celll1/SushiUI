@@ -647,10 +647,10 @@ def test_sample_batch_restore_fires_with_bound_operands_before_step_exit():
     [
         ("sd15", True, True),
         ("sdxl", True, True),
+        ("ideogram4", True, True),
         # Unsupported for training_samples at all (sample() is a no-op) --
         # the capability gate must suppress even if a future handler flips
         # wires_sample_step_progress.
-        ("ideogram4", True, False),
         ("minimax_h3", True, False),
         ("acestep", True, False),
         # Capability-supported but its handler never forwards
@@ -742,13 +742,15 @@ def test_sample_step_progress_reaches_segment_end_when_scheduler_underruns():
     assert calls[-1]["total"] == 28
 
 
-def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call):
-    """Resolve a ``<x>.generate_sample(...)`` call site to the actual callable
-    it targets, so its real signature can be inspected. Handles the two
-    shapes every handler uses: ``trainer.generate_sample`` (BaseTrainer's thin
-    delegator, sd15/sdxl) and ``<ops_module>.generate_sample`` where the
-    module is bound via a local ``from core.training.ops import <ops_module>``
-    inside the same function body."""
+def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call, namespace=None):
+    """Resolve module-level, local-import and trainer sample callables."""
+    if isinstance(call.func, ast.Name):
+        for node in ast.walk(func):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("core.training.ops."):
+                for alias in node.names:
+                    if (alias.asname or alias.name) == call.func.id:
+                        return getattr(importlib.import_module(node.module), alias.name, None)
+        return None
     if not isinstance(call.func, ast.Attribute) or not isinstance(call.func.value, ast.Name):
         return None
     base_name = call.func.value.id
@@ -761,6 +763,9 @@ def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call):
         if isinstance(node, ast.ImportFrom) and node.module == "core.training.ops"
         for alias in node.names
     }
+    bound = (namespace or {}).get(base_name)
+    if inspect.ismodule(bound):
+        return getattr(bound, attr, None)
     if base_name in import_map:
         module = importlib.import_module(f"core.training.ops.{import_map[base_name]}")
         return getattr(module, attr, None)
@@ -768,19 +773,7 @@ def _resolve_generate_sample_callee(func: ast.FunctionDef, call: ast.Call):
 
 
 def _sample_forwards_step_progress_callback(handler_cls) -> bool:
-    """AST-inspect ``handler_cls.sample`` for a keyword argument that forwards
-    ``sample_ctx.step_progress_callback`` unchanged (``sample_ctx`` being
-    whatever the method names its ``SampleContext`` parameter). String-count
-    is deliberately NOT used here (a prior brittle string-occurrence check on
-    this same file was removed) -- this walks the real call-site AST instead.
-
-    True requires: (a) every ``*.generate_sample(...)`` call site in the
-    method forwards the keyword -- a handler with two dispatch branches that
-    wires only one of them is NOT considered forwarding (F4b); and (b) each
-    forwarding call's resolved callee actually declares a
-    ``step_progress_callback`` parameter, so a renamed callee parameter fails
-    here instead of raising a silently-swallowed TypeError at sample time
-    (F4a)."""
+    """Verify every sample call forwards the callback or its consumed context."""
     source = textwrap.dedent(inspect.getsource(handler_cls.sample))
     func = ast.parse(source).body[0]
     assert isinstance(func, ast.FunctionDef), f"{handler_cls.__name__}.sample is not a plain def"
@@ -794,12 +787,28 @@ def _sample_forwards_step_progress_callback(handler_cls) -> bool:
     generate_sample_calls = [
         node for node in ast.walk(func)
         if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "generate_sample"
+        and ((isinstance(node.func, ast.Attribute) and node.func.attr == "generate_sample")
+             or (isinstance(node.func, ast.Name) and node.func.id == "generate_sample"))
     ]
     if not generate_sample_calls:
         return False
 
+    context_calls = []
+    for call in generate_sample_calls:
+        callee = _resolve_generate_sample_callee(func, call, handler_cls.sample.__globals__)
+        if callee is None:
+            continue
+        signature = inspect.signature(callee)
+        parameters = list(signature.parameters)
+        for index, arg in enumerate(call.args):
+            if index >= len(parameters) or ast.unparse(arg) != ctx_param:
+                continue
+            context_name = parameters[index]
+            body = ast.parse(textwrap.dedent(inspect.getsource(callee)))
+            if any(isinstance(node, ast.Attribute) and node.attr == "step_progress_callback"
+                   and isinstance(node.value, ast.Name) and node.value.id == context_name
+                   for node in ast.walk(body)):
+                context_calls.append(call)
     forwarding_calls = [
         call for call in generate_sample_calls
         if any(
@@ -808,11 +817,11 @@ def _sample_forwards_step_progress_callback(handler_cls) -> bool:
             for kw in call.keywords
         )
     ]
-    if len(forwarding_calls) != len(generate_sample_calls):
+    if len(forwarding_calls) + len(context_calls) != len(generate_sample_calls):
         return False
 
     for call in forwarding_calls:
-        callee = _resolve_generate_sample_callee(func, call)
+        callee = _resolve_generate_sample_callee(func, call, handler_cls.sample.__globals__)
         assert callee is not None, (
             f"{handler_cls.__name__}.sample(): could not resolve callee for "
             f"{ast.unparse(call.func)}() to verify step_progress_callback acceptance"

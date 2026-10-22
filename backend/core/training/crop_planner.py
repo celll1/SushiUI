@@ -1,5 +1,5 @@
 """
-Epoch-dynamic crop & bucketing planner (SDXL only).
+Epoch-dynamic crop and bucketing planner for SDXL and Iris RGB.
 
 For each (item, epoch), deterministically decides how the image is presented this
 epoch, along two independent axes:
@@ -85,7 +85,7 @@ def _max_window_for_aspect(ow: int, oh: int, bw: int, bh: int) -> Tuple[int, int
 
 
 class CropPlanner:
-    """Deterministic per-epoch crop + bucket planner for SDXL training."""
+    """Deterministic per-epoch crop and bucket planner."""
 
     def __init__(
         self,

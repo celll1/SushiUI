@@ -242,7 +242,7 @@ class LoRATrainer(BaseTrainer):
 
         adapter_only = (self.config.get("train_adapter") is True
                         and getattr(getattr(self, "arch", None), "name", None)
-                        in {"qwen_image_21", "anima", "ming_image_01"})
+                        in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"})
         if self.train_unet or adapter_only:
             unet_count = self.adapter.apply_lora_to_unet(self.lora_layers)
             print(f"{self.log_prefix} Injected {unet_count} LoRA layers into U-Net/Transformer")
@@ -335,6 +335,23 @@ class LoRATrainer(BaseTrainer):
                 if metadata.get(field) != value:
                     raise ValueError(f"Ming LoRA resume {field} does not match this run")
 
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.reference_adapters import validate_resume as validate_reference_adapter
+            validate_reference_adapter(self,metadata)
+            from core.models.iris_3b.relora_artifacts import validate_model_base
+            validate_model_base(self.transformer,checkpoint_path,metadata)
+            from core.models.iris_3b.training_quantization import validate_resume
+            validate_resume(self,metadata)
+            from core.models.iris_3b.partition_global import validate_resume as validate_global_resume, METADATA_KEY, BASE_KEY
+            validate_global_resume(self.transformer,metadata.get(METADATA_KEY),metadata.get(BASE_KEY))
+            from core.rewiring.spec import read_checkpoint_metadata
+            if read_checkpoint_metadata(metadata)!=getattr(self.transformer,'_residual_unet_spec',None):
+                raise ValueError('Iris adapter resume topology does not match this run')
+            expected={"model_type":"iris_3b","lora_rank":str(self.lora_rank),
+                      "lora_alpha":str(self.lora_alpha)}
+            if any(metadata.get(key)!=value for key,value in expected.items()):
+                raise ValueError("Iris adapter resume metadata does not match this run")
+
         configure_topology = None
         if getattr(self, "is_qwen_image_21", False):
             from core.models.qwen_image_21.residual_unet import configure_training_topology
@@ -410,6 +427,9 @@ class LoRATrainer(BaseTrainer):
                 )
 
         checkpoint = load_file(checkpoint_path)
+        if getattr(self,"is_iris_3b",False):
+            from core.models.iris_3b.lora import validate_text_adapter_resume
+            validate_text_adapter_resume(self,metadata,checkpoint)
         from core.rewiring.training_adapters import validate_hybrid_payload_resume
         hybrid_record = validate_hybrid_payload_resume(self, self.lora_layers, metadata, checkpoint)
 
@@ -469,6 +489,14 @@ class LoRATrainer(BaseTrainer):
                                  if getattr(layer, "CHECKPOINT_WRITES_ALPHA", True))
             if set(checkpoint) != expected_keys:
                 raise ValueError("Ming LoRA resume target scope does not match this run")
+
+        if getattr(self,"is_iris_3b",False):
+            expected_keys={f"{name}.{tensor}" for name,layer in self.lora_layers.items()
+                           for tensor in layer.branch_tensors()}
+            expected_keys.update(f"{name}.alpha" for name,layer in self.lora_layers.items()
+                                 if getattr(layer,"CHECKPOINT_WRITES_ALPHA",True))
+            if set(checkpoint)!=expected_keys:
+                raise ValueError("Iris adapter resume target scope does not match this run")
 
         prepared = []
         from core.adapters.full_module import FullModulePayload

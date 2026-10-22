@@ -32,10 +32,12 @@ _COMMON_SPECTRUM_FBCACHE_IMPL_FILES = {
 }
 _SPECTRUM_IMPL_FILES = {
     **_COMMON_SPECTRUM_FBCACHE_IMPL_FILES,
+    "iris_3b": "backend/core/models/iris_3b/spectrum.py",
     "minimax_h3": "backend/core/models/minimax_h3/h3_pipeline_ops.py",
 }
 _FBCACHE_IMPL_FILES = {
     **_COMMON_SPECTRUM_FBCACHE_IMPL_FILES,
+    "iris_3b": "backend/core/models/iris_3b/fbcache.py",
     "minimax_h3": "backend/core/models/minimax_h3/h3_pipeline_ops.py",
 }
 

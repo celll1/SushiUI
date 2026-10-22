@@ -354,6 +354,7 @@ export const videoCanvasExceedsEnvelope = (
 // Human-readable architecture names. Used where a model's architecture is shown
 // to the user; MiniMax H3's entry also carries its required attribution.
 const ARCH_DISPLAY_NAMES: Record<string, string> = {
+  iris_3b: "Iris-3B",
   sd15: "Stable Diffusion 1.5",
   sdxl: "SDXL",
   zimage: "Z-Image",
@@ -493,3 +494,18 @@ export const normalizeUnetQuantization = (
 //   - skip_gallery=true:  { success, filename, image_path, actual_seed, warnings } (saved file, no DB record)
 // These helpers read whichever shape is present so loop-generation chaining
 // code doesn't need to special-case every call site.
+
+// Clamp persisted settings against the loaded Iris execution-unit count.
+export const normalizeIrisGenerationSwap = (
+  arch: string | null | undefined,
+  maximum: number | null | undefined,
+  enabled: boolean | undefined,
+  amount: number | undefined
+) => {
+  if (arch !== "iris_3b" || maximum == null || !Number.isInteger(maximum) || maximum < 0)
+    return { enable_block_swap: enabled, blocks_to_swap: amount };
+  return {
+    enable_block_swap: maximum === 0 ? false : enabled,
+    blocks_to_swap: maximum === 0 ? 0 : amount == null ? amount : Math.max(0, Math.min(maximum, amount)),
+  };
+};

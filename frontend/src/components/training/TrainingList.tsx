@@ -92,6 +92,12 @@ export default function TrainingList({ runs, selectedRunId, onSelectRun, onRefre
                 {getStatusIcon(run.status)}
               </div>
 
+              {run.status === "failed" && run.error_message && (
+                <p className="mb-1 text-xs text-red-300 line-clamp-2 break-words" title={run.error_message}>
+                  {run.error_message}
+                </p>
+              )}
+
               <div className="text-xs text-gray-400 space-y-0.5">
                 <div className="flex items-center justify-between">
                   <span>

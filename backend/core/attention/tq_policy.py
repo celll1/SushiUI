@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from typing import Optional
 
+from api.param_defaults import TRAINING_DEFAULTS
+
 
 TQ_BACKWARD_MODES = ("auto", "triton", "fa2", "fa2_deterministic")
 
@@ -13,12 +15,12 @@ class TQBackwardPolicy:
     fa2_deterministic: bool
 
 
-_policy = TQBackwardPolicy(mode="triton", fa2_deterministic=False)
+_policy = TQBackwardPolicy(mode=TRAINING_DEFAULTS["tq_backward_mode"], fa2_deterministic=False)
 
 
 def resolve_tq_backward_mode(value: Optional[str], *, resuming: bool) -> str:
     """Use deterministic Triton when an old or hand-written config omits the key."""
-    resolved = value if value is not None else "triton"
+    resolved = value if value is not None else TRAINING_DEFAULTS["tq_backward_mode"]
     if resolved not in TQ_BACKWARD_MODES:
         raise ValueError(
             f"tq_backward_mode must be one of {TQ_BACKWARD_MODES}; got {resolved!r}"

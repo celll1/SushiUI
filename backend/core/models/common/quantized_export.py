@@ -799,6 +799,9 @@ EXPORT_LAYOUTS: Dict[str, Dict[str, object]] = {
 
 def layout_module_specs(arch: str) -> Tuple[Tuple[str, str], ...]:
     """``((component name, live prefix), ...)`` for ``arch``, in write order."""
+    # Iris owns a strict native writer; component inspection does not enable the generic exporter.
+    if arch == "iris_3b":
+        return (("transformer", "transformer."),)
     layout = EXPORT_LAYOUTS.get(arch)
     if layout is None:
         raise ValueError(

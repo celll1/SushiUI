@@ -111,6 +111,11 @@ def classify_lora_keys(keys, metadata=None) -> Dict[str, Any]:
     # Qwen-Image 2.1 intentionally targets the same main-block attention
     # leaves as Krea 2, so its trainer metadata is the only unambiguous tag.
     declared_arch = str((metadata or {}).get("model_type", "")).strip().lower()
+    if declared_arch == "iris_3b" and any(key.startswith("lora_unet_") for key in keys):
+        for key in keys:
+            match=re.match(r'lora_unet_(blocks|pixel_blocks)__(\d+)__',key)
+            if match:blocks.add(f"{match.group(1)}.{match.group(2)}")
+        return classified("iris_3b")
     if declared_arch == "qwen_image_21" and any(
         key.startswith("lora_unet_transformer_blocks__") and "__attn__" in key
         for key in keys

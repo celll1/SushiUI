@@ -98,6 +98,7 @@ export default function QuantizedExportSection({
   }, [running, refresh]);
 
   const nativePackage = status?.output_kind === "native_package";
+  const irisNative = status?.arch === "iris_3b";
   const handleExport = async () => {
     const requestedModel = modelIdentityRef.current;
     setError(null);
@@ -105,8 +106,8 @@ export default function QuantizedExportSection({
     try {
       await startQuantizedExport({
         output_path: path,
-        link_siblings: nativePackage ? false : linkSiblings,
-        overwrite: nativePackage ? false : overwrite,
+        link_siblings: nativePackage || irisNative ? false : linkSiblings,
+        overwrite: nativePackage || irisNative ? false : overwrite,
       });
       await refresh();
     } catch (e: any) {
@@ -128,7 +129,7 @@ export default function QuantizedExportSection({
   if (!available || !status) return null;
 
   const inv = status.inventory;
-  const quantized = inv.int8 + inv.e4m3;
+  const quantized = inv.int8 + inv.e4m3 + (inv.e5m2 ?? 0);
   const progress =
     job?.total && job.total > 0
       ? Math.round(((job.processed ?? 0) / job.total) * 100)
@@ -137,11 +138,12 @@ export default function QuantizedExportSection({
   const content = (
     <div className="space-y-3">
       <p className="rounded bg-gray-800 px-2 py-1 text-xs text-gray-400">
-        {quantized} quantized Linear layer(s) ({inv.int8} INT8, {inv.e4m3} FP8 E4M3, {inv.plain} unquantized)
+        {quantized} quantized Linear layer(s) ({inv.int8} INT8, {inv.e4m3} FP8 E4M3{irisNative ? `, ${inv.e5m2 ?? 0} FP8 E5M2` : ""}, {inv.plain} unquantized)
       </p>
       <p className="text-xs text-gray-400">
         {nativePackage
           ? "Writes a complete Ming package directory containing the quantized DiT, conditioner, RGBA VAE, processor and scheduler. Load the resulting manifest.json to restore this model. A new destination is required."
+          : irisNative ? "Writes an Iris native checkpoint with packed DiT weights, topology and any owned learned conditioner bundle. Owned runtime FP8 decoder weights are materialized into a larger floating snapshot. External Qwen assets remain at their declared local paths. Iris has no VAE. A new destination is required."
           : "Writes the loaded transformer's quantized weights to a file that this backend can load directly. Transformer only; text encoder and VAE are resolved separately."}
         {status.has_runtime_audit
           ? (nativePackage ? " The runtime audit is saved in quantization.json." : " The runtime audit is written next to the file.")
@@ -159,7 +161,7 @@ export default function QuantizedExportSection({
         disabled={running}
       />
 
-      {!nativePackage && (
+      {!nativePackage && !irisNative && (
         <>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -240,7 +242,7 @@ export default function QuantizedExportSection({
       defaultCollapsed={true}
       collapsedPreview={
         <p className="text-xs text-gray-400">
-          {quantized} quantized Linear layer(s) ({inv.int8} INT8, {inv.e4m3} FP8 E4M3, {inv.plain} unquantized)
+          {quantized} quantized Linear layer(s) ({inv.int8} INT8, {inv.e4m3} FP8 E4M3{irisNative ? `, ${inv.e5m2 ?? 0} FP8 E5M2` : ""}, {inv.plain} unquantized)
         </p>
       }
       storageKey={`${storageKeyPrefix}_quant_export_collapsed`}

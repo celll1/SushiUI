@@ -1,4 +1,7 @@
 "use client";
+import OrderedSampleReferences from "../training/OrderedSampleReferences";
+import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
+import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
@@ -51,6 +54,9 @@ import ResizableColumns, {
 } from "../common/ResizableColumns";
 import LoopGenerationPanel, { LoopGenerationConfig } from "./LoopGenerationPanel";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
+import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
+import IrisCompileNotice from "./IrisCompileNotice";
+import IrisTextEncoderQuantizationSelect from "./IrisTextEncoderQuantizationSelect";
 import Yue2AudioControls from "./Yue2AudioControls";
 import VideoFrameCountSlider from "../common/VideoFrameCountSlider";
 import VideoChainConfirmDialog, { VideoChainPlanInput } from "../common/VideoChainConfirmDialog";
@@ -64,8 +70,8 @@ import {
   segmentChainFirstFrames,
   chainSegmentProvenance,
 } from "@/utils/videoChain";
-import { migrateLoopGenerationConfig, computeLoopDecodeDirective } from "@/utils/loopGenerationInheritance";
-import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
+import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, irisLoopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
+import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
@@ -517,6 +523,14 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     if (!activeTraining && useTrainingModel) setUseTrainingModel(false);
   }, [activeTraining, useTrainingModel]);
   const currentModelInfo = modelInfo ? { loaded: true, model_info: modelInfo } : null;
+  useEffect(() => {
+    setParams((prev) => {
+      const next = normalizeIrisGenerationSwap(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_block_swap_max, prev.enable_block_swap, prev.blocks_to_swap);
+      return next.enable_block_swap === prev.enable_block_swap && next.blocks_to_swap === prev.blocks_to_swap
+        ? prev : { ...prev, ...next };
+    });
+  }, [currentModelInfo?.model_info?.type, currentModelInfo?.model_info?.generation_block_swap_max]);
   // Drop a persisted unet_quantization the loaded architecture does not offer
   // (e.g. fp8_e4m3fn carried over onto a krea2 model): otherwise the <select>
   // holds a value absent from its options and renders blank, while the panel
@@ -665,6 +679,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       else if (prevHadOverlay && base?.steps !== undefined) next.steps = base.steps;
       if ("cfg_scale" in overlay) next.cfg_scale = overlay.cfg_scale as number;
       else if (prevHadOverlay && base?.cfg_scale !== undefined) next.cfg_scale = base.cfg_scale;
+      if ("sampler" in overlay) next.sampler = overlay.sampler as typeof next.sampler;
+      else if (prevHadOverlay && base?.sampler !== undefined) next.sampler = base.sampler as typeof next.sampler;
       return next;
     });
   }, [isAudio, isVideo, imageDefaultsArch, generationDefaults, params.image_defaults_arch]);
@@ -751,6 +767,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
   const isQwenImage21Model = currentModelInfo?.model_info?.type === "qwen_image_21";
   const isMingImageModel = currentModelInfo?.model_info?.type === "ming_image_01";
   const maxRefImages = isSenseNovaModel ? 5 : 10;
+  const isIrisGeneration = currentModelInfo?.model_info?.type === "iris_3b";
+  const irisReferences = useIrisGenerationReferences("txt2img_iris_reference_images");
 
   const [loopGenerationConfig, setLoopGenerationConfig] = useState<LoopGenerationConfig>({
     enabled: false,
@@ -1845,6 +1863,12 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     // 400 whose message is about the wrong thing. The cached flags remain the
     // render-time hint; only the dispatch decision is re-verified.
     const modality = await resolveModality();
+    const irisFiles = irisReferences.snapshot();
+    if (modality.modelInfo?.type === "iris_3b" && irisFiles === null) {
+      alert("Wait for Iris reference images to finish loading, or resolve the image error before generating.");
+      return;
+    }
+    const requestRefImages = modality.modelInfo?.type === "iris_3b" ? irisFiles ?? [] : refImages;
     if (modality.modelInfo?.type === "ming_image_01" && modality.modelInfo.profile === "layer_decompose" && !refImages.length) {
       alert("Ming Layer requires a reference image. Add one before generating.");
       return;
@@ -1944,14 +1968,15 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
 
     const loopGroupId = loopGenerationConfig.enabled ? `loop_${Date.now()}_${Math.random().toString(36).substr(2, 9)}` : undefined;
     const hasEnabledLoopSteps = loopGenerationConfig.enabled && loopGenerationConfig.steps.some(s => s.enabled);
-    // Main step decode directive: resizeMode is moot for the main step (it has
-    // none of its own) — passing "latent" correctly forces loop_decode="none"
-    // for decodeMode "final-only" when loop steps follow (txt2img/img2img
-    // support latent passthrough for their main step).
+    // Publish the prior image when an Iris style step reuses it.
+    const firstLoopStep = loopGenerationConfig.steps.find(step => step.enabled);
+    const firstConditions = firstLoopStep?.useMainControlNets ? (params.controlnets || []) : (firstLoopStep?.controlnets || []);
+    const firstNeedsImage = currentModelInfo?.model_info?.type === "iris_3b"
+      && prepareIrisLoopConditions("iris_3b", firstConditions).needsImage;
     const mainDecodeDirective = computeLoopDecodeDirective({
       decodeMode: loopGenerationConfig.decodeMode ?? "every",
       isFinalStep: !hasEnabledLoopSteps,
-      resizeMode: "latent",
+      resizeMode: firstNeedsImage ? "image" : "latent",
       supportsLatentPassthrough: true,
     });
 
@@ -2212,7 +2237,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         tipo_config: tipo_config,  // TIPO config will be sent to backend
         loop_decode: mainDecodeDirective.loop_decode,
         skip_gallery: mainDecodeDirective.skip_gallery,
-        ...(refImages.length > 0 ? { ref_images: refImages } : {}),
+        ...(modality.modelInfo?.type === "iris_3b" || requestRefImages.length > 0 ? { ref_images: requestRefImages } : {}),
       }),
       prompt: processedPrompt,
       loopGroupId,
@@ -2394,12 +2419,22 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
 
       if (step.sizeMode === "scale") {
         // Scale mode: calculate from main params
-        stepWidth = Math.round(mainParams.width * (step.scale || 1.0));
-        stepHeight = Math.round(mainParams.height * (step.scale || 1.0));
+        stepWidth = mainParams.width * (step.scale || 1.0);
+        stepHeight = mainParams.height * (step.scale || 1.0);
       } else {
         // Absolute mode: use step's dimensions or fallback to main params
         stepWidth = step.width || mainParams.width;
         stepHeight = step.height || mainParams.height;
+      }
+
+      const dimensionMultiples = irisLoopDimensionMultiples(currentModelInfo?.model_info?.type,
+        currentModelInfo?.model_info?.generation_dimension_multiples);
+      if (dimensionMultiples != null) {
+        stepWidth = roundLoopDimension(stepWidth, dimensionMultiples.width);
+        stepHeight = roundLoopDimension(stepHeight, dimensionMultiples.height);
+      } else if (step.sizeMode === "scale") {
+        stepWidth = Math.round(stepWidth);
+        stepHeight = Math.round(stepHeight);
       }
 
       const stepParams: any = {
@@ -2537,7 +2572,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
       stepParams.loras = step.useMainLoRAs ? (mainParams.loras || []) : [];
 
       if (step.useMainRefImages ?? true) {
-        stepParams.ref_images = refImages.length > 0 ? refImages : undefined;
+        stepParams.ref_images = mainParams.ref_images ?? (refImages.length > 0 ? refImages : undefined);
       }
 
       if (step.useMainControlNets) {
@@ -2554,19 +2589,18 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         });
       }
 
-      // Force image resize mode if ControlNet is present
-      if (stepParams.controlnets.length > 0) {
-        stepParams.resize_mode = "image";
-      }
-
-      // Decode directive: computed AFTER the ControlNet resize_mode force above,
-      // since a ControlNet-conditioned step always needs a decoded image
-      // regardless of the user's selected upscale resize mode.
+      const preparedConditions = prepareIrisLoopConditions(currentModelInfo?.model_info?.type, stepParams.controlnets);
+      stepParams.controlnets = preparedConditions.conditions;
+      if (preparedConditions.needsImage) stepParams.resize_mode = "image";
+      const nextStep = enabledSteps[i + 1];
+      const nextConditions = nextStep?.useMainControlNets ? (mainParams.controlnets || []) : (nextStep?.controlnets || []);
+      const nextNeedsImage = currentModelInfo?.model_info?.type === "iris_3b"
+        && prepareIrisLoopConditions("iris_3b", nextConditions).needsImage;
       const isFinalStep = i === enabledSteps.length - 1;
       const decodeDirective = computeLoopDecodeDirective({
         decodeMode: loopGenerationConfig.decodeMode ?? "every",
         isFinalStep,
-        resizeMode: stepParams.resize_mode as "image" | "latent",
+        resizeMode: nextNeedsImage ? "image" : stepParams.resize_mode as "image" | "latent",
         supportsLatentPassthrough: true, // txt2img loop steps are always img2img (latent passthrough supported)
       });
       stepParams.loop_decode = decodeDirective.loop_decode;
@@ -2594,6 +2628,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         trainingRunId: activeTraining?.run_id,
         savePreviewToGallery,
         loopStepConfig: {
+          dimensionMultiples,
           sizeMode: step.sizeMode,
           scale: step.scale,
           useMainControlNets: step.useMainControlNets,
@@ -2604,7 +2639,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     }
 
     console.log(`[Txt2Img] Added ${enabledSteps.length} loop steps to queue with group ID: ${loopGroupId}`);
-  }, [loopGenerationConfig, addToQueue, refImages, useTrainingModel, activeTraining, savePreviewToGallery, freezeDispatchState]);
+  }, [loopGenerationConfig, addToQueue, refImages, useTrainingModel, activeTraining, savePreviewToGallery, freezeDispatchState, currentModelInfo]);
 
   // Dispatch now lives in GenerationQueueProcessor.tsx (always-mounted,
   // outlives this panel unmounting on tab switch). This panel only re-enqueues
@@ -2676,7 +2711,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                     min={1}
                     max={15}
                     step={0.5}
-                    value={params.cfg_schedule_min || 1.0}
+                    value={params.cfg_schedule_min ?? 1.0}
                     onChange={(e) => setParams({ ...params, cfg_schedule_min: parseFloat(e.target.value) })}
                   />
                   <Slider
@@ -2684,7 +2719,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                     min={1}
                     max={30}
                     step={0.5}
-                    value={params.cfg_schedule_max || params.cfg_scale}
+                    value={params.cfg_schedule_max ?? params.cfg_scale}
                     onChange={(e) => setParams({ ...params, cfg_schedule_max: parseFloat(e.target.value) })}
                   />
                   {(params.cfg_schedule_type === "quadratic" || params.cfg_schedule_type === "exponential") && (
@@ -2775,7 +2810,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                   min={1}
                   max={10}
                   step={0.5}
-                  value={params.nag_scale || 5.0}
+                  value={params.nag_scale ?? (generationDefaults?.txt2img.nag_scale as number)}
                   onChange={(e) => setParams({ ...params, nag_scale: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -2783,7 +2818,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                   min={1.0}
                   max={5.0}
                   step={0.1}
-                  value={params.nag_tau || 3.5}
+                  value={params.nag_tau ?? (generationDefaults?.txt2img.nag_tau as number)}
                   onChange={(e) => setParams({ ...params, nag_tau: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -2791,7 +2826,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                   min={0.05}
                   max={1.0}
                   step={0.05}
-                  value={params.nag_alpha || 0.25}
+                  value={params.nag_alpha ?? (generationDefaults?.txt2img.nag_alpha as number)}
                   onChange={(e) => setParams({ ...params, nag_alpha: parseFloat(e.target.value) })}
                 />
                 <Slider
@@ -2799,7 +2834,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                   min={0.0}
                   max={5.0}
                   step={0.1}
-                  value={params.nag_sigma_end ?? 3.0}
+                  value={params.nag_sigma_end ?? (generationDefaults?.txt2img.nag_sigma_end as number)}
                   onChange={(e) => setParams({ ...params, nag_sigma_end: parseFloat(e.target.value) })}
                 />
               </div>
@@ -3133,17 +3168,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                 ]}
               />
             </div>
-            {(params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none") ? (
+            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 Quantization can reduce VRAM significantly. Text encoder ({currentModelInfo?.model_info?.type === "flux2" ? "Qwen3" : "Gemma2"}) is particularly large.
                 </p>
-                {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     Transformer FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {params.unet_quantization === "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
                     INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
                   </p>
@@ -3181,17 +3216,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                 />
               )}
             </div>
-            {(params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none") ? (
+            {currentModelInfo?.model_info?.type !== "iris_3b" && ((params.unet_quantization && params.unet_quantization !== "none") || (params.text_encoder_quantization && params.text_encoder_quantization !== "none")) ? (
               <div className="bg-blue-900/20 border border-blue-600/30 rounded-lg p-3 space-y-1">
                 <p className="text-xs text-blue-200">
                   💡 Quantization reduces the VRAM the model&apos;s weights occupy.
                 </p>
-                {params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization && params.unet_quantization !== "none" && params.unet_quantization !== "int8" && (
                   <p className="text-xs text-blue-200">
                     FP8 weights are dequantized back to full precision per operation during inference, so generation is slower than without quantization.
                   </p>
                 )}
-                {params.unet_quantization === "int8" && (
+                {currentModelInfo?.model_info?.type !== "iris_3b" && params.unet_quantization === "int8" && (
                   <p className="text-xs text-blue-200">
                     INT8 converts the transformer in place the first time you generate after loading the model, and keeps it for the session. Layers where INT8 measures worse than FP8 E4M3 are stored as E4M3 instead. The conversion is one-way: reload the model to return to the checkpoint&apos;s original precision.
                   </p>
@@ -3201,6 +3236,17 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </>
         )}
 
+        <IrisTextEncoderQuantizationSelect
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          capabilities={archCapabilities}
+          value={params.text_encoder_quantization ?? null}
+          onChange={value => setParams({...params, text_encoder_quantization: value})}
+        />
+        <IrisRuntimeQuantizationNotice
+          arch={currentModelInfo?.model_info?.type as string | undefined}
+          value={params.unet_quantization ?? null}
+          textValue={params.text_encoder_quantization ?? null}
+        />
         <QuantizedGemmSelect
           arch={currentModelInfo?.model_info?.type as string | undefined}
           value={params.quantized_gemm_mode ?? null}
@@ -3336,14 +3382,16 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
             </div>
             {params.use_torch_compile && (
               <div className="bg-orange-900/20 border border-orange-600/30 rounded-lg p-3 mt-2">
+                {currentModelInfo?.model_info?.type === "iris_3b" ? <IrisCompileNotice /> : (
                 <p className="text-xs text-orange-200">
                   ⚠️ <strong>Experimental feature:</strong> torch.compile takes several minutes on first run for compilation.
                   Subsequent runs will be 1.3-2x faster. May fail on some GPU/Windows configurations.
                 </p>
+                )}
               </div>
             )}
 
-            {archSupportsFeature(archCapabilities, loadedArch, "block_swap") && (
+            {archSupportsFeature(archCapabilities, loadedArch, "block_swap") && currentModelInfo?.model_info?.generation_block_swap_max !== 0 && (
             <>
             <div className="flex items-center gap-2 mt-4">
               <input
@@ -3362,7 +3410,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
                 <Slider
                   label="Blocks to Swap"
                   min={1}
-                  max={29}
+                  max={currentModelInfo?.model_info?.generation_block_swap_max ?? 29}
                   step={1}
                   value={params.blocks_to_swap || 20}
                   onChange={(e) => setParams({ ...params, blocks_to_swap: parseInt(e.target.value) })}
@@ -3718,8 +3766,21 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </>
         )}
 
+        {isIrisGeneration && <Card title="Iris-3B Reference Images" collapsible defaultCollapsed={false}>
+          <OrderedSampleReferences paths={irisReferences.paths} disabled={isGenerating}
+            label="Reference images"
+            description="Images guide the prompt in the order shown. Large images may exceed the model's reference token budget."
+            onBusyChange={irisReferences.uploadBusy} onChange={irisReferences.change} />
+          {irisReferences.busy && <p className="text-xs text-gray-400">Preparing reference images…</p>}
+          {irisReferences.error && <div className="space-y-1">
+            <p className="text-xs text-red-400">{irisReferences.error}</p>
+            <button type="button" disabled={isGenerating || irisReferences.busy}
+              onClick={() => irisReferences.change([])} className="text-xs text-blue-400">Clear saved reference images</button>
+          </div>}
+        </Card>}
+
         {/* Native edit / reference-conditioning images. */}
-        {(currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
+        {!isIrisGeneration && (currentModelInfo?.model_info?.type === "flux2" || isSenseNovaModel || isQwenImage21Model || isMingImageModel || params.vision_encoder_path) && (
           <Card
             key={isQwenImage21Model ? "qwen-reference-images" : "reference-images"}
             title={
@@ -4663,7 +4724,10 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         )}
 
         {/* Loop Generation */}
+        <IrisPixelLoopNotice arch={currentModelInfo?.model_info?.type} />
         <LoopGenerationPanel
+          arch={currentModelInfo?.model_info?.type}
+          dimensionMultiples={currentModelInfo?.model_info?.type === "iris_3b" ? currentModelInfo.model_info.generation_dimension_multiples : undefined}
           config={loopGenerationConfig}
           onChange={setLoopGenerationConfig}
           mode="txt2img"

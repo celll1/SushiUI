@@ -390,7 +390,7 @@ const loadControlNetImages = async (
       // If use_input_image is true, don't need to load image (backend will use input image)
       if (cn.use_input_image) {
         console.log(`[API] ControlNet ${index}: use_input_image=true, skipping image load`);
-        return cn;
+        return { ...cn, image_base64: undefined };
       }
 
       // If image_base64 is already set (e.g., from loop generation), use it directly
@@ -464,10 +464,13 @@ export interface MingGlobalSummaryInfo {
 }
 
 export interface ModelInfo {
+  generation_dimension_multiples?: { width: number; height: number };
+  generation_block_swap_max?: number;
+  generation_style_block_max?: number;
   loaded_video_constraints?: VideoConstraints;
   source_type: string;
   source: string;
-  type: "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
+  type: "iris_3b" | "sd15" | "sdxl" | "zimage" | "flux2" | "anima" | "lens" | "ideogram4" | "minit2i" | "krea2" | "qwen_image_21" | "ming_image_01" | "sensenova" | "sensenova_sdxl_chimera" | "ltx2" | "acestep" | "minimax_h3" | "minimax_music3" | "yue2";
   is_v_prediction: boolean;
   generation_available?: boolean;
   profile?: "generation_edit" | "layer_decompose";
@@ -610,7 +613,7 @@ export interface LoRAConfig {
 // (NOT the currently loaded model). "unknown" is a first-class value.
 export type LoRAArch =
   | "sd15" | "sdxl" | "zimage" | "anima" | "lens" | "ideogram4" | "minit2i"
-  | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
+  | "iris_3b" | "krea2" | "qwen_image_21" | "flux2" | "ltx2" | "minimax_h3" | "acestep" | "sensenova" | "yue2"
   | "unknown";
 
 // What GET /loras reports per file, detected from the file, never from the
@@ -676,6 +679,15 @@ export interface LoRAInfo extends Partial<LoRAAdapterDetection> {
   } | null;
 }
 
+export interface ControlNetPreprocessorParams {
+  low_threshold?: number;
+  high_threshold?: number;
+  down_sampling_rate?: number;
+  sharpness?: number;
+  kernel_size?: number;
+  blur_strength?: number | null;
+}
+
 export interface ControlNetConfig {
   model_path: string;
   image_base64?: string;
@@ -689,7 +701,14 @@ export interface ControlNetConfig {
   is_reference_guide?: boolean;
   preprocessor?: string;
   enable_preprocessor: boolean;
+  use_input_image?: boolean;
+  preprocessor_params?: ControlNetPreprocessorParams | null;
   is_style_transfer?: boolean;
+  style_transfer_type?: "style" | "character";
+  style_high_scale_start?: number;
+  style_high_scale_end?: number;
+  style_low_scale_start?: number;
+  style_value_adain_strength?: number;
   style_adain_strength?: number;
   style_blocks?: string;
   style_low_scale_end?: number;
@@ -697,7 +716,7 @@ export interface ControlNetConfig {
   style_value_mode?: string;
   style_ref_value_mix?: number;
   style_late_release?: number;
-  style_rope_offset?: boolean;
+  style_rope_offset?: number;
   style_combine_mode?: string;  // "stack" | "common_concept" — multi-reference combine mode (N-ref style transfer only)
   style_guidance_scale?: number;  // extra guidance pass strengthening style independently of cfg_scale (0/undefined = off)
 }
@@ -851,7 +870,7 @@ export interface GenerationParams {
   block_swap_ring_size?: number;
   // FLUX.2 Image Edit (reference images for sequence conditioning)
   ref_images?: File[];
-  // SigLIP2 Vision Encoder path (SDXL/SD1.5 reference image conditioning)
+  // Vision source: SigLIP2 for SD/SDXL; request-scoped Qwen3-VL directory for Iris.
   vision_encoder_path?: string | null;
   // VAE override: path to a standalone VAE to swap in for this generation
   // (empty/null = use the loaded model's VAE).
@@ -937,11 +956,8 @@ export interface GenerationParams {
   // Keep model components GPU-resident between back-to-back generations
   // (queue sets this automatically based on whether a next item is queued)
   keep_models_hot?: boolean;
-  // Loop-generation decode mode (heavy-decoder aware, e.g. PiD): "full" decodes
-  // with the active/overridden VAE as usual; "cheap" decodes with the
-  // standard/embedded VAE (bypassing a PiD override); "none" skips decode
-  // entirely and returns a cached latent_id instead of an image (img2img only;
-  // inpaint rejects "none"). Default "full" (current/legacy behavior).
+  // None returns a cached VAE latent (SD) or floating RGB (Iris).
+  // Iris full/cheap both publish RGB images; inpaint rejects none.
   loop_decode?: "full" | "cheap" | "none";
   // Save the decoded image to disk (so it can still be chained/downloaded)
   // but skip the gallery DB record/thumbnail. Orthogonal to loop_decode.
@@ -955,7 +971,7 @@ export interface Img2ImgParams extends GenerationParams {
   resampling_method?: string;
   // VAE encode/decode round-trip color-bias correction (img2img/inpaint only)
   vae_drift_correction?: boolean;
-  // Start from a server-cached latent (loop_decode="none" from a previous
+  // Start from a server-cached latent/RGB (loop_decode="none" from a previous
   // step) instead of an uploaded image. Mutually exclusive with the `image`
   // argument passed to generateImg2Img — exactly one must be provided.
   input_latent_id?: string | null;
@@ -1888,6 +1904,22 @@ export interface OutpaintAudioParams {
 }
 
 
+export interface ControlNetItemDefaults {
+  image_base64: string | null;
+  strength: number;
+  start_step: number;
+  end_step: number;
+  layer_weights: Record<string, number> | null;
+  prompt: string | null;
+  is_lllite: boolean;
+  is_reference_guide: boolean;
+  preprocessor: string | null;
+  enable_preprocessor: boolean;
+  use_input_image?: boolean;
+  preprocessor_params?: ControlNetPreprocessorParams | null;
+  is_style_transfer: boolean;
+}
+
 export interface GenerationDefaultsResponse {
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
@@ -1953,6 +1985,9 @@ export interface GenerationDefaultsResponse {
   // default cannot carry its elements'. Today `{ adapter_type: "auto" }`.
   // Optional so an older backend without the key still type-checks.
   lora_item?: Record<string, unknown>;
+  controlnet_item?: ControlNetItemDefaults;
+  controlnet_preprocessor?: Required<ControlNetPreprocessorParams>;
+  controlnet_preprocessor_ui?: Required<ControlNetPreprocessorParams>;
 }
 
 // One PARAM_BOUNDS entry (backend/api/param_defaults.py). `builtin` is
@@ -2712,6 +2747,7 @@ export {
   isOnGridVideoFrameCount,
   isValidVideoFrameCount,
   normalizeUnetQuantization,
+  normalizeIrisGenerationSwap,
   normalizeVideoFrames,
   transformerQuantizationLabel,
   unetQuantizationOptions,
@@ -5366,6 +5402,8 @@ export interface QuantizedExportInventory {
   int8: number;
   /** Fp8Linear modules (float8_e4m3fn weight + per-row float32 scale). */
   e4m3: number;
+  /** Optional Iris FP8 E5M2 count. */
+  e5m2?: number;
   /** Unquantized nn.Linear modules. */
   plain: number;
   total: number;
@@ -5440,6 +5478,10 @@ export interface ControlNetInfo {
   layers: string[];
   is_lllite: boolean;
   exists: boolean;
+  architecture?: string | null;
+  input_channels?: number | null;
+  supports_layer_weights?: boolean;
+  has_text_encoder?: boolean;
   error?: string;
 }
 
@@ -5497,29 +5539,16 @@ export const detectControlNetPreprocessor = async (modelPath: string): Promise<{
 export const preprocessControlNetImage = async (
   imageBlob: Blob,
   preprocessor: string,
-  options: {
-    lowThreshold?: number;
-    highThreshold?: number;
-    downSamplingRate?: number;
-    sharpness?: number;
-    blurStrength?: number;
-  } = {}
+  options: ControlNetPreprocessorParams = {},
+  nativeIris?: boolean,
 ): Promise<{ preprocessed_image: string; preprocessor: string }> => {
   const formData = new FormData();
   formData.append("image", imageBlob);
   formData.append("preprocessor", preprocessor);
-  formData.append("low_threshold", (options.lowThreshold ?? 100).toString());
-  formData.append("high_threshold", (options.highThreshold ?? 200).toString());
-
-  if (options.downSamplingRate !== undefined) {
-    formData.append("down_sampling_rate", options.downSamplingRate.toString());
+  for (const [key, value] of Object.entries(options)) {
+    if (value !== undefined && value !== null) formData.append(key, value.toString());
   }
-  if (options.sharpness !== undefined) {
-    formData.append("sharpness", options.sharpness.toString());
-  }
-  if (options.blurStrength !== undefined) {
-    formData.append("blur_strength", options.blurStrength.toString());
-  }
+  if (nativeIris !== undefined) formData.append("native_iris", String(nativeIris));
 
   const response = await api.post("/controlnet/preprocess-image", formData, {
     headers: {
@@ -7229,7 +7258,7 @@ export interface TrainingRun {
   output_dir: string;
   checkpoint_paths: string[];
   log_file?: string;
-  error_message?: string;
+  error_message?: string | null;
   created_at: string;
   started_at?: string;
   last_resumed_at?: string;  // Last resume time (for accurate ETA calculation)
@@ -7272,6 +7301,7 @@ export interface SamplePrompt {
   negative: string;
   condition_image_path?: string;
   reference_image_path?: string;
+  reference_image_paths?: string[] | null;
 }
 
 export type MingConditionerGroup = "language" | "vision" | "connector" | "queries" | "projections";
@@ -7471,10 +7501,10 @@ export interface TrainingRunCreateRequest {
   cpu_offload_checkpointing?: boolean;
   async_cpu_offload_checkpointing?: boolean;
   fp8_base_dtype?: string | null;
-  torch_compile?: string;
+  torch_compile?: "off" | "default" | "reduce-overhead" | "max-autotune" | "max-autotune-no-cudagraphs";
   torch_compile_dynamic?: boolean | null;
   attention_backend?: string;
-  attention_impl?: string;  // "conduit" | "diffusers" (training registry selector; SDXL/SD1.5)
+  attention_impl?: string | null;  // Iris is conduit-only; null resolves per architecture.
   tq_backward_mode?: "auto" | "triton" | "fa2" | "fa2_deterministic";
   use_flash_attention?: boolean;
   min_snr_gamma?: number;
@@ -7570,6 +7600,9 @@ export interface TrainingRunCreateRequest {
   ideogram4_uncond_loss_weight?: number;
   ideogram4_lr_factor?: number;
   // Online Danbooru augmentation (image-generation training)
+  blockskip_enable?: boolean;
+  blockskip_front?: number;
+  blockskip_back?: number;
   danbooru_aug_enable?: boolean;
   danbooru_aug_queries?: string;
   danbooru_aug_weight_static?: number;
@@ -7643,6 +7676,7 @@ export interface TrainingRunCreateRequest {
   qwen_partition_seed?: number;
   qwen_partition_gradient_checkpointing_blocks?: number | null;
   qwen_partition_profile?: boolean;
+  iris_reference_max_tokens?: number | null;
   qwen_full_kv_query_chunk_tokens?: number;
   qwen_partition_global_adapter_enabled?: boolean;
   qwen_partition_global_rank?: number;
@@ -7665,7 +7699,7 @@ export interface TrainingRunCreateRequest {
   multi_noise_mode?: "independent" | "shared" | "trajectory" | "antithetic";
   stratified_timesteps?: boolean;  // One timestep per equal-probability stratum across the MNT window (default true)
   grad_timestep_cosine_probe?: boolean;  // Diagnostic: cosine between the noisy-half and clean-half gradients of each MNT window
-  grad_timestep_cosine_sketch_dim?: number;  // Bilinear sketch width for the above (default 8)
+  grad_timestep_cosine_sketch_dim?: number;  // Bilinear sketch width, 1..64; default from schema
   trajectory_blend_alpha?: number;
   timestep_sampling?: {
     distribution: string;
@@ -7707,7 +7741,7 @@ export interface TrainingRunCreateRequest {
   };
   // FLUX.2/SenseNova explicit arm; SD/SDXL mirrors a selected SigLIP2 VE.
   use_reference_images?: boolean;
-  // Vision Encoder (SigLIP2) — SD/SDXL only
+  // Vision source: SigLIP2 for SD/SDXL; compatible Qwen3-VL directory for Iris.
   vision_encoder_path?: string | null;
   train_vision_encoder?: boolean;
   vision_encoder_lr?: number | null;
@@ -7783,7 +7817,7 @@ export interface TrainingRunCreateRequest {
   // 0 trains on the video half only. Ignored by every other architecture.
   audio_loss_weight?: number;
   // Regularization
-  regularization_type?: string | null;
+  regularization_type?: "none" | "snr" | "energy" | "both" | null;
   snr_regularization_weight?: number;
   snr_timestep_adaptive?: boolean;
   snr_penalty_mode?: string;
@@ -7807,10 +7841,18 @@ export interface TrainingRunCreateRequest {
   lens_txt_lr_factor?: number;
   // Priority training
   priority_training?: {
-    entries: string[];
+    entries: (string | { tags?: string[]; caption_contains?: string })[];
     multiplier: number;
-  };
+    timing?: "epoch_start";
+  } | null;
   concept_batch_order?: ConceptBatchOrderConfig;
+  tread_enable?: boolean;
+  tread_drop_ratio?: number;
+  tread_start_block?: number;
+  tread_end_block?: number;
+  block_skip_rate?: number;
+  block_skip_protect_start?: number;
+  block_skip_protect_end?: number;
 }
 
 export interface ConceptBatchOrderConfig {
@@ -7843,6 +7885,7 @@ export interface TrainingRunListResponse {
 
 export interface TrainingStatus {
   status: TrainingRun["status"];
+  error_message?: string | null;
   progress: number;
   current_step: number;
   total_steps: number;
@@ -7992,6 +8035,9 @@ export const getTrainingRun = async (id: number): Promise<TrainingRun> => {
   const response = await api.get(`/training/runs/${id}`);
   return response.data;
 };
+
+export const getTrainingCheckpointDownloadUrl = (runId: number, filename: string): string =>
+  `${api.defaults.baseURL}/training/runs/${runId}/checkpoints/${encodeURIComponent(filename)}`;
 
 export const getTrainingRunParams = async (id: number): Promise<TrainingRunCreateRequest & { run_id: number }> => {
   const response = await api.get(`/training/runs/${id}/params`);
@@ -8290,6 +8336,8 @@ export interface TrainingSampleImage {
     schedule_type?: string;
     condition_image_path?: string;
     reference_image_path?: string;
+    reference_image_paths?: string;
+    iris_reference_recipe_sha256?: string;
   };
   // Rendered by a "sample now" request rather than by `sample_every`. Same
   // generation code and same step; a distinct filename so the two do not
@@ -8367,6 +8415,7 @@ export interface TrainingLiveSampleConfig {
 
 export interface TrainingLiveSampleConfigStatus {
   run_id: number;
+  reference_images_supported?: boolean;
   is_running: boolean;
   config: TrainingLiveSampleConfig;
   desired_revision: number;
@@ -10042,8 +10091,7 @@ export interface HybridInitializationRecord {
   schema_version: 1; method: "native_teacher_velocity";
   source_sha256: string; calibration_sha256: string; initialized_weights_sha256: string;
   origin_spec: HybridDiTRewiringSpec; sample_count: number; seed: number;
-  phases: { kind: "data_noising" | "native_trajectory"; updates: number; learning_rate: number;
-    skip_learning_rate_multiplier?: number }[];
+  phases: { kind: "data_noising" | "native_trajectory"; updates: number; learning_rate: number; skip_learning_rate_multiplier?: number }[];
   recipe?: { schema_version: 1; settings: HybridInitializationSettings & {
     resolution_sampling?: "round_robin_v1";
   } };
@@ -10123,7 +10171,16 @@ export const startHybridInitialization = async (request: HybridInitializationReq
   (await api.post("/models/rewiring/initialize", request)).data;
 export const cancelHybridInitialization = async (jobId: string): Promise<HybridInitializationJob> =>
   (await api.delete(`/models/rewiring/initialize/${encodeURIComponent(jobId)}`)).data;
+export interface IrisGlobalSummaryInfo {
+  parameters: number; storage_bytes: number; loaded_in_model: false; packed_output: boolean;
+  metadata: {
+    schema_version: 1; algorithm: "iris_rgb_partition_global"; channels: 3;
+    patch_size: number; hidden_dim: number; rank: number; summary_tokens: number;
+    injection: "main_patch_embedding"; coordinate_axes: ["height", "width"];
+  };
+}
 export interface DiTRewiringModelInfo {
+  iris_partition_global?: IrisGlobalSummaryInfo | null;
   initialization?: HybridInitializationRecord | null;
   hybrid_default_spec?: HybridDiTRewiringSpec | null;
   hybrid_candidates?: { id: string; label: string; description: string; spec: HybridDiTRewiringSpec }[];
@@ -10191,3 +10248,42 @@ export const transformMingPrompt = async (request: MingPromptRequest, signal?: A
   })).data;
 export const clearMingPromptCache = async (): Promise<number> =>
   (await api.post("/prompt-assist/ming-image-01/cache/clear")).data.deleted;
+
+
+export interface IrisDownstreamParams {
+  model_path: string;
+  task: "depth" | "restoration";
+  max_side: number;
+  scale: number;
+  color_fix: boolean;
+  attention_type: string;
+  input_short_side: number;
+  input_long_side: number;
+}
+
+export const getIrisDownstreamDefaults = async (): Promise<Omit<IrisDownstreamParams, "model_path">> =>
+  (await api.get("/schema/iris-downstream-defaults")).data;
+
+export interface IrisDownstreamResponse {
+  success: boolean;
+  image: Pick<GeneratedImage, "id" | "filename" | "width" | "height">;
+  actual_seed: number;
+  depth_image_id: number | null;
+  warnings: Array<{ code: string | null; message: string }>;
+}
+
+export const generateIrisDownstream = async (params: IrisDownstreamParams, image: File | string) => {
+  const form = new FormData();
+  if (typeof image === "string") {
+    const response = await fetch(image);
+    if (!response.ok) throw new Error("Iris input image is unavailable");
+    form.append("image", await response.blob(), "input.png");
+  } else form.append("image", image);
+  for (const key of ["model_path", "task", "max_side", "scale", "color_fix", "attention_type", "input_short_side", "input_long_side"] as const) {
+    form.append(key, String(params[key]));
+  }
+  return (await postGenerationRequest<IrisDownstreamResponse>("/generate/iris-downstream", form)).data;
+};
+
+export const irisDepthDownloadUrl = (imageId: number): string =>
+  `${api.defaults.baseURL}/images/${imageId}/iris-depth`;

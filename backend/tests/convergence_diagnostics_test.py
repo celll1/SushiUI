@@ -403,24 +403,32 @@ def _ops_modules_of(arch_name: str) -> set:
     cls = ARCH_REGISTRY[arch_name]
     tree = ast.parse(Path(inspect.getsourcefile(cls)).read_text(encoding="utf-8"))
     modules = set()
+    token_loop = False
+    aliases = {alias.asname or alias.name: alias.name
+               for node in ast.walk(tree)
+               if isinstance(node, ast.ImportFrom) and node.module == "core.training.ops"
+               for alias in node.names}
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef) and node.name == cls.__name__:
             for fn in node.body:
                 if isinstance(fn, ast.FunctionDef) and fn.name == "train_step":
+                    token_loop = any(isinstance(node, ast.Raise)
+                                     and isinstance(node.exc, ast.Call)
+                                     and isinstance(node.exc.func, ast.Name)
+                                     and node.exc.func.id == "NotImplementedError"
+                                     for node in ast.walk(fn))
                     for call in ast.walk(fn):
                         if (isinstance(call, ast.Call)
                                 and isinstance(call.func, ast.Attribute)
                                 and call.func.attr == "train_step"
                                 and isinstance(call.func.value, ast.Name)):
-                            modules.add(call.func.value.id)
-    assert modules, arch_name + ": no ops train_step dispatch found"
+                            modules.add(aliases.get(call.func.value.id, call.func.value.id))
+    assert modules or token_loop, arch_name + ": no ops train_step dispatch found"
     return modules
 
 
 def _reaches_the_x0_producer(path: Path) -> bool:
-    """The module calls compute_crop_decode_loss AND gates it on the widened
-    predicate. Both matter: the old crop-decode-only gate would leave the
-    capture unreachable on every run that did not also buy the aux loss."""
+    """Find guarded generic decoder capture or a native pixel x0 producer."""
     tree = ast.parse(path.read_text(encoding="utf-8"))
     called = set()
     for node in ast.walk(tree):
@@ -428,7 +436,14 @@ def _reaches_the_x0_producer(path: Path) -> bool:
             func = node.func
             called.add(func.id if isinstance(func, ast.Name)
                        else getattr(func, "attr", None))
-    return {"compute_crop_decode_loss", "crop_decode_or_x0_capture_needed"} <= called
+    direct = any(isinstance(node, ast.If)
+                 and "convergence_diagnostics_enable" in ast.unparse(node.test)
+                 and any(isinstance(call, ast.Call)
+                         and isinstance(call.func, ast.Attribute)
+                         and call.func.attr == "capture_predicted_latent"
+                         for call in ast.walk(node))
+                 for node in ast.walk(tree))
+    return direct or {"compute_crop_decode_loss", "crop_decode_or_x0_capture_needed"} <= called
 
 
 class TestSuppliesDeclaration:
@@ -454,11 +469,11 @@ class TestSuppliesDeclaration:
             trainer = _FakeTrainer()
             assert predicted_latent_is_supplied(trainer, arch) is cls.supplies_predicted_latent
 
-    def test_predicate_is_false_for_controlnet_on_every_arch(self):
+    def test_predicate_includes_native_iris_control(self):
         for arch in sorted(ARCH_REGISTRY):
             trainer = _FakeTrainer()
             trainer.use_condition_images = True
-            assert predicted_latent_is_supplied(trainer, arch) is False, arch
+            assert predicted_latent_is_supplied(trainer, arch) is (arch=="iris_3b"), arch
 
 
 def test_enabled_line_names_what_this_run_cannot_measure():

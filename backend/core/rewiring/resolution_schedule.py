@@ -5,8 +5,9 @@ RESOLUTION_SAMPLING = "round_robin_v1"
 
 
 def initialization_resolutions(settings):
+    from api.param_defaults import DIT_HYBRID_INITIALIZATION_DEFAULTS
     base = settings["resolution"]
-    extra = settings.get("additional_resolutions", [])
+    extra = settings.get("additional_resolutions", DIT_HYBRID_INITIALIZATION_DEFAULTS["additional_resolutions"])
     if not isinstance(extra, list) or len(extra) > 3:
         raise ValueError("Initialization supports at most three additional resolutions")
     values = (base, *extra)
@@ -37,7 +38,7 @@ def calibration_identity(fingerprints, settings):
 
 
 class ResolutionSchedule:
-    """Each fitting phase starts at the anchor and visits every grid equally."""
+    """Each fitting phase starts at the anchor and cycles through the declared grids."""
 
     def __init__(self, settings):
         self.resolutions = initialization_resolutions(settings)

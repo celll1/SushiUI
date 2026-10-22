@@ -67,6 +67,11 @@ def _loaded_transformer(pipeline_manager) -> Tuple[Optional[str], Optional[list]
     arch = str(info.get("type") or "") or None
     if not arch:
         return None, None, "no model is loaded"
+    if arch == "iris_3b":
+        components = getattr(pipeline_manager,"iris_3b_components",None) or {}
+        if any(components.get(key) is None for key in ('transformer','config','text_encoder')):
+            return arch,None,"the loaded Iris model exposes no complete native components"
+        return arch,[("transformer",components['transformer'])],None
     if arch == "ming_image_01":
         components = getattr(pipeline_manager, "ming_image_01_components", None) or {}
         native = components.get("ming_native")
@@ -171,7 +176,7 @@ def suggested_output_path(arch: str, source: Optional[str], inventory: Dict) -> 
     stem = f"{stem}_{suffix}"
     if arch == "ming_image_01":
         return os.path.normpath(os.path.join(_default_export_root(), stem))
-    subdir = str(EXPORT_LAYOUTS[arch].get("output_subdir", "") or "")
+    subdir = "" if arch == "iris_3b" else str(EXPORT_LAYOUTS[arch].get("output_subdir", "") or "")
     directory = os.path.join(_default_export_root(), stem, subdir) if subdir \
         else os.path.join(_default_export_root(), stem)
     return os.path.normpath(os.path.join(directory, f"{stem}.safetensors"))
@@ -210,7 +215,7 @@ def export_status(pipeline_manager) -> Dict:
     exportable = False
     if modules is not None:
         try:
-            full = combined_linear_inventory(modules)
+            full = _inventory(arch,modules)
         except RuntimeError as exc:
             # The module tree changed under the walk -- an in-place runtime
             # conversion is replacing Linears right now. Transient: this is a
@@ -228,7 +233,8 @@ def export_status(pipeline_manager) -> Dict:
                 "job": _job_snapshot(),
             }
         inventory = {k: full[k] for k in ("int8", "e4m3", "plain", "total")}
-        if inventory["int8"] or inventory["e4m3"]:
+        if arch == "iris_3b":inventory['e5m2']=full['e5m2']
+        if inventory["int8"] or inventory["e4m3"] or inventory.get('e5m2'):
             exportable = True
             suggested = suggested_output_path(arch, source, inventory)
         else:
@@ -275,8 +281,8 @@ def start_export(
     arch, modules, reason = _loaded_transformer(pipeline_manager)
     if modules is None:
         raise ExportUnavailableError(reason or "no exportable model is loaded")
-    inventory = combined_linear_inventory(modules)
-    if not (inventory["int8"] or inventory["e4m3"]):
+    inventory = _inventory(arch,modules)
+    if not (inventory["int8"] or inventory["e4m3"] or inventory.get('e5m2')):
         raise ExportUnavailableError(
             "the loaded transformer owns no weight-only quantized Linear layers")
 
@@ -288,6 +294,8 @@ def start_export(
             raise ExportUnavailableError("Ming destination must be a new package directory")
         if overwrite or os.path.lexists(output_path):
             raise ExportUnavailableError("Ming native packages require a new destination; overwrite is unsupported")
+    elif arch == "iris_3b" and (overwrite or os.path.lexists(output_path) or os.path.lexists(output_path+'.index.json')):
+        raise ExportUnavailableError("Iris native exports require a new destination; overwrite is unsupported")
     elif not output_path.endswith(".safetensors"):
         raise ExportUnavailableError("the destination must end in '.safetensors'")
 
@@ -323,6 +331,9 @@ def start_export(
 
     native = (getattr(pipeline_manager, "ming_image_01_components", None) or {}).get("ming_native") if arch == "ming_image_01" else None
     expected_native = (native, native.transformer, native.conditioner, native.vae) if native is not None else None
+    if arch == "iris_3b":
+        components=pipeline_manager.iris_3b_components
+        expected_native=_iris_components_identity(components)
     thread = threading.Thread(
         target=_run_export,
         args=(pipeline_manager, job_id, arch, modules, output_path),
@@ -413,7 +424,14 @@ def _run_export(pipeline_manager, job_id, arch, modules, output_path, *,
                     raise ExportUnavailableError(reason or "the loaded model changed while export was waiting")
                 audit = getattr(pipeline_manager, "_runtime_int8_audit", None)
                 audit_note = None if audit else "no runtime conversion audit is available for the loaded checkpoint"
-                if arch == "ming_image_01":
+                if arch == "iris_3b":
+                    components=pipeline_manager.iris_3b_components
+                    current_native=_iris_components_identity(components)
+                    if any(a is not b for a,b in zip(expected_native,current_native)):
+                        raise ExportUnavailableError("the loaded Iris components changed while export was waiting")
+                    from core.models.iris_3b.quantized_export import export_loaded
+                    result=export_loaded(components,output_path,audit,audit_note,progress)
+                elif arch == "ming_image_01":
                     native = pipeline_manager.ming_image_01_components["ming_native"]
                     current_native = (native, native.transformer, native.conditioner, native.vae)
                     if expected_native is not None and any(a is not b for a, b in zip(expected_native, current_native)):
@@ -475,3 +493,16 @@ def _export_ming_package(manager, output_path, audit, audit_note, progress):
             raise RuntimeError("Ming export component residency restoration failed") from failures[0]
     return {"output_path": str(written), "output_kind": "native_package", "inventory": inventory,
             "quantization_metadata_path": str(destination / "quantization.json"), "linked_siblings": []}
+
+
+def _inventory(arch,modules):
+    if arch == 'iris_3b':
+        from core.models.iris_3b.quantized_export import inventory
+        return inventory(modules[0][1])
+    return combined_linear_inventory(modules)
+
+
+def _iris_components_identity(components):
+    encoder=components['text_encoder']
+    return (components['transformer'],components['config'],encoder,
+            getattr(encoder,'decoder',None),getattr(encoder,'vision',None))

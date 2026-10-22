@@ -219,3 +219,32 @@ def build_priority_batches(
 
     print(f"[PriorityTraining] Built {len(batches)} priority batches")
     return batches
+
+
+def build_bucketed_priority_epoch(all_items, config, batch_size, bucket_manager, *, shuffle=True):
+    """Reuse assigned canvases and item metadata for both halves of the epoch."""
+    priority_items, normal_items = classify_items(all_items, config)
+    priority_batches = build_priority_batches(priority_items, batch_size, bucket_manager)
+    groups = {}
+    for item, dataset in normal_items:
+        copy = dict(item)
+        width, height = copy['width'], copy['height']
+        copy['bucket_width'], copy['bucket_height'] = width, height
+        copy['dataset_unique_id'] = getattr(dataset, 'unique_id', None)
+        has_reference = bool(copy.get('reference_images'))
+        copy['has_reference'] = has_reference
+        key = (width, height, has_reference if bucket_manager.separate_by_reference else False)
+        groups.setdefault(key, []).append((copy, dataset))
+    normal_batches = [items[start:start + batch_size]
+                      for items in groups.values() for start in range(0, len(items), batch_size)]
+    if shuffle:
+        import random
+        random.shuffle(normal_batches)
+    return priority_batches * config.multiplier + normal_batches
+
+
+def select_priority_bucket(manager, image_path, width, height):
+    """Keep preview and resolution-phase assignment off the shuffle RNG stream."""
+    import random
+    import zlib
+    return manager.select_bucket(width, height, rng=random.Random(zlib.crc32(image_path.encode())))

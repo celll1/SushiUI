@@ -50,6 +50,9 @@ class _FakeDb:
     def rollback(self):
         pass
 
+    def close(self):
+        pass
+
 
 def _make_run(tmp_path, status="created", config_yaml=""):
     output_dir = str(tmp_path)
@@ -81,6 +84,7 @@ class _FakeProcess:
         self.started = False
 
     async def start(self, **kwargs):
+        self.progress_callback = kwargs["progress_callback"]
         self.started = True
         self.process = types.SimpleNamespace(returncode=None, pid=1234)
         self.is_running = True
@@ -433,3 +437,23 @@ def test_a_run_pinned_to_the_generation_gpu_still_releases(monkeypatch, tmp_path
     asyncio.run(routes.start_training_run(run_id=1, db=_FakeDb(run)))
 
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize('worker_status,diagnostic,expected_status,expected_message',[
+    ('failed','precise worker contract refusal','failed','precise worker contract refusal'),
+    ('starting',None,'failed','Training process exited with error'),
+    ('starting','','failed','Training process exited with error'),
+    ('stopped','user stop context','stopped','user stop context')])
+def test_failure_monitor_preserves_worker_diagnostic_and_clears_stale_attempt(monkeypatch,tmp_path,
+        worker_status,diagnostic,expected_status,expected_message):
+    import database
+    _,_,created=_patch_common(monkeypatch,tmp_path)
+    run=_make_run(tmp_path,status='failed');run.error_message='stale previous failure'
+    db=_FakeDb(run)
+    monkeypatch.setattr(database,'TrainingSessionLocal',lambda:db)
+    monkeypatch.setattr(routes,'executor',types.SimpleNamespace(submit=lambda fn,*args:fn(*args)))
+    asyncio.run(routes.start_training_run(run_id=1,db=db))
+    assert run.error_message is None
+    run.status=worker_status;run.error_message=diagnostic
+    created['process'].progress_callback(-1,0.,0.)
+    assert run.status==expected_status and run.error_message==expected_message

@@ -19,7 +19,7 @@ interface ModelLoadSectionProps {
   // Panel callback fired after a model (re)load (receives model_info).
   onModelLoad?: (modelInfo: any) => void;
 
-  // Vision encoder override (SDXL/SD1.5 reference conditioning).
+  // Vision source for SD/SDXL or Iris reference conditioning.
   visionEncoderPath?: string | null;
   onVisionEncoderChange?: (path: string | null) => void;
 
@@ -119,9 +119,7 @@ export default function ModelLoadSection({
   // only ever grow the panel.
   const contentRef = useRef<HTMLDivElement | null>(null);
 
-  // TE override is sound only for SD1.5/SDXL server-side; disable (do not
-  // block) for other archs as a cosmetic hint. Unknown type stays enabled.
-  const teDisabled = !!modelType && modelType !== "sd15" && modelType !== "sdxl";
+  const teDisabled = !!modelType && !["sd15", "sdxl", "iris_3b"].includes(modelType);
 
   // "Show only compatible with loaded model" toggle for the VAE/TE override
   // lists (default checked). Persisted per-panel like the Card's own
@@ -397,6 +395,16 @@ export default function ModelLoadSection({
               Optional. When loaded, this resident encoder conditions reference images; not loading one is normal.
             </p>
           </LoadedComponentSelector>
+          {modelType === "iris_3b" && onVisionEncoderChange && (
+            <div className="rounded border border-gray-700 p-2 space-y-1">
+              <label className="block text-xs text-gray-300">Iris Qwen Vision source directory (optional)</label>
+              <input type="text" value={visionEncoderPath ?? ""} disabled={modelLoading}
+                placeholder="Use the loaded model's Vision source"
+                onChange={event => onVisionEncoderChange(event.target.value || null)}
+                className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+              <p className="text-[11px] text-gray-500">Uses compatible Qwen3-VL Vision weights for this generation request, while keeping the loaded decoder and tokenizer. For reference adapters, select the source used during training. Empty uses the loaded model's Vision. The resident encoder is restored after each request.</p>
+            </div>
+          )}
           <LoadedComponentSelector
             label={componentState("backbone")?.current?.kind === "unet" ? "U-Net" : "Transformer"}
             state={componentState("backbone")}

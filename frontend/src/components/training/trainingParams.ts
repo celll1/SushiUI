@@ -9,7 +9,7 @@
 // Public surface is PARAM_KEYS, PRESET_EXCLUDED_KEYS,
 // PRESET_CLEARABLE_NUMERIC_KEYS and presetConfigToParams; the rest is internal.
 
-import { TrainingRunCreateRequest } from "@/utils/api";
+import type { TrainingRunCreateRequest } from "@/utils/api";
 
 // ============================================================
 // Preset payload plumbing
@@ -52,6 +52,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "latent_encoding_mode", "latent_encoding_swap_interval",
   "gradient_checkpointing", "torch_compile", "torch_compile_dynamic",
   "cpu_offload_checkpointing", "async_cpu_offload_checkpointing", "fp8_base_dtype",
+  "blockskip_enable", "blockskip_front", "blockskip_back",
   "res_curriculum_enable", "res_curriculum_warmup_steps", "res_curriculum_warmup_scale",
   "cfg_uncond_drop_rate", "cfg_uncond_drop_per_mnt",
   "minit2i_label_drop_rate", "minit2i_lr_factor", "minit2i_flan_t5_path", "minit2i_scratch_init_from",
@@ -170,6 +171,8 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "relora_merge_every", "relora_merge_unit", "restart_warmup_steps",
   "optimizer_reset_strategy", "optimizer_pruning_ratio",
   "concept_batch_order",
+  "block_skip_rate", "block_skip_protect_start", "block_skip_protect_end",
+  "tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block",
 ];
 
 /** Request fields applyParamsToState() restores through its own coercion or
@@ -338,6 +341,15 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
     if (snake !== undefined && incoming[snake] === undefined) put(snake, value);
   }
 
+  for (const canonical of PARAM_KEYS.filter(key => key.startsWith("dit_partition_") || key === "dit_gradient_checkpointing_blocks")) {
+    if (incoming[canonical] !== undefined) continue;
+    const legacy = canonical.replace(/^dit_/, "qwen_");
+    const value = config[legacy] !== undefined ? config[legacy] : config[snakeToCamel(legacy)];
+    if (value !== undefined && (value !== null || canonical.endsWith("gradient_checkpointing_blocks"))) {
+      put(canonical, value);
+    }
+  }
+
   // Presets saved before the guidance loss was generalized spell it qwen_guidance_loss_*.
   for (const [key, value] of entries) {
     if (!key.startsWith("qwen_guidance_loss_") || value === null) continue;
@@ -349,11 +361,11 @@ export function presetConfigToParams(config: Record<string, any>): Record<string
   }
   // R6 compat: attention_backend is authoritative; map the legacy bool when it
   // is the only spelling present, then keep the mirror consistent with it.
-  if (incoming.attention_backend === undefined && incoming.use_flash_attention !== undefined) {
+  if (incoming.attention_backend == null && incoming.use_flash_attention !== undefined) {
     incoming.attention_backend = incoming.use_flash_attention ? "flash" : "native";
   }
-  if (incoming.attention_backend !== undefined) {
-    incoming.use_flash_attention = incoming.attention_backend === "flash";
+  if (incoming.attention_backend != null) {
+    incoming.use_flash_attention = !["native", "normal", "sdpa", "none"].includes(incoming.attention_backend);
   }
   return incoming;
 }

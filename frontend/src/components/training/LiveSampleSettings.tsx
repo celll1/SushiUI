@@ -1,3 +1,4 @@
+import OrderedSampleReferences from "./OrderedSampleReferences";
 import { useEffect, useRef, useState } from "react";
 import {
   getTrainingLiveSampleConfig, updateTrainingLiveSampleConfig,
@@ -17,6 +18,10 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   const dirtyRef = useRef(false);
   const editRevisionRef = useRef(0);
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(0);
+  const uploads = useRef(new Set<symbol>());
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -24,6 +29,8 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
     setDirty(false);
     setDraft(null);
     setStatus(null);
+    uploads.current.clear();
+    setUploading(0);
   }, [runId]);
 
   useEffect(() => {
@@ -57,7 +64,7 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
   };
 
   const save = async () => {
-    if (!draft || !status) return;
+    if (!draft || !status || uploading > 0) return;
     setSaving(true);
     setError(null);
     try {
@@ -94,7 +101,15 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
                 onChange={(e) => edit({ ...draft, prompts: draft.prompts.map((p, i) => i === index ? { ...p, positive: e.target.value } : p) })} />
               <textarea aria-label={`Sample negative prompt ${index + 1}`} className="w-full rounded bg-gray-900 p-1.5" rows={2} placeholder="Negative prompt" value={prompt.negative ?? ""}
                 onChange={(e) => edit({ ...draft, prompts: draft.prompts.map((p, i) => i === index ? { ...p, negative: e.target.value } : p) })} />
-              {(prompt.condition_image_path || prompt.reference_image_path) && <p className="text-gray-500">Existing condition/reference image paths are preserved.</p>}
+              {status?.reference_images_supported && <OrderedSampleReferences
+                paths={prompt.reference_image_paths} owner={prompt} disabled={saving || !isRunning || !!disabledReason}
+                onBusyChange={(busy, token) => {
+                  if (busy) uploads.current.add(token); else uploads.current.delete(token);
+                  if (mounted.current) setUploading(uploads.current.size);
+                }}
+                onChange={paths => edit({ ...draft, prompts: draft.prompts.map((p, i) => i === index
+                  ? { ...p, reference_image_paths: paths } : p) })} />}
+              {(prompt.condition_image_path || prompt.reference_image_path || !!prompt.reference_image_paths?.length) && <p className="text-gray-500">Existing condition, diagnostic and ordered reference image paths are preserved.</p>}
             </div>
           ))}
           {draft.prompts.length < 20 && <button type="button" className="text-blue-400" onClick={() => edit({ ...draft, prompts: [...draft.prompts, { positive: "", negative: "" }] })}>+ Add prompt</button>}
@@ -117,7 +132,7 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
                 value={draft[key]} onChange={(e) => edit({ ...draft, [key]: Number(e.target.value) })} />
             </label>)}
           </div>
-          <button type="button" onClick={save} disabled={!dirty || saving || !isRunning || !!disabledReason}
+          <button type="button" onClick={save} disabled={!dirty || saving || uploading > 0 || !isRunning || !!disabledReason}
             className="w-full rounded bg-blue-700 px-2 py-1.5 hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-50">
             {saving ? "Saving..." : "Apply to future samples"}
           </button>

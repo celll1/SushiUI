@@ -40,39 +40,41 @@ class ControlNetTrainer(BaseTrainer):
     - ControlNet-LLLite (kohya-ss sd-scripts compatible) [Phase 2]
     """
 
+    supports_mask_lllite = False
+
     def __init__(
         self,
-        controlnet_type: str = "standard",
-        controlnet_pretrained_path: Optional[str] = None,
-        init_from_unet: bool = True,
+        controlnet_type: str = _TRAINING_DEFAULTS["controlnet_type"],
+        controlnet_pretrained_path: Optional[str] = _TRAINING_DEFAULTS["controlnet_pretrained_path"],
+        init_from_unet: bool = _TRAINING_DEFAULTS["controlnet_init_from_unet"],
         # LLLite parameters (Phase 2)
-        lllite_conditioning_channels: int = 32,
-        lllite_rank: int = 64,
+        lllite_conditioning_channels: int = _TRAINING_DEFAULTS["lllite_conditioning_channels"],
+        lllite_rank: int = _TRAINING_DEFAULTS["lllite_rank"],
         # Condition generation (Phase 4)
-        condition_preprocessors: Optional[List[str]] = None,
-        condition_cache_mode: str = "on_the_fly",
+        condition_preprocessors: Optional[List[str]] = _TRAINING_DEFAULTS["condition_preprocessors"],
+        condition_cache_mode: str = _TRAINING_DEFAULTS["condition_cache_mode"],
         # Outpaint-native conditioning (PART B): self-supervised crop->full.
         # conditioning_mode="preprocessor" (default) = existing behavior (paired /
         # aux-preprocessor condition images). "outpaint" = build the 4-ch
         # crop+mask conditioning from each item's OWN image (no paired dataset).
-        conditioning_mode: str = "preprocessor",
-        outpaint_crop_min_area: float = 0.15,
-        outpaint_crop_max_area: float = 0.8,
-        outpaint_edge_anchor_prob: float = 0.34,
-        outpaint_corner_anchor_prob: float = 0.33,
-        outpaint_mask_channel: bool = True,
-        outpaint_known_loss_weight: float = 0.3,
-        outpaint_seam_loss_boost: float = 0.0,
-        outpaint_seam_ring_width: int = 1,
-        outpaint_seam_grad_lambda: float = 0.0,
-        outpaint_loss_normalize: bool = False,
+        conditioning_mode: str = _TRAINING_DEFAULTS["conditioning_mode"],
+        outpaint_crop_min_area: float = _TRAINING_DEFAULTS["outpaint_crop_min_area"],
+        outpaint_crop_max_area: float = _TRAINING_DEFAULTS["outpaint_crop_max_area"],
+        outpaint_edge_anchor_prob: float = _TRAINING_DEFAULTS["outpaint_edge_anchor_prob"],
+        outpaint_corner_anchor_prob: float = _TRAINING_DEFAULTS["outpaint_corner_anchor_prob"],
+        outpaint_mask_channel: bool = _TRAINING_DEFAULTS["outpaint_mask_channel"],
+        outpaint_known_loss_weight: float = _TRAINING_DEFAULTS["outpaint_known_loss_weight"],
+        outpaint_seam_loss_boost: float = _TRAINING_DEFAULTS["outpaint_seam_loss_boost"],
+        outpaint_seam_ring_width: int = _TRAINING_DEFAULTS["outpaint_seam_ring_width"],
+        outpaint_seam_grad_lambda: float = _TRAINING_DEFAULTS["outpaint_seam_grad_lambda"],
+        outpaint_loss_normalize: bool = _TRAINING_DEFAULTS["outpaint_loss_normalize"],
         # R1 (scratchpad/outpaint_boundary_structure_fix.md D3-R1): per-sample
         # randomized crop_mask_condition edge softness range, in canvas px. Both
         # default to 0.0 -> OutpaintControlPlanner.feather_for() always returns
         # 0.0 -> build_crop_mask_condition's razor-sharp default path -> byte-
         # identical to before this feature existed unless a run opts in.
-        outpaint_edge_feather_min_px: float = 0.0,
-        outpaint_edge_feather_max_px: float = 0.0,
+        outpaint_edge_feather_min_px: float = _TRAINING_DEFAULTS["outpaint_edge_feather_min_px"],
+        outpaint_edge_feather_max_px: float = _TRAINING_DEFAULTS["outpaint_edge_feather_max_px"],
         **kwargs
     ):
         """
@@ -154,14 +156,8 @@ class ControlNetTrainer(BaseTrainer):
         # Deterministic per-(item, epoch) crop-rect sampler (built lazily; needs seed).
         self._outpaint_planner = None
 
-        # Outpaint conditioning is structurally incompatible with LLLite: the
-        # LLLiteConditioningEncoder hardcodes in_channels=3 (lllite_module.py
-        # LLLiteAttentionModule.__init__), but outpaint mode needs a 4-channel
-        # (crop RGB + known-mask) conditioning tensor. Feeding that mismatched
-        # tensor through would only surface as an opaque Conv2d shape
-        # RuntimeError deep in the first forward pass -- fail fast here instead,
-        # before any model weights are loaded.
-        if self._is_outpaint_mode and self.controlnet_type == "lllite":
+        # SD LLLite is RGB-only; native trainers may explicitly support a mask channel.
+        if self._is_outpaint_mode and self.controlnet_type == "lllite" and not self.supports_mask_lllite:
             raise ValueError(
                 f"{self.__class__.__name__}: conditioning_mode='outpaint' requires "
                 f"controlnet_type='standard'. LLLite's conditioning encoder is "
@@ -202,7 +198,7 @@ class ControlNetTrainer(BaseTrainer):
         # and latent geometry aligned. Fail fast at construction (self.config
         # is the full YAML train_config dict, populated by BaseTrainer.__init__
         # just above) rather than silently training on misaligned pairs.
-        if self._is_outpaint_mode:
+        if self._is_outpaint_mode and not self.is_iris_3b:
             _bucket_strategy = str((self.config or {}).get("bucket_strategy", "resize") or "resize")
             _crop_augment_enable = bool((self.config or {}).get("crop_augment_enable", False))
             if _bucket_strategy != "resize" or _crop_augment_enable:
@@ -216,15 +212,9 @@ class ControlNetTrainer(BaseTrainer):
                     f"desynchronizes the known-region conditioning from the "
                     f"target latent's actual crop, breaking self-supervision."
                 )
-            # pre_encoded_cache encodes the target latent through
-            # encode_image()'s default bucket_strategy="crop" (center crop),
-            # regardless of the configured bucket_strategy, so for non-square
-            # sources the cached latent is center-cropped while the outpaint
-            # conditioning is a plain resize -- the same cond/latent geometry
-            # desync as above, via the cache path the resize guard cannot see.
-            # The onthefly modes pass bucket_strategy through and stay aligned.
+            # VAE disk caches center-crop; native Iris resolves saved modes to live RGB.
             _latent_mode = str((self.config or {}).get("latent_encoding_mode", "swap_onthefly") or "swap_onthefly")
-            if _latent_mode == "pre_encoded_cache":
+            if _latent_mode == "pre_encoded_cache" and not self.is_iris_3b:
                 raise ValueError(
                     f"{self.log_prefix} conditioning_mode='outpaint' does not "
                     f"support latent_encoding_mode='pre_encoded_cache': the disk "
@@ -262,7 +252,7 @@ class ControlNetTrainer(BaseTrainer):
 
         print(f"{self.log_prefix} Initialized")
         print(f"{self.log_prefix} ControlNet type: {self.controlnet_type}")
-        print(f"{self.log_prefix} Model type: {'SDXL' if self.is_sdxl else 'SD1.5'}")
+        print(f"{self.log_prefix} Model type: {'Iris-3B' if self.is_iris_3b else 'SDXL' if self.is_sdxl else 'SD1.5'}")
 
     def _freeze_base_models(self):
         """Freeze all base model components (UNet, VAE, TE)."""
@@ -290,6 +280,8 @@ class ControlNetTrainer(BaseTrainer):
 
     def _create_adapter(self):
         """Create model-specific ControlNet adapter based on detected model type."""
+        if getattr(self, "is_iris_3b", False):
+            raise ValueError("Use Iris3BControlTrainer for native Iris control training")
         if self.is_sdxl:
             self.adapter = ControlNetSDXLAdapter(self, self.controlnet_type, self.conditioning_channels)
             print(f"{self.log_prefix} Using ControlNetSDXLAdapter ({self.controlnet_type}, {self.conditioning_channels}ch cond)")

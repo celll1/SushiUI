@@ -210,7 +210,7 @@ FEATURE_LABELS: Dict[str, str] = {
 # ARCH_UNSUPPORTED[arch][feature] = short factual reason the feature has no
 # effect on that architecture.
 # ---------------------------------------------------------------------------
-_DIT_ARCHS = ["zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
+_DIT_ARCHS = ["iris_3b", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21", "ming_image_01", "ltx2", "acestep",
               "minimax_h3", "minimax_music3", "sensenova", "yue2"]
 # Both Spectrum and FBCache are wired for every image DiT arch through the
 # same shared pattern (spectrum_params=params -> build_output_forecaster() /
@@ -252,13 +252,14 @@ for _method in ("relora", "controlnet"):
     _add_training_unsupported("ming_image_01", _method,
         "Ming adapter training integration is pending")
 
+
 # Every architecture with a training arch handler. Mirrors
 # `core.training.arch.ARCH_REGISTRY`, which cannot be imported here (it pulls
 # the whole trainer stack into the API process); `training_capability_test.py`
 # asserts the two sets are equal, in the same style as that module's own
 # `_EXPECTED_ARCH_KEYS`.
 TRAINING_DECLARED_ARCHS = frozenset({
-    "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
+    "iris_3b", "sd15", "sdxl", "zimage", "anima", "lens", "ideogram4", "minit2i",
     "krea2", "qwen_image_21", "flux2", "ltx2", "minimax_h3", "acestep", "sensenova",
     "sensenova_sdxl_chimera", "yue2", "ming_image_01",
 })
@@ -284,6 +285,9 @@ TRAINING_DECLARED_ARCHS = frozenset({
 # ---------------------------------------------------------------------------
 TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
     "concept_batch_order": ["concept_batch_order"],
+    "stochastic_depth": ["block_skip_rate", "block_skip_protect_start", "block_skip_protect_end"],
+    "token_routing": ["tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block"],
+    "folded_blockskip": ["blockskip_enable", "blockskip_front", "blockskip_back"],
     "block_swap": ["blocks_to_swap", "use_pinned_memory", "block_swap_h2d_only",
                    "block_swap_ring_size"],
     "fused_optimizer_groups": ["num_optimizer_groups"],
@@ -356,6 +360,9 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
+    "stochastic_depth": "training-only patch-trunk stochastic depth",
+    "token_routing": "TREAD image-token routing",
+    "folded_blockskip": "Folded BlockSkip",
     "block_swap": "Block Swap (per-block CPU offload during training)",
     "fused_optimizer_groups": "Fused Optimizer Groups",
     "reference_images": "reference image conditioning",
@@ -388,6 +395,28 @@ def _add_training_feature_unsupported(arch: str, feature: str, reason: str,
     TRAINING_FEATURE_UNSUPPORTED.setdefault(arch, {})[feature] = entry
 
 
+for _fold_arch in TRAINING_DECLARED_ARCHS - {"anima", "ltx2", "iris_3b"}:
+    _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
+        "This architecture does not consume folded BlockSkip settings")
+
+
+for _fold_arch in {"anima", "ltx2", "iris_3b"}:
+    _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
+        "Folded BlockSkip supports LoRA and full fine-tune only",
+        methods=["relora"] if _fold_arch=="iris_3b" else ["relora", "controlnet"])
+
+
+for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b"}:
+    _add_training_feature_unsupported(_depth_arch, "stochastic_depth",
+        "This architecture does not consume the shared block dropout settings")
+    _add_training_feature_unsupported(_depth_arch, "token_routing",
+        "This architecture does not consume the shared TREAD settings")
+
+
+
+_add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")
+_add_training_feature_unsupported("iris_3b", "vae_swap", "Iris pixel/codec migration is not implemented")
+
 assert set(CONCEPT_ORDER_SUPPORT) == set(TRAINING_DECLARED_ARCHS), (
     "Every declared training architecture needs a concept-order contract"
 )
@@ -417,6 +446,13 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
         "sample_cfg_schedule_type", "sample_cfg_schedule_min",
         "sample_cfg_schedule_max", "sample_cfg_schedule_power",
     ]
+TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = [
+    "sample_sampler", "sample_schedule_type", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
+    "sample_cfg_schedule_max", "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
+    "sample_dynamic_threshold_percentile", "sample_dynamic_threshold_mimic_scale",
+    "sample_nag_enable", "sample_nag_scale", "sample_nag_tau", "sample_nag_alpha",
+    "sample_nag_sigma_end", "sample_nag_negative_prompt",
+]
 TRAINING_SAMPLE_SUPPORTED_PARAMS["sensenova"] = [
     "sample_cfg_schedule_type",
     "sample_cfg_schedule_min",
@@ -611,11 +647,26 @@ def _add_supported_values(arch: str, feature: str, values: List[str]) -> None:
     ARCH_SUPPORTED_VALUES.setdefault(arch, {})[feature] = list(values)
 
 
-# use_torch_compile: only wired into the U-Net (SD1.5/SDXL) path; DiT archs
-# run their own forward and never consult it.
-for _a in _DIT_ARCHS:
+_add_training_feature_advisory("iris_3b", "text_encoder_training", "high_memory",
+    "Full and native Control train and bundle the dense Qwen3-VL language decoder; LoRA/ReLoRA train its attention/MLP adapters. ReLoRA also saves a companion merged base and uses dense FP32 EMA when enabled. Control keeps the RGB transformer frozen. Trainable encoding uses onthefly_gpu; retain matching tokenizer/config assets. Optimizer/EMA continuation adds memory and disk cost; official 4B GPU acceptance is pending.",
+    methods=["full_finetune", "lora", "relora", "controlnet"])
+
+# Internal Iris native paths are exposed incrementally after their runtime gates.
+for _feature in ("vae_override", "vae_tiling"):
+    _add("iris_3b", _feature, "Iris-3B integration of this control is pending")
+
+_add_supported_values("iris_3b", "attention_type", ["normal", "native", "sdpa", "none", "flash", "sage", "tq"])
+_add_supported_values("iris_3b", "attention_impl", ["conduit"])
+from core.models.iris_3b.generation_quantization import RUNTIME_FORMATS as _IRIS_RUNTIME_FORMATS, TEXT_RUNTIME_FORMATS as _IRIS_TEXT_RUNTIME_FORMATS
+_add("iris_3b", "unet_quantization", "Iris applies int8, fp8_e4m3fn and fp8_e5m2 once per model load; other runtime formats are unsupported")
+_add_supported_values("iris_3b", "unet_quantization", list(_IRIS_RUNTIME_FORMATS))
+_add("iris_3b", "text_encoder_quantization", "Iris Qwen3-VL decoder supports FP8 E4M3/E5M2 weight-only conversion once per load; reload original weights to change precision")
+_add_supported_values("iris_3b", "text_encoder_quantization", list(_IRIS_TEXT_RUNTIME_FORMATS))
+
+# Iris owns request-scoped block compilation; other DiT samplers remain eager.
+for _a in [arch for arch in _DIT_ARCHS if arch != "iris_3b"]:
     _add(_a, "use_torch_compile",
-         "torch.compile is only applied to the SD1.5/SDXL U-Net; this DiT architecture ignores it")
+         "This DiT sampler has no generation compile lifecycle and ignores use_torch_compile")
 
 # Dynamic thresholding and CFG rescale remain U-Net-only. CFG scheduling is a
 # separate capability because classic cond/uncond guidance is also used by
@@ -999,12 +1050,11 @@ for _a in _DIT_ARCHS:
     _add(_a, "flatten_in_loop",
          "in-loop hard background flatten is only implemented for the SD1.5/SDXL sampling loops")
 
-# TE override: only sound on SD1.5/SDXL, where either a custom-TE checkpoint's
-# trained bridge adapters absorb the swap, or a stock CLIP encoder is substituted
-# for a matching-hidden CLIP. Every DiT arch feeds its text encoder into
-# arch-specific fusion / stacked-layer connectors trained for that exact geometry,
-# with no adapter to absorb a raw TE-file swap.
+# Iris validates local Qwen3-VL width and selected-layer availability.
+# Other DiT encoders remain paired with their architecture-specific connectors.
 for _a in _DIT_ARCHS:
+    if _a == "iris_3b":
+        continue
     _add(_a, "te_override",
          "text-encoder override is only supported on SD1.5/SDXL; this architecture's text encoder feeds arch-specific fusion trained for that exact geometry")
 # SenseNova has no separate text encoder AT ALL (the generic reason above talks
@@ -1172,17 +1222,23 @@ _add_training_unsupported(
     "qwen_image_21", "relora",
     "Qwen-Image 2.1 ReLoRA merging is not implemented; use LoRA or full_finetune")
 
-# ControlNet training implements SD1.5 and SDXL adapters only
-# (adapters/controlnet_sd15_adapter.py, adapters/controlnet_sdxl_adapter.py; the
-# selection in controlnet_trainer._create_adapter is `if is_sdxl else sd15`).
-# Z-Image/FLUX.2 are refused explicitly in ControlNetTrainer.__init__; every
-# other architecture would silently build an SD1.5 ControlNet against a DiT.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova"}):
+# Native Iris uses its dedicated trainer; the generic control trainer owns SD adapters.
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"sd15", "sdxl", "sensenova", "iris_3b"}):
     _add_training_unsupported(
         _a, "controlnet",
         "ControlNet training implements SD1.5 and SDXL adapters only "
         "(controlnet_trainer._create_adapter selects ControlNetSDXLAdapter or "
         "ControlNetSD15Adapter and has no branch for this architecture)")
+
+_add_training_required_value("iris_3b", "train_vision_encoder", TRAINING_DEFAULTS["train_vision_encoder"],
+    "Iris reference LoRA/ReLoRA/Control keep dense Qwen Vision frozen", methods=["lora", "relora", "controlnet"])
+
+_add_training_required_value("iris_3b", "bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"],
+    "Native Iris Control replays the target resize/crop transforms on its conditions",
+    methods=["controlnet"], values=["resize", "crop", "random_crop"])
+_add_training_required_value("iris_3b", "latent_encoding_mode", TRAINING_DEFAULTS["latent_encoding_mode"],
+    "Native Iris resolves saved image encoding modes to live RGB without a VAE disk cache",
+    methods=["controlnet"], values=["swap_onthefly", "onthefly_gpu", "pre_encoded_cache"])
 
 # --- Block Swap -------------------------------------------------------------
 # `blocks_to_swap` is consumed on the training path by the per-arch
@@ -1224,7 +1280,7 @@ _add_training_feature_unsupported(
 # Three unrelated mechanisms, one run-global arm. FLUX.2 concatenates reference
 # latents; SenseNova splices understanding-tower tokens into its prompt prefix;
 # SD1.5/SDXL append SigLIP2 VE tokens when a vision_encoder_path is selected.
-for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl"}):
+for _a in sorted(TRAINING_DECLARED_ARCHS - {"flux2", "sensenova", "ming_image_01", "sd15", "sdxl", "iris_3b"}):
     _add_training_feature_unsupported(
         _a, "reference_images",
         "reference-image conditioning during training is implemented for FLUX.2, SenseNova, Ming native sidecars, and SD1.5/SDXL with a selected SigLIP2 vision encoder")
@@ -1504,7 +1560,7 @@ for _a, _marker in _REPA_REFUSAL_MARKERS.items():
 
 for _a in sorted(TRAINING_DECLARED_ARCHS
                  - {"minit2i", "anima", "lens", "krea2", "ideogram4", "sensenova",
-                    "sd15", "sdxl", "sensenova_sdxl_chimera"}):
+                    "sd15", "sdxl", "sensenova_sdxl_chimera", "iris_3b"}):
     _add_training_feature_unsupported(
         _a, "repa",
         _REPA_UNSUPPORTED_REASONS.get(_a) or
@@ -1531,7 +1587,7 @@ _CFG_NULL_STAGES: Dict[str, str] = {
     # prompt path as a nonempty one. Distilled variants are refused at run start.
     **{arch: "caption" for arch in (
         "sd15", "sdxl", "zimage", "anima", "flux2", "krea2",
-        "qwen_image_21", "ltx2",
+        "qwen_image_21", "ltx2", "iris_3b",
     )},
     # MiniT2I's inference uncond branch is `u_text=text, u_mask=zeros_like(mask)`
     # and MMJiT.forward replaces every masked text row with the learned
@@ -1570,7 +1626,7 @@ for _a, _stage in CFG_NULL_STAGE_BY_ARCH.items():
         _add_training_feature_unsupported(_a, "cfg_uncond_drop",
                                           _CFG_NULL_ABSENT_REASON)
 
-GUIDANCE_LOSS_ARCHS = frozenset({"qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
+GUIDANCE_LOSS_ARCHS = frozenset({"iris_3b", "qwen_image_21", "ming_image_01", "anima", "zimage", "krea2", "flux2",
                                  "sensenova_sdxl_chimera", "ltx2", "lens", "minit2i",
                                  "sd15", "sdxl", "ideogram4", "sensenova"})
 _GUIDANCE_LOSS_REFUSALS = {

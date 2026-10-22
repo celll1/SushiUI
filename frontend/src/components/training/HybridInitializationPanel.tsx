@@ -96,6 +96,7 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
       Initialization freezes its existing weights and writes a new checkpoint beside the source.
       {architecture === "qwen_image_21" && " Qwen writes a package directory with this name; original TE/VAE assets must remain available."}
       {architecture === "ming_image_01" && " Ming copies native assets into a new package. Layer initialization uses a native-generated canvas and one layer with the calibration image as reference."}
+      {architecture === "iris_3b" && " Iris accepts a native single file or shard index and writes a standalone checkpoint; its text-encoder assets must remain available."}
       The final holdout images are excluded from fitting. Closing this panel leaves the job running.</p>
     <fieldset disabled={busy} className="space-y-2">
       <label className="block">Calibration dataset <select className="ml-2 rounded bg-gray-800 p-2"
@@ -105,16 +106,16 @@ export default function HybridInitializationPanel({ modelPath, architecture, spe
       </select></label>
       <label className="block">{packageOutput ? "New package directory name" : "New checkpoint filename"}
         <input className="ml-2 rounded bg-gray-800 p-2" value={name}
-          placeholder={packageOutput ? `${architecture}-hybrid` : "anima-hybrid.safetensors"}
+          placeholder={packageOutput ? `${architecture}-hybrid` : "initialized-hybrid.safetensors"}
           onChange={e => setName(e.target.value)} /></label>
       <details><summary>Fitting settings and ordered phases</summary>
         <p className="my-2 text-gray-400">Defaults come from the API. Optional item_ids selects explicit dataset items in order;
           otherwise the first sample_count IDs are used. Each phase can set skip_learning_rate_multiplier
           to reduce compressed-skip learning rates while keeping other branches at learning_rate.
-          Set additional_resolutions to extra square sizes (for example [256] with resolution 512).
-          Each phase cycles through resolution then these sizes; update counts stay unchanged.
-          Encoding and teacher generation cover every size, increasing preparation time and host memory.
-          This affects initialization only.</p>
+          This affects initialization only. Set additional_resolutions to extra square sizes
+          (for example [256] with resolution 512). Each phase cycles through the anchor and these sizes;
+          update counts stay unchanged. RGB preparation or latent encoding and native teacher generation
+          cover every size, increasing preparation time and host memory.</p>
         <textarea aria-label="Hybrid initialization settings" rows={18} value={settings}
           className="w-full rounded bg-gray-900 p-2 font-mono" onChange={e => setSettings(e.target.value)} />
       </details>

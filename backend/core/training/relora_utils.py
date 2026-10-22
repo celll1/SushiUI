@@ -13,6 +13,7 @@ Author: Claude (2026-01-29)
 """
 
 import math
+from api.param_defaults import TRAINING_DEFAULTS
 from typing import Dict, Optional, Set
 
 import torch
@@ -92,10 +93,16 @@ def reinitialize_lora(lora_layers: Dict[str, nn.Module]) -> None:
             print(f"[ReLoRA] WARNING: Failed to reinitialize layer '{lora_name}': {e}")
 
 
+def validate_pruning_ratio(value):
+    if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value) or not 0<=value<=1:
+        raise ValueError("optimizer_pruning_ratio must be finite and between 0 and 1")
+    return float(value)
+
+
 def reset_optimizer_state(
     optimizer: torch.optim.Optimizer,
     strategy: str,
-    pruning_ratio: float = 0.9,
+    pruning_ratio: float = TRAINING_DEFAULTS["optimizer_pruning_ratio"],
     trainable_param_ids: Optional[Set[int]] = None,
 ) -> None:
     """
@@ -120,6 +127,7 @@ def reset_optimizer_state(
         trainable_param_ids: If provided, only reset state for these parameter IDs.
             If None, reset all parameters' state.
     """
+    pruning_ratio = validate_pruning_ratio(pruning_ratio)
     if strategy == "full_reset":
         _full_reset(optimizer, trainable_param_ids)
     elif strategy == "magnitude_pruning":
@@ -166,11 +174,10 @@ def _selective_reset(
     """
     Selectively prune optimizer state using magnitude or random pruning.
 
-    Targets the standard Adam state keys: 'exp_avg' (first moment / momentum)
-    and 'exp_avg_sq' (second moment / variance).
+    Prune Adam/Lion moments and Adafactor factored second moments.
     """
-    # Standard Adam/AdamW/Lion state keys to prune
-    state_keys_to_prune = {"exp_avg", "exp_avg_sq"}
+    # Keep random draws assigned to the same moment across process hash seeds.
+    state_keys_to_prune = ("exp_avg", "exp_avg_sq", "exp_avg_sq_row", "exp_avg_sq_col")
 
     for group in optimizer.param_groups:
         for p in group["params"]:
@@ -240,3 +247,15 @@ def _random_pruning_(tensor: torch.Tensor, prune_ratio: float) -> None:
 
     mask = torch.rand_like(tensor, dtype=torch.float32) > prune_ratio
     tensor.mul_(mask)
+
+
+def reset_optimizer_collection(optimizers,strategy,pruning_ratio,trainable_param_ids,parameter_order):
+    """Keep pruning draws assigned to the same parameter across group layouts."""
+    if strategy=="full_reset":
+        for optimizer in optimizers:
+            reset_optimizer_state(optimizer,strategy=strategy,pruning_ratio=pruning_ratio,trainable_param_ids=trainable_param_ids)
+        return
+    from types import SimpleNamespace
+    states={parameter:state for optimizer in optimizers for parameter,state in optimizer.state.items()}
+    proxy=SimpleNamespace(state=states,param_groups=[{"params":parameter_order}])
+    reset_optimizer_state(proxy,strategy=strategy,pruning_ratio=pruning_ratio,trainable_param_ids=trainable_param_ids)

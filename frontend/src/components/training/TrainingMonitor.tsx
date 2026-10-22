@@ -249,7 +249,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   }, [currentRun.id]);
 
   const canExport = currentRun.training_method === "full_finetune" &&
-    (["qwen_image_21", "ming_image_01"].includes(sampleQueue?.architecture ?? "") ||
+    (["qwen_image_21", "ming_image_01", "iris_3b"].includes(sampleQueue?.architecture ?? "") ||
       /qwen[-_]?image[-_]?2[._]?1|qwen21/i.test(currentRun.base_model_path)) &&
     (currentRun.status === "stopped" || currentRun.status === "completed");
 
@@ -332,6 +332,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           loss: status.loss,
           learning_rate: status.learning_rate,
           status: status.status,
+          error_message: status.error_message ?? null,
           phase: status.phase,
           phase_progress: status.phase_progress,
           phase_detail: status.phase_detail,
@@ -665,7 +666,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
 
   // Clear scan message once training proper starts
   useEffect(() => {
-    if (currentRun.phase === "training" || currentRun.phase === "bucketing" || currentRun.phase === "crop_precompute" || currentRun.phase === "latent_cache" || currentRun.phase === "text_encoder_cache") {
+    if (currentRun.phase === "training" || currentRun.phase === "bucketing" || currentRun.phase === "crop_precompute" || currentRun.phase === "latent_cache" || currentRun.phase === "condition_cache" || currentRun.phase === "text_encoder_cache") {
       setScanMessage(null);
       setScanDatasetId(null);
       setScanSkipping(false);
@@ -957,6 +958,12 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               </span>
             </div>
 
+            {currentRun.status === "failed" && currentRun.error_message && (
+              <p role="alert" className="mb-3 rounded border border-red-900/60 bg-red-950/30 p-2 text-xs text-red-300 whitespace-pre-wrap break-words">
+                {currentRun.error_message}
+              </p>
+            )}
+
             {/* Progress Bar */}
             <div className="mb-2">
               <div className="flex justify-between text-xxs sm:text-xs text-gray-400 mb-1">
@@ -965,6 +972,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                   {currentRun.phase === "bucketing" && "Assigning buckets"}
                   {currentRun.phase === "crop_precompute" && "Planning crop schedule"}
                   {currentRun.phase === "latent_cache" && "Encoding latents"}
+                  {currentRun.phase === "condition_cache" && "Preparing control conditions"}
                   {currentRun.phase === "text_encoder_cache" && "Text Encoder Cache"}
                   {currentRun.phase === "training" && `Iteration ${currentRun.current_step} / ${currentRun.total_steps}`}
                   {currentRun.phase === "sampling" && "Rendering sample"}

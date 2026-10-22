@@ -1,0 +1,301 @@
+{
+  "repository": "https://github.com/speridlabs/iris-3b",
+  "revision": "a8d15239dea469aba042cfa56ca3bb4e450d5ebc",
+  "license": "Apache-2.0",
+  "files": [
+    {
+      "path": "__init__.py",
+      "upstream_sha256": "186dfc493a51306ec711e14789acb458b98ce905e0d15bffd3c815d1fc21a894",
+      "adapted_lf_sha256": "9d84f857d3be7642d337b8caa8223b291f4f21f7e415bcab810af080522532af",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "config.py",
+      "upstream_sha256": "e29767fb65ed32c4fe2e443ee9cb2e503a913fd4cdfa4d1df54fa60f84c96ecb",
+      "adapted_lf_sha256": "52933cad8541f4290931e10960f5ba01c986f5a3769743f4a88995277ad6829f",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "downstream/__init__.py",
+      "upstream_sha256": "94034cdb0da5189b07f01b5f57f2a0cd04cda14cfb7cf9df1bc77e375cd02cec",
+      "adapted_lf_sha256": "eafb6b3f6494d4a920c85e02bceaab6a3b1082b3161ebd4677f74b789d0c1a3d",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "downstream/depth.py",
+      "upstream_sha256": "5ca54ceacf0ec5b583d3b25cf6e07967b912bb31179518c70d0e47af281a118f",
+      "adapted_lf_sha256": "eaaff7572a96010af3bab9721bc890e35589b36b608bf3efef3770f62fd1c859",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "downstream/restoration.py",
+      "upstream_sha256": "b523fac5d53705a8a1c1575b7cdf9ea8c75396ddeb0a5101e54abd662e072b61",
+      "adapted_lf_sha256": "7a854f68652827ae873a9070004258ec74be6eb8f83c0f7ef4b9e08472c16e98",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "flow/__init__.py",
+      "upstream_sha256": "24060004ddeddbd1df4fc73265ff5e14a745f3a1075925d9b81594804b84f192",
+      "adapted_lf_sha256": "a52756ac9c83d46ceb2eac2c3450ae571c7cb8a2bf402408278d3e627c6ae6ad",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "flow/schedule.py",
+      "upstream_sha256": "1598da48a0df1b1ae9a2ffdcec08749a17779f9f4261f7d7dcd82e6580cccf74",
+      "adapted_lf_sha256": "d0c2d45299a60fc1565d21542623accfc634ba2252968db27798f7ca77ac8b16",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "flow/solver.py",
+      "upstream_sha256": "99bb92da3efddb10b61335edee978ad5575d2d8364064ebcf1c0cd5048d84ae6",
+      "adapted_lf_sha256": "d8e0b825561ae4dd7a49488982ee2d61758624201898120d3a911229c38ea8ec",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "flow/timesteps.py",
+      "upstream_sha256": "aceeb75c0d7141c2b2ef343225ac0bc373ddb1fc23c384d4af19f7741083caef",
+      "adapted_lf_sha256": "b57f7adb9a8c9c05774c2bb4d7f0777510e8304b158480e5f35ffa4f9fe8420b",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "flow/transport.py",
+      "upstream_sha256": "af62589e16956ea33d8affe78849c75f716f632a6029acbab75439d6c4786679",
+      "adapted_lf_sha256": "bb2408f68e0af13547d3a84c389468b9739d08bfba81fa11417a94271205fb7e",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/__init__.py",
+      "upstream_sha256": "04d4d25e050f368d5b2ca53fa4cf68003459fb061545c57aed6e2c8d25447e61",
+      "adapted_lf_sha256": "ec8c1d820d92eefd7f9cd319aa1fd206a469cd4db98ed0e537092857b1fe24a8",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/ac.py",
+      "upstream_sha256": "c62f9a67d3849bfea966593051d1f9499c78c967a1f3dea7bd3fe990f38ce01a",
+      "adapted_lf_sha256": "08243517bc9f753447d6a7130df697d2b20abcabbf167c200f7ade4a2408142d",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/blocks/__init__.py",
+      "upstream_sha256": "ed4561b3c6c52da0b93c155d1f4a8c738eea86a29656f92abdb76de8adc952ce",
+      "adapted_lf_sha256": "6f6bdc2a247f100888434d616f0744469c2b461c4c61728bb7453ad20f47e9e8",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/blocks/mmdit.py",
+      "upstream_sha256": "0e136ae070b701718f6907e70e06c20fbcf243ddfbe87ae6f4e1d30e9bd49111",
+      "adapted_lf_sha256": "70dbd486f30a4284947d6b43cfde6559382a7b0758a8ad1c780740149c092f81",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/blocks/pit.py",
+      "upstream_sha256": "d31811f5c494d0c934edea578fe2175485558a4bce54668ee098a87d72343225",
+      "adapted_lf_sha256": "fb76b625a11e97100f5ea4c89c458f5a3f4a7735975806eb5c34c6e3984cd0d0",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/blocks/single_stream.py",
+      "upstream_sha256": "f7cf776f4ba6ce28d7785714d9ff2652e513d7d4bad2df3d0101722258792ed5",
+      "adapted_lf_sha256": "d333206e408a548f89c7947efbf6f1cf77c16de36da5e97e15b8d93a70752506",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "models/dit.py",
+      "upstream_sha256": "c7ffdf46a466765995ffdd057f491bb5c52055d6ebc5e1b287db73f654a467fd",
+      "adapted_lf_sha256": "e04177e779be59c1b6af7ab0035d0edd3b483f021bad1525eaaf95bfe703c0e2",
+      "changes": [
+        "import namespace",
+        "modification notice",
+        "optional SushiUI checkpoint input CPU storage dispatch",
+        "optional SushiUI RGB global summary embedding injection",
+        "optional SushiUI shared native Control TREAD indices and conditional feature routing",
+        "optional SushiUI shared Control stochastic-depth state and protected TREAD spans",
+        "optional SushiUI folded Control trunk and Standard branch output capture"
+      ]
+    },
+    {
+      "path": "models/presets.py",
+      "upstream_sha256": "48528dc9745e3a717d6128ac4938a6975eb4431536d767d367b5499ead54fa60",
+      "adapted_lf_sha256": "7a526e3a33bf7d23dc09ab4953ab18b6084f599eb9d520983c6204c3567a9aba",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/__init__.py",
+      "upstream_sha256": "22ddc12f12a63cbc88c8917c58a773308b91f22fb69fd2d6e04c9c9f5cda367c",
+      "adapted_lf_sha256": "04b058182e76f85700b7f12bf9d11c6c84244abffa5174079039708f0ec9eb8e",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/attention.py",
+      "upstream_sha256": "786ed95bc61c3390926e872b9f407e1f1b42ae62df2d89964a5b3803eed68131",
+      "adapted_lf_sha256": "8d2d7ab8958849211ca8fd0e797e618b9261227d7d72fe255ed04c771d35c18b",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/embeddings.py",
+      "upstream_sha256": "b06188352fc5217f83bf01d7cf3a6255c7c19c6a8fdc97c89fb342c8a51b6aaf",
+      "adapted_lf_sha256": "218348af291010c7c553c50a5ffd0e0dafb152b65ee85ebff9dce73fca8137c2",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/mlp.py",
+      "upstream_sha256": "608ac04ca768b98cec02429a010f2e8ca42d44056c84ec36ac6ca5e3c9c8af8f",
+      "adapted_lf_sha256": "7153003a970ecc5955fa63d95b2ed4a1d02448a7747cbf74696e0380b781e17a",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/modulation.py",
+      "upstream_sha256": "e20c45eb343e2d05a4ec9147e771beab071111c6bcbccb7c014c6405a801afe7",
+      "adapted_lf_sha256": "1d32ff89cecbb452d6d240074fb7d9fe1d4f3e0533aef36760764c4d161d0079",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/norms.py",
+      "upstream_sha256": "9656faabf360bab3ed64b98f9a8f34f26886af4306f6e02a60fd76968d9a867d",
+      "adapted_lf_sha256": "1fe2adf8e99487263111c61e7ae33450fbe3e4899c8c0fae4d3b14ace52a2696",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "nn/rope.py",
+      "upstream_sha256": "7ece6b626486b35786ab7068411d8e36476507042e666874a776f2ffa8740c69",
+      "adapted_lf_sha256": "8b94ce90060e56c3ae37f8123b436dbf0ce1a184f6d6fd21036f90bf093291d4",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "registry.py",
+      "upstream_sha256": "67f2c861679829ccf217aceb584e18bd3b9eb00d9ffc6df6ac39f5d46cc76a9f",
+      "adapted_lf_sha256": "083c5a437fc2cdc99965e539d3c183192d806bad068e4af0aee71cf5e6628105",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "repa.py",
+      "upstream_sha256": "a2895bc4d903db9aaa3f44888d202b2c0a132127d6cc6aabfc951bb2f6262a75",
+      "adapted_lf_sha256": "b9bc43ff2f2915367652873f418b4c50f268bb813e9fb25bf9f5bbd39c8a0b44",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "sampling.py",
+      "upstream_sha256": "cc90c056c08e5b2b3458d32a07d57dbfce291cc8d5c067f31da238871254bb04",
+      "adapted_lf_sha256": "b472640144efe537b22aa65bea11cb07b12579948793ddaecc48dd69ca5478b2",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "seeding.py",
+      "upstream_sha256": "793dadc6303250ec2271f39e9307fea62ea7c9949c315764d216bbf26329138a",
+      "adapted_lf_sha256": "604a3929e50d446c9394239036937996e0cb8093cbc23d5f366c3ed99d90f572",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "text/__init__.py",
+      "upstream_sha256": "4e2522a6a88216c938d1cc1a058e34fbbafe07ad1f3dc12468dd266710d06755",
+      "adapted_lf_sha256": "a1cb1dcb9fc39bc9a0a6215295c91e76ddbf27338f34938e878905e7d541277e",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "text/base.py",
+      "upstream_sha256": "bd92f61096e776de787c1e1759d9c5fab693633216ca403b0bc597eacbae6c77",
+      "adapted_lf_sha256": "63971de261e6588b6c66e537d9f1fb9b40fc6c5a5a77a4d0f6d6aeccbf6e9b76",
+      "changes": [
+        "import namespace",
+        "modification notice"
+      ]
+    },
+    {
+      "path": "text/qwen3_vl.py",
+      "upstream_sha256": "5b3cbbd8fee2f7563897fc0be5a5b7655ec9edaf3d1d71e199ca4ead93dd70aa",
+      "adapted_lf_sha256": "7c76ec975d35940e82654363de85fd7484bc53eb6b312fb2625165fce2bbd2bf",
+      "changes": [
+        "import namespace",
+        "modification notice",
+        "local-only tokenizer and model loading"
+      ]
+    }
+  ]
+}

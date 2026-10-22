@@ -10,6 +10,7 @@
 // state. Panels render `progressSnapshot` and `completedResults` instead.
 
 import { useCallback, useEffect, useRef } from "react";
+import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loopGenerationInheritance";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
@@ -44,6 +45,8 @@ import {
   generateOutpaintAudio,
   generateOutpaintVideo,
   generateUpscale,
+  generateIrisDownstream,
+  IrisDownstreamParams,
   getResultFilename,
   getImageResultFiles,
   getResultPlaybackFilename,
@@ -61,6 +64,7 @@ import {
 // narrows what may dispatch.
 const CLAIMED_TYPES: readonly QueueItem["type"][] = [
   "upscale",
+  "iris_downstream",
   "outpaint",
   "outpaint_vid",
   "outpaint_aud",
@@ -103,7 +107,7 @@ const isCancelledError = (error: any) => {
 // spandrel checkpoint alone, and UpscalePanel never held its queue on
 // `modelLoaded`. Everything else waits, since a queue can outlive a backend
 // restart and dispatching then earns a 400 about the wrong thing.
-const NO_MODEL_REQUIRED: readonly QueueItem["type"][] = ["upscale"];
+const NO_MODEL_REQUIRED: readonly QueueItem["type"][] = ["upscale", "iris_downstream"];
 
 const RESCHEDULE_MS = 100;
 
@@ -189,6 +193,27 @@ export default function GenerationQueueProcessor() {
     }));
   }, [appendResult]);
 
+  const runIrisDownstream = useCallback(async (item: QueueItem) => {
+    try {
+      if (!item.inputImage) throw new Error("No Iris input image available");
+      const result = await generateIrisDownstream(item.params as IrisDownstreamParams, item.inputImage);
+      const url = `/outputs/${result.image.filename}`;
+      publishCompletedResult({ panel: "iris_downstream", kind: "image", url,
+        info: { width: result.image.width, height: result.image.height, depthImageId: result.depth_image_id ?? undefined },
+        params: item.params, warnings: result.warnings?.map((entry: {message: string}) => entry.message) });
+      appendResult({ url, kind: "image" });
+      busyRef.current = false;
+      completeCurrentItem();
+      scheduleNext();
+    } catch (error: any) {
+      const cancelled = isCancelledError(error);
+      busyRef.current = false;
+      publishFailure({ panel: "iris_downstream", itemId: item.id, cancelled });
+      failCurrentItem(isGenerationStalledError(error) ? error.message : errorDetail(error));
+      scheduleNext();
+    }
+  }, [appendResult, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext]);
+
   const runUpscale = useCallback(async (item: QueueItem) => {
     try {
       const inputImage = item.inputImage;
@@ -234,12 +259,8 @@ export default function GenerationQueueProcessor() {
       getLoopGroupItems(groupId).find((queued) => queued.loopStepIndex === index)?.loopStepConfig;
 
     if (opts.latentPassthrough && isLatentOnlyResult(result)) {
-      // No decoded image for this step; chain the cached latent instead, and
-      // compound scale off THIS step's own target size (every step's initial
-      // size was computed from the main params at enqueue time, so without
-      // this a chain of scale steps would never compound). TIPO/ControlNet
-      // are skipped: both need a decoded image, and a ControlNet-conditioned
-      // step is forced to resize_mode "image" at enqueue, so never lands here.
+      // Iris source conditions already carry use_input_image for cached RGB.
+      // Compound scale from this request's dimensions, not the initial main size.
       updateQueueItemByLoop(groupId, nextIndex, {
         inputLatentId: result.latent_id,
         inputImage: undefined,
@@ -252,8 +273,8 @@ export default function GenerationQueueProcessor() {
         updateQueueItemByLoop(groupId, nextIndex, (queued) => ({
           params: {
             ...queued.params,
-            width: Math.round(currentWidth * scale),
-            height: Math.round(currentHeight * scale),
+            width: roundLoopDimension(currentWidth * scale, nextStepConfig.dimensionMultiples?.width),
+            height: roundLoopDimension(currentHeight * scale, nextStepConfig.dimensionMultiples?.height),
           } as any,
         }));
       }
@@ -293,8 +314,8 @@ export default function GenerationQueueProcessor() {
         updateQueueItemByLoop(groupId, nextIndex, (queued) => ({
           params: {
             ...queued.params,
-            width: Math.round(size.width * stepConfig!.scale!),
-            height: Math.round(size.height * stepConfig!.scale!),
+            width: roundLoopDimension(size.width * stepConfig!.scale!, stepConfig!.dimensionMultiples?.width),
+            height: roundLoopDimension(size.height * stepConfig!.scale!, stepConfig!.dimensionMultiples?.height),
           } as any,
         }));
       }
@@ -566,6 +587,7 @@ export default function GenerationQueueProcessor() {
     }
 
     try {
+      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string;
 
@@ -649,7 +671,7 @@ export default function GenerationQueueProcessor() {
           : "Generation failed: " + (error instanceof Error ? error.message : String(error)));
       }
     }
-  }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl]);
+  }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem, publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl, modelInfo]);
 
   // Shared tail for every video item: publish the clip, then let
   // advanceVideoChain feed this chain's next segment (a no-op for an unchained
@@ -876,6 +898,7 @@ export default function GenerationQueueProcessor() {
     // capture an already-queued item.
     const runId = item.trainingRunId;
     try {
+      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string | undefined;
 
@@ -965,10 +988,13 @@ export default function GenerationQueueProcessor() {
       scheduleNext();
     }
   }, [advanceLoopGroup, appendImageResults, completeCurrentItem, failCurrentItem,
-      publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl]);
+      publishCompletedResult, publishFailure, scheduleNext, trainingPreviewUrl, modelInfo]);
 
   const dispatch = useCallback(async (nextItem: QueueItem) => {
     switch (nextItem.type) {
+      case "iris_downstream":
+        await runIrisDownstream(nextItem);
+        return;
       case "upscale":
         await runUpscale(nextItem);
         return;
@@ -1014,7 +1040,7 @@ export default function GenerationQueueProcessor() {
         failCurrentItem();
         return;
     }
-  }, [failCurrentItem, runUpscale, runOutpaintImage, runOutpaintVideo, runOutpaintAudio,
+  }, [failCurrentItem, runIrisDownstream, runUpscale, runOutpaintImage, runOutpaintVideo, runOutpaintAudio,
       runInpaint, runInpaintVideo, runImage, runImg2Txt, runTxt2Vid, runImg2Vid, runChainVid, runAudio]);
 
   const process = useCallback(async () => {

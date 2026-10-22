@@ -397,8 +397,11 @@ def test_sample_failure_only_ends_the_run_for_original_scheduled_settings():
     """On-demand and live-edited samples are nonfatal; the original scheduled
     path keeps its fail-fast contract."""
     idx = BASE_TRAINER_SRC.index("for job_idx, (sample_step, on_demand_request) in enumerate(sample_jobs):")
-    block = BASE_TRAINER_SRC[idx:BASE_TRAINER_SRC.index(
-        "# Note: Progress callback is now called per-MNT-iteration", idx)]
+    import ast
+    loop = next(node for node in ast.walk(ast.parse(BASE_TRAINER_SRC))
+                if isinstance(node, ast.For) and ast.get_source_segment(BASE_TRAINER_SRC, node.target)
+                == "job_idx, (sample_step, on_demand_request)")
+    block = ast.get_source_segment(BASE_TRAINER_SRC, loop)
     assert "try:" in block and "except Exception as sample_err:" in block
     guard = 'if on_demand_id is None and not getattr(self, "_live_sample_revision", 0):'
     assert guard in block
@@ -415,8 +418,11 @@ def test_the_result_is_recorded_in_a_finally():
     """claim_next_request already unlinked the request, so a raise anywhere in
     the job must not leave it neither pending nor resulted."""
     idx = BASE_TRAINER_SRC.index("for job_idx, (sample_step, on_demand_request) in enumerate(sample_jobs):")
-    block = BASE_TRAINER_SRC[idx:BASE_TRAINER_SRC.index(
-        "# Note: Progress callback is now called per-MNT-iteration", idx)]
+    import ast
+    loop = next(node for node in ast.walk(ast.parse(BASE_TRAINER_SRC))
+                if isinstance(node, ast.For) and ast.get_source_segment(BASE_TRAINER_SRC, node.target)
+                == "job_idx, (sample_step, on_demand_request)")
+    block = ast.get_source_segment(BASE_TRAINER_SRC, loop)
     assert block.count("self._record_on_demand_sample_result(") == 1
     assert block.index("finally:") < block.index("self._record_on_demand_sample_result(")
 
@@ -507,8 +513,11 @@ def test_on_demand_goes_through_the_scheduled_sample_block():
     save call, the metadata, the TensorBoard write and the onthefly_gpu TE
     re-home are the same code for both kinds of sample."""
     idx = BASE_TRAINER_SRC.index("for job_idx, (sample_step, on_demand_request) in enumerate(sample_jobs):")
-    block = BASE_TRAINER_SRC[idx:BASE_TRAINER_SRC.index(
-        "# Note: Progress callback is now called per-MNT-iteration", idx)]
+    import ast
+    loop = next(node for node in ast.walk(ast.parse(BASE_TRAINER_SRC))
+                if isinstance(node, ast.For) and ast.get_source_segment(BASE_TRAINER_SRC, node.target)
+                == "job_idx, (sample_step, on_demand_request)")
+    block = ast.get_source_segment(BASE_TRAINER_SRC, loop)
     assert block.count("self._dispatch_sample(") == 1
     assert block.count("self._save_sample_with_metadata(") == 1
     assert block.count("self.writer.add_image(") == 1
@@ -516,7 +525,7 @@ def test_on_demand_goes_through_the_scheduled_sample_block():
     # It runs after the MNT window and the checkpoint save, where the scheduled
     # block already was -- not between MNT iterations.
     assert BASE_TRAINER_SRC.index("del latents, text_embeddings") < idx
-    assert BASE_TRAINER_SRC.index("if interval_due(global_step, save_every_n_steps):") < idx
+    assert BASE_TRAINER_SRC.index("interval_due(global_step, save_every_n_steps)") < idx
 
 
 def test_post_is_fire_and_forget():
@@ -554,7 +563,7 @@ def test_endpoints_are_documented_in_openapi():
     assert schemas["TrainingCfgProbePayload"]["properties"]["samples"]
 
 
-@pytest.mark.parametrize("arch", ["ideogram4", "minimax_h3", "acestep"])
+@pytest.mark.parametrize("arch", ["minimax_h3", "acestep"])
 def test_architectures_that_cannot_sample_are_refused(arch):
     from api.arch_capabilities import training_feature_unsupported_reason
     assert training_feature_unsupported_reason(arch, "training_samples", "lora")
@@ -597,3 +606,8 @@ def test_cfg_probe_support_requires_chimera_and_cfg(monkeypatch):
         "sdxl", None))
     _arch, reason = routes._training_cfg_probe_support(run)
     assert "only for sensenova_sdxl_chimera" in reason
+
+
+def test_ideogram_native_sample_handler_is_available():
+    from api.arch_capabilities import training_feature_unsupported_reason
+    assert training_feature_unsupported_reason("ideogram4", "training_samples", "lora") is None

@@ -49,7 +49,8 @@ from api.training_media import PreviewSize
 from core.datasets.previews import DatasetPreviewSize
 from auth import create_access_token, verify_credentials, require_auth
 from api.param_defaults import (
-    GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
+    CONTROLNET_PREPROCESSOR_DEFAULTS, CONTROLNET_PREVIEW_DEFAULTS,
+    CONTROLNET_ITEM_DEFAULTS, GENERATION_DEFAULTS, IMG2TXT_DEFAULTS, TXT2IMG_DEFAULTS, IMG2IMG_DEFAULTS, INPAINT_DEFAULTS,
     OUTPAINT_DEFAULTS, OUTPAINT_VIDEO_DEFAULTS, INPAINT_VIDEO_DEFAULTS,
     UPSCALE_DEFAULTS, TXT2VID_DEFAULTS, IMG2VID_DEFAULTS, REF2VID_DEFAULTS,
     TXT2AUD_DEFAULTS, AUD2AUD_DEFAULTS, YUE2_REQUEST_DEFAULT,
@@ -180,7 +181,10 @@ from api.training_run_helpers import (
     validate_gpu_index,
 )
 
+from api.iris_downstream_routes import router as iris_downstream_router
+
 router = APIRouter()
+router.include_router(iris_downstream_router)
 router.include_router(schema_router)
 router.include_router(style_training_router)
 router.include_router(captioner_router)
@@ -317,21 +321,23 @@ class LoRAConfig(BaseModel):
 
 class ControlNetConfig(BaseModel):
     model_path: str
-    image_base64: Optional[str] = None  # Base64 encoded image
-    strength: float = 1.0
-    start_step: int = 0      # 0-1000, step number to start applying ControlNet
-    end_step: int = 1000     # 0-1000, step number to end applying ControlNet
-    layer_weights: Optional[dict] = None  # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
-    prompt: Optional[str] = None  # Optional separate prompt
-    is_lllite: bool = False
-    is_reference_guide: bool = False  # Reference Guide mode: blend latent toward reference image
-    preprocessor: Optional[str] = None  # Preprocessor type (auto-detected if None)
-    enable_preprocessor: bool = True  # Whether to apply preprocessing
+    image_base64: Optional[str] = CONTROLNET_ITEM_DEFAULTS["image_base64"] # Base64 encoded image
+    strength: float = CONTROLNET_ITEM_DEFAULTS["strength"]
+    start_step: int = CONTROLNET_ITEM_DEFAULTS["start_step"] # 0-1000, step number to start applying ControlNet
+    end_step: int = CONTROLNET_ITEM_DEFAULTS["end_step"] # 0-1000, step number to end applying ControlNet
+    layer_weights: Optional[dict] = CONTROLNET_ITEM_DEFAULTS["layer_weights"] # Per-layer weights like {"IN00": 1.0, ..., "MID": 1.0}
+    prompt: Optional[str] = CONTROLNET_ITEM_DEFAULTS["prompt"] # Optional separate prompt
+    is_lllite: bool = CONTROLNET_ITEM_DEFAULTS["is_lllite"]
+    is_reference_guide: bool = CONTROLNET_ITEM_DEFAULTS["is_reference_guide"] # Reference Guide mode: blend latent toward reference image
+    preprocessor: Optional[str] = CONTROLNET_ITEM_DEFAULTS["preprocessor"] # Preprocessor type (auto-detected if None)
+    enable_preprocessor: bool = CONTROLNET_ITEM_DEFAULTS["enable_preprocessor"] # Whether to apply preprocessing
+    use_input_image: bool = CONTROLNET_ITEM_DEFAULTS["use_input_image"]
+    preprocessor_params: Optional[dict] = CONTROLNET_ITEM_DEFAULTS["preprocessor_params"]
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
     # When true, this entry is NOT a real ControlNet: image_base64 is the style
     # reference image, strength maps to ref_k_strength, start_step/end_step gate
     # the denoise-loop step range. See core.inference.reference_style.
-    is_style_transfer: Optional[bool] = None
+    is_style_transfer: Optional[bool] = CONTROLNET_ITEM_DEFAULTS["is_style_transfer"]
     style_transfer_type: Optional[str] = None  # "style" (default) or "character"; see StyleTransferConfig
     # Multi-reference combine mode ("stack" / "common_concept"); read off the
     # FIRST style entry by process_controlnet_configs.
@@ -613,8 +619,7 @@ class GenerationParams(BaseModel):
     # Text Encoder Quantization (Z-Image only)
     text_encoder_quantization: Optional[str] = None  # None, "fp8_e4m3fn", "fp8_e5m2", "uint8", "uint4"
     # Quantized-GEMM path for checkpoints that already carry weight-only
-    # quantized Linear weights (QUANTIZED_LINEAR_ARCHS: anima / flux2 /
-    # ideogram4 / krea2). null = leave the
+    # quantized Linear weights (served quantized_linear_archs). null = leave the
     # process flags alone (env / POST /system/* value stands); "w8a8" = force
     # both W8A8 paths on; "dequant" = force both off. See api/quantized_gemm.py.
     quantized_gemm_mode: Optional[str] = GENERATION_DEFAULTS["quantized_gemm_mode"]
@@ -1309,7 +1314,7 @@ async def generate_txt2img(
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -1320,7 +1325,7 @@ async def generate_txt2img(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
-    controlnet_images: List[UploadFile] = File(default=[]),  # Direct ControlNet image upload
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),  # Direct ControlNet image upload
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -1377,10 +1382,10 @@ async def generate_txt2img(
     use_pinned_memory: bool = Form(GENERATION_DEFAULTS["use_pinned_memory"]),
     block_swap_h2d_only: bool = Form(GENERATION_DEFAULTS["block_swap_h2d_only"]),
     block_swap_ring_size: int = Form(GENERATION_DEFAULTS["block_swap_ring_size"]),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -1516,7 +1521,7 @@ async def generate_txt2img(
         # Load / reuse Vision Encoder if path provided (SD/SDXL only; FLUX.2 uses its own path)
         is_flux2 = pipeline_manager.current_model_info and \
                    pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
         elif not vision_encoder_path and not is_flux2:
             # No VE path supplied — keep existing VE if already loaded (allows sticky sessions)
@@ -1611,6 +1616,7 @@ async def generate_txt2img(
             "ref_images": ref_image_list,  # FLUX.2 Image Edit reference images
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -1622,21 +1628,17 @@ async def generate_txt2img(
         }
         params.update(_override_meta)
 
-        # Per-architecture image defaults (steps/cfg_scale only, IMAGE_GEN_ARCH_OVERLAYS)
-        # for the fields this request OMITTED -- fills an omitted steps/cfg_scale
-        # from the loaded arch's overlay (SenseNova's 50/4.0) instead of the shared
-        # 20/7.0. `_img_arch` is the same `current_model_info["type"]` string the
-        # video routes read.
+        # Omitted values follow the loaded architecture; explicit values survive.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # The sentinel locals are still None for an omitted field; re-read them
         # so later code that uses the local rather than `params` sees the
         # resolved value.
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         # Log params without large base64 data
         print(f"txt2img generation params: {sanitize_params_for_logging(params)}")
@@ -1655,24 +1657,21 @@ async def generate_txt2img(
         )
 
         processed_controlnet_images = []
-        if controlnet_images and len(controlnet_images) > 0:
-            # Direct image upload via multipart (io is already imported at module scope)
-            for uploaded_file in controlnet_images:
-                image_data = await uploaded_file.read()
-                cn_image = Image.open(io.BytesIO(image_data)).convert("RGB")
-                processed_controlnet_images.append(cn_image)
+        uploaded_conditions = [await uploaded_file.read() for uploaded_file in controlnet_images]
 
-        # Also process base64 images from controlnets JSON
         style_transfer = None
         style_transfers: list = []
         style_combine_mode = "stack"
-        if controlnet_configs:
-            base64_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
+        if controlnet_configs or uploaded_conditions or bool(getattr(pipeline_manager,"is_iris_3b_model",False)):
+            decoded_conditions, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
                 controlnet_configs,
                 generation_type="txt2img",
-                preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+                preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+                strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+                native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+                uploaded_images=uploaded_conditions
             )
-            processed_controlnet_images.extend(base64_images)
+            processed_controlnet_images.extend(decoded_conditions)
 
         params["controlnet_images"] = processed_controlnet_images
         params["controlnets"] = controlnet_configs
@@ -1746,17 +1745,18 @@ async def generate_txt2img(
                 generation_type="txt2img", generation_id=_gen_id,
                 lora_configs=lora_configs, skip_gallery=skip_gallery)
 
-        # loop_decode="none": no VAE/PiD decode happened -- `image` is the raw
-        # pre-unscale final latent tensor instead of a PIL.Image. Cache it and
-        # return a latent_id for the next loop step's input_latent_id, skipping
-        # save/thumbnail/gallery entirely (there is no image to save).
+        # Cache SD latents or Iris floating RGB without image/gallery publication.
         if not isinstance(image, Image.Image):
             from core.inference.latent_cache import store_latent
-            latent_id = store_latent(image, meta={
-                "width": params.get("width"),
-                "height": params.get("height"),
-                "seed": actual_seed,
-            })
+            if _current_arch=="iris_3b":
+                from core.models.iris_3b.loop_pixels import store_pixels
+                latent_id=store_pixels(image,seed=actual_seed)
+            else:
+                latent_id = store_latent(image, meta={
+                    "width": params.get("width"),
+                    "height": params.get("height"),
+                    "seed": actual_seed,
+                })
             # The latent-only path returns before the fp8_gemm block below, so
             # report the resolved quantized-GEMM path here too — a loop step
             # that chains latents must still surface a degraded "w8a8" request.
@@ -2324,7 +2324,7 @@ async def generate_img2img(
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     img2img_fix_steps: bool = Form(True),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -2336,6 +2336,7 @@ async def generate_img2img(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -2393,9 +2394,9 @@ async def generate_img2img(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -2409,7 +2410,7 @@ async def generate_img2img(
     input_latent_id: Optional[str] = Form(GENERATION_DEFAULTS["input_latent_id"]),  # Loop latent passthrough: start from a cached latent instead of `image`
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: Optional[UploadFile] = File(None),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate image from image"""
@@ -2472,11 +2473,15 @@ async def generate_img2img(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="img2img",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -2544,7 +2549,7 @@ async def generate_img2img(
             print(f"[FLUX.2 Image Edit] Loaded {len(ref_image_list)} reference image(s)")
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -2558,6 +2563,7 @@ async def generate_img2img(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -2589,6 +2595,7 @@ async def generate_img2img(
             "resampling_method": resampling_method,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -2660,14 +2667,14 @@ async def generate_img2img(
         # see /generate/txt2img's identical block for the reason.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"img2img generation params: {sanitize_params_for_logging(params)}")
 
@@ -2752,17 +2759,18 @@ async def generate_img2img(
                 lora_configs=lora_configs, skip_gallery=skip_gallery,
                 source_image=init_image if not input_latent_id else None)
 
-        # loop_decode="none": no VAE/PiD decode happened -- `result_image` is
-        # the raw pre-unscale final latent tensor instead of a PIL.Image. Cache
-        # it and return a latent_id for the next loop step's input_latent_id,
-        # skipping save/thumbnail/gallery entirely.
+        # Cache SD latents or Iris floating RGB without image/gallery publication.
         if not isinstance(result_image, Image.Image):
             from core.inference.latent_cache import store_latent
-            latent_id = store_latent(result_image, meta={
-                "width": params.get("width"),
-                "height": params.get("height"),
-                "seed": actual_seed,
-            })
+            if _current_arch=="iris_3b":
+                from core.models.iris_3b.loop_pixels import store_pixels
+                latent_id=store_pixels(result_image,seed=actual_seed)
+            else:
+                latent_id = store_latent(result_image, meta={
+                    "width": params.get("width"),
+                    "height": params.get("height"),
+                    "seed": actual_seed,
+                })
             # The latent-only path returns before the fp8_gemm block below, so
             # report the resolved quantized-GEMM path here too — a loop step
             # that chains latents must still surface a degraded "w8a8" request.
@@ -7795,7 +7803,7 @@ async def generate_inpaint(
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     img2img_fix_steps: bool = Form(True),
-    sampler: str = Form("euler"),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
     seed: int = Form(-1),
     ancestral_seed: int = Form(-1),
@@ -7827,6 +7835,7 @@ async def generate_inpaint(
     max_prompt_chunks: int = Form(0),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(False),
     cfg_schedule_type: str = Form("constant"),
     cfg_schedule_min: float = Form(1.0),
@@ -7884,9 +7893,9 @@ async def generate_inpaint(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(None),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(GENERATION_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(GENERATION_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(GENERATION_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -7901,7 +7910,7 @@ async def generate_inpaint(
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: UploadFile = File(...),
     mask: UploadFile = File(...),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate inpainted image"""
@@ -7976,11 +7985,15 @@ async def generate_inpaint(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="inpaint",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -8048,7 +8061,7 @@ async def generate_inpaint(
             print(f"[FLUX.2 Image Edit] Loaded {len(ref_image_list)} reference image(s)")
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -8062,6 +8075,7 @@ async def generate_inpaint(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -8113,6 +8127,7 @@ async def generate_inpaint(
             "boundary_relax_paste": boundary_relax_paste,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8183,14 +8198,14 @@ async def generate_inpaint(
         # see /generate/txt2img's identical block for the reason.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"inpaint generation params: {sanitize_params_for_logging(params)}")
 
@@ -8419,7 +8434,7 @@ async def generate_outpaint(
     # docs/guides/MODEL_FACTS.md's sensenova row for the full account.
     denoising_strength: float = Form(OUTPAINT_DEFAULTS["denoising_strength"]),
     img2img_fix_steps: bool = Form(OUTPAINT_DEFAULTS["img2img_fix_steps"]),
-    sampler: str = Form(OUTPAINT_DEFAULTS["sampler"]),
+    sampler: Optional[str] = Form(None),
     schedule_type: str = Form(OUTPAINT_DEFAULTS["schedule_type"]),
     seed: int = Form(OUTPAINT_DEFAULTS["seed"]),
     ancestral_seed: int = Form(OUTPAINT_DEFAULTS["ancestral_seed"]),
@@ -8496,6 +8511,7 @@ async def generate_outpaint(
     max_prompt_chunks: int = Form(OUTPAINT_DEFAULTS["max_prompt_chunks"]),
     loras: str = Form("[]"),  # JSON string of LoRA configs
     controlnets: str = Form("[]"),  # JSON string of ControlNet configs
+    controlnet_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["controlnet_images"]),
     developer_mode: bool = Form(OUTPAINT_DEFAULTS["developer_mode"]),
     cfg_schedule_type: str = Form(OUTPAINT_DEFAULTS["cfg_schedule_type"]),
     cfg_schedule_min: float = Form(OUTPAINT_DEFAULTS["cfg_schedule_min"]),
@@ -8553,9 +8569,9 @@ async def generate_outpaint(
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
     preview_predicted_x0: bool = Form(OUTPAINT_DEFAULTS["preview_predicted_x0"]),  # Show predicted x0 in preview instead of current latent
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
-    vision_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vision_encoder_path"]),  # Path to SigLIP2 vision encoder safetensors
+    vision_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(OUTPAINT_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
-    text_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL only)
+    text_encoder_path: Optional[str] = Form(OUTPAINT_DEFAULTS["text_encoder_path"]),  # Per-generation TE override (SD1.5/SDXL/Iris)
     pid_sr_output: str = Form(OUTPAINT_DEFAULTS["pid_sr_output"]),  # PiD decoder only: "4x" | "original"
     pid_use_gemma: bool = Form(OUTPAINT_DEFAULTS["pid_use_gemma"]),  # PiD decoder only: opt-in runtime Gemma captioner
     pid_low_vram: bool = Form(OUTPAINT_DEFAULTS["pid_low_vram"]),  # PiD decoder only: opt-in row-chunked low-VRAM decode (default off, bit-identical when off)
@@ -8569,7 +8585,7 @@ async def generate_outpaint(
     input_latent_id: Optional[str] = Form(OUTPAINT_DEFAULTS["input_latent_id"]),  # Reserved for schema parity -- unsupported for outpaint (see validation below)
     skip_gallery: bool = Form(OUTPAINT_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     image: UploadFile = File(...),
-    ref_images: List[UploadFile] = File(default=[]),  # FLUX.2 Image Edit / Vision Encoder reference images
+    ref_images: List[UploadFile] = File(default=GENERATION_DEFAULTS["ref_images"]),  # Ordered native/VE reference images
     db: Session = Depends(get_gallery_db)
 ):
     """Generate an outpainted image: place `image` inside a larger canvas and
@@ -8662,11 +8678,15 @@ async def generate_outpaint(
         import json
         lora_configs = _parsed_loras
 
+        uploaded_conditions = [await file.read() for file in controlnet_images]
         controlnet_configs = json.loads(controlnets) if controlnets else []
         controlnet_images, style_transfer, style_transfers, style_combine_mode = process_controlnet_configs(
             controlnet_configs,
             generation_type="outpaint",
-            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model)
+            preserve_style_alpha=bool(pipeline_manager.is_ming_image_01_model),
+            strict_native=bool(getattr(pipeline_manager,"is_iris_3b_model",False)),
+            native_style_model=(getattr(pipeline_manager,"iris_3b_components",None) or {}).get("transformer"),
+            uploaded_images=uploaded_conditions
         )
 
         tipo_config_dict = json.loads(tipo_config) if tipo_config else {}
@@ -8735,7 +8755,7 @@ async def generate_outpaint(
 
         # Load Vision Encoder if requested (non-FLUX.2 only)
         is_flux2 = pipeline_manager.current_model_info and pipeline_manager.current_model_info.get("type") == "flux2"
-        if vision_encoder_path and not is_flux2:
+        if vision_encoder_path and not is_flux2 and (pipeline_manager.current_model_info or {}).get('type') != 'iris_3b':
             pipeline_manager.load_vision_encoder(vision_encoder_path)
 
         _override_meta = apply_overrides(
@@ -8749,6 +8769,7 @@ async def generate_outpaint(
             "prompt": prompt,
             "vae_path": vae_path,
             "text_encoder_path": text_encoder_path,
+            "vision_encoder_path": vision_encoder_path,
             "pid_sr_output": pid_sr_output,
             "pid_use_gemma": pid_use_gemma,
             "pid_low_vram": pid_low_vram,
@@ -8839,6 +8860,7 @@ async def generate_outpaint(
             "outpaint_pin_corner_relax_min": outpaint_pin_corner_relax_min,
             "loras": lora_configs,  # FLUX.2 needs this in params
             "controlnet_images": controlnet_images,
+            "controlnets": controlnet_configs,
             "style_transfer": style_transfer,
             "style_transfers": style_transfers,
             "style_combine_mode": style_combine_mode,
@@ -8911,14 +8933,14 @@ async def generate_outpaint(
         # field on this route.
         _img_arch = (pipeline_manager.current_model_info or {}).get("type")
         _img_omitted = {key for key, value in (
-            ("steps", steps), ("cfg_scale", cfg_scale),
+            ("steps", steps), ("cfg_scale", cfg_scale), ("sampler", sampler),
         ) if value is None}
         _img_defaults = resolve_image_defaults(params, set(params) - _img_omitted, _img_arch, OUTPAINT_DEFAULTS,
             profile=(pipeline_manager.current_model_info or {}).get("profile"))
         # See /generate/txt2img: the sentinel locals are still None for an
         # omitted field, and `steps` is used below (progress callback,
         # actual_steps).
-        steps, cfg_scale = params["steps"], params["cfg_scale"]
+        steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
         print(f"outpaint generation params: {sanitize_params_for_logging(params)}")
 
@@ -10697,10 +10719,17 @@ async def get_samplers():
             pipeline_manager.is_lens_model or
             pipeline_manager.is_ideogram4_model or
             pipeline_manager.is_minit2i_model or
-            pipeline_manager.is_krea2_model
+            pipeline_manager.is_krea2_model or
+            pipeline_manager.is_iris_3b_model
         )
 
-        if is_flow_matching:
+        if pipeline_manager.is_iris_3b_model:
+            samplers_list = [
+                {"id": "dpmpp_2m", "name": "DPM++ 2M (Native Iris Flow)"},
+                {"id": "euler", "name": "Euler (Flow Match)"},
+                {"id": "heun", "name": "Heun (Flow Match)"},
+            ]
+        elif is_flow_matching:
             # Flow Matching samplers (Z-Image, FLUX.2)
             # Only Euler and Heun are truly different; other names map to Euler
             samplers_list = [
@@ -10857,17 +10886,28 @@ async def get_controlnet_info(controlnet_path: str):
     """Get information about a specific ControlNet model"""
     try:
         def inspect_controlnet():
+            path = controlnet_manager._resolve_controlnet_path(controlnet_path)
+            if path is None or not path.exists():
+                raise ValueError("ControlNet model not found")
+            if controlnet_manager.is_iris_control_model(controlnet_path):
+                from core.models.iris_3b.control_artifacts import inspect_control,control_layers
+                spec = inspect_control(path, include_components=True)
+                return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True, spec["has_text_encoder"]
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
             layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite else []
-            return is_lllite, layers
+            return is_lllite, layers, None, None, not is_lllite, False
 
-        is_lllite, layers = await asyncio.to_thread(inspect_controlnet)
+        is_lllite, layers, architecture, input_channels, supports_layer_weights, has_text_encoder = await asyncio.to_thread(inspect_controlnet)
         return {
             "name": os.path.basename(controlnet_path),
             "path": controlnet_path,
             "layers": layers,
             "is_lllite": is_lllite,
-            "exists": True
+            "exists": True,
+            "architecture": architecture,
+            "input_channels": input_channels,
+            "supports_layer_weights": supports_layer_weights,
+            "has_text_encoder": has_text_encoder,
         }
     except Exception as e:
         print(f"Error getting ControlNet info: {e}")
@@ -10877,6 +10917,10 @@ async def get_controlnet_info(controlnet_path: str):
             "layers": [],
             "is_lllite": False,
             "exists": False,
+            "architecture": None,
+            "input_channels": None,
+            "supports_layer_weights": False,
+            "has_text_encoder": False,
             "error": str(e)
         }
 
@@ -11622,43 +11666,33 @@ async def detect_controlnet_preprocessor(model_path: str):
 async def preprocess_controlnet_image(
     image: UploadFile = File(...),
     preprocessor: str = Form(...),
-    low_threshold: int = Form(100),
-    high_threshold: int = Form(200),
-    down_sampling_rate: float = Form(2.0),
-    sharpness: float = Form(1.0),
-    kernel_size: int = Form(15),
-    blur_strength: float = Form(None)
+    low_threshold: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["low_threshold"]),
+    high_threshold: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["high_threshold"]),
+    down_sampling_rate: float = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["down_sampling_rate"]),
+    sharpness: float = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["sharpness"]),
+    kernel_size: int = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["kernel_size"]),
+    blur_strength: Optional[float] = Form(CONTROLNET_PREPROCESSOR_DEFAULTS["blur_strength"]),
+    native_iris: bool = Form(CONTROLNET_PREVIEW_DEFAULTS["native_iris"])
 ):
-    """Preprocess an image for ControlNet
-
-    Args:
-        image: Image file to preprocess
-        preprocessor: Type of preprocessor to use (canny, depth_midas, openpose, etc.)
-        low_threshold: Low threshold for Canny (default: 100)
-        high_threshold: High threshold for Canny (default: 200)
-        down_sampling_rate: Down sampling rate for tile preprocessors (default: 2.0)
-        sharpness: Sharpness for tile_colorfix+sharp (default: 1.0)
-        kernel_size: Kernel size for Gaussian blur (default: 15, deprecated)
-        blur_strength: Blur strength as percentage of image size (0.0-10.0, recommended)
-
-    Returns:
-        Preprocessed image as base64 string
-    """
+    """Return a PNG preview; native Iris preserves alpha and refuses failed detectors."""
     try:
         image_bytes = await image.read()
-        image_pil = Image.open(io.BytesIO(image_bytes))
+        try:
+            image_pil = Image.open(io.BytesIO(image_bytes))
+            image_pil.load()
+        except Exception as exc:
+            if native_iris: raise APIError("Iris control image cannot be decoded",status_code=422,code="iris_control_invalid") from exc
+            raise
 
-        preprocessed = controlnet_preprocessor.preprocess(
-            image_pil,
-            preprocessor,
-            low_threshold=low_threshold,
-            high_threshold=high_threshold,
-            down_sampling_rate=down_sampling_rate,
-            sharpness=sharpness,
-            kernel_size=kernel_size,
-            blur_strength=blur_strength
-        )
-        
+        options=dict(low_threshold=low_threshold,high_threshold=high_threshold,
+            down_sampling_rate=down_sampling_rate,sharpness=sharpness,kernel_size=kernel_size,blur_strength=blur_strength)
+        if native_iris:
+            from core.models.iris_3b.control_generation import preprocess_condition
+            try:preprocessed=await asyncio.to_thread(preprocess_condition,image_pil,preprocessor,options)
+            except Exception as exc:
+                raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
+        else:preprocessed=controlnet_preprocessor.preprocess(image_pil,preprocessor,**options)
+
         buffered = io.BytesIO()
         preprocessed.save(buffered, format="PNG")
         import base64
@@ -11669,6 +11703,8 @@ async def preprocess_controlnet_image(
             "preprocessor": preprocessor
         }
         
+    except APIError:
+        raise
     except Exception as e:
         print(f"Error preprocessing image: {e}")
         import traceback
@@ -15229,6 +15265,7 @@ class ConceptBatchOrderRequest(BaseModel):
         return self
 
 class TrainingRunCreateRequest(BaseModel):
+    """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
     dataset_id: Optional[int] = None  # Deprecated - use dataset_configs instead
     dataset_configs: Optional[List[DatasetConfigItem]] = None  # Multiple datasets with filters
     run_name: Optional[str] = None  # Optional - will use UUID if not provided
@@ -15392,7 +15429,8 @@ class TrainingRunCreateRequest(BaseModel):
     lora_rank: Optional[int] = 16
     lora_alpha: Optional[int] = 16
     lora_dtype: Optional[str] = "fp32"  # fp32, fp16, bf16 (LoRA weight dtype, independent of main model)
-    network_type: Optional[str] = "lora"
+    network_type: Optional[str] = Field(default=TRAINING_DEFAULTS["network_type"], deprecated=True,
+        description="Retained legacy field with no dispatch effect. Use training_method to select Full or LoRA and adapter_algorithm to select adapter algebra.")
     # Adapter algebra. Enabled per architecture (and per axis: what generates is
     # not what trains) by core.adapters.capability; refused with the reason at
     # POST /training/runs/{id}/start, before the model loads.
@@ -15417,9 +15455,10 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["max_optimizer_saves_to_keep"], ge=0
     )
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
-    sample_prompts: List[Dict[str, str]] = Field(
-        default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]]
-    )  # List of {positive: str, negative: str, condition_image_path?: str}
+    sample_prompts: List[Dict[str, Any]] = Field(
+        default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
+        description='Positive and negative prompt pairs used for in-training previews. Temporary singular image uploads and ordered Iris reference_image_paths are copied into run-owned sample_inputs on create/update. Iris reference_image_path remains diagnostic GT only; ordered prefix images require a reference-conditioned full_finetune, lora, relora or controlnet run, with a compatible local Qwen processor/Vision source. Architecture-specific controls come from /schema/arch-capabilities.'
+    )
     resume_from_checkpoint: Optional[str] = None  # Checkpoint filename to resume from (e.g., "lora_step_100.safetensors")
     resume_dataset_change_policy: Literal["existing", "strict", "rebase_remaining"] = (
         TRAINING_DEFAULTS["resume_dataset_change_policy"])
@@ -15432,24 +15471,31 @@ class TrainingRunCreateRequest(BaseModel):
     ]
 
     # Convergence Diagnostics (Phase 1)
-    convergence_diagnostics_enable: bool = TRAINING_DEFAULTS["convergence_diagnostics_enable"]
-    convergence_diagnostics_interval: int = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_interval"], ge=0)
+    convergence_diagnostics_enable: bool = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_enable"],
+        description="Enable convergence diagnostics instrumentation. Iris-3B uses normalized RGB for single-step and channel statistics without a VAE; GT metrics require a reference image in the first sample prompt.")
+    convergence_diagnostics_interval: int = Field(default=TRAINING_DEFAULTS["convergence_diagnostics_interval"], ge=0,
+        description="Convergence diagnostics evaluation interval in steps. Runs at matching scheduled sample boundaries; zero disables evaluation.")
 
     # Crop Decode Auxiliary Loss (Phase 3)
-    crop_decode_loss_enable: bool = TRAINING_DEFAULTS["crop_decode_loss_enable"]
+    crop_decode_loss_enable: bool = Field(default=TRAINING_DEFAULTS["crop_decode_loss_enable"],
+        description="Enable crop reconstruction auxiliary loss. Iris uses native RGB without a VAE; Anima supports full-frame and partition decode with VAE swap.")
     crop_decode_loss_weight: float = Field(default=TRAINING_DEFAULTS["crop_decode_loss_weight"], ge=0.0)
-    crop_decode_loss_margin_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_margin_cells"], ge=0)
-    crop_decode_loss_out_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_out_cells"], ge=4)
-    crop_decode_loss_metric: str = TRAINING_DEFAULTS["crop_decode_loss_metric"]
-    crop_decode_loss_snr_range: str = TRAINING_DEFAULTS["crop_decode_loss_snr_range"]
+    crop_decode_loss_margin_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_margin_cells"], ge=0,
+        description="VAE decode context in latent cells; has no effect on Iris native RGB crops.")
+    crop_decode_loss_out_cells: int = Field(default=TRAINING_DEFAULTS["crop_decode_loss_out_cells"], ge=4,
+        description="Crop interior side in latent cells or Iris pixels. Active Iris LPIPS requires at least 32 pixels per side.")
+    crop_decode_loss_metric: str = Field(default=TRAINING_DEFAULTS["crop_decode_loss_metric"],
+        description="Iris accepts lpips, l1, mse or ycbcr_dc; LPIPS also requires images at least 32 pixels per side.")
+    crop_decode_loss_snr_range: str = Field(default=TRAINING_DEFAULTS["crop_decode_loss_snr_range"],
+        description="Inclusive min,max SNR band, one lower bound, or empty; none opens an endpoint. Iris uses actual shifted sigma.")
 
     # Bucketing options
     enable_bucketing: bool = False
     base_resolutions: Optional[List[int]] = None  # e.g., [512, 768, 1024]
-    bucket_strategy: str = "resize"  # "resize", "crop", "random_crop"
+    bucket_strategy: str = Field(default=TRAINING_DEFAULTS["bucket_strategy"], description='Image geometry: resize, aspect-preserving center crop or random crop. Native Iris Control replays the exact target transforms on paired/generated conditions and builds outpaint from the transformed target RGB.')
     multi_resolution_mode: str = "max"  # "max" or "random"
-    # Epoch-dynamic crop augmentation (SDXL only). See param_defaults / design doc.
-    crop_augment_enable: bool = TRAINING_DEFAULTS["crop_augment_enable"]
+    # Epoch-dynamic crop augmentation for SDXL and native Iris.
+    crop_augment_enable: bool = Field(default=TRAINING_DEFAULTS["crop_augment_enable"], description='Epoch-dynamic crop and bucket planning for SDXL or Iris-3B; requires bucketing and on-the-fly image encoding. Iris plans newly injected sources before grouping by target shape and starting text prefetch. Native Iris Control reuses the target crop on its conditions. Iris does not consume SDXL micro-conditioning.')
     crop_full_image_prob: float = TRAINING_DEFAULTS["crop_full_image_prob"]
     crop_max_bucket_prob: float = TRAINING_DEFAULTS["crop_max_bucket_prob"]
     crop_min_area_ratio: float = TRAINING_DEFAULTS["crop_min_area_ratio"]
@@ -15469,7 +15515,8 @@ class TrainingRunCreateRequest(BaseModel):
 
     # Component-specific training
     train_unet: bool = True
-    train_text_encoder: bool = False
+    train_text_encoder: bool = Field(TRAINING_DEFAULTS["train_text_encoder"],
+        description='Train text encoder components. Iris-3B supports dense Qwen3-VL language-decoder training with full_finetune and controlnet, plus decoder attention/MLP adapters with lora and relora. Full and native Control checkpoints bundle the decoder; ReLoRA requires its companion merged base and complete continuation bundle. Retain matching local tokenizer/config assets. Control keeps the RGB transformer frozen. Cached/swap/prefetch text modes resolve to live onthefly_gpu encoding while trainable. Official-weight GPU acceptance remains pending.')
     train_image_encoder: bool = False  # Reserved for future image encoder training
     # ge=0, not gt=0: an explicit 0 deliberately holds this component still
     # while another trains (resolve_component_lr treats "not None" as
@@ -15477,10 +15524,15 @@ class TrainingRunCreateRequest(BaseModel):
     # that component's loss -- is refused. None keeps the "defaults to
     # learning_rate" fallback.
     unet_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
-    train_adapter: Optional[bool] = TRAINING_DEFAULTS["train_adapter"]
-    adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0)
+    train_adapter: Optional[bool] = Field(default=TRAINING_DEFAULTS["train_adapter"],
+        description="Train the architecture's conditioning bridge/adapter. Null preserves\nits existing method-specific policy. Qwen-Image 2.1 LoRA targets\ntxt_in only when true; Ming LoRA similarly targets cap_embedder.1 only\nwhen true. Ming full fine-tuning null inherits DiT trainability; true/false\nexplicitly train/freeze its caption bridge, including normalization.\nIris full/LoRA null inherits train_unet for y_embedder; true/false\nindependently train/freeze that bridge. Iris LoRA uses adapter branches\non bridge Linears, and full fine-tuning includes bridge normalization.\nIris conditioner-only runs may freeze this bridge while training the\nQwen decoder, or Vision in reference-enabled full fine-tuning.\nThis is not text-encoder training or a VAE swap.\n")
+    adapter_lr: Optional[float] = Field(default=TRAINING_DEFAULTS["adapter_lr"], ge=0,
+        description="Independent conditioning adapter learning rate. Null keeps the\narchitecture's existing rate; zero deliberately holds it still.\n")
     full_finetune_dequantize_int8_base: bool = TRAINING_DEFAULTS["full_finetune_dequantize_int8_base"]
-    training_export_format: Literal["none", "int8_convrot"] = TRAINING_DEFAULTS["training_export_format"]
+    training_export_format: Literal["none", "int8_convrot"] = Field(
+        default=TRAINING_DEFAULTS["training_export_format"],
+        description='Optional inference export after normal full fine-tune completion.\nIt is separate from the floating resumable checkpoint; no periodic\nexport is performed. INT8 ConvRot is currently implemented for\nQwen-Image 2.1, Ming-Image 0.1 and Iris-3B. Iris exports denoiser weights and retains any bundled dense language decoder; local tokenizer/config assets remain required. Ming preserves companion stored\nprecision and writes a separate six-component native package.\n'
+    )
     text_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Defaults to learning_rate if None
     text_encoder_1_lr: Optional[float] = Field(default=None, ge=0)  # SDXL TE1 LR (defaults to text_encoder_lr if None)
     text_encoder_2_lr: Optional[float] = Field(default=None, ge=0)  # SDXL TE2 LR (defaults to text_encoder_lr if None)
@@ -15552,17 +15604,17 @@ class TrainingRunCreateRequest(BaseModel):
     anima_attn_mlp_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_attn_mlp_lr_factor"], ge=0)
     anima_mod_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_mod_lr_factor"], ge=0)
     anima_llm_adapter_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_llm_adapter_lr_factor"], ge=0)
-    # TREAD token routing (arXiv 2501.04765) — training-only acceleration (Anima).
-    tread_enable: bool = TRAINING_DEFAULTS["tread_enable"]
-    tread_drop_ratio: float = TRAINING_DEFAULTS["tread_drop_ratio"]
-    tread_start_block: int = TRAINING_DEFAULTS["tread_start_block"]
-    tread_end_block: int = TRAINING_DEFAULTS["tread_end_block"]
-    # Low-rate stochastic depth (per-batch block dropout) — training-only (Anima).
-    block_skip_rate: float = TRAINING_DEFAULTS["block_skip_rate"]
-    block_skip_protect_start: int = TRAINING_DEFAULTS["block_skip_protect_start"]
-    block_skip_protect_end: int = TRAINING_DEFAULTS["block_skip_protect_end"]
-    # DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for Anima LoRA.
-    blockskip_enable: bool = TRAINING_DEFAULTS["blockskip_enable"]
+    # Native Anima/Iris route image tokens while retaining the complete text stream.
+    tread_enable: bool = Field(default=TRAINING_DEFAULTS["tread_enable"], description="Training-only image-token routing for native Anima and Iris. Kept tokens share one sorted index set across the batch. Iris retains every text token, restores the complete patch grid before pixel refinement, and samples with all tokens. Iris Standard and LLLite Control share the base routing indices. Native topology only; Iris Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Native Iris region training selects one sorted local set per region and reuses it through Control and full-canvas auxiliary replay; all pixel outputs remain present. Active routed spans are excluded from the shared stochastic-depth mask. Anima region-routing combinations remain unavailable.")
+    tread_drop_ratio: float = Field(default=TRAINING_DEFAULTS["tread_drop_ratio"], description="Fraction of image tokens bypassing the routed span. Iris requires a finite ratio in [0,1); zero or fewer than one rounded-away token disables routing without an RNG draw.")
+    tread_start_block: int = Field(default=TRAINING_DEFAULTS["tread_start_block"], description="Inclusive first trunk block in the routed span. Iris requires nonnegative integer bounds with start < end and start below the trunk depth.")
+    tread_end_block: int = Field(default=TRAINING_DEFAULTS["tread_end_block"], description="Exclusive last trunk block in the routed span. Iris caps this bound at its trunk depth; routed tokens are restored immediately after the last routed block.")
+    # Patch-trunk dropout is training-only; pixel refinement always executes.
+    block_skip_rate: float = Field(default=TRAINING_DEFAULTS["block_skip_rate"], description="Training-only stochastic depth for native Anima and Iris. Eligible block residuals are scaled by 1/(1-rate); rates above 0.35 are capped. Iris applies dropout to its patch trunk only and keeps every pixel block. Iris Standard and LLLite Control share the base drop mask; TREAD spans are protected. Native topology only; Block Swap requires CUDA, checkpoint recomputation and the existing fused-update ownership rules. Native Iris region training shares one mask across all regions and Control branches, including seam replay. Sampling runs every block.")
+    block_skip_protect_start: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_start"], description="Inclusive start of the protected trunk-block span. Protected blocks always execute without residual scaling; the span is clamped to the trunk depth.")
+    block_skip_protect_end: int = Field(default=TRAINING_DEFAULTS["block_skip_protect_end"], description="Exclusive end of the protected trunk-block span. Iris requires nonnegative integer bounds with start <= end. Blocks outside the clamped span are eligible for dropout.")
+    # Detached span residuals keep gradients inside the middle trunk.
+    blockskip_enable: bool = Field(default=TRAINING_DEFAULTS["blockskip_enable"], description="DiT-BlockSkip (arXiv 2603.20755) — training-only MEMORY-REDUCTION for\nLoRA and full fine-tune training (Anima, LTX-2.3 and native Iris). Skips the first blockskip_front\nand last blockskip_back transformer blocks; only the unskipped middle\ntrunk blocks receive gradients. Adapter/parameter ownership stays\nunchanged. Each step, a no_grad full forward captures\nthe skipped spans' residual features (Delta = span input->output), which\nare re-added during the gradient forward so backprop flows only through\nthe middle blocks — eliminating the skipped blocks' backward-activation\nmemory. Skipped parameters remain in optimizer groups but receive no gradient.\nSupported for LoRA, full fine-tune and native Iris Standard/LLLite\nControl. ReLoRA and other ControlNet architectures are unsupported.\nMutually exclusive with tread_enable and block_skip_rate. Block Swap is\nsupported only for native Iris with region training enabled, a conventional\nCPU-capable optimizer and zero optimizer groups; host gradients preserve\nfixed weights through the folded full pass and middle replay. Other\nBlock Swap combinations remain refused. Iris folds both image and text\nstreams, replays middle dropout randomness and keeps pixel refinement\ntrainable. Native Iris supports region training; residual/hybrid folded\ntopology remains refused. REPA captures\nmust lie in the middle. Iris Control shares the folded base/branch span.\nDefault off.\n")
     blockskip_front: int = TRAINING_DEFAULTS["blockskip_front"]
     blockskip_back: int = TRAINING_DEFAULTS["blockskip_back"]
     # Resolution curriculum (low-res warmup then switch to target) — training-only, arch-agnostic.
@@ -15578,23 +15630,20 @@ class TrainingRunCreateRequest(BaseModel):
     # Anima Phase D memory optimisations.
     cpu_offload_checkpointing: bool = TRAINING_DEFAULTS["cpu_offload_checkpointing"]
     async_cpu_offload_checkpointing: bool = TRAINING_DEFAULTS["async_cpu_offload_checkpointing"]
-    fp8_base_dtype: Optional[str] = TRAINING_DEFAULTS["fp8_base_dtype"]
+    fp8_base_dtype: Optional[str] = Field(default=TRAINING_DEFAULTS["fp8_base_dtype"], description="Optional frozen-base FP8 conversion. Iris LoRA supports fp8_e4m3fn/fp8_e5m2, preserves shared-core aliases, saves newly converted generation bases in the run directory and reuses matching packed inputs. Iris full-parameter runs ignore this setting with a warning. An incompatible already-packed base is refused.")
     # MiniMax-H3 only: weight of the audio half of its joint objective. `ge=0`
     # matches openapi's `minimum: 0.0` and is not cosmetic -- a negative weight
     # would INVERT the audio gradient, training the audio head away from its
     # target while the video half trains toward it.
     audio_loss_weight: float = Field(TRAINING_DEFAULTS["audio_loss_weight"], ge=0.0)
-    # torch.compile (opt-in DiT training acceleration). "off" (default) |
-    # "default" | "reduce-overhead" | "max-autotune-no-cudagraphs". Gated to
-    # DiT full-parameter FT; skipped for LoRA / block swap; falls back to eager
-    # on Inductor failure. See api/param_defaults.py for semantics.
-    torch_compile: str = TRAINING_DEFAULTS["torch_compile"]
+    # Setup/forward fallback leaves AOT backward failures visible.
+    torch_compile: Literal["off", "default", "reduce-overhead", "max-autotune", "max-autotune-no-cudagraphs"] = TRAINING_DEFAULTS["torch_compile"]
     torch_compile_dynamic: Optional[bool] = TRAINING_DEFAULTS["torch_compile_dynamic"]
 
     # Online Danbooru augmentation (image-generation). SSOT: TRAINING_DEFAULTS.
     # No vocabulary expansion (diffusion text conditioning is open-vocab);
     # interrupt-batch injection of extra Danbooru images only.
-    danbooru_aug_enable: bool = TRAINING_DEFAULTS["danbooru_aug_enable"]
+    danbooru_aug_enable: bool = Field(default=TRAINING_DEFAULTS["danbooru_aug_enable"], description='Online image batch injection. Iris native RGB Full/LoRA and Control training resolves latent_encoding_mode to onthefly_gpu, so injected images remain active when a saved recipe carries a latent cache mode. Native Iris Control supports generated preprocessing or outpaint from the injected source. Paired-only Control without a selected processor is refused before loading.')
     danbooru_aug_queries: str = TRAINING_DEFAULTS["danbooru_aug_queries"]
     danbooru_aug_weight_static: float = TRAINING_DEFAULTS["danbooru_aug_weight_static"]
     danbooru_aug_deficiency_enable: bool = TRAINING_DEFAULTS["danbooru_aug_deficiency_enable"]
@@ -15643,7 +15692,7 @@ class TrainingRunCreateRequest(BaseModel):
     output_dtype: str = "fp32"  # fp32, fp16, bf16, fp8_e4m3fn, fp8_e5m2 (output latent dtype)
     vae_dtype: str = "fp16"  # VAE-specific dtype (SDXL VAE works fine with fp16)
     mixed_precision: bool = True  # Enable mixed precision training (autocast)
-    use_flash_attention: bool = False  # DEPRECATED compat mirror of attention_backend (see below)
+    use_flash_attention: bool = TRAINING_DEFAULTS["use_flash_attention"]
     # Attention backend selector for training (single source of truth: param_defaults).
     # "native" (SDPA) | "flash" (FlashAttention). "sage" is inference-only (no backward
     # kernel) and is refused/downgraded to native by resolve_backend at every training hook.
@@ -15667,12 +15716,12 @@ class TrainingRunCreateRequest(BaseModel):
     text_encoding_prefetch_depth: int = TRAINING_DEFAULTS["text_encoding_prefetch_depth"]
 
     # Latent encoding settings
-    latent_encoding_mode: str = "swap_onthefly"  # "swap_onthefly", "pre_encoded_cache", "onthefly_gpu"
-    latent_encoding_swap_interval: int = 256  # Swap interval for swap_onthefly mode
+    latent_encoding_mode: str = Field(default=TRAINING_DEFAULTS["latent_encoding_mode"], description='Image encoding strategy. Native Iris Full/LoRA and Control resolve saved swap_onthefly and pre_encoded_cache modes to onthefly_gpu RGB processing without a VAE latent disk cache. Native Control reuses the target image transforms for aligned conditions. Other architectures retain their latent encoding behavior.')
+    latent_encoding_swap_interval: int = Field(default=TRAINING_DEFAULTS["latent_encoding_swap_interval"], description="VAE swap buffer interval. Native Iris uses on-the-fly RGB processing, so this saved setting is unused.")
 
     # Block Swap settings (training VRAM optimization)
-    blocks_to_swap: int = 0  # Number of transformer blocks to swap (0 to disable)
-    use_pinned_memory: bool = False  # Use CUDA pinned memory for faster transfer
+    blocks_to_swap: int = Field(default=TRAINING_DEFAULTS["blocks_to_swap"], description='Number of transformer layers streamed between CPU and GPU during training. Iris counts trunk blocks followed by Pixel-head blocks (0 through 27 for the official 24+4 layout). Its shared modulation cores remain resident. Iris requires CUDA and gradient checkpointing; shared fused-update restrictions apply. Native Iris Control streams the frozen base; Standard also streams its independent branch; native/residual Standard requires fused optimizer groups or a fused-backward optimizer outside region training, while hybrid Standard uses conventional host accumulation. With region training enabled, native/residual Full/LoRA and Standard/LLLite instead require a conventional CPU-capable optimizer and zero groups; streamed gradients accumulate on CPU before the ordinary update, including token-threshold full-frame fallback. This uses additional host memory and blocking transfers; physical CUDA acceptance is pending. LLLite keeps its adapter parameters resident and supports a regular optimizer with zero groups. Native Control sampling preserves mutable CPU masters. Hybrid Iris uses host gradient accumulation for full-frame or region execution with conventional CPU-capable optimizers and zero groups; encoder replay/ReLoRA/fused updates remain refused. SenseNova accepts 0 through 41 and uses branch-aware slots: the understanding and generation halves of the same physical layer are independent transfer keys. It requires gradient checkpointing when non-zero. With SenseNova LoRA only frozen base weights are streamed; full fine-tuning writes updated weights back to their CPU masters.')
+    use_pinned_memory: bool = Field(default=TRAINING_DEFAULTS["use_pinned_memory"], description="Request pinned host buffers for block swap, including Iris trunk and Pixel-head blocks. Effective only when block swap is active; allocation may fall back to unpinned buffers. Separate from optimizer_state_host_resident.")
     sensenova_mot_phase_eviction: bool = TRAINING_DEFAULTS["sensenova_mot_phase_eviction"]
     # SenseNova full fine-tune only: split the backward at the prefix KV cache so
     # a TRAINED understanding half can still be evicted. Carried here rather than
@@ -15787,17 +15836,21 @@ class TrainingRunCreateRequest(BaseModel):
         return value
     block_swap_h2d_only: bool = TRAINING_DEFAULTS["block_swap_h2d_only"]  # FLUX.2 LoRA: H2D-only swap (no device->host of frozen base)
     block_swap_ring_size: int = TRAINING_DEFAULTS["block_swap_ring_size"]  # GPU weight-buffer ring slots (>=1)
-    num_optimizer_groups: int = 0  # Number of optimizer groups for fused optimizer (0 to disable, recommended 4-10)
+    num_optimizer_groups: int = Field(default=TRAINING_DEFAULTS["num_optimizer_groups"], description="Fused optimizer group count. Iris requires Block Swap and at least one group per streamed block plus one resident group. Groups never span streamed blocks, and unused parameters do not delay their updates. Native Iris Standard Control separates resident weights and streamed branch blocks; frozen base parameters are excluded. Native LLLite groups contain only its resident adapter parameters. Zero selects the architecture's ordinary or per-parameter fused route.")
 
     # Per-bucket activation offload dispatcher (proactive, OOM-detection-free)
     activation_dispatch_enable: bool = TRAINING_DEFAULTS["activation_dispatch_enable"]
     activation_dispatch_allow_batch_reduction: bool = TRAINING_DEFAULTS[
         "activation_dispatch_allow_batch_reduction"
     ]
-    activation_dispatch_margin_gb: float = TRAINING_DEFAULTS["activation_dispatch_margin_gb"]
-    activation_dispatch_seed_coef: float = TRAINING_DEFAULTS["activation_dispatch_seed_coef"]
-    activation_dispatch_residual_frac: float = TRAINING_DEFAULTS["activation_dispatch_residual_frac"]
-    activation_dispatch_threshold_mb: int = TRAINING_DEFAULTS["activation_dispatch_threshold_mb"]
+    activation_dispatch_margin_gb: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_margin_gb"], ge=0, allow_inf_nan=False,
+        description='Finite nonnegative safety headroom (GB) kept free when deciding offload, to avoid driver spill')
+    activation_dispatch_seed_coef: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_seed_coef"], ge=0, allow_inf_nan=False,
+        description='Finite nonnegative initial GB per workload cell used to predict unseen buckets, refined by online calibration. Iris uses RGB pixels rather than VAE latents.')
+    activation_dispatch_residual_frac: float = Field(default=TRAINING_DEFAULTS["activation_dispatch_residual_frac"], ge=0, le=1, allow_inf_nan=False,
+        description='Finite initial resident activation fraction in [0,1], superseded by measured offload calibration.')
+    activation_dispatch_threshold_mb: int = Field(default=TRAINING_DEFAULTS["activation_dispatch_threshold_mb"], ge=0,
+        description='Nonnegative integer minimum saved-tensor size (MB) to offload to CPU. Zero includes every otherwise eligible tensor.')
     activation_offload_transfer_mode: Literal["sync", "async"] = TRAINING_DEFAULTS[
         "activation_offload_transfer_mode"
     ]
@@ -15809,14 +15862,21 @@ class TrainingRunCreateRequest(BaseModel):
     dit_gradient_checkpointing_policy: Literal["prefix", "token_grid"] = TRAINING_DEFAULTS[
         "dit_gradient_checkpointing_policy"]
     dit_gradient_checkpointing_blocks: Optional[int] = Field(
-        default=TRAINING_DEFAULTS["dit_gradient_checkpointing_blocks"], ge=0
+        default=TRAINING_DEFAULTS["dit_gradient_checkpointing_blocks"], ge=0,
+        description='Optional checkpointed transformer-block count for architectures that declare partial DiT checkpoint support. Null selects the architecture policy; validation against the actual depth occurs before training begins. Ming applies this count to main-stream blocks only; its refiners follow the global gradient_checkpointing switch. Iris applies the count to its patch trunk only; pixel blocks follow the global switch, and swapped trunk blocks remain checkpointed regardless of the prefix.'
     )
     dit_partition_gradient_checkpointing_blocks: Optional[int] = Field(
         default=TRAINING_DEFAULTS["dit_partition_gradient_checkpointing_blocks"], ge=0
     )
-    dit_rewiring_mode: Literal["inherit", "configure"] = TRAINING_DEFAULTS["dit_rewiring_mode"]
+    dit_rewiring_mode: Literal["inherit", "configure"] = Field(default=TRAINING_DEFAULTS["dit_rewiring_mode"], description='Inherit the checkpoint topology, or configure a new residual U-Net. Supported architectures are reported by /schema/dit-rewiring runtime_architectures. Iris-3B exposes a main text-prefix/image-tail trunk and a pixel stream whose tokens own all pixels in each patch. Both use the image patch grid. Iris Full and LoRA support residual/hybrid structures, including RGB region and global-summary training; full-frame and region REPA are supported. Iris Standard/LLLite Control inherits saved structures and accepts matching explicit inherited specs; create and save a new Full base before Control training. Hybrid Iris full-frame/region Block Swap supports Full/LoRA and Standard/LLLite Control with conventional backward and zero optimizer groups; encoder replay and token/block skipping remain refused. SenseNova residual training requires batch_size 1. Resume requires the same topology. Incompatible with token/block skipping and positive stochastic block dropout. Ming-Image 0.1 supports combined partition/global-adapter training; feature compatibility is validated against the detected base architecture.')
     dit_structure_transition: bool = TRAINING_DEFAULTS["dit_structure_transition"]
     dit_rewiring_spec: Optional[Dict[str, Any]] = TRAINING_DEFAULTS["dit_rewiring_spec"]
+
+    @field_validator("sample_prompts", mode="before")
+    @classmethod
+    def _sample_prompt_types(cls, value):
+        from api.training_sample_images import validate_sample_prompts
+        return validate_sample_prompts(value)
 
     @field_validator("dit_rewiring_spec")
     @classmethod
@@ -15828,21 +15888,54 @@ class TrainingRunCreateRequest(BaseModel):
 
     @model_validator(mode="after")
     def _rewiring_training_method_valid(self):
+        if "use_flash_attention" in self.model_fields_set and (
+                "attention_backend" not in self.model_fields_set or self.attention_backend is None):
+            self.attention_backend = "flash" if self.use_flash_attention else TRAINING_DEFAULTS["attention_backend"]
+        if self.attention_backend is not None:
+            from core.attention.config import normalize_backend
+            self.use_flash_attention = normalize_backend(self.attention_backend) != "native"
         from core.training.training_config import _detect_arch
         architecture = _detect_arch(self.base_model_path)
         if self.dit_structure_transition and self.training_method != "full_finetune":
             raise ValueError("DiT structure transitions require full_finetune")
+        if any(prompt.get("reference_image_paths") for prompt in self.sample_prompts):
+            if architecture != "iris_3b" or self.training_method not in ("full_finetune", "lora", "relora", "controlnet") or not self.use_reference_images:
+                raise ValueError("Ordered sample reference images require Iris reference-conditioned full_finetune, lora, relora or controlnet")
+        if architecture == "iris_3b":
+            from core.models.iris_3b.training_contract import validate_training_options
+            validate_training_options(self.model_dump(exclude_unset=True))
+            if self.base_model_path and Path(self.base_model_path).exists():
+                from core.models.iris_3b.partition_global import preflight_configuration
+                preflight_configuration(self.base_model_path,self.model_dump(exclude_unset=True),method=self.training_method)
+            if self.blockskip_enable:
+                from core.models.iris_3b.blockskip import validate as validate_blockskip
+                from core.models.iris_3b.loader import inspect_package
+                validate_blockskip(self.model_dump(exclude_unset=True),inspect_package(self.base_model_path)[0].model.depth)
+            from core.models.iris_3b.checkpointing import block_limit
+            if block_limit(self.model_dump()) is not None:
+                from core.models.iris_3b.loader import inspect_package
+                block_limit(self.model_dump(),inspect_package(self.base_model_path)[0].model.depth)
+            from core.models.iris_3b.partition_training import config_value
+            limit=config_value(self.model_dump(exclude_unset=True),"gradient_checkpointing_blocks")
+            if limit is not None:
+                from core.models.iris_3b.loader import inspect_package
+                if limit>inspect_package(self.base_model_path)[0].model.depth:
+                    raise ValueError("Iris partition checkpoint depth exceeds trunk depth")
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
-            if self.training_method not in {"lora", "full_finetune"}:
+            if architecture == "iris_3b" and self.training_method == "controlnet" and self.dit_rewiring_mode == "configure":
+                raise ValueError("Iris Control requires inherited topology; save a new Full base before Control training")
+            inherited_iris_control = (architecture == "iris_3b" and self.training_method == "controlnet"
+                                      and self.dit_rewiring_mode == "inherit")
+            if self.training_method not in {"lora", "full_finetune"} and not inherited_iris_control:
                 raise ValueError("Residual rewiring currently supports lora and full_finetune training")
             from core.rewiring.training import validate_training_features
-            validate_training_features(self.model_dump(), architecture)
+            validate_training_features(self.model_dump(exclude_unset=architecture == "iris_3b"), architecture)
         return self
 
-    dit_partition_training_enabled: bool = TRAINING_DEFAULTS["dit_partition_training_enabled"]
+    dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Native Iris Standard/LLLite Control also supports aligned condition fields, ring-weighted outpaint maps and full-image loss normalization. Control outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame. Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused. Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual/hybrid Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap supports full-frame and region training through host gradient accumulation with a conventional CPU-capable optimizer (including non-fused Adafactor) and zero optimizer groups; encoder replay, ReLoRA and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.')
     dit_partition_mode: Literal["fixed", "token_threshold"] = TRAINING_DEFAULTS["dit_partition_mode"]
     dit_partition_fixed_count: Literal[2, 4] = TRAINING_DEFAULTS["dit_partition_fixed_count"]
     dit_partition_full_frame_max_tokens: int = Field(
@@ -15859,9 +15952,7 @@ class TrainingRunCreateRequest(BaseModel):
     )
     dit_partition_seed: int = TRAINING_DEFAULTS["dit_partition_seed"]
     dit_partition_profile: bool = TRAINING_DEFAULTS["dit_partition_profile"]
-    dit_partition_global_adapter_enabled: bool = TRAINING_DEFAULTS[
-        "dit_partition_global_adapter_enabled"
-    ]
+    dit_partition_global_adapter_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"], description="Enable the architecture adapter's full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris trainable summaries require Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. Iris Control reuses existing saved summaries frozen with matching rank/tokens, with or without region training; it cannot introduce new summaries. LoRA on a saved Iris global-summary Full base freezes the original summaries and trains an additive summary payload; generation and resume require matching base summary weight identity. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.")
     dit_partition_global_rank: int = Field(
         default=TRAINING_DEFAULTS["dit_partition_global_rank"], ge=1, le=512
     )
@@ -15885,6 +15976,10 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["qwen_partition_gradient_checkpointing_blocks"], ge=0, le=32
     )
     qwen_partition_profile: Optional[bool] = TRAINING_DEFAULTS["qwen_partition_profile"]
+    iris_reference_max_tokens: Optional[int] = Field(
+        default=TRAINING_DEFAULTS["iris_reference_max_tokens"], ge=1, strict=True,
+        description="Iris reference token budget; null inherits the bundle or resolves the central native limit. Reference training supports full_finetune, lora, relora or controlnet; dense Vision updates require full_finetune."
+    )
     qwen_full_kv_query_chunk_tokens: int = Field(
         default=TRAINING_DEFAULTS["qwen_full_kv_query_chunk_tokens"], ge=0
     )
@@ -16049,20 +16144,20 @@ class TrainingRunCreateRequest(BaseModel):
     stratified_timesteps: bool = TRAINING_DEFAULTS["stratified_timesteps"]
     # Diagnostic: cosine between the noisy-half and clean-half gradients
     grad_timestep_cosine_probe: bool = TRAINING_DEFAULTS["grad_timestep_cosine_probe"]
-    grad_timestep_cosine_sketch_dim: int = TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"]
+    grad_timestep_cosine_sketch_dim: int = Field(TRAINING_DEFAULTS["grad_timestep_cosine_sketch_dim"], ge=1, le=64)
     trajectory_blend_alpha: float = Field(
         default=TRAINING_DEFAULTS["trajectory_blend_alpha"], ge=0.0, le=1.0)
     timestep_sampling: Optional[Dict[str, Any]] = None  # Timestep sampling config (distribution, min/max)
 
     # Regularization settings (prevent overbaking)
-    regularization_type: Optional[str] = None  # "snr", "energy", or None
-    snr_regularization_weight: float = 0.1
-    snr_timestep_adaptive: bool = True
-    snr_penalty_mode: str = "relu"
-    energy_regularization_weight: float = 0.05
-    energy_timestep_adaptive: bool = True
-    energy_penalty_mode: str = "abs"
-    energy_normalize_by_pixels: bool = True
+    regularization_type: Optional[Literal["none", "snr", "energy", "both"]] = TRAINING_DEFAULTS["regularization_type"]
+    snr_regularization_weight: float = Field(default=TRAINING_DEFAULTS["snr_regularization_weight"], ge=0, allow_inf_nan=False)
+    snr_timestep_adaptive: bool = TRAINING_DEFAULTS["snr_timestep_adaptive"]
+    snr_penalty_mode: Literal["relu", "abs"] = TRAINING_DEFAULTS["snr_penalty_mode"]
+    energy_regularization_weight: float = Field(default=TRAINING_DEFAULTS["energy_regularization_weight"], ge=0, allow_inf_nan=False)
+    energy_timestep_adaptive: bool = TRAINING_DEFAULTS["energy_timestep_adaptive"]
+    energy_penalty_mode: Literal["under", "abs"] = TRAINING_DEFAULTS["energy_penalty_mode"]
+    energy_normalize_by_pixels: bool = TRAINING_DEFAULTS["energy_normalize_by_pixels"]
 
     # Sample generation parameters
     sample_width: int = TRAINING_DEFAULTS["sample_width"]
@@ -16098,9 +16193,14 @@ class TrainingRunCreateRequest(BaseModel):
     ]
 
     # Unified Training Framework (Phase 2)
-    noise_process: str = "auto"  # "auto", "ddpm", "flow"
-    prediction_target: str = "auto"  # "auto", "epsilon", "velocity", "sample"
-    strict_validation: bool = False  # Abort training if mismatch detected
+    noise_process: str = Field(default=TRAINING_DEFAULTS["noise_process"],
+        description="Iris-3B accepts auto or flow only; incompatible objectives are rejected before model weights load.",
+        json_schema_extra={"example": "auto"})
+    prediction_target: str = Field(default=TRAINING_DEFAULTS["prediction_target"],
+        description="Iris-3B accepts auto or velocity only, matching its native RGB flow objective.",
+        json_schema_extra={"example": "auto"})
+    strict_validation: bool = Field(default=TRAINING_DEFAULTS["strict_validation"],
+        description="Controls generic mismatch validation; does not allow unsupported Iris-3B noise or prediction objectives.")
     sdxl_micro_conditioning: bool = TRAINING_DEFAULTS["sdxl_micro_conditioning"]
     # VAE swap (arch-independent; full fine-tune only). sdxl_vae_type below is a
     # read-only alias kept so an existing run's config still loads.
@@ -16159,20 +16259,25 @@ class TrainingRunCreateRequest(BaseModel):
     # Reference image conditioning (FLUX.2, SenseNova, or SD/SDXL with SigLIP2 VE)
     use_reference_images: bool = False
 
-    # SigLIP2 Vision Encoder
-    vision_encoder_path: Optional[str] = None  # Path to SigLIP2 vision encoder safetensors
+    # Architecture-specific Vision source
+    vision_encoder_path: Optional[str] = Field(TRAINING_DEFAULTS["vision_encoder_path"], description="SD/SDXL: local SigLIP2 weights. Iris reference training: compatible local Qwen3-VL directory supplying Vision weights only; decoder, tokenizer and conditioning recipe are retained. Requires use_reference_images=true. Full resume retains checkpoint Vision weights and validates source compatibility. Frozen adapter/Control resume requires matching Vision weight identity.")
     train_vision_encoder: bool = False  # Train vision encoder weights
     vision_encoder_lr: Optional[float] = Field(default=None, ge=0)  # Learning rate for vision encoder (defaults to text_encoder_lr)
-    gradient_routing_ve: bool = False  # Block TE gradient when batch has reference images
+    gradient_routing_ve: bool = Field(default=TRAINING_DEFAULTS["gradient_routing_ve"], description=(
+        "Block text-encoder parameter gradients for batches with active reference images. "
+        "Iris requires use_reference_images and preserves Vision and RGB-model gradients through the Qwen decoder; "
+        "decoder checkpoint recomputation is bypassed for those forwards. "
+        "CFG-null batches without active images retain normal decoder learning. "
+        "Changing this policy is refused on reference checkpoint resume."))
 
     # Parameter change tracking
-    param_tracking: bool = False  # Track per-component parameter change norms
+    param_tracking: bool = Field(default=TRAINING_DEFAULTS["param_tracking"], description="Track trainable component update norms and cumulative drift on CPU. Iris Control tracks its Control branch and any trainable decoder; branch metrics use dedicated extra series rather than frozen RGB-base columns.")
     param_tracking_interval: int = Field(
         default=TRAINING_DEFAULTS["param_tracking_interval"], ge=1
     )  # Compute tracking every N steps
 
     # Priority training
-    priority_training: Optional[Dict[str, Any]] = None  # Inline priority training config
+    priority_training: Optional[Dict[str, Any]] = Field(default=TRAINING_DEFAULTS["priority_training"], description="Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.")
     concept_batch_order: ConceptBatchOrderRequest = Field(default_factory=ConceptBatchOrderRequest)
 
     @model_validator(mode="after")
@@ -16208,7 +16313,7 @@ class TrainingRunCreateRequest(BaseModel):
     relora_merge_unit: str = "steps"  # "steps" or "epochs"
     restart_warmup_steps: int = 100  # Warmup steps after each merge cycle
     optimizer_reset_strategy: str = "full_reset"  # "full_reset", "magnitude_pruning", "random_pruning"
-    optimizer_pruning_ratio: float = 0.9  # Pruning ratio for pruning strategies (0.0-1.0)
+    optimizer_pruning_ratio: float = Field(default=TRAINING_DEFAULTS["optimizer_pruning_ratio"], ge=0, le=1, allow_inf_nan=False, description="ReLoRA moment pruning fraction. Zero preserves moments; one clears them. Magnitude ties at the threshold are removed, so the exact removed count may differ from the requested fraction. Unused with full_reset.")
 
     # ControlNet-specific parameters
     controlnet_type: str = "standard"  # "standard" (diffusers ControlNetModel) or "lllite" (sd-scripts compatible)
@@ -16216,7 +16321,7 @@ class TrainingRunCreateRequest(BaseModel):
     controlnet_init_from_unet: bool = True  # Initialize ControlNet from base UNet weights (standard only)
     lllite_conditioning_channels: int = 32  # Conditioning channels for LLLite
     lllite_rank: int = 64  # Rank for LLLite linear layers
-    condition_preprocessors: Optional[List[str]] = None  # controlnet-aux preprocessor types (e.g., ["canny", "hed"])
+    condition_preprocessors: Optional[List[str]] = Field(default=TRAINING_DEFAULTS["condition_preprocessors"], description='Native Iris accepts canonical names from /controlnet/preprocessors. Paired references take priority; generated conditions process the full RGB source and then resize to the target. Multiple choices are selected deterministically per run seed, epoch and image identity. Outpaint cannot combine with generated preprocessing. Online injected Control images require a selected processor and derive conditions from the same source as their targets; pre_generate caches new sources on first use.')
     condition_cache_mode: str = "on_the_fly"  # "pre_generate" or "on_the_fly"
     # Outpaint-native conditioning (PART B)
     conditioning_mode: str = "preprocessor"  # "preprocessor" (default) or "outpaint"
@@ -16228,7 +16333,7 @@ class TrainingRunCreateRequest(BaseModel):
     outpaint_known_loss_weight: float = Field(0.3, ge=0.0, lt=0.5)  # Loss weight applied to the known (non-outpainted) region; must stay below the gen-mask threshold (0.5)
     outpaint_seam_loss_boost: float = 0.0  # Additional loss weight applied at the known/unknown seam
     outpaint_seam_ring_width: int = Field(TRAINING_DEFAULTS["outpaint_seam_ring_width"], ge=1, le=2)  # Number of seam rings the boost covers (1 = current 1-cell ring, 2 adds a second ring at half the boost increment)
-    outpaint_seam_grad_lambda: float = Field(TRAINING_DEFAULTS["outpaint_seam_grad_lambda"], ge=0.0)  # Weight of the cross-seam error-continuity term (native prediction space); 0.0 disables it
+    outpaint_seam_grad_lambda: float = Field(default=TRAINING_DEFAULTS["outpaint_seam_grad_lambda"], ge=0.0, description='Outpaint conditioning: weight of the cross-seam prediction-error continuity term, computed on the native prediction (model output minus target) across known/generate boundary pairs and added to the per-sample loss before Min-SNR weighting. 0.0 (default) disables the term entirely. Native Iris region training includes seams across partition boundaries; a nonzero weight adds a second forward pass per region.')
     outpaint_loss_normalize: bool = TRAINING_DEFAULTS["outpaint_loss_normalize"]  # Divide each sample's weighted loss by its mean weight (decouples loss scale from rect area)
     outpaint_edge_feather_min_px: float = Field(TRAINING_DEFAULTS["outpaint_edge_feather_min_px"], ge=0.0)  # Minimum per-sample randomized crop_mask conditioning edge-softness (canvas px); 0/0 range disables (razor-sharp, current behavior)
     outpaint_edge_feather_max_px: float = Field(TRAINING_DEFAULTS["outpaint_edge_feather_max_px"], ge=0.0)  # Maximum per-sample randomized crop_mask conditioning edge-softness (canvas px)
@@ -16375,7 +16480,7 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
     from core.training.training_config import _detect_arch
 
     arch = _detect_arch(request.base_model_path)
-    if arch not in {"qwen_image_21", "anima", "ming_image_01"}:
+    if arch not in {"qwen_image_21", "anima", "ming_image_01", "iris_3b"}:
         raise HTTPException(
             status_code=400,
             detail=f"train_adapter/adapter_lr are not supported for {arch}",
@@ -16393,6 +16498,10 @@ def _check_adapter_params(request: "TrainingRunCreateRequest") -> None:
         if (arch == "qwen_image_21" and request.training_method == "full_finetune"
                 and request.train_text_encoder):
             return
+        if arch == "iris_3b" and (request.train_text_encoder or
+                (request.training_method == "full_finetune" and request.use_reference_images
+                 and request.train_vision_encoder)):
+            return
         raise HTTPException(
             status_code=400,
             detail="adapter-only training requires train_adapter=true",
@@ -16408,18 +16517,18 @@ def _check_qwen_full_finetune_params(request: "TrainingRunCreateRequest") -> Non
 
     arch = _detect_arch(request.base_model_path)
     if request.full_finetune_dequantize_int8_base and (
-        arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "iris_3b"} or request.training_method != "full_finetune"
     ):
         raise HTTPException(
             status_code=400,
-            detail="full_finetune_dequantize_int8_base requires Qwen-Image 2.1 or Ming full fine-tuning",
+            detail="full_finetune_dequantize_int8_base requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
         )
     if request.training_export_format == "int8_convrot" and (
-        arch not in {"qwen_image_21", "ming_image_01"} or request.training_method != "full_finetune"
+        arch not in {"qwen_image_21", "ming_image_01", "iris_3b"} or request.training_method != "full_finetune"
     ):
         raise HTTPException(
             status_code=400,
-            detail="INT8 ConvRot training export requires Qwen-Image 2.1 or Ming full fine-tuning",
+            detail="INT8 ConvRot training export requires Qwen-Image 2.1, Ming or Iris full fine-tuning",
         )
     if arch == "qwen_image_21" and request.train_text_encoder \
             and request.training_method != "full_finetune":
@@ -16537,18 +16646,12 @@ async def create_training_run(
 
         resume_from_checkpoint = request.resume_from_checkpoint
 
-        # Resolve temp_img:// references in sample_prompts condition_image_path
-        resolved_sample_prompts = []
-        for sp in (request.sample_prompts or []):
-            prompt_dict = dict(sp) if not isinstance(sp, dict) else sp.copy()
-            cip = prompt_dict.get("condition_image_path", "")
-            if cip and cip.startswith("temp_img://"):
-                try:
-                    prompt_dict["condition_image_path"] = resolve_temp_image_path(cip, TEMP_DIR)
-                except TempImageRefError as exc:
-                    print(f"[Training] WARNING: {exc}")
-                    prompt_dict["condition_image_path"] = ""
-            resolved_sample_prompts.append(prompt_dict)
+        from api.training_sample_images import resolve_training_sample_images
+        try:
+            resolved_sample_prompts = resolve_training_sample_images(
+                request.sample_prompts, TEMP_DIR, output_dir_str)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # Calculate total_steps (for the DB column, and for the VAE generator
         # which has no epochs concept of its own). Computed BEFORE the YAML
@@ -16961,6 +17064,11 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "outpaint_loss_normalize": ("network.controlnet",),
     "outpaint_edge_feather_min_px": ("network.controlnet",),
     "outpaint_edge_feather_max_px": ("network.controlnet",),
+    "relora_merge_every": ("network.relora", "merge_every"),
+    "relora_merge_unit": ("network.relora", "merge_unit"),
+    "restart_warmup_steps": ("network.relora",),
+    "optimizer_reset_strategy": ("network.relora",),
+    "optimizer_pruning_ratio": ("network.relora",),
     # train section with renamed key
     "total_steps": ("train", "steps"),
     "learning_rate": ("train", "lr"),
@@ -17003,7 +17111,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
     For each field, looks up the YAML location via _YAML_FIELD_LOCATIONS, falling back
     to process_config.train with the same key name.
 
-    LoRA-only fields are set to None when job != "lora".
+    LoRA fields are retained for lora/relora; ReLoRA settings use network.relora.
     ControlNet-only fields are set to their defaults when job != "controlnet".
 
     Whatever it returns has to validate as a TrainingRunCreateRequest -- that is
@@ -17035,6 +17143,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
         "sample": sample_section,
         "network": network,
         "network.controlnet": cn_network,
+        "network.relora": _section(network, "relora"),
         "model": model_section,
     }
 
@@ -17044,7 +17153,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             continue
 
         # LoRA-specific fields are None for non-LoRA jobs
-        if field_name in _LORA_ONLY_FIELDS and job != "lora":
+        if field_name in _LORA_ONLY_FIELDS and job not in ("lora", "relora"):
             result[field_name] = None
             continue
 
@@ -17054,20 +17163,23 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
         # Genuinely required fields have no default; the route fills them.
         if default.__class__.__name__ == "PydanticUndefinedType":
             default = None
+        elif isinstance(default, BaseModel):
+            default = default.model_dump(mode="json")
 
         if field_name in _YAML_FIELD_LOCATIONS:
             spec = _YAML_FIELD_LOCATIONS[field_name]
             section_path = spec[0]
             yaml_key = spec[1] if len(spec) > 1 else field_name
             section_dict = sections.get(section_path, {})
-            value = section_dict.get(yaml_key, default)
+            fallback=train.get(field_name,default) if section_path=="network.relora" else default
+            value = section_dict.get(yaml_key, fallback)
         else:
             # Default: look up in train section with same name
             value = train.get(field_name, default)
 
         if field_name == "concept_batch_order" and isinstance(value, dict):
             # Legacy recipes omit exposure fields; preserve every saved value.
-            value = {**default.model_dump(), **value}
+            value = {**default, **value}
 
         if field_name.startswith("guidance_loss_") and field_name not in train:
             legacy_value = train.get("qwen_" + field_name)
@@ -17240,18 +17352,12 @@ async def update_training_run(
         _check_qwen_full_finetune_params(request)
         _check_timestep_sampling(request)
 
-        # Resolve temp_img:// references in sample_prompts condition_image_path
-        resolved_sample_prompts = []
-        for sp in (request.sample_prompts or []):
-            prompt_dict = dict(sp) if not isinstance(sp, dict) else sp.copy()
-            cip = prompt_dict.get("condition_image_path", "")
-            if cip and cip.startswith("temp_img://"):
-                try:
-                    prompt_dict["condition_image_path"] = resolve_temp_image_path(cip, TEMP_DIR)
-                except TempImageRefError as exc:
-                    print(f"[Training] WARNING: {exc}")
-                    prompt_dict["condition_image_path"] = ""
-            resolved_sample_prompts.append(prompt_dict)
+        from api.training_sample_images import resolve_training_sample_images
+        try:
+            resolved_sample_prompts = resolve_training_sample_images(
+                request.sample_prompts, TEMP_DIR, run.output_dir)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
         # Generate YAML config (same as create)
         config_generator = TrainingConfigGenerator()
@@ -17874,7 +17980,8 @@ async def start_training_run(run_id: int, db: Session = Depends(get_training_db)
                         return
                     print(f"[Training {run_id}] Process failed, updating status")
                     current_run.status = "failed"
-                    current_run.error_message = "Training process exited with error"
+                    if not current_run.error_message:
+                        current_run.error_message = "Training process exited with error"
                     db_session.commit()
                     return
 
@@ -18125,7 +18232,7 @@ async def start_training_export(
     if run.training_method != "full_finetune":
         raise HTTPException(status_code=400, detail="Training export requires full fine-tuning")
     from core.training.training_config import _detect_arch
-    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01"}:
+    if _detect_arch(run.base_model_path) not in {"qwen_image_21", "ming_image_01", "iris_3b"}:
         raise HTTPException(status_code=400, detail="INT8 ConvRot training export is not available for this architecture")
     if run.status not in {"stopped", "completed"} or training_process_manager.is_live(run_id):
         raise HTTPException(status_code=409, detail="Wait until the training process has exited")
@@ -18321,6 +18428,7 @@ async def get_training_status(run_id: int, db: Session = Depends(get_training_db
 
     return {
         "status": run.status,
+        "error_message": run.error_message,
         "progress": run.progress,
         "current_step": run.current_step,
         "total_steps": run.total_steps,
@@ -18437,69 +18545,14 @@ async def get_training_checkpoints(run_id: int, db: Session = Depends(get_traini
 
 @router.get("/training/runs/{run_id}/checkpoints/{checkpoint_filename}")
 async def download_checkpoint(run_id: int, checkpoint_filename: str, db: Session = Depends(get_training_db)):
-    """Download a specific checkpoint file"""
-    from pathlib import Path
-    from fastapi.responses import FileResponse
-    import os
+    """Download a checkpoint or a complete resumable archive."""
+    from starlette.concurrency import run_in_threadpool
+    from api.checkpoint_download import checkpoint_response
 
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
-
-    output_dir = Path(run.output_dir)
-    checkpoint_path = output_dir / checkpoint_filename
-    # VAE-decoder checkpoints are DIRECTORIES under <output_dir>/checkpoints/
-    # (weights + EMA + optimizer + RNG + train_state.json), so the flat
-    # <output_dir>/<name> lookup misses them.
-    if not checkpoint_path.exists():
-        nested = output_dir / "checkpoints" / checkpoint_filename
-        if nested.exists():
-            checkpoint_path = nested
-
-    # Security check: ensure the file is within the output directory
-    try:
-        checkpoint_path = checkpoint_path.resolve()
-        output_dir = output_dir.resolve()
-        if not str(checkpoint_path).startswith(str(output_dir)):
-            raise HTTPException(status_code=403, detail="Access denied")
-    except Exception as e:
-        raise HTTPException(status_code=403, detail="Invalid checkpoint path")
-
-    if not checkpoint_path.exists():
-        raise HTTPException(status_code=404, detail="Checkpoint file not found")
-
-    if checkpoint_path.is_dir():
-        # Directory checkpoint: serve a zip so the frontend needs no special
-        # case (it just downloads whatever the route returns).
-        import shutil
-        import tempfile
-        from starlette.background import BackgroundTask
-
-        tmp_dir = tempfile.mkdtemp(prefix="ckpt_zip_")
-        try:
-            archive = shutil.make_archive(
-                os.path.join(tmp_dir, checkpoint_path.name), "zip",
-                root_dir=str(checkpoint_path))
-        except Exception as e:
-            shutil.rmtree(tmp_dir, ignore_errors=True)
-            raise HTTPException(
-                status_code=500,
-                detail=f"Failed to archive checkpoint directory: {e}")
-        return FileResponse(
-            path=archive,
-            filename=f"{checkpoint_path.name}.zip",
-            media_type="application/zip",
-            background=BackgroundTask(shutil.rmtree, tmp_dir, ignore_errors=True),
-        )
-
-    if not checkpoint_path.is_file():
-        raise HTTPException(status_code=400, detail="Not a file")
-
-    return FileResponse(
-        path=str(checkpoint_path),
-        filename=checkpoint_filename,
-        media_type="application/octet-stream"
-    )
+    return await run_in_threadpool(checkpoint_response, run.output_dir, checkpoint_filename)
 
 @router.get("/training/runs/{run_id}/debug-latents")
 async def get_debug_latents(
@@ -19507,7 +19560,7 @@ class TrainingLiveSampleConfigUpdate(BaseModel):
 
     expected_revision: int = Field(ge=0)
     sample_every: int = Field(ge=0)
-    prompts: List[Dict[str, str]] = Field(min_length=1, max_length=20)
+    prompts: List[Dict[str, Any]] = Field(min_length=1, max_length=20)
     width: int = Field(ge=1, le=8192)
     height: int = Field(ge=1, le=8192)
     sample_steps: int = Field(ge=1, le=500)
@@ -19515,12 +19568,18 @@ class TrainingLiveSampleConfigUpdate(BaseModel):
     guidance_scale: float = Field(ge=0, le=100)
     seed: int = Field(ge=-1)
 
+    @field_validator("prompts", mode="before")
+    @classmethod
+    def _prompt_types(cls, value):
+        from api.training_sample_images import validate_sample_prompts
+        return validate_sample_prompts(value)
+
     @model_validator(mode="after")
     def _check_prompts(self):
         for prompt in self.prompts:
             if not prompt.get("positive", "").strip():
                 raise ValueError("Each sample prompt needs non-empty positive text")
-            if set(prompt) - {"positive", "negative", "condition_image_path", "reference_image_path"}:
+            if set(prompt) - {"positive", "negative", "condition_image_path", "reference_image_path", "reference_image_paths"}:
                 raise ValueError("Unknown sample prompt field")
         return self
 
@@ -19565,7 +19624,12 @@ def _live_sample_section(run):
 def _live_sample_status(run):
     from core.training import training_sample_rpc as rpc
 
-    _, _, config = _live_sample_section(run)
+    document, _, config = _live_sample_section(run)
+    from core.training.training_config import _detect_arch
+    root = document.get("config") or document
+    train = root["process"][0].get("train") or {}
+    references_supported = (getattr(run, "training_method", None) in ("full_finetune", "lora", "relora", "controlnet") and
+        train.get("use_reference_images") is True and _detect_arch(run.base_model_path) == "iris_3b")
     desired = rpc.read_live_config(run.output_dir, run.id)
     applied = rpc.read_live_applied(run.output_dir, run.id)
     desired_revision = int(desired.get("revision", 0)) if desired else 0
@@ -19575,6 +19639,7 @@ def _live_sample_status(run):
     return {
         "run_id": run.id,
         "is_running": running,
+        "reference_images_supported": references_supported,
         "config": config,
         "desired_revision": desired_revision,
         "applied_revision": applied_revision,
@@ -19617,6 +19682,19 @@ async def update_live_training_sample_config(
 
     document, section, _ = _live_sample_section(run)
     values = request.model_dump(exclude={"expected_revision"})
+    if any(prompt.get("reference_image_paths") for prompt in values["prompts"]):
+        from core.training.training_config import _detect_arch
+        root = document.get("config") or document
+        train = root["process"][0].get("train") or {}
+        if (_detect_arch(run.base_model_path) != "iris_3b" or
+                getattr(run, "training_method", None) not in ("full_finetune", "lora", "relora", "controlnet") or
+                train.get("use_reference_images") is not True):
+            raise HTTPException(status_code=400, detail="Ordered sample references require an Iris reference-conditioned Full, LoRA, ReLoRA or Control run")
+    from api.training_sample_images import resolve_training_sample_images
+    try:
+        values["prompts"] = resolve_training_sample_images(values["prompts"], TEMP_DIR, run.output_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     section.update(values)
     new_yaml = yaml.safe_dump(document, sort_keys=False, allow_unicode=True)
     config_path = Path(run.output_dir) / f"{run.run_name}_config.yaml"

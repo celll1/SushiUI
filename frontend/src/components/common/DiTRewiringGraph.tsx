@@ -136,7 +136,7 @@ function StreamGraph({ spec, plan, selected, onSelect, onBoundaryChange, stream 
       return <g key={`conv-${item.id}`}>{([region.start_block, region.end_block]).map((index, side) =>
         <rect key={side} x={x(index) - 4} y={y(level.depth - 0.5) - 4} width={8} height={8} fill="#fb7185">
           <title>{`${item.id}: learned ${side === 0 ? "down" : "up"} ${item.kernel}×${item.kernel} convolution; rank ${item.rank}`}</title>
-        </rect>)}{item.fusion === "full_rank" && <path
+        </rect>)}{(item.fusion === "full_rank" || plan.feature_fusion_workspace?.some(fusion => fusion.id === item.id)) && <path
           d={`M ${x(region.end_block)} ${y(level.depth - 1) + 5} l 6 6 l -6 6 l -6 -6 Z`} fill="#fb923c">
           <title>{`${item.id}: full-rank 1×1 fusion of fine and coarse input/output features; ${3 * (spec.stream_widths[stream.name] ** 2)} added parameters`}</title>
         </path>}</g>;

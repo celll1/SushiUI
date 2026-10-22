@@ -6,9 +6,10 @@ import time
 import uuid
 
 from core.model_state_coordinator import model_state_coordinator, ModelStateBusyError
+
 from core.rewiring.resolution_schedule import initialization_resolutions
 
-INITIALIZER_ARCHITECTURES = ("anima", "qwen_image_21", "ming_image_01")
+INITIALIZER_ARCHITECTURES = ("anima", "qwen_image_21", "ming_image_01", "iris_3b")
 _lock = threading.Lock()
 _job = None
 _thread = None
@@ -43,12 +44,14 @@ def _checked_source(manager, options):
     from core.rewiring.spec import preview_plan
 
     info = manager.current_model_info or {}
+    if info.get("type") == "iris_3b":
+        return _checked_iris_source(manager,options)
     if info.get("type") == "qwen_image_21":
         return _checked_qwen_source(manager,options)
     if info.get("type") == "ming_image_01":
         return _checked_ming_source(manager,options)
     if info.get("type") not in INITIALIZER_ARCHITECTURES:
-        raise ValueError("Hybrid initialization requires a loaded native Anima, Qwen or Ming model")
+        raise ValueError("Hybrid initialization requires a loaded native Anima, Qwen, Ming or Iris model")
     source = Path(options["model_path"]).resolve(strict=True)
     if source != Path(info.get("source") or "").resolve():
         raise ValueError("Initialization source must match the currently loaded model")
@@ -145,7 +148,64 @@ def _checked_qwen_source(manager,options):
     return source,components,spec
 
 
+def _checked_iris_source(manager,options):
+    import torch
+    from safetensors import safe_open
+    from core.models.iris_3b.loader import inspect_package
+    from core.models.iris_3b.residual_unet import validate_topology_identity
+    from core.rewiring.inspect import inspect_model
+    from core.rewiring.initialized_export import validate_output_name
+    from core.rewiring.spec import preview_plan
+    info=manager.current_model_info or {}
+    requested=Path(options["model_path"]).resolve(strict=True)
+    if requested!=Path(info.get("source") or "").resolve():
+        raise ValueError("Initialization source must match the loaded Iris model")
+    cfg,source,prefixed=inspect_package(requested)
+    from core.rewiring.iris_source import inspect_source
+    bundle = inspect_source(source)
+    validate_output_name(options["output_name"])
+    output=source.parent/options["output_name"]
+    if output.exists() or output.is_symlink():
+        raise FileExistsError("Initialization output already exists")
+    inspected=inspect_model(requested)
+    components=manager.iris_3b_components
+    if not components or any(components.get(key) is None for key in ("transformer","text_encoder","config")):
+        raise ValueError("Loaded Iris components are incomplete")
+    model=components["transformer"]
+    if cfg.model!=components["config"].model:
+        raise ValueError("Loaded Iris configuration differs from the source")
+    if (inspected["topology"] is not None or inspected.get("initialization") is not None
+            or getattr(model,"_residual_unet_spec",None) is not None or hasattr(model,"rewiring_modules")):
+        raise ValueError("Initialization requires an unrewired native Iris source")
+    if getattr(model,"_block_offloader",None) is not None or any(p.grad is not None for p in model.parameters()):
+        raise ValueError("Initialization requires resident Iris blocks without existing gradients")
+    prefix="transformer." if prefixed else ""
+    state=model.state_dict()
+    if set(bundle.weight_map)!={prefix+name for name in state}:
+        raise ValueError("Loaded Iris tensor layout differs from source; remove adapters and reload the base")
+    for shard in bundle.weights:
+        with safe_open(str(shard),framework="pt",device="cpu") as handle:
+            for key in handle.keys():
+                value=state[key.removeprefix(prefix)]
+                original=handle.get_tensor(key)
+                if original.shape!=value.shape or not torch.equal(original.to(dtype=value.dtype),value.detach().cpu()):
+                    raise ValueError("Loaded Iris weights differ from source; reload the native base")
+    spec=options["spec"] or inspected["hybrid_default_spec"]
+    if spec is None or spec.get("method")!="hybrid_unet_ssdit":
+        raise ValueError("Iris initialization requires a hybrid U-Net declaration")
+    spec=validate_topology_identity(spec,cfg.model)
+    stride=cfg.model.patch_size
+    if any(side%stride for side in initialization_resolutions(options)):
+        raise ValueError("Iris initialization resolutions must align with its native patch stride")
+    for side in initialization_resolutions(options):
+        preview_plan(spec,side//stride,side//stride)
+    return source,components,spec
+
+
 def execute(components, source, spec, items, options, progress, cancelled):
+    if spec.get("architecture")=="iris_3b":
+        from core.rewiring.iris_initialization import initialize_loaded_iris
+        return initialize_loaded_iris(components,source,spec,items,options,progress,cancelled)
     if spec["architecture"] == "ming_image_01":
         from core.rewiring.ming_initialization import initialize_loaded_ming
         return initialize_loaded_ming(components,source,spec,items,options,progress,cancelled)
@@ -221,7 +281,7 @@ def start(manager, options, items):
                 raise ModelStateBusyError("Hybrid initialization is already running")
             _cancel.clear()
             job_id = uuid.uuid4().hex
-            _job = dict(job_id=job_id,state="queued",model_path=str(source),output_name=options["output_name"],
+            _job = dict(job_id=job_id,state="queued",model_path=str(options.get("model_path",source)),output_name=options["output_name"],
                         stage="queued",completed=0,total=0,units="items",error=None,result=None,
                         started_at=time.time(),finished_at=None)
             snapshot = deepcopy(_job)

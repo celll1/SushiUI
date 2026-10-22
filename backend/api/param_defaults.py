@@ -114,6 +114,17 @@ DIT_HYBRID_INITIALIZATION_DEFAULTS: Dict[str, Any] = {
 }
 
 DIT_REWIRING_PRESETS: Dict[str, Any] = {
+    "iris_3b": {
+        "block_count": 24, "pixel_block_count": 4,
+        "regions": [
+            {"id": "r0", "stream": "main", "parent": None,
+             "start_block": 4, "end_block": 20, "down_factor": [2, 2]},
+            {"id": "r1", "stream": "main", "parent": "r0",
+             "start_block": 10, "end_block": 14, "down_factor": [2, 2]},
+            {"id": "p0", "stream": "pixel", "parent": None,
+             "start_block": 1, "end_block": 3, "down_factor": [2, 2]},
+        ],
+    },
     "yue2": {
         "block_count": 28,
         "regions": [
@@ -571,6 +582,8 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 # Pydantic GenerationParams defaults are aligned to these values.
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
+    "controlnet_images": [],
+    "ref_images": [],
     # Core
     "negative_prompt": "",
     "steps": 20,
@@ -910,6 +923,35 @@ LORA_ITEM_DEFAULTS: Dict[str, Any] = {
     "adapter_type": "auto",
 }
 
+CONTROLNET_ITEM_DEFAULTS: Dict[str, Any] = {
+    "image_base64": None,
+    "strength": 1.0,
+    "start_step": 0,
+    "end_step": 1000,
+    "layer_weights": None,
+    "prompt": None,
+    "is_lllite": False,
+    "is_reference_guide": False,
+    "preprocessor": None,
+    "enable_preprocessor": True,
+    "is_style_transfer": False,
+    "use_input_image": False,
+    "preprocessor_params": None,
+}
+
+
+CONTROLNET_PREPROCESSOR_DEFAULTS: Dict[str, Any] = {
+    "low_threshold": 100,
+    "high_threshold": 200,
+    "down_sampling_rate": 2.0,
+    "sharpness": 1.0,
+    "kernel_size": 15,
+    "blur_strength": None,
+}
+CONTROLNET_PREPROCESSOR_UI_DEFAULTS = CONTROLNET_PREPROCESSOR_DEFAULTS | {"blur_strength": 1.5}
+CONTROLNET_PREVIEW_DEFAULTS = {"native_iris": False}
+
+
 # ---------------------------------------------------------------------------
 # Per-architecture image defaults overlay (SSOT)
 # ---------------------------------------------------------------------------
@@ -922,12 +964,17 @@ LORA_ITEM_DEFAULTS: Dict[str, Any] = {
 # contract as the video routes' `model_fields_set`/`Form(None)` split. Declared
 # Form() defaults stay the base values; the schema documents one stable shape.
 #
-# Scoped to `steps`/`cfg_scale` only: SenseNova's upstream reference operating
+# Architecture-specific image operating points: SenseNova's upstream reference operating
 # point (`SENSENOVA_GENERATION_DEFAULTS` above) is otherwise unused by any
 # route, so every real SenseNova request was served the shared 20/7.0 instead
 # of the documented 50/4.0 -- worse there than on a latent-space arch because
 # SenseNova decodes no VAE to absorb CFG overshoot.
+IRIS_3B_GENERATION_DEFAULTS: Dict[str, Any] = {
+    "steps": 100, "cfg_scale": 3.0, "sampler": "dpmpp_2m",
+}
+
 IMAGE_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
+    "iris_3b": dict(IRIS_3B_GENERATION_DEFAULTS),
     "sensenova": {
         "steps": SENSENOVA_GENERATION_DEFAULTS["steps"],
         "cfg_scale": SENSENOVA_GENERATION_DEFAULTS["cfg_scale"],
@@ -3017,6 +3064,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "qwen_partition_gradient_checkpointing_blocks": None,
     "qwen_partition_profile": None,
     "qwen_full_kv_query_chunk_tokens": 0,
+    "iris_reference_max_tokens": None,
     "qwen_partition_global_adapter_enabled": None,
     "qwen_partition_global_rank": None,
     "qwen_partition_global_tokens": None,
@@ -3241,6 +3289,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Param tracking
     "param_tracking": False,
     "param_tracking_interval": 100,
+    "priority_training": None,
     # ControlNet
     "controlnet_type": "standard",
     "controlnet_pretrained_path": None,
@@ -3462,18 +3511,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Ignored by every other architecture.
     "audio_loss_weight": 1.0,
     # ---- torch.compile (opt-in DiT training acceleration) ----
-    # Wraps the DiT transformer's forward with torch.compile (Inductor) once,
-    # after model/dtype/device + gradient-checkpointing setup, before the loop.
-    # Values:
-    #   "off"                        (default) — eager, no compile
-    #   "default"                    — torch.compile(mode="default")
-    #   "reduce-overhead"            — CUDA-graphs mode (higher VRAM)
-    #   "max-autotune-no-cudagraphs" — autotuned kernels, no CUDA graphs
-    # Gated to DiT archs (transformer is not None) + full-parameter FT;
-    # skipped (with a log warning) for LoRA and when block swap is active
-    # (blocks_to_swap > 0). Any compile/Inductor failure at runtime falls back
-    # to eager. The forward is replaced in-place (module stays the same object),
-    # so state_dict keys remain unprefixed and checkpoint saves are unaffected.
+    # Full-parameter DiT forward only; adapters and Block Swap stay eager.
+    # Setup/forward fallback does not catch AOT backward failures.
     "torch_compile": "off",
     # Dynamic-shape handling for torch.compile. None = auto (Dynamo detects
     # varying shapes and recompiles / promotes to dynamic as needed — best with
@@ -3586,6 +3625,8 @@ def validate_reconstruction_loss_weight(value: Any) -> float:
 # (base_trainer.train) also resolves it when no timestep_sampling is supplied, so
 # non-UI/API callers get the right default too. "_default" is the global fallback.
 TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH: Dict[str, Any] = {
+    "iris_3b": {"distribution": "logit_normal", "mean": 0.0, "std": 1.0,
+                "min_timestep": 0.0, "max_timestep": 1.0},
     "_default": {"distribution": "uniform", "min_timestep": 0.0, "max_timestep": 1.0},
     # MiniT2I: t=1=data convention; mean=-0.8 biases toward the noise side.
     "minit2i": {"distribution": "logit_normal", "mean": -0.8, "std": 0.8,
@@ -3619,6 +3660,9 @@ TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH: Dict[str, Any] = {
 # the common 28/7 values for compatibility; config generation consults this map
 # only when those fields were omitted by the caller.
 TRAINING_SAMPLE_DEFAULTS_BY_ARCH: Dict[str, Dict[str, Any]] = {
+    "iris_3b": {"sample_steps": IRIS_3B_GENERATION_DEFAULTS["steps"],
+                "sample_cfg_scale": IRIS_3B_GENERATION_DEFAULTS["cfg_scale"],
+                "sample_sampler": IRIS_3B_GENERATION_DEFAULTS["sampler"]},
     "_default": {
         "sample_steps": TRAINING_DEFAULTS["sample_steps"],
         "sample_cfg_scale": TRAINING_DEFAULTS["sample_cfg_scale"],
@@ -3736,6 +3780,7 @@ FULL_FINETUNE_TRAIN_TEXT_ENCODER_DEFAULTS_BY_ARCH: Dict[str, bool] = {
     "sensenova": False,
     # H3 aligned Full keeps the caption conditioner frozen.
     "minimax_h3": False,
+    "iris_3b": False,
 }
 
 
@@ -4437,3 +4482,16 @@ DEPTH_CONVERSION_DEFAULTS: Dict[str, Any] = {
     "resume_prefix": "auto", "resume_optimizer": None,
     "resume_ema": None, "resume_state": None, "resume_reset_fitted": True,
 }
+
+IRIS_DOWNSTREAM_DEFAULTS: Dict[str, Any] = {
+    "task": "depth",
+    "max_side": 1024,
+    "scale": 4.0,
+    "color_fix": True,
+    "attention_type": "native",
+    "input_short_side": 512,
+    "input_long_side": 1024,
+}
+
+
+IRIS_REFERENCE_DEFAULTS = {"max_reference_tokens": 4096}

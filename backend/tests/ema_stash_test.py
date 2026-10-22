@@ -1,7 +1,7 @@
 """Live-weight rollback for successful and failed EMA exports."""
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from types import SimpleNamespace,MethodType
 
 import pytest
 import torch
@@ -79,3 +79,32 @@ def test_ema_export_does_not_duplicate_all_live_weights_on_gpu(tmp_path, monkeyp
     assert extra <= 2*parameters[0].numel()*parameters[0].element_size()
     assert all(torch.equal(p, torch.ones_like(p)) for p in parameters)
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize("stored,expected", [(None,7),(3,3)])
+def test_saved_ema_cadence_restores_counter_with_legacy_fallback(tmp_path,stored,expected):
+    parameter=torch.nn.Parameter(torch.ones(4))
+    state={"shadow":{"weight":torch.zeros(4)},"decay":.5}
+    if stored is not None:state['step_counter']=stored
+    torch.save(state,tmp_path/'run_step_000007_ema_state.pt')
+    trainer=SimpleNamespace(use_ema=True,output_dir=tmp_path,run_name='run',log_prefix='test',
+        ema_device='cpu',ema_shadow={'weight':torch.ones(4)},_ema_step_counter=0,
+        _ema_param_order=[('weight',parameter)])
+    trainer._resume_sidecar_path=MethodType(BaseTrainer._resume_sidecar_path,trainer)
+    assert BaseTrainer.load_ema_state(trainer,7)
+    assert trainer._ema_step_counter==expected
+    assert torch.equal(trainer.ema_shadow['weight'],torch.zeros(4))
+
+
+@pytest.mark.parametrize("counter", [-1,True,"2"])
+def test_invalid_ema_counter_does_not_mutate_shadow_or_cadence(tmp_path,counter):
+    parameter=torch.nn.Parameter(torch.ones(4))
+    torch.save({'shadow':{'weight':torch.zeros(4)},'step_counter':counter},
+        tmp_path/'run_step_000007_ema_state.pt')
+    trainer=SimpleNamespace(use_ema=True,output_dir=tmp_path,run_name='run',log_prefix='test',
+        ema_device='cpu',ema_shadow={'weight':torch.ones(4)},_ema_step_counter=0,
+        _ema_param_order=[('weight',parameter)])
+    trainer._resume_sidecar_path=MethodType(BaseTrainer._resume_sidecar_path,trainer)
+    assert not BaseTrainer.load_ema_state(trainer,7)
+    assert trainer._ema_step_counter==0
+    assert torch.equal(trainer.ema_shadow['weight'],torch.ones(4))

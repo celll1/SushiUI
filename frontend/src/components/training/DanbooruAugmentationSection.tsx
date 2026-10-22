@@ -11,11 +11,13 @@ type UpdateParam = <K extends keyof TrainingRunCreateRequest>(
 interface DanbooruAugmentationSectionProps {
   params: TrainingRunCreateRequest;
   updateParam: UpdateParam;
+  notice?: string | null;
 }
 
 export default function DanbooruAugmentationSection({
   params,
   updateParam,
+  notice,
 }: DanbooruAugmentationSectionProps) {
   return (
     <div className="border border-gray-700 rounded p-4 space-y-3">
@@ -29,10 +31,11 @@ export default function DanbooruAugmentationSection({
       </label>
       <p className="text-xs text-gray-500">
         Fetch extra training images from Danbooru during training and inject them as samples
-        (interrupt-batch). No vocabulary expansion. Requires Latent Encoding Mode
+        (interrupt-batch). No vocabulary expansion. Requires an effective Latent Encoding Mode
         swap_onthefly or onthefly_gpu.
       </p>
 
+      {params.danbooru_aug_enable && notice && <p className="text-xs text-blue-300">{notice}</p>}
       {params.danbooru_aug_enable && (
         <div className="space-y-3">
           <div>

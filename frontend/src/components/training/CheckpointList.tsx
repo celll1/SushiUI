@@ -1,6 +1,7 @@
 "use client";
 
 import { Download, FileText } from "lucide-react";
+import { getTrainingCheckpointDownloadUrl } from "@/utils/api";
 
 interface CheckpointListProps {
   checkpoints: string[];
@@ -19,22 +20,14 @@ export default function CheckpointList({ checkpoints, runId }: CheckpointListPro
 
   const getCheckpointInfo = (path: string) => {
     const filename = path.split(/[/\\]/).pop() || path;
-    const stepMatch = filename.match(/step-(\d+)/i);
-    const epochMatch = filename.match(/epoch-(\d+)/i);
+    const stepMatch = filename.match(/step[-_](\d+)/i);
+    const epochMatch = filename.match(/epoch[-_](\d+)/i);
 
     return {
       filename,
       step: stepMatch ? parseInt(stepMatch[1]) : null,
       epoch: epochMatch ? parseInt(epochMatch[1]) : null,
     };
-  };
-
-  const handleDownload = (checkpointPath: string) => {
-    // Download via backend API (assumes checkpoint files are served)
-    const filename = checkpointPath.split(/[/\\]/).pop();
-    const downloadUrl = `/api/training/runs/${runId}/checkpoints/${encodeURIComponent(filename || "")}`;
-
-    window.open(downloadUrl, "_blank");
   };
 
   return (
@@ -56,19 +49,21 @@ export default function CheckpointList({ checkpoints, runId }: CheckpointListPro
                 <span className="text-gray-400 font-mono">
                   {info.step !== null && `Step ${info.step}`}
                   {info.epoch !== null && `Epoch ${info.epoch}`}
-                  {!info.step && !info.epoch && "Checkpoint"}
+                  {info.step === null && info.epoch === null && "Checkpoint"}
                 </span>
                 <span className="text-gray-500 truncate">{info.filename}</span>
               </div>
 
-              <button
-                onClick={() => handleDownload(checkpoint)}
+              <a
+                href={getTrainingCheckpointDownloadUrl(runId, info.filename)}
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center gap-1 px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded transition-colors ml-2"
-                title={`Download ${info.filename}`}
+                title={`Download ${info.filename} (complete bundles are ZIP archives)`}
               >
                 <Download className="h-3 w-3" />
                 <span>Download</span>
-              </button>
+              </a>
             </div>
           );
         })}

@@ -181,3 +181,73 @@ The protected source remains retained for reproducibility and owner review.
 Only this text is committed with the result; private reports, synthetic test
 exports, checkpoint/optimizer and the inventory stay ignored. No frontend code,
 type-check, build or browser validation was changed or run in this result pass.
+
+## Production speed observation without interruption
+
+The owner subsequently requested resolution-specific production timing/memory
+comparison without stopping run185. Only existing logs, TensorBoard scalars,
+read-only SQLite and one status read were used; no GPU job or run/config change
+was made. The status read found run185 active at8449, temporarily filling its
+normal latent cache. The analysis snapshot contains7676 initial-session rows
+(steps1-7676) and761 resumed-session rows (7682-8442). TensorBoard has the actual
+per-step `train/loss` event times; SQLite timestamps are bulk-flush times and
+are unsuitable as per-iteration timers.
+
+The configured BS4 run actually executes BS1-4 batches. Dimensions and actual
+BS are absent from the ordinary metric rows. The primary comparison therefore
+uses only steps with saved batch geometry in the gradient-spike log, conditional
+training (`cfg_null_frac=0`) and the same actual BS1. These records are selected
+by gradient events, not a random or exhaustive sample. The before samples span
+steps222-2741, and after samples7749-8424; they are not matched prompts, noise,
+weights or immediately adjacent batches around the stop.
+
+Families1024/1280/1536 refer to configured base-resolution buckets, including
+aspect ratios, not three square image sizes. Dimensions match the shipped
+bucket table with32-pixel alignment. The table reports medians:
+
+| Base-resolution family, actual BS1 | Seconds/iteration before / after | Time reduction | F/B peak allocated GiB before / after | Samples before / after |
+|---|---:|---:|---:|---:|
+| 1024 | 1.0983 / 1.1167 | -1.68% | 20.69 / 20.70 | 126 / 42 |
+| 1280 | 2.3678 / 1.3736 | 41.99% | 26.82 / 21.12 | 46 / 7 |
+| 1536 | 3.3885 / 2.0155 | 40.52% | 28.06 / 21.70 | 87 / 22 |
+
+Seconds/iteration is approximated by successive loss-event wall times. The
+interval contains the previous optimizer/loop tail and the current preparation,
+conditioning and forward/backward, rather than two exact update-boundary
+timestamps. Initial200 and first50 resumed updates,100-step debug/save
+boundaries at residues0/1, and gaps over30 seconds are excluded. These rules
+remove startup, periodic auxiliary work and long waits; they do not measure
+whole-session elapsed throughput. Medians retain shorter data/cache/CPU waits.
+The primary1280 after sample is small (7), so these are observational estimates.
+
+`activation_dispatch_peak_gib` resets before each forward/backward and records
+allocated peak at its end; it is not a process-cumulative peak or reserved VRAM.
+Reserved and Task-Manager total memory are not recorded per production step.
+The1280/1536 BS1 primary samples do not offload; activation dispatch remains
+enabled. Observed allocated savings are5.70/6.36GiB. Their partition wall-time
+medians fall1.9109->0.9593 and2.9167->1.5615 seconds, while fixed optimizer,
+conditioning and loop costs remain. The unsplit1024 control remains similar.
+
+Exact-shape checks support the same interpretation. At832x1152/BS4, medians
+are2.7872->2.7623 seconds and24.0557->24.0602GiB (17/5 samples). At
+1248x1728/BS2 they are6.0153->3.3233 seconds and32.2441->24.2332GiB
+(13/3). At1248x1728/BS4 they are11.8230->6.1346 seconds and
+41.9288->33.9419GiB (13/1); the single after observation is only a reference.
+There is no geometry-confirmed1280/BS4 after sample in this snapshot, so no
+production BS4 result is invented for that family.
+
+The broader mixed-BS snapshot shows shared execution on336 eligible split
+steps (69 classified1280,267 classified1536), with35 other split steps retaining
+two distinct inputs. Such steps can preserve little or no speed benefit, as
+seen in narrow/tall buckets; grouping never merges different input rectangles.
+Base-family inference from largest-input area is supplemental: one unmatched
+token-area row is excluded, and extreme aspect ratios require geometry checks.
+These mixed-BS aggregate timings are retained privately, not used to claim a
+fixed-BS speedup. The controlled same-checkpoint GPU comparison above remains
+the causal comparison; production observations confirm the improvement applies
+during actual training, without establishing an exact run-wide speedup.
+
+Private numeric evidence is stored under the existing ignored, inventory-accounted
+probe root: production metrics snapshot, scalar event times, geometry-only
+records and comparison review. No image, caption, latent, weight or raw dataset
+content is committed. The completed startup automation remains paused.

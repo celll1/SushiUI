@@ -84,3 +84,19 @@ SLA top-k; learned VSA gates; actual MOSS Inductor execution (all44 blocks fell
 back in the measured run). No speed/quality default is promoted from this matrix.
 The live backend was not restarted; newly merged route/default code becomes
 active on the next normal restart. This is not a reason to interrupt run185.
+
+## Post-publication acceptance
+
+Main was fast-forwarded to `1d5f6223d`. The actual main checkout then
+compiled all37 changed Python files and imported routes/
+BaseTrainer successfully with CUDA uninitialized. Run185 advanced after that
+publication from step41766 to **41784**, finite
+loss0.069304436, using the same9380/23384 worker PIDs. Original YAML,
+API params/sample, all saved GPU PNG hashes and the owner's dirty package hash
+match the protected pre-publication snapshot. The sanitized receipt now retains
+this proof. Any subsequent closeout commit changes documentation only.
+
+A read-only request to the live generation-default schema still lacks the new
+sparse field, confirming that the already-running backend has not reloaded the
+merged routes/defaults. Feature activation awaits a future normal restart;
+run185 remains uninterrupted by this task.

@@ -120,3 +120,12 @@ the concept plan was rebuilt. The existing scheduler maps the remaining curve
 continuously from step11148 to the reconstructed end; configured parameters
 and sample settings are unchanged. Both warnings are kept in the recovery
 receipt rather than treated as exact remaining-schedule parity.
+
+## Historical diagnostic latency correction (2026-10-23)
+
+The [MOSS performance audit](MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+identifies IPv6-first localhost safety GET delays in standalone probe callbacks.
+The older SFT50 total259.515s (Base268.437s) included those diagnostic waits.
+Corrected native SFT50 is48.575s and has the exact same PNG SHA-256 as the
+previous SFT50 run. Preserve the original receipts; their functional image
+acceptance stands, but their totals are not pure model or normal UI latency.

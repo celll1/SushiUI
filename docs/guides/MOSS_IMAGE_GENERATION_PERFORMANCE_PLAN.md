@@ -65,3 +65,15 @@ Record source revision, exact commands/exit codes, CPU test counts, import/CUDA
 assertions, metadata contract review, frontend checks where applicable and each
 remaining GPU gate. Source-only timing plumbing is not a speedup claim. Any
 optimization implementation follows separately once measured evidence supports it.
+
+## Measured completion (2026-10-23)
+
+The [final performance audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+and [maintained timing contract](MOSS_IMAGE_GENERATION_PERFORMANCE.md) supersede
+the preparation-state cells above. They record phase timings, first/subsequent
+requests, actual backend/fallbacks, images and original run185 recovery. The
+~260-second historical timing included diagnostic callback waits. Existing
+native residency has exact-image benefit; QKV fusion has no total gain and the
+tested FBCache recipe collapses quality. Scope deferred after measurement is
+explicit in the audit, including actual Inductor, broader quality and other
+official architecture checkpoints.

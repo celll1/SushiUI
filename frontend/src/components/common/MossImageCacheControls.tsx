@@ -61,7 +61,7 @@ export default function MossImageCacheControls({ value, defaults, maximumJointBl
         {number("fbcache_warmup_steps", "Warmup steps", 0, undefined, true)}
         {number("fbcache_cache_branch", "Indicator joint block (0-based)", 0, maximumJointBlock, true)}
       </div>}
-      <p className="text-xs text-gray-500">Reuses the complete joint residual when the indicator changes little. Spectrum takes precedence when both are enabled. Both methods approximate the output; FBCache can visibly blur detail at the common threshold.</p>
+      <p className="text-xs text-gray-500">Reuses the complete joint residual when the indicator changes little. Spectrum takes precedence when both are enabled. Both methods approximate the output. FBCache threshold 0.12 with 2 warmup steps collapsed the tested 50-step SFT image; validate quality before use. Other settings have not been calibrated.</p>
     </div>}
   </>;
 }

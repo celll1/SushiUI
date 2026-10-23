@@ -49,5 +49,8 @@ Sources: `backend/core/model_loader.py::ModelType`, `backend/core/training/arch/
 The component-by-component implementation census and shared/individual ownership
 are in [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md). This is opt-in
 inference approximation; training, text decoders, audio/codec/cross/masked paths
-retain their exact contracts. CPU/source gates are complete; GPU performance and
-quality acceptance is recorded separately and must not be inferred from a UI option.
+retain their exact contracts. The [bounded MOSS GPU acceptance](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
++records15 physical gates, official SFT timings/actual use, exact hot/fusion
++images and sparse/cache quality differences. This does not grant other
++architectures official-weight GPU acceptance. Shared and individual ownership
++and exclusion reasons are in the20-architecture census; options alone imply no use.

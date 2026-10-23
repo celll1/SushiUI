@@ -74,3 +74,9 @@ Before committing a documentation change:
 4. Check quoted or adapted material against the provenance ledger.
 5. Update `docs/guides/DOC_MAP.md` when a tracked document is added, removed,
    renamed, or changes purpose materially.
+
+Measured MOSS optimization and the shared inference sparse implementation are
+indexed in [the performance acceptance](audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+and [the maintained shared specification](guides/SHARED_SPARSE_ATTENTION.md).
+The specification includes per-architecture shared/individual ownership and
+the reasons for excluding protected components.

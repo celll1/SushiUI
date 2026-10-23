@@ -23,7 +23,7 @@ speed optimization for the short fox baseline.
 | `transfer.text_inputs` / `transfer.conditioning` | Input packet and cached conditioning movement; includes no-op calls |
 | `transfer.stage.<component>` / `transfer.park.<component>` | Residency decision/movement, including retained no-ops; not a DMA-byte measurement |
 | `denoise` | Complete sampling, conditioning updates, solver, guidance and callbacks |
-| `dit.forward.<role>` | Actual root model forwards under positive/null/SLG/regional roles, including additional reference/style forwards under that role; cache-served predictions do not create a forward count |
+| `dit.forward.<role>` | Actual root model forwards under positive/null/SLG/regional roles, including additional reference/style forwards under that role; output-level cache predictions that bypass the root do not count, while partial joint-residual reuse still enters and counts the root |
 | `vae.encode` / `vae.decode` / `vae.final_decode` | All shared codec calls and the final decode including cast/clamp separately; in-loop calls remain nested in denoise |
 | `postprocess` | Pixel conversion/color processing and CPU image-array transfer; PIL/canvas reconciliation stays in outer total where applicable |
 | `progress.callback` / `cleanup` / `residency.cleanup` | Progress callbacks, individual cleanup operations and final residency policy |
@@ -63,30 +63,47 @@ the generation total, while the standalone end-to-end generation time includes
 that overhead. Inspect actual observed attention, compile status and transfer
 counts alongside timings.
 
-## Consolidated GPU window
+## Consolidated GPU results
 
-Keep production run185 running during CPU instrumentation work. When scripts
-and configuration cases are ready, one bounded stop/verify/resume window is
-authorized by the owner; a stopped DB flag alone is not GPU release. Protect
-the current latest checkpoint/optimizer/state, original params/sample and active
-worker identity immediately before stopping. Resume the production latest after
-the batch and verify actual finite updates and named optimizer restoration.
+The single authorized window and measured decisions are recorded in the
+[2026-10-23 acceptance audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+and its sanitized receipt. Original run185 recovery is part of that acceptance.
+The earlier ~260-second MOSS50-step probes included diagnostic localhost HTTP
+waits; corrected native SFT50 takes48.575s and is byte-identical to the old PNG.
+Normal serving latency must not be inferred from those older diagnostic totals.
 
-| GPU item | Fixed comparison / evidence | Preparation state |
-|---|---|---|
-| Instrumentation cost | Same official SFT1024/50/CFG3/seed14, native, no approximation: wall-only versus events; exact image hash, outer latency and event warnings | CLI ready; physical CUDA pending |
-| Stage attribution | Load/Qwen/transfer/positive/null/VAE/save, first/rest and end-to-end wall versus nested stream spans; event/main-stream completion validation | CPU wiring verified; physical CUDA pending |
-| Resident cold/warm | Same owner/components over repeated calls, keep-hot off/on; report cold separately and warm median, no source reload between warm calls | Existing residency flag ready; same-process repeated-run driver still needed |
-| Compile cold/warm | Same source, shape, attention, residency; count executed/fallback blocks, isolate first compile and warm runs, compare image/numerical delta | CLI flag ready; repeated-run driver and physical CUDA pending |
-| Attention | Native versus Flash, same residency/source/precision/recipe; record actual executed backend and image deltas; no speed inference from tiny tests | CLI ready; physical CUDA pending |
-| ConvRot versus decoded BF16 | Bound the decoded source function and extra VRAM, compare model output and images; time conversion separately; retain source hashes | Needs bounded materialization/forward-policy preparation; no new full weight copy made |
-| Qwen kernel availability | Profile Qwen share first; current convolution/GDN reference fallbacks remain. Separate installed-library compatibility from any future dependency installation decision | Inspection only; no packages changed |
-| Approximate acceleration | Fewer steps/FBCache/Spectrum only after exact baseline; text/layout/image-quality suite, changed forward counts and timing | Separate quality acceptance; not enabled by instrumentation |
+| Candidate | Measured disposition |
+|---|---|
+| Timing/events | Same-owner12-step native12.599s versus events12.392s; exact image, no event warnings; deferred collection~2.49ms. Sample comparison only |
+| Existing model residency | Official50-step native-hot warm40.826/41.306s, mean41.066s versus48.575s first native; identical image. Use when VRAM permits |
+| Flash |12-step warm11.818s;50-step Flash+fusion+hot37.193s warm with small pixel delta. Pure Flash+hot50 was not measured |
+| Shared Sol |12-step warm11.252s;50-step Sol+fusion+hot43.655s first request. Image pose/fur changes; quality acceptance stays experimental |
+| BF16 decoded cache | Real projection0.415ms versus existing INT80.318ms; slower and output differs. Not implemented |
+| Forced per-call dequantization |12-step warm18.587s; slower. Not adopted |
+| Request-owned QKV fusion |50-step warm41.158s versus hot-native41.066s; exact image, extra1.109GiB. Implemented default-off for profiling, no total gain claimed |
+| Compile request |44 forward-fallback blocks,0 compiled calls,12-step warm14.358s. Physical Inductor execution not accepted |
+| FBCache0.12/warmup2 |50-step16.718s but collapsed image; API/UI quality warning, not recommended. Other settings and Spectrum uncalibrated |
+| Qwen optional kernels | Short-prompt encode~0.9s first/~0.15s warm, small measured share. No dependency installation |
 
-Use a small representative prompt set including short natural language and text/
-layout prompts after the first functional baseline. Hold prompt/seed/resolution/
-sampler/CFG/skip layers/precision fixed within each comparison. Repeat warm runs
-and compare their median; cold compile/load is reported independently. Do not
-change optimization defaults from one prompt or from CPU/fake-event tests.
+First means a new loaded owner, not an empty disk/JIT cache. Loading and saving
+are separate receipt fields. Warm means subsequent same-owner calls; repeat
+counts are small, one official SFT/prompt/seed. The12-step event phase table is
+not extrapolated to50 steps. No defaults or production training flags changed.
 
-The next stage follows [shared sparse attention](SHARED_SPARSE_ATTENTION.md) and its [plan](SHARED_SPARSE_ATTENTION_PLAN.md). attention.full_kv adds nested kernel-region timing. Same-owner comparison is available through tools/probe_moss_image_performance.py. GPU results remain pending.
+## Shared implementation and maintenance
+
+The [shared sparse specification](SHARED_SPARSE_ATTENTION.md) and its
+[committed plan](SHARED_SPARSE_ATTENTION_PLAN.md) own policy,20-architecture
+eligibility and reasons for protected components. Existing Sol operators are
+reused. MOSS alone declares its native token ranges and projection installation.
+The common ConvRot fused builder owns concatenation and source-identity checks;
+MOSS generation_qkv owns eligible blocks, request lifetime and reversible copies.
+No training cache/kernel duplication is introduced. The detailed shared versus
+individual responsibility table and measured tradeoffs are in the audit.
+
+Public tools/probe_moss_image_performance.py runs explicit native/events/flash/
+sol/hot/dequant/fbcache/compile/fusion cases with one owner per case and1–3
+repeats. Register its output/cache roots before use. It checks production is
+idle; do not run it alongside run185. The actual backend and sparse/fusion use
+must be inspected, not inferred from a requested flag. Future multi-prompt,
+layout/text, other-checkpoint and other-architecture quality remains separate.

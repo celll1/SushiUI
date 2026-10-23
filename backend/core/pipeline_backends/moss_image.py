@@ -268,6 +268,8 @@ class MossImageMixin:
         def warn(message,code):
             from api.generation_status import add_warning
             add_warning(message,code=code)
+        if not passthrough and cache_options['fbcache_enable'] and not cache_options['spectrum_enable'] and cache_options['fbcache_threshold']>0:
+            warn('MOSS FBCache is experimental: threshold 0.12 with 2 warmup steps collapsed the tested 50-step SFT image; validate quality before use. Other settings are not calibrated.','moss_fbcache_quality_unverified')
         if not passthrough:
             topology=getattr(model,'_residual_unet_spec',None)
             if topology is not None:

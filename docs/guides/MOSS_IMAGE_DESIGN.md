@@ -716,4 +716,8 @@ blockers and are not reported as passed.
 
 Shared opt-in sparse inference and its exact component boundaries are documented
 in [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md); MOSS attention.full_kv
-now provides nested processing timing. Physical performance acceptance is pending.
+now provides nested processing timing. The bounded official SFT GPU results,
++historical diagnostic-time correction, quality failures and original training
++recovery are in the [performance audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md).
++Native residency is pixel-identical; sparse stays experimental and QKV fusion
++has no measured total gain. Broader compositions retain separate gates.

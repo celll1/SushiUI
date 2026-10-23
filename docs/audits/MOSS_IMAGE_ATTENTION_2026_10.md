@@ -94,3 +94,12 @@ plus its explicit rotary token-axis correction. Merging the new shared runtime
 must preserve that axis hint and then port MOSS hybrid ownership, checkpointing,
 Control/LoRA restrictions and strict export/reload; the new Anima/Qwen/Ming port
 is not evidence that MOSS already supports those modules.
+
+## Measurement follow-up (2026-10-23)
+
+The [MOSS performance audit](MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+separates load, per-request stages, diagnostic callbacks and image save. Legacy
+~260-second SFT/Base standalone totals included localhost callback connection
+delays; the corrected SFT50 native48.575s PNG is identical to the old SFT50.
+Flash/shared Sol timing and pixel deltas are now recorded with explicit recipe
+and residency, without extending acceptance to arbitrary compositions.

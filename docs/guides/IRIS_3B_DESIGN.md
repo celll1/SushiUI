@@ -6837,3 +6837,12 @@ native region folded-swap refusals only for this scope. Other architectures,
 non-region folding, residual/hybrid folding and fused updates remain refused.
 GPU/performance/quality, extended packed/reference compositions and owner UI
 remain open. Frontend folded help no longer incorrectly disables region training.
+
+## Shared sparse inference follow-up (2026-10-23)
+
+Iris joint sites declare their actual text prefix into the
+[shared sparse policy](SHARED_SPARSE_ATTENTION.md); Sol's existing numerical
+operator is reused. Text-only self/decoder, style, masks, GQA and query slices
+stay exact. Residual/hybrid topology inherits only explicitly eligible sites.
+CPU integration is covered; the linked MOSS profiling audit is not official
+Iris sparse image-quality or GPU acceptance. No Iris training contract changes.

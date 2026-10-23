@@ -81,3 +81,16 @@ Request-owned fused copies must not enter state_dict or survive cleanup; validat
 source versions and log applied blocks/calls/extra bytes. Add schema-owned bool,
 REST JSON contract, UI/metadata roundtrip, CPU numerical/lifetime checks, then
 50-step generation parity and timings. Keep all prior benchmark failures/receipts.
+
+## Outcome (2026-10-23)
+
+Implementation and bounded GPU acceptance are complete in the
+[maintained specification](SHARED_SPARSE_ATTENTION.md) and
+[measured audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md).
+Existing threshold Sol is shared; optional top-k is implemented but unavailable
+in the installed kernel package; learned VSA remains deferred for the stated
+checkpoint/gating reasons. The20-architecture census is the current ownership
+map rather than a second architecture-specific Sol plan. Native residency is
+pixel-identical; fusion shows no overall gain; FBCache's tested recipe fails
+quality. Original run185 resumed33215→33218 with942 optimizer entries/0fresh.
+No serving defaults changed and no deployment into main is implied.

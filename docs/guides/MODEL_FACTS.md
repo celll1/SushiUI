@@ -4837,3 +4837,12 @@ initial/live details accumulate in FP32. The public depth conversion API accepts
 `phase_regions`, with strict existing source and region constraints. Native hybrid teacher initialization also preserves phase gates during export.
 Operator replacement, Parent/nested phase, teacher replay and compressed encoder
 replay combinations remain outside this port. See [phase audit](../audits/MOSS_IMAGE_PHASE_REGIONS_2026_10.md).
+
+## MOSS performance measurement correction (2026-10-23)
+
+Standalone50-step SFT/Base totals around260s included diagnostic HTTP callback
+waits. The [performance audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+records corrected official SFT50 native48.575s and the identical old image hash,
+with load/save and first/subsequent requests separated. Native-hot mean41.066s
+is pixel-identical;37.193s applies only to the tested warm Flash+fusion+hot
+profile. One prompt/seed is not a general speed or quality guarantee.

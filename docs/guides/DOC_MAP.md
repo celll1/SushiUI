@@ -495,3 +495,5 @@ and must not be referenced as current contracts.
 MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IMAGE_GENERATION_PERFORMANCE.md), [implementation plan](MOSS_IMAGE_GENERATION_PERFORMANCE_PLAN.md).
 
 | [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md) | Shared inference sparse policy, per-architecture ownership/census, exact boundaries and acceptance. |
+
+- [MOSS generation performance acceptance](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md): official SFT timings, diagnostic latency correction, shared/individual ownership, actual images, failed cache recipe and original production recovery.

@@ -269,3 +269,17 @@ def test_control_item_defaults_and_decoder_follow_schema():
     buffer=io.BytesIO();Image.new('RGB',(32,32)).save(buffer,format='PNG')
     records,*_=process_controlnet_configs([dict(model_path='control.safetensors',image_base64=base64.b64encode(buffer.getvalue()).decode())])
     assert records[0]['start_step']==0 and records[0]['end_step']==1000
+
+
+@pytest.mark.parametrize('changes,expected', [
+    ({'fbcache_enable':True,'fbcache_threshold':.12},True),
+    ({'fbcache_enable':True,'fbcache_threshold':0.},False),
+    ({'fbcache_enable':True,'fbcache_threshold':.12,'spectrum_enable':True},False),
+])
+def test_fbcache_quality_warning_respects_effective_mode(manager,monkeypatch,changes,expected):
+    warnings=[]
+    monkeypatch.setattr('api.generation_status.add_warning',lambda message,code=None: warnings.append((message,code)))
+    manager.generate_txt2img(params(**changes))
+    quality=[message for message,code in warnings if code=='moss_fbcache_quality_unverified']
+    assert bool(quality) is expected
+    if expected:assert '50-step SFT' in quality[0] and 'Other settings' in quality[0]

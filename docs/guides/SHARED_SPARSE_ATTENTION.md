@@ -1,8 +1,10 @@
 # Shared inference sparse attention
 
 Implementation follows [the committed plan](SHARED_SPARSE_ATTENTION_PLAN.md).
-CPU/source acceptance is complete; physical GPU and official MOSS performance
-acceptance are pending. Dense defaults and training are unchanged.
+CPU/source gates,15 physical tests and official MOSS SFT profiling are complete.
+See the [measured audit](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md).
+Other architectures retain their own official-weight/quality gates. Dense
+defaults and training are unchanged.
 
 ## Contract and ownership
 
@@ -113,8 +115,12 @@ additive partition. First/rest timings separate first-call costs. Dequant case
 forces each isolated owner's ConvRot modules onto the existing reconstruction+
 F.linear path; it is not predecoded BF16 caching. No production flags change.
 
-Physical results and original run185 restoration will be recorded in a linked
-audit after the single authorized GPU window. No unmeasured speedup is asserted.
+The [physical audit and sanitized receipt](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)
+record the single GPU window, image comparisons and original run185 recovery.
+Sol executed on official MOSS; it changes the image and stays opt-in. Installed
+SLA top-k is unavailable. The compile request fell back on all44 blocks with
+zero compiled calls; this is not physical Inductor acceptance. Historical
+~260-second MOSS probes included diagnostic HTTP waits and are corrected there.
 
 ## Request-owned ConvRot QKV fusion
 
@@ -141,6 +147,9 @@ or default changes.
 CPU refinement:81 cases passed (including33 shared sparse, QKV numerical/state/
 request isolation, timing and MOSS generation); the MOSS UI harness separately
 checks checkbox true/false plus metadata/Form roundtrip. Frontend contracts65,
-types and isolated build pass. Full50-step GPU fusion parity/performance is the
-remaining acceptance gate; real block0 micro-measurement alone is not a whole-
-model speed claim.
+types and isolated build pass. Final50-step fusion installed42 blocks/4150
+fused calls and produced byte-identical PNGs; warm41.158s versus native-hot
+41.066s shows no overall gain, with~1.109GiB extra copies. It remains default-off
+and labeled experimental. The real cancellation test proves copy/scope cleanup
+and pixel-identical subsequent normal generation. These are MOSS SFT gates,
+not acceptance for other projection layouts.

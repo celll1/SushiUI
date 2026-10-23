@@ -153,3 +153,12 @@ fused calls and produced byte-identical PNGs; warm41.158s versus native-hot
 and labeled experimental. The real cancellation test proves copy/scope cleanup
 and pixel-identical subsequent normal generation. These are MOSS SFT gates,
 not acceptance for other projection layouts.
+
+## Flash and Sol comparison boundary (2026-10-24)
+
+The [matched timing comparison](../audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md#flashattention-2-versus-sol-matching-the-comparison)
+does not establish that FlashAttention-2 is generally faster. Subsequent12-step
+Flash11.818s versus Sol11.252s slightly favors Sol;50-step warm Sol is unmeasured.
+Do not compare warm Flash37.193s with first-request Sol43.655s. Dense kernel
+efficiency, sparse routing/correction/exact rows and non-attention work explain
+why kernel-level sparsity does not imply a fixed end-to-end speedup.

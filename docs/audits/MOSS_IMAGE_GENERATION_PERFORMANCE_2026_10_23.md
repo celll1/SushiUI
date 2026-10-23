@@ -18,8 +18,9 @@ Planning commits: `0228022d7`, `99fab9524`, measured refinement `9f5e6e3d8`.
 Implementation: timing `19af79fe3`, sparse `1f6458870`, fusion `4bbbb3a40`.
 The final GPU source SHA-256 set is retained in the receipt. Subsequent code
 changes only add an API quality warning and correct UI wording; they do not
-change the measured numerical paths. This work is committed on its separate
-branch; it does not deploy changes into the serving main checkout.
+change the measured numerical paths. The profiling closeout was committed on its separate branch. Subsequent
+[main integration and bounded cleanup](MOSS_MAIN_PUBLICATION_2026_10_24.md)
+are recorded separately; no server restart is included.
 
 Hardware: NVIDIA RTX 6000 Ada 48 GB, SM89, PyTorch 2.10.0+cu130; existing
 official Sol Triton adapter. No installed packages or serving dependencies were
@@ -86,6 +87,35 @@ a perceptual quality score. FBCache threshold0.12/warmup2 reused90 joint
 residuals but collapsed the fox into an orange/noise blob. The API and MOSS UI
 now report that concrete failure. Other thresholds and Spectrum have not been
 calibrated here; no safe universal threshold is inferred.
+
+## FlashAttention-2 versus Sol: matching the comparison
+
+The37.193s Flash number is a subsequent50-step request;43.655s Sol is the first
+request of its owner. Those two values do not establish Flash is faster.
+
+| Matched recipe | FlashAttention-2 (s) | Sol (s) | Interpretation |
+|---|---:|---:|---|
+|12 steps, subsequent request, no residency/fusion |11.818 |11.252 |Sol is~4.8% faster in this single sample |
+|50 steps, first request, fusion+hot |44.255 |43.655 |Close; one sample each cannot establish a ranking |
+|50 steps, subsequent request, fusion+hot |37.193 |Not measured |A direct warm comparison remains open |
+
+The repository's `flash` backend calls `flash_attn.flash_attn_func`, i.e.
+FlashAttention-2. Its dense algorithm changes GPU work partitioning and memory
+traffic without sparsification ([paper](https://arxiv.org/abs/2307.08691)).
+[Sol](https://arxiv.org/html/2607.24027v1) routes blocks with online proxy scores
+and thresholding and approximates unselected contributions. This integration
+also preserves text KV blocks and recomputes exact text-query rows. Routing,
+correction and exact rows have costs; on MOSS's relatively short image sequence,
+those costs can limit the gain. MLP/projection, staging, decode and callbacks
+are outside that attention-only saving. This is a source/mechanism-based
+explanation, not a measured attribution proving one overhead caused a specific
+timing difference. The longer-sequence synthetic kernel ratios above/below are
+against native SDPA, not a direct FlashAttention-2 benchmark.
+
+Sequence length, sparsity, threshold, hardware, exact-component coverage and
+first/subsequent execution determine the outcome. Sol changes the image while
+Flash remains dense semantics with backend rounding differences. No universal
+speed ranking or default change follows from this small matrix.
 
 ## Supporting measurements and rejected hypotheses
 

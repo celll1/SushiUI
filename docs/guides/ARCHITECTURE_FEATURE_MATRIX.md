@@ -54,3 +54,5 @@ retain their exact contracts. The [bounded MOSS GPU acceptance](../audits/MOSS_I
 +images and sparse/cache quality differences. This does not grant other
 +architectures official-weight GPU acceptance. Shared and individual ownership
 +and exclusion reasons are in the20-architecture census; options alone imply no use.
+
+[2026-10-24 main publication and cleanup](../audits/MOSS_MAIN_PUBLICATION_2026_10_24.md) records latest-main compatibility,208 CPU passes, frontend checks, preserved assets and uninterrupted run185.

@@ -107,3 +107,5 @@ repeats. Register its output/cache roots before use. It checks production is
 idle; do not run it alongside run185. The actual backend and sparse/fusion use
 must be inspected, not inferred from a requested flag. Future multi-prompt,
 layout/text, other-checkpoint and other-architecture quality remains separate.
+
+[2026-10-24 main publication and cleanup](../audits/MOSS_MAIN_PUBLICATION_2026_10_24.md) records latest-main compatibility,208 CPU passes, frontend checks, preserved assets and uninterrupted run185.

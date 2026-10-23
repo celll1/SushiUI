@@ -63,3 +63,21 @@ unavailable state explicit. Keep H3's existing method and sink semantics stable.
 6. Write final specification and measured audit/receipts: shared/individual reasons,
    actual eligible/blocked components, failed/skipped cases, performance/quality
    limits, resume proof. Refresh inventory and commit. No unmeasured speed claim.
+
+## Measured refinement during the authorized GPU window
+
+Physical shared gates15 passed. The first timing exposed a diagnostic localhost
+IPv6 retry:2.005s per GET versus0.0014s on127.0.0.1; preserve that finding and
+repair only native/event baselines after changing the probe guard. It changes
+no model math and must not be advertised as a model speedup.
+
+Real SFT block0 at4096tokens: separate ConvRot QKV0.905ms, concatenated QKV0.626ms,
+bit-identical output. Cached BF16 matmul0.415ms is slower than the existing INT8
+projection0.318ms; do not add a BF16 inference cache. Implement opt-in QKV fusion
+using the existing comfy-kitchen INT8 kernel: shared common fusion module,
+individual MOSS block/layout/cleanup wiring, disabled by default. Protect training,
+active adapters/Control, block swap and compilation until their separate gates.
+Request-owned fused copies must not enter state_dict or survive cleanup; validate
+source versions and log applied blocks/calls/extra bytes. Add schema-owned bool,
+REST JSON contract, UI/metadata roundtrip, CPU numerical/lifetime checks, then
+50-step generation parity and timings. Keep all prior benchmark failures/receipts.

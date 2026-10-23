@@ -13,7 +13,7 @@ import urllib.request
 def owner_state():
     result={}
     for name,path in (('generation','generation/status'),('training','training/active')):
-        with urllib.request.urlopen('http://localhost:8000/api/v1/'+path,timeout=15) as response:
+        with urllib.request.urlopen('http://127.0.0.1:8000/api/v1/'+path,timeout=15) as response:
             result[name]=json.load(response)
     if result['training'].get('is_running') or result['generation'].get('status') not in ('idle','completed','error','cancelled'):
         raise RuntimeError('Owner backend became busy; stop this standalone probe')
@@ -141,7 +141,11 @@ def main():
         if reference is not None:
             if reference.get('provenance')!=components.get('provenance'):raise ValueError('Reference model provenance differs')
             for key in ('options','cfg_scale','sampler'):
-                if reference.get('actual',{}).get(key)!=params['moss_image_actual'].get(key):raise ValueError('Reference effective recipe differs: '+key)
+                old=reference.get('actual',{}).get(key)
+                if key=='options':
+                    from core.models.moss_image.options import normalize_options
+                    old=normalize_options(old)
+                if old!=params['moss_image_actual'].get(key):raise ValueError('Reference effective recipe differs: '+key)
             reference_match=paths==reference.get('images')
             if not reference_match:raise RuntimeError('Official streamed image does not match reference PNG hashes')
         receipt=dict(scope='official packed DiT+Qwen TE production MOSS mixin standalone GPU generation; not live REST/UI',

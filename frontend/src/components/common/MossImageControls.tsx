@@ -68,6 +68,11 @@ export default function MossImageControls({ value, onChange, mode }: { value?: P
           className="mt-1 w-full rounded bg-gray-800 px-2 py-1" onBlur={event => layers(key, event.target.value)} />
       </label>)}
     </div>
+    <label className="mt-2 flex items-center gap-2 text-sm">
+      <input type="checkbox" checked={Boolean(resolved.fuse_qkv)} onChange={event => onChange({ ...resolved, fuse_qkv: event.target.checked })} />
+      Reduce projection overhead (additional VRAM)
+    </label>
+    <p className="mt-1 text-xs text-gray-400">Combines compatible frozen ConvRot projections. Incompatible adapters, Control, block swap or compile keep the original path. Actual use is recorded in the result.</p>
     <p className="mt-2 text-xs text-gray-400">Zero-based DiT block indices. Empty lists disable skipping. Layout JSON can be entered directly as the prompt.</p>
     <p className="mt-2 text-xs text-gray-400">NAG sigma cutoff uses noise/signal scale: 3 stops below native flow sigma 0.75; 0 keeps NAG active throughout.</p>
     {invalid && <p role="alert" className="mt-2 text-amber-300">Stored MOSS options are invalid. Reset to model defaults before generating.</p>}

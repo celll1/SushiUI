@@ -745,6 +745,7 @@ export interface QwenPartitionConfig {
 }
 
 export interface MossImageOptions {
+  fuse_qkv: boolean;
   max_sequence_length: number;
   shift: number;
   uncond_skip_layers: number[];

@@ -550,6 +550,7 @@ MOSS_IMAGE_GENERATION_DEFAULTS: Dict[str, Any] = {
     "steps": 50, "cfg_scale": 3.0,
 }
 MOSS_IMAGE_OPTIONS: Dict[str, Any] = {
+    "fuse_qkv": False,
     "max_sequence_length": 4096, "shift": 5.0, "uncond_skip_layers": [22],
     "slg_layers": [], "slg_scale": 0.0, "slg_start": 0.0, "slg_stop": 1.0,
 }

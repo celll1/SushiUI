@@ -38,9 +38,10 @@ function controls({ arch = 'moss_image', value, schema = defaults, mode = 'txt2i
 
 test('MOSS controls obtain all defaults from the served schema', () => {
   const { inputs } = controls();
-  assert.equal(inputs.length, 7);
+  assert.equal(inputs.length, 8);
   assert.equal(inputs[0].props.defaultValue, defaults.max_sequence_length);
   assert.equal(inputs[1].props.defaultValue, defaults.shift);
+  assert.equal(inputs[7].props.checked, defaults.fuse_qkv);
   assert.equal(inputs[5].props.defaultValue, defaults.uncond_skip_layers.join(','));
 });
 test('MOSS controls retain explicit shift and block choices', () => {
@@ -123,4 +124,18 @@ test('MOSS streaming follows loaded depth and clears stale unsupported mode', ()
   }
   const valid = { blocks_to_swap: 3, enable_block_swap: true };
   assert.equal(normalize({ type: 'moss_image', main_blocks: 42 }, valid).state, valid);
+});
+
+test('MOSS QKV checkbox preserves true, false and metadata/form roundtrip', () => {
+  for (const flag of [true, false]) {
+    const { inputs, submitted } = controls({ value: { fuse_qkv: flag } });
+    assert.equal(inputs[7].props.checked, flag);
+    inputs[7].props.onChange({ target: { checked: !flag } });
+    assert.equal(submitted.at(-1).fuse_qkv, !flag);
+    const saved = helperModule.exports.mossImageOptionsFromMetadata({ moss_image_actual: { options: { ...defaults, fuse_qkv: flag } } });
+    const sent = new Map();
+    helperModule.exports.appendMossImageOptions({ append: (key, value) => sent.set(key, value) }, saved);
+    assert.equal(JSON.parse(sent.get('moss_image_options')).fuse_qkv, flag);
+  }
+  assert.equal(helperModule.exports.readMossImageOptions({ fuse_qkv: 'true' }), undefined);
 });

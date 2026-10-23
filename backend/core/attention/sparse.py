@@ -16,7 +16,7 @@ _ACTIVE = ContextVar("sparse_attention", default=None)
 
 def parse_options(value):
     from api.param_defaults import SPARSE_ATTENTION_DEFAULTS
-    if value is None or value == "":
+    if value is None or isinstance(value, str) and not value.strip():
         value = {}
     if isinstance(value, str):
         try:
@@ -66,6 +66,7 @@ def sparse_generation(function):
     def wrapped(self, params, *args, **kwargs):
         if _ACTIVE.get() is not None:
             return function(self, params, *args, **kwargs)
+        params.pop("sparse_attention_actual", None)
         if parse_options(params.get("sparse_attention"))["method"] != "off" and params.get("use_torch_compile"):
             raise ValueError("shared sparse_attention with use_torch_compile requires a separate capture gate")
         with sparse_scope(params.get("sparse_attention")) as state:

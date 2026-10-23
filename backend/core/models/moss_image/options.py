@@ -13,6 +13,7 @@ def normalize_options(value, *, depth=None):
     if not isinstance(value,dict):raise ValueError('MOSS options must be an object')
     if set(value)-set(MOSS_IMAGE_OPTIONS):raise ValueError('Unknown MOSS option fields')
     result={**deepcopy(MOSS_IMAGE_OPTIONS),**value}
+    if type(result['fuse_qkv']) is not bool:raise ValueError('MOSS fuse_qkv must be boolean')
     length=result['max_sequence_length']
     if type(length) is not int or not 1<=length<=4096:raise ValueError('MOSS text budget must be in [1,4096]')
     for name in ('shift','slg_scale','slg_start','slg_stop'):

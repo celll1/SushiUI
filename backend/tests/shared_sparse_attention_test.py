@@ -222,3 +222,15 @@ def test_flux_prefix_scope_on_exception_is_request_local():
             root(torch.ones(1,4,2),torch.ones(1,3,2))
     assert not root._forward_pre_hooks and not root._forward_hooks
     assert joint_prefix() is None
+
+
+def test_disabled_reused_request_drops_old_sparse_receipt():
+    class Owner:
+        @sparse.sparse_generation
+        def run(self,params):return 1
+    p={"sparse_attention":"{\"method\":\"sol\"}"}
+    Owner().run(p)
+    assert "sparse_attention_actual" in p
+    p["sparse_attention"]="   "
+    Owner().run(p)
+    assert "sparse_attention_actual" not in p

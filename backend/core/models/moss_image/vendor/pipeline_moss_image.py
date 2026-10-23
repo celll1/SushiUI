@@ -196,10 +196,20 @@ class _Block(nn.Module):
         y = self.norm1(x) * (1 + scale_a[:, None]) + shift_a[:, None]
         dtype = _activation_dtype(self.proj['q'])
         y = y.to(dtype)
-        q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
-        k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
+        fused = getattr(self, '_generation_fused_qkv', None)
+        if fused is not None:
+            from core.models.common.qkv_fusion import request_qkv
+            fused = request_qkv(fused)
+        fused_v = None
+        if fused is None:
+            q = self.q_norm(self.proj['q'](y).unflatten(-1, (self.heads, -1))).flatten(2)
+            k = self.k_norm(self.proj['k'](y).unflatten(-1, (self.heads, -1))).flatten(2)
+        else:
+            q, k, fused_v = fused(y)
+            q = self.q_norm(q.unflatten(-1, (self.heads, -1))).flatten(2)
+            k = self.k_norm(k.unflatten(-1, (self.heads, -1))).flatten(2)
         regional_kv=None if attention_context is None or not hasattr(attention_context,'regional_kv') else attention_context.regional_kv(self,shift_a,scale_a)
-        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y), rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None),operator=getattr(self,'spatial_operator',None),operator_grid=operator_grid,caption_copies=operator_caption_copies,regional_kv=regional_kv)) * gate_a[:, None]
+        x = x + self.proj['o'](_attention(q, k, self.proj['v'](y) if fused_v is None else fused_v, rope, self.heads, backend=getattr(self, '_attention_backend', None), training=self.training, context=attention_context,query_chunk_tokens=getattr(self,'_attention_query_chunk_tokens',None),block_index=getattr(self,'_joint_index',None),operator=getattr(self,'spatial_operator',None),operator_grid=operator_grid,caption_copies=operator_caption_copies,regional_kv=regional_kv)) * gate_a[:, None]
         y = self.norm2(x) * (1 + scale_f[:, None]) + shift_f[:, None]
         hidden, gate = self.proj['ffn_up_gate'](y.to(dtype)).chunk(2, -1)
         return x + self.proj['ffn_down'](_situ(hidden, gate)) * gate_f[:, None]

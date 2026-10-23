@@ -14,7 +14,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint',required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--case',choices=['native','events','flash','sol','hot','dequant','fbcache','compile'],required=True)
+    parser.add_argument('--case',choices=['native','events','flash','sol','hot','dequant','fbcache','compile','fused','fused_hot','flash_fused_hot','sol_fused_hot'],required=True)
     parser.add_argument('--steps',type=int,required=True)
     parser.add_argument('--size',type=int,required=True)
     parser.add_argument('--repeats',type=int,required=True)
@@ -55,8 +55,9 @@ def main():
             params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed,
                 sampler='euler',schedule_type='uniform',cfg_scale=3.0,enable_block_swap=False,
                 spectrum_enable=False,fbcache_enable=False,use_torch_compile=args.case=='compile',
-                keep_models_hot=args.case=='hot',attention_type='flash' if args.case=='flash' else 'normal')
-            if args.case=='sol':params['sparse_attention']=json.dumps(dict(method='sol',tau=.5,min_tokens=64,failure_policy='error'))
+                keep_models_hot=args.case in ('hot','fused_hot','flash_fused_hot','sol_fused_hot'),attention_type='flash' if args.case in ('flash','flash_fused_hot') else 'normal')
+            if 'fused' in args.case:params['moss_image_options']={'fuse_qkv':True}
+            if args.case in ('sol','sol_fused_hot'):params['sparse_attention']=json.dumps(dict(method='sol',tau=.5,min_tokens=64,failure_policy='error'))
             if args.case=='fbcache':params.update(fbcache_enable=True,fbcache_threshold=.12,fbcache_warmup_steps=2)
             progress=[]
             def callback(step,total,*rest):
@@ -77,8 +78,14 @@ def main():
                 seed=seed,ancestral_seed=ancestral,images=saved,actual=params.get('moss_image_actual'),
                 sparse_actual=params.get('sparse_attention_actual'),backends=observed_backends(repeat+1),
                 peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),progress=progress)
+            if args.case in ('sol','sol_fused_hot') and not row.get('sparse_actual',{}).get('calls',{}).get('sparse:sol'):
+                raise RuntimeError('Requested Sol benchmark did not execute a shared sparse call')
+            if 'fused' in args.case and not row['actual'].get('qkv_fusion',{}).get('applied'):
+                raise RuntimeError('Requested QKV fusion benchmark was not applied')
+            if not row['actual'].get('qkv_fusion',{}).get('closed',True):
+                raise RuntimeError('Request QKV fusion buffers were not released')
             rows.append(row)
-            receipt=dict(format='moss-performance-gpu-v1',case=args.case,complete=len(rows)==args.repeats,
+            receipt=dict(format='moss-performance-gpu-v1',guard_base_url='http://127.0.0.1:8000/api/v1/',case=args.case,complete=len(rows)==args.repeats,
                 prompt=args.prompt,seed=args.seed,steps=args.steps,size=args.size,load_seconds=load_seconds,
                 provenance=components.get('provenance'),convrot_layers={k:len(v) for k,v in convrot.items()},
                 device=torch.cuda.get_device_name(),torch=torch.__version__,runs=rows,owner_before=before)

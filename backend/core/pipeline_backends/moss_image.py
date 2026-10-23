@@ -282,6 +282,7 @@ class MossImageMixin:
         conductor=None
         compiler=None
         tiling=None
+        fuser=None
         from core.models.moss_image.block_offload import generation_swap_settings,setup_generation_block_swap
         try:swap_settings=generation_swap_settings(model,values,device)
         except ValueError as exc:raise ValidationError(str(exc)) from exc
@@ -291,6 +292,11 @@ class MossImageMixin:
             if compiler is not None:
                 compiler.close()
                 compiler=None
+        def finish_fuse():
+            nonlocal fuser
+            if fuser is not None:
+                fuser.close()
+                fuser=None
         def finish_swap():
             nonlocal conductor
             if conductor is not None:
@@ -469,6 +475,10 @@ class MossImageMixin:
             conductor=setup_generation_block_swap(model,swap_settings,device)
             if conductor is None:residency.stage('transformer',device)
             if control is not None:control.to(device)
+            from core.models.moss_image.generation_qkv import GenerationQKV,describe as describe_qkv
+            params['moss_image_actual']['qkv_fusion']=describe_qkv(options['fuse_qkv'])
+            fuser=GenerationQKV(model,params['moss_image_actual']['qkv_fusion'],device=device,
+                blocked='adapters_or_control' if adapter_files or control is not None else 'block_swap' if conductor is not None else 'compile' if use_compile else None)
             if use_compile:compiler=GenerationCompile(model,params['moss_image_actual']['torch_compile'],warn)
             @timed('progress.callback',cuda=False)
             def progress(index,total,clean):
@@ -493,6 +503,7 @@ class MossImageMixin:
             if boundary is not None and boundary.record['applied']:
                 warn('MOSS boundary relaxation is experimental; width counts active packed latent cells','boundary_relax_active')
             finish_compile()
+            finish_fuse()
             finish_swap()
             residency.park('transformer')
             cancel()
@@ -511,7 +522,7 @@ class MossImageMixin:
             elif mask_image is not None:images=[Image.composite(image,init_image,mask_image if boundary is None else boundary.pixel_mask(mask_image,index)) for index,image in enumerate(images)]
             return images,seed,ancestral
         finally:
-            cleanup=[finish_compile,finish_swap,session.release]
+            cleanup=[finish_compile,finish_fuse,finish_swap,session.release]
             if tiling is not None:cleanup.append(tiling.close)
             if control is not None:cleanup.append(lambda:control.to('cpu'))
             if external_vision is not None:cleanup.append(lambda:external_vision.to('cpu'))

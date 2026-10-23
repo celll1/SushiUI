@@ -2,7 +2,7 @@ import type { MossImageOptions } from "./api";
 
 const numeric = ["max_sequence_length", "shift", "slg_scale", "slg_start", "slg_stop"] as const;
 const layers = ["uncond_skip_layers", "slg_layers"] as const;
-const keys = new Set<string>([...numeric, ...layers]);
+const keys = new Set<string>([...numeric, ...layers, "fuse_qkv"]);
 
 function object(value: unknown): Record<string, unknown> | undefined {
   if (typeof value === "string") {
@@ -14,6 +14,7 @@ function object(value: unknown): Record<string, unknown> | undefined {
 export function readMossImageOptions(value: unknown): Partial<MossImageOptions> | undefined {
   const input = object(value);
   if (!input || Object.keys(input).some(key => !keys.has(key))) return undefined;
+  if ("fuse_qkv" in input && typeof input.fuse_qkv !== "boolean") return undefined;
   for (const key of numeric) {
     if (!(key in input)) continue;
     const number = input[key];

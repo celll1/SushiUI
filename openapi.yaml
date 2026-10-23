@@ -21826,6 +21826,15 @@ components:
             MOSS-Image. Omitted members inherit schema-owned defaults. Schema-default skip lists are intersected with the
             loaded model depth, including when explicitly serialized by clients; nondefault out-of-range overrides are rejected.
           properties:
+            fuse_qkv:
+              type: boolean
+              default: false
+              description: >-
+                Opt-in request-owned ConvRot QKV projection fusion. Reuses the
+                existing INT8 kernel, needs additional VRAM, and records actual
+                block/call counts and cleanup in moss_image_actual.qkv_fusion.
+                Active adapters/Control, block swap, compile, CPU and unsupported
+                projection layouts retain the original path.
             max_sequence_length:
               type: integer
               minimum: 1
@@ -21864,6 +21873,7 @@ components:
               maximum: 1
               default: 1.0
           default:
+            fuse_qkv: false
             max_sequence_length: 4096
             shift: 5.0
             uncond_skip_layers:
@@ -21873,6 +21883,7 @@ components:
             slg_start: 0.0
             slg_stop: 1.0
           example:
+            fuse_qkv: false
             max_sequence_length: 2048
             shift: 5.0
             uncond_skip_layers:

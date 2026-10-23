@@ -115,3 +115,32 @@ F.linear path; it is not predecoded BF16 caching. No production flags change.
 
 Physical results and original run185 restoration will be recorded in a linked
 audit after the single authorized GPU window. No unmeasured speedup is asserted.
+
+## Request-owned ConvRot QKV fusion
+
+The measured refinement is moss_image_options.fuse_qkv (default false in the
+single source of defaults). common/qkv_fusion.py concatenates compatible frozen
+ConvRot Q/K/V rows and calls the existing comfy-kitchen INT8 operator once. It
+adds no CUDA kernel and does not reuse the training backward cache: that cache
+retains a fused INT8 forward and serves a different gradient contract. Cached
+BF16 inference was measured slower and is not implemented.
+
+MOSS generation_qkv.py owns eligible native joint block selection and cleanup;
+the vendor block keeps its original projection order when fusion is absent.
+Copies are outside module traversal/state_dict, restricted to their request
+ContextVar, checked against source storage/version identity, and released before
+transformer parking, including cancellation. The report records actual blocks,
+calls, extra bytes, skips and closed state. Plain BF16 inference ConvRot nodes
+with matching input/group layout qualify. Active adapters/Control, block swap,
+compile, hooks/overrides and CPU keep the original path. A separate VRAM headroom
+gate covers the added copies. Other architectures either already own fused QKV
+or need their own verified projection/layout wiring; they can reuse this common
+builder without duplicating the quantized operator. No training/checkpoint path
+or default changes.
+
+CPU refinement:81 cases passed (including33 shared sparse, QKV numerical/state/
+request isolation, timing and MOSS generation); the MOSS UI harness separately
+checks checkbox true/false plus metadata/Form roundtrip. Frontend contracts65,
+types and isolated build pass. Full50-step GPU fusion parity/performance is the
+remaining acceptance gate; real block0 micro-measurement alone is not a whole-
+model speed claim.

@@ -414,7 +414,7 @@ function TrainingPageContent() {
               </div>
 
               {/* Model Training Config or Monitor */}
-              <div className={`${isMobile && !showMobileDetail ? 'hidden' : 'flex-1'} overflow-y-auto`}>
+              <div className={`${isMobile && !showMobileDetail ? 'hidden' : 'flex flex-1 flex-col'} min-h-0 min-w-0 ${showConfig ? 'overflow-y-auto' : 'overflow-hidden'}`}>
                 {!showConfig && preservedConfigKeys.length > 0 && (
                   <div className="m-3 sm:m-4 flex items-start justify-between gap-2 rounded border border-blue-500 bg-blue-900/20 p-2.5 sm:p-3 text-xs sm:text-sm text-blue-300">
                     <span>Kept config-only keys this form cannot edit: {preservedConfigKeys.join(", ")}</span>
@@ -478,7 +478,7 @@ function TrainingPageContent() {
               </div>
 
               {/* VAE Training Config or Monitor */}
-              <div className={`${isMobile && !showMobileDetail ? 'hidden' : 'flex-1'} overflow-y-auto`}>
+              <div className={`${isMobile && !showMobileDetail ? 'hidden' : 'flex flex-1 flex-col'} min-h-0 min-w-0 ${showVaeConfig ? 'overflow-y-auto' : 'overflow-hidden'}`}>
                 {showVaeConfig ? (
                   <VaeTrainingConfig
                     key={editVaeRunId ?? "new"}

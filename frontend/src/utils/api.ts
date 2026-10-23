@@ -8106,8 +8106,8 @@ export const getTrainingRun = async (id: number): Promise<TrainingRun> => {
 export const getTrainingCheckpointDownloadUrl = (runId: number, filename: string): string =>
   `${api.defaults.baseURL}/training/runs/${runId}/checkpoints/${encodeURIComponent(filename)}`;
 
-export const getTrainingRunParams = async (id: number): Promise<TrainingRunCreateRequest & { run_id: number }> => {
-  const response = await api.get(`/training/runs/${id}/params`);
+export const getTrainingRunParams = async (id: number, signal?: AbortSignal): Promise<TrainingRunCreateRequest & { run_id: number }> => {
+  const response = await api.get(`/training/runs/${id}/params`, { signal });
   return response.data;
 };
 
@@ -10304,11 +10304,11 @@ export const getDiTRewiringSchema = async (): Promise<{
   };
   initializer_architectures: string[];
 }> => (await api.get("/schema/dit-rewiring")).data;
-export const inspectDiTRewiring = async (modelPath: string): Promise<DiTRewiringModelInfo> =>
-  (await api.post("/models/rewiring/inspect", { model_path: modelPath })).data;
-export const previewDiTRewiring = async (spec: DiTRewiringSpec, tokenHeight: number, tokenWidth: number):
+export const inspectDiTRewiring = async (modelPath: string, signal?: AbortSignal): Promise<DiTRewiringModelInfo> =>
+  (await api.post("/models/rewiring/inspect", { model_path: modelPath }, { signal })).data;
+export const previewDiTRewiring = async (spec: DiTRewiringSpec, tokenHeight: number, tokenWidth: number, signal?: AbortSignal):
   Promise<{ spec: DiTRewiringSpec; spec_sha256: string; plan: DiTRewiringPlan }> =>
-  (await api.post("/models/rewiring/validate", { spec, token_height: tokenHeight, token_width: tokenWidth })).data;
+  (await api.post("/models/rewiring/validate", { spec, token_height: tokenHeight, token_width: tokenWidth }, { signal })).data;
 
 export const exportDiTRewiring = async (modelPath: string, outputName: string, spec: DiTRewiringSpec):
   Promise<{ model_path: string; spec_sha256: string }> =>

@@ -1055,3 +1055,5 @@ test('MOSS dense decomposed families follow server capabilities and transfer pol
   assert.equal(api.weightDecomposeTrainable(caps,'zimage','lokr'),false);
   assert.deepEqual(api.trainableAdapterAlgorithmsForRun(caps,'moss_image','relora',0),['lora']);
 });
+
+require("../tests/training-monitor.test.cjs");

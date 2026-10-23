@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback, useId } from "react";
 import { X, Play, Square, Trash2, AlertTriangle, Download } from "lucide-react";
 import { TrainingRun, TrainingLogEvent, getTrainingRun, getTrainingStatus, startTrainingRun, stopTrainingRun, deleteTrainingRun, updateTrainingConfig, reloadTrainingConfig, getTrainingSamples, TrainingSampleStep, getDebugLatents, DebugLatent, visualizeDebugLatent, DebugLatentVisualization, skipTrainingRescan, queueTrainingSample, getTrainingSampleQueue, TrainingSampleQueueResponse, trainingFeatureUnsupportedReason, getLrScheduleStatus, queueLrScheduleCommand, LrScheduleStatusResponse, lrScheduleResultExplanation, getTimestepDistributionStatus, TimestepDistributionStatusResponse, getTrainingExportStatus, startTrainingExport, TrainingExportStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
@@ -21,6 +21,9 @@ import MossMaterializationControls from "./MossMaterializationControls";
 import MossNativeIOControls from "./MossNativeIOControls";
 import MossDecoderRebindControls from "./MossDecoderRebindControls";
 import MossDecoderAdapterRebindControls from "./MossDecoderAdapterRebindControls";
+
+import TrainingMonitorTabs, { type MonitorTab } from "./TrainingMonitorTabs";
+import TrainingArchitecturePanel from "./TrainingArchitecturePanel";
 
 interface TrainingMonitorProps {
   run: TrainingRun;
@@ -131,6 +134,15 @@ const PANE_SLOTS = ["a", "b", "c"] as const;
 const PANE_DEFAULT_PRESETS = ["loss-overview", "gradient-norms", "param-update"];
 
 export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete, onEditConfig }: TrainingMonitorProps) {
+  const monitorPrefix = useId();
+  const [monitorTab, setMonitorTab] = useState<MonitorTab>("metrics");
+  const [structureVisited, setStructureVisited] = useState(false);
+  const monitorScrollRef = useRef<HTMLDivElement>(null);
+  const selectMonitorTab = (tab: MonitorTab) => {
+    setMonitorTab(tab);
+    if (tab === "structure") setStructureVisited(true);
+    monitorScrollRef.current?.scrollTo({ top: 0 });
+  };
   const { layout: chartLayout, setLayout: setChartLayout, setPanes: setChartPanes } = useChartLayout();
   const { archCapabilities } = useStartup();
   const [currentRun, setCurrentRun] = useState<TrainingRun>(run);
@@ -198,7 +210,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   // WebSocket replays nothing on connect, so the backlog comes from the status
   // response and live events are merged into it by (level, code, message).
   const [notices, setNotices] = useState<TrainingLogEvent[]>(run.warnings ?? []);
-  const [noticesOpen, setNoticesOpen] = useState(true);
+  const [noticesOpen, setNoticesOpen] = useState(false);
 
   // JSON rather than a delimiter: no separator can collide with message text.
   const noticeKey = (n: TrainingLogEvent) =>
@@ -925,7 +937,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
       : "Calculating...";
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="h-full min-h-0 flex flex-1 flex-col">
       {/* Header */}
       <div className="flex h-12 shrink-0 items-center justify-between border-b border-gray-800 bg-gray-900/50 px-3">
         <div className="min-w-0">
@@ -945,11 +957,10 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
       </div>
 
       {/* Main Content - Responsive Layout */}
-      <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
-        {/* Left Panel - Training Info (internal scroll on desktop; flows on mobile) */}
-        <div className="flex-1 space-y-3 p-3 lg:overflow-y-auto">
-          <div className="grid items-start gap-3 2xl:grid-cols-[minmax(0,1.1fr)_minmax(340px,0.9fr)]">
-            <div className="space-y-2">
+      <div className="min-h-0 flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
+        {/* Persistent controls and tabs keep charts above secondary detail. */}
+        <div className="flex min-w-0 flex-1 flex-col lg:min-h-0">
+          <div className="shrink-0 space-y-2 p-3">
           {/* Status */}
           <div className="rounded-md border border-gray-700 bg-gray-800/80 p-3">
             <div className="flex items-center justify-between mb-2 sm:mb-3">
@@ -970,7 +981,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
             </div>
 
             {currentRun.status === "failed" && currentRun.error_message && (
-              <p role="alert" className="mb-3 rounded border border-red-900/60 bg-red-950/30 p-2 text-xs text-red-300 whitespace-pre-wrap break-words">
+              <p role="alert" className="mb-3 rounded border border-red-900/60 bg-red-950/30 p-2 text-xs text-red-300 whitespace-pre-wrap break-words max-h-36 overflow-y-auto">
                 {currentRun.error_message}
               </p>
             )}
@@ -1149,39 +1160,6 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
             ) : null}
           </div>
 
-          {canExport && (
-            <div className="flex items-center gap-3 text-xs text-gray-300">
-              <button
-                onClick={handleExport}
-                disabled={materializationBusy || nativeIOBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
-                className="flex items-center gap-1.5 rounded bg-blue-700 px-3 py-1.5 hover:bg-blue-600 disabled:opacity-50"
-              >
-                <Download className="h-3.5 w-3.5" />
-                {exportStatus?.state === "completed" ? "Re-export INT8 ConvRot" : "Export INT8 ConvRot"}
-              </button>
-              <span>{exportStatus?.state === "failed" ? `Export failed: ${exportStatus.error ?? "unknown error"}` :
-                exportStatus?.state === "completed" ? `Exported: ${exportStatus.path}` :
-                exportStatus?.state === "queued" || exportStatus?.state === "running" ? `Export ${exportStatus.state}...` :
-                "Floating checkpoint remains available for resume"}</span>
-            </div>
-          )}
-
-          {canExport && sampleQueue?.architecture === "moss_image" && <MossMaterializationControls key={currentRun.id} runId={currentRun.id}
-            exportBusy={nativeIOBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setMaterializationBusy} />}
-
-          {canExport && sampleQueue?.architecture === "moss_image" && <MossNativeIOControls key={currentRun.id} runId={currentRun.id}
-            exportBusy={materializationBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setNativeIOBusy} />}
-
-          {(currentRun.status === "completed" || currentRun.status === "stopped") &&
-            (currentRun.training_method === "vae_decoder" || (canExport && sampleQueue?.architecture === "moss_image")) &&
-            <MossDecoderRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} fullRun={currentRun.training_method === "full_finetune"}
-              exportBusy={materializationBusy || nativeIOBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderRebindBusy} />}
-
-          {(currentRun.status === "completed" || currentRun.status === "stopped") &&
-            (currentRun.training_method === "vae_decoder" || sampleQueue?.architecture === "moss_image") &&
-            <MossDecoderAdapterRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} runMethod={currentRun.training_method}
-              exportBusy={materializationBusy || nativeIOBusy || decoderRebindBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderAdapterBusy} />}
-
           {/* Trainer notices — settings this run overrode or ignored. Backlog
               from the status response, live ones over the WebSocket. */}
           {notices.length > 0 && (
@@ -1197,7 +1175,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 <span className="text-xxs text-gray-400">{noticesOpen ? "Hide" : "Show"}</span>
               </button>
               {noticesOpen && (
-                <ul className="mt-2 space-y-2">
+                <ul className="mt-2 max-h-48 space-y-2 overflow-y-auto">
                   {notices.map((n, i) => (
                     <li key={`${n.code ?? "-"}-${i}`} className="text-xxs sm:text-xs">
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1245,8 +1223,44 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               )}
             </div>
           )}
-            </div>
+          </div>
+          <TrainingMonitorTabs value={monitorTab} onChange={selectMonitorTab} prefix={monitorPrefix} />
+          <div ref={monitorScrollRef} className="space-y-3 p-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+          <section role="tabpanel" id={`${monitorPrefix}-panel-metrics`} aria-labelledby={`${monitorPrefix}-tab-metrics`} hidden={monitorTab !== "metrics"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
+          {/* Loss Chart */}
+          {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
+            <TrainingMetricsProvider key={currentRun.id} runId={currentRun.id} isRunning={currentRun.status === "running"}>
+              {/* Shared height keeps metric panes comparable. */}
+              <div className="flex items-center justify-end mb-1">
+                <ChartPaneCount panes={chartLayout.panes} onChange={setChartPanes} />
+              </div>
+              <ResizableChartRow
+                layout={chartLayout}
+                onLayoutChange={setChartLayout}
+                renderPane={(i, h) => (
+                  <TrainingMetricsChart
+                    slot={PANE_SLOTS[i]}
+                    defaultPreset={PANE_DEFAULT_PRESETS[i]}
+                    height={h}
+                  />
+                )}
+              />
+              <details className="mt-3 rounded border border-gray-700 p-2">
+                <summary className="cursor-pointer text-xs text-gray-300">Dataset &amp; concept diagnostics</summary>
+                <div className="mt-2 grid grid-cols-1 gap-3 min-[1800px]:grid-cols-2 [&>*]:min-w-0">
+                <DanbooruImageMetricsPanel runId={currentRun.id} active={currentRun.status === "running"} />
+                <ConceptExposurePanel runId={currentRun.id} active={currentRun.status === "running"} />
+              </div>
+              </details>
+            </TrainingMetricsProvider>
+          )}
 
+          {currentRun.status === "pending" && <p className="text-sm text-gray-400">Metrics appear after training starts.</p>}
+          </section>
+          <section role="tabpanel" id={`${monitorPrefix}-panel-structure`} aria-labelledby={`${monitorPrefix}-tab-structure`} hidden={monitorTab !== "structure"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
+            {structureVisited && <TrainingArchitecturePanel run={currentRun} architecture={sampleQueue?.architecture ?? undefined} />}
+          </section>
+          <section role="tabpanel" id={`${monitorPrefix}-panel-schedules`} aria-labelledby={`${monitorPrefix}-tab-schedules`} hidden={monitorTab !== "schedules"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
           {/* What the run is actually sampling. Read from the trainer's
               published state, not the config: an in-flight morph's source can
               be a law no config expresses. */}
@@ -1451,6 +1465,16 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
             </div>
           )}
 
+          {!timestepStatus?.status && !lrSchedule?.status && currentRun.status !== "running" && currentRun.status !== "starting" && <p className="text-sm text-gray-400">No runtime schedule state has been published for this run.</p>}
+          </section>
+          <section role="tabpanel" id={`${monitorPrefix}-panel-checkpoints`} aria-labelledby={`${monitorPrefix}-tab-checkpoints`} hidden={monitorTab !== "checkpoints"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
+          {/* Checkpoint List */}
+          {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
+            <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} />
+          )}
+          {(currentRun.status === "pending" || currentRun.status === "starting") && <p className="text-sm text-gray-400">Checkpoints appear after they are saved.</p>}
+          </section>
+          <section role="tabpanel" id={`${monitorPrefix}-panel-settings`} aria-labelledby={`${monitorPrefix}-tab-settings`} hidden={monitorTab !== "settings"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
           {/* Configuration Info */}
           <div className="space-y-2 rounded-md border border-gray-700 bg-gray-800/80 p-3 text-xs">
             <div className="flex items-start justify-between mb-2 gap-2">
@@ -1521,41 +1545,41 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               </div>
             </div>
           </div>
+          {canExport && (
+            <div className="flex items-center gap-3 text-xs text-gray-300">
+              <button
+                onClick={handleExport}
+                disabled={materializationBusy || nativeIOBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"}
+                className="flex items-center gap-1.5 rounded bg-blue-700 px-3 py-1.5 hover:bg-blue-600 disabled:opacity-50"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {exportStatus?.state === "completed" ? "Re-export INT8 ConvRot" : "Export INT8 ConvRot"}
+              </button>
+              <span>{exportStatus?.state === "failed" ? `Export failed: ${exportStatus.error ?? "unknown error"}` :
+                exportStatus?.state === "completed" ? `Exported: ${exportStatus.path}` :
+                exportStatus?.state === "queued" || exportStatus?.state === "running" ? `Export ${exportStatus.state}...` :
+                "Floating checkpoint remains available for resume"}</span>
+            </div>
+          )}
+
+          {canExport && sampleQueue?.architecture === "moss_image" && <MossMaterializationControls key={currentRun.id} runId={currentRun.id}
+            exportBusy={nativeIOBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setMaterializationBusy} />}
+
+          {canExport && sampleQueue?.architecture === "moss_image" && <MossNativeIOControls key={currentRun.id} runId={currentRun.id}
+            exportBusy={materializationBusy || decoderRebindBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setNativeIOBusy} />}
+
+          {(currentRun.status === "completed" || currentRun.status === "stopped") &&
+            (currentRun.training_method === "vae_decoder" || (canExport && sampleQueue?.architecture === "moss_image")) &&
+            <MossDecoderRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} fullRun={currentRun.training_method === "full_finetune"}
+              exportBusy={materializationBusy || nativeIOBusy || decoderAdapterBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderRebindBusy} />}
+
+          {(currentRun.status === "completed" || currentRun.status === "stopped") &&
+            (currentRun.training_method === "vae_decoder" || sampleQueue?.architecture === "moss_image") &&
+            <MossDecoderAdapterRebindControls key={currentRun.id} runId={currentRun.id} runDirectory={currentRun.output_dir} runMethod={currentRun.training_method}
+              exportBusy={materializationBusy || nativeIOBusy || decoderRebindBusy || isExporting || exportStatus?.state === "queued" || exportStatus?.state === "running"} onBusyChange={setDecoderAdapterBusy} />}
+
+          </section>
           </div>
-
-          {/* Loss Chart */}
-          {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
-            <TrainingMetricsProvider key={currentRun.id} runId={currentRun.id} isRunning={currentRun.status === "running"}>
-              {/* Two panes, not one: a third scale group is refused rather
-                  than crammed onto a shared axis, and the second pane is the
-                  escape hatch that makes that refusal workable. The pair is
-                  resizable as a unit -- panes that could differ in height stop
-                  being comparable at a glance, which is why there are two. */}
-              <div className="flex items-center justify-end mb-1">
-                <ChartPaneCount panes={chartLayout.panes} onChange={setChartPanes} />
-              </div>
-              <ResizableChartRow
-                layout={chartLayout}
-                onLayoutChange={setChartLayout}
-                renderPane={(i, h) => (
-                  <TrainingMetricsChart
-                    slot={PANE_SLOTS[i]}
-                    defaultPreset={PANE_DEFAULT_PRESETS[i]}
-                    height={h}
-                  />
-                )}
-              />
-              <div className="grid grid-cols-1 gap-3 min-[1800px]:grid-cols-2 [&>*]:min-w-0">
-                <DanbooruImageMetricsPanel runId={currentRun.id} active={currentRun.status === "running"} />
-                <ConceptExposurePanel runId={currentRun.id} active={currentRun.status === "running"} />
-              </div>
-            </TrainingMetricsProvider>
-          )}
-
-          {/* Checkpoint List */}
-          {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
-            <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} />
-          )}
         </div>
 
         {/* Right Panel - Sample Images / Debug Latents - Stacked on mobile, side-by-side on desktop */}

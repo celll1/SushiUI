@@ -539,6 +539,7 @@ export default function GenerationQueueProcessor() {
       original_size_h: p.original_size_h,
       original_size_scale: p.original_size_scale,
       attention_type: p.attention_type,
+      sparse_attention: p.sparse_attention,
       vision_encoder_path: p.vision_encoder_path,
       vae_path: p.vae_path,
       text_encoder_path: p.text_encoder_path,

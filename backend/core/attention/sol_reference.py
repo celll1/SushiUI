@@ -26,6 +26,7 @@ def sol_attention_reference(
     *,
     scale: Optional[float] = None,
     tau: float = 1.0,
+    topk_ratio: Optional[float] = None,
     threshold_type: str = "diag",
     block_size: int = 64,
     sink_start: int = 0,
@@ -63,6 +64,12 @@ def sol_attention_reference(
         ).unsqueeze(-1) * (scale * scale)
     threshold = mean + float(tau) * torch.sqrt(variance + 1.0e-6)
     routes = proxy > threshold
+    if topk_ratio is not None:
+        if not 0 < topk_ratio <= 1:
+            raise ValueError("topk_ratio must be in (0, 1]")
+        count = max(1, math.ceil(proxy.shape[-1] * topk_ratio))
+        indices = proxy.topk(count, dim=-1).indices
+        routes = torch.zeros_like(routes).scatter_(-1, indices, True)
 
     block_count = len(q_blocks)
     indices = torch.arange(block_count, device=query.device)

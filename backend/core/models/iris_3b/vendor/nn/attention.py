@@ -66,6 +66,7 @@ def scaled_dot_product(
     backend: str = "sdpa",
     attn_mask: torch.Tensor | None = None,
     enable_gqa: bool = False,
+    sparse_prefix_tokens: int | None = None,
 ) -> torch.Tensor:
     """Attention over ``[B, heads, N, head_dim]`` tensors."""
     if backend not in ATTENTION_BACKENDS:
@@ -235,7 +236,8 @@ class JointAttention(nn.Module):
         k = torch.cat([ky, kx], dim=1).transpose(1, 2)
         v = torch.cat([vy, vx], dim=1).transpose(1, 2)
         out = scaled_dot_product(
-            q, k, v, backend=self.backend, enable_gqa=self.num_kv_heads != self.num_heads
+            q, k, v, backend=self.backend, enable_gqa=self.num_kv_heads != self.num_heads,
+            sparse_prefix_tokens=n_txt
         )
         out = out.transpose(1, 2).reshape(batch, n_txt + n_img, dim)
         out_x = out[:, n_txt:]

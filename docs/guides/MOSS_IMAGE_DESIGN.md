@@ -713,3 +713,7 @@ paths and explicit refusals; arbitrary cross-products are outside this closeout.
 Remaining acceptance is physical GPU/official-weight quality, convergence and
 performance plus owner browser operation. Those gates are not CPU implementation
 blockers and are not reported as passed.
+
+Shared opt-in sparse inference and its exact component boundaries are documented
+in [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md); MOSS attention.full_kv
+now provides nested processing timing. Physical performance acceptance is pending.

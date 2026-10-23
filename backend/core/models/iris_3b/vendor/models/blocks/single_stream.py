@@ -106,6 +106,7 @@ class SingleStreamBlock(nn.Module):
             v,
             backend=self.backend,
             enable_gqa=self.num_kv_heads != self.num_heads,
+            sparse_prefix_tokens=n_txt,
         )
         attn = attn.transpose(1, 2).reshape(batch, n_tokens, dim)
         if not self.text_out:

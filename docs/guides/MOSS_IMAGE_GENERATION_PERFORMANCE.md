@@ -88,3 +88,5 @@ layout prompts after the first functional baseline. Hold prompt/seed/resolution/
 sampler/CFG/skip layers/precision fixed within each comparison. Repeat warm runs
 and compare their median; cold compile/load is reported independently. Do not
 change optimization defaults from one prompt or from CPU/fake-event tests.
+
+The next stage follows [shared sparse attention](SHARED_SPARSE_ATTENTION.md) and its [plan](SHARED_SPARSE_ATTENTION_PLAN.md). attention.full_kv adds nested kernel-region timing. Same-owner comparison is available through tools/probe_moss_image_performance.py. GPU results remain pending.

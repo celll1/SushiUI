@@ -286,6 +286,7 @@ class LensJointAttention(nn.Module):
             backend=getattr(self, "_attention_backend", "native"),
             mode=AttentionMode.INFERENCE,
             layout="BHSD",
+            sparse_site="joint" if self._style_ctx is None else None, sparse_exact=(seq_img, seq_txt),
         )
         out = out.transpose(1, 2).reshape(bsz, seq_img + seq_txt, -1)
         img_hs = out[:, :seq_img, :]

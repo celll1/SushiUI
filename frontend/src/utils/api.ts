@@ -221,7 +221,7 @@ export const saveCaptionerBatchItem = async (jobId: string, itemId: number, prev
     dataset_revision: preview.dataset_revision, image_hash: preview.image_hash})).data;
 };
 import { wsClient } from "./websocket";
-import { resolveGlobalAttentionImpl, resolveGlobalAttentionMethod, resolveGlobalAttentionType } from "./attentionSettings";
+import { resolveSparseAttention, resolveGlobalAttentionImpl, resolveGlobalAttentionMethod, resolveGlobalAttentionType } from "./attentionSettings";
 import { trainingFeatureUnsupportedReason } from "./trainingCapabilities";
 import type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
 export type { TrainingFeatureAdvisory, TrainingFeatureRefusal, TrainingRequiredValue } from "./trainingCapabilities";
@@ -809,6 +809,7 @@ export interface GenerationParams {
   nag_alpha?: number;
   nag_sigma_end?: number;
   nag_negative_prompt?: string;
+  sparse_attention?: string;
   attention_type?: string;
   attention_impl?: string;
   // SDXL micro-conditioning override (inference): original_size for time_ids.
@@ -1310,6 +1311,7 @@ export interface OutpaintVideoParams extends VideoChainProvenance {
   quantized_gemm_mode?: QuantizedGemmMode;
   // Attention backend (see Txt2VidParams.attention_type). Filled from the
   // global localStorage setting by the sender, like every other route.
+  sparse_attention?: string;
   attention_type?: string;
   attention_method?: string;
   h3_attention_temporal_radius?: number;
@@ -1394,6 +1396,7 @@ export interface InpaintVideoParams {
   text_encoder_path?: string | null;
   unet_quantization?: string | null;
   quantized_gemm_mode?: QuantizedGemmMode;
+  sparse_attention?: string;
   attention_type?: string;
   attention_method?: string;
   h3_attention_temporal_radius?: number;
@@ -1432,6 +1435,7 @@ export interface UpscaleParams {
   cfg_scale?: number;
   sampler?: string;
   schedule_type?: string;
+  sparse_attention?: string;
   attention_type?: string;
   attention_impl?: string;
   seed?: number;
@@ -1628,6 +1632,7 @@ export interface Txt2VidParams extends VideoChainProvenance {
   // for a weight-only quantized transformer component, and unet_quantization
   // "int8" produces the same classes at runtime.
   quantized_gemm_mode?: QuantizedGemmMode;
+  sparse_attention?: string;
   attention_type?: string;
   attention_method?: string;
   h3_attention_temporal_radius?: number;
@@ -2926,6 +2931,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
 
   const paramsWithImages = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets,
@@ -2987,6 +2993,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
   formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
   formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", paramsWithImages.attention_type || "normal");
   formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
 
@@ -3136,6 +3143,7 @@ export const generateTxt2ImgTrainingPreview = async (
 
   const body = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets || [],
@@ -3227,6 +3235,7 @@ export const generateImg2ImgTrainingPreview = async (
     : params.controlnets;
   const body = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets || [],
@@ -3255,6 +3264,7 @@ export const generateInpaintTrainingPreview = async (
     : params.controlnets;
   const body = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets || [],
@@ -3292,6 +3302,7 @@ export const generateImg2Img = async (
 
   const paramsWithImages = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets,
@@ -3376,6 +3387,7 @@ export const generateImg2Img = async (
   formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
   formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
   formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", paramsWithImages.attention_type || "normal");
   formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
 
@@ -3522,7 +3534,8 @@ export const generateUpscale = async (params: UpscaleParams, image: File | strin
     formData.append("cfg_scale", String(params.cfg_scale ?? 7.0));
     formData.append("sampler", params.sampler || "euler");
     formData.append("schedule_type", params.schedule_type || "uniform");
-    formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
+    formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
+  formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
     formData.append("attention_impl", resolveGlobalAttentionImpl(params.attention_impl));
     formData.append("seed", String(params.seed ?? -1));
     formData.append("diffusion_pre_upscale_mode", params.diffusion_pre_upscale_mode || "pil");
@@ -3858,6 +3871,7 @@ export const generateTxt2Vid = async (params: Txt2VidParams) => {
         ? params.unet_quantization
         : null,
     quantized_gemm_mode: params.quantized_gemm_mode ?? null,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_method: resolveGlobalAttentionMethod(params.attention_method),
     h3_attention_temporal_radius: params.h3_attention_temporal_radius ?? 16.0,
@@ -3940,6 +3954,7 @@ export const generateImg2Vid = async (
   if (params.quantized_gemm_mode) {
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
   formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
@@ -4056,6 +4071,7 @@ export const generateRef2Vid = async (
   if (params.quantized_gemm_mode) {
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
   formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
@@ -4238,6 +4254,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
 
   const paramsWithImages = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets,
@@ -4344,6 +4361,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
   formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
   formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", paramsWithImages.attention_type || "normal");
   formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
 
@@ -4470,6 +4488,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
 
   const paramsWithImages = {
     ...params,
+    sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
     controlnets: controlnets,
@@ -4605,6 +4624,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
   formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
   formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", paramsWithImages.attention_type || "normal");
   formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
 
@@ -4773,6 +4793,7 @@ export const generateOutpaintVideo = async (
   // Attention backend: the global setting, exactly as every other sender reads
   // it. Honored by MiniMax-H3 (its transformer runs on SushiUI's conduit),
   // accepted-and-warned by LTX-2.3.
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
   formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
@@ -4955,6 +4976,7 @@ export const generateInpaintVideo = async (
     formData.append("inpaint_video_audio_mode", params.inpaint_video_audio_mode);
   }
 
+  formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
   formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));

@@ -284,6 +284,10 @@ def save_image_with_metadata(
     # a given tensor shape (see core/attention/config.py:resolve_backend).
     attention_type = params.get("attention_type") or "normal"
     metadata.add_text("attention_type", attention_type)
+    for sparse_key in ("sparse_attention", "sparse_attention_actual"):
+        if params.get(sparse_key):
+            value = params[sparse_key]
+            metadata.add_text(sparse_key, json.dumps(value) if isinstance(value, dict) else str(value))
     attention_impl = params.get("attention_impl") or "conduit"
     metadata.add_text("attention_impl", attention_impl)
     # ...and the backend that ACTUALLY ran, observed by the conduit for this

@@ -1,3 +1,4 @@
+from core.attention.sparse import sparse_generation
 from typing import Dict, Any, Optional, List, Callable, Union
 from PIL import Image
 import torch
@@ -3582,6 +3583,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds
 
+    @sparse_generation
     def generate_txt2vid(self, params: Dict[str, Any], progress_callback=None, step_callback=None):
         """Generate a video from text (LTX-2.3 or MiniMax-H3).
 
@@ -3614,6 +3616,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "model to use /generate/txt2vid.",
         )
 
+    @sparse_generation
     def generate_img2vid(self, params: Dict[str, Any], input_image, progress_callback=None,
                          step_callback=None, last_frame_image=None, keyframes=None,
                          input_audio=None):
@@ -3671,6 +3674,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "model to use /generate/img2vid.",
         )
 
+    @sparse_generation
     def generate_ref2vid(self, params: Dict[str, Any], references, progress_callback=None,
                          step_callback=None, keyframes=None):
         """Generate a video from omni-references (MiniMax-H3 `ref2va` only).
@@ -3712,6 +3716,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "MiniMax-H3 ref2va workflow; no other architecture in this repo implements it.",
         )
 
+    @sparse_generation
     def generate_vid_outpaint(
         self,
         params: Dict[str, Any],
@@ -3799,6 +3804,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "model to use /generate/outpaint/video.",
         )
 
+    @sparse_generation
     def generate_vid_inpaint(
         self,
         params: Dict[str, Any],
@@ -3864,6 +3870,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "a clip.",
         )
 
+    @sparse_generation
     def generate_txt2aud(self, params: Dict[str, Any], progress_callback=None, step_callback=None):
         """Generate music with ACE-Step, MiniMax Music 3, or YuE2.
 
@@ -3887,6 +3894,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "Music 3, or YuE2 model to use /generate/txt2aud.",
         )
 
+    @sparse_generation
     def generate_aud2aud(self, params: Dict[str, Any], reference_audio, progress_callback=None, step_callback=None):
         """Generate a cover OR repaint (audio-to-audio) (ACE-Step 1.5), or a
         repaint-only variant for a SushiUI-generated song (MiniMax Music 3,
@@ -3938,6 +3946,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                    "to use /generate/aud2aud.",
         )
 
+    @sparse_generation
     def generate_aud_outpaint(self, params: Dict[str, Any], reference_audio, progress_callback=None, step_callback=None):
         """Audio temporal outpaint (extend): ACE-Step 1.5 places a (trimmed)
         input clip at a time offset inside a LONGER output timeline and
@@ -4395,6 +4404,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         return self._generate_img2txt_sensenova(
             params, image, progress_callback=progress_callback)
 
+    @sparse_generation
     def generate_txt2img(self, params: Dict[str, Any], progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from text
 
@@ -5125,6 +5135,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return image, actual_seed, actual_ancestral_seed
 
+    @sparse_generation
     def generate_img2img(self, params: Dict[str, Any], init_image: Optional[Image.Image] = None, progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from image
 
@@ -5893,6 +5904,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return image, actual_seed, actual_ancestral_seed
 
+    @sparse_generation
     def generate_inpaint(
         self,
         params: Dict[str, Any],
@@ -6666,6 +6678,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         except Exception:
             return False
 
+    @sparse_generation
     def generate_outpaint(
         self,
         params: Dict[str, Any],

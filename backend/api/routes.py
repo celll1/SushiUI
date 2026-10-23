@@ -1,3 +1,4 @@
+from core.attention.sparse import canonical_options as _canonical_sparse_options
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body, Query
 from fastapi.responses import Response, StreamingResponse, FileResponse
 from sqlalchemy.orm import Session
@@ -250,6 +251,13 @@ def _validated_attention_type(value, default: Optional[str] = None) -> Optional[
         raise CustomValidationError("Invalid attention_type value", detail=str(exc))
 
 
+def _validated_sparse_options(value):
+    try:
+        return _canonical_sparse_options(value)
+    except ValueError as exc:
+        raise CustomValidationError("Invalid sparse_attention", detail=str(exc)) from exc
+
+
 def _validated_attention_method(value, default: str = "dense") -> str:
     from core.attention import validate_mechanism
     try:
@@ -423,6 +431,7 @@ class Txt2VidRequest(BaseModel):
     # Honored by MiniMax-H3 (its vendored transformer runs the unified conduit);
     # LTX-2.3 uses diffusers' own dispatch and ignores it. Omitted -> the process
     # setting.
+    sparse_attention: str = GENERATION_DEFAULTS["sparse_attention"]
     attention_type: str = TXT2VID_DEFAULTS["attention_type"]
     attention_method: str = TXT2VID_DEFAULTS["attention_method"]
     h3_attention_temporal_radius: float = TXT2VID_DEFAULTS["h3_attention_temporal_radius"]
@@ -614,6 +623,7 @@ class GenerationParams(BaseModel):
     nag_sigma_end: float = 3.0  # Sigma threshold to disable NAG (0.0 = always enabled)
     nag_negative_prompt: Optional[str] = ""  # Separate negative prompt for NAG (empty = use main negative prompt)
     # Attention processor type
+    sparse_attention: str = GENERATION_DEFAULTS["sparse_attention"]
     attention_type: str = "normal"  # "normal", "sage", "flash"
     attention_impl: str = "conduit"  # "conduit" | "diffusers" (FLUX.2 inference kernel impl)
     # U-Net Quantization
@@ -1361,6 +1371,7 @@ async def generate_txt2img(
     nag_alpha: float = Form(0.25),
     nag_sigma_end: float = Form(3.0),
     nag_negative_prompt: str = Form(""),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(GENERATION_DEFAULTS["attention_type"]),
     attention_impl: str = Form("conduit"),
     unet_quantization: Optional[str] = Form(None),
@@ -1421,6 +1432,7 @@ async def generate_txt2img(
     db: Session = Depends(get_gallery_db)
 ):
     """Generate image from text"""
+    sparse_attention = _validated_sparse_options(sparse_attention)
     _reject_if_video_model("/generate/txt2img")
     _reject_if_audio_model("/generate/txt2img")
     _reject_if_sensenova_unsupported("/generate/txt2img")
@@ -1593,6 +1605,7 @@ async def generate_txt2img(
             "nag_alpha": nag_alpha,
             "nag_sigma_end": nag_sigma_end,
             "nag_negative_prompt": nag_negative_prompt,
+            "sparse_attention": sparse_attention,
             "attention_type": attention_type,
             "attention_impl": attention_impl,
             "unet_quantization": unet_quantization,
@@ -2159,6 +2172,7 @@ async def _run_training_preview(
     params["loras"] = await parse_lora_items(params.get("loras"))
     # Same closed vocabulary as the generation routes: an unknown backend is a
     # 400 here too, rather than a string the trainer would absorb into native.
+    params["sparse_attention"] = _validated_sparse_options(params.get("sparse_attention"))
     params["attention_type"] = _validated_attention_type(
         params.get("attention_type"), GENERATION_DEFAULTS["attention_type"])
 
@@ -2387,6 +2401,7 @@ async def generate_img2img(
     nag_alpha: float = Form(0.25),
     nag_sigma_end: float = Form(3.0),
     nag_negative_prompt: str = Form(""),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(GENERATION_DEFAULTS["attention_type"]),
     attention_impl: str = Form("conduit"),
     unet_quantization: Optional[str] = Form(None),
@@ -2450,6 +2465,7 @@ async def generate_img2img(
     db: Session = Depends(get_gallery_db)
 ):
     """Generate image from image"""
+    sparse_attention = _validated_sparse_options(sparse_attention)
     _reject_if_video_model("/generate/img2img")
     _reject_if_audio_model("/generate/img2img")
     _reject_if_sensenova_unsupported("/generate/img2img")
@@ -2650,6 +2666,7 @@ async def generate_img2img(
             "nag_alpha": nag_alpha,
             "nag_sigma_end": nag_sigma_end,
             "nag_negative_prompt": nag_negative_prompt,
+            "sparse_attention": sparse_attention,
             "attention_type": attention_type,
             "attention_impl": attention_impl,
             "unet_quantization": unet_quantization,
@@ -2976,6 +2993,7 @@ async def generate_upscale(
     cfg_scale: float = Form(UPSCALE_DEFAULTS["cfg_scale"]),
     sampler: str = Form(UPSCALE_DEFAULTS["sampler"]),
     schedule_type: str = Form(UPSCALE_DEFAULTS["schedule_type"]),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(UPSCALE_DEFAULTS["attention_type"]),
     attention_impl: str = Form(UPSCALE_DEFAULTS["attention_impl"]),
     seed: int = Form(UPSCALE_DEFAULTS["seed"]),
@@ -2986,6 +3004,7 @@ async def generate_upscale(
     """Upscale an image via PIL resample, a spandrel super-resolution model,
     RTX Video Super Resolution (nvvfx), or diffusion tile upscale (img2img
     per tile with the currently loaded model)."""
+    sparse_attention = _validated_sparse_options(sparse_attention)
     from api.generation_status import (start_generation, complete_generation, fail_generation,
                                        get_warnings, error_context, attach_error_context)
     from core.upscaler import run_upscale
@@ -3018,6 +3037,7 @@ async def generate_upscale(
                 "cfg_scale": cfg_scale,
                 "sampler": sampler,
                 "schedule_type": schedule_type,
+                "sparse_attention": sparse_attention,
                 "attention_type": _validated_attention_type(
                     attention_type, UPSCALE_DEFAULTS["attention_type"]),
                 "attention_impl": attention_impl,
@@ -3229,6 +3249,7 @@ async def generate_txt2vid(
     params["quantized_gemm_mode"] = _normalize_media_qgm(params.get("quantized_gemm_mode"))
     # Attention backend, validated against the attention registry's vocabulary
     # (same 400-before-start_generation contract as the image routes).
+    params["sparse_attention"] = _validated_sparse_options(params.get("sparse_attention"))
     params["attention_type"] = _validated_attention_type(
         params.get("attention_type"), TXT2VID_DEFAULTS["attention_type"])
     params["attention_method"] = _validated_attention_method(
@@ -4623,6 +4644,7 @@ async def generate_img2vid(
     unet_quantization: Optional[str] = Form(IMG2VID_DEFAULTS["unet_quantization"]),
     quantized_gemm_mode: Optional[str] = Form(IMG2VID_DEFAULTS["quantized_gemm_mode"]),
     # See Txt2VidRequest.attention_type: honored by MiniMax-H3, ignored by LTX-2.3.
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(IMG2VID_DEFAULTS["attention_type"]),
     attention_method: str = Form(IMG2VID_DEFAULTS["attention_method"]),
     h3_attention_temporal_radius: float = Form(IMG2VID_DEFAULTS["h3_attention_temporal_radius"]),
@@ -4713,6 +4735,7 @@ async def generate_img2vid(
     `TemporalSpec` -- the same two steps, in the same order, as
     /generate/txt2vid.
     """
+    sparse_attention = _validated_sparse_options(sparse_attention)
     from api.generation_status import (start_generation, complete_generation, fail_generation,
                                        get_warnings, error_context, attach_error_context)
     from utils.video_utils import save_video_with_metadata
@@ -4774,6 +4797,7 @@ async def generate_img2vid(
         "quantized_gemm_mode": _normalize_media_qgm(quantized_gemm_mode),
         # Validated (400 on an unknown backend) rather than silently absorbed
         # into native, which is what recorded a backend that never ran.
+        "sparse_attention": sparse_attention,
         "attention_type": _validated_attention_type(
             attention_type, IMG2VID_DEFAULTS["attention_type"]),
         "attention_method": _validated_attention_method(
@@ -5274,6 +5298,7 @@ async def generate_ref2vid(
     text_encoder_path: Optional[str] = Form(REF2VID_DEFAULTS["text_encoder_path"]),
     unet_quantization: Optional[str] = Form(REF2VID_DEFAULTS["unet_quantization"]),
     quantized_gemm_mode: Optional[str] = Form(REF2VID_DEFAULTS["quantized_gemm_mode"]),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(REF2VID_DEFAULTS["attention_type"]),
     attention_method: str = Form(REF2VID_DEFAULTS["attention_method"]),
     h3_attention_temporal_radius: float = Form(REF2VID_DEFAULTS["h3_attention_temporal_radius"]),
@@ -5335,6 +5360,7 @@ async def generate_ref2vid(
     remain placement conditioning; combining them is measured to bind on this
     partition (`minimax_h3_conditioning_design.md` M-C0a).
     """
+    sparse_attention = _validated_sparse_options(sparse_attention)
     from api.generation_status import (start_generation, complete_generation, fail_generation,
                                        get_warnings, error_context, attach_error_context)
     from utils.video_utils import save_video_with_metadata, load_video_frames
@@ -5474,6 +5500,7 @@ async def generate_ref2vid(
         "text_encoder_path": text_encoder_path,
         "unet_quantization": unet_quantization,
         "quantized_gemm_mode": _normalize_media_qgm(quantized_gemm_mode),
+        "sparse_attention": sparse_attention,
         "attention_type": _validated_attention_type(
             attention_type, REF2VID_DEFAULTS["attention_type"]),
         "attention_method": _validated_attention_method(
@@ -5785,6 +5812,7 @@ async def generate_outpaint_video(
     # derived from VIDEO_GEN_DEFAULTS, but the route had no field for it while
     # this endpoint served LTX-2.3 alone -- which meant the ONE architecture
     # that honors it could not be given it here.
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(OUTPAINT_VIDEO_DEFAULTS["attention_type"]),
     attention_method: str = Form(OUTPAINT_VIDEO_DEFAULTS["attention_method"]),
     h3_attention_temporal_radius: float = Form(OUTPAINT_VIDEO_DEFAULTS["h3_attention_temporal_radius"]),
@@ -5897,6 +5925,7 @@ async def generate_outpaint_video(
     playable H.264 mp4 proxy (`preview_filename` on the row). Requires a
     video model to be loaded.
     """
+    sparse_attention = _validated_sparse_options(sparse_attention)
     from api.generation_status import (start_generation, complete_generation, fail_generation,
                                        get_warnings, error_context, attach_error_context)
     from utils.video_utils import save_video_with_metadata, load_video_frames, extract_audio_stream, probe_upload_clip
@@ -6213,6 +6242,7 @@ async def generate_outpaint_video(
         # Validated against the attention registry's vocabulary, same
         # 400-before-start_generation contract as every other route that takes
         # it (`attention_type_validation_test` is the forcing function).
+        "sparse_attention": sparse_attention,
         "attention_type": _validated_attention_type(
             attention_type, OUTPAINT_VIDEO_DEFAULTS["attention_type"]),
         "attention_method": _validated_attention_method(
@@ -6544,6 +6574,7 @@ async def generate_inpaint_video(
     spatial_mask_manifest: Optional[str] = Form(None),
     spatial_mask_files: List[UploadFile] = File([]),
     spatial_mask_ids: List[str] = Form([]),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(INPAINT_VIDEO_DEFAULTS["attention_type"]),
     attention_method: str = Form(INPAINT_VIDEO_DEFAULTS["attention_method"]),
     h3_attention_temporal_radius: float = Form(INPAINT_VIDEO_DEFAULTS["h3_attention_temporal_radius"]),
@@ -6665,6 +6696,7 @@ async def generate_inpaint_video(
     returns a `minimax_h3_undocumented_conditioning` warning stating exactly
     that, and a spatial mask cannot be combined with references (400).
     """
+    sparse_attention = _validated_sparse_options(sparse_attention)
     from api.generation_status import (start_generation, complete_generation, fail_generation,
                                        get_warnings, error_context, attach_error_context)
     from utils.video_utils import save_video_with_metadata, load_video_frames, extract_audio_stream, probe_upload_clip
@@ -7126,6 +7158,7 @@ async def generate_inpaint_video(
         "input_trim_start_frames": input_trim_start_frames,
         "input_trim_end_frames": input_trim_end_frames,
         "inpaint_video_audio_mode": inpaint_video_audio_mode,
+        "sparse_attention": sparse_attention,
         "attention_type": _validated_attention_type(
             attention_type, INPAINT_VIDEO_DEFAULTS["attention_type"]),
         "attention_method": _validated_attention_method(
@@ -7903,6 +7936,7 @@ async def generate_inpaint(
     nag_alpha: float = Form(0.25),
     nag_sigma_end: float = Form(3.0),
     nag_negative_prompt: str = Form(""),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(GENERATION_DEFAULTS["attention_type"]),
     attention_impl: str = Form("conduit"),
     unet_quantization: Optional[str] = Form(None),
@@ -7967,6 +8001,7 @@ async def generate_inpaint(
     db: Session = Depends(get_gallery_db)
 ):
     """Generate inpainted image"""
+    sparse_attention = _validated_sparse_options(sparse_attention)
     _reject_if_video_model("/generate/inpaint")
     _reject_if_audio_model("/generate/inpaint")
     _reject_if_sensenova_unsupported("/generate/inpaint")
@@ -8201,6 +8236,7 @@ async def generate_inpaint(
             "nag_alpha": nag_alpha,
             "nag_sigma_end": nag_sigma_end,
             "nag_negative_prompt": nag_negative_prompt,
+            "sparse_attention": sparse_attention,
             "attention_type": attention_type,
             "attention_impl": attention_impl,
             "unet_quantization": unet_quantization,
@@ -8596,6 +8632,7 @@ async def generate_outpaint(
     nag_alpha: float = Form(OUTPAINT_DEFAULTS["nag_alpha"]),
     nag_sigma_end: float = Form(OUTPAINT_DEFAULTS["nag_sigma_end"]),
     nag_negative_prompt: str = Form(OUTPAINT_DEFAULTS["nag_negative_prompt"]),
+    sparse_attention: str = Form(GENERATION_DEFAULTS["sparse_attention"]),
     attention_type: str = Form(OUTPAINT_DEFAULTS["attention_type"]),
     attention_impl: str = Form(OUTPAINT_DEFAULTS["attention_impl"]),
     unet_quantization: Optional[str] = Form(OUTPAINT_DEFAULTS["unet_quantization"]),
@@ -8663,6 +8700,7 @@ async def generate_outpaint(
     exactly (byte-identical), regardless of the loaded architecture or
     denoising_strength -- see core/inference/outpaint_utils.py and
     PipelineManager.generate_outpaint."""
+    sparse_attention = _validated_sparse_options(sparse_attention)
     _reject_if_video_model("/generate/outpaint")
     _reject_if_audio_model("/generate/outpaint")
     _reject_if_sensenova_unsupported("/generate/outpaint")
@@ -8949,6 +8987,7 @@ async def generate_outpaint(
             "nag_alpha": nag_alpha,
             "nag_sigma_end": nag_sigma_end,
             "nag_negative_prompt": nag_negative_prompt,
+            "sparse_attention": sparse_attention,
             "attention_type": attention_type,
             "attention_impl": attention_impl,
             "unet_quantization": unet_quantization,

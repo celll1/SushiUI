@@ -662,6 +662,7 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "nag_sigma_end": 3.0,                   # Form() default; Pydantic had 0.0 (bug)
     "nag_negative_prompt": "",
     # Attention / quantization
+    "sparse_attention": "",
     "attention_type": "normal",
     # Which attention IMPLEMENTATION runs the kernel (orthogonal to attention_type,
     # which selects the backend). "conduit" routes through core/attention (enables
@@ -1360,6 +1361,7 @@ UPSCALE_DEFAULTS: Dict[str, Any] = {
     "schedule_type": GENERATION_DEFAULTS["schedule_type"],
     "attention_type": GENERATION_DEFAULTS["attention_type"],
     "attention_impl": GENERATION_DEFAULTS["attention_impl"],
+    "sparse_attention": GENERATION_DEFAULTS["sparse_attention"],
     "seed": -1,                            # -1 = random
     "diffusion_pre_upscale_mode": "pil",   # "pil" | "model"
 }
@@ -1604,6 +1606,7 @@ VIDEO_GEN_DEFAULTS: Dict[str, Any] = {
     # per-arch parameter on these routes). Browser senders resolve the global
     # selector and transmit it explicitly; a direct API request that omits the
     # field uses this documented "normal" default.
+    "sparse_attention": GENERATION_DEFAULTS["sparse_attention"],
     "attention_type": GENERATION_DEFAULTS["attention_type"],
     # Connectivity is separate from the dense kernel above. The H3 window is
     # approximate and opt-in; LTX-2.3 reports it as unsupported.
@@ -4461,3 +4464,10 @@ IRIS_DOWNSTREAM_DEFAULTS: Dict[str, Any] = {
 
 
 IRIS_REFERENCE_DEFAULTS = {"max_reference_tokens": 4096}
+
+
+# Shared opt-in inference approximation; consumed by core.attention.sparse.
+SPARSE_ATTENTION_DEFAULTS = {
+    "method": "off", "tau": 1.0, "topk_ratio": 0.25,
+    "min_tokens": 12288, "dense_layers": [], "failure_policy": "fallback",
+}

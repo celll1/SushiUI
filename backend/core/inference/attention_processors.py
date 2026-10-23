@@ -279,6 +279,7 @@ class UnifiedAttnProcessor:
             backend=self.backend,
             mode=self.mode,
             layout="BHSD",
+            sparse_site="spatial" if is_self_attn and self._style_ctx is None else None,
         )
 
         ip_ctx = self._style_ip_ctx

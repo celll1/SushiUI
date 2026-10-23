@@ -38,6 +38,10 @@ def query_chunk_recipe(config):
     return dict(format='moss-full-kv-query-chunks-v1',tokens=count,scope='caption-and-joint',rope='before-query-split') if count else None
 
 
+from .performance import timed
+
+
+@timed("attention.full_kv")
 def full_kv_attention(q,k,v,*,query_chunk_tokens=None,**kwargs):
     from core.attention import dispatch_attention
     import torch

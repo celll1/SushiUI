@@ -103,6 +103,8 @@ export default function SettingsPage() {
   // Attention type
   const [attentionType, setAttentionType] = useState<InferenceAttentionType>("normal");
   const [attentionImpl, setAttentionImpl] = useState<AttentionImplementation>("conduit");
+  const [sparsePolicy, setSparsePolicy] = useState<string | null>(null);
+  const [sparseError, setSparseError] = useState("");
   const [attentionMethod, setAttentionMethod] = useState<AttentionMethod>("dense");
 
   // Video frame-count slider track max (server-persisted UserSettings row,
@@ -476,6 +478,7 @@ export default function SettingsPage() {
         setAttentionImpl(savedAttentionImpl);
       }
 
+      setSparsePolicy(localStorage.getItem("sparse_attention"));
       const savedAttentionMethod = readGlobalAttentionMethod();
       if (savedAttentionMethod) {
         setAttentionMethod(savedAttentionMethod);
@@ -868,6 +871,27 @@ export default function SettingsPage() {
                       When enabled, cancelling a generation will restore the previously completed image instead of showing the intermediate TAESD preview. Disable this if you want to see the generation progress at the point of cancellation.
                     </p>
                   </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label htmlFor="sparse_attention" className="block text-sm font-medium text-gray-300">Sparse attention (experimental JSON)</label>
+                  <textarea id="sparse_attention" className="w-full bg-gray-700 p-2 rounded" rows={3}
+                    value={sparsePolicy ?? String(generationDefaults?.txt2img?.sparse_attention ?? "")}
+                    placeholder={'{"method":"sol","min_tokens":4096}'}
+                    onChange={event => setSparsePolicy(event.target.value)}
+                    onBlur={event => {
+                      const value = event.target.value;
+                      try {
+                        if (value.trim()) {
+                          const policy = JSON.parse(value);
+                          if (!policy || typeof policy !== "object" || Array.isArray(policy)) throw new Error("Expected a JSON object");
+                        }
+                        localStorage.setItem("sparse_attention", value);
+                        setSparseError("");
+                      } catch { setSparseError("Use a JSON object or clear the field to disable."); }
+                    }} />
+                  <p className="text-xs text-gray-400">Opt-in inference approximation. Text, audio, cross-attention and masked paths stay exact. Sol requires the official kernel; sla_topk requires a compatible comfy-kitchen build. Unsupported sites remain dense; results record actual use.</p>
+                  {sparseError && <p role="alert" className="text-sm text-red-400">{sparseError}</p>}
                 </div>
 
                 <div className="space-y-2">

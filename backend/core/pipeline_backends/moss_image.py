@@ -5,6 +5,7 @@ import random
 import numpy as np
 import torch
 from PIL import Image, ImageFilter
+from core.attention.sparse import sparse_generation
 from core.models.moss_image.performance import generation_profile,phase,watch,timed
 
 
@@ -27,6 +28,7 @@ class MossImageMixin:
             self.current_model_info.update(vae_type=declared.family,vae_hash=declared.latent_hash,
                 vae_struct_native=bool(declared.struct_native),vae_identity_native=bool(declared.identity_native))
 
+    @sparse_generation
     @generation_profile
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
         from core.models.moss_image.generation_residency import GenerationResidency,evict

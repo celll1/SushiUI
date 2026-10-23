@@ -134,6 +134,9 @@ def dispatch_attention(
     layout: str = "BSHD",
     enable_gqa: bool = False,
     fallback_policy: Optional[AttentionFallbackPolicy | str] = None,
+    sparse_site: Optional[str] = None,
+    sparse_exact: tuple[int, int] = (0, 0),
+    sparse_layer: Optional[int] = None,
 ) -> torch.Tensor:
     """Backend-agnostic attention dispatch.
 
@@ -161,7 +164,7 @@ def dispatch_attention(
         # Like SDPA under autocast: element-wise ops with FP32 parameters (norms)
         # promote q/k to FP32 while projections stay in the autocast dtype.
         compute = torch.get_autocast_dtype(query.device.type)
-        query, key, value = (t if t.dtype == compute or not t.is_floating_point() else t.to(compute)
+        query, key, value = (t if t.dtype == compute or t.dtype not in (torch.float16, torch.bfloat16, torch.float32) else t.to(compute)
                              for t in (query, key, value))
     validate_dense_qkv(
         query, key, value, layout=layout, attn_mask=attn_mask, is_causal=is_causal
@@ -188,6 +191,12 @@ def dispatch_attention(
         v = value.transpose(1, 2)
     else:
         q, k, v = query, key, value
+
+    from .sparse import try_sparse
+    sparse = try_sparse(q, k, v, site=sparse_site, exact=sparse_exact, layer=sparse_layer,
+        backend=backend, mode=mode, mask=attn_mask, causal=is_causal, dropout=dropout_p, scale=scale)
+    if sparse is not None:
+        return sparse.transpose(1, 2) if layout == "BHSD" else sparse
 
     # R3: auto-enable GQA on the native path when q/kv head counts differ.
     # Computed on the canonical BSHD view (heads at dim 2). FlashAttention

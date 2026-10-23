@@ -493,3 +493,5 @@ and must not be referenced as current contracts.
 - [Architecture feature matrix](ARCHITECTURE_FEATURE_MATRIX.md) — generation/training registries and native U-Net/phase/Control ports across all 20 architectures.
 
 MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IMAGE_GENERATION_PERFORMANCE.md), [implementation plan](MOSS_IMAGE_GENERATION_PERFORMANCE_PLAN.md).
+
+| [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md) | Shared inference sparse policy, per-architecture ownership/census, exact boundaries and acceptance. |

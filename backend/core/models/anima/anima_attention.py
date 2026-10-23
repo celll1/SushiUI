@@ -81,6 +81,7 @@ def attention(
     v: Optional[torch.Tensor] = None,
     attn_params: Optional[AttentionParams] = None,
     drop_rate: float = 0.0,
+    sparse_spatial: bool = False,
 ) -> torch.Tensor:
     """Scaled dot-product attention.
 
@@ -123,6 +124,7 @@ def attention(
         dropout_p=drop_rate,
         backend=backend,
         mode=attn_params.mode,
+        sparse_site="spatial" if sparse_spatial else None,
         layout="BSHD",
     )  # [B, L, H, D]
 

@@ -44,7 +44,7 @@ def shared_ffn(value, function, grid, factor):
 def _attention(q, k, v, mask=None, *, backend='native', mode=None, query_chunk_tokens=None):
     from core.attention import dispatch_attention
     from core.attention import AttentionMode
-    kwargs=dict(backend=backend,mode=mode or (AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE),attn_mask=mask,enable_gqa=q.shape[2]!=k.shape[2])
+    kwargs=dict(backend=backend,mode=mode or (AttentionMode.TRAINING if torch.is_grad_enabled() else AttentionMode.INFERENCE),attn_mask=mask,enable_gqa=q.shape[2]!=k.shape[2],sparse_site='spatial')
     if query_chunk_tokens is None or type(query_chunk_tokens) is int and query_chunk_tokens==0:return dispatch_attention(q.contiguous(),k.contiguous(),v.contiguous(),layout='BSHD',**kwargs)
     if type(query_chunk_tokens) is not int or query_chunk_tokens<1:raise ValueError('Operator query chunk must be a nonnegative integer')
     return torch.cat([dispatch_attention(q[:,i:i+query_chunk_tokens].contiguous(),k.contiguous(),v.contiguous(),layout='BSHD',**kwargs) for i in range(0,q.shape[1],query_chunk_tokens)],1)

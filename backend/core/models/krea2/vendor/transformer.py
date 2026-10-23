@@ -208,6 +208,8 @@ class Krea2Attention(nn.Module):
             mode=getattr(self, "_attn_mode", AttentionMode.INFERENCE),
             layout="BSHD",
             enable_gqa=self.num_heads != self.num_kv_heads,
+            sparse_site="joint" if operator_grid is not None and self._style_ctx is None else None,
+            sparse_exact=(0, operator_grid[2]) if operator_grid is not None else (0, 0),
         )
         hidden_states = hidden_states.flatten(2, 3)
         hidden_states = hidden_states * torch.sigmoid(gate)

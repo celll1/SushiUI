@@ -88,7 +88,8 @@ class ConduitFlux2AttnProcessor:
 
         # ONLY change vs diffusers Flux2AttnProcessor: kernel -> unified conduit.
         hidden_states = dispatch_attention_conduit(
-            query, key, value, attention_mask, self._conduit_backend, self._conduit_mode
+            query, key, value, attention_mask, self._conduit_backend, self._conduit_mode,
+            sparse_prefix=encoder_hidden_states.shape[1] if encoder_hidden_states is not None else None
         )
         hidden_states = hidden_states.flatten(2, 3)
         hidden_states = hidden_states.to(query.dtype)
@@ -148,9 +149,10 @@ class ConduitFlux2ParallelSelfAttnProcessor:
             query = apply_rotary_emb(query, image_rotary_emb, sequence_dim=1)
             key = apply_rotary_emb(key, image_rotary_emb, sequence_dim=1)
 
-        # ONLY change vs diffusers Flux2ParallelSelfAttnProcessor: kernel -> conduit.
+        from core.attention.instance_sites import joint_prefix
         hidden_states = dispatch_attention_conduit(
-            query, key, value, attention_mask, self._conduit_backend, self._conduit_mode
+            query, key, value, attention_mask, self._conduit_backend, self._conduit_mode,
+            sparse_prefix=joint_prefix()
         )
         hidden_states = hidden_states.flatten(2, 3)
         hidden_states = hidden_states.to(query.dtype)
@@ -164,7 +166,7 @@ class ConduitFlux2ParallelSelfAttnProcessor:
         return hidden_states
 
 
-def dispatch_attention_conduit(query, key, value, attention_mask, backend, mode):
+def dispatch_attention_conduit(query, key, value, attention_mask, backend, mode, sparse_prefix=None):
     """Shared conduit kernel call for the FLUX.2 conduit processors (BSHD in/out).
 
     Mirrors what diffusers' ``dispatch_attention_fn`` returns for the default
@@ -182,4 +184,5 @@ def dispatch_attention_conduit(query, key, value, attention_mask, backend, mode)
         mode=mode,
         layout="BSHD",
         enable_gqa=False,
+        sparse_site="joint" if sparse_prefix is not None else None, sparse_exact=(0, sparse_prefix or 0),
     )

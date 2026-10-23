@@ -22380,6 +22380,18 @@ components:
             \ W8A8 path\nadditionally quantizes the activation), so this is\nreproduction-affecting whenever the checkpoint\
             \ has quantized layers.\nNo end-to-end throughput measurement exists for either path.\n"
           example: w8a8
+        sparse_attention:
+          type: string
+          default: ''
+          description: >-
+            Optional JSON shared inference approximation policy. Empty disables it.
+            Methods off, sol (installed official Sol-Attn), sla_topk (optional
+            comfy-kitchen Sol top-k). Only explicitly declared noncausal image
+            sites are eligible; text/codec/audio/cross/masked/training stay exact.
+            Keys tau (>=0), topk_ratio (0,1], min_tokens (>=64), dense_layers
+            (nonnegative indices), failure_policy (fallback or error).
+            Runtime sparse_attention_actual reports executed and dense reasons.
+          example: '{"method":"sol","tau":1.0,"min_tokens":4096}'
         attention_type:
           type: string
           enum:
@@ -23751,6 +23763,18 @@ components:
 
             '
           example: w8a8
+        sparse_attention:
+          type: string
+          default: ''
+          description: >-
+            Optional JSON shared inference approximation policy. Empty disables it.
+            Methods off, sol (installed official Sol-Attn), sla_topk (optional
+            comfy-kitchen Sol top-k). Only explicitly declared noncausal image
+            sites are eligible; text/codec/audio/cross/masked/training stay exact.
+            Keys tau (>=0), topk_ratio (0,1], min_tokens (>=64), dense_layers
+            (nonnegative indices), failure_policy (fallback or error).
+            Runtime sparse_attention_actual reports executed and dense reasons.
+          example: '{"method":"sol","tau":1.0,"min_tokens":4096}'
         attention_type:
           type: string
           enum:
@@ -24501,6 +24525,18 @@ components:
 
             '
           example: regenerate
+        sparse_attention:
+          type: string
+          default: ''
+          description: >-
+            Optional JSON shared inference approximation policy. Empty disables it.
+            Methods off, sol (installed official Sol-Attn), sla_topk (optional
+            comfy-kitchen Sol top-k). Only explicitly declared noncausal image
+            sites are eligible; text/codec/audio/cross/masked/training stay exact.
+            Keys tau (>=0), topk_ratio (0,1], min_tokens (>=64), dense_layers
+            (nonnegative indices), failure_policy (fallback or error).
+            Runtime sparse_attention_actual reports executed and dense reasons.
+          example: '{"method":"sol","tau":1.0,"min_tokens":4096}'
         attention_type:
           type: string
           enum:
@@ -25292,6 +25328,18 @@ components:
 
             '
           example: preserve_input
+        sparse_attention:
+          type: string
+          default: ''
+          description: >-
+            Optional JSON shared inference approximation policy. Empty disables it.
+            Methods off, sol (installed official Sol-Attn), sla_topk (optional
+            comfy-kitchen Sol top-k). Only explicitly declared noncausal image
+            sites are eligible; text/codec/audio/cross/masked/training stay exact.
+            Keys tau (>=0), topk_ratio (0,1], min_tokens (>=64), dense_layers
+            (nonnegative indices), failure_policy (fallback or error).
+            Runtime sparse_attention_actual reports executed and dense reasons.
+          example: '{"method":"sol","tau":1.0,"min_tokens":4096}'
         attention_type:
           type: string
           enum:
@@ -28553,6 +28601,18 @@ components:
           default: uniform
           description: Noise schedule type used for each tile's img2img pass (diffusion backend only). Same values as `GenerationParams.schedule_type`.
           example: uniform
+        sparse_attention:
+          type: string
+          default: ''
+          description: >-
+            Optional JSON shared inference approximation policy. Empty disables it.
+            Methods off, sol (installed official Sol-Attn), sla_topk (optional
+            comfy-kitchen Sol top-k). Only explicitly declared noncausal image
+            sites are eligible; text/codec/audio/cross/masked/training stay exact.
+            Keys tau (>=0), topk_ratio (0,1], min_tokens (>=64), dense_layers
+            (nonnegative indices), failure_policy (fallback or error).
+            Runtime sparse_attention_actual reports executed and dense reasons.
+          example: '{"method":"sol","tau":1.0,"min_tokens":4096}'
         attention_type:
           type: string
           enum:

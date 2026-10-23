@@ -48,3 +48,7 @@ export const resolveGlobalAttentionImpl = (fallback?: string | null): string =>
 
 export const resolveGlobalAttentionMethod = (fallback?: string | null): string =>
   readGlobalAttentionMethod() ?? fallback ?? "dense";
+
+
+export const resolveSparseAttention = (value?: string | null): string =>
+  value ?? readStorage("sparse_attention") ?? "";

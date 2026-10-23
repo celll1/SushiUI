@@ -131,8 +131,11 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
             backend=backend,mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE,query_chunk_tokens=query_chunk_tokens)
         output=output.transpose(1,2).flatten(2)
     else:
+        sparse = {} if operator_grid is None or context is not None else dict(
+            sparse_site='joint', sparse_exact=(operator_grid[0]*operator_grid[1], operator_grid[2]),
+            sparse_layer=block_index)
         output = full_kv_attention(q.to(v.dtype), k.to(v.dtype), v,query_chunk_tokens=query_chunk_tokens,
-            backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **kwargs)
+            backend=backend, mode=AttentionMode.TRAINING if training else AttentionMode.INFERENCE, **sparse, **kwargs)
         output=output.transpose(1, 2).flatten(2)
     return output if context is None else context.guide(output)
 

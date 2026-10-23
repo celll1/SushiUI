@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from "react";
+import { resolveSparseAttention } from "@/utils/attentionSettings";
 import { GenerationParams, IrisDownstreamParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
 // Type-only (videoChain.ts imports QueueItem from here the same way), so this
 // mutual reference is erased at compile time and creates no runtime cycle.
@@ -382,6 +383,8 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
   const addToQueue = useCallback((item: Omit<QueueItem, "id" | "status" | "addedAt">) => {
     const newItem: QueueItem = {
       ...item,
+      params: { ...item.params, sparse_attention: resolveSparseAttention(
+        "sparse_attention" in item.params ? item.params.sparse_attention : undefined) },
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       status: "pending",
       addedAt: Date.now(),

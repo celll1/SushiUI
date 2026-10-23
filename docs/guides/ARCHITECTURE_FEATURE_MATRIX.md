@@ -43,3 +43,11 @@ sample settings are unchanged. The joint audit retains schedule-remapping
 warnings and the precise acceptance boundary.
 
 Sources: `backend/core/model_loader.py::ModelType`, `backend/core/training/arch/__init__.py::ARCH_REGISTRY`, `backend/core/rewiring/capability.py`, the native Control factory, and `/api/v1/schema/arch-capabilities`.
+
+## Shared sparse inference (2026-10-23)
+
+The component-by-component implementation census and shared/individual ownership
+are in [SHARED_SPARSE_ATTENTION.md](SHARED_SPARSE_ATTENTION.md). This is opt-in
+inference approximation; training, text decoders, audio/codec/cross/masked paths
+retain their exact contracts. CPU/source gates are complete; GPU performance and
+quality acceptance is recorded separately and must not be inferred from a UI option.

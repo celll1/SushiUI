@@ -270,7 +270,7 @@ test('all edit transports preserve explicit boolean options and defer omitted de
     './websocket': { wsClient: { isConnected: () => false } },
     './attentionSettings': {
       resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit',
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit',
       resolveGlobalAttentionMethod: value => value ?? 'normal',
     },
     './trainingCapabilities': {},
@@ -327,7 +327,7 @@ test('masked fill preserves zero numeric values and lets omitted fields use serv
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': { wsClient: { isConnected: () => false } },
     './attentionSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
     './trainingCapabilities': {},
   });
   const image = new Blob(['fixture'], { type: 'image/png' });
@@ -372,7 +372,7 @@ test('generation compile transport preserves false and omission across all four 
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
     './trainingCapabilities': {},
   });
   const image = new Blob(['fixture'], { type: 'image/png' });
@@ -412,7 +412,7 @@ test('in-loop flatten transport omits unspecified options and preserves explicit
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
     './trainingCapabilities': {},
   });
   const image = new Blob(['fixture'], { type: 'image/png' });
@@ -464,7 +464,7 @@ test('regional prompt transports preserve empty text and zero strength and omit 
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
     './trainingCapabilities': {},
   });
   const image = new Blob(['fixture'], { type: 'image/png' });
@@ -514,7 +514,7 @@ test('seam controls omit unspecified transport values and preserve explicit zero
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' },
     './trainingCapabilities': {},
   });
   const keys = ['strength', 'depth', 'end', 'saliency', 'max_area'].map(key => `seam_structure_${key}`);
@@ -590,7 +590,7 @@ test('BDR transport preserves zeros and omits absent expert values', async () =>
   const client = { interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return {data: {success: true}}; } };
   const api = load('utils/api.ts', { axios: {default: {create: () => client}}, './websocket': {},
-    './globalGenerationSettings': {resolveGlobalAttentionType: value => value ?? 'normal', resolveGlobalAttentionImpl: value => value ?? 'conduit',resolveGlobalAttentionMethod: value => value ?? 'normal'}, './trainingCapabilities': {} });
+    './globalGenerationSettings': {resolveGlobalAttentionType: value => value ?? 'normal', resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit',resolveGlobalAttentionMethod: value => value ?? 'normal'}, './trainingCapabilities': {} });
   const image = new Blob(['fixture'], {type:'image/png'});
   const keys = ['strength','width','noise','full_until','end','paste'].map(key => `boundary_relax_${key}`);
   for (const supplied of [true,false]) {
@@ -609,7 +609,7 @@ test('outpaint reconciliation transport honors server defaults and explicit fals
   const sent=[];
   const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
-    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
   const options={outpaint_seam_fix:false,outpaint_seam_membrane:false,outpaint_seam_membrane_band:0,outpaint_seam_tone_strength:0,
     outpaint_seam_tone_band:0,outpaint_seam_offset_prop:0,outpaint_paste_feather_px:0,outpaint_preserve_mode:'exact'};
@@ -630,7 +630,7 @@ test('outpaint B1 and unpinned preview preserve server defaults and effective re
   const sent=[];
   const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
-    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
   await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_boundary_color_strength:0,outpaint_preview_unpinned_x0:false},image);
   assert.equal(sent[0].get('outpaint_boundary_color_strength'),null);assert.equal(sent[0].get('outpaint_preview_unpinned_x0'),null);
@@ -647,7 +647,7 @@ test('outpaint B2 uses server defaults, explicit counts and persisted visit rece
   const sent=[];
   const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
-    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
   await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_resample_count:3,outpaint_jump_length:2},image);
   assert.equal(sent[0].get('outpaint_resample_count'),null);assert.equal(sent[0].get('outpaint_jump_length'),null);
@@ -664,7 +664,7 @@ test('outpaint commitment controls preserve schema defaults and explicit zero', 
   const sent=[];
   const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
-    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
   const options={outpaint_commit_strength:0,outpaint_commit_near:0,outpaint_commit_far:1,outpaint_commit_distance:16};
   await api.generateOutpaint({},image);await api.generateOutpaint(options,image);
@@ -679,7 +679,7 @@ test('outpaint B3 honors schema defaults, explicit zero and actual capture recei
   const sent=[];
   const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
-    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
   await api.generateOutpaint({},image);await api.generateOutpaint({outpaint_reference_strength:0},image);await api.generateOutpaint({outpaint_reference_strength:.6},image);
   assert.equal(sent[0].get('outpaint_reference_strength'),null);assert.equal(sent[1].get('outpaint_reference_strength'),'0');assert.equal(sent[2].get('outpaint_reference_strength'),'0.6');
@@ -759,7 +759,7 @@ test('all four MOSS generation transports preserve partial/zero values and rejec
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
-      resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' }, './trainingCapabilities': {} });
+      resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit', resolveGlobalAttentionMethod: value => value ?? 'normal' }, './trainingCapabilities': {} });
   const image = new Blob(['fixture'], { type: 'image/png' });
   const call = (name, params) => api[name](params, image, image);
   for (const name of ['generateTxt2Img', 'generateImg2Img', 'generateInpaint', 'generateOutpaint']) {

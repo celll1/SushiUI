@@ -26,7 +26,7 @@ def validate_query_chunk_tokens(value):
     return value
 
 
-def full_kv_attention(q,k,v,*,backend,attn_mask,enable_gqa,mode,query_chunk_tokens):
+def full_kv_attention(q,k,v,*,backend,attn_mask,enable_gqa,mode,query_chunk_tokens,sparse_prefix_tokens=None):
     # Vendor 2D masks are Q/K matrices; the conduit treats 2D as batch/key.
     if attn_mask is not None and attn_mask.ndim==2:
         attn_mask=attn_mask[None,None]
@@ -34,7 +34,9 @@ def full_kv_attention(q,k,v,*,backend,attn_mask,enable_gqa,mode,query_chunk_toke
     chunk=query_chunk_tokens
     if not chunk or chunk>=rows:
         return dispatch_attention(q,k,v,backend=backend,attn_mask=attn_mask,
-            enable_gqa=enable_gqa,mode=mode,layout="BHSD")
+            enable_gqa=enable_gqa,mode=mode,layout="BHSD",
+            sparse_site="joint" if sparse_prefix_tokens is not None else None,
+            sparse_exact=(0,sparse_prefix_tokens or 0))
     if attn_mask is not None and attn_mask.ndim>=2 and attn_mask.shape[-2] not in (1,rows):
         raise ValueError("Iris query-dependent mask length disagrees with query rows")
     outputs=[]
@@ -44,7 +46,9 @@ def full_kv_attention(q,k,v,*,backend,attn_mask,enable_gqa,mode,query_chunk_toke
         if mask is not None and mask.ndim>=2 and mask.shape[-2]!=1:
             mask=mask[...,start:end,:]
         outputs.append(dispatch_attention(q[...,start:end,:],k,v,backend=backend,attn_mask=mask,
-            enable_gqa=enable_gqa,mode=mode,layout="BHSD"))
+            enable_gqa=enable_gqa,mode=mode,layout="BHSD",
+            sparse_site="joint" if sparse_prefix_tokens is not None else None,
+            sparse_exact=(0,sparse_prefix_tokens or 0)))
     return torch.cat(outputs,dim=-2)
 
 
@@ -57,7 +61,7 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
     snapshots=[]
     for module in model.modules():
         if not isinstance(module,(SelfAttention,JointAttention,SingleStreamBlock)):continue
-        def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,_module=module):
+        def scaled(q,k,v,backend=None,attn_mask=None,enable_gqa=False,sparse_prefix_tokens=None,_module=module):
             # Match SDPA autocast before the shared dispatch validates Q/K/V.
             if torch.is_autocast_enabled(q.device.type):
                 eligible=(torch.float16,torch.bfloat16,torch.float32)
@@ -71,7 +75,8 @@ def install_attention(model,backend,*,nag=None,query_chunk_tokens=None):
                     enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
             else:
                 out=full_kv_attention(q,k,v,backend=selected,attn_mask=attn_mask,
-                    enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens)
+                    enable_gqa=enable_gqa,mode=mode,query_chunk_tokens=query_chunk_tokens,
+                    sparse_prefix_tokens=sparse_prefix_tokens)
             if nag is not None and isinstance(_module,(JointAttention,SingleStreamBlock)):
                 from .nag import guide_attention
                 out=guide_attention(out,nag)

@@ -81,34 +81,40 @@ def dispatch_sol_attention(
     if plan.use_dense(layer_index):
         return _dense(query, key, value, scale=scale, backend=dense_backend)
 
-    _validate_sol_qkv(query, key, value)
-    kernel = _load_sol_attention()
-    output = kernel(
-        query.contiguous(),
-        key.contiguous(),
-        value.contiguous(),
+    output = run_sol_kernel(
+        query, key, value,
         scale=scale,
         tau=plan.tau,
-        thresh_type=plan.threshold_type,
+        threshold_type=plan.threshold_type,
         kv_splits=plan.kv_splits,
         sink_start=plan.prefix_start,
         sink_tokens=plan.prefix_tokens,
     )
-    if output.shape != query.shape:
-        raise RuntimeError(
-            f"sol-attn returned shape {tuple(output.shape)}, expected {tuple(query.shape)}"
-        )
-
-    if plan.prefix_tokens:
-        start = plan.prefix_start
-        stop = start + plan.prefix_tokens
-        prefix = _dense(
-            query[:, start:stop], key, value, scale=scale, backend=dense_backend
-        )
-        output[:, start:stop].copy_(prefix)
+    output = restore_exact_rows(output, query, key, value, start=plan.prefix_start,
+        count=plan.prefix_tokens, scale=scale, dense_backend=dense_backend)
 
     note_backend("sol_attn")
     return output
 
 
 __all__ = ["dispatch_sol_attention", "sol_attention_available"]
+
+
+def run_sol_kernel(query, key, value, *, tau, threshold_type, kv_splits,
+                   sink_start, sink_tokens, scale):
+    """One adapter for H3 semantic plans and shared explicit image sites."""
+    _validate_sol_qkv(query, key, value)
+    output = _load_sol_attention()(query.contiguous(), key.contiguous(), value.contiguous(),
+        scale=scale, tau=tau, thresh_type=threshold_type, kv_splits=kv_splits,
+        sink_start=sink_start, sink_tokens=sink_tokens)
+    if output.shape != query.shape:
+        raise RuntimeError(f"sol-attn returned shape {tuple(output.shape)}, expected {tuple(query.shape)}")
+    return output
+
+
+def restore_exact_rows(output, query, key, value, *, start, count, scale, dense_backend):
+    if count:
+        output = output.clone()
+        output[:, start:start + count] = _dense(query[:, start:start + count], key, value,
+            scale=scale, backend=dense_backend)
+    return output

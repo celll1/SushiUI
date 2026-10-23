@@ -617,6 +617,7 @@ export default function ImageGrid() {
     if (typeof window !== 'undefined') {
       if (p.attention_type !== undefined) localStorage.setItem('attention_type', p.attention_type);
       if (p.attention_impl !== undefined) localStorage.setItem('attention_impl', p.attention_impl);
+      if (p.sparse_attention !== undefined) localStorage.setItem('sparse_attention', p.sparse_attention);
     }
   };
 
@@ -1702,6 +1703,13 @@ export default function ImageGrid() {
                     <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.dit_rewiring_actual === "string"
                       ? selectedImage.parameters.dit_rewiring_actual
                       : JSON.stringify(selectedImage.parameters.dit_rewiring_actual, null, 2)}</pre>
+                  </details>
+                )}
+                {selectedImage.parameters?.sparse_attention_actual && (
+                  <details className="border-t border-gray-700 pt-3 text-xs">
+                    <summary className="cursor-pointer text-sky-300">Sparse attention execution</summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-all">{typeof selectedImage.parameters.sparse_attention_actual === "string"
+                      ? selectedImage.parameters.sparse_attention_actual : JSON.stringify(selectedImage.parameters.sparse_attention_actual, null, 2)}</pre>
                   </details>
                 )}
                 {selectedImage.parameters?.moss_image_actual && (

@@ -294,7 +294,8 @@ class Attention(nn.Module):
                             cfg.ref_k_strength, freq_vec, cfg.adain_strength, q=q, ref_q=ref_q,
                         )
 
-        result = attention.attention([q, k, v], attn_params=attn_params)
+        result = attention.attention([q, k, v], attn_params=attn_params,
+            sparse_spatial=self.is_selfattn and self._style_ctx is None)
         return self.output_dropout(self.output_proj(result))
 
 

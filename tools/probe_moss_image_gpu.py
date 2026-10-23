@@ -30,6 +30,9 @@ def create_owner(device):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--compile',action='store_true',help='Enable existing MOSS block compilation for an explicit profiling run')
+    parser.add_argument('--keep-models-hot',action='store_true',help='Use existing guarded resident-component policy')
+    parser.add_argument('--profile-cuda-events',action='store_true',help='Record request-local CUDA event timings; adds completion-time collection overhead')
     parser.add_argument('--checkpoint',required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--steps',type=int,required=True)
@@ -89,6 +92,8 @@ def main():
         print(f'step {step}/{steps}',flush=True)
     params=image_defaults_for_arch('moss_image')
     params.update(prompt=args.prompt,width=args.size,height=args.size,steps=args.steps,seed=args.seed)
+    if args.compile:params['use_torch_compile']=True
+    if args.keep_models_hot:params['keep_models_hot']=True
     if args.blocks_to_swap is not None:params.update(enable_block_swap=True,blocks_to_swap=args.blocks_to_swap)
     if args.block_swap_ring_size is not None:params['block_swap_ring_size']=args.block_swap_ring_size
     if args.pinned_memory:params['use_pinned_memory']=True
@@ -120,14 +125,18 @@ def main():
     try:
         from core.attention.observed import begin_generation,observed_backends
         begin_generation(1)
-        images,seed,ancestral=owner._generate_txt2img_moss_image(params,progress_callback=progress)
+        from core.models.moss_image.performance import cuda_event_profile
+        with cuda_event_profile(args.profile_cuda_events):
+            images,seed,ancestral=owner._generate_txt2img_moss_image(params,progress_callback=progress)
         torch.cuda.synchronize()
         generation_seconds=time.monotonic()-started
         paths=[]
+        save_started=time.monotonic()
         for index,image in enumerate(images):
             path=output/f'image_{index:02d}.png'
             image.save(path)
             paths.append(dict(file=path.name,sha256=hashlib.sha256(path.read_bytes()).hexdigest(),width=image.width,height=image.height))
+        image_save_seconds=time.monotonic()-save_started
         reference_match=None
         if reference is not None:
             if reference.get('provenance')!=components.get('provenance'):raise ValueError('Reference model provenance differs')
@@ -142,7 +151,7 @@ def main():
             lora=None if args.lora is None else args.lora.name,
             topology_restored=getattr(components['transformer'],'_residual_unet_spec',None) is None,
             structural_modules_restored=not hasattr(components['transformer'],'rewiring_preservation'),
-            load_seconds=load_seconds,generation_seconds=generation_seconds,
+            load_seconds=load_seconds,generation_seconds=generation_seconds,image_save_seconds=image_save_seconds,
             peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),
             device=torch.cuda.get_device_name(),torch_version=torch.__version__,owner_before=before,owner_after=owner_state())
         (output/'receipt.json').write_text(json.dumps(receipt,indent=2))

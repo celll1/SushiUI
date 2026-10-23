@@ -5,6 +5,7 @@ import random
 import numpy as np
 import torch
 from PIL import Image, ImageFilter
+from core.models.moss_image.performance import generation_profile,phase,watch,timed
 
 
 class MossImageMixin:
@@ -26,6 +27,7 @@ class MossImageMixin:
             self.current_model_info.update(vae_type=declared.family,vae_hash=declared.latent_hash,
                 vae_struct_native=bool(declared.struct_native),vae_identity_native=bool(declared.identity_native))
 
+    @generation_profile
     def _moss_image_run(self,params,progress_callback=None,step_callback=None,*,init_image=None,mask_image=None):
         from core.models.moss_image.generation_residency import GenerationResidency,evict
         residency=None
@@ -257,6 +259,8 @@ class MossImageMixin:
         device=torch.device(self.device)
         components=self.moss_image_components
         te,vae=components['text_encoder'],components['vae']
+        watch(model,'dit.forward')
+        watch(te,'text.forward')
         from core.models.moss_image.lora import make_session,component
         from core.extensions.lora_manager import lora_manager
         def warn(message,code):
@@ -464,6 +468,7 @@ class MossImageMixin:
             if conductor is None:residency.stage('transformer',device)
             if control is not None:control.to(device)
             if use_compile:compiler=GenerationCompile(model,params['moss_image_actual']['torch_compile'],warn)
+            @timed('progress.callback',cuda=False)
             def progress(index,total,clean):
                 flat=clean.flatten(2).transpose(1,2)
                 if progress_callback is not None:progress_callback(index,total,flat,None,flat)
@@ -490,8 +495,10 @@ class MossImageMixin:
             residency.park('transformer')
             cancel()
             residency.stage('vae',device)
-            with torch.no_grad():decoded=decode_latents(vae,latent).float().clamp(-1,1)
-            pixels=to_uint8(decoded,flatten,dc_bias) if hf is None else hf.to_uint8(decoded)
+            with phase('vae.final_decode'),torch.no_grad():
+                decoded=decode_latents(vae,latent).float().clamp(-1,1)
+            with phase('postprocess',cuda=False):
+                pixels=to_uint8(decoded,flatten,dc_bias) if hf is None else hf.to_uint8(decoded)
             if dc_bias is not None:drift_record.update(applied=True,reason='applied')
             params['moss_image_actual']['postprocessing']['color_flatten']['applied']=bool(flatten)
             images=[Image.fromarray(value) for value in pixels]
@@ -509,7 +516,8 @@ class MossImageMixin:
             cleanup.append(restore_modes)
             failures=[]
             for operation in cleanup:
-                try:operation()
+                try:
+                    with phase('cleanup'):operation()
                 except Exception as exc:failures.append(exc)
             if failures:raise RuntimeError('MOSS generation cleanup failed') from failures[0]
 

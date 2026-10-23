@@ -6,9 +6,11 @@ import torch
 from diffusers.utils.torch_utils import randn_tensor
 
 from .vendor.pipeline_moss_image import _validate_skip_layers
+from .performance import timed,role_argument
 
 
 @torch.no_grad()
+@timed('denoise')
 def sample_latents(model, scheduler, positive, positive_mask, *, negative, negative_mask,
                    height, width, steps, cfg, generator, uncond_skip_layers,
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
@@ -150,6 +152,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         nonlocal evaluations
         nag_active=use_nag and float(sigma)>=cutoff
         nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
+        @role_argument
         def evaluate(role,skips,forward,paired=False,reference=None,prefixes=None,exact=False,b3_reference=None):
             nonlocal evaluations
             captures=0

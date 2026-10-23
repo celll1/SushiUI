@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from contextlib import nullcontext
+from .performance import timed,phase
 
 import torch
 
@@ -38,6 +39,7 @@ def unpack_latents(packed, vae):
     return denormalize(_unpack_2x2(packed), vae, FLUX2_WIRING)
 
 
+@timed('vae.encode')
 def encode_images(vae, images, *, generator=None, sample=True):
     stride=codec_stride(vae)
     if images.ndim != 4 or images.shape[1] != 3 or any(size % stride for size in images.shape[-2:]):
@@ -47,11 +49,13 @@ def encode_images(vae, images, *, generator=None, sample=True):
     return pack_latents(raw, vae)
 
 
+@timed('vae.decode')
 def decode_latents(vae, latents):
     raw = unpack_latents(latents.to(dtype=vae.dtype), vae)
     return vae.decode(raw, return_dict=False)[0]
 
 
+@timed('text.encode')
 def encode_prompts(text_encoder, tokenizer, prompts, *, device, max_sequence_length,
                    requires_grad=False, reference_images=None, processor=None):
     """Retain official thinking template and unpadded Qwen GDN forwards."""
@@ -72,10 +76,11 @@ def encode_prompts(text_encoder, tokenizer, prompts, *, device, max_sequence_len
         for index,value in enumerate(prompts):
             inputs=None if packets is None else packets[index]
             if inputs is None:
-                formatted = tokenizer.apply_chat_template([dict(role='user',content=value)],
-                    tokenize=False, add_generation_prompt=True, enable_thinking=True)
-                inputs = tokenizer(formatted, return_tensors='pt', truncation=True,
-                                   max_length=max_sequence_length).to(device)
+                with phase('text.tokenize',cuda=False):
+                    formatted = tokenizer.apply_chat_template([dict(role='user',content=value)],
+                        tokenize=False, add_generation_prompt=True, enable_thinking=True)
+                    inputs = tokenizer(formatted, return_tensors='pt', truncation=True,max_length=max_sequence_length)
+                with phase('transfer.text_inputs'):inputs=inputs.to(device)
             with preserve_position_state(text_encoder) if packets is not None and packets[index] is not None else nullcontext():
                 output = text_encoder(**inputs, use_cache=False, return_dict=True)
             rows.append(output.last_hidden_state[0])

@@ -1,8 +1,10 @@
 """Pre-encode distinct text-adapter states before denoiser residency."""
 from .conditioning import encode_prompts
+from .performance import timed
 
 
 class ConditioningTimeline:
+    @timed('conditioning.prepare')
     def __init__(self,session,encoder,tokenizer,prompts,*,steps,te_device,device,max_sequence_length,cancel,references=None,processor=None,vision_encoder=None,residency=None):
         self.steps=steps;self.device=device;self.profiles=[];self.indices=[]
         self._active=None;self._rows=None
@@ -45,6 +47,7 @@ class ConditioningTimeline:
                     if vision_encoder is not None:vision_encoder.to('cpu')
                 finally:session.set_step(0,steps)
 
+    @timed('transfer.conditioning')
     def __call__(self,index,total):
         if total!=self.steps:raise ValueError('MOSS conditioning schedule differs from the denoising schedule')
         profile=self.indices[index]

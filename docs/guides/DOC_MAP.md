@@ -491,3 +491,5 @@ and must not be referenced as current contracts.
 - [MOSS refiner mode/Parent inheritance](../audits/MOSS_IMAGE_REFINER_INHERITANCE_2026_10.md) — source-mode provenance, header admission, edit/YAML parity and unchanged packed structures.
 - [Iris / MOSS main integration feature table](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) — latest main U-Net compatibility, CPU/UI gates, one GPU window and run185 recovery.
 - [Architecture feature matrix](ARCHITECTURE_FEATURE_MATRIX.md) — generation/training registries and native U-Net/phase/Control ports across all 20 architectures.
+
+MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IMAGE_GENERATION_PERFORMANCE.md), [implementation plan](MOSS_IMAGE_GENERATION_PERFORMANCE_PLAN.md).

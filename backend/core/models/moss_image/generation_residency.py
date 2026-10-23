@@ -1,5 +1,6 @@
 """Request-scoped phase residency with weak ownership of retained MOSS modules."""
 import weakref
+from .performance import timed
 import torch
 from core import keep_hot as shared
 
@@ -75,6 +76,7 @@ class GenerationResidency:
         if not accepted:
             for name in shared.resident_components(self.manager):self.park(name,force=True)
 
+    @timed('transfer.stage',component=1)
     def stage(self,name,device):
         module=self.modules[name];target=torch.device(device)
         resident=shared.is_resident(self.manager,name,self.key)
@@ -89,10 +91,12 @@ class GenerationResidency:
         label='reused' if resident and before==after and placed(module,target) else 'staged'
         if name not in self.record[label]:self.record[label].append(name)
 
+    @timed('transfer.park',component=1)
     def park(self,name,*,force=False):
         if not force and self.allowed[name]:return
         self.modules[name].to('cpu');shared.discard_resident(self.manager,name)
 
+    @timed('residency.cleanup')
     def finish(self,success):
         if not success:
             evict(self.manager);self.record.update(enabled=False,retained=[],reason='failure');return

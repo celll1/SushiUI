@@ -28,7 +28,7 @@ is sent by changing a tab, viewing a structure or changing preview resolution.
 |---|---|---|
 | Saved run parameters | Existing getTrainingRunParams / getTrainingRun | Run-specific configuration, independent of generation model selection/defaults |
 | Checkpoint inspection and topology validation | Existing inspectDiTRewiring / previewDiTRewiring APIs | Metadata/config/header and CPU plan inspection; no GPU model load or new endpoint |
-| DiT/U-Net drawing and parameter summary | Shared DiTRewiringGraph / DiTParameterSummary | Same region, learned skip, convolution, full-rank fusion and storage semantics as the topology editor |
+| DiT/U-Net drawing and parameter summary | Shared DiTRewiringGraph / DiTParameterSummary | Same region, learned skip, convolution, full-rank fusion and storage semantics as the topology editor; compact presentation folds the legend/context below the graph |
 | Temporal alignment | Shared temporalRewiringGrid | Retains the architecture's frame/token/padding contract |
 | Run/checkpoint selection and preview grid | Individual trainingMonitorArchitecture helper | Training snapshot, resume source and saved base resolutions differ from generation geometry |
 | Native transformer layout | Individual compact SVG from inspected streams | Shows verified block counts without inventing U-Net regions or cross-stream connectivity |
@@ -62,15 +62,30 @@ unchanged. Server/training lifecycle controls are unchanged.
 
 ## Verification (2026-10-24)
 
-Frontend contract tests include numeric full-checkpoint selection, adapter/base
-separation, configuration/inheritance precedence, saved resolution/parent and
-temporal geometry, API signal propagation, native VAE/U-Net/planner coverage,
-identity/config errors, keyboard tab navigation, late-response cancellation and
-retry. Existing contracts are retained. Type-check and isolated production build
-are run with installed dependencies without touching serving `.next` outputs.
+| Check | Result |
+|---|---|
+| Frontend contracts | 76 passed, 0 failed (65 existing + 11 monitor/checkpoint cases) |
+| Type-check | Exit 0, 0 diagnostics |
+| Isolated Next production build | Exit 0, normal lint/type gates enabled |
+| Source review | API URLs/payloads/defaults unchanged; start/stop/delete/export/sample command handlers unchanged after line-ending normalization |
+| Existing API, CPU only | Real run185: Anima Hybrid U-Net, 28 main blocks, one region/residual bypass; saved 1024px preview validates |
+| Authenticated browser | All five tabs checked; latest checkpoint step042000 is displayed; Metrics retains both existing pane selections |
+| Structure placement | At 1440×900, graph bounds y535–679px, scroll 0; at 390×844, y643–707px, scroll 0; default626×966 also fits (y600–709px) |
+| Resolution preview | Saved 1024/1280 values produce 4096/6400 base tokens; no training setting/command is changed |
+| Production continuity | run185 worker9380/23384 retained; step advances beyond42108, finite loss, parameter digest unchanged; no stop/start or server restart |
 
-Read-only real run185 inspection resolves Anima Hybrid U-Net,28 main blocks and
-one region. The existing CPU plan endpoint validates its1024px saved-resolution
-preview and residual skip. No GPU model load, stop/start or server restart is
-used. Browser visual acceptance requires an authenticated local UI session;
-an unauthenticated sign-in page is not reported as monitor acceptance.
+Tests cover numeric full-checkpoint selection, an omitted lightweight checkpoint
+list, adapter/base separation, configuration/inheritance precedence, saved
+resolution/parent and temporal geometry, API signal propagation, native
+VAE/U-Net/planner coverage, identity/config errors, keyboard tab navigation,
+late-response cancellation and retry. Partial checkpoint metadata failures keep
+available training downloads and expose refresh/retry.
+
+Browser checks used actual saved run/checkpoint metadata and existing CPU plan
+validation. Loss and the complete structure diagram are visible without an
+initial scroll at the checked sizes. Parameter/source/legend details remain
+available below the graph. Viewport overrides were reset after responsive
+checks. Local screenshots and raw receipts are retained under
+`local/training-monitor-layout/`; isolated source/config/log snapshots are kept
+under `tmp/training-monitor-layout-frontend/`. GPU execution and training output
+quality were outside this frontend change.

@@ -1470,7 +1470,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           <section role="tabpanel" id={`${monitorPrefix}-panel-checkpoints`} aria-labelledby={`${monitorPrefix}-tab-checkpoints`} hidden={monitorTab !== "checkpoints"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
           {/* Checkpoint List */}
           {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
-            <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} />
+            <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} active={monitorTab === "checkpoints"} />
           )}
           {(currentRun.status === "pending" || currentRun.status === "starting") && <p className="text-sm text-gray-400">Checkpoints appear after they are saved.</p>}
           </section>

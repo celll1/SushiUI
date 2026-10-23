@@ -8098,8 +8098,8 @@ export const listTrainingRuns = async (): Promise<TrainingRunListResponse> => {
   return response.data;
 };
 
-export const getTrainingRun = async (id: number): Promise<TrainingRun> => {
-  const response = await api.get(`/training/runs/${id}`);
+export const getTrainingRun = async (id: number, signal?: AbortSignal): Promise<TrainingRun> => {
+  const response = await api.get(`/training/runs/${id}`, { signal });
   return response.data;
 };
 

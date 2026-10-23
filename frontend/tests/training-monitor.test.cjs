@@ -55,13 +55,13 @@ test('temporal preview delegates alignment to existing temporal grid contract', 
 });
 test('structure requests use only run-scoped reads/validation and propagate abort signals', async () => {
   const calls=[],signal=new AbortController().signal;
-  const h=helper({getTrainingRunParams:async(id,s)=>{calls.push(['params',id,s]);return {base_model_path:'base',base_resolutions:[1024,1280,1024],resume_from_checkpoint:'latest',dit_rewiring_mode:'inherit'};},
+  const h=helper({getTrainingRun:async(id,s)=>{calls.push(['detail',id,s]);return run;},getTrainingRunParams:async(id,s)=>{calls.push(['params',id,s]);return {base_model_path:'base',base_resolutions:[1024,1280,1024],resume_from_checkpoint:'latest',dit_rewiring_mode:'inherit'};},
     inspectDiTRewiring:async(p,s)=>{calls.push(['inspect',p,s]);return {...info,topology:spec};},
     previewDiTRewiring:async(s,height,width,a)=>{calls.push(['validate',height,width,a]);return {plan:{blocks:[]}};}});
-  const data=await h.loadRunArchitecture(run,'anima',signal);
+  const data=await h.loadRunArchitecture({...run,checkpoint_paths:[]},'anima',signal);
   assert.equal(data.source,'Checkpoint topology');assert.deepEqual(data.resolutions,[1024,1280]);
   await h.loadRunArchitecturePlan(data,1280,signal);
-  assert.deepEqual(calls,[['params',185,signal],['inspect','run_step_000010.safetensors',signal],['validate',80,80,signal]]);
+  assert.deepEqual(calls,[['params',185,signal],['detail',185,signal],['inspect','run_step_000010.safetensors',signal],['validate',80,80,signal]]);
 });
 test('native VAE/U-Net and YuE planner do not inspect an unrelated DiT or acoustic model', async () => {
   let inspected=0;
@@ -126,4 +126,23 @@ test('architecture read errors remain recoverable through Refresh structure', as
   assert.ok(walk(tree,n=>n.props?.role==='alert').some(n=>n.props.children==='source missing'));
   walk(tree,n=>n.type==='button')[0].props.onClick();h.render({id:1});await tick();tree=h.render({id:1});
   assert.ok(walk(tree,n=>n.type==='p').some(n=>JSON.stringify(n).includes('RECOVERED')));h.unmount();
+});
+
+test('checkpoint tab resolves omitted list paths, cancels reads and retains downloads after metadata failure', async () => {
+  const slots=[],effects=[];let cursor=0,queued=[],requests=[];
+  const react={
+    useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
+    useEffect(effect,deps){const i=cursor++;if(!effects[i]||deps.some((v,k)=>!Object.is(v,effects[i].deps[k])))queued.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:effect()};});},
+  };
+  const List=load('components/training/CheckpointList.tsx',{'react':react,'react/jsx-runtime':{jsx,jsxs:jsx},
+    'lucide-react':{Download:'icon',FileText:'icon'},'./checkpointDownloads':{checkpointFilename:p=>p.split('/').pop()},
+    '@/utils/api':{getTrainingRun:(id,signal)=>new Promise(resolve=>requests.push({id,signal,resolve})),listTrainingCheckpoints:async()=>{throw Error('metadata offline');}}}).default;
+  const render=(runId,active)=>{cursor=0;queued=[];const tree=List({runId,active,checkpoints:[]});queued.forEach(f=>f());return tree;};
+  render(1,false);assert.equal(requests.length,0);render(1,true);render(2,true);
+  assert.equal(requests[0].signal.aborted,true);
+  requests[0].resolve({checkpoint_paths:['OLD_step_001.safetensors']});requests[1].resolve({checkpoint_paths:['NEW_step_002.safetensors']});await tick();
+  const tree=render(2,true),text=JSON.stringify(tree);
+  assert.match(text,/NEW_step_002/);assert.doesNotMatch(text,/OLD_step_001/);assert.match(text,/could not be fully refreshed/);
+  assert.ok(walk(tree,n=>n.type==='button').some(n=>n.props.title==='Download NEW_step_002.safetensors'));
+  render(2,false);assert.equal(requests[1].signal.aborted,true);
 });

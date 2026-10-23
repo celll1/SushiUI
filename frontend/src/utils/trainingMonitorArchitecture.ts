@@ -1,5 +1,5 @@
 import {
-  getTrainingRunParams, inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid,
+  getTrainingRun, getTrainingRunParams, inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid,
   type TrainingRun, type TrainingRunCreateRequest, type DiTRewiringModelInfo,
   type DiTRewiringSpec,
 } from "./api";
@@ -41,7 +41,9 @@ export async function loadRunArchitecture(run: TrainingRun, architecture: string
   if (["sd15", "sd", "sdxl", "sensenova_sdxl_chimera"].includes(resolvedArchitecture ?? ""))
     return { ...base, architecture: resolvedArchitecture!, kind: "unet", source: "Native U-Net schematic (stage groups, not inferred block counts)" };
   if (resolvedArchitecture === "yue2") return { ...base, architecture: resolvedArchitecture, kind: "planner", source: "Phase-A ABC planner training; acoustic decoder is outside this training scope" };
-  const modelPath = runInspectionPath(run, params);
+  const sourceRun = run.training_method === "full_finetune" && params.resume_from_checkpoint
+    ? await getTrainingRun(run.id, signal) : run;
+  const modelPath = runInspectionPath(sourceRun, params);
   const info = await inspectDiTRewiring(modelPath, signal);
   const spec = runTopology(params, info);
   if (spec && spec.architecture !== info.architecture) throw new Error("Saved topology and checkpoint architecture differ; inspect the run configuration.");

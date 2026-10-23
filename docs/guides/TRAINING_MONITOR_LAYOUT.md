@@ -10,9 +10,9 @@ in the independent right pane; mobile keeps the stacked layout.
 | View | Contents |
 |---|---|
 | Metrics (initial) | Existing resizable metric panes, loss first by the existing default preset; chart choices/sizes remain persisted; dataset/concept diagnostics fold below |
-| Structure | Read-only saved run/checkpoint architecture and U-Net graph; refreshed on demand |
+| Structure | Read-only saved run/checkpoint architecture; graph first, parameter/source/legend details collapsed; refreshed on demand |
 | Schedules | Existing runtime timestep distribution and LR commands/triggers |
-| Checkpoints | Existing checkpoint list/downloads |
+| Checkpoints | Run-detail-backed checkpoint list/downloads with refresh |
 | Settings | Saved configuration and existing eligible export/materialization/rebind tools |
 
 Panels stay mounted when hidden: changing tabs does not discard chart choices,
@@ -26,7 +26,7 @@ is sent by changing a tab, viewing a structure or changing preview resolution.
 
 | Component | Shared / individual | Reason |
 |---|---|---|
-| Saved run parameters | Existing getTrainingRunParams | Run-specific configuration, independent of generation model selection/defaults |
+| Saved run parameters | Existing getTrainingRunParams / getTrainingRun | Run-specific configuration, independent of generation model selection/defaults |
 | Checkpoint inspection and topology validation | Existing inspectDiTRewiring / previewDiTRewiring APIs | Metadata/config/header and CPU plan inspection; no GPU model load or new endpoint |
 | DiT/U-Net drawing and parameter summary | Shared DiTRewiringGraph / DiTParameterSummary | Same region, learned skip, convolution, full-rank fusion and storage semantics as the topology editor |
 | Temporal alignment | Shared temporalRewiringGrid | Retains the architecture's frame/token/padding contract |
@@ -36,7 +36,8 @@ is sent by changing a tab, viewing a structure or changing preview resolution.
 | YuE2 | Individual Phase-A planner schematic | Training is planner LoRA; acoustic topology would describe the wrong trained component |
 
 Full training resuming `latest` inspects the highest numeric-step primary full
-checkpoint available in the run's checkpoint list, including native directory
+checkpoint from a fresh run-detail read (the lightweight list can omit paths),
+including native directory
 bundles; explicit full resume sources are honored. LoRA/ReLoRA/Control inspect
 the frozen/base artifact, never pretend an adapter file is a native model.
 Configure mode uses the saved run spec; inheritance uses inspected checkpoint
@@ -51,6 +52,9 @@ native geometry. Missing dimensions leave explicit region descriptions instead
 of fabricating a grid. Missing/unreadable source or invalid topology shows an
 error and retry. Model inspection/plan requests are aborted on run changes,
 refresh/unmount; late responses cannot replace the selected run's structure.
+
+Checkpoint reads refresh on tab entry or explicit refresh, because the lightweight
+run list omits checkpoint paths. Late/aborted requests cannot overwrite another run.
 
 Only optional AbortSignal arguments were added to existing frontend API helpers;
 REST payloads, OpenAPI, backend code and all generation/training defaults remain

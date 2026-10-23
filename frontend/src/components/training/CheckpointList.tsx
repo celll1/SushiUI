@@ -2,33 +2,37 @@
 
 import { useEffect, useState } from "react";
 import { Download, FileText } from "lucide-react";
-import { listTrainingCheckpoints, TrainingCheckpointEntry } from "@/utils/api";
+import { getTrainingRun, listTrainingCheckpoints, TrainingCheckpointEntry } from "@/utils/api";
 import { checkpointFilename, checkpointDownloadUrl } from "./checkpointDownloads";
 
 interface CheckpointListProps {
   checkpoints: string[];
   runId: number;
+  active?: boolean;
 }
 
-export default function CheckpointList({ checkpoints, runId }: CheckpointListProps) {
-  const [status, setStatus] = useState<{ runId: number; entries: TrainingCheckpointEntry[]; error: boolean }>({ runId, entries: [], error: false });
+export default function CheckpointList({ checkpoints, runId, active = true }: CheckpointListProps) {
+  const [status, setStatus] = useState<{ runId: number; paths: string[]; entries: TrainingCheckpointEntry[]; error: boolean; loading: boolean }>({ runId, paths: checkpoints || [], entries: [], error: false, loading: false });
   const [retry, setRetry] = useState(0);
   const checkpointKey = (checkpoints || []).join("\0");
   useEffect(() => {
+    if (!active) return;
     const controller = new AbortController();
-    setStatus({ runId, entries: [], error: false });
-    if (checkpointKey) {
-      listTrainingCheckpoints(runId, controller.signal).then(entries => {
-        if (!controller.signal.aborted) setStatus({ runId, entries, error: false });
-      }).catch(() => {
-        if (!controller.signal.aborted) setStatus({ runId, entries: [], error: true });
-      });
-    }
+    setStatus(previous => ({ ...previous, loading: true }));
+    Promise.allSettled([getTrainingRun(runId, controller.signal), listTrainingCheckpoints(runId, controller.signal)]).then(([run, metadata]) => {
+      if (!controller.signal.aborted) setStatus({ runId,
+        paths: run.status === "fulfilled" ? run.value.checkpoint_paths : checkpoints || [],
+        entries: metadata.status === "fulfilled" ? metadata.value : [],
+        error: run.status === "rejected" || metadata.status === "rejected", loading: false });
+    });
     return () => controller.abort();
-  }, [runId, checkpointKey, retry]);
+  }, [runId, checkpointKey, retry, active]);
 
-  const entries = status.runId === runId ? status.entries : [];
-  const error = status.runId === runId && status.error;
+  const current = status.runId === runId;
+  const paths = current ? status.paths : checkpoints || [];
+  const entries = current ? status.entries : [];
+  const error = current && status.error;
+  const loading = current && status.loading;
   const handleDownload = (filename: string, variant?: "evaluation") => {
     window.open(checkpointDownloadUrl(runId, filename, variant), "_blank", "noopener,noreferrer");
   };
@@ -37,15 +41,17 @@ export default function CheckpointList({ checkpoints, runId }: CheckpointListPro
     <div className="bg-gray-800 border border-gray-700 rounded p-3">
       <h3 className="text-sm font-medium text-gray-300 mb-2 flex items-center gap-2">
         <FileText className="h-4 w-4" />
-        Saved Checkpoints ({checkpoints?.length || 0})
+        Saved Checkpoints ({paths.length})
       </h3>
+      <button type="button" className="mb-2 text-xs text-sky-300 underline disabled:opacity-50" disabled={loading} onClick={() => setRetry(value => value + 1)}>Refresh checkpoints</button>
+      {loading && <p role="status" className="mb-2 text-xs text-gray-400">Reading saved checkpoints…</p>}
       {error && <p className="text-xs text-amber-400 mb-2">
-        Inference download information unavailable.
+        Checkpoint information could not be fully refreshed.
         <button type="button" className="ml-2 underline" onClick={() => setRetry(value => value + 1)}>Retry</button>
       </p>}
-      {!checkpoints?.length && <p className="text-xs text-gray-500">No checkpoints saved yet</p>}
+      {!loading && !paths.length && !error && <p className="text-xs text-gray-500">No checkpoints saved yet</p>}
       <div className="space-y-1.5">
-        {(checkpoints || []).map((checkpoint, index) => {
+        {paths.map((checkpoint, index) => {
           const filename = checkpointFilename(checkpoint);
           const step = filename.match(/step[_-](\d+)/i);
           const epoch = filename.match(/epoch[_-](\d+)/i);

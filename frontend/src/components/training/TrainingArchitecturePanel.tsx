@@ -69,28 +69,35 @@ export default function TrainingArchitecturePanel({ run, architecture }: { run: 
       <button type="button" onClick={() => setRevision(value => value + 1)} disabled={loading}
         className="rounded border border-gray-600 px-2 py-1 text-xs disabled:opacity-50">Refresh structure</button>
     </div>
-    <p className="text-xs text-gray-400">Read-only run/checkpoint snapshot, not live tensor telemetry or a trainability map. No GPU model load or training setting change.</p>
     {loading && <p role="status" className="text-sm text-gray-400">Reading saved run structure…</p>}
     {error && <p role="alert" className="text-sm text-amber-300">{error}</p>}
     {data && <>
+      <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-sm text-sky-300">{data.architecture} · {run.training_method} · {data.spec?.method === "hybrid_unet_ssdit" ? "Hybrid U-Net" : data.spec?.regions.length ? "Residual U-Net" : data.kind === "dit" ? "Native DiT" : data.kind.toUpperCase()}</p>
-      <p className="break-all text-xs text-gray-400">{data.source} · {data.modelPath}</p>
       {data.spec && data.resolutions.length > 0 && !data.info?.temporal_geometry && <label className="flex items-center gap-2 text-xs text-gray-300">
         Preview resolution<select aria-label="Architecture preview resolution" value={resolution ?? ""} onChange={event => setResolution(Number(event.target.value))}
           className="rounded border border-gray-600 bg-gray-900 p-1">
           {data.resolutions.map(value => <option key={value} value={value}>{value}×{value}</option>)}
         </select>
       </label>}
+      </div>
       {previewLoading && <p role="status" className="text-xs text-gray-400">Validating topology preview…</p>}
       {previewError && <p role="alert" className="text-xs text-amber-300">{previewError}</p>}
       {data.spec ? <>
-        <DiTParameterSummary counts={data.info?.parameter_counts} spec={data.spec} plan={preview?.plan ?? null} />
-        {preview && <><p className="text-xs text-gray-400">{preview.label}</p><DiTRewiringGraph spec={data.spec} plan={preview.plan} /></>}
+        {preview && <DiTRewiringGraph spec={data.spec} plan={preview.plan} compact />}
         {!preview && !previewLoading && !previewError && <p className="text-xs text-amber-300">A saved preview resolution/geometry is unavailable; region structure is listed below.</p>}
+        <details className="text-xs text-gray-300"><summary className="cursor-pointer">Parameter distribution</summary>
+          <div className="mt-2"><DiTParameterSummary counts={data.info?.parameter_counts} spec={data.spec} plan={preview?.plan ?? null} /></div>
+        </details>
         <details className="text-xs text-gray-300"><summary className="cursor-pointer">Region boundaries ({data.spec.regions.length})</summary>
           {data.spec.regions.map(region => <p className="mt-1" key={region.id}>{region.stream} / {region.id}: [{region.start_block}, {region.end_block}) · down {region.down_factor.join("×")} · {region.up} restore</p>)}
         </details>
       </> : <NativeSchematic data={data} />}
+      <details className="text-xs text-gray-400"><summary className="cursor-pointer">Run / checkpoint details</summary>
+        <p className="mt-2 break-all">{data.source} · {data.modelPath}</p>
+        {preview && <p className="mt-2">{preview.label}</p>}
+        <p className="mt-2">Saved run/checkpoint snapshot, not live tensor telemetry or a trainability map. Viewing it does not change training settings.</p>
+      </details>
     </>}
   </div>;
 }

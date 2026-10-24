@@ -190,7 +190,9 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
         inherited = requested if pending_adapter_resume and existing is None else existing
     from .multiscale_spec import override_coarse_scale, same_except_coarse_scale
     scalar_override = config.get('multiscale_coarse_scale') is not None
-    if scalar_override and same_except_coarse_scale(requested, inherited):
+    omitted_scale = (requested is not None and requested.get('multiscale_regions')
+                     and all('coarse_scale' not in item for item in requested['multiscale_regions']))
+    if (scalar_override or mode == 'inherit' and omitted_scale) and same_except_coarse_scale(requested, inherited):
         requested = inherited
     if mode == "inherit":
         if requested is not None and requested != inherited:

@@ -130,3 +130,15 @@ def test_actual_native_checkpoint_reload_keeps_scale_and_forward(tmp_path):
         for parameter in network.parameters():parameter.data=parameter.data.clone()
     assert all(torch.equal(value,loaded.state_dict()[name]) for name,value in model.state_dict().items())
     with torch.no_grad():torch.testing.assert_close(forward(loaded),forward(model),atol=0,rtol=0)
+
+def test_clearing_override_inherits_scale_through_legacy_explicit_spec():
+    from core.models.anima.residual_unet import configure_training_topology
+    model,_=equipped();legacy=copy.deepcopy(model._residual_unet_spec)
+    config={'training_method':'full','multiscale_coarse_scale':.01,'dit_rewiring_spec':legacy}
+    configure_training_topology(model,config,resuming=True)
+    config.update(multiscale_coarse_scale=None,dit_rewiring_spec=legacy)
+    configure_training_topology(model,config,resuming=True)
+    assert model._residual_unet_spec['multiscale_regions'][0]['coarse_scale']==.01
+    explicit=copy.deepcopy(legacy);explicit['multiscale_regions'][0]['coarse_scale']=1.
+    config['dit_rewiring_spec']=explicit
+    with pytest.raises(ValueError,match='Explicit inherited'):configure_training_topology(model,config,resuming=True)

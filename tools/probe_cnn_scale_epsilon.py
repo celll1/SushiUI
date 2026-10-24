@@ -85,32 +85,48 @@ def run(args):
     receipt['optimizer_groups']=[{k:v for k,v in group.items() if k!='params'}|{'parameters':len(group['params'])} for group in payload['param_groups']]
     receipt['precision']=dict(weights=sorted({str(p.dtype) for p in model.parameters()}),training_inputs='BF16',autocast='BF16')
     # Encode the same admitted source pixels and captions once, before the arms.
-    pixel_path=args.pixels
-    pixels=torch.load(pixel_path,map_location='cpu',weights_only=True)
-    assert pixels.shape==(80,3,1024,1024)
-    latents=[];conditions=[]
-    vae.cuda().eval().requires_grad_(False)
-    for i,pixel in enumerate(pixels):
-        progress('encoding_general_latents',item=i+1,total=80)
-        torch.manual_seed(185010+i);torch.cuda.manual_seed_all(185010+i)
-        image=Image.fromarray(pixel.permute(1,2,0).numpy())
-        with torch.no_grad():latent=vae_encode_image(vae,image,'cuda',next(vae.parameters()).dtype).squeeze(2)
-        assert torch.isfinite(latent).all();latents.append(latent.cpu())
-    vae.cpu();del pixels,latent,image;gc.collect();torch.cuda.empty_cache()
-    te.cuda().eval().requires_grad_(False)
-    prompts=[r['caption'] for r in manifest['records']]
     quality_prompts=[
         'a scenic mountain lake at sunrise, pine forest, detailed landscape, no people',
         'a ceramic teapot and fresh oranges on a wooden table, soft window light, still life',
         'an adult woman wearing a winter coat and scarf, portrait, city park, fully clothed',
         'a small stone cottage beside a river, flowering garden, watercolor illustration, no people']
-    all_prompts=prompts+['']+quality_prompts
-    for start in range(0,len(all_prompts),4):
-        progress('encoding_general_captions',item=start,total=len(all_prompts))
-        with torch.no_grad():rows=encode_prompts_batched(te,components['tokenizer'],components['t5_tokenizer'],all_prompts[start:start+4],device='cuda')
-        conditions.extend([{k:v.detach().cpu() for k,v in row.items()} for row in rows])
-    te.cpu();del te,rows;gc.collect();torch.cuda.empty_cache()
-    torch.save({'latents':latents,'conditions':conditions,'quality_prompts':quality_prompts},output/'encoded-inputs.pt')
+    if args.reuse_encoded is not None:
+        previous=json.loads((args.reuse_encoded.parent/'receipt.json').read_text(encoding='utf-8'))
+        assert previous['source_step']==protected['step']
+        assert previous['fixture_sha256']==hashlib.sha256((args.evidence/'general-dataset-manifest-sanitized.json').read_bytes()).hexdigest()
+        encoded=torch.load(args.reuse_encoded,map_location='cpu',weights_only=True)
+        assert encoded['quality_prompts']==quality_prompts
+        latents,conditions=encoded['latents'],encoded['conditions']
+        assert len(latents)==80 and len(conditions)==85
+        receipt['reused_encoded_sha256']=hashlib.sha256(args.reuse_encoded.read_bytes()).hexdigest()
+        del encoded
+    else:
+        pixel_path=args.pixels
+        pixels=torch.load(pixel_path,map_location='cpu',weights_only=True)
+        assert pixels.shape==(80,3,1024,1024)
+        latents=[];conditions=[]
+        vae.cuda().eval().requires_grad_(False)
+        for i,pixel in enumerate(pixels):
+            progress('encoding_general_latents',item=i+1,total=80)
+            torch.manual_seed(185010+i);torch.cuda.manual_seed_all(185010+i)
+            image=Image.fromarray(pixel.permute(1,2,0).numpy())
+            with torch.no_grad():latent=vae_encode_image(vae,image,'cuda',next(vae.parameters()).dtype).squeeze(2)
+            assert torch.isfinite(latent).all();latents.append(latent.cpu())
+        vae.cpu();del pixels,latent,image;gc.collect();torch.cuda.empty_cache()
+        te.cuda().eval().requires_grad_(False)
+        prompts=[r['caption'] for r in manifest['records']]
+        quality_prompts=[
+            'a scenic mountain lake at sunrise, pine forest, detailed landscape, no people',
+            'a ceramic teapot and fresh oranges on a wooden table, soft window light, still life',
+            'an adult woman wearing a winter coat and scarf, portrait, city park, fully clothed',
+            'a small stone cottage beside a river, flowering garden, watercolor illustration, no people']
+        all_prompts=prompts+['']+quality_prompts
+        for start in range(0,len(all_prompts),4):
+            progress('encoding_general_captions',item=start,total=len(all_prompts))
+            with torch.no_grad():rows=encode_prompts_batched(te,components['tokenizer'],components['t5_tokenizer'],all_prompts[start:start+4],device='cuda')
+            conditions.extend([{k:v.detach().cpu() for k,v in row.items()} for row in rows])
+        te.cpu();del te,rows;gc.collect();torch.cuda.empty_cache()
+        torch.save({'latents':latents,'conditions':conditions,'quality_prompts':quality_prompts},output/'encoded-inputs.pt')
     receipt['fixture_sha256']=hashlib.sha256((args.evidence/'general-dataset-manifest-sanitized.json').read_bytes()).hexdigest()
     receipt['general_revalidated_utc']=time.time()
     fit=[r['index'] for r in manifest['records'] if r['role']=='train']
@@ -192,7 +208,7 @@ def run(args):
             with torch.no_grad(),torch.autocast('cuda',dtype=torch.bfloat16):
                 latent=sample_txt2img(model,AnimaFlowMatchScheduler(),cond,uncond,
                     height=sampling['height'],width=sampling['width'],num_inference_steps=sampling['sample_steps'],
-                    guidance_scale=sampling['guidance_scale'],generator=torch.Generator(device='cuda').manual_seed(sampling['seed']+index),device='cuda',dtype=torch.bfloat16)
+                    guidance_scale=sampling['guidance_scale'],generator=torch.Generator(device='cuda').manual_seed(sampling['seed']+index),device='cuda',dtype=torch.bfloat16,spectrum_params={})
             assert torch.isfinite(latent).all()
             image=vae_decode_latents(vae,latent)[0];path=output/f'{label}-case{index}.png';image.save(path)
             array=np.asarray(image,dtype=np.float32)
@@ -301,6 +317,7 @@ def run(args):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for key in ('evidence','protected','pixels','output'):parser.add_argument('--'+key,type=Path,required=True)
+    parser.add_argument('--reuse-encoded',type=Path)
     parser.add_argument('--updates',type=int,default=128)
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args()

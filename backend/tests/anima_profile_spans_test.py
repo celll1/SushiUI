@@ -14,6 +14,17 @@ from core.inference.fixed_kv_cache import fixed_kv_scope, cached_condition
 
 
 class ProfilingTests(unittest.TestCase):
+    def setUp(self):
+        for owner, name, value in (
+            (torch.cuda, 'get_device_capability', lambda *a, **k: (8, 9)),
+            (torch.cuda, '_lazy_init', lambda *a, **k: None),
+            (torch._C, '_cuda_init', lambda *a, **k: None),
+            (torch.cuda, 'is_available', lambda: False),
+        ):
+            guard = patch.object(owner, name, value)
+            guard.start()
+            self.addCleanup(guard.stop)
+
     def test_companions_are_validated_instead_of_using_a_training_checkpoint(self):
         from tools.probe_anima_run185_profile import companion_options
         from core.models.anima import anima_loader

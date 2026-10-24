@@ -66,7 +66,7 @@ save and worker exit, and hash the new source. Do not copy large weights.
 The supervisor owns serialized bounded children, saves all failure history and
 must restore production even if a diagnostic fails. Resume the original run
 once after children disappear, with params/sample/YAML/source unchanged. Verify
-at least two new finite updates and942 named optimizer owners restored/0fresh
+at least two new finite updates and942 named optimizer owners restored/0 fresh
 from the exact protected optimizer. No direct server lifecycle operations.
 Other owners' GPU jobs cannot be stopped. No backend restart is needed for this
 probe-only investigation. If a child fails, preserve its evidence, correct only
@@ -82,3 +82,21 @@ commit completed source/docs with the required co-author trailer. Main
 publication is a separate decision; leave the serving runtime unchanged.
 Preserve config/source/logs/PNGs, refresh inventory and propose only measured
 disposable caches for later owner-authorized cleanup.
+
+## Completed acceptance
+
+Four final model/round cases pass: 72 primary generations, six samples per
+model/resolution/KV cell, exact same-checkpoint/cache/instrument outputs and
+cross-round decoded pixels. Separate 1024 traces and all-size component spans,
+native-SDPA/layout contrasts and CPU metadata timing are preserved. Both valid
+1024 images and the comparison figure were visually inspected. CPU 33 tests
++ 9 subtests, syntax/real import and fresh-process startup pass without CUDA.
+
+run185 resumed its original step 51997 checkpoint and reached
+51999 with finite loss, 942 named optimizer owners restored and
+0 fresh. Parameters/sample/YAML match; no private benchmark setting or weight was
+promoted. No frontend/API/default/runtime code or server restart was needed.
+Failure history and benchmark-preparation corrections are explicit in the
+[measured audit](../audits/ANIMA_RUN185_GENERATION_PROFILE_2026_10_24.md). The report records both the low-resolution
+penalty and high-resolution benefit, remaining uncertainty and ranked next
+experiments. Source/docs remain on the isolated research branch for review.

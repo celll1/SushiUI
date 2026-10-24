@@ -96,3 +96,12 @@ long prompts/batches, real trained LoRA/Control/Style compositions and browser
 operation remain separate acceptance cells. Compile requests still bypass this
 cache; training gradients and changing self-attention are not cached.
 These bounds do not require enabling an unvalidated default.
+
+## Follow-up matched run185 comparison
+
+The hybrid row above uses the saved initialized 16/8/4 example and is not the
+production run185 topology. The [subsequent matched investigation](ANIMA_RUN185_GENERATION_PROFILE_2026_10_24.md)
+uses its actual 6F16C6F/CNN256 checkpoint, explicit matched precision/companions,
+six samples per cell and separate component/kernel timing. It records a 512px
+penalty and 1024/1536px benefit; the historical KV ON/OFF evidence above remains
+unchanged.

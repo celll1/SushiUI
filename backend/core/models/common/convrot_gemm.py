@@ -24,6 +24,7 @@ CONFIG_SPECS = (
 _DTYPES = (torch.float32, torch.float16, torch.bfloat16)
 _TUNERS = None
 _INITIALIZED = False
+_REGISTRY = None
 _LOCK = threading.Lock()
 _LAUNCH_LOCK = threading.Lock()
 _LOG = logging.getLogger(__name__)
@@ -59,6 +60,8 @@ def _make_tuners(kernels, triton, specs=CONFIG_SPECS):
 
 def _expanded_tuners(kernels):
     global _TUNERS, _INITIALIZED
+    if _INITIALIZED:
+        return _TUNERS
     with _LOCK:
         if not _INITIALIZED:
             try:
@@ -113,23 +116,23 @@ def _triton_linear(kernels, tuners, x, weight, weight_scale, bias, out_dtype, gr
     return output.reshape(*shape[:-1], n)
 
 
-def _dispatch(
-    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor,
-    bias: torch.Tensor | None, dtype_code: int, groupsize: int,
-) -> torch.Tensor:
-    from comfy_kitchen.registry import registry
-    kwargs = dict(x=x, weight=weight, weight_scale=weight_scale, bias=bias,
-                  out_dtype=_DTYPES[dtype_code], convrot=True, convrot_groupsize=groupsize,
-                  input_act=None)
-    implementation = registry.get_implementation("int8_linear", kwargs=kwargs)
+def _run_backend(implementation, kwargs):
     if implementation.__module__ == "comfy_kitchen.backends.triton.quantization":
         from comfy_kitchen.backends.triton import quantization as kernels
         if implementation is kernels.int8_linear:
             tuners = _expanded_tuners(kernels)
             if tuners is not None:
-                return _triton_linear(kernels, tuners, x, weight, weight_scale, bias,
-                                      _DTYPES[dtype_code], groupsize)
+                return _triton_linear(kernels, tuners, kwargs['x'], kwargs['weight'],
+                    kwargs['weight_scale'], kwargs['bias'], kwargs['out_dtype'], kwargs['convrot_groupsize'])
     return implementation(**kwargs)
+
+
+def _dispatch(x, weight, weight_scale, bias, dtype_code, groupsize):
+    from comfy_kitchen.registry import registry
+    kwargs = dict(x=x, weight=weight, weight_scale=weight_scale, bias=bias,
+                  out_dtype=_DTYPES[dtype_code], convrot=True, convrot_groupsize=groupsize,
+                  input_act=None)
+    return _run_backend(registry.get_implementation("int8_linear", kwargs=kwargs), kwargs)
 
 
 @torch.library.custom_op("sushiui::convrot_int8_linear", mutates_args=())
@@ -147,12 +150,21 @@ def _convrot_fake(x, weight, weight_scale, bias, dtype_code, groupsize):
 
 def int8_linear(x, weight, weight_scale, bias=None, out_dtype=None,
                 convrot=False, convrot_groupsize=256):
+    global _REGISTRY
     if x.device.type != "cuda" or not convrot:
         from comfy_kitchen import int8_linear as original
         return original(x, weight, weight_scale, bias=bias, out_dtype=out_dtype or x.dtype,
                         convrot=convrot, convrot_groupsize=convrot_groupsize)
     dtype = out_dtype or x.dtype
-    code = _DTYPES.index(dtype)
     if torch.compiler.is_compiling():
-        return _convrot_op(x, weight, weight_scale, bias, code, convrot_groupsize)
-    return _dispatch(x, weight, weight_scale, bias, code, convrot_groupsize)
+        return _convrot_op(x, weight, weight_scale, bias, _DTYPES.index(dtype), convrot_groupsize)
+    if _REGISTRY is None:
+        from comfy_kitchen.registry import registry
+        _REGISTRY = registry
+    kwargs = dict(x=x, weight=weight, weight_scale=weight_scale, bias=bias,
+                  out_dtype=dtype, convrot=True, convrot_groupsize=convrot_groupsize,
+                  input_act=None)
+    implementation = _REGISTRY.get_implementation("int8_linear", kwargs=kwargs)
+    if implementation.__module__ != "comfy_kitchen.backends.triton.quantization":
+        return implementation(**kwargs)
+    return _run_backend(implementation, kwargs)

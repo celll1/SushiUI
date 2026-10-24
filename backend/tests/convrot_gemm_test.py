@@ -106,7 +106,11 @@ def test_custom_op_fake_shape_and_dtype():
 def test_eager_avoids_opaque_dispatch_cost_while_compile_keeps_fake_contract(monkeypatch,compiling):
     calls=[]
     monkeypatch.setattr(torch.compiler,'is_compiling',lambda:compiling)
-    monkeypatch.setattr(gemm,'_dispatch',lambda *a:calls.append('direct') or 'result')
+    def native(**kwargs):
+        assert kwargs['out_dtype']==torch.bfloat16 and kwargs['convrot'] and kwargs['input_act'] is None
+        calls.append('direct');return 'result'
+    monkeypatch.setattr(gemm,'_REGISTRY',SimpleNamespace(get_implementation=lambda name,kwargs:native))
+    monkeypatch.setattr(gemm,'_run_backend',lambda *a:pytest.fail('Native eager used a second dispatcher'))
     monkeypatch.setattr(gemm,'_convrot_op',lambda *a:calls.append('opaque') or 'result')
     x=SimpleNamespace(device=SimpleNamespace(type='cuda'),dtype=torch.bfloat16)
     assert gemm.int8_linear(x,None,None,convrot=True)=='result'

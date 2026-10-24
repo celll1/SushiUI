@@ -37,6 +37,9 @@ def _dispatch(kind, eager, *args):
     try:
         value = _compiled(kind)(*args)
     except Exception as error:
+        if isinstance(error, torch.OutOfMemoryError) or any(text in str(error).lower()
+                for text in ("cuda error:", "out of memory")):
+            raise
         record["failed"] = type(error).__name__ + ": " + str(error)[:300]
         from core.keep_hot import _add_generation_warning
         _add_generation_warning("Anima pointwise fusion fell back to eager: " + record["failed"],

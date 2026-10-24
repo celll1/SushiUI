@@ -167,3 +167,11 @@ class OptimizationTests(unittest.TestCase):
             self.assertEqual(offload,[1]);trim.assert_called_once()
             self.assertFalse(manager._keep_hot['resident'])
             self.assertNotIn('allocator_reuse',manager._keep_hot)
+
+    def test_device_errors_unwind_instead_of_retrying_eager(self):
+        from core.inference.pointwise import fusion_scope,_dispatch
+        for error in (torch.OutOfMemoryError('simulated OOM'),RuntimeError('CUDA error: illegal memory access')):
+            with torch.no_grad(),fusion_scope({}),patch('core.inference.pointwise._compiled',side_effect=error), \
+                 patch('core.keep_hot._add_generation_warning') as warning:
+                with self.assertRaises(type(error)):_dispatch('modulate',lambda x:7,SimpleNamespace(is_cuda=True))
+                warning.assert_not_called()

@@ -1,0 +1,65 @@
+# Fixed conditioning KV cache implementation plan
+
+Status: planned, 2026-10-24. Base: a88215532. Work remains isolated on
+`codex/fixed-condition-kv-cache`; do not stop run185 or restart serving processes.
+
+## Scope and defaults
+
+- Add opt-in exact cross-attention K/V reuse to SD1.5, SDXL and Anima generation,
+  including their image/inpaint/outpaint entry points. Self-attention is excluded.
+- `cross_attention_kv_cache` defaults OFF, with an explicit bounded memory budget
+  `cross_attention_kv_cache_max_mb`. Cached tensors consume memory; speed and peak
+  VRAM have not been measured, so an unconditional default-ON claim is unjustified.
+- Correction to the preceding survey: YuE2 already uses `vendor/nar.py:CachedNAR`
+  in the production pipeline, rather than `modeling_yue2.py:nar_velocity`.
+  Expose `yue2_nar_kv_cache` without duplicating that algorithm. Default ON preserves
+  existing behavior. OFF recomputes the fixed AR prefix per velocity evaluation;
+  it is a diagnostic tradeoff and may need both AR/NAR weights resident.
+- Inference only. No training cache or default change; never detach a training graph.
+
+## Ownership and reuse
+
+| Component | Shared / individual | Reason |
+|---|---|---|
+| Cache lifetime, counters, size accounting, tensor/weight identities | Shared inference utility | Same invalidation and exception/cancellation teardown rules |
+| SD attention projection hook | Individual hook in UnifiedAttnProcessor | Diffusers cross normalization, shape and regional/style paths must be preserved |
+| Anima projection hook | Individual hook in Attention | Own K/V normalization and layout; image self-attention is separate |
+| Generation request scope | Shared decorator/context | Covers nested outpaint/loop calls without process-global tensor retention |
+| YuE2 prefix execution | Reuse CachedNAR | Existing exact causal AR prefill and NAR-only ODE already have CPU oracles |
+| YuE2 staging / OFF mode | Individual pipeline policy | AR offload is possible only while a persistent fixed prefix exists |
+| REST/defaults/UI/metadata | Existing common generation and audio plumbing | No parallel endpoint or hardcoded frontend default |
+
+## Correctness gates
+
+Cache keys must distinguish conditioning tensors, tensor mutation versions,
+producer identity/weights/buffers, dtype/autocast/device and adapter state. Keep
+strong source references to prevent address reuse. Refuse/bypass untrackable
+inputs, training/autograd and compiler capture. Changed prompts, CFG/NAG branches,
+adapter strengths/windows, projections and device/dtype cannot hit stale entries.
+Bound cross-cache storage and report hits/misses/bypasses/bytes in actual metadata.
+An OFF request retains original numerical behavior and allocates no cache payload.
+No cache tensors enter a model state_dict. Nested requests must not contaminate
+each other; teardown must run on error and cancellation.
+
+For YuE2, preserve prefix/token boundaries, original chunking, restricted codec
+visibility, noise draws, 32-step midpoint solver, residual NAR topology and adapter
+stage ordering. Release temporary prefix data before component cleanup. Document
+which transport is allowed after prefill and invalidate weight-content changes.
+
+## Delivery sequence
+
+1. Commit this plan before implementation.
+2. Update SSOT defaults and OpenAPI, then API/UI/capability/metadata/queue/replay.
+3. Implement common bounded request cache and exact SD/Anima hooks.
+4. Expose YuE2's existing NAR cache and implement a parity-checkable OFF path.
+5. CPU numerical oracles, cache invalidation/lifetime/gradient tests, native and
+   residual YuE2 coverage, API/default/serialization contracts. Compile and real
+   import every changed backend file with CUDA initialization stubbed.
+6. Frontend contracts/type-check/isolated build using installed dependencies.
+7. Prepare opt-in GPU microbenchmarks and an official-weight acceptance matrix:
+   OFF/ON output parity, projection/prefill counts, cold/warm wall time, allocated/
+   reserved peak VRAM, retained KV bytes; CFG, adapters, U-Net and cancellation.
+   Do not execute GPU work in this task, do not pause/resume production.
+8. Record implementation boundaries, CPU results, GPU launch instructions and
+   remaining gates in docs; commit the isolated implementation. No main merge
+   or server restart is included in this request.

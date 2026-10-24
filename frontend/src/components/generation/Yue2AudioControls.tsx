@@ -49,6 +49,12 @@ export default function Yue2AudioControls<T extends GenerationParams>({ params, 
         <Input type="number" label="Seed" value={params.seed}
           onChange={(e) => { if (e.target.value !== "") onChange({ ...params, seed: Number(e.target.value) }); }} />
       </div>
+      <label className="my-3 flex items-center gap-2 text-sm text-gray-300">
+        <input type="checkbox" checked={params.yue2_nar_kv_cache ?? defaults.yue2_nar_kv_cache}
+          onChange={event => onChange({ ...params, yue2_nar_kv_cache: event.target.checked })} />
+        Reuse fixed NAR condition K/V
+      </label>
+      <p className="mb-3 text-xs text-gray-500">Keeps the existing fast path. Turning it off recomputes the AR condition for every acoustic evaluation and may require more VRAM.</p>
       <Textarea label="ABC score (optional)" rows={5} value={params.yue2_abc ?? defaults.yue2_abc ?? ""}
         onChange={(e) => onChange({ ...params, yue2_abc: e.target.value })}
         placeholder="Leave blank to generate a plan. Supplied ABC requires planning to be enabled." />

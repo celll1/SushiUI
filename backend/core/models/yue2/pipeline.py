@@ -9,6 +9,7 @@ import torch
 from .vendor.protocol import SongRequest, GenerationConfig, token_prefixes, negative_prefix, CODEC_OFFSET
 from .vendor.sampling import generate_tokens
 from .vendor.nar import CachedNAR, song_chunks
+from .components import ar_modules, nar_modules
 
 
 class YuE2Txt2AudResult(NamedTuple):
@@ -23,20 +24,6 @@ class YuE2Txt2AudResult(NamedTuple):
     effective_config: dict
     timings: dict
     model_identity: dict
-
-
-def ar_modules(model):
-    yield model.model.embed_tokens
-    yield model.model.norm
-    yield model.lm_head
-    for layer in model.model.layers:
-        yield from (layer.input_layernorm, layer.self_attn, layer.post_attention_layernorm, layer.mlp)
-
-
-def nar_modules(model):
-    yield from (model.vae2llm, model.llm2vae, model.time_embedder, model.latent_pos_embed, model.nar_norm)
-    for layer in model.model.layers:
-        yield from (layer.nar_input_layernorm, layer.nar_self_attn, layer.nar_pre_mlp_layernorm, layer.nar_mlp)
 
 
 def move(modules, device):
@@ -107,6 +94,11 @@ def generate(components, params, device, seed, cancelled, progress, set_adapter_
             legacy_off=request.cot == "off", cancelled=cancelled, on_token=token_progress, use_cuda_graph=False)
         codec = [token - CODEC_OFFSET for token in tokens]
         chunks = song_chunks(prefix, codec, seed)
+        from api.param_defaults import audio_defaults_for_arch
+        cache_condition = params.get("yue2_nar_kv_cache", audio_defaults_for_arch("yue2")["yue2_nar_kv_cache"])
+        if type(cache_condition) is not bool:
+            raise ValueError("yue2_nar_kv_cache must be a boolean")
+        cache_receipts = []
         latents, started = [], time.perf_counter()
         move(ar_modules(model), "cpu")
         if set_adapter_stage is not None:
@@ -117,9 +109,10 @@ def generate(components, params, device, seed, cancelled, progress, set_adapter_
             # CachedNAR reads acoustic projection dtype/device while building the AR prefix.
             move(ar_modules(model), device)
             move((model.vae2llm, model.latent_pos_embed), device)
-            engine = CachedNAR(model, chunk)
+            engine = CachedNAR(model, chunk, cache_condition=cache_condition)
             try:
-                move(ar_modules(model), "cpu")
+                if cache_condition:
+                    move(ar_modules(model), "cpu")
                 move(nar_modules(model), device)
                 latents.append(engine.solve(steps=32, cancelled=cancelled,
                     on_progress=lambda n, total: progress("nar", index * total + n, len(chunks) * total)))
@@ -127,9 +120,12 @@ def generate(components, params, device, seed, cancelled, progress, set_adapter_
                 frame_start += len(chunk.noise)
             finally:
                 engine.close()
+                cache_receipts.append(engine.cache_metrics.receipt())
+                move(ar_modules(model), "cpu")
                 move(nar_modules(model), "cpu")
         latent = torch.cat(latents)
-        timings["nar"] = {"seconds": time.perf_counter() - started, "chunks": len(chunks), "steps": 32}
+        timings["nar"] = {"seconds": time.perf_counter() - started, "chunks": len(chunks), "steps": 32,
+                          "condition_kv_cache": dict(enabled=cache_condition, chunks=cache_receipts)}
         check()
         vae.decoder.to(device=device)
         started = time.perf_counter()
@@ -160,6 +156,7 @@ def generate(components, params, device, seed, cancelled, progress, set_adapter_
         return YuE2Txt2AudResult(waveform, 48000, seed, abc_text, abc_ids, codec, latent,
             {"abc": abc_truncated, "semantic": semantic_truncated},
             {**config.to_dict(), "request": request.to_dict(), "guidance_scale": request.guidance,
+             "yue2_nar_kv_cache": cache_condition,
              "audio_duration": float(params["audio_duration"]), "vae_decode_mode": effective_decode_mode,
              "requested_vae_decode_mode": decode_mode, "vae_oom_fallback": oom_fallback,
              "vae_tile_frames": int(params["vae_tile_frames"]), "vae_halo_frames": 16,

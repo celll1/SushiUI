@@ -126,8 +126,6 @@ class NAGAttnProcessor2_0:
         if encoder_hidden_states is None:
             # Self-attention: use original processing
             encoder_hidden_states = hidden_states
-        elif attn.norm_cross:
-            encoder_hidden_states = attn.norm_encoder_hidden_states(encoder_hidden_states)
 
         # NAG mode detection: cross-attention with batch_size=2, context_batch=2
         # This will be triggered when NAG processors are set
@@ -164,8 +162,8 @@ class NAGAttnProcessor2_0:
             # Origin batch size (number of images being generated, usually 1)
             origin_batch_size = 1
 
-            key = attn.to_k(encoder_hidden_states)  # [3, seq, dim] - cfg_neg, cfg_pos, nag_neg
-            value = attn.to_v(encoder_hidden_states)
+            from core.inference.fixed_kv_cache import sd_cross_kv
+            key, value = sd_cross_kv(attn, encoder_hidden_states)
 
             inner_dim = key.shape[-1]
             head_dim = inner_dim // attn.heads
@@ -294,8 +292,8 @@ class NAGAttnProcessor2_0:
 
         else:
             # Standard attention (not NAG mode)
-            key = attn.to_k(encoder_hidden_states)
-            value = attn.to_v(encoder_hidden_states)
+            from core.inference.fixed_kv_cache import sd_cross_kv
+            key, value = sd_cross_kv(attn, encoder_hidden_states, is_cross=is_cross_attention_original)
 
             inner_dim = key.shape[-1]
             head_dim = inner_dim // attn.heads

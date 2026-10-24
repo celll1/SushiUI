@@ -10,6 +10,7 @@ Based on diffusers' pipeline implementation but with added flexibility.
 
 import os
 import torch
+from core.inference.fixed_kv_cache import fixed_condition_cat
 from core.inference.callback_utils import callback_requests
 from core.inference.schedule_utils import snapshot_schedule_scalars
 from core.inference.sd_codec_boundary import (aligned_sampling,initialize_noise_tracking,aligned_scheduler_step,
@@ -2382,7 +2383,7 @@ def custom_sampling_loop(
             current_prompt_embeds_padded = pad_embeds(current_prompt_embeds, max_seq_len)
             nag_negative_prompt_embeds_padded = pad_embeds(nag_negative_prompt_embeds, max_seq_len)
 
-            prompt_embeds_input = torch.cat([
+            prompt_embeds_input = fixed_condition_cat([
                 current_negative_prompt_embeds_padded,
                 current_prompt_embeds_padded,
                 nag_negative_prompt_embeds_padded
@@ -2402,7 +2403,7 @@ def custom_sampling_loop(
                 # Standard CFG (SDXL/SD1.5): Use batch approach [negative, positive] (batch=2)
                 latent_model_input = torch.cat([latents] * 2)
                 latent_model_input = scheduler.scale_model_input(latent_model_input, t)
-                prompt_embeds_input = torch.cat([current_negative_prompt_embeds, current_prompt_embeds])
+                prompt_embeds_input = fixed_condition_cat([current_negative_prompt_embeds, current_prompt_embeds])
         else:
             # CFG = 1.0: only use conditional (positive) pass
             latent_model_input = latents
@@ -3494,7 +3495,7 @@ def custom_img2img_sampling_loop(
             current_prompt_embeds_padded = pad_embeds(current_prompt_embeds, max_seq_len)
             nag_negative_prompt_embeds_padded = pad_embeds(nag_negative_prompt_embeds, max_seq_len)
 
-            prompt_embeds_input = torch.cat([
+            prompt_embeds_input = fixed_condition_cat([
                 current_negative_prompt_embeds_padded,
                 current_prompt_embeds_padded,
                 nag_negative_prompt_embeds_padded
@@ -3517,7 +3518,7 @@ def custom_img2img_sampling_loop(
                 # Standard CFG (SDXL/SD1.5): Use batch approach [negative, positive] (batch=2)
                 latent_model_input = torch.cat([latents] * 2)
                 latent_model_input = scheduler.scale_model_input(latent_model_input, t)
-                prompt_embeds_input = torch.cat([current_negative_prompt_embeds, current_prompt_embeds])
+                prompt_embeds_input = fixed_condition_cat([current_negative_prompt_embeds, current_prompt_embeds])
 
         else:
             # CFG = 1.0: only use conditional (positive) pass
@@ -5436,7 +5437,7 @@ def custom_inpaint_sampling_loop(
                 masked_image_latents = image_latents * (1 - mask_latent)
                 latent_model_input = torch.cat([latent_model_input, mask_latent.repeat(2, 1, 1, 1), masked_image_latents.repeat(2, 1, 1, 1)], dim=1)
 
-            prompt_embeds_input = torch.cat([nag_negative_prompt_embeds, current_prompt_embeds])
+            prompt_embeds_input = fixed_condition_cat([nag_negative_prompt_embeds, current_prompt_embeds])
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active or outpaint_reference_active or region_attention_active:
@@ -5469,7 +5470,7 @@ def custom_inpaint_sampling_loop(
                     masked_image_latents = image_latents * (1 - mask_latent)
                     latent_model_input = torch.cat([latent_model_input, mask_latent.repeat(2, 1, 1, 1), masked_image_latents.repeat(2, 1, 1, 1)], dim=1)
 
-                prompt_embeds_input = torch.cat([current_negative_prompt_embeds, current_prompt_embeds])
+                prompt_embeds_input = fixed_condition_cat([current_negative_prompt_embeds, current_prompt_embeds])
 
         else:
             # CFG = 1.0: only use conditional (positive) pass

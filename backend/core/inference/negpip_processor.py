@@ -83,12 +83,10 @@ class NegPipAttnProcessor2_0:
         is_cross = encoder_hidden_states is not None
         if encoder_hidden_states is None:
             encoder_hidden_states = hidden_states
-        elif attn.norm_cross:
-            encoder_hidden_states = attn.norm_encoder_hidden_states(encoder_hidden_states)
 
         query = attn.to_q(hidden_states)
-        key = attn.to_k(encoder_hidden_states)
-        value = attn.to_v(encoder_hidden_states)
+        from core.inference.fixed_kv_cache import sd_cross_kv
+        key, value = sd_cross_kv(attn, encoder_hidden_states, is_cross=is_cross)
 
         inner_dim = key.shape[-1]
         head_dim = inner_dim // attn.heads

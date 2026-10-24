@@ -21964,6 +21964,18 @@ components:
             max_target_tokens: 4096
             layout: null
             halo_tokens: 16
+        cross_attention_kv_cache:
+          type: boolean
+          default: false
+          description: Exact request-local fixed cross-attention K/V reuse for SD1.5, SDXL and Anima generation. Consumes bounded memory; bypassed during autograd or compilation. Self-attention is never cached.
+          example: true
+        cross_attention_kv_cache_max_mb:
+          type: integer
+          default: 256
+          minimum: 1
+          maximum: 4096
+          description: MiB budget for the request-local cross-attention cache, including Anima conditioner outputs. Oversized entries are recomputed; no precision reduction.
+          example: 256
         qwen_image_21_kv_cache:
           type: boolean
           default: true
@@ -25774,6 +25786,11 @@ components:
             K:C
 
             C D E F|'
+        yue2_nar_kv_cache:
+          type: boolean
+          nullable: true
+          description: YuE2 only. Omitted resolves to true, preserving existing per-chunk fixed AR-prefix KV reuse. False recomputes the AR prefix for every NAR velocity evaluation and retains both weight halves during the solve. It can be slower and need more VRAM. Does not cache changing acoustic tokens.
+          example: true
         yue2_abc_max_tokens:
           type: integer
           nullable: true

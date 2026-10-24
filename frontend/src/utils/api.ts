@@ -777,6 +777,8 @@ export interface GenerationParams {
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other
   // architecture ignores it.
   sensenova_kv_cache_streaming?: boolean;
+  cross_attention_kv_cache?: boolean;
+  cross_attention_kv_cache_max_mb?: number;
   qwen_image_21_kv_cache?: boolean;
   ming_image_01_layers?: number;
   moss_image_options?: Partial<MossImageOptions>;
@@ -953,6 +955,7 @@ export interface GenerationParams {
   // backend -- purely a UI bookkeeping field, same pattern as
   // OutpaintParams.outpaint_video_audio_mode_arch.
   audio_defaults_arch?: string;
+  yue2_nar_kv_cache?: boolean;
   yue2_cot?: "full" | "melody" | "off";
   yue2_abc?: string;
   yue2_abc_max_tokens?: number;
@@ -1760,6 +1763,7 @@ export interface MiniMaxH3References {
 // ---------------------------------------------------------------------------
 
 export interface Txt2AudParams {
+  yue2_nar_kv_cache?: boolean;
   yue2_cot?: "full" | "melody" | "off";
   yue2_abc?: string;
   yue2_abc_max_tokens?: number;
@@ -2955,6 +2959,8 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
+  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
@@ -3345,6 +3351,8 @@ export const generateImg2Img = async (
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
+  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
@@ -4159,6 +4167,7 @@ export const generateTxt2Aud = async (params: Txt2AudParams) => {
     // Undefined omits the JSON field, preserving architecture-specific defaults.
     num_inference_steps: params.num_inference_steps ?? undefined,
     flow_guidance_scale: params.flow_guidance_scale ?? undefined,
+    yue2_nar_kv_cache: params.yue2_nar_kv_cache,
     yue2_cot: params.yue2_cot,
     yue2_abc: params.yue2_abc,
     yue2_abc_max_tokens: params.yue2_abc_max_tokens,
@@ -4294,6 +4303,8 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
+  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {
@@ -4511,6 +4522,8 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
+  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
+  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   if (paramsWithImages.ming_image_01_layers !== undefined) {

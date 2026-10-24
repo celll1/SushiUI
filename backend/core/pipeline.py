@@ -1,3 +1,4 @@
+from core.inference.fixed_kv_cache import cross_kv_generation, cross_kv_active
 from core.attention.sparse import sparse_generation
 from typing import Dict, Any, Optional, List, Callable, Union
 from PIL import Image
@@ -4404,6 +4405,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         return self._generate_img2txt_sensenova(
             params, image, progress_callback=progress_callback)
 
+    @cross_kv_generation
     @sparse_generation
     def generate_txt2img(self, params: Dict[str, Any], progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from text
@@ -4959,17 +4961,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 width=gen_params["width"], height=gen_params["height"],
                 device=device, dtype=_unet_dtype_for_style, seed=actual_seed,
             )
-            # The style KV-injection hook lives ONLY in UnifiedAttnProcessor, but the
-            # default attention_type "normal" leaves diffusers' stock AttnProcessor2_0
-            # on the U-Net -> style would be a SILENT no-op. When style is active and
-            # the stock processor is still installed (no attention-backend swap above),
-            # force-install UnifiedAttnProcessor (backend "normal" == native SDPA,
-            # byte-identical to stock when no _style_ctx is attached). Restored via
-            # self.original_processors in the finally. Skip under NAG (it owns the
-            # processors and style yields to it downstream).
-            if (style_cfg is not None or style_refs is not None) and self.original_processors is None and not params.get("nag_enable", False):
+            # Stock diffusers processors lack style injection and fixed-KV hooks.
+            if (style_cfg is not None or style_refs is not None or cross_kv_active()) and self.original_processors is None and not params.get("nag_enable", False):
                 from core.inference.attention_processors import set_attention_processor
-                print("[Pipeline] Style transfer active with attention_type=normal; installing UnifiedAttnProcessor so the KV-injection hook is present")
+                print("[Pipeline] Style/fixed-KV hooks requested; installing UnifiedAttnProcessor")
                 self.original_processors = set_attention_processor(pipeline_to_use.unet, "normal")
                 self.current_attention_type = "normal"
 
@@ -5135,6 +5130,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return image, actual_seed, actual_ancestral_seed
 
+    @cross_kv_generation
     @sparse_generation
     def generate_img2img(self, params: Dict[str, Any], init_image: Optional[Image.Image] = None, progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from image
@@ -5738,12 +5734,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 width=init_image.width, height=init_image.height,
                 device=self.device, dtype=_unet_dtype_for_style, seed=actual_seed,
             )
-            # Force-install UnifiedAttnProcessor when style is active but the stock
-            # processor is still on the U-Net (default attention_type="normal") so the
-            # KV-injection hook is present (see the txt2img site for the full rationale).
-            if (style_cfg is not None or style_refs is not None) and self.original_processors is None and not params.get("nag_enable", False):
+            # Stock diffusers processors lack style injection and fixed-KV hooks.
+            if (style_cfg is not None or style_refs is not None or cross_kv_active()) and self.original_processors is None and not params.get("nag_enable", False):
                 from core.inference.attention_processors import set_attention_processor
-                print("[Pipeline] Style transfer (img2img) active with attention_type=normal; installing UnifiedAttnProcessor")
+                print("[Pipeline] Style/fixed-KV hooks (img2img); installing UnifiedAttnProcessor")
                 self.original_processors = set_attention_processor(pipeline_to_use.unet, "normal")
                 self.current_attention_type = "normal"
 
@@ -5904,6 +5898,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return image, actual_seed, actual_ancestral_seed
 
+    @cross_kv_generation
     @sparse_generation
     def generate_inpaint(
         self,
@@ -6437,12 +6432,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             width=init_image.width, height=init_image.height,
             device=self.device, dtype=_unet_dtype_for_style, seed=seed,
         )
-        # Force-install UnifiedAttnProcessor when style is active but the stock
-        # processor is still on the U-Net (default attention_type="normal") so the
-        # KV-injection hook is present (see the txt2img site for the full rationale).
-        if (style_cfg is not None or style_refs is not None) and self.original_processors is None and not params.get("nag_enable", False):
+        # Stock diffusers processors lack style injection and fixed-KV hooks.
+        if (style_cfg is not None or style_refs is not None or cross_kv_active()) and self.original_processors is None and not params.get("nag_enable", False):
             from core.inference.attention_processors import set_attention_processor
-            print("[Pipeline] Style transfer (inpaint) active with attention_type=normal; installing UnifiedAttnProcessor")
+            print("[Pipeline] Style/fixed-KV hooks (inpaint); installing UnifiedAttnProcessor")
             self.original_processors = set_attention_processor(pipeline_to_use.unet, "normal")
             self.current_attention_type = "normal"
 
@@ -6678,6 +6671,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         except Exception:
             return False
 
+    @cross_kv_generation
     @sparse_generation
     def generate_outpaint(
         self,

@@ -1,4 +1,6 @@
 "use client";
+
+import FixedConditionKVControls from "../common/FixedConditionKVControls";
 import OrderedSampleReferences from "../training/OrderedSampleReferences";
 import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 import IrisPixelLoopNotice from "./IrisPixelLoopNotice";
@@ -120,6 +122,8 @@ interface GenerationParams extends ApiGenerationParams {
 const DEFAULT_PARAMS: GenerationParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  cross_attention_kv_cache: undefined,
+  cross_attention_kv_cache_max_mb: undefined,
   moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
@@ -2076,6 +2080,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           flow_guidance_scale: resolvedFlowGuidance,
         } : {}),
         ...(freshIsYue2 ? {
+          yue2_nar_kv_cache: yue2Params?.yue2_nar_kv_cache,
           yue2_cot: yue2Params?.yue2_cot,
           yue2_abc: yue2Params?.yue2_abc,
           yue2_abc_max_tokens: yue2Params?.yue2_abc_max_tokens,
@@ -2474,6 +2479,8 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
+        cross_attention_kv_cache: mainParams.cross_attention_kv_cache,
+        cross_attention_kv_cache_max_mb: mainParams.cross_attention_kv_cache_max_mb,
         qwen_image_21_kv_cache: mainParams.qwen_image_21_kv_cache,
         original_size_w: mainParams.original_size_w,
         original_size_h: mainParams.original_size_h,
@@ -3606,6 +3613,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           width={params.width} height={params.height} layers={params.ming_image_01_layers}
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
+      <FixedConditionKVControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
       <MossImageControls mode="txt2img" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls value={params.ming_image_01_layers}

@@ -1,3 +1,4 @@
+import json
 from PIL import Image, PngImagePlugin
 from typing import Dict, Any, Optional
 import os
@@ -284,6 +285,9 @@ def save_image_with_metadata(
     # a given tensor shape (see core/attention/config.py:resolve_backend).
     attention_type = params.get("attention_type") or "normal"
     metadata.add_text("attention_type", attention_type)
+    for key in ("cross_attention_kv_cache", "cross_attention_kv_cache_max_mb", "cross_attention_kv_cache_actual"):
+        if key in params:
+            metadata.add_text(key, json.dumps(params[key]))
     for sparse_key in ("sparse_attention", "sparse_attention_actual"):
         if params.get(sparse_key):
             value = params[sparse_key]
@@ -364,7 +368,6 @@ def save_image_with_metadata(
 
     for key in ("moss_image_options", "moss_image_actual", "anima_partition", "anima_partition_actual", "ming_image_01_partition", "ming_image_01_partition_actual", "qwen_image_21_partition", "qwen_image_21_partition_actual", "dit_rewiring_actual", "ming_image_01_actual"):
         if params.get(key) is not None:
-            import json
             metadata.add_text(key, json.dumps(params[key], ensure_ascii=False))
 
     # Spectrum forecasting (write full family only when enabled)
@@ -389,7 +392,6 @@ def save_image_with_metadata(
     # generation (explains any divergence between the requested params above and
     # what actually ran). Requested values stay unchanged; this only annotates.
     try:
-        import json
         from api.generation_status import get_warnings
         _warnings = get_warnings(generation_id) if generation_id is not None else []
         if _warnings:
@@ -422,7 +424,6 @@ def save_image_with_metadata(
     # would bloat the PNG and risks corrupting the tEXt chunk). This also
     # keeps the PNG blob and the DB record in parity by construction.
     try:
-        import json
         from api.generation_utils import prepare_params_for_db
         _full_params = prepare_params_for_db(params, calculate_image_hash)
         # prepare_params_for_db hashes the DECODED image fields

@@ -32,6 +32,7 @@ class _TransformersModel:
 def _trainer(transformer):
     return SimpleNamespace(
         transformer=transformer,
+        config={},
         log_prefix="[test]",
         _resolve_training_backend=lambda backend: backend,
     )

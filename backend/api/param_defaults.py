@@ -601,6 +601,8 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 # Pydantic GenerationParams defaults are aligned to these values.
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
+    "cross_attention_kv_cache": False,
+    "cross_attention_kv_cache_max_mb": 256,
     "controlnet_images": [],
     "ref_images": [],
     # Core
@@ -2141,6 +2143,7 @@ TXT2AUD_DEFAULTS: Dict[str, Any] = dict(AUDIO_GEN_DEFAULTS)
 AUDIO_GEN_ARCH_OVERLAYS: Dict[str, Dict[str, Any]] = {
     "yue2": {
         "audio_duration": 360.0,
+        "yue2_nar_kv_cache": True,
         "yue2_cot": "full",
         "yue2_abc": "",
         "yue2_abc_max_tokens": 4096,

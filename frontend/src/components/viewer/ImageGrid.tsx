@@ -605,6 +605,8 @@ export default function ImageGrid() {
       try { target.qwen_image_21_partition = typeof p.qwen_image_21_partition === "string"
         ? JSON.parse(p.qwen_image_21_partition) : p.qwen_image_21_partition; } catch { /* Ignore malformed external metadata. */ }
     }
+    if (p.cross_attention_kv_cache !== undefined) target.cross_attention_kv_cache = p.cross_attention_kv_cache;
+    if (p.cross_attention_kv_cache_max_mb !== undefined) target.cross_attention_kv_cache_max_mb = p.cross_attention_kv_cache_max_mb;
     if (p.qwen_image_21_kv_cache !== undefined) target.qwen_image_21_kv_cache = p.qwen_image_21_kv_cache;
     if (p.tipo_config !== undefined) target.tipo_config = p.tipo_config;
     if (p.color_flatten_strength !== undefined) target.color_flatten_strength = p.color_flatten_strength;
@@ -681,7 +683,7 @@ export default function ImageGrid() {
       applyAccelParams(txt2imgParams, image);
       if (image.parameters?.yue2_cot) {
         const p = image.parameters;
-        for (const key of ["audio_duration", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens",
+        for (const key of ["audio_duration", "yue2_nar_kv_cache", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens",
           "temperature", "top_p", "top_k", "repetition_penalty", "vae_decode_mode", "vae_tile_frames"]) {
           if (p[key] !== undefined) txt2imgParams[key] = p[key];
         }

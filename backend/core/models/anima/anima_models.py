@@ -187,20 +187,31 @@ class Attention(nn.Module):
                 layer.reset_parameters()
 
     def compute_qkv(self, x, context=None, rope_emb=None):
-        q = self.q_proj(x)
-        context = x if context is None else context
-        k = self.k_proj(context)
-        v = self.v_proj(context)
-        q, k, v = map(
-            lambda t: rearrange(t, "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim),
-            (q, k, v),
-        )
-        q = self.q_norm(q)
-        k = self.k_norm(k)
-        v = self.v_norm(v)
-        if self.is_selfattn and rope_emb is not None:
-            q = apply_rotary_pos_emb(q, rope_emb, tensor_format=self.qkv_format)
-            k = apply_rotary_pos_emb(k, rope_emb, tensor_format=self.qkv_format)
+        if self.is_selfattn or context is None:
+            q = self.q_proj(x)
+            context = x if context is None else context
+            k = self.k_proj(context)
+            v = self.v_proj(context)
+            q, k, v = map(
+                lambda t: rearrange(t, "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim),
+                (q, k, v),
+            )
+            q = self.q_norm(q)
+            k = self.k_norm(k)
+            v = self.v_norm(v)
+            if self.is_selfattn and rope_emb is not None:
+                q = apply_rotary_pos_emb(q, rope_emb, tensor_format=self.qkv_format)
+                k = apply_rotary_pos_emb(k, rope_emb, tensor_format=self.qkv_format)
+            return q, k, v
+
+        from core.inference.fixed_kv_cache import cached_condition
+        q = self.q_norm(rearrange(self.q_proj(x), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
+        def project_kv():
+            k = self.k_norm(rearrange(self.k_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
+            v = self.v_norm(rearrange(self.v_proj(context), "b ... (h d) -> b ... h d", h=self.n_heads, d=self.head_dim))
+            return k, v
+        k, v = cached_condition(self, (context,), (self.k_proj, self.v_proj, self.k_norm, self.v_norm),
+            project_kv, tag="anima_cross", extra=(self.n_heads, self.head_dim, self.qkv_format))
         return q, k, v
 
     def forward(self, x, attn_params, context=None, rope_emb=None, operator_grid=None):
@@ -1409,14 +1420,8 @@ class Anima(nn.Module):
             global_source = map_image(self, partition_full_latents,
                 sigma=timesteps_B_T, noise=partition_full_noise)
         if t5_input_ids is not None and self.use_llm_adapter and hasattr(self, "llm_adapter"):
-            crossattn_emb = self.llm_adapter(
-                source_hidden_states=crossattn_emb,
-                target_input_ids=t5_input_ids,
-                target_attention_mask=t5_attn_mask,
-                source_attention_mask=source_attention_mask,
-            )
-            if t5_attn_mask is not None:
-                crossattn_emb[~t5_attn_mask.bool()] = 0
+            crossattn_emb = self._preprocess_text_embeds(
+                crossattn_emb, t5_input_ids, t5_attn_mask, source_attention_mask)
 
         x_B_T_H_W_D, rope_emb_L_1_1_D, extra_pos_emb = self.prepare_embedded_sequence(
             x_B_C_T_H_W, fps=fps, padding_mask=padding_mask,
@@ -1703,11 +1708,13 @@ class Anima(nn.Module):
     def _preprocess_text_embeds(self, source_hidden_states, target_input_ids,
                                 target_attention_mask=None, source_attention_mask=None):
         if target_input_ids is not None:
-            context = self.llm_adapter(
-                source_hidden_states, target_input_ids,
-                target_attention_mask=target_attention_mask,
-                source_attention_mask=source_attention_mask,
-            )
-            context[~target_attention_mask.bool()] = 0
-            return context
+            from core.inference.fixed_kv_cache import cached_condition
+            def preprocess():
+                context = self.llm_adapter(source_hidden_states, target_input_ids,
+                    target_attention_mask=target_attention_mask, source_attention_mask=source_attention_mask)
+                if target_attention_mask is not None:
+                    context[~target_attention_mask.bool()] = 0
+                return (context,)
+            return cached_condition(self, (source_hidden_states, target_input_ids, target_attention_mask, source_attention_mask),
+                (self.llm_adapter,), preprocess, tag="anima_conditioner")[0]
         return source_hidden_states

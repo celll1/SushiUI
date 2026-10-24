@@ -105,7 +105,16 @@ def attention(q, k, v, *, causal=False, backend="sdpa", query_chunk_size=None):
 class CachedNAR:
     """One original acoustic chunk; AR prefix KV is invariant during the ODE."""
 
-    def __init__(self, model, chunk: Chunk, attention="sdpa", query_chunk_size=None):
+    def __init__(self, model, chunk: Chunk, attention="sdpa", query_chunk_size=None, cache_condition=None):
+        from api.param_defaults import audio_defaults_for_arch
+        from core.inference.fixed_kv_cache import CacheMetrics
+        if cache_condition is None:
+            cache_condition = audio_defaults_for_arch("yue2")["yue2_nar_kv_cache"]
+        if type(cache_condition) is not bool or model.training:
+            raise ValueError("NAR condition caching requires a boolean and model.eval()")
+        self.cache_condition = cache_condition
+        self.cache_metrics = CacheMetrics()
+        self.prefix_identity = tuple(chunk.ar_tokens)
         self.model, self.chunk = model, chunk
         self.backend, self.query_chunk_size = attention, query_chunk_size
         weight = next(model.vae2llm.parameters())
@@ -129,14 +138,24 @@ class CachedNAR:
         local = torch.arange(self.nar_length, device=self.device).clamp(max=model.config.max_latent_frames - 1)
         self.pos_emb = model.latent_pos_embed(local)[None]
         self.cache = []
+        self.closed = False
+        self.producer_identity = None
         self.velocity_evaluations = 0
-        self._prefill()
+        if self.cache_condition:
+            try:
+                self._prefill()
+            except BaseException:
+                self.close()
+                raise
 
     def _attention(self, q, k, v, causal=False):
         return attention(q, k, v, causal=causal, backend=self.backend, query_chunk_size=self.query_chunk_size)
 
     @torch.inference_mode()
     def _prefill(self):
+        from core.inference.fixed_kv_cache import tensor_bytes
+        self.cache.clear()
+        self.cache_metrics.calls["prefill"] += 1
         backbone = self.model.model
         ids = torch.tensor([self.chunk.ar_tokens], dtype=torch.long, device=self.device)
         positions = torch.arange(self.ar_length, device=self.device)[None]
@@ -154,8 +173,35 @@ class CachedNAR:
             x = x + layer.self_attn.o_proj(h.flatten(1)[None])
             x = x + layer.mlp(layer.post_attention_layernorm(x))
 
+        self.cache_metrics.retained(tensor_bytes([tensor for pair in self.cache for tensor in pair]))
+        from core.inference.fixed_kv_cache import module_identity
+        from ..components import ar_modules
+        if self.cache_condition:
+            self.producer_identity = module_identity(tuple(ar_modules(self.model)), transport=True)
+
     @torch.inference_mode()
     def velocity(self, state, raw_t):
+        from core.inference.fixed_kv_cache import module_identity
+        from ..components import ar_modules
+        if self.closed:
+            raise RuntimeError("YuE2 NAR cache has been closed")
+        if self.model.training or tuple(self.chunk.ar_tokens) != self.prefix_identity:
+            raise ValueError("YuE2 fixed prefix changed during acoustic solve")
+        try:
+            if not self.cache_condition:
+                self._prefill()
+            else:
+                # AR weights may move to CPU after prefill without changing their values.
+                if module_identity(tuple(ar_modules(self.model)), transport=True) != self.producer_identity:
+                    raise ValueError("YuE2 AR producer changed after condition prefill")
+                self.cache_metrics.calls["reuse"] += 1
+            return self._velocity(state, raw_t)
+        finally:
+            if not self.cache_condition:
+                self.cache.clear()
+                self.cache_metrics.retained(0)
+
+    def _velocity(self, state, raw_t):
         from ..residual_unet import assert_engine_topology, run_native_blocks
         assert_engine_topology(self)
         model = self.model
@@ -211,7 +257,9 @@ class CachedNAR:
         return result
 
     def close(self):
+        self.closed = True
         self.cache.clear()
+        self.cache_metrics.retained(0)
         self.cos = self.sin = self.pos_emb = None
 
 
@@ -240,7 +288,7 @@ def _offload_ar(model, enabled):
 @torch.inference_mode()
 def synthesize(model, prefix: Sequence[int], codec: Sequence[int], seed: int,
                steps=32, context=CONTEXT, attention="sdpa", offload_ar=False,
-               cancelled=None, query_chunk_size=None,
+               cancelled=None, query_chunk_size=None, cache_condition=None,
                on_progress: Callable[[int, int], None] | None = None):
     """Return CPU FP32 [frames,64] latents, solving original chunks serially.
 
@@ -258,10 +306,10 @@ def synthesize(model, prefix: Sequence[int], codec: Sequence[int], seed: int,
     for chunk_index, chunk in enumerate(chunks):
         if cancelled is not None and cancelled():
             raise InterruptedError("Cancelled before acoustic prefill")
-        engine = CachedNAR(model, chunk, attention, query_chunk_size)
+        engine = CachedNAR(model, chunk, attention, query_chunk_size, cache_condition=cache_condition)
         # Drop the prefix cache before restoring AR weights, including on
         # cancellation/failure, to keep the restoration memory peak bounded.
-        with _offload_ar(model, offload_ar):
+        with _offload_ar(model, offload_ar and engine.cache_condition):
             try:
                 progress = None
                 if on_progress is not None:

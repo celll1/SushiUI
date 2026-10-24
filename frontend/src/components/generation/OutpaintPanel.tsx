@@ -1,5 +1,7 @@
 "use client";
 
+import FixedConditionKVControls from "../common/FixedConditionKVControls";
+
 import RuntimeTextQuantization from "./RuntimeTextQuantization";
 import { runtimeInt8Description } from "@/utils/archConstraints";
 
@@ -198,6 +200,8 @@ interface OutpaintPanelParams extends ApiOutpaintParams {
 const DEFAULT_PARAMS: OutpaintPanelParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  cross_attention_kv_cache: undefined,
+  cross_attention_kv_cache_max_mb: undefined,
   moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
@@ -3232,6 +3236,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             )}
           </Card>
         )}
+      <FixedConditionKVControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
       <MossImageControls mode="outpaint" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="outpaint" value={params.ming_image_01_layers}

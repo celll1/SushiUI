@@ -1602,7 +1602,7 @@ def validate_yue2_request(params: Dict[str, Any], supplied: Dict[str, Any],
 
     supported = {
         "prompt", "lyrics", "audio_duration", "seed", "guidance_scale",
-        "yue2_cot", "yue2_abc", "yue2_abc_max_tokens", "temperature",
+        "yue2_nar_kv_cache", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens", "temperature",
         "top_p", "top_k", "repetition_penalty", "vae_decode_mode", "vae_tile_frames",
         "loras",
     }
@@ -1618,7 +1618,7 @@ def validate_yue2_request(params: Dict[str, Any], supplied: Dict[str, Any],
     if unknown:
         raise ValidationError(f"YuE2 does not support request field(s): {sorted(unknown)}")
 
-    for key in ("yue2_cot", "yue2_abc", "yue2_abc_max_tokens", "temperature",
+    for key in ("yue2_nar_kv_cache", "yue2_cot", "yue2_abc", "yue2_abc_max_tokens", "temperature",
                 "top_p", "top_k", "repetition_penalty", "vae_decode_mode", "vae_tile_frames"):
         if params.get(key) is None:
             raise ValidationError(f"{key} cannot be null for YuE2; omit it to use the default")

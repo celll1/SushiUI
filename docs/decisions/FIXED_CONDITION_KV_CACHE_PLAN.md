@@ -1,6 +1,6 @@
 # Fixed conditioning KV cache implementation plan
 
-Status: planned, 2026-10-24. Base: a88215532. Work remains isolated on
+Status: implemented; CPU accepted and GPU preparation complete, 2026-10-24. Base: a88215532. Work remains isolated on
 `codex/fixed-condition-kv-cache`; do not stop run185 or restart serving processes.
 
 ## Scope and defaults
@@ -63,3 +63,14 @@ which transport is allowed after prefill and invalidate weight-content changes.
 8. Record implementation boundaries, CPU results, GPU launch instructions and
    remaining gates in docs; commit the isolated implementation. No main merge
    or server restart is included in this request.
+
+## Completion
+
+The [implementation contract](../guides/FIXED_CONDITION_KV_CACHE.md) records
+shared SD projection/CFG helpers, individual Anima conditioning and existing
+YuE2 NAR ownership, defaults, CPU acceptance and the unexecuted GPU matrix.
+NAG/NegPip retain their guidance operations after the common raw-K/V hook.
+Normal SD requests explicitly install and restore the cache-capable processor.
+CPU: 116 checks + 17 subtests, frontend 79 contracts, type-check and isolated
+build passed. run185 remained running with matching parameters; no GPU job,
+production restart or main merge was performed.

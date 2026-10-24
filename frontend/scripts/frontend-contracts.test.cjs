@@ -1057,3 +1057,55 @@ test('MOSS dense decomposed families follow server capabilities and transfer pol
 });
 
 require("../tests/training-monitor.test.cjs");
+
+
+test('fixed KV controls derive defaults from schema and preserve explicit false', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const startup={modelInfo:{type:'anima'},generationDefaults:{txt2img:{cross_attention_kv_cache:true,cross_attention_kv_cache_max_mb:91}}};
+  const changes=[];
+  const Component=load('components/common/FixedConditionKVControls.tsx',{
+    '@/contexts/StartupContext':{useStartup:()=>startup},'./NumberInput':{default:()=>null},'react/jsx-runtime':{jsx,jsxs:jsx},
+  }).default;
+  let view=Component({params:{},onChange:value=>changes.push(value)});
+  let checkbox=walk(view).find(n=>n.type==='input');assert.equal(checkbox.props.checked,true);
+  checkbox.props.onChange({target:{checked:false}});assert.deepEqual(changes,[{cross_attention_kv_cache:false}]);
+  view=Component({params:changes[0],onChange:()=>{}});assert.equal(walk(view).find(n=>n.type==='input').props.checked,false);
+  startup.modelInfo.type='moss_image';assert.equal(Component({params:{},onChange:()=>{}}),null);
+  startup.modelInfo.type='anima';startup.generationDefaults=undefined;assert.equal(Component({params:{},onChange:()=>{}}),null);
+});
+
+test('YuE2 NAR cache control respects resolved legacy-on and explicit off', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const Component=load('components/generation/Yue2AudioControls.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx},
+    '../common/Card':{default:()=>null},'../common/Input':{default:()=>null},'../common/NumberInput':{default:()=>null},
+    '../common/Select':{default:()=>null},'../common/Textarea':{default:()=>null},}).default;
+  const onChange=()=>{},defaults={yue2_nar_kv_cache:true};
+  assert.equal(walk(Component({params:{},defaults,onChange})).find(n=>n.type==='input').props.checked,true);
+  assert.equal(walk(Component({params:{yue2_nar_kv_cache:false},defaults,onChange})).find(n=>n.type==='input').props.checked,false);
+});
+
+
+test('fixed KV options preserve omitted/default and explicit false in every image and YuE2 transport', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention:value=>value??'',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  for(const name of ['generateTxt2Img','generateImg2Img','generateInpaint','generateOutpaint']){
+    await api[name]({prompt:'fixture'},image,image);
+    assert.equal(sent.at(-1).body.get('cross_attention_kv_cache'),null);
+    for(const value of [false,true]){
+      await api[name]({prompt:'fixture',cross_attention_kv_cache:value,cross_attention_kv_cache_max_mb:13},image,image);
+      assert.equal(sent.at(-1).body.get('cross_attention_kv_cache'),String(value));
+      assert.equal(sent.at(-1).body.get('cross_attention_kv_cache_max_mb'),'13');
+    }
+  }
+  for(const value of [undefined,false,true]){
+    await api.generateTxt2Aud({prompt:'fixture',yue2_nar_kv_cache:value});
+    const payload=JSON.parse(JSON.stringify(sent.at(-1).body));
+    assert.equal(payload.yue2_nar_kv_cache,value);
+    assert.equal(Object.hasOwn(payload,'yue2_nar_kv_cache'),value!==undefined);
+  }
+});

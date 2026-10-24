@@ -138,6 +138,8 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     # SenseNova U1.5's per-layer prefix KV cache CPU streaming. No other
     # architecture has an equivalent knob at the API layer.
     "sensenova_kv_cache_streaming": ["sensenova_kv_cache_streaming"],
+    "cross_attention_kv_cache": ["cross_attention_kv_cache", "cross_attention_kv_cache_max_mb"],
+    "yue2_nar_kv_cache": ["yue2_nar_kv_cache"],
     "qwen_image_21_kv_cache": ["qwen_image_21_kv_cache"],
     "moss_image_options": ["moss_image_options"],
     "ming_image_01_partition": ["ming_image_01_partition"],
@@ -202,6 +204,8 @@ FEATURE_LABELS: Dict[str, str] = {
     "cfg_norm": "cfg_norm (SenseNova/Chimera CFG-overshoot clamp)",
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
     "sensenova_kv_cache_streaming": "sensenova_kv_cache_streaming (SenseNova U1.5 per-layer prefix KV cache CPU streaming)",
+    "cross_attention_kv_cache": "fixed cross-attention K/V cache (SD1.5/SDXL/Anima)",
+    "yue2_nar_kv_cache": "YuE2 NAR fixed AR-prefix cache",
     "qwen_image_21_kv_cache": "qwen_image_21_kv_cache (Qwen-Image 2.1 condition KV cache)",
     "moss_image_options": "MOSS-Image native sampling",
     "ming_image_01_partition": "Ming-Image 0.1 partition generation",
@@ -1068,6 +1072,12 @@ for _a in [a for a in _ALL_ARCHS if a != "sensenova"]:
 
 for _a in [a for a in _ALL_ARCHS if a != "ming_image_01"]:
     _add(_a, "ming_image_01_partition", "Partition generation requires Ming-Image 0.1")
+
+
+for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima")]:
+    _add(_a, "cross_attention_kv_cache", "Fixed cross-attention K/V reuse is implemented for SD1.5, SDXL and Anima only")
+for _a in [a for a in _ALL_ARCHS if a != "yue2"]:
+    _add(_a, "yue2_nar_kv_cache", "NAR fixed AR-prefix caching is a YuE2 generation control")
 
 for _a in [a for a in _ALL_ARCHS if a != "qwen_image_21"]:
     _add(_a, "qwen_image_21_partition", "Partition generation requires Qwen-Image 2.1")

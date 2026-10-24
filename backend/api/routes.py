@@ -555,6 +555,7 @@ class Txt2AudRequest(BaseModel):
     # exposed as request parameters at all. `gt=0`: matches the design doc's
     # stated bound.
     flow_guidance_scale: Optional[float] = Field(None, gt=0)
+    yue2_nar_kv_cache: Optional[bool] = YUE2_REQUEST_DEFAULT
     yue2_cot: Optional[Literal["full", "melody", "off"]] = YUE2_REQUEST_DEFAULT
     yue2_abc: Optional[str] = YUE2_REQUEST_DEFAULT
     yue2_abc_max_tokens: Optional[int] = Field(YUE2_REQUEST_DEFAULT, ge=1, le=24576)
@@ -584,6 +585,8 @@ class GenerationParams(BaseModel):
     # SenseNova U1.5 per-phase KV cache CPU streaming; every other
     # architecture ignores it.
     sensenova_kv_cache_streaming: bool = GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]
+    cross_attention_kv_cache: bool = GENERATION_DEFAULTS["cross_attention_kv_cache"]
+    cross_attention_kv_cache_max_mb: int = Field(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096, strict=True)
     qwen_image_21_kv_cache: bool = GENERATION_DEFAULTS["qwen_image_21_kv_cache"]
     ming_image_01_layers: int = Field(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1, strict=True)
     moss_image_options: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["moss_image_options"]
@@ -1339,6 +1342,8 @@ async def generate_txt2img(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
+    cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
@@ -1577,6 +1582,8 @@ async def generate_txt2img(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "cross_attention_kv_cache": cross_attention_kv_cache,
+            "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
             "moss_image_options": _parse_moss_image_options(moss_image_options),
@@ -2366,6 +2373,8 @@ async def generate_img2img(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
+    cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
@@ -2630,6 +2639,8 @@ async def generate_img2img(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "cross_attention_kv_cache": cross_attention_kv_cache,
+            "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
             "moss_image_options": _parse_moss_image_options(moss_image_options),
@@ -7879,6 +7890,8 @@ async def generate_inpaint(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
+    cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(GENERATION_DEFAULTS["ming_image_01_layers"], ge=1),
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
@@ -8178,6 +8191,8 @@ async def generate_inpaint(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "cross_attention_kv_cache": cross_attention_kv_cache,
+            "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
             "moss_image_options": _parse_moss_image_options(moss_image_options),
@@ -8526,6 +8541,8 @@ async def generate_outpaint(
     # below. The openapi schema keeps documenting OUTPAINT_DEFAULTS's base values.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
+    cross_attention_kv_cache: bool = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache"]),
+    cross_attention_kv_cache_max_mb: int = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(OUTPAINT_DEFAULTS["qwen_image_21_kv_cache"]),
     ming_image_01_layers: int = Form(OUTPAINT_DEFAULTS["ming_image_01_layers"], ge=1),
     moss_image_options: str = Form(json.dumps(OUTPAINT_DEFAULTS["moss_image_options"])),
@@ -8887,6 +8904,8 @@ async def generate_outpaint(
             "negative_prompt": negative_prompt,
             "steps": steps,
             "cfg_scale": cfg_scale,
+            "cross_attention_kv_cache": cross_attention_kv_cache,
+            "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
             "ming_image_01_layers": ming_image_01_layers,
             "moss_image_options": _parse_moss_image_options(moss_image_options),

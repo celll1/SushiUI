@@ -20,6 +20,7 @@ machine-local working material.
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/reference/architectures/](../reference/architectures/README.md) | Per-architecture components, load path, tensor contract, and hook points. |
 | [docs/guides/REQUEST_LIFECYCLE.md](REQUEST_LIFECYCLE.md) | Generation request flow from frontend to persistence. |
+| [docs/guides/FIXED_CONDITION_KV_CACHE.md](FIXED_CONDITION_KV_CACHE.md) | Exact optional SD/Anima cross-KV reuse and existing YuE2 NAR cache controls; shared ownership, defaults, CPU acceptance and future GPU gates. |
 | [docs/guides/ADD_A_PARAMETER.md](ADD_A_PARAMETER.md) | End-to-end parameter checklist. |
 | [docs/guides/FRONTEND_VERIFICATION.md](FRONTEND_VERIFICATION.md) | Agent-run type-checks, isolated production builds and honest failure reporting. |
 | [docs/guides/PROBE_ARTIFACT_LIFECYCLE.md](PROBE_ARTIFACT_LIFECYCLE.md) | Shared probe disk inventory, retention decisions, cleanup proposals and mandatory dry runs. |

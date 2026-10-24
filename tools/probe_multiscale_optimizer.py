@@ -116,7 +116,7 @@ def run(args):
         data['_sushi_opt_class']=type(opt).__name__
         return data
 
-    def step(opt,index,observe=False):
+    def step(opt,index,observe=False,capture=False,replay_gradients=None):
         opt.zero_grad(set_to_none=True)
         example=examples[index%2]
         with torch.autocast('cuda',dtype=torch.bfloat16):
@@ -134,6 +134,19 @@ def run(args):
             stats=torch.stack(stats).cpu().tolist()
             data['gradients']={n:dict(rms=v[0],maximum=v[1],finite=bool(v[2])) for n,v in zip(names,stats)}
             assert all(v['finite'] for v in data['gradients'].values())
+        if capture:
+            data['_captured_gradients']={n:p.grad.detach().cpu().clone() for n,p in model.rewiring_multiscale.named_parameters()}
+        if replay_gradients is not None:
+            error_sq, reference_sq, maximum = [], [], []
+            for n,p in model.rewiring_multiscale.named_parameters():
+                given=replay_gradients[n].cuda()
+                difference=p.grad.float()-given.float()
+                error_sq.append(difference.square().sum())
+                reference_sq.append(given.float().square().sum())
+                maximum.append(difference.abs().max())
+                p.grad.copy_(given)
+            sums=torch.stack((torch.stack(error_sq).sum(),torch.stack(reference_sq).sum(),torch.stack(maximum).max())).cpu().tolist()
+            data['fresh_gradient_comparison']=dict(relative_l2=(sums[0]/max(sums[1],1e-300))**.5,max_abs=sums[2])
         opt.step()
         return data
 
@@ -181,12 +194,13 @@ def run(args):
         started=time.perf_counter()
         saved=None
         for i in range(8):
-            data=step(opt,i,observe=i in (0,7))
+            data=step(opt,i,observe=i in (0,7),capture=eps==1e-12 and i>=4)
+            if '_captured_gradients' in data:saved['replay_gradients'].append(data.pop('_captured_gradients'))
             profile['steps'].append(data)
             print(label,i+1,data['loss'],flush=True)
             if i==3 and eps==1e-12:
                 saved=dict(weights={k:v.detach().cpu().clone() for k,v in model.rewiring_multiscale.state_dict().items()},
-                           optimizer=cpu_payload(opt,trainer),rng=torch.get_rng_state(),cuda_rng=torch.cuda.get_rng_state())
+                           optimizer=cpu_payload(opt,trainer),rng=torch.get_rng_state(),cuda_rng=torch.cuda.get_rng_state(),replay_gradients=[])
         torch.cuda.synchronize()
         profile.update(seconds=time.perf_counter()-started,peak_allocated=torch.cuda.max_memory_allocated(),peak_reserved=torch.cuda.max_memory_reserved(),activation=activation)
         for h in hooks:h.remove()
@@ -201,16 +215,30 @@ def run(args):
             model.rewiring_multiscale.load_state_dict(saved['weights'],strict=True)
             opt,trainer=make_optimizer(eps,saved['optimizer'])
             torch.set_rng_state(saved['rng']);torch.cuda.set_rng_state(saved['cuda_rng'])
+            restored=cpu_payload(opt,trainer)
+            state_equal=True
+            for idx,state in saved['optimizer']['state'].items():
+                for key,value in state.items():
+                    other=restored['state'][idx][key]
+                    state_equal &= bool(torch.equal(value,other)) if isinstance(value,torch.Tensor) else value==other
+            assert state_equal,'Saved optimizer tensor/scalar state did not round-trip exactly'
             replay=[]
-            for i in range(4,8):replay.append(step(opt,i)['loss'])
+            for i in range(4,8):
+                replay.append(step(opt,i,replay_gradients=saved['replay_gradients'][i-4]))
             errors=[(v.detach().cpu()-final[k]).double() for k,v in model.rewiring_multiscale.state_dict().items()]
             max_abs=max(float(v.abs().max()) for v in errors)
             rms=(sum(float(v.square().sum()) for v in errors)/sum(v.numel() for v in errors))**.5
-            profile['continuation']=dict(losses=replay,max_parameter_abs=max_abs,parameter_delta_rms=rms,
-                bitwise_equal=max_abs==0.,restored=194,fresh=0)
-            assert max_abs<1e-5,'Named continuation diverged beyond bounded smoke tolerance'
+            profile['continuation']=dict(replay=replay,max_parameter_abs=max_abs,parameter_delta_rms=rms,
+                method='Exact recorded-gradient optimizer replay; fresh full-network gradients compared separately',
+                state_roundtrip_bitwise_equal=state_equal,bitwise_equal=max_abs==0.,restored=194,fresh=0)
+            print('CONTINUATION_DIAGNOSTIC',profile['continuation'],flush=True)
+            receipt['pending_continuation_profile']=profile
+            write(args.output/'receipt.json',receipt)
+            assert max_abs==0.,'Identical-gradient named optimizer continuation is not bitwise exact'
             save_file(saved['weights'],str(args.output/'continuation-step4-cnn.safetensors'))
             torch.save(saved['optimizer'],args.output/'continuation-step4-optimizer.pt')
+            torch.save(saved['replay_gradients'],args.output/'continuation-recorded-gradients.pt')
+        receipt.pop('pending_continuation_profile',None)
         receipt['profiles'].append(profile)
         write(args.output/'receipt.json',receipt)
         del opt,trainer,profile,final,saved

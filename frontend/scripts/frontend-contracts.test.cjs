@@ -1109,3 +1109,36 @@ test('fixed KV options preserve omitted/default and explicit false in every imag
     assert.equal(Object.hasOwn(payload,'yue2_nar_kv_cache'),value!==undefined);
   }
 });
+
+
+test('Anima optimization controls use schema defaults and explicit false', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const startup={modelInfo:{type:'anima'},generationDefaults:{txt2img:{anima_cfg_batch:true,anima_fuse_pointwise:false,anima_reuse_allocator:true}}};
+  const Component=load('components/common/AnimaOptimizationControls.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx},'@/contexts/StartupContext':{useStartup:()=>startup}}).default;
+  const changes=[];
+  let inputs=walk(Component({params:{},onChange:value=>changes.push(value)})).filter(node=>node.type==='input');
+  assert.deepEqual(inputs.map(node=>node.props.checked),[true,false,true]);
+  inputs[0].props.onChange({target:{checked:false}});assert.deepEqual(changes,[{anima_cfg_batch:false}]);
+  inputs=walk(Component({params:changes[0],onChange:()=>{}})).filter(node=>node.type==='input');
+  assert.equal(inputs[0].props.checked,false);
+  startup.modelInfo.type='sdxl';assert.equal(Component({params:{},onChange:()=>{}}),null);
+  startup.modelInfo.type='anima';startup.generationDefaults=undefined;assert.equal(Component({params:{},onChange:()=>{}}),null);
+});
+
+test('Anima optimization options preserve omitted and explicit booleans in all image transports', async () => {
+  const sent=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention:value=>value??'',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  const keys=['anima_cfg_batch','anima_fuse_pointwise','anima_reuse_allocator'];
+  for(const name of ['generateTxt2Img','generateImg2Img','generateInpaint','generateOutpaint']){
+    await api[name]({prompt:'fixture'},image,image);
+    for(const key of keys)assert.equal(sent.at(-1).body.get(key),null);
+    for(const value of [false,true]){
+      await api[name]({prompt:'fixture',...Object.fromEntries(keys.map(key=>[key,value]))},image,image);
+      for(const key of keys)assert.equal(sent.at(-1).body.get(key),String(value));
+    }
+  }
+});

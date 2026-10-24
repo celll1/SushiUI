@@ -32,6 +32,7 @@ machine-local working material.
 | [docs/guides/ADD_A_MODEL_ARCHITECTURE.md](ADD_A_MODEL_ARCHITECTURE.md) | Architecture integration checklist. |
 | [docs/guides/API_TESTING.md](API_TESTING.md) | Safe API verification procedures. |
 | [docs/guides/ANIMA_PARTITION_TRAINING_DESIGN.md](ANIMA_PARTITION_TRAINING_DESIGN.md) | Anima partition/global-summary training with residual U-Net and target-native VAE IO, artifact tests and DRAM investigation. |
+| [docs/guides/MULTISCALE_CNN_TRAINING_NUMERICS.md](MULTISCALE_CNN_TRAINING_NUMERICS.md) | Scoped opt-in FP32 CNN epsilon, optimizer ownership, named continuation, UI/YAML and acceptance limits. |
 | [docs/guides/HYBRID_UNET_SSDIT.md](HYBRID_UNET_SSDIT.md) | Internal hybrid U-Net ssDiT graph/module foundation and its current integration boundary. |
 | [docs/guides/DATABASE_MIGRATION.md](DATABASE_MIGRATION.md) | SQLite schema migration procedure. |
 | [docs/guides/GENERATION_QUEUE_PROCESSOR.md](GENERATION_QUEUE_PROCESSOR.md) | Frontend queue ownership and dispatch invariants. |

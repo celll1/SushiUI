@@ -10,6 +10,7 @@ import { fetchTrainingDefaults } from "@/utils/api";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
+import MultiscaleEpsilonInput from "./MultiscaleEpsilonInput";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
@@ -6228,6 +6229,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         onBlur={(e) => { const v = parseFloat(e.target.value); if (!isNaN(v)) updateParam("optimizer_epsilon", v); }}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-600 rounded text-xs focus:outline-none focus:border-blue-500"
                       />
+                    </div>
+                  )}
+
+                  {(baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune" && (
+                    <div className="col-span-2">
+                      <MultiscaleEpsilonInput value={params.multiscale_optimizer_epsilon}
+                        inheritedEpsilon={params.optimizer_epsilon ?? schemaTrainingDefaults?.optimizer_epsilon!}
+                        onChange={value => updateParam("multiscale_optimizer_epsilon", value)} />
                     </div>
                   )}
 

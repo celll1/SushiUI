@@ -7888,6 +7888,7 @@ export interface TrainingRunCreateRequest {
   optimizer_beta1?: number;
   optimizer_beta2?: number;
   optimizer_epsilon?: number;
+  multiscale_optimizer_epsilon?: number | null;
   optimizer_weight_decay?: number;
   optimizer_schedule_free?: boolean;
   optimizer_schedule_free_r?: number;

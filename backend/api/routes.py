@@ -15605,6 +15605,9 @@ class TrainingRunCreateRequest(BaseModel):
     optimizer_beta1: Optional[float] = TRAINING_DEFAULTS["optimizer_beta1"]
     optimizer_beta2: Optional[float] = TRAINING_DEFAULTS["optimizer_beta2"]
     optimizer_epsilon: Optional[float] = TRAINING_DEFAULTS["optimizer_epsilon"]
+    multiscale_optimizer_epsilon: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["multiscale_optimizer_epsilon"],
+        ge=1.1754943508222875e-38, le=3.4028234663852886e38, allow_inf_nan=False, strict=True)
     optimizer_weight_decay: Optional[float] = TRAINING_DEFAULTS["optimizer_weight_decay"]
     optimizer_schedule_free: bool = False  # Enable Schedule-Free optimizer (adamw8bit_ringbuffer, lion8bit_ringbuffer)
     optimizer_schedule_free_r: float = 0.0  # Schedule-Free r parameter (default: 0.0)

@@ -38798,6 +38798,21 @@ components:
           default: 1.0e-08
           description: MOSS validates finite nonnegative epsilon; null resolves to the schema-owned default. Adam paths consume
             it; Lion has no epsilon and shared Adafactor keeps its fixed epsilon pair.
+        multiscale_optimizer_epsilon:
+          type: number
+          nullable: true
+          default: null
+          minimum: 1.1754943508222875e-38
+          maximum: 3.4028234663852886e38
+          example: 1.0e-12
+          description: >-
+            Experimental epsilon override for installed trainable FP32 multiscale CNN
+            parameters in Anima/MOSS full-parameter training. Null preserves the global
+            optimizer_epsilon and existing parameter groups. Supports ordinary adamw
+            and adamw8bit with blocks_to_swap=0 and num_optimizer_groups=0; other
+            combinations fail before optimizer construction. Named optimizer state is
+            required when resuming. Does not alter inference or checkpoint weight keys.
+            Smaller epsilon changes learning dynamics and does not imply better quality.
         optimizer_weight_decay:
           type: number
           nullable: true

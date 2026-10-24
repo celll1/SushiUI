@@ -7,7 +7,7 @@
     "build": "next build",
     "type-check": "tsc --noEmit --incremental false",
     "verify": "node scripts/verify.cjs",
-    "test:contracts": "node --test scripts/frontend-contracts.test.cjs",
+    "test:contracts": "node --test scripts/frontend-contracts.test.cjs scripts/multiscale-epsilon.test.cjs",
     "start": "next start",
     "lint": "next lint"
   },

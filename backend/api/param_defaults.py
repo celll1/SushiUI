@@ -2724,6 +2724,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "optimizer_beta1": 0.9,
     "optimizer_beta2": 0.999,
     "optimizer_epsilon": 1e-8,
+    "multiscale_optimizer_epsilon": None,
     "optimizer_weight_decay": 0.01,
     "optimizer_schedule_free": False,
     "optimizer_schedule_free_r": 0.0,

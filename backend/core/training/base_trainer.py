@@ -6531,6 +6531,8 @@ class BaseTrainer(ABC):
         if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
                 and not (saved_names and named_restore_available)):
             raise ValueError("Multiscale epsilon resume requires named optimizer parameter state")
+        from core.training.multiscale_optimizer import validate_saved_optimizer
+        validate_saved_optimizer(self, optimizer, optimizer_state)
         changed = (None if named_restore_available else
                    depth_split_structure_changed(optimizer, optimizer_state))
         if changed is not None:

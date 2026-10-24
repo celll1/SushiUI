@@ -38810,8 +38810,9 @@ components:
             parameters in Anima/MOSS full-parameter training. Null preserves the global
             optimizer_epsilon and existing parameter groups. Supports ordinary adamw
             and adamw8bit with blocks_to_swap=0 and num_optimizer_groups=0; other
-            combinations fail before optimizer construction. Named optimizer state is
-            required when resuming. Does not alter inference or checkpoint weight keys.
+            combinations fail before optimizer construction. Complete named optimizer
+            state from the same optimizer class is required when resuming. Does not
+            alter inference or checkpoint weight keys.
             Smaller epsilon changes learning dynamics and does not imply better quality.
         optimizer_weight_decay:
           type: number

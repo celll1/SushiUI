@@ -222,3 +222,18 @@ def test_kernel_epsilon_underflow_and_overflow_refused(value):
     with pytest.raises(ValueError,match='normal FP32'):split_epsilon_groups(trainer,groups,'adamw')
     with pytest.raises(ValidationError):
         TrainingRunCreateRequest(training_method='full_finetune',base_model_path='base.safetensors',**{KEY:value})
+
+
+@pytest.mark.parametrize('failure',['class','moment'])
+def test_incompatible_or_incomplete_moments_refused_before_conversion(failure):
+    from core.training.base_trainer import BaseTrainer
+    trainer,groups=fixture()
+    named_trainer(trainer)
+    optimizer=torch.optim.AdamW(split_epsilon_groups(trainer,groups,'adamw'))
+    for p in trainer.transformer.parameters():p.grad=torch.full_like(p,1e-10)
+    optimizer.step()
+    payload=named_save(optimizer,trainer)
+    if failure=='class':payload['_sushi_opt_class']='Lion8bit'
+    else:next(iter(payload['state'].values())).pop('exp_avg_sq')
+    with pytest.raises(ValueError,match='same saved optimizer class|complete named optimizer moments'):
+        BaseTrainer._load_one_optimizer_state(trainer,optimizer,payload,'incompatible.pt')

@@ -49,3 +49,15 @@ def split_epsilon_groups(trainer, groups, optimizer_type):
     print(f'{getattr(trainer, "log_prefix", "[Training]")} Multiscale CNN epsilon={value:g}: '
           f'{len(covered)} FP32 tensors; other groups retain their epsilon')
     return result
+
+
+
+def validate_saved_optimizer(trainer, optimizer, payload):
+    if getattr(trainer, 'config', {}).get(KEY, TRAINING_DEFAULTS[KEY]) is None:
+        return
+    name = type(optimizer).__name__
+    if payload.get('_sushi_opt_class') != name:
+        raise ValueError('Multiscale epsilon continuation requires the same saved optimizer class')
+    required = {'step', 'exp_avg', 'exp_avg_sq'} if name == 'AdamW' else {'step', 'state1', 'state2'}
+    if any(not isinstance(state, dict) or not required.issubset(state) for state in payload.get('state', {}).values()):
+        raise ValueError('Multiscale epsilon continuation requires complete named optimizer moments')

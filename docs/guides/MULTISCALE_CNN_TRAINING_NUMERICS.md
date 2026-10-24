@@ -28,7 +28,8 @@ if they previously matched an exact group name. Global/component schedules retai
 their existing ownership. Opaque grouped/fused rebuilds and Block Swap are refused.
 
 When the option is active, missing/unreadable optimizer files, unnamed optimizer
-state, failed restoration and missing target CNN moments abort continuation.
+state, a different/missing saved optimizer class, incomplete moment entries,
+failed restoration and missing target CNN moments abort continuation.
 Optimizer construction also refuses an implicit fallback. Old/default runs retain
 their existing behavior. New training with no resume does not need an optimizer
 checkpoint. Changing this option during continuation is an explicit user choice.

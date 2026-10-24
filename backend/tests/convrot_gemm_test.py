@@ -102,6 +102,17 @@ def test_custom_op_fake_shape_and_dtype():
         assert result.shape == (2, 3, 19) and result.dtype == torch.bfloat16
 
 
+@pytest.mark.parametrize('compiling', [False,True])
+def test_eager_avoids_opaque_dispatch_cost_while_compile_keeps_fake_contract(monkeypatch,compiling):
+    calls=[]
+    monkeypatch.setattr(torch.compiler,'is_compiling',lambda:compiling)
+    monkeypatch.setattr(gemm,'_dispatch',lambda *a:calls.append('direct') or 'result')
+    monkeypatch.setattr(gemm,'_convrot_op',lambda *a:calls.append('opaque') or 'result')
+    x=SimpleNamespace(device=SimpleNamespace(type='cuda'),dtype=torch.bfloat16)
+    assert gemm.int8_linear(x,None,None,convrot=True)=='result'
+    assert calls==['opaque' if compiling else 'direct']
+
+
 @pytest.mark.parametrize('compatible', [False, True])
 def test_selected_triton_uses_expansion_only_for_supported_abi(monkeypatch, compatible):
     from comfy_kitchen.registry import registry

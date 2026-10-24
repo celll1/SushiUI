@@ -113,8 +113,7 @@ def _triton_linear(kernels, tuners, x, weight, weight_scale, bias, out_dtype, gr
     return output.reshape(*shape[:-1], n)
 
 
-@torch.library.custom_op("sushiui::convrot_int8_linear", mutates_args=())
-def _convrot_op(
+def _dispatch(
     x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor,
     bias: torch.Tensor | None, dtype_code: int, groupsize: int,
 ) -> torch.Tensor:
@@ -133,6 +132,14 @@ def _convrot_op(
     return implementation(**kwargs)
 
 
+@torch.library.custom_op("sushiui::convrot_int8_linear", mutates_args=())
+def _convrot_op(
+    x: torch.Tensor, weight: torch.Tensor, weight_scale: torch.Tensor,
+    bias: torch.Tensor | None, dtype_code: int, groupsize: int,
+) -> torch.Tensor:
+    return _dispatch(x, weight, weight_scale, bias, dtype_code, groupsize)
+
+
 @_convrot_op.register_fake
 def _convrot_fake(x, weight, weight_scale, bias, dtype_code, groupsize):
     return x.new_empty((*x.shape[:-1], weight.shape[0]), dtype=_DTYPES[dtype_code])
@@ -145,4 +152,7 @@ def int8_linear(x, weight, weight_scale, bias=None, out_dtype=None,
         return original(x, weight, weight_scale, bias=bias, out_dtype=out_dtype or x.dtype,
                         convrot=convrot, convrot_groupsize=convrot_groupsize)
     dtype = out_dtype or x.dtype
-    return _convrot_op(x, weight, weight_scale, bias, _DTYPES.index(dtype), convrot_groupsize)
+    code = _DTYPES.index(dtype)
+    if torch.compiler.is_compiling():
+        return _convrot_op(x, weight, weight_scale, bias, code, convrot_groupsize)
+    return _dispatch(x, weight, weight_scale, bias, code, convrot_groupsize)

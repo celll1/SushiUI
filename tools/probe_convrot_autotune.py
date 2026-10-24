@@ -72,6 +72,10 @@ def main():
     def measure(fn, inner):
         torch.cuda.synchronize();torch.cuda.reset_peak_memory_stats();begin=time.perf_counter();first=fn();torch.cuda.synchronize()
         first_seconds=time.perf_counter()-begin;first_peak=torch.cuda.max_memory_allocated();del first
+        deadline=time.perf_counter()+.1
+        while time.perf_counter()<deadline:
+            for _ in range(8):fn()
+            torch.cuda.synchronize()
         rows=[]
         result=None
         for repeat in range(3):
@@ -110,10 +114,25 @@ def main():
             assert torch.equal(outputs['native_old'],outputs['native_shared']),'Native dispatch changed output'
             native=outputs['native_old'].float();reference=outputs['triton6'].float()
             delta=native-reference
-            report['matrix'].append(dict(m=m,k=k,n=n,records=records,triton_exact=True,native_exact=True,
+            raw_records=[]
+            with torch.no_grad():
+                h=kernels._build_hadamard(256,device=x.device,dtype=x.dtype)
+                codes,scales=kernels.triton_quantize_rowwise(kernels._rotate_activation(x,h,256))
+                out=torch.empty(m,n,device=x.device,dtype=x.dtype)
+                for arm,tuner in (('triton6',kernels._int8_matmul_dequant_per_row_kernel),('triton10',gemm._expanded_tuners(kernels)[1])):
+                    def raw():
+                        def grid(meta):return (triton.cdiv(m,meta['block_m'])*triton.cdiv(n,meta['block_n']),)
+                        tuner[grid](a_ptr=codes,b_ptr=weight,c_ptr=out,a_scale_ptr=scales,b_scale_ptr=scale,bias_ptr=x,
+                            m=m,n=n,k=k,stride_am=codes.stride(0),stride_ak=codes.stride(1),stride_bk=weight.stride(1),stride_bn=weight.stride(0),
+                            stride_cm=n,stride_cn=1,has_bias=False)
+                        return out
+                    actual,timing=measure(raw,100 if m<1024 else 20)
+                    assert torch.equal(actual,outputs['triton6'])
+                    raw_records.append(dict(arm=arm,config=config(tuner),**timing))
+            report['matrix'].append(dict(m=m,k=k,n=n,records=records,raw_gemm_records=raw_records,triton_exact=True,native_exact=True,
                 cross_backend_max_abs=delta.abs().max().item(),cross_backend_relative_l2=(delta.norm()/reference.norm().clamp_min(1e-30)).item()))
             save(receipt,report)
-            del outputs,x,weight,scale,native,reference,delta,fn,linear
+            del outputs,x,weight,scale,native,reference,delta,fn,linear,h,codes,scales,out,raw,actual,kwargs
             gc.collect();torch.cuda.empty_cache()
     def forced():
         progress('forced added configs: scale/bias/output dtype correctness')
@@ -184,7 +203,9 @@ def main():
                         if record and first_grads is None:
                             first_grads=[value.grad.detach().clone() for value in model.parameters()]+[x.grad.detach().clone()];pred=prediction.detach().clone()
                         opt.step();return loss.detach()
-                    step(False)
+                    deadline=time.perf_counter()+.2
+                    while time.perf_counter()<deadline:
+                        step(False);torch.cuda.synchronize()
                     with torch.no_grad():
                         for name,value in model.named_parameters():value.copy_(initial[name])
                     opt=torch.optim.AdamW(model.parameters(),lr=1e-4)
@@ -230,7 +251,7 @@ def main():
         from comfy_kitchen.backends import cuda
         int8_utils._HADAMARD_CACHE.clear();cuda._cublas_workspaces.clear()
         if gemm._TUNERS:
-            assert all(tuner.nargs is None for tuner in gemm._TUNERS)
+            assert all(getattr(tuner,'nargs',None) is None for tuner in gemm._TUNERS)
         torch.cuda.synchronize();gc.collect()
         clear=getattr(torch._C,'_cuda_clearCublasWorkspaces',None)
         if clear: clear()

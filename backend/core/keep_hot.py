@@ -346,3 +346,25 @@ def trim_allocator(manager, params, model_key, *, reuse_allowed):
     if not retain:
         torch.cuda.empty_cache()
     return retain
+
+
+def offload_scheduler_state(component):
+    """Schedulers are not Modules; their request tensors need explicit offload."""
+    if not callable(getattr(component, "set_timesteps", None)):
+        return 0
+    released = 0
+    for name in ("sigmas", "timesteps"):
+        value = getattr(component, name, None)
+        if isinstance(value, torch.Tensor) and value.is_cuda:
+            released += value.numel() * value.element_size()
+            setattr(component, name, value.to("cpu"))
+    return released
+
+
+def clear_blas_workspaces():
+    """Explicit release only: PyTorch's own leak checks clear this library pool."""
+    clear = getattr(torch._C, "_cuda_clearCublasWorkspaces", None)
+    if torch.cuda.is_available() and callable(clear):
+        clear()
+        return True
+    return False

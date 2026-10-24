@@ -4342,8 +4342,12 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         allocated_before = torch.cuda.memory_allocated() if torch.cuda.is_available() else 0
 
         released: List[tuple] = []
+        from core.keep_hot import offload_scheduler_state, clear_blas_workspaces
         for name, component in list(self._iter_loaded_components()):
             offload_component_to_cpu(name, component, released)
+            scheduler_bytes = offload_scheduler_state(component)
+            if scheduler_bytes:
+                released.append((name + ".schedule", scheduler_bytes))
 
         # keep-models-hot: offload FIRST (above), then clear the bookkeeping --
         # clear_resident is bookkeeping-only by design.
@@ -4369,6 +4373,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         gc.collect()
         if torch.cuda.is_available():
+            torch.cuda.synchronize()
+            clear_blas_workspaces()
             torch.cuda.empty_cache()
             torch.cuda.ipc_collect()
             torch.cuda.synchronize()

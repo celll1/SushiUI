@@ -175,3 +175,16 @@ class OptimizationTests(unittest.TestCase):
                  patch('core.keep_hot._add_generation_warning') as warning:
                 with self.assertRaises(type(error)):_dispatch('modulate',lambda x:7,SimpleNamespace(is_cuda=True))
                 warning.assert_not_called()
+
+    def test_explicit_release_covers_scheduler_and_library_workspaces(self):
+        from core.keep_hot import offload_scheduler_state,clear_blas_workspaces
+        scheduler=SimpleNamespace(set_timesteps=lambda:None,sigmas=torch.ones(5),timesteps=torch.ones(4))
+        self.assertEqual(offload_scheduler_state(scheduler),0)
+        with patch.object(torch.Tensor,'is_cuda',property(lambda self:True)):
+            self.assertEqual(offload_scheduler_state(scheduler),36)
+        self.assertEqual(scheduler.sigmas.device.type,'cpu')
+        self.assertEqual(offload_scheduler_state(SimpleNamespace(sigmas=torch.ones(5))),0)
+        with patch('torch.cuda.is_available',return_value=True),patch.object(torch._C,'_cuda_clearCublasWorkspaces') as clear:
+            self.assertTrue(clear_blas_workspaces());clear.assert_called_once()
+        with patch.object(torch._C,'_cuda_clearCublasWorkspaces',None):
+            self.assertFalse(clear_blas_workspaces())

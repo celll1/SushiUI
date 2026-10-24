@@ -41,6 +41,20 @@ def run(args,torch):
         variants=VARIANTS,records=[],warmups=[],lifecycle=[])
     write(args.output/'receipt.json',receipt)
     references={};sequence=0
+    if args.reuse_matrix:
+        previous=json.loads(args.reuse_matrix.read_text(encoding='utf-8'))
+        assert previous['complete'] and previous['model']==args.model and previous['topology']==actual
+        assert previous['checkpoint']==args.checkpoint.name and len(previous['records'])==45
+        assert all(sum(r['size']==size and r['variant']==variant for r in previous['records'])==3
+            for size in (512,1024,1536) for variant in VARIANTS)
+        import os
+        receipt['records']=previous['records']
+        for row in receipt['records']:
+            if 'image' in row:row['image']=os.path.relpath(args.reuse_matrix.parent/row['image'],args.output)
+        receipt['warmups']=previous['warmups']
+        receipt['matrix_source']=dict(receipt=args.reuse_matrix.name,
+            sha256=hashlib.sha256(args.reuse_matrix.read_bytes()).hexdigest(),
+            reason='All 45 timed numerical checks passed; repeat release lifecycle after fixing cancellation exception ownership')
 
     def generate(size,variant,mode='txt2img',steps=16,label='timed'):
         nonlocal sequence
@@ -93,25 +107,31 @@ def run(args,torch):
         print('ROW',args.model,mode,size,variant,round(elapsed,4),'error',row['max_abs_error'],flush=True)
         return row
     try:
-        for size in (512,1024,1536):
-            for variant in VARIANTS:
-                receipt['warmups'].append(generate(size,variant,label='first-use'))
-                write(args.output/'receipt.json',receipt)
-            for repeat in range(3):
-                order=list(VARIANTS) if repeat%2==0 else list(reversed(VARIANTS))
-                for variant in order:
-                    # Set up each variant's own hot allocator state outside timing.
-                    torch.cuda.empty_cache()
-                    receipt['warmups'].append(generate(size,variant,steps=2,label='steady-state-setup'))
-                    receipt['records'].append(generate(size,variant))
+        if not args.reuse_matrix:
+            for size in (512,1024,1536):
+                for variant in VARIANTS:
+                    receipt['warmups'].append(generate(size,variant,label='first-use'))
                     write(args.output/'receipt.json',receipt)
+                for repeat in range(3):
+                    order=list(VARIANTS) if repeat%2==0 else list(reversed(VARIANTS))
+                    for variant in order:
+                        # Set up each variant's own hot allocator state outside timing.
+                        torch.cuda.empty_cache()
+                        receipt['warmups'].append(generate(size,variant,steps=2,label='steady-state-setup'))
+                        receipt['records'].append(generate(size,variant))
+                        write(args.output/'receipt.json',receipt)
+        else:
+            for size in (512,1536):
+                receipt['warmups'].append(generate(size,'fusion',steps=2,label='release-fusion-control'))
         for mode in ('img2img','inpaint'):
             for variant in ('baseline','combined'):
                 receipt['lifecycle'].append(generate(512,variant,mode,steps=4))
         # A cancelled forward must clear resident components and the fusion scope.
         from core.models.anima import anima_pipeline_ops as ops
         from core.inference.pointwise import _ACTIVE
-        with patch.object(ops,'raise_if_cancelled',side_effect=RuntimeError('owned cancellation probe')):
+        def cancel():
+            raise RuntimeError('owned cancellation probe')
+        with patch.object(ops,'raise_if_cancelled',cancel):
             try:generate(512,'combined',steps=4,label='cancel')
             except RuntimeError as error:assert 'owned cancellation probe' in str(error)
             else:raise AssertionError('Cancellation did not escape')
@@ -124,6 +144,19 @@ def run(args,torch):
         release=owner.release_gpu_memory('generation optimization GPU handoff')
         gc.collect();torch.cuda.empty_cache();torch.cuda.synchronize()
         receipt['release']=release
+        if torch.cuda.memory_allocated():
+            holders=[]
+            for value in gc.get_objects():
+                try:
+                    if not isinstance(value,torch.Tensor) or not value.is_cuda or type(value).__name__=='FakeTensor':continue
+                    names=[]
+                    for ref in gc.get_referrers(value):
+                        if isinstance(ref,dict):names.extend(str(k) for k,v in list(ref.items()) if v is value)
+                    holders.append(dict(shape=list(value.shape),dtype=str(value.dtype),bytes=value.numel()*value.element_size(),references=names[:20]))
+                except (RuntimeError,TypeError):continue
+            del value
+            receipt['release_live_tensors']=holders
+            print('RELEASE_LIVE_TENSORS',holders,flush=True)
         receipt['release_allocated_bytes']=torch.cuda.memory_allocated()
         receipt['release_reserved_bytes']=torch.cuda.memory_reserved()
         write(args.output/'receipt.json',receipt)
@@ -133,7 +166,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--allow-gpu',action='store_true');p.add_argument('--model',choices=['native','run185'],required=True)
     p.add_argument('--checkpoint',type=Path,required=True);p.add_argument('--companion',type=Path,required=True)
-    p.add_argument('--output',type=Path,required=True);p.add_argument('--api-base',default='http://127.0.0.1:8000/api/v1')
+    p.add_argument('--reuse-matrix',type=Path);p.add_argument('--output',type=Path,required=True);p.add_argument('--api-base',default='http://127.0.0.1:8000/api/v1')
     args=p.parse_args()
     if not args.allow_gpu:p.error('Explicit reserved GPU authorization required')
     owner_idle(args.api_base)

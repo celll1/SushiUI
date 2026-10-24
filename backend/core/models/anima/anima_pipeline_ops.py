@@ -11,6 +11,7 @@ from .vae_alignment import noise_kwargs
 from typing import Optional, Tuple, Dict, Any, Callable, List
 
 import math
+from .generation_optimization import optimized_sampler, cfg_pair, predict_pair
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -547,6 +548,7 @@ def _anima_style_capture_multi(
 
 @torch.no_grad()
 @time_phase("denoise")
+@optimized_sampler
 def sample_txt2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -657,6 +659,9 @@ def sample_txt2img(
     alignment_kwargs = noise_kwargs(real_transformer, latents.detach().clone())
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
+    packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+        do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     sp_i = -1
     for i in range(num_inference_steps):
@@ -717,38 +722,43 @@ def sample_txt2img(
             elif style_active:
                 real_transformer._style_ctx = None
 
-            v_cond = cond_transformer(
-                **alignment_kwargs,
-                x=latents.to(dtype),
-                timesteps=timestep_batch,
-                context=cond_embeds["prompt_embeds"],
-                padding_mask=padding_mask,
-                target_input_ids=cond_embeds["t5_input_ids"],
-                target_attention_mask=cond_embeds["t5_attn_mask"],
-                source_attention_mask=cond_embeds["source_mask"],
-            )
-
-            if style_active or (style_refs is not None and len(style_refs) > 1):
-                # Unconditional pass is always run with no style context.
-                real_transformer._style_ctx = None
-
-            if do_cfg:
-                # FBCache: switch to the uncond instance for the unconditional pass.
-                if fbcache_uncond is not None:
-                    real_transformer._fbcache = fbcache_uncond
-                    real_transformer._fbcache_step = i
-                v_uncond = uncond_transformer(
+            paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+            if paired is not None:
+                v_cond, v_uncond = paired
+            else:
+                v_cond = cond_transformer(
                     **alignment_kwargs,
                     x=latents.to(dtype),
                     timesteps=timestep_batch,
-                    context=uncond_embeds["prompt_embeds"],
+                    context=cond_embeds["prompt_embeds"],
                     padding_mask=padding_mask,
-                    target_input_ids=uncond_embeds["t5_input_ids"],
-                    target_attention_mask=uncond_embeds["t5_attn_mask"],
-                    source_attention_mask=uncond_embeds["source_mask"],
+                    target_input_ids=cond_embeds["t5_input_ids"],
+                    target_attention_mask=cond_embeds["t5_attn_mask"],
+                    source_attention_mask=cond_embeds["source_mask"],
                 )
-            else:
-                v_uncond = None
+
+                if style_active or (style_refs is not None and len(style_refs) > 1):
+                    # Unconditional pass is always run with no style context.
+                    real_transformer._style_ctx = None
+
+                if do_cfg:
+                    # FBCache: switch to the uncond instance for the unconditional pass.
+                    if fbcache_uncond is not None:
+                        real_transformer._fbcache = fbcache_uncond
+                        real_transformer._fbcache_step = i
+                    v_uncond = uncond_transformer(
+                        **alignment_kwargs,
+                        x=latents.to(dtype),
+                        timesteps=timestep_batch,
+                        context=uncond_embeds["prompt_embeds"],
+                        padding_mask=padding_mask,
+                        target_input_ids=uncond_embeds["t5_input_ids"],
+                        target_attention_mask=uncond_embeds["t5_attn_mask"],
+                        source_attention_mask=uncond_embeds["source_mask"],
+                    )
+                else:
+                    v_uncond = None
 
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,
@@ -855,6 +865,7 @@ def sample_txt2img(
 
 @torch.no_grad()
 @time_phase("denoise")
+@optimized_sampler
 def sample_img2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -941,6 +952,9 @@ def sample_img2img(
     alignment_kwargs = noise_kwargs(real_transformer, noise)
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
+    packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+        do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     total_style_steps = num_inference_steps - start_step
     sp_i = -1
@@ -993,32 +1007,37 @@ def sample_img2img(
             elif style_active:
                 real_transformer._style_ctx = None
 
-            v_cond = cond_transformer(
-                **alignment_kwargs,
-                x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
-                padding_mask=padding_mask,
-                target_input_ids=cond_embeds["t5_input_ids"],
-                target_attention_mask=cond_embeds["t5_attn_mask"],
-                source_attention_mask=cond_embeds["source_mask"],
-            )
-
-            if style_active or (style_refs is not None and len(style_refs) > 1):
-                real_transformer._style_ctx = None
-
-            if do_cfg:
-                if fbcache_uncond is not None:
-                    real_transformer._fbcache = fbcache_uncond
-                    real_transformer._fbcache_step = i
-                v_uncond = uncond_transformer(
-                    **alignment_kwargs,
-                    x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
-                    padding_mask=padding_mask,
-                    target_input_ids=uncond_embeds["t5_input_ids"],
-                    target_attention_mask=uncond_embeds["t5_attn_mask"],
-                    source_attention_mask=uncond_embeds["source_mask"],
-                )
+            paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+            if paired is not None:
+                v_cond, v_uncond = paired
             else:
-                v_uncond = None
+                v_cond = cond_transformer(
+                    **alignment_kwargs,
+                    x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                    padding_mask=padding_mask,
+                    target_input_ids=cond_embeds["t5_input_ids"],
+                    target_attention_mask=cond_embeds["t5_attn_mask"],
+                    source_attention_mask=cond_embeds["source_mask"],
+                )
+
+                if style_active or (style_refs is not None and len(style_refs) > 1):
+                    real_transformer._style_ctx = None
+
+                if do_cfg:
+                    if fbcache_uncond is not None:
+                        real_transformer._fbcache = fbcache_uncond
+                        real_transformer._fbcache_step = i
+                    v_uncond = uncond_transformer(
+                        **alignment_kwargs,
+                        x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
+                        padding_mask=padding_mask,
+                        target_input_ids=uncond_embeds["t5_input_ids"],
+                        target_attention_mask=uncond_embeds["t5_attn_mask"],
+                        source_attention_mask=uncond_embeds["source_mask"],
+                    )
+                else:
+                    v_uncond = None
 
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,
@@ -1087,6 +1106,7 @@ def sample_img2img(
 
 @torch.no_grad()
 @time_phase("denoise")
+@optimized_sampler
 def sample_inpaint(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -1181,6 +1201,9 @@ def sample_inpaint(
     alignment_kwargs = noise_kwargs(real_transformer, noise)
     if hasattr(real_transformer, "_fbcache"):
         real_transformer._fbcache = None
+    packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+        do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+        reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     total_style_steps = num_inference_steps - start_step
     sp_i = -1
@@ -1233,32 +1256,37 @@ def sample_inpaint(
             elif style_active:
                 real_transformer._style_ctx = None
 
-            v_cond = cond_transformer(
-                **alignment_kwargs,
-                x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
-                padding_mask=padding_mask,
-                target_input_ids=cond_embeds["t5_input_ids"],
-                target_attention_mask=cond_embeds["t5_attn_mask"],
-                source_attention_mask=cond_embeds["source_mask"],
-            )
-
-            if style_active or (style_refs is not None and len(style_refs) > 1):
-                real_transformer._style_ctx = None
-
-            if do_cfg:
-                if fbcache_uncond is not None:
-                    real_transformer._fbcache = fbcache_uncond
-                    real_transformer._fbcache_step = i
-                v_uncond = uncond_transformer(
-                    **alignment_kwargs,
-                    x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
-                    padding_mask=padding_mask,
-                    target_input_ids=uncond_embeds["t5_input_ids"],
-                    target_attention_mask=uncond_embeds["t5_attn_mask"],
-                    source_attention_mask=uncond_embeds["source_mask"],
-                )
+            paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+            if paired is not None:
+                v_cond, v_uncond = paired
             else:
-                v_uncond = None
+                v_cond = cond_transformer(
+                    **alignment_kwargs,
+                    x=latents.to(dtype), timesteps=timestep_batch, context=cond_embeds["prompt_embeds"],
+                    padding_mask=padding_mask,
+                    target_input_ids=cond_embeds["t5_input_ids"],
+                    target_attention_mask=cond_embeds["t5_attn_mask"],
+                    source_attention_mask=cond_embeds["source_mask"],
+                )
+
+                if style_active or (style_refs is not None and len(style_refs) > 1):
+                    real_transformer._style_ctx = None
+
+                if do_cfg:
+                    if fbcache_uncond is not None:
+                        real_transformer._fbcache = fbcache_uncond
+                        real_transformer._fbcache_step = i
+                    v_uncond = uncond_transformer(
+                        **alignment_kwargs,
+                        x=latents.to(dtype), timesteps=timestep_batch, context=uncond_embeds["prompt_embeds"],
+                        padding_mask=padding_mask,
+                        target_input_ids=uncond_embeds["t5_input_ids"],
+                        target_attention_mask=uncond_embeds["t5_attn_mask"],
+                        source_attention_mask=uncond_embeds["source_mask"],
+                    )
+                else:
+                    v_uncond = None
 
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,

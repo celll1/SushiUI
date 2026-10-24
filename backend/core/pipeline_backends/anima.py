@@ -1058,8 +1058,9 @@ class AnimaMixin:
             else:
                 self._anima_unstage_transformer()
             del cond, uncond
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # Stage 3: VAE decode
             if not is_resident(self, "vae", _kh_model_key):
@@ -1071,8 +1072,9 @@ class AnimaMixin:
                 mark_resident(self, "vae", _kh_model_key)
             else:
                 self._anima_move("vae", "cpu")
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # All GPU work (incl. decode) succeeded: only now is the generation a
             # success for keep-hot purposes.
@@ -1110,6 +1112,8 @@ class AnimaMixin:
                         self._anima_move(_comp, "cpu")
                     except Exception:
                         pass
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
             else:
                 if _kh_keep_te:
                     mark_resident(self, "text_encoder", _kh_model_key)
@@ -1324,8 +1328,9 @@ class AnimaMixin:
             else:
                 self._anima_unstage_transformer()
             del cond, uncond, init_latents
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # Decode
             if not is_resident(self, "vae", _kh_model_key):
@@ -1337,8 +1342,9 @@ class AnimaMixin:
                 mark_resident(self, "vae", _kh_model_key)
             else:
                 self._anima_move("vae", "cpu")
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # All GPU work (incl. decode) succeeded.
             _kh_gen_succeeded = True
@@ -1375,6 +1381,8 @@ class AnimaMixin:
                         self._anima_move(_comp, "cpu")
                     except Exception:
                         pass
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
             else:
                 if _kh_keep_te:
                     mark_resident(self, "text_encoder", _kh_model_key)
@@ -1602,8 +1610,9 @@ class AnimaMixin:
             else:
                 self._anima_unstage_transformer()
             del cond, uncond, init_latents, mask_latents
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # Decode
             if not is_resident(self, "vae", _kh_model_key):
@@ -1615,8 +1624,9 @@ class AnimaMixin:
                 mark_resident(self, "vae", _kh_model_key)
             else:
                 self._anima_move("vae", "cpu")
-            if torch.cuda.is_available():
-                torch.cuda.empty_cache()
+            from core.keep_hot import trim_allocator
+            trim_allocator(self, params, _kh_model_key,
+                reuse_allowed=_kh_keep_transformer and _kh_keep_vae)
 
             # All GPU work (incl. decode) succeeded.
             _kh_gen_succeeded = True
@@ -1653,6 +1663,8 @@ class AnimaMixin:
                         self._anima_move(_comp, "cpu")
                     except Exception:
                         pass
+                if torch.cuda.is_available():
+                    torch.cuda.empty_cache()
             else:
                 if _kh_keep_te:
                     mark_resident(self, "text_encoder", _kh_model_key)

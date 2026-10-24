@@ -601,6 +601,9 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 # Pydantic GenerationParams defaults are aligned to these values.
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
+    "anima_cfg_batch": False,
+    "anima_fuse_pointwise": False,
+    "anima_reuse_allocator": False,
     "cross_attention_kv_cache": False,
     "cross_attention_kv_cache_max_mb": 512,
     "controlnet_images": [],

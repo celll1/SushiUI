@@ -585,6 +585,9 @@ class GenerationParams(BaseModel):
     # SenseNova U1.5 per-phase KV cache CPU streaming; every other
     # architecture ignores it.
     sensenova_kv_cache_streaming: bool = GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]
+    anima_cfg_batch: bool = GENERATION_DEFAULTS["anima_cfg_batch"]
+    anima_fuse_pointwise: bool = GENERATION_DEFAULTS["anima_fuse_pointwise"]
+    anima_reuse_allocator: bool = GENERATION_DEFAULTS["anima_reuse_allocator"]
     cross_attention_kv_cache: bool = GENERATION_DEFAULTS["cross_attention_kv_cache"]
     cross_attention_kv_cache_max_mb: int = Field(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096, strict=True)
     qwen_image_21_kv_cache: bool = GENERATION_DEFAULTS["qwen_image_21_kv_cache"]
@@ -1342,6 +1345,9 @@ async def generate_txt2img(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
+    anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
+    anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -1582,6 +1588,9 @@ async def generate_txt2img(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "anima_cfg_batch": anima_cfg_batch,
+            "anima_fuse_pointwise": anima_fuse_pointwise,
+            "anima_reuse_allocator": anima_reuse_allocator,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -2373,6 +2382,9 @@ async def generate_img2img(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
+    anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
+    anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -2639,6 +2651,9 @@ async def generate_img2img(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "anima_cfg_batch": anima_cfg_batch,
+            "anima_fuse_pointwise": anima_fuse_pointwise,
+            "anima_reuse_allocator": anima_reuse_allocator,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -7890,6 +7905,9 @@ async def generate_inpaint(
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
     sensenova_kv_cache_streaming: bool = Form(GENERATION_DEFAULTS["sensenova_kv_cache_streaming"]),  # SenseNova U1.5 per-phase KV cache CPU streaming; other archs ignore it
+    anima_cfg_batch: bool = Form(GENERATION_DEFAULTS["anima_cfg_batch"]),
+    anima_fuse_pointwise: bool = Form(GENERATION_DEFAULTS["anima_fuse_pointwise"]),
+    anima_reuse_allocator: bool = Form(GENERATION_DEFAULTS["anima_reuse_allocator"]),
     cross_attention_kv_cache: bool = Form(GENERATION_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(GENERATION_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(GENERATION_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -8191,6 +8209,9 @@ async def generate_inpaint(
             "cfg_norm": cfg_norm,
             "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
             "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
+            "anima_cfg_batch": anima_cfg_batch,
+            "anima_fuse_pointwise": anima_fuse_pointwise,
+            "anima_reuse_allocator": anima_reuse_allocator,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,
@@ -8541,6 +8562,9 @@ async def generate_outpaint(
     # below. The openapi schema keeps documenting OUTPAINT_DEFAULTS's base values.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
+    anima_cfg_batch: bool = Form(OUTPAINT_DEFAULTS["anima_cfg_batch"]),
+    anima_fuse_pointwise: bool = Form(OUTPAINT_DEFAULTS["anima_fuse_pointwise"]),
+    anima_reuse_allocator: bool = Form(OUTPAINT_DEFAULTS["anima_reuse_allocator"]),
     cross_attention_kv_cache: bool = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache"]),
     cross_attention_kv_cache_max_mb: int = Form(OUTPAINT_DEFAULTS["cross_attention_kv_cache_max_mb"], ge=1, le=4096),
     qwen_image_21_kv_cache: bool = Form(OUTPAINT_DEFAULTS["qwen_image_21_kv_cache"]),
@@ -8904,6 +8928,9 @@ async def generate_outpaint(
             "negative_prompt": negative_prompt,
             "steps": steps,
             "cfg_scale": cfg_scale,
+            "anima_cfg_batch": anima_cfg_batch,
+            "anima_fuse_pointwise": anima_fuse_pointwise,
+            "anima_reuse_allocator": anima_reuse_allocator,
             "cross_attention_kv_cache": cross_attention_kv_cache,
             "cross_attention_kv_cache_max_mb": cross_attention_kv_cache_max_mb,
             "qwen_image_21_kv_cache": qwen_image_21_kv_cache,

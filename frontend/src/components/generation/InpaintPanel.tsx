@@ -1,5 +1,6 @@
 "use client";
 
+import AnimaOptimizationControls from "../common/AnimaOptimizationControls";
 import FixedConditionKVControls from "../common/FixedConditionKVControls";
 import OrderedSampleReferences from "../training/OrderedSampleReferences";
 import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
@@ -144,6 +145,9 @@ interface InpaintParams extends ApiInpaintParams {
 const DEFAULT_PARAMS: InpaintParams = {
   prompt: "",
   ming_image_01_layers: undefined,
+  anima_cfg_batch: undefined,
+  anima_fuse_pointwise: undefined,
+  anima_reuse_allocator: undefined,
   cross_attention_kv_cache: undefined,
   cross_attention_kv_cache_max_mb: undefined,
   moss_image_options: undefined,
@@ -3608,6 +3612,9 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
+        anima_cfg_batch: mainParams.anima_cfg_batch,
+        anima_fuse_pointwise: mainParams.anima_fuse_pointwise,
+        anima_reuse_allocator: mainParams.anima_reuse_allocator,
         cross_attention_kv_cache: mainParams.cross_attention_kv_cache,
         cross_attention_kv_cache_max_mb: mainParams.cross_attention_kv_cache_max_mb,
         qwen_image_21_kv_cache: mainParams.qwen_image_21_kv_cache,
@@ -4922,6 +4929,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           onApply={prompt => setParams(previous => ({ ...previous, prompt }))} />
       )}
       <FixedConditionKVControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
+      <AnimaOptimizationControls params={params} onChange={changes => setParams(previous => ({ ...previous, ...changes }))} />
       <MossImageControls mode="inpaint" value={params.moss_image_options}
         onChange={moss_image_options => setParams(previous => ({ ...previous, moss_image_options }))} />
       <MingLayerControls mode="inpaint" value={params.ming_image_01_layers}

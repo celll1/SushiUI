@@ -216,6 +216,7 @@ def clear_resident(manager) -> None:
     state = _ensure_state(manager)
     state["model_key"] = None
     state["resident"] = set()
+    state.pop("allocator_reuse", None)
 
 
 def invalidate_if_model_changed(manager, params: Dict[str, Any], offload_fn: Callable[[], None]) -> None:
@@ -232,8 +233,11 @@ def invalidate_if_model_changed(manager, params: Dict[str, Any], offload_fn: Cal
         return
     new_key = compute_model_key(manager, params)
     if new_key != state["model_key"]:
+        reused = state.get("allocator_reuse", False)
         offload_fn()
         clear_resident(manager)
+        if reused and torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
 
 def should_keep_resident(
@@ -318,3 +322,27 @@ def additional_residency_nbytes(
         for name, component in components.items()
         if name not in resident
     )
+
+
+def trim_allocator(manager, params, model_key, *, reuse_allowed):
+    """Retain at most 2 GiB unused allocator storage under owned hot residency."""
+    from api.param_defaults import GENERATION_DEFAULTS as D
+    requested = params.get("anima_reuse_allocator", D["anima_reuse_allocator"])
+    if type(requested) is not bool:
+        raise ValueError("anima_reuse_allocator must be boolean")
+    if not torch.cuda.is_available():
+        return False
+    cached = max(0, torch.cuda.memory_reserved() - torch.cuda.memory_allocated())
+    retain = (requested and reuse_allowed and keep_hot_requested(params)
+        and is_resident(manager, "transformer", model_key)
+        and cached <= 2 * 1024**3
+        and torch.cuda.mem_get_info()[0] >= KEEP_HOT_VRAM_HEADROOM_BYTES)
+    _ensure_state(manager)["allocator_reuse"] = retain
+    if requested:
+        record = params.setdefault("anima_allocator_actual", {"retained": 0, "trimmed": 0})
+        record["retained" if retain else "trimmed"] += 1
+        record["last_unused_bytes"] = cached
+        record["cap_bytes"] = 2 * 1024**3
+    if not retain:
+        torch.cuda.empty_cache()
+    return retain

@@ -777,6 +777,9 @@ export interface GenerationParams {
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other
   // architecture ignores it.
   sensenova_kv_cache_streaming?: boolean;
+  anima_cfg_batch?: boolean;
+  anima_fuse_pointwise?: boolean;
+  anima_reuse_allocator?: boolean;
   cross_attention_kv_cache?: boolean;
   cross_attention_kv_cache_max_mb?: number;
   qwen_image_21_kv_cache?: boolean;
@@ -2959,6 +2962,9 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
+  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
+  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
   if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
   if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
@@ -3351,6 +3357,9 @@ export const generateImg2Img = async (
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
+  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
+  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
   if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
   if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
@@ -4303,6 +4312,9 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
+  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
+  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
   if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
   if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
@@ -4522,6 +4534,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
+  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
+  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
+  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
   if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
   if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));

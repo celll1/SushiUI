@@ -17,6 +17,7 @@ from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 from torch import nn
 
+from core.inference.pointwise import modulate, gated_residual
 from . import anima_attention as attention
 from .config import ANIMA_DIT_CONFIG
 
@@ -827,7 +828,7 @@ class Block(nn.Module):
             raise ValueError('Anima block operators currently require one image frame')
 
         def _adaln(_x, _norm, _scale, _shift):
-            return _norm(_x) * (1 + _scale) + _shift
+            return modulate(_norm(_x), _scale, _shift)
 
         # 1. Self-attention
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_self_attn, scale_sa_, shift_sa_)
@@ -836,7 +837,7 @@ class Block(nn.Module):
                 rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin)),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
         )
-        x_B_T_H_W_D = x_B_T_H_W_D + gate_sa_ * result
+        x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_sa_, result)
 
         # 2. Cross-attention
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_cross_attn, scale_ca_, shift_ca_)
@@ -844,7 +845,7 @@ class Block(nn.Module):
             self.cross_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, crossattn_emb, rope_emb=rope_emb_L_1_1_D),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
         )
-        x_B_T_H_W_D = result * gate_ca_ + x_B_T_H_W_D
+        x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_ca_, result)
 
         # 3. MLP
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_mlp, scale_mlp_, shift_mlp_)
@@ -854,7 +855,7 @@ class Block(nn.Module):
                 (H, W, 0, operator_origin), operator.factor).reshape_as(normed)
         else:
             result = self.mlp(normed)
-        x_B_T_H_W_D = x_B_T_H_W_D + gate_mlp_ * result
+        x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_mlp_, result)
         return x_B_T_H_W_D
 
 

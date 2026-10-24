@@ -605,6 +605,9 @@ export default function ImageGrid() {
       try { target.qwen_image_21_partition = typeof p.qwen_image_21_partition === "string"
         ? JSON.parse(p.qwen_image_21_partition) : p.qwen_image_21_partition; } catch { /* Ignore malformed external metadata. */ }
     }
+    if (p.anima_cfg_batch !== undefined) target.anima_cfg_batch = p.anima_cfg_batch;
+    if (p.anima_fuse_pointwise !== undefined) target.anima_fuse_pointwise = p.anima_fuse_pointwise;
+    if (p.anima_reuse_allocator !== undefined) target.anima_reuse_allocator = p.anima_reuse_allocator;
     if (p.cross_attention_kv_cache !== undefined) target.cross_attention_kv_cache = p.cross_attention_kv_cache;
     if (p.cross_attention_kv_cache_max_mb !== undefined) target.cross_attention_kv_cache_max_mb = p.cross_attention_kv_cache_max_mb;
     if (p.qwen_image_21_kv_cache !== undefined) target.qwen_image_21_kv_cache = p.qwen_image_21_kv_cache;

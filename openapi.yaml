@@ -21964,6 +21964,21 @@ components:
             max_target_tokens: 4096
             layout: null
             halo_tokens: 16
+        anima_cfg_batch:
+          type: boolean
+          description: Batch compatible Anima conditional/unconditional forwards; may change floating-point results and increase VRAM.
+          default: false
+          example: false
+        anima_fuse_pointwise:
+          type: boolean
+          description: Fuse Anima pointwise modulation/residual operations with precision-cast emulation; compilation can fall back to eager.
+          default: false
+          example: false
+        anima_reuse_allocator:
+          type: boolean
+          description: Reuse bounded CUDA allocator workspaces under valid Anima keep-models-hot residency; release paths remain explicit.
+          default: false
+          example: false
         cross_attention_kv_cache:
           type: boolean
           default: false

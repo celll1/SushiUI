@@ -285,7 +285,7 @@ def save_image_with_metadata(
     # a given tensor shape (see core/attention/config.py:resolve_backend).
     attention_type = params.get("attention_type") or "normal"
     metadata.add_text("attention_type", attention_type)
-    for key in ("cross_attention_kv_cache", "cross_attention_kv_cache_max_mb", "cross_attention_kv_cache_actual"):
+    for key in ("anima_cfg_batch", "anima_fuse_pointwise", "anima_reuse_allocator", "anima_cfg_batch_actual", "anima_fusion_actual", "anima_allocator_actual", "cross_attention_kv_cache", "cross_attention_kv_cache_max_mb", "cross_attention_kv_cache_actual"):
         if key in params:
             metadata.add_text(key, json.dumps(params[key]))
     for sparse_key in ("sparse_attention", "sparse_attention_actual"):

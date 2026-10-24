@@ -64,7 +64,7 @@ which transport is allowed after prefill and invalidate weight-content changes.
    remaining gates in docs; commit the isolated implementation. No main merge
    or server restart is included in this request.
 
-## Completion
+## Initial CPU completion
 
 The [implementation contract](../guides/FIXED_CONDITION_KV_CACHE.md) records
 shared SD projection/CFG helpers, individual Anima conditioning and existing
@@ -103,3 +103,13 @@ needed; never launch a server. Resume original run185 once, prove its saved
 optimizer restored without fresh owners and at least two finite updates beyond
 the protected step, and record results and remaining gates in docs. Failed GPU
 acceptance must not strand the promised production recovery or be called PASS.
+
+## Final GPU acceptance and publication
+
+Eight bounded GPU groups and 118 CPU tests + 17 subtests passed. Unique storage
+accounting prevents Anima churn; 512 MiB opt-in capacity covers its NAG contexts.
+Image cache remains OFF; YuE2 remains ON, with owned packed-buffer transport.
+The Anima image return boundary is repaired. Source `f0de2c076` is integrated
+ff-only into main; original dirty source and training settings are preserved.
+See the [GPU audit](../audits/FIXED_CONDITION_KV_CACHE_GPU_2026_10_24.md) for
+measurements, remaining gates and the separately verified production recovery.

@@ -1,7 +1,7 @@
 # Exact fixed-condition KV caches
 
-Implementation status: CPU accepted on 2026-10-24; GPU and browser acceptance
-remain pending. The implementation is isolated on `codex/fixed-condition-kv-cache`.
+Implementation status: bounded CPU/GPU acceptance on 2026-10-24, integrated into
+main. Browser operation and unlisted compositions remain separate gates.
 The [committed plan](../decisions/FIXED_CONDITION_KV_CACHE_PLAN.md) defines its scope.
 
 ## Options and default policy
@@ -16,11 +16,10 @@ queued/loop generation and gallery replay; audio uses the existing txt2aud API.
 | Anima | Same, OFF | LLM Adapter output and normalized cross-attention K/V | Image self-attention, Q, timestep-dependent image features |
 | YuE2 NAR | `yue2_nar_kv_cache: true` | Existing causal AR-prefix prefill per original acoustic chunk | Changing acoustic K/V, NAR blocks and every ODE velocity |
 
-`cross_attention_kv_cache_max_mb` defaults to 256 MiB, range 1–4096. It bounds
+`cross_attention_kv_cache_max_mb` defaults to 512 MiB, range 1–4096. It bounds
 retained image-cache entries, including source storages, CFG concatenations and
-Anima conditioner outputs. Per-entry source accounting is conservative: shared
-storage across entries may be counted several times. LRU eviction and oversized
-entry bypass preserve the original computation. This is not a total VRAM limit;
+Anima conditioner outputs. Shared source/output storage is counted once across
+entries, including aliases. LRU eviction and oversized entry bypass preserve the original computation. This is not a total VRAM limit;
 temporary projections, model/encoder/VAE storage and allocator reservations are
 outside that budget. YuE2 retains its existing per-chunk prefix shape policy;
 the image-cache budget does not apply to it.
@@ -28,9 +27,9 @@ the image-cache budget does not apply to it.
 These caches are exact reuse, without quantization, pruning or dropped keys.
 They are not free: retained tensors cost memory, and identity checks and cache
 management consume CPU time. Small projections can cost less than this overhead.
-Keep the newly introduced image cache OFF until actual GPU speed/VRAM results
-justify a different default. YuE2 defaults ON to preserve its existing production
-algorithm, rather than introducing a new optimization by default.
+Measured SDXL overhead and Anima memory cost justify keeping the newly introduced
+image cache OFF; see the final GPU audit. YuE2 defaults ON to preserve its
+existing production algorithm, rather than introducing a new optimization by default.
 
 Correction to the earlier KV survey: production YuE2 already called
 `vendor/nar.py:CachedNAR`, not the uncached reference `modeling_yue2.py:nar_velocity`.
@@ -81,8 +80,9 @@ therefore need **more** VRAM even though persistent prefix storage is removed.
   their GPU acceptance cells; cache misses remain ordinary computation.
 - YuE2 preserves original chunks, prefix/token visibility, CPU FP32 noise draw,
   32-step midpoint solver, residual NAR graph and adapter stage order. ON verifies
-  prefix/producer stability; ordinary AR CPU/device transport is permitted,
-  weight/dtype/adapter changes are refused. OFF recomputes without that persistent
+  prefix/producer stability. Owned AR offload validates and rebinds buffer
+  identities; arbitrary buffer transport and weight/dtype/adapter changes are
+  refused. OFF recomputes without that persistent
   producer guard. Engine close clears prefix and position tensors. This option
   does not change AR autoregressive token-generation caches or training.
 
@@ -94,7 +94,7 @@ flags and actual receipts persist in parameters and PNG metadata. YuE2 records
 the effective flag and per-chunk counts/bytes under
 `timings.nar.condition_kv_cache` through the existing audio result/sidecar route.
 
-## CPU acceptance
+## Initial CPU acceptance
 
 The acceptance receipt（非公開証跡）
 contains exact commands, bounded microbench output and source hashes. No official
@@ -150,7 +150,11 @@ fingerprinting overhead included. They are not official-model throughput or a
 predicted GPU speedup; first-call initialization and OFF-before-ON order also
 affect cold comparisons.
 
-## GPU verification preparation — not executed
+## GPU acceptance and further coverage
+
+See the [final GPU audit](../audits/FIXED_CONDITION_KV_CACHE_GPU_2026_10_24.md)
+for 118 CPU tests + 17 subtests, eight GPU groups, measured defaults and production
+recovery. Initial CPU receipts above remain historical evidence.
 
 `tools/probe_fixed_condition_kv.py` uses synthetic small models only. It emits
 OFF/ON first/warm wall time, YuE2 preparation time, projection/prefill counts,
@@ -170,8 +174,9 @@ venv/Scripts/python.exe -X utf8 tools/probe_fixed_condition_kv.py --device cuda 
 venv/Scripts/python.exe -X utf8 tools/probe_fixed_condition_kv.py --device cuda --allow-gpu --dtype bfloat16 --repeats 32 --output local/fixed-kv/gpu-bf16.json
 ```
 
-The official-weight matrix below is prepared for a future window, not claimed
-as GPU coverage by the microbench. Use fixed seeds, identical noise/inputs and
+The matrix below also contains unexecuted compositions. The final audit names
+exactly which cells have real-weight GPU evidence; microbench rows alone do not
+establish full-model acceptance. Use fixed seeds, identical noise/inputs and
 matching Attention backends; compare final latent/velocity tensors before VAE
 decoding. Record tensor tolerance/max/mean error, visible output, total wall
 time, phase time and peak allocated/reserved VRAM. Separate model load, text
@@ -188,7 +193,7 @@ order and warm kernels before speed conclusions.
 | YuE2 | Official matched codec/prefix/noise; native/residual; full/restricted prefix; multichunk; adapter stage | ON one prefill/chunk, OFF 64/32-step chunk; matched latents/audio and expected AR staging |
 | Resource decision | Long prompts/larger batch and YuE2 AR/NAR residency | Measure peak VRAM and wall time before proposing default-ON images |
 
-Keep the image default OFF and retain YuE2's existing ON default until these
-results establish the appropriate device/model-specific policy. This task
-finishes at CPU acceptance and GPU preparation; main integration and a GPU window
-need a subsequent instruction.
+The measured policy is image OFF, YuE2 ON, image capacity 512 MiB. The owner-authorized
+GPU window and main integration are recorded in the final audit; remaining cells
+must not be presented as completed. YuE2 ON/OFF does not measure a new speedup
+over the preceding already-cached implementation.

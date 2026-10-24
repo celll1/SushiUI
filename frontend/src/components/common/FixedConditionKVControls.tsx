@@ -16,7 +16,7 @@ export default function FixedConditionKVControls({ params, onChange }: { params:
     <summary className="cursor-pointer">Fixed conditioning K/V cache{enabled ? " · on" : ""}</summary>
     <label className="my-3 flex items-center gap-2"><input type="checkbox" checked={enabled}
       onChange={event => onChange({ cross_attention_kv_cache: event.target.checked })} />Reuse fixed cross-attention K/V</label>
-    <p className="mb-2 text-xs text-gray-400">Trades memory for less repeated conditioning work. Image self-attention is recalculated. Disabled during training and compilation; GPU speed/VRAM acceptance is pending.</p>
+    <p className="mb-2 text-xs text-gray-400">Trades memory for less repeated conditioning work. Image self-attention is recalculated. Disabled during training and compilation. Benefits depend on the model and cache budget.</p>
     <NumberInput label="Cache budget (MiB)" value={params.cross_attention_kv_cache_max_mb ?? defaults.cross_attention_kv_cache_max_mb}
       min={1} max={4096} parse="int" step={1} onCommit={value => onChange({ cross_attention_kv_cache_max_mb: value })} />
   </details>;

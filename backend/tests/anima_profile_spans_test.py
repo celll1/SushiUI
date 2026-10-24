@@ -1,6 +1,7 @@
 """CPU oracles for diagnostic ownership, arithmetic and cache interaction."""
 from pathlib import Path
 import sys
+import subprocess
 from types import SimpleNamespace
 import unittest
 
@@ -12,6 +13,23 @@ from core.inference.fixed_kv_cache import fixed_kv_scope, cached_condition
 
 
 class ProfilingTests(unittest.TestCase):
+    def test_fresh_process_imports_the_exact_generation_dependencies(self):
+        script = '''
+import sys
+sys.path[:0] = ['.', 'backend']
+import torch
+torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
+torch.cuda._lazy_init = lambda *a, **k: None
+torch._C._cuda_init = lambda *a, **k: None
+torch.cuda.is_available = lambda: False
+from tools.probe_anima_run185_profile import generation_dependencies
+generation_dependencies()
+assert not torch.cuda.is_initialized()
+'''
+        result = subprocess.run([sys.executable, '-X', 'utf8', '-c', script],
+                                cwd=Path(__file__).resolve().parents[2], capture_output=True, text=True,
+                                encoding='utf-8', timeout=90)
+        self.assertEqual(result.returncode, 0, result.stderr[-4000:])
     def test_complete_native_inventory_is_transparent_and_restored(self):
         class Block(torch.nn.Module):
             def __init__(self):

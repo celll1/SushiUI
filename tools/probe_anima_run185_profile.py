@@ -46,13 +46,18 @@ def telemetry():
         return {'unavailable': type(error).__name__}
 
 
-def run(args, torch):
-    import numpy as np
+def generation_dependencies():
+    from api.param_defaults import image_defaults_for_arch
     from core.pipeline import DiffusionPipelineManager
     from core.inference.generation_timing import generation_timer
     from core.attention.observed import begin_generation, observed_backends
-    from api.param_defaults import image_defaults_for_arch
     from core.rewiring.spec import validate_spec
+    return image_defaults_for_arch, DiffusionPipelineManager, generation_timer, begin_generation, observed_backends, validate_spec
+
+
+def run(args, torch):
+    import numpy as np
+    image_defaults_for_arch, DiffusionPipelineManager, generation_timer, begin_generation, observed_backends, validate_spec = generation_dependencies()
 
     owner = DiffusionPipelineManager()
     owner.device = 'cuda'

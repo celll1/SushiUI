@@ -4,6 +4,7 @@ import sys
 import subprocess
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 import torch
 
@@ -13,6 +14,18 @@ from core.inference.fixed_kv_cache import fixed_kv_scope, cached_condition
 
 
 class ProfilingTests(unittest.TestCase):
+    def test_companions_are_validated_instead_of_using_a_training_checkpoint(self):
+        from tools.probe_anima_run185_profile import companion_options
+        from core.models.anima import anima_loader
+        with patch.object(anima_loader, 'discover_anima_components', return_value={'text_encoder': 'qwen.safetensors', 'vae': 'vae.safetensors'}), \
+             patch.object(anima_loader, 'inspect_anima_component_candidate', return_value={'compatible': True}) as inspect:
+            options = companion_options(Path('base.safetensors'))
+            self.assertEqual(options, {'text_encoder_path': 'qwen.safetensors', 'vae_path': 'vae.safetensors'})
+            self.assertEqual(inspect.call_count, 2)
+        with patch.object(anima_loader, 'discover_anima_components', return_value={'text_encoder': 'training.safetensors'}), \
+             patch.object(anima_loader, 'inspect_anima_component_candidate', return_value={'compatible': False}):
+            with self.assertRaisesRegex(ValueError, 'Validated native companion'):
+                companion_options(Path('base.safetensors'))
     def test_real_hybrid_cnn_skip_and_gate_inventory_is_transparent(self):
         from core.rewiring.hybrid_modules import LocalCorrection, CompressedSkip
         from core.rewiring.multiscale import DetailStage

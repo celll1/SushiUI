@@ -12,6 +12,7 @@ import struct
 import subprocess
 import sys
 import time
+from urllib.request import urlopen
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,17 +56,39 @@ def generation_dependencies():
     return image_defaults_for_arch, DiffusionPipelineManager, generation_timer, begin_generation, observed_backends, validate_spec
 
 
+def companion_options(base):
+    from core.models.anima.anima_loader import discover_anima_components, inspect_anima_component_candidate
+    companions = discover_anima_components(str(base))
+    options = {}
+    for slot, argument in (('text_encoder', 'text_encoder_path'), ('vae', 'vae_path')):
+        source = companions.get(slot)
+        if not source or not inspect_anima_component_candidate(source, slot)['compatible']:
+            raise ValueError('Validated native companion required: ' + slot)
+        options[argument] = source
+    return options
+
+
 def run(args, torch):
     import numpy as np
     image_defaults_for_arch, DiffusionPipelineManager, generation_timer, begin_generation, observed_backends, validate_spec = generation_dependencies()
 
     owner = DiffusionPipelineManager()
     owner.device = 'cuda'
+    companion = args.companion
+    if companion is None:
+        if args.model == 'run185':
+            with urlopen(args.api_base.rstrip('/') + '/training/runs/185/params', timeout=30) as response:
+                companion = Path(json.load(response)['base_model_path'])
+        else:
+            companion = args.checkpoint
+    options = companion_options(companion)
     started = time.perf_counter()
-    owner.load_model('safetensors', str(args.checkpoint))
+    owner.load_model('safetensors', str(args.checkpoint), **options)
     load_seconds = time.perf_counter() - started
     assert owner.current_model_info['type'] == 'anima'
     model = owner.anima_components['transformer']
+    source_dtypes = dict(Counter(str(p.dtype) for p in model.parameters()))
+    model.to(dtype=torch.bfloat16)
     vae = owner.anima_components['vae']
     actual_spec = getattr(model, '_residual_unet_spec', None)
     saved = header(args.checkpoint).get('__metadata__', {})
@@ -87,8 +110,11 @@ def run(args, torch):
     receipt = dict(model=args.model, round=args.round, checkpoint=args.checkpoint.name,
                    checkpoint_header_sha256=hashlib.sha256(json.dumps(saved, sort_keys=True).encode()).hexdigest(),
                    topology=actual_spec, load_seconds=load_seconds,
+                   companion_files={key:Path(value).name for key,value in options.items()},
+                   source_parameter_dtypes=source_dtypes,
                    gpu=torch.cuda.get_device_name(), parameter_dtypes=dict(Counter(str(p.dtype) for p in model.parameters())),
                    torch_version=torch.__version__, records=[], diagnostics=[], experiments=[], complete=False)
+    write(args.output / 'receipt.json', receipt)
     reference = {}
     sequence = 0
 
@@ -207,6 +233,7 @@ def run(args, torch):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--checkpoint', type=Path, required=True)
+    parser.add_argument('--companion', type=Path)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--model', choices=('native', 'run185'), required=True)
     parser.add_argument('--round', type=int, choices=(0, 1), required=True)

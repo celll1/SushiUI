@@ -40,4 +40,4 @@ Publish an implementation/ownership table, CPU/GPU evidence, first-use/warm spee
 
 ## Recorded acceptance
 
-[GPU acceptance; production recovery gate pending](../audits/CONVROT_AUTOTUNE_2475_2026_10_24.md).
+[Final acceptance and production recovery](../audits/CONVROT_AUTOTUNE_2475_2026_10_24.md).

@@ -70,4 +70,5 @@
 
 ## 本番復旧
 
-GPU検証のため一度正常停止し、元step 54201のcheckpoint/state/optimizerと設定を保護した。main反映・必要なAPI再起動・元設定の再開と実更新確認は最終gateとして未完了。
+run185は元step 54201と元optimizerから一度だけ再開し、有限loss 0.19697323でstep 54203まで実更新を確認。named optimizer942件復元/新規0件、API params・sample・YAMLは一致。probeの重みや設定は採用していない。
+mainは最新履歴を保持してff-only統合し、ownerのfrontend/.package_hashを保持した。backendは停止枠中に専用APIで一度だけ再起動。起動中のモデル復元POSTは409で拒否され、後続のread-only確認で元Ming sourceのロード完了を確認し、再送は行わなかった。公開defaultsと元設定・sample・YAMLを確認してから一度だけ学習を再開した。

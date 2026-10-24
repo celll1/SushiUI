@@ -11,6 +11,7 @@ import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempIm
 import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
 import MultiscaleEpsilonInput from "./MultiscaleEpsilonInput";
+import MultiscaleCoarseScaleInput from "./MultiscaleCoarseScaleInput";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
@@ -99,6 +100,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const schemaTrainingDefaults = trainingDefaults as Partial<TrainingRunCreateRequest> | null;
   const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
+  const [coarseScaleDefault, setCoarseScaleDefault] = useState<number | null>(null);
   const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
   const [irisBlockCountRequest, setIrisBlockCountRequest] = useState<{ modelPath: string; method: string; pending: boolean; error?: string } | null>(null);
@@ -107,7 +109,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   useEffect(() => {
     let cancelled = false;
     getDiTRewiringSchema().then(value => {
-      if (!cancelled) setRewiringArchitectures(value.runtime_architectures);
+      if (!cancelled) {
+        setRewiringArchitectures(value.runtime_architectures);
+        setCoarseScaleDefault(value.hybrid_defaults.multiscale_coarse_scale);
+      }
     }).catch(error => console.warn("Could not load residual U-Net capabilities", error));
     return () => { cancelled = true; };
   }, []);
@@ -6240,6 +6245,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           && (optimizer === "adamw" || optimizer === "adamw8bit")}
                         inheritedEpsilon={params.optimizer_epsilon ?? schemaTrainingDefaults?.optimizer_epsilon!}
                         onChange={value => updateParam("multiscale_optimizer_epsilon", value)} />
+                    </div>
+                  )}
+
+                  {(((baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune") || params.multiscale_coarse_scale != null) && (
+                    <div className="col-span-2">
+                      <MultiscaleCoarseScaleInput value={params.multiscale_coarse_scale} initialScale={coarseScaleDefault}
+                        supported={(baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune" && ["adamw", "adamw8bit"].includes(params.optimizer ?? "") && !params.blocks_to_swap && !params.num_optimizer_groups}
+                        onChange={value => updateParam("multiscale_coarse_scale", value)} />
                     </div>
                   )}
 

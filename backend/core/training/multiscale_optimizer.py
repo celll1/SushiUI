@@ -53,7 +53,8 @@ def split_epsilon_groups(trainer, groups, optimizer_type):
 
 
 def validate_saved_optimizer(trainer, optimizer, payload):
-    if getattr(trainer, 'config', {}).get(KEY, TRAINING_DEFAULTS[KEY]) is None:
+    if (getattr(trainer, 'config', {}).get(KEY, TRAINING_DEFAULTS[KEY]) is None
+            and getattr(trainer, 'config', {}).get('multiscale_coarse_scale') is None):
         return
     name = type(optimizer).__name__
     if payload.get('_sushi_opt_class') != name:

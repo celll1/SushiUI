@@ -37,7 +37,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "lr_cycle_steps", "lr_cycle_peak_decay",
   "lr_group_schedules", "lr_layer_decay",
   "use_ema", "ema_decay", "ema_update_every", "ema_device", "gpu_index", "optimizer",
-  "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon", "optimizer_weight_decay",
+  "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon", "multiscale_coarse_scale", "optimizer_weight_decay",
   "optimizer_cautious", "optimizer_schedule_free",
   "optimizer_schedule_free_r", "optimizer_schedule_free_weight_lr_power",
   "optimizer_use_radam", "optimizer_stochastic_rounding",
@@ -281,7 +281,7 @@ const PRESET_LEGACY_TIMESTEP_KEYS: Record<string, string | undefined> = {
 /** Params whose control keeps the raw text; old presets stored that text.
  *  A superset of PRESET_CLEARABLE_NUMERIC_KEYS below. */
 const PRESET_NUMERIC_TEXT_KEYS = new Set<string>([
-  "learning_rate", "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon",
+  "learning_rate", "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon", "multiscale_coarse_scale",
   "optimizer_weight_decay", "optimizer_schedule_free_r",
   "optimizer_schedule_free_weight_lr_power",
   "unet_lr", "text_encoder_lr", "text_encoder_1_lr", "text_encoder_2_lr",
@@ -300,7 +300,7 @@ const PRESET_NUMERIC_TEXT_KEYS = new Set<string>([
 export const PRESET_CLEARABLE_NUMERIC_KEYS: string[] = [
   "unet_lr", "text_encoder_lr", "text_encoder_1_lr", "text_encoder_2_lr",
   "image_encoder_lr",
-  "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon",
+  "optimizer_beta1", "optimizer_beta2", "optimizer_epsilon", "multiscale_optimizer_epsilon", "multiscale_coarse_scale",
   "optimizer_weight_decay",
 ];
 

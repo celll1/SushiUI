@@ -188,6 +188,10 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
         inherited = resume_spec
     else:
         inherited = requested if pending_adapter_resume and existing is None else existing
+    from .multiscale_spec import override_coarse_scale, same_except_coarse_scale
+    scalar_override = config.get('multiscale_coarse_scale') is not None
+    if scalar_override and same_except_coarse_scale(requested, inherited):
+        requested = inherited
     if mode == "inherit":
         if requested is not None and requested != inherited:
             raise ValueError("Explicit inherited topology does not match checkpoint")
@@ -196,6 +200,7 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
         resolved = requested
         if (resuming or resume_spec is not NO_RESUME_SPEC) and resolved != inherited:
             raise ValueError("Resume requires the checkpoint topology without edits")
+    resolved = override_coarse_scale(resolved, config)
     if resolved is not None:
         validate_training_features(dict(config, dit_rewiring_mode=mode, dit_rewiring_spec=resolved), architecture)
     if install:

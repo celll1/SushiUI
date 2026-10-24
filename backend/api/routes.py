@@ -15605,6 +15605,9 @@ class TrainingRunCreateRequest(BaseModel):
     optimizer_beta1: Optional[float] = TRAINING_DEFAULTS["optimizer_beta1"]
     optimizer_beta2: Optional[float] = TRAINING_DEFAULTS["optimizer_beta2"]
     optimizer_epsilon: Optional[float] = TRAINING_DEFAULTS["optimizer_epsilon"]
+    multiscale_coarse_scale: Optional[float] = Field(
+        default=TRAINING_DEFAULTS["multiscale_coarse_scale"],
+        ge=0.000001, le=1, allow_inf_nan=False, strict=True)
     multiscale_optimizer_epsilon: Optional[float] = Field(
         default=TRAINING_DEFAULTS["multiscale_optimizer_epsilon"],
         ge=1.1754943508222875e-38, le=3.4028234663852886e38, allow_inf_nan=False, strict=True)

@@ -82,6 +82,7 @@ DIT_HYBRID_DEFAULTS: Dict[str, Any] = {
     "rank": 64, "kernel": 3, "refiner_interval": 4, "skip_interval": 2,
     "skip_storage": "gpu", "boundary_fusion": "none",
     "use_default_modules": False,
+    "multiscale_coarse_scale": 1.0,
 }
 
 DIT_HYBRID_CANDIDATES: Dict[str, Any] = {
@@ -2725,6 +2726,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "optimizer_beta2": 0.999,
     "optimizer_epsilon": 1e-8,
     "multiscale_optimizer_epsilon": None,
+    "multiscale_coarse_scale": None,
     "optimizer_weight_decay": 0.01,
     "optimizer_schedule_free": False,
     "optimizer_schedule_free_r": 0.0,

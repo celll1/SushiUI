@@ -3,12 +3,16 @@ import torch
 from torch import nn
 from torch.nn import functional as F
 
+from .multiscale_spec import coarse_scale
+
 NAME = 'rewiring_multiscale'
 
 
 class FineResNet(nn.Module):
     def __init__(self, coarse, fine):
         super().__init__()
+        self._identity_coarse_scale = coarse_scale({})
+        self.coarse_scale = self._identity_coarse_scale
         self.norm1 = nn.LayerNorm(fine)
         self.conv1 = nn.Conv2d(fine, fine, 3, padding=1)
         self.condition = nn.Linear(coarse, fine)
@@ -31,6 +35,8 @@ class FineResNet(nn.Module):
         value = self.conv1(F.silu(self.normalize(self.norm1, fine)))
         semantic = F.interpolate(self.coarse(coarse.to(self.coarse.weight.dtype)), size=fine.shape[-2:], mode='nearest')
         time = self.condition(F.silu(condition.to(self.condition.weight.dtype)))[:, :, None, None]
+        if self.coarse_scale != self._identity_coarse_scale:
+            semantic = semantic * self.coarse_scale
         value = value + semantic.to(value) + time.to(value)
         update = self.conv2(F.silu(self.normalize(self.norm2, value)))
         return fine + update.to(fine)
@@ -91,6 +97,13 @@ class MultiscaleRegions(nn.Module):
         declarations = {r['id']: r for r in spec['regions']}
         self.regions = nn.ModuleDict({item['region']: DetailStage(declarations[item['region']], width, item['width'])
             for item in spec['multiscale_regions']})
+        self.configure_scales(spec)
+
+    def configure_scales(self, spec):
+        for item in spec['multiscale_regions']:
+            value = coarse_scale(item)
+            for step in self.regions[item['region']].steps.values():
+                step.coarse_scale = value
 
 
 def install(model, spec):
@@ -117,6 +130,7 @@ def install(model, spec):
             elif stage.fine != fine or set(stage.steps) != {str(i) for i in
                     range(regions[name]['start_block'], regions[name]['end_block'])}:
                 raise ValueError('Changing multiscale widths or depth requires an explicit conversion')
+        existing.configure_scales(spec)
         return
     model.add_module(NAME, MultiscaleRegions(spec, width).to(reference))
 

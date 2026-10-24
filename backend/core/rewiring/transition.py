@@ -235,7 +235,8 @@ def restore_training_topology(model, config, architecture, spec, native):
     if requested(config):
         return convert(model,config,architecture,spec,native=native)
     port=import_module(f'core.models.{architecture}.residual_unet')
-    return port.restore_topology(model,spec)
+    from .multiscale_spec import override_coarse_scale
+    return port.restore_topology(model,override_coarse_scale(spec,config))
 
 
 def guard_resume(trainer, state):

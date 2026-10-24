@@ -7889,6 +7889,7 @@ export interface TrainingRunCreateRequest {
   optimizer_beta2?: number;
   optimizer_epsilon?: number;
   multiscale_optimizer_epsilon?: number | null;
+  multiscale_coarse_scale?: number | null;
   optimizer_weight_decay?: number;
   optimizer_schedule_free?: boolean;
   optimizer_schedule_free_r?: number;
@@ -10143,7 +10144,7 @@ export interface ResidualDiTRewiringSpec {
   preserve_output?: "gated_teacher_v1";
   detail_skip?: "identity" | "adaptive_parent_v1";
   phase_regions?: string[];
-  multiscale_regions?: { region: string; width: number }[];
+  multiscale_regions?: { region: string; width: number; coarse_scale?: number }[];
 }
 export interface HybridDiTRewiringSpec extends Omit<ResidualDiTRewiringSpec, "schema_version" | "method"> {
   schema_version: 2; method: "hybrid_unet_ssdit";
@@ -10325,7 +10326,7 @@ export interface DiTRewiringModelInfo {
   video_geometry?: DiTRewiringVideoGeometry;
 }
 export const getDiTRewiringSchema = async (): Promise<{
-  hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank"; use_default_modules: boolean };
+  hybrid_defaults: { rank: number; kernel: 3 | 5; refiner_interval: number; skip_interval: number; skip_storage: "gpu" | "cpu" | "recompute"; boundary_fusion: "none" | "full_rank"; use_default_modules: boolean; multiscale_coarse_scale: number };
   region_defaults: { edge_blocks: number; down_factor: [number, number]; temporal_down_factor: [number, number]; detail_skip: "identity" | "adaptive_parent_v1"; native_preserve_output: "gated_teacher_v1" | null };
   presets: Record<string, unknown>; runtime_architectures: string[];
   initialization_defaults: HybridInitializationSettings & {

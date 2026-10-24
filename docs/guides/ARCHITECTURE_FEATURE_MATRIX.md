@@ -79,3 +79,14 @@ change and no production run185 adoption. See the
 [implementation contract](MULTISCALE_CNN_TRAINING_NUMERICS.md) and
 [bounded audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md). This section
 describes the dedicated branch, not publication into the running main service.
+
+
+### CNN coarse-scale / epsilon comparison branch
+
+Anima/MOSS pooled multiscale CNN Full training has nullable explicit
+`multiscale_optimizer_epsilon` and `multiscale_coarse_scale` options on the
+comparison branch. Ordinary local/refiner CNNs are excluded. Coarse scale is
+saved in topology metadata and shared by training/generation; epsilon changes
+only its owned optimizer groups. CPU contracts are implemented; matched full
+run185 GPU quality/selection and production adoption remain a separate gate.
+See [scope and shared-component rationale](CNN_SCALE_EPSILON_OPTIONS.md).

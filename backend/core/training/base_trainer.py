@@ -6034,7 +6034,8 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Using legacy optimizer state file: {optimizer_file.name}")
 
         if not optimizer_file.exists():
-            if getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None:
+            if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None):
                 raise OptimizerStateFileUnreadable("Multiscale epsilon continuation requires its named optimizer checkpoint")
             if checkpoint_runtime.enabled(self):raise ValueError('Stochastic continuation requires its optimizer checkpoint')
             print(f"{self.log_prefix} No optimizer state file found: {optimizer_file.name}")
@@ -6061,7 +6062,8 @@ class BaseTrainer(ABC):
         except Exception as e:
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, optimizer_file.name)
-            if getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None:
+            if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None):
                 raise OptimizerStateFileUnreadable("Multiscale epsilon refuses an unreadable optimizer checkpoint") from e
             from core.rewiring.transition import model_receipt
             if model_receipt(self) is not None:
@@ -6528,7 +6530,8 @@ class BaseTrainer(ABC):
                 name is not None for group in current_names for name in group
             )
 
-        if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+        if ((getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None)
                 and not (saved_names and named_restore_available)):
             raise ValueError("Multiscale epsilon resume requires named optimizer parameter state")
         from core.training.multiscale_optimizer import validate_saved_optimizer
@@ -6624,7 +6627,8 @@ class BaseTrainer(ABC):
                 loaded = self._load_optimizer_state_by_parameter_name(
                     optimizer, optimizer_state, saved_names, current_names, label,
                 )
-                if getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None:
+                if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None):
                     cnn = getattr(getattr(self, "transformer", None), "rewiring_multiscale", None)
                     fresh = getattr(self, "_optimizer_fresh_param_ids", {}).get(id(optimizer), set())
                     if cnn is not None and any(id(p) in fresh for p in cnn.parameters() if p.requires_grad):
@@ -6723,7 +6727,8 @@ class BaseTrainer(ABC):
             if is_cuda_oom_error(e):
                 raise_optimizer_state_load_oom(self, e, label)
             from core.training.local_refiner import active_model
-            if getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None:
+            if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None):
                 raise RuntimeError("Multiscale epsilon continuation refuses an optimizer reset") from e
             if active_model(self) is not None or transitioning:
                 raise RuntimeError("Structural continuation refuses an optimizer reset") from e
@@ -9027,7 +9032,8 @@ class BaseTrainer(ABC):
                 **optimizer_kwargs,
             )
         except (ValueError, ImportError) as e:
-            if getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None:
+            if (getattr(self, "config", {}).get("multiscale_optimizer_epsilon") is not None
+                    or getattr(self, "config", {}).get("multiscale_coarse_scale") is not None):
                 raise ValueError(f"Multiscale epsilon optimizer construction failed; refusing fallback: {e}") from e
             if getattr(self,"is_moss_image",False):
                 raise ValueError(f"MOSS optimizer '{optimizer_type}' could not be constructed; refusing an implicit AdamW fallback: {e}") from e

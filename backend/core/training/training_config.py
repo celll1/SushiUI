@@ -354,6 +354,8 @@ def _build_train_section(
         train["optimizer_beta2"] = p["optimizer_beta2"]
     if p.get("optimizer_epsilon") is not None:
         train["optimizer_epsilon"] = p["optimizer_epsilon"]
+    if p.get("multiscale_coarse_scale") is not None:
+        train["multiscale_coarse_scale"] = p["multiscale_coarse_scale"]
     if p.get("multiscale_optimizer_epsilon") is not None:
         train["multiscale_optimizer_epsilon"] = p["multiscale_optimizer_epsilon"]
     if p.get("optimizer_weight_decay") is not None:

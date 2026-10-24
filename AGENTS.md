@@ -128,6 +128,14 @@ RGBA image layers, not video; the training registry has 19 handlers.
   Future deletion requires owner authorization and a fresh dry run; preserve
   active artifacts, unmerged worktrees, shared caches and source code. See
   `docs/guides/PROBE_ARTIFACT_LIFECYCLE.md` for the procedure.
+- **Agent inspection of real dataset images is rating:general only.** Verify
+  current DB/API metadata and the exact source path before opening an image for
+  an agent-operated acceptance probe or visual inspection. Reject absent or
+  conflicting ratings; a filename or caption guess is insufficient. Preserve
+  rating/item/path proof in ignored local evidence. This does not restrict the
+  owner's ordinary training data or silently add a runtime rating filter.
+  See `docs/guides/HYBRID_UNET_SSDIT.md` and
+  `docs/decisions/VAE_SWAP_SAMPLING_METHOD.md`.
 - **Yield long waits to a scheduled follow-up.** When a durable background job
   needs several minutes and no useful work remains, avoid repeated short
   polling and progress-only messages. If scheduling is available and authorized,

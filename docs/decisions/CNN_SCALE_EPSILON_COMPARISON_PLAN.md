@@ -33,6 +33,24 @@ it must preserve every parameter identity and named optimizer moment. Other
 resume topology edits remain refused. No silent moment reset or probe-weight
 adoption. Validate snapshot/reload/metadata and checkpointed backward.
 
+## Agent image-read boundary
+
+Agent-operated real-data acceptance and visual inspection use only currently
+verified rating:general images. Check current DB/API rating and source-path
+identity BEFORE opening/decoding an image; reject missing or conflicting
+sensitive/questionable/explicit metadata. Keep item IDs, rating proof and
+verification time in the ignored manifest. This probe uses general-only data
+for both fit and holdout; it does not change the owner's runtime dataset policy.
+See HYBRID_UNET_SSDIT.md and VAE_SWAP_SAMPLING_METHOD.md for the pre-existing
+boundary. This is an agent acceptance restriction, not a product rating filter.
+
+The first CPU selection decoded80 unfiltered images before this check. No
+model visual inspection occurred. Those pixels/manifests are superseded and
+excluded from training/quality acceptance; incident evidence is retained.
+Rebuild the comparison manifest from verified general items before proceeding.
+Where no reusable real latents exist, freeze raw general pixels on CPU and
+encode VAE/text once inside the later stopped GPU window, shared by all arms.
+
 ## CPU gates before stopping run185
 
 1. Commit this plan before implementation. Register local evidence, GPU output
@@ -102,3 +120,19 @@ until this is observed. No duplicate POST after an accepted/unknown request.
 Write final Japanese audit/data, shared-vs-specific implementation rationale,
 quality limits and selection, commit with agent trailer. Refresh inventory;
 retain source/config/logs/PNGs/resume evidence and propose cache cleanup only.
+
+## Predeclared bounded selection gate
+
+After four128-update arms, compare paired holdout losses per image (four sigma
+fixtures per image) and each dataset; report paired bootstrap uncertainty by
+image, not by treating four noises as independent images. A candidate is
+noninferior only if the upper95% paired relative-loss interval is below+1%,
+all losses/gradients/moments/weights remain finite, clipping does not show a
+large sustained new spike, and matched generated panels have no observed new
+artifact or prompt-adherence regression. Use restored input-side updates as
+an additional mechanism benefit, never as an image-quality score. If several
+profiles meet those gates with no convincing image/holdout difference, prefer
+epsilon-only over a forward-changing scale profile when it corrects the
+observed update disappearance. If no candidate has that supported benefit,
+retain current. This selects a conservative short-trial profile, not a global
+or long-term optimum. Do not adopt any candidate's trained weights.

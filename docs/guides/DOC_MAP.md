@@ -510,3 +510,5 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 
 
 [ConvRot GEMM tuning](CONVROT_GEMM_TUNING.md): PR2475 assessment, shared ownership and bounded CPU/GPU acceptance.
+
+- [Multiscale CNN scale/epsilon options](CNN_SCALE_EPSILON_OPTIONS.md): shared topology boundary, persistence and matched quality gate.

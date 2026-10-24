@@ -38798,6 +38798,21 @@ components:
           default: 1.0e-08
           description: MOSS validates finite nonnegative epsilon; null resolves to the schema-owned default. Adam paths consume
             it; Lion has no epsilon and shared Adafactor keeps its fixed epsilon pair.
+        multiscale_coarse_scale:
+          type: number
+          nullable: true
+          default: null
+          minimum: 0.000001
+          maximum: 1
+          example: 0.01
+          description: >-
+            Experimental coarse-branch attenuation before the fine CNN norm2 sum.
+            Anima/MOSS Full training with installed pooled multiscale CNN only;
+            ordinary local/refiner CNNs are unsupported. Null inherits checkpoint
+            scale (legacy omitted scale is 1). Explicit values are persisted in
+            topology metadata and apply during generation after reload. Unlike
+            optimizer epsilon this changes the model forward. Named optimizer
+            continuation must retain all moments. Does not scale the CNN output.
         multiscale_optimizer_epsilon:
           type: number
           nullable: true

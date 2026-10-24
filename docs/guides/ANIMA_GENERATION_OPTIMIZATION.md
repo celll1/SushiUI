@@ -16,3 +16,7 @@ CPU verification covers the actual sampler modes, shape/order guards, eager FP32
 
 
 Explicit release additionally uses shared `offload_scheduler_state` (scheduler request arrays are not Module buffers) and `clear_blas_workspaces`. The latter feature-detects PyTorch's optional library-pool clear, also used by its installed leak tests; it runs only after synchronization at explicit release, never during hot generation trims. CUDA acceptance is bounded to the installed PyTorch2.10 build. Existing shared VRAM lifecycle tests and real Anima native/hybrid release probes cover this boundary. This does not alter training worker tensors in another process.
+
+## Recorded acceptance
+
+[Physical GPU/CPU acceptance and restored production](../audits/ANIMA_GENERATION_OPTIMIZATION_2026_10_24.md) records native and run185 topology results, timing/VRAM/PNG differences, explicit OFF defaults and the bounded BF16/FA2 square-resolution protocol. Other option compositions retain their individual admission and validation boundaries.

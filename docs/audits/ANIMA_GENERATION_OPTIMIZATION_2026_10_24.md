@@ -73,6 +73,10 @@ A separate bounded diagnostic loads no model weights. It compares 100 modulation
 
 The crossover is visible: compilation dispatch costs outweigh launch savings at the small grid; larger B2 tensors benefit. This supports keeping fusion explicit. The shared eager 32-grid loop also remains close to the inline arithmetic control, so the prior audit and this protocol must not be used as an isolated measurement of a disabled-option regression. Full-model results, not this synthetic loop, determine adoption.
 
-## Production restoration gate
+## Production restoration
 
-GPU acceptance is complete; original-setting restoration is still pending the reviewed main/API publication gate. Do not count a start response or an initialization status as actual training. Completion requires the original optimizer 942/0 proof, unchanged params/sample/YAML and at least two finite actual updates after the protected resume step.
+Original run185 resumed from step53278 and its exact optimizer; actual finite-loss updates reached step53282 (loss 0.17352501). Named optimizer restoration reports942 tensors restored /0 fresh. API params, sample configuration and YAML SHA remain unchanged. The original source model/optimizer/state files were protected by SHA-256, and probe settings/weights were not installed into production.
+
+Sanitized GPU/CPU/resume receipt（非公開証跡） retains samples and precise scope. Machine-local source paths, raw logs, configs, generated PNGs, request guards and all failure history remain in the ignored evidence directories.
+
+Main publication: code commit `4d76b9b06` was integrated by ff-only from the latest main, preserving the owner frontend/.package_hash bytes. The documented API restart was performed once while training/probes were stopped. Published OpenAPI and defaults for all four image transports passed; a fresh trainer import passed with CUDA uninitialized before the single original-setting resume. No backend restart followed that resume.

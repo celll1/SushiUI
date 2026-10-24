@@ -90,7 +90,7 @@ class ConvRotFrozenLinearFn(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, x, weight, weight_scale, bias, groupsize, layer_path):
-        from comfy_kitchen import int8_linear
+        from core.models.common.convrot_gemm import int8_linear
 
         ctx.save_for_backward(weight, weight_scale)
         ctx.x_dtype = x.dtype
@@ -139,7 +139,7 @@ class ConvRotCachedBackwardLinearFn(torch.autograd.Function):
         groupsize,
         layer_path,
     ):
-        from comfy_kitchen import int8_linear
+        from core.models.common.convrot_gemm import int8_linear
 
         ctx.save_for_backward(backward_weight)
         ctx.x_dtype = x.dtype
@@ -173,7 +173,7 @@ class ConvRotPrefetchBackwardLinearFn(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, x, weight, weight_scale, bias, groupsize, layer_path, cache):
-        from comfy_kitchen import int8_linear
+        from core.models.common.convrot_gemm import int8_linear
 
         ctx.x_dtype = x.dtype
         ctx.backward_dtype = cache.dtype

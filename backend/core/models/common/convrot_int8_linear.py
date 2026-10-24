@@ -102,7 +102,7 @@ class ConvRotInt8Linear(Int8Linear):
                 if out is not None:
                     return out
             return self._dequant_forward(x)
-        from comfy_kitchen import int8_linear
+        from core.models.common.convrot_gemm import int8_linear
 
         return int8_linear(
             x,
@@ -117,7 +117,7 @@ class ConvRotInt8Linear(Int8Linear):
     def forward_adapter_base(self,x:torch.Tensor,policy:str)->torch.Tensor:
         if policy=='convrot_bf16':
             if x.dtype!=torch.bfloat16:raise ValueError('ConvRot BF16 adapter base requires BF16 activations')
-            from comfy_kitchen import int8_linear
+            from core.models.common.convrot_gemm import int8_linear
             return int8_linear(x,self.weight,self.weight_scale,bias=self.bias,out_dtype=x.dtype,
                 convrot=True,convrot_groupsize=self.convrot_groupsize)
         if policy!='dequantized':raise ValueError('Unsupported ConvRot adapter base execution policy')

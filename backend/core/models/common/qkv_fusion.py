@@ -76,7 +76,7 @@ class FusedConvRotQKV(nn.Module):
             if (source is None or source.training or source._force_dequant
                     or _tensor_identity(source.weight) != weight_id or _tensor_identity(source.weight_scale) != scale_id):
                 raise RuntimeError("Fused QKV source changed during its request")
-        from comfy_kitchen import int8_linear
+        from core.models.common.convrot_gemm import int8_linear
         result = int8_linear(value, self.weight, self.scale, bias=None,
             out_dtype=value.dtype, convrot=True, convrot_groupsize=self.groupsize)
         self.calls += 1

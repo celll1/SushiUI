@@ -100,6 +100,9 @@ def run(args,torch):
             for repeat in range(3):
                 order=list(VARIANTS) if repeat%2==0 else list(reversed(VARIANTS))
                 for variant in order:
+                    # Set up each variant's own hot allocator state outside timing.
+                    torch.cuda.empty_cache()
+                    receipt['warmups'].append(generate(size,variant,steps=2,label='steady-state-setup'))
                     receipt['records'].append(generate(size,variant))
                     write(args.output/'receipt.json',receipt)
         for mode in ('img2img','inpaint'):

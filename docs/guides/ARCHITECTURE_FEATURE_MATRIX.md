@@ -56,3 +56,8 @@ retain their exact contracts. The [bounded MOSS GPU acceptance](../audits/MOSS_I
 +and exclusion reasons are in the20-architecture census; options alone imply no use.
 
 [2026-10-24 main publication and cleanup](../audits/MOSS_MAIN_PUBLICATION_2026_10_24.md) records latest-main compatibility,208 CPU passes, frontend checks, preserved assets and uninterrupted run185.
+
+
+## Anima generation optimization (2026-10-24)
+
+Anima native and saved residual/hybrid U-Net generation expose opt-in CFG batching, tensor-only pointwise fusion and bounded hot allocator reuse. Shared helpers own packing/arithmetic/memory policy; Anima owns admission, block placement and sampler lifecycle. All defaults remain OFF. The [implementation specification](ANIMA_GENERATION_OPTIMIZATION.md) records exclusions and ownership; [bounded real-weight GPU acceptance](../audits/ANIMA_GENERATION_OPTIMIZATION_2026_10_24.md) records speed, memory, exact fusion/reuse parity, CFG rounding differences and original production restoration. Other architectures do not activate these helpers implicitly.

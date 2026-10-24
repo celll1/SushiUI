@@ -23,6 +23,8 @@ machine-local working material.
 | [docs/guides/FIXED_CONDITION_KV_CACHE.md](FIXED_CONDITION_KV_CACHE.md) | Exact optional SD/Anima cross-KV reuse and existing YuE2 NAR cache controls; shared ownership, defaults, CPU acceptance and future GPU gates. |
 | [docs/audits/ANIMA_RUN185_GENERATION_PROFILE_2026_10_24.md](../audits/ANIMA_RUN185_GENERATION_PROFILE_2026_10_24.md) | Actual run185 vs native Anima generation repeats, component/kernel attribution, optimization decisions and original-setting recovery. |
 | [docs/audits/FIXED_CONDITION_KV_CACHE_GPU_2026_10_24.md](../audits/FIXED_CONDITION_KV_CACHE_GPU_2026_10_24.md) | Exact-cache GPU timing/VRAM/parity, capacity/transport repairs, defaults, main gates and production recovery. |
+| [docs/guides/ANIMA_GENERATION_OPTIMIZATION.md](ANIMA_GENERATION_OPTIMIZATION.md) | Shared/individual ownership, explicit options, admission, precision and allocator lifecycle. |
+| [docs/audits/ANIMA_GENERATION_OPTIMIZATION_2026_10_24.md](../audits/ANIMA_GENERATION_OPTIMIZATION_2026_10_24.md) | Real native/run185 GPU timing, VRAM, output parity, default decisions and guarded production recovery. |
 | [docs/guides/ADD_A_PARAMETER.md](ADD_A_PARAMETER.md) | End-to-end parameter checklist. |
 | [docs/guides/FRONTEND_VERIFICATION.md](FRONTEND_VERIFICATION.md) | Agent-run type-checks, isolated production builds and honest failure reporting. |
 | [docs/guides/PROBE_ARTIFACT_LIFECYCLE.md](PROBE_ARTIFACT_LIFECYCLE.md) | Shared probe disk inventory, retention decisions, cleanup proposals and mandatory dry runs. |

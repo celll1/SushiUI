@@ -142,7 +142,12 @@ class OptimizationTests(unittest.TestCase):
         from core.models.anima.generation_optimization import predict_pair
         from core.inference.cfg_batch import pack_conditions
         for dtype in (torch.float32,torch.bfloat16):
-            net=model();configure(net,'6f16c6f_cnn16',8);net=net.to(dtype=dtype).eval()
+            net=model();configure(net,'6f16c6f_cnn16',8)
+            with torch.no_grad():
+                net.rewiring_detail_gates.regions['middle'].coefficients.copy_(torch.tensor([.1,.03,-.02,.04]))
+                for name,weight in net.rewiring_multiscale.named_parameters():
+                    if name.endswith(('conv2.weight','feedback.weight')):torch.nn.init.normal_(weight,std=.01)
+            net=net.to(dtype=dtype).eval()
             before={k:v.clone() for k,v in net.state_dict().items()}
             x=torch.randn(1,2,1,8,8,dtype=dtype);t=torch.tensor([.4],dtype=dtype)
             p=dict(prompt_embeds=torch.randn(1,3,12,dtype=dtype),t5_input_ids=None,t5_attn_mask=None,source_mask=None)

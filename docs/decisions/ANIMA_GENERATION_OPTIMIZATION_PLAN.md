@@ -20,4 +20,4 @@ Implement on `codex/anima-generation-optimization`, based on the completed match
 
 ## Acceptance status
 
-Plan committed before implementation. CPU/GPU implementation and production recovery pending.
+Plan committed before implementation (a6fe90fd5). Implementation/API/UI complete. CPU94+12subtests, frontend81 contracts/type-check/isolated build pass. Native/run18590 primary GPU rows plus img2img/inpaint/cancel/release and64 small-operation diagnostics pass. All three defaults remain OFF. The shared explicit release boundary was extended for scheduler tensors and cuBLAS workspaces after the physical probe exposed their ownership; completed timings are preserved by SHA. Reviewed main publication and actual original-setting production recovery remain the final gate; see the acceptance audit for the final receipt.

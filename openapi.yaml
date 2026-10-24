@@ -21971,11 +21971,11 @@ components:
           example: true
         cross_attention_kv_cache_max_mb:
           type: integer
-          default: 256
+          default: 512
           minimum: 1
           maximum: 4096
           description: MiB budget for the request-local cross-attention cache, including Anima conditioner outputs. Oversized entries are recomputed; no precision reduction.
-          example: 256
+          example: 512
         qwen_image_21_kv_cache:
           type: boolean
           default: true

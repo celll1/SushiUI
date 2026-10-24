@@ -602,7 +602,7 @@ IMG2TXT_DEFAULTS: Dict[str, Any] = {
 
 GENERATION_DEFAULTS: Dict[str, Any] = {
     "cross_attention_kv_cache": False,
-    "cross_attention_kv_cache_max_mb": 256,
+    "cross_attention_kv_cache_max_mb": 512,
     "controlnet_images": [],
     "ref_images": [],
     # Core

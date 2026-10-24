@@ -388,4 +388,44 @@ class ProductionPathTests(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError,"GPU probe refused"):probe.owner_idle("http://fixture/api/v1")
 
 
+    def test_shared_storage_budget_and_last_reference_eviction(self):
+        owner=torch.nn.Identity().eval()
+        source=torch.randn(1,128,8)
+        with torch.no_grad(),fixed_kv_scope(4128) as cache:
+            def value(tag):return cached_condition(owner,(source,),(),lambda:(torch.zeros(4),),tag=tag)[0]
+            a=value("a");b=value("b")
+            self.assertIs(a,value("a"));self.assertIs(b,value("b"))
+            self.assertEqual(cache.metrics.retained_bytes,4096+16+16)
+            value("c")
+            self.assertEqual(cache.metrics.calls["eviction"],1)
+            self.assertEqual(cache.metrics.retained_bytes,4128)
+            alias=cached_condition(owner,(source,),(),lambda:(source[:,:1],),tag="alias")[0]
+            self.assertEqual(cache.metrics.retained_bytes,4128)
+            self.assertEqual(sum(cache.storage_refs.values()),5)
+        self.assertFalse(cache.storage_refs)
+        self.assertEqual(cache.metrics.retained_bytes,0)
+
+
+    def test_yue_owned_transport_rebinds_buffers_but_refuses_external_mutation(self):
+        from dit_rewiring_yue2_test import fixture
+        model,_,chunk=fixture(tokens=3)
+        original=model.model.layers[0].self_attn.k_proj
+        class BufferLinear(torch.nn.Module):
+            def __init__(self,source):
+                super().__init__();self.register_buffer("weight",source.weight.detach().clone())
+            def forward(self,x):return torch.nn.functional.linear(x,self.weight)
+            def _apply(self,fn,recurse=True):
+                result=super()._apply(fn,recurse=recurse);self.weight=self.weight.clone();return result
+        packed=BufferLinear(original).eval();model.model.layers[0].self_attn.k_proj=packed
+        engine=CachedNAR(model,chunk,cache_condition=True)
+        expected=engine.velocity(chunk.noise,.3)
+        old_buffer=packed.weight
+        engine.offload_ar()
+        self.assertIsNot(old_buffer,packed.weight)
+        torch.testing.assert_close(engine.velocity(chunk.noise,.3),expected,atol=0,rtol=0)
+        packed.weight=packed.weight.clone()
+        with self.assertRaisesRegex(ValueError,"producer changed"):engine.velocity(chunk.noise,.3)
+        engine.close()
+
+
 if __name__ == "__main__": unittest.main()

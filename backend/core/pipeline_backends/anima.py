@@ -1344,7 +1344,8 @@ class AnimaMixin:
             _kh_gen_succeeded = True
 
             print("[Anima] img2img completed")
-            return images[0], seed
+            from api.param_defaults import GENERATION_DEFAULTS
+            return images[0], seed, params.get("ancestral_seed", GENERATION_DEFAULTS["ancestral_seed"])
         except Exception as e:
             print(f"[Anima] Generation error: {e}")
             import traceback; traceback.print_exc()
@@ -1621,7 +1622,8 @@ class AnimaMixin:
             _kh_gen_succeeded = True
 
             print("[Anima] inpaint completed")
-            return images[0], seed
+            from api.param_defaults import GENERATION_DEFAULTS
+            return images[0], seed, params.get("ancestral_seed", GENERATION_DEFAULTS["ancestral_seed"])
         except Exception as e:
             print(f"[Anima] Generation error: {e}")
             import traceback; traceback.print_exc()

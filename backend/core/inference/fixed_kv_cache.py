@@ -39,15 +39,17 @@ def module_identity(modules, *, transport=False):
     return tuple(result)
 
 
-def tensor_bytes(values):
-    seen, total = set(), 0
+def storage_items(values):
+    result = {}
     for value in values:
         storage = value.untyped_storage()
-        key = (str(value.device), storage._cdata)
-        if key not in seen:
-            seen.add(key)
-            total += storage.nbytes()
-    return total
+        size = storage.nbytes()
+        result[(str(value.device), storage._cdata, size)] = size
+    return result
+
+
+def tensor_bytes(values):
+    return sum(storage_items(values).values())
 
 
 class CacheMetrics:
@@ -70,6 +72,7 @@ class FixedKVCache:
         self.scope_owner = None
         self.max_bytes = max_bytes
         self.entries = OrderedDict()
+        self.storage_refs = Counter()
         self.metrics = CacheMetrics()
 
     def get(self, owner, sources, modules, compute, tag, extra=()):
@@ -91,36 +94,50 @@ class FixedKVCache:
             return compute()
         entry = self.entries.get(key)
         if entry is not None:
-            values, output_ids, refs, size = entry
+            values, output_ids, refs, storages = entry
             if tuple(tensor_identity(t) for t in values) == output_ids:
                 self.entries.move_to_end(key)
                 stats.calls["hit:" + tag] += 1
                 return values
             self.entries.pop(key)
-            stats.retained(stats.retained_bytes - size)
+            self._release(entry)
             stats.calls["invalidated:output_mutation"] += 1
         stats.calls["miss:" + tag] += 1
         values = compute()
-        size = tensor_bytes((*values, *(t for t in sources if t is not None)))
+        storages = storage_items((*values, *(t for t in sources if t is not None)))
         try:
             output_ids = tuple(tensor_identity(t) for t in values)
         except RuntimeError:
             stats.calls["bypass:untrackable_output"] += 1
             return values
-        if size > self.max_bytes:
+        if sum(storages.values()) > self.max_bytes:
             stats.calls["bypass:budget"] += 1
             return values
-        while self.entries and stats.retained_bytes + size > self.max_bytes:
+        def additional():
+            return sum(size for key, size in storages.items() if key not in self.storage_refs)
+        while self.entries and stats.retained_bytes + additional() > self.max_bytes:
             _, old = self.entries.popitem(last=False)
-            stats.retained(stats.retained_bytes - old[3])
+            self._release(old)
             stats.calls["eviction"] += 1
-        # Strong references prevent object/address reuse from producing false hits.
-        self.entries[key] = (values, output_ids, (owner, *sources, *modules), size)
-        stats.retained(stats.retained_bytes + size)
+        # Shared source/output storage is charged once across all retained entries.
+        added = additional()
+        self.storage_refs.update(storages.keys())
+        self.entries[key] = (values, output_ids, (owner, *sources, *modules), storages)
+        stats.retained(stats.retained_bytes + added)
         return values
+
+    def _release(self, entry):
+        freed = 0
+        for key, size in entry[3].items():
+            self.storage_refs[key] -= 1
+            if self.storage_refs[key] == 0:
+                del self.storage_refs[key]
+                freed += size
+        self.metrics.retained(self.metrics.retained_bytes - freed)
 
     def clear(self):
         self.entries.clear()
+        self.storage_refs.clear()
         self.scope_owner = None
         self.metrics.retained(0)
 

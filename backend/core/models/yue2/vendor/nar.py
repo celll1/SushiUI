@@ -201,6 +201,20 @@ class CachedNAR:
                 self.cache.clear()
                 self.cache_metrics.retained(0)
 
+    def offload_ar(self):
+        from core.inference.fixed_kv_cache import module_identity
+        from ..components import ar_modules
+        if not self.cache_condition or self.closed:
+            raise ValueError("AR offload requires an open fixed-prefix cache")
+        modules = tuple(ar_modules(self.model))
+        if module_identity(modules, transport=True) != self.producer_identity:
+            raise ValueError("YuE2 AR producer changed before owned transport")
+        for module in modules:
+            module.to(device="cpu")
+        # Module.to replaces registered buffer objects in packed checkpoints.
+        self.producer_identity = module_identity(modules, transport=True)
+        self.cache_metrics.calls["owned_ar_offload"] += 1
+
     def _velocity(self, state, raw_t):
         from ..residual_unet import assert_engine_topology, run_native_blocks
         assert_engine_topology(self)
@@ -264,7 +278,7 @@ class CachedNAR:
 
 
 @contextmanager
-def _offload_ar(model, enabled):
+def _offload_ar(model, enabled, engine=None):
     """Temporarily move unused AR modules; this model cannot serve concurrently."""
     modules = [model.model.embed_tokens, model.lm_head]
     for layer in model.model.layers:
@@ -272,11 +286,19 @@ def _offload_ar(model, enabled):
     moved = []
     try:
         if enabled:
+            if engine is not None:
+                from core.inference.fixed_kv_cache import module_identity
+                from ..components import ar_modules
+                if module_identity(tuple(ar_modules(model)), transport=True) != engine.producer_identity:
+                    raise ValueError("YuE2 AR producer changed before owned transport")
             for module in modules:
-                device = next(module.parameters()).device
+                device = next(iter((*module.parameters(), *module.buffers()))).device
                 if device.type != "cpu":
                     module.to(device="cpu")
                     moved.append((module, device))
+            if engine is not None:
+                engine.producer_identity = module_identity(tuple(ar_modules(model)), transport=True)
+                engine.cache_metrics.calls["owned_ar_offload"] += 1
             if torch.cuda.is_available():
                 torch.cuda.empty_cache()
         yield
@@ -309,7 +331,7 @@ def synthesize(model, prefix: Sequence[int], codec: Sequence[int], seed: int,
         engine = CachedNAR(model, chunk, attention, query_chunk_size, cache_condition=cache_condition)
         # Drop the prefix cache before restoring AR weights, including on
         # cancellation/failure, to keep the restoration memory peak bounded.
-        with _offload_ar(model, offload_ar and engine.cache_condition):
+        with _offload_ar(model, offload_ar and engine.cache_condition, engine=engine):
             try:
                 progress = None
                 if on_progress is not None:

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import statistics
+import random
 import sys
 import time
 from unittest.mock import patch
@@ -38,7 +39,7 @@ def images(args, torch):
     base = dict(image_defaults_for_arch(arch), prompt="a red fox sitting beside a blue ceramic vase, daylight, detailed illustration",
         negative_prompt="blurry, low quality", width=args.size, height=args.size, seed=713,
         steps=args.steps, cfg_scale=3.0 if arch=="anima" else 5.0, sampler="euler",
-        keep_models_hot=True, cross_attention_kv_cache_max_mb=256, use_torch_compile=False,
+        keep_models_hot=True, cross_attention_kv_cache_max_mb=args.budget_mb if args.budget_mb is not None else image_defaults_for_arch(arch)["cross_attention_kv_cache_max_mb"], use_torch_compile=False,
         preview_interval=0, loop_decode="full")
     source=Image.new("RGB",(args.size,args.size),(80,110,130))
     draw=ImageDraw.Draw(source);draw.rectangle((args.size//4,args.size//4,args.size*3//4,args.size*3//4),fill=(190,90,40))
@@ -46,6 +47,7 @@ def images(args, torch):
     records=[]
     def execute(mode,enabled,index,steps):
         owner_idle(args.api_base)
+        random.seed(713);np.random.seed(713);torch.manual_seed(713)
         params=dict(base,steps=steps,cross_attention_kv_cache=enabled)
         if mode=="nag":params.update(nag_enable=True,nag_scale=3.,nag_tau=2.5,nag_alpha=.25,nag_negative_prompt="blurry")
         if mode=="negpip":params["prompt"]="(blurry:-1) "+base["prompt"]
@@ -100,14 +102,14 @@ def images(args, torch):
                 torch.testing.assert_close(latent,reference[0],rtol=2e-3,atol=2e-3)
                 records.append(row)
                 write(args.output/"receipt.json",dict(architecture=arch,checkpoint=args.checkpoint.name,load_seconds=loaded,
-                    instrumented=True,size=args.size,records=records,complete=False))
+                    instrumented=True,rng_control="Python/NumPy/Torch reset per request, including VAE posterior",size=args.size,records=records,complete=False))
         summary={}
         for mode in modes:
             cells=[r for r in records if r["mode"]==mode]
             summary[mode]={"off_seconds":statistics.median(r["seconds"] for r in cells if not r["enabled"]),
                 "on_seconds":statistics.median(r["seconds"] for r in cells if r["enabled"])}
         write(args.output/"receipt.json",dict(architecture=arch,checkpoint=args.checkpoint.name,load_seconds=loaded,
-            instrumented=True,size=args.size,records=records,summary=summary,complete=True))
+            instrumented=True,rng_control="Python/NumPy/Torch reset per request, including VAE posterior",size=args.size,records=records,summary=summary,complete=True))
     finally:
         owner.release_gpu_memory("fixed KV GPU acceptance complete")
         del owner;gc.collect();torch.cuda.empty_cache()
@@ -115,13 +117,15 @@ def images(args, torch):
 
 def yue(args,torch):
     from core.models.yue2.loader import load_yue2_from_path
-    from core.models.yue2.vendor.nar import CachedNAR,Chunk
+    from core.models.yue2.vendor.nar import CachedNAR,Chunk,song_chunks
+    from core.models.yue2.vendor.protocol import SongRequest,token_prefixes
     from core.models.yue2.components import ar_modules,nar_modules
     from core.models.yue2.pipeline import move
     started=time.perf_counter();components=load_yue2_from_path(str(args.checkpoint));model=components["transformer"]
     load_seconds=time.perf_counter()-started
-    prefix=components["tokenizer"].encode("Instrumental acoustic music, gentle piano.")+[151645+i for i in range(48)]
-    noise=torch.randn((32,64),generator=torch.Generator().manual_seed(713))
+    tokens=token_prefixes(SongRequest(style="gentle acoustic piano",lyrics="",cot="off"),components["tokenizer"])
+    original_chunk=song_chunks(tokens,list(range(32)),713)[0]
+    prefix,noise=original_chunk.ar_tokens,original_chunk.noise
     rows=[]
     for restricted in (0,len(prefix)//2):
         reference=None
@@ -131,7 +135,7 @@ def yue(args,torch):
             chunk=Chunk(prefix,noise,restricted)
             engine=CachedNAR(model,chunk,cache_condition=enabled)
             try:
-                if enabled:move(ar_modules(model),"cpu")
+                if enabled:engine.offload_ar()
                 move(nar_modules(model),"cuda");torch.cuda.synchronize();prepared=time.perf_counter()-started
                 begin=time.perf_counter();latent=engine.solve(steps=32);torch.cuda.synchronize();solve=time.perf_counter()-begin
                 total=time.perf_counter()-started
@@ -149,7 +153,7 @@ def yue(args,torch):
             print("YUE_CASE",restricted,index,enabled,round(total,3),flush=True)
     model.to("cpu")
     write(args.output/"receipt.json",dict(architecture="yue2",checkpoint=args.checkpoint.name,load_seconds=load_seconds,records=rows,complete=True,
-        scope="Real dense NAR weights, fixed valid prefix/noise; excludes autoregressive sampling and audio VAE decode"))
+        scope="Real dense NAR weights with protocol-built fixed synthetic codec tokens/noise; excludes autoregressive sampling, audio VAE decode and music-quality acceptance",prefix_tokens=len(prefix),frames=len(noise)))
 
 
 def main():
@@ -159,6 +163,7 @@ def main():
     parser.add_argument("--checkpoint",type=Path,required=True)
     parser.add_argument("--output",type=Path,required=True)
     parser.add_argument("--modes",default="txt2img,img2img,inpaint,outpaint,nag,negpip")
+    parser.add_argument("--budget-mb",type=int)
     parser.add_argument("--size",type=int,default=512)
     parser.add_argument("--steps",type=int,default=16)
     parser.add_argument("--dtype",choices=("auto","float16","bfloat16"),default="auto")
@@ -167,6 +172,7 @@ def main():
     if not args.allow_gpu:parser.error("Requires explicit --allow-gpu")
     if not args.checkpoint.is_file():parser.error("Existing checkpoint required")
     if not 4<=args.steps<=50 or not 256<=args.size<=1024 or args.size%64:parser.error("Bounded size/steps required")
+    if args.budget_mb is not None and not 1<=args.budget_mb<=4096:parser.error("budget-mb must be 1..4096")
     owner_idle(args.api_base)
     sys.path.insert(0,str(ROOT/"backend"))
     import torch

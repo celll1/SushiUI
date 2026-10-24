@@ -112,7 +112,7 @@ def generate(components, params, device, seed, cancelled, progress, set_adapter_
             engine = CachedNAR(model, chunk, cache_condition=cache_condition)
             try:
                 if cache_condition:
-                    move(ar_modules(model), "cpu")
+                    engine.offload_ar()
                 move(nar_modules(model), device)
                 latents.append(engine.solve(steps=32, cancelled=cancelled,
                     on_progress=lambda n, total: progress("nar", index * total + n, len(chunks) * total)))

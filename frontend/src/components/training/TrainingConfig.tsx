@@ -6232,9 +6232,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     </div>
                   )}
 
-                  {(baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune" && (
+                  {(((baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune") || params.multiscale_optimizer_epsilon != null) && (
                     <div className="col-span-2">
                       <MultiscaleEpsilonInput value={params.multiscale_optimizer_epsilon}
+                        supported={(baseModelArch === "anima" || baseModelArch === "moss_image") && trainingMethod === "full_finetune"
+                          && weightDtype === "fp32" && blocksToSwap === 0 && numOptimizerGroups === 0
+                          && (optimizer === "adamw" || optimizer === "adamw8bit")}
                         inheritedEpsilon={params.optimizer_epsilon ?? schemaTrainingDefaults?.optimizer_epsilon!}
                         onChange={value => updateParam("multiscale_optimizer_epsilon", value)} />
                     </div>

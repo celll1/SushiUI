@@ -43,3 +43,21 @@ test('CNN epsilon toggle restores inherited epsilon and clears explicitly',()=>{
   number.props.onCommit(Infinity);
   assert.deepEqual(changes,[1e-8,null,1e-10]);
 });
+
+
+test('unsupported mode still permits clearing an existing epsilon override',()=>{
+  const Component=load('components/training/MultiscaleEpsilonInput.tsx',{'../common/NumberInput':{default:()=>null}}).default;
+  const changes=[];
+  const tree=Component({value:1e-12,inheritedEpsilon:1e-8,supported:false,onChange:v=>changes.push(v)});
+  const checkbox=tree.props.children[0].props.children[0];
+  assert.equal(checkbox.props.disabled,false);
+  assert.equal(tree.props.children[1].props.disabled,true);
+  checkbox.props.onChange({target:{checked:false}});
+  assert.deepEqual(changes,[null]);
+});
+
+test('unsupported mode cannot enable a new override',()=>{
+  const Component=load('components/training/MultiscaleEpsilonInput.tsx',{'../common/NumberInput':{default:()=>null}}).default;
+  const tree=Component({value:null,inheritedEpsilon:1e-8,supported:false,onChange:()=>{throw Error('must remain off');}});
+  assert.equal(tree.props.children[0].props.children[0].props.disabled,true);
+});

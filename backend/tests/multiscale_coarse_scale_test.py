@@ -142,3 +142,14 @@ def test_clearing_override_inherits_scale_through_legacy_explicit_spec():
     explicit=copy.deepcopy(legacy);explicit['multiscale_regions'][0]['coarse_scale']=1.
     config['dit_rewiring_spec']=explicit
     with pytest.raises(ValueError,match='Explicit inherited'):configure_training_topology(model,config,resuming=True)
+
+def test_probe_accepts_real_batched_encoder_per_item_contract():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'tools'))
+    from probe_cnn_scale_epsilon import singleton_condition
+    raw={'prompt_embeds':torch.randn(7,1024),'source_mask':torch.ones(7),'t5_input_ids':torch.zeros(5,dtype=torch.long),'t5_attn_mask':torch.ones(5)}
+    batched=singleton_condition(raw)
+    assert batched['prompt_embeds'].shape==(1,7,1024) and batched['t5_input_ids'].shape==(1,5)
+    assert singleton_condition(batched)['prompt_embeds'] is batched['prompt_embeds']
+    with pytest.raises(ValueError):singleton_condition(dict(batched,t5_input_ids=torch.zeros(2,5,dtype=torch.long)))

@@ -29,6 +29,17 @@ def check_general(manifest):
         admit_general(current,row['image_path'])
         assert hashlib.sha256(Path(row['image_path']).read_bytes()).hexdigest()==row['image_sha256']
 
+def singleton_condition(row):
+    result={}
+    for key,dimensions in {'prompt_embeds':3,'source_mask':2,'t5_input_ids':2,'t5_attn_mask':2}.items():
+        value=row[key]
+        if value.ndim==dimensions-1:value=value.unsqueeze(0)
+        if value.ndim!=dimensions or value.shape[0]!=1:
+            raise ValueError(f'Expected one encoded condition row: {key}')
+        result[key]=value
+    return result
+
+
 def run(args):
     idle()
     import torch
@@ -127,6 +138,7 @@ def run(args):
             conditions.extend([{k:v.detach().cpu() for k,v in row.items()} for row in rows])
         te.cpu();del te,rows;gc.collect();torch.cuda.empty_cache()
         torch.save({'latents':latents,'conditions':conditions,'quality_prompts':quality_prompts},output/'encoded-inputs.pt')
+    conditions=[singleton_condition(row) for row in conditions]
     receipt['fixture_sha256']=hashlib.sha256((args.evidence/'general-dataset-manifest-sanitized.json').read_bytes()).hexdigest()
     receipt['general_revalidated_utc']=time.time()
     fit=[r['index'] for r in manifest['records'] if r['role']=='train']

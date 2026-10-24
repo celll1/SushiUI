@@ -74,3 +74,32 @@ Normal SD requests explicitly install and restore the cache-capable processor.
 CPU: 116 checks + 17 subtests, frontend 79 contracts, type-check and isolated
 build passed. run185 remained running with matching parameters; no GPU job,
 production restart or main merge was performed.
+
+## Authorized GPU and integration window (2026-10-24)
+
+The owner authorized one grouped GPU window and temporary run185 suspension,
+followed by original-configuration resume and demonstrated updates. Complete
+all preparation before the cooperative stop; preserve config/sample identities,
+fresh checkpoint/optimizer/state SHA and the original main/dirty-file identity.
+Never repeat a stop/start request after an unknown outcome without diagnosis.
+
+Fixed initial batch: FP16 and BF16 four-architecture microbenches; GPU lifecycle/
+mutation/adapter/gradient checks; real SDXL image modes; real Anima native image
+modes and existing hybrid checkpoint; dense real-weight YuE2 NAR ON/OFF with
+full/restricted prefixes. Image modes cover txt2img, img2img, inpaint, outpaint,
+NAG and NegPip; baseline txt2img and NAR use an OFF/ON/ON/OFF order. Use existing
+weights only. No SD1.5 checkpoint is configured locally, so its GPU shape check
+must not be presented as pretrained quality acceptance. New output roots enter
+the shared inventory before launch. The scripts have finite per-case timeouts
+and refuse a busy owner API; only their own child tree may be terminated.
+
+Before main publication: review runtime source and defaults against measured
+speed, allocated/reserved peaks, errors and released references; keep unsupported
+or incomplete compositions bounded. Refresh appropriate CPU/import/frontend
+checks for fixes, compare latest main ancestry and preserve concurrent work and
+the owner's dirty file. Publish only a reviewed, compatible candidate. Activate
+new API code through the existing restart endpoint during the stopped window if
+needed; never launch a server. Resume original run185 once, prove its saved
+optimizer restored without fresh owners and at least two finite updates beyond
+the protected step, and record results and remaining gates in docs. Failed GPU
+acceptance must not strand the promised production recovery or be called PASS.

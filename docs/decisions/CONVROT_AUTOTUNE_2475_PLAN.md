@@ -37,3 +37,7 @@ If fixes require several rounds, keep the same reserved stop window through impl
 ## Completion and adoption
 
 Publish an implementation/ownership table, CPU/GPU evidence, first-use/warm speed, VRAM/numerical/gradient results and explicit Ada-only physical acceptance; Ampere/Blackwell remain source-only until measured there. Commit results on this branch. Preserve parallel main work and owner dirty files; any main integration is contingent on CPU/GPU results and production recovery. Keep settings/source/logs/images and account for disposable compiler caches in the shared probe inventory.
+
+## Recorded acceptance
+
+[GPU acceptance; production recovery gate pending](../audits/CONVROT_AUTOTUNE_2475_2026_10_24.md).

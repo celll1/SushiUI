@@ -61,3 +61,6 @@ retain their exact contracts. The [bounded MOSS GPU acceptance](../audits/MOSS_I
 ## Anima generation optimization (2026-10-24)
 
 Anima native and saved residual/hybrid U-Net generation expose opt-in CFG batching, tensor-only pointwise fusion and bounded hot allocator reuse. Shared helpers own packing/arithmetic/memory policy; Anima owns admission, block placement and sampler lifecycle. All defaults remain OFF. The [implementation specification](ANIMA_GENERATION_OPTIMIZATION.md) records exclusions and ownership; [bounded real-weight GPU acceptance](../audits/ANIMA_GENERATION_OPTIMIZATION_2026_10_24.md) records speed, memory, exact fusion/reuse parity, CFG rounding differences and original production restoration. Other architectures do not activate these helpers implicitly.
+
+
+ConvRot shared Linear/adapter/QKV/frozen-forward callers preserve existing architecture admission and native CUDA priority. Compatible selected Triton gains independent expanded launch tuning; no new mutable INT8 training capability. [Implementation and GPU scope](CONVROT_GEMM_TUNING.md).

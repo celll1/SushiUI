@@ -64,3 +64,18 @@ Anima native and saved residual/hybrid U-Net generation expose opt-in CFG batchi
 
 
 ConvRot shared Linear/adapter/QKV/frozen-forward callers preserve existing architecture admission and native CUDA priority. Compatible selected Triton gains independent expanded launch tuning; no new mutable INT8 training capability. [Implementation and GPU scope](CONVROT_GEMM_TUNING.md).
+
+
+## Multiscale CNN training numerics (2026-10-25 branch)
+
+| Architecture | Shared implementation | Acceptance |
+|---|---|---|
+| Anima | `training/multiscale_optimizer.py`; FP32 Full CNN epsilon only | CPU contracts plus real-checkpoint CNN194-only CUDA updates and named-state replay; long-run quality unverified. |
+| MOSS-Image | Same ownership-based group split because it uses the same multiscale module | CPU scope/refusal contracts only; no official-weight CUDA acceptance here. |
+| Other architectures | Refused: no supported installed multiscale CNN full-training port | No implicit global optimizer change. |
+
+The nullable override is experimental and defaultnull. No forward/weight-key
+change and no production run185 adoption. See the
+[implementation contract](MULTISCALE_CNN_TRAINING_NUMERICS.md) and
+[bounded audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md). This section
+describes the dedicated branch, not publication into the running main service.

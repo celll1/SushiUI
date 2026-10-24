@@ -62,6 +62,29 @@ validated grouping logic and CPU scope tests, but has no model-weight GPU or
 long-run quality acceptance from this audit. Null remains the default regardless
 of short smoke results. No epsilon change is applied to production run185.
 
-See the [plan](../decisions/RUN185_CNN_TRAINING_NUMERICS_PLAN.md). Final numerical
-acceptance is recorded in the dated audit after the GPU batch and actual original
-production resumption; pending steps must not be reported as completed.
+See the [plan](../decisions/RUN185_CNN_TRAINING_NUMERICS_PLAN.md). Bounded numerical acceptance and actual original production restoration are recorded in the dated audit below.
+
+
+## Bounded acceptance (2026-10-25)
+
+The [run185 audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md) records
+the real checkpoint63201 experiment: CNN194-only updates within the complete
+Anima network, 512px generated-latent fixtures and all other parameters frozen.
+After eight updates, norm1 scales changed in0/4096 elements with global1e-8,
+2047 with CNN1e-10 and4041 with CNN1e-12. Input-convolution delta RMS increased
+about88x/680x. All stored weights/moments remained finite; frozen parameter hashes
+matched and final allocated/reserved memory were both zero. These are weight
+movement results, not image-quality gains or full-parameter long-run acceptance.
+
+CPU activation replay also found coarse projection RMS114 versus conv1.338 and
+time projection.089 before norm2. Rescaling coarse inputs in a diagnostic
+increased input gradients94-96x, but changes the forward function and is not
+shipped. The epsilon override preserves the forward contract while addressing
+epsilon domination and some FP32 update rounding.
+
+Named optimizer state and an identical-recorded-gradient replay round-trip
+bitwise. Fresh GPU backward gradients did not: the observed relative L2 range
+was5.38-9.30%, and the dominant kernel is unisolated. Do not claim deterministic
+fresh-gradient continuation. The original production run was restored with its
+own settings and942 named states/0 fresh; the audit records actual new steps.
+The branch remains unmerged and the option remains null by default.

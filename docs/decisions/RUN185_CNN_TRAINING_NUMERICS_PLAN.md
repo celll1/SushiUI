@@ -1,6 +1,6 @@
 # run185 CNN training numerics plan
 
-2026-10-25. Status: planned; GPU results are not yet available.
+2026-10-25. Status: implemented; bounded CUDA numerics and original production restoration verified. Fresh-backward bitwise reproducibility and long-run image quality are not achieved/accepted by this audit.
 
 ## Problem and evidence
 
@@ -93,3 +93,5 @@ measured, not inferred from weight norms alone.
 - Existing `core/rewiring/multiscale.py`, `training/base_trainer.py`, named-state
   loader and BF16 stochastic-rounding module. The latter does not preserve
   sub-ULP updates already lost in FP32 and is not reimplemented here.
+
+Final scope and measured outcomes: [2026-10-25 audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md).

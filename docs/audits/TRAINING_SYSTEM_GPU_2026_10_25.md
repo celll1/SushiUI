@@ -73,7 +73,7 @@ native/hybridのclipped gradients・全model weights・optimizer state・running
 - 初期の検証側wrapper未作成、checkpoint hookの位置引数、Qwen3のempty-only batchを修正。
   clip校正がwarmup内だった試行も中断してpost-warmupで再計測した。失敗・中断の履歴を保持した。
 
-GPU検証とmain統合後に、元設定での本番再開と実更新・942状態復元を確認する。現段階では復旧完了ではない。
+元のstep70128の本番weight/optimizer・CNN eps1e-10を含む全設定で一度だけ再開を受理した。実更新・942状態復元の確認は進行中であり、現段階では復旧完了ではない。
 
 ## 保持と運用
 

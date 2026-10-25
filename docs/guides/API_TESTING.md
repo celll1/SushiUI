@@ -87,3 +87,9 @@ explicitly authorized run stopped across the implementation/verification cycle.
 Complete the batch, then resume once under the original settings and confirm
 finite actual updates and complete optimizer restoration. Do not send another
 start after an accepted or unknown request without diagnosing its outcome.
+
+
+Choose follow-up timing from the current phase, observed work/rate and comparable
+job durations. Schedule near predicted completion, adjust the estimate as the
+phase changes, and back off if nothing actionable changed. Do not use a fixed
+five-minute interval as the generic waiting policy; minimize redundant checks.

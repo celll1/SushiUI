@@ -154,7 +154,10 @@ RGBA image layers, not video; the training registry has 19 handlers.
   polling and progress-only messages. If scheduling is available and authorized,
   save the process/output identifiers, completion criteria, recovery steps and
   remaining permissions; register and verify a follow-up near the expected
-  completion time, then return the turn. Report completion, failure or required
+  completion time, then return the turn. Estimate that time from the current
+  phase, observed progress/rate and comparable job history; do not default to a
+  fixed five-minute check. Update the estimate or back off when evidence changes,
+  and minimize checks that cannot lead to action. Report completion, failure or required
   input, and stop the follow-up when finished. Preserve any promised production
   resume and never describe scheduled work as already completed.
 

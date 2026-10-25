@@ -81,7 +81,9 @@ def run(args):
     assert config['timestep_sampling']['distribution']=='uniform' and config['timestep_sampling']['min_timestep']==0 and config['timestep_sampling']['max_timestep']==1
     assert config['max_grad_norm']==1 and config['cfg_uncond_drop_rate']==.1 and config['optimizer']=='adamw8bit'
     assert config['guidance_loss_weight']==config['reconstruction_loss_weight']==0
-    components=load_anima_components(checkpoint,companion_path=production['model']['name_or_path'],device='cpu',dit_dtype=torch.float32)
+    assert production['dtype']=={'weight':'fp32','training':'bf16','vae':'fp32','save':'fp32'}
+    components=load_anima_components(checkpoint,companion_path=production['model']['name_or_path'],device='cpu',
+        dit_dtype=torch.float32,te_dtype=torch.float32,vae_dtype=torch.float32)
     model,vae,te=(components[k] for k in ('transformer','vae','text_encoder'))
     source_spec=copy.deepcopy(model._residual_unet_spec)
     initial={k:v.detach().cpu() for k,v in model.state_dict().items()}
@@ -94,7 +96,7 @@ def run(args):
     model.requires_grad_(False)
     for n in owned:named[n].requires_grad_(True)
     receipt['optimizer_groups']=[{k:v for k,v in group.items() if k!='params'}|{'parameters':len(group['params'])} for group in payload['param_groups']]
-    receipt['precision']=dict(weights=sorted({str(p.dtype) for p in model.parameters()}),training_inputs='BF16',autocast='BF16')
+    receipt['precision']=dict(weights=sorted({str(p.dtype) for p in model.parameters()}),training_inputs='BF16',autocast='BF16',text_encoder=str(next(te.parameters()).dtype),vae=str(next(vae.parameters()).dtype))
     # Encode the same admitted source pixels and captions once, before the arms.
     quality_prompts=[
         'a scenic mountain lake at sunrise, pine forest, detailed landscape, no people',
@@ -104,6 +106,7 @@ def run(args):
     if args.reuse_encoded is not None:
         previous=json.loads((args.reuse_encoded.parent/'receipt.json').read_text(encoding='utf-8'))
         assert previous['source_step']==protected['step']
+        assert previous['precision']==receipt['precision'],'Encoded component precision mismatch'
         assert previous['fixture_sha256']==hashlib.sha256((args.evidence/'general-dataset-manifest-sanitized.json').read_bytes()).hexdigest()
         encoded=torch.load(args.reuse_encoded,map_location='cpu',weights_only=True)
         assert encoded['quality_prompts']==quality_prompts
@@ -310,6 +313,7 @@ def run(args):
                     else:assert live[key]==value,('scalar roundtrip',name,key)
                 restored_records+=1
         profile['saved_optimizer_roundtrip']={'restored':restored_records,'fresh':0,'moments_bitwise_equal':True}
+        del live,norm
         del restored_trainer,restored_opt;gc.collect();torch.cuda.empty_cache()
         weights={k:v.detach().cpu().contiguous() for k,v in model.state_dict().items()}
         assert all(torch.isfinite(v).all() for v in weights.values() if v.is_floating_point())

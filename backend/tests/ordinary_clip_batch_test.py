@@ -62,7 +62,7 @@ def test_batch_alias_guard_retains_the_sequential_path():
     params = [torch.nn.Parameter(torch.ones(7)) for _ in range(2)]
     storage = torch.ones(14)
     for i, param in enumerate(params): param.grad = storage[i:i+7]
-    clipper = module.FusedGradClipper(8.)
+    clipper = module.FusedGradClipper(8., warmup_steps=2)
     acc = FusedGradNormAccumulator(keep_raw_norms=True); acc.enabled=True; acc._ordinary_finite=True
     for param in params:
         clipper.clip(param); acc.record(param)

@@ -334,6 +334,8 @@ def main():
             state={name:tensor.detach().cpu().contiguous() for name,tensor in owners[0].transformer.state_dict().items()}
             save_file(state,str(out/'trained-final.safetensors'));del state
             receipt['saved_final_sha256']=file_hash(out/'trained-final.safetensors')
+            torch.save(owners[0].optimizer.state_dict(),out/'trained-final.optimizer.pt')
+            receipt['saved_optimizer_sha256']=file_hash(out/'trained-final.optimizer.pt')
         if args.compare_final:
             from safetensors import safe_open
             total=differing=0;square_sum=0.;maximum=0.;changed=[]
@@ -350,6 +352,23 @@ def main():
                         changed.append(dict(name=name,max_abs=local,elements=unequal))
             receipt['numeric_comparison']=dict(max_abs=maximum,rms=(square_sum/max(1,total))**.5,
                 elements=total,differing_elements=differing,changed_tensors=len(changed),largest=sorted(changed,key=lambda r:-r['max_abs'])[:12])
+            reference_optimizer=torch.load(args.compare_final.with_suffix('.optimizer.pt'),map_location='cpu',weights_only=True,mmap=True)
+            current_optimizer=owners[0].optimizer.state_dict()
+            assert current_optimizer['param_groups']==reference_optimizer['param_groups']
+            assert current_optimizer['state'].keys()==reference_optimizer['state'].keys()
+            maximum=square_sum=0.;total=differing=0
+            for key,state in current_optimizer['state'].items():
+                old_state=reference_optimizer['state'][key];assert state.keys()==old_state.keys()
+                for name,value in state.items():
+                    old=old_state[name]
+                    if not isinstance(value,torch.Tensor):assert value==old;continue
+                    new=value.detach().cpu();assert new.shape==old.shape and new.dtype==old.dtype
+                    if name=='step':assert torch.equal(new,old)
+                    delta=new.double()-old.double()
+                    maximum=max(maximum,float(delta.abs().max()));square_sum+=float(delta.square().sum())
+                    total+=new.numel();differing+=int((new!=old).sum())
+            receipt['optimizer_numeric_comparison']=dict(max_abs=maximum,rms=(square_sum/max(1,total))**.5,
+                elements=total,differing_elements=differing,param_groups_exact=True,steps_exact=True)
     else:assert receipt.get('metadata_boundary_reached') and receipt.get('dataset_items')==154304
     receipt['startup_events']=rows
     # Process exit also releases driver/library allocations; retain allocator counters here.

@@ -13,3 +13,7 @@ All probe training writes target isolated output. Training DB writes are stubbed
 The separately authorized 5.18 GiB cleanup uses the exact fresh manifest, preserves external files by hash and archives build source/config/log/images before deletion. Do not broaden that authorization to new GPU outputs or protected production weights.
 
 The initial subset pair has identical inputs/RNG and forward losses but different final hashes. Calibrate with bounded baseline/candidate/baseline subset repeats in the same stopped window. Save one final model as a reference, compare every tensor numerically, require maximum absolute error <= max(1e-7, twice old/old error) and RMS <= max(1e-9, twice old/old RMS), and retain all results. These checks do not claim bitwise CUDA trajectories. Serialization/comparison occurs after the startup timer ends.
+
+## Completed acceptance
+
+The fixed four cases and three numerical calibration cases passed. Original production resumed once with its full dataset/config/sample and named optimizer, then produced finite actual updates. Source/main integration, timing scopes, VRAM and numerical limits are recorded in the [GPU audit](../audits/TRAINING_STARTUP_GPU_2026_10_25.md). No probe configuration or learned probe payload was adopted in production.

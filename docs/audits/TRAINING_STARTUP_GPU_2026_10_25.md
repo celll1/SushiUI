@@ -21,15 +21,35 @@ spanはinclusiveで、dataset/caption等の親子を合計しない。Animaのmo
 
 ## 同値性と失敗履歴
 
-開始weights/942 named optimizer・入力/RNG・予測/reconstruction loss・件数は一致。独立CUDA backward後の最終hashは異なったため旧/新/旧の全tensor比較を追加した。新旧最大差 5.58793545e-08、旧旧最大差 7.26431608e-08、新旧RMS 6.47234798e-11、旧旧RMS 6.43960823e-11。事前基準max 1.45286322e-07 / RMS 1e-09以内。全trajectoryのbitwise一致や長期品質改善は主張しない。
+開始weights/942 named optimizer・入力/RNG・予測/reconstruction loss・件数は一致。独立CUDA backward後の最終weight/optimizer hashは異なったため旧/新/旧の全model weight tensor比較を追加した。新旧最大差 5.58793545e-08、旧旧最大差 7.26431608e-08、新旧RMS 6.47234798e-11、旧旧RMS 6.43960823e-11。事前基準max 1.45286322e-07 / RMS 1e-09以内。最終optimizer momentsの全数値一致や全trajectoryのbitwise一致、長期品質改善は主張しない。初回旧subsetの手動first-update lossにはpredictionとreconstructionの単純和を記録した誤りがあり、初回対照は別記の各loss成分で判定した。後続数値3ケースは正しい重み付きlossを記録する。
 
 最初のfull-metadata probeは隔離output名のため元sidecarを見つけられず、厳密epsilon再開guardで停止した。guardは維持し、検証ownerの参照だけを保護した元state/optimizerへ修正してfresh出力で再試験した。全失敗ログ・設定・sourceと再試験をlocalに保持。subsetでagentがreadする8画像は実行時のAPI rating:generalとexact pathを再確認。全metadataケースは未admit画像のpixel前で終了した。
 
 ## main・本番復旧
 
-本番復旧はまだ実施していない。全gate後に元設定で一度だけ再開し、実更新を確認する。
+元step 71865から再開し、step 71900、有限loss 0.16669598を確認。942 named optimizer restored / 0 fresh、CNN eps=1e-10 / 194 FP32 tensors、元params/sample/YAML完全一致。完全な元datasetでの実更新である。
 
-最終CPU回帰250件、変更backend全5moduleとAPIの実importが成功し、CUDA未初期化を確認。censusは19architecture/414defaults/24featureで再生成・照合成功。先行frontend型検査/build成功後にfrontend変更なし。workerだけの変更でAPI/default変更なし、backend restart不要。最新mainの並行commitとowner frontend/.package_hashを保持し、CPU/実import・direct-file worker・census/link/source確認後にff-only統合する。追加GPU行列やprobe設定の本番採用は行わない。
+実本番の処理別計時・first updateは公開JSONの `original_production_resume.startup` を参照。検証プローブの診断hash時間を含む値とは区別する。
+
+実本番のworker開始から最初の成功optimizer更新まで **444.017秒（7.40分）**。元の完全なデータでの一回の実測であり、旧実装の同条件first-update対照やcold/warmの反復比較ではない。
+
+| 本番の処理 | 時間(s) |
+|---|---:|
+| dataset_metadata | 49.249 |
+| dataset_query | 7.115 |
+| caption_processing | 40.960 |
+| trainer_construct | 12.580 |
+| concept_count_preview | 225.880 |
+| concept_execution_plan | 17.874 |
+| optimizer_restore | 2.590 |
+| text_swap_prefill | 19.836 |
+| latent_swap_prefill | 91.468 |
+
+親子spanはinclusiveで重複する。imports/config readyまで8.10秒。text/latent prefillには重み・optimizerのresidency移動と復帰を含み、純粋なencoder kernelだけの時間ではない。
+
+本番初期化中のwhole-driver VRAM観測ピークは GPU0: 25,255 MiB。3秒間隔のsampleであり、display/backend/backgroundを含む。旧実装とのallocator peak比較には前述の専用subsetを用い、本番値からVRAM削減率を算出しない。
+
+最終CPU回帰250件、変更backend全5moduleとAPIの実importが成功し、CUDA未初期化を確認。censusは19architecture/414defaults/24featureで再生成・照合成功。先行frontend型検査/build成功後にfrontend変更なし。workerだけの変更でAPI/default変更なし、backend restart不要。main `2ac5b3fe706d94532e979b7123016eb976cddbce`へff-only統合し、owner frontend/.package_hashのbytesを保持。実mainとdirect-file workerのpy_compile/実import・CUDA未初期化を確認した。最終復旧receiptの追記差分はdocsのみ。追加GPU行列やprobe設定の本番採用は行わない。
 
 ## 保管・削除
 

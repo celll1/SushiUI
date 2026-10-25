@@ -40,6 +40,7 @@ def main():
         main,te,te2=models
         opts=[torch.optim.AdamW([main.weight],lr=.001),torch.optim.AdamW([main.bias],lr=.001),
               torch.optim.AdamW(te2.parameters(),lr=.001)]
+        parameter_ids={id(parameter) for model in (main,te2) for parameter in model.parameters()}
         for opt in opts:
             for group in opt.param_groups:
                 for parameter in group['params']:parameter.grad=torch.ones_like(parameter)
@@ -92,13 +93,17 @@ def main():
             assert old_device==new_device
             torch.testing.assert_close(old,new,rtol=0,atol=0)
         assert next(main.parameters()).device==device
+        assert {id(parameter) for model in (main,te2) for parameter in model.parameters()}==parameter_ids
         expected_text=device if trained else torch.device('cpu')
         assert next(te2.parameters()).device==expected_text
         for opt in opts:
+            previous=[parameter.detach().cpu().clone() for group in opt.param_groups for parameter in group['params']]
             for group in opt.param_groups:
                 for parameter in group['params']:parameter.grad=torch.ones_like(parameter)
             opt.step()
             assert all(torch.isfinite(p).all() for group in opt.param_groups for p in group['params'])
+            assert all(not torch.equal(old,parameter.detach().cpu()) for old,parameter in zip(previous,
+                [parameter for group in opt.param_groups for parameter in group['params']]))
         return dict(text_swap=text,trained_te2=trained,failure=failure,state_exact=True,next_update_finite=True)
     result=dict(complete=False,execute=args.execute,scope='Synthetic SDXL paired-encoder ownership; not official SDXL quality or speed',cases=[])
     for text,trained in [(True,False),(False,True)]:

@@ -14,6 +14,7 @@ def summarize(lines):
     ready = update = None
     events = 0
     workloads = []
+    cache_events = []
     for number, line in enumerate(lines, 1):
         if PREFIX not in line:
             continue
@@ -28,9 +29,11 @@ def summarize(lines):
             update = row
         elif row['event'] == 'workload':
             workloads.append(dict(phase=row['phase'], **row['workload']))
+        elif row['event'] == 'cache':
+            cache_events.append(dict(phase=row['phase'],kind=row['kind'],status=row['status']))
         elif row['event'] == 'end':
             phases[row['phase']].append(row)
-    return dict(events=events, worker_ready=ready, first_optimizer_update=update, workloads=workloads,
+    return dict(events=events, worker_ready=ready, first_optimizer_update=update, workloads=workloads, cache_events=cache_events,
         duration_scope='Inclusive host wall/process CPU seconds; nested phases overlap; no CUDA synchronization',
         phases={phase:dict(calls=len(rows), wall_s=sum(row['wall_s'] for row in rows),
             process_cpu_s=sum(row['process_cpu_s'] for row in rows),

@@ -17365,9 +17365,13 @@ class BaseTrainer(ABC):
                     return self._moss_concept_resolution.counts(plan_seed)
                 fixed_geometry = (self.crop_planner is None and (bucket_manager is None
                     or bucket_manager.multi_resolution_mode == "max"))
-                return count_concept_epochs(_prepare_concept_preview, _preview_epochs,
-                    batch_size, concept_config, plan_seed, reuse_geometry=fixed_geometry,
-                    packing_starts=self._concept_packing_starts)
+                from core.training.concept_plan_cache import cached_counts
+                def _compute_preview():
+                    return count_concept_epochs(_prepare_concept_preview, _preview_epochs,
+                        batch_size, concept_config, plan_seed, reuse_geometry=fixed_geometry,
+                        packing_starts=self._concept_packing_starts)
+                return cached_counts(self, _preview_pairs, batch_size, concept_config,
+                    plan_seed, _preview_epochs, bucket_manager, _compute_preview)
             _preview_counts = _preview_concept_counts(self._concept_order_seed)
             if self.crop_planner is not None:
                 self.crop_planner._batches_per_epoch = _preview_counts
@@ -18801,9 +18805,10 @@ class BaseTrainer(ABC):
                                 _item.update(_info)
                                 if (_item["bucket_width"], _item["bucket_height"]) not in self._unfittable_buckets:
                                     _concept_items.append((_item, _dataset))
-                        concept_plan = build_concept_batch_plan(
-                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                            packing_start_batch=self._concept_packing_starts.get(epoch, 0))
+                        from core.training.concept_plan_cache import cached_epoch_plan
+                        concept_plan = cached_epoch_plan(
+                            self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                            packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
                         batches = concept_plan.batches
                     elif self.is_iris_3b and priority_config and priority_config.entries:
                         from core.training.priority_training import build_bucketed_priority_epoch
@@ -18902,9 +18907,10 @@ class BaseTrainer(ABC):
                                           if ((pair[0].get("bucket_width") or pair[0].get("width"),
                                                pair[0].get("bucket_height") or pair[0].get("height"))
                                               not in self._unfittable_buckets)]
-                        concept_plan = build_concept_batch_plan(
-                            _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                            packing_start_batch=self._concept_packing_starts.get(epoch, 0))
+                        from core.training.concept_plan_cache import cached_epoch_plan
+                        concept_plan = cached_epoch_plan(
+                            self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                            packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
                         batches = concept_plan.batches
                     elif priority_config and priority_config.entries:
                         priority_items, normal_items = classify_items(_image_all_items, priority_config)

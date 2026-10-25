@@ -46,6 +46,8 @@ def test_actual_encode_profile_pixels_rng_and_patch_restoration(tmp_path,monkeyp
     values=[]
     with PrefillProfiles() as profiles:
         profiles.validate(args,ROOT);receipt={};profiles.bind(args,ROOT,bt,receipt,torch)
+        from core.training.concept_plan_cache import _suppressed
+        assert _suppressed.get() and receipt['planning_cache_suppressed']
         assert receipt['baseline_binding']['ref']==BASELINE
         if profile=='baseline':
             method=inspect.unwrap(bt.BaseTrainer.encode_caption)
@@ -63,6 +65,7 @@ def test_actual_encode_profile_pixels_rng_and_patch_restoration(tmp_path,monkeyp
         assert enabled==(profile in ('baseline','decode','combined'))
         assert calls==([] if profile=='baseline' else [profile in ('key','combined')])
         assert receipt['profile_flags']['host_key']==(profile in ('key','combined'))
+    assert not _suppressed.get()
     assert (bt.BaseTrainer.train,bt.BaseTrainer.encode_image,bt.prepared_input_key_allowed,prefill_images.file_prefill_eligible)==original
     for first,second in zip(values[0],values[1]):
         if isinstance(first,torch.Tensor):assert torch.equal(first,second)
@@ -166,7 +169,7 @@ def fixture():
         if label in ('micro','ownership'):
             row.update(allocated_after=0,reserved_after=0,cases=[dict(exact=True,state_exact=True,next_update_finite=True)]*(5 if label=='micro' else 6))
         else:
-            row.update(profile=profile,measurement=measurement,baseline_binding=dict(ref=BASELINE,
+            row.update(profile=profile,measurement=measurement,planning_cache_suppressed=True,baseline_binding=dict(ref=BASELINE,
                 methods={name:'a'*64 for name in support.METHODS},encoder_reuse_sha256='b'*64),source_step=42,
                 profile_flags=dict(baseline=profile=='baseline',decode=profile in ('decode','combined'),host_key=profile in ('key','combined'),workload=profile!='baseline'),
                 runtime_source_sha256=dict(source='abc'),evidence_identity=dict(protected='123'),
@@ -198,7 +201,7 @@ def test_collector_keeps_diagnostic_and_quiet_results_separate():
     assert 'not used for speed adoption' in markdown(result)
 
 
-@pytest.mark.parametrize('failure',['dry','missing','duplicate','source','state','encoding','rng','loss','nan','numeric','unchecked','quiet','no-calibration','log','epsilon','memory','flags','order','binding','actual-use','admission'])
+@pytest.mark.parametrize('failure',['dry','missing','duplicate','source','state','encoding','rng','loss','nan','numeric','unchecked','quiet','no-calibration','log','epsilon','memory','flags','order','binding','actual-use','admission','planning-cache'])
 def test_collector_rejects_unproved_acceptance(failure):
     batch,receipts,logs=fixture();new=receipts['diagnostic-combined']
     if failure=='dry':batch['execute']=False
@@ -224,6 +227,7 @@ def test_collector_rejects_unproved_acceptance(failure):
             if 'baseline_binding' in receipt:receipt['baseline_binding']['methods']={}
     elif failure=='actual-use':new['startup_events'][1]['workload']['counts']['vae_host_fingerprints']=0
     elif failure=='admission':new['image_admission'][0]['rating']='sensitive'
+    elif failure=='planning-cache':new.pop('planning_cache_suppressed')
     with pytest.raises(ValueError):collect(batch,receipts,logs)
 
 

@@ -59,4 +59,28 @@ def test_report_aggregates_inclusive_spans_and_marks_missing_proof():
     row='##SUSHI_STARTUP## {"phase":"concept_count_preview","event":"end","wall_s":2.5,"process_cpu_s":2.0,"outcome":"completed"}\n'
     result=module.summarize([row,row])
     assert result['phases']['concept_count_preview']==dict(calls=2,wall_s=5.0,process_cpu_s=4.0,failed_or_cancelled=0)
+    result=module.summarize(['##SUSHI_STARTUP## {"phase":"concept_plan_cache","event":"cache","kind":"counts","status":"hit"}'])
+    assert result['cache_events']==[dict(phase='concept_plan_cache',kind='counts',status='hit')]
     with pytest.raises(ValueError,match='line 1'):module.summarize(['##SUSHI_STARTUP## broken'])
+
+
+def test_real_trainer_preview_persists_only_verified_seed_counts(tmp_path,monkeypatch):
+    from core.training import concept_batch_order as order
+    calls=[];original=order.count_concept_epochs
+    def count(*args,**kwargs):calls.append(1);return original(*args,**kwargs)
+    monkeypatch.setattr(order,'count_concept_epochs',count)
+    pairs=fixture(count=32);config=ConceptOrderConfig.parse(dict(enabled=True,batch_multiplier=3,min_items_per_concept=1))
+    manager=BucketManager([512]);trainer=SimpleNamespace(output_dir=tmp_path,crop_planner=None,
+        _unfittable_buckets=set(),_concept_packing_starts={},_moss_crop_curriculum=None,_moss_concept_resolution=None)
+    tree=ast.parse((Path(__file__).parents[1]/'core/training/base_trainer.py').read_text(encoding='utf-8'))
+    functions=[next(node for node in ast.walk(tree) if isinstance(node,ast.FunctionDef) and node.name==name)
+        for name in ('_prepare_concept_preview','_preview_concept_counts')]
+    namespace=dict(self=trainer,_preview_pairs=pairs,bucket_manager=manager,base_resolutions=[512],
+        _preview_epochs=range(3),concept_config=config,batch_size=4,_moss_online_concept=False,
+        count_concept_epochs=count,timed_startup=timed_startup)
+    exec(compile(ast.fix_missing_locations(ast.Module(body=functions,type_ignores=[])),'trainer-preview','exec'),namespace)
+    random.seed(19);state=random.getstate();preview=namespace['_preview_concept_counts']
+    first=preview(185);assert preview(185)==first and calls==[1]
+    preview(186);assert len(calls)==2 and random.getstate()==state
+    # A later provisional seed never authorizes replacing the restored seed.
+    assert preview(185)==first and len(calls)==2

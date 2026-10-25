@@ -117,6 +117,8 @@ class PrefillProfiles:
 
     def bind(self,args,root,bt,receipt,torch):
         from core.training import prefill_images
+        from core.training.concept_plan_cache import suppressed
+        self.stack.enter_context(suppressed())
         self.torch=torch;self.execute=args.execute
         functions,evidence=baseline_methods(root,args.baseline,bt)
         if args.profile=='baseline':
@@ -128,8 +130,9 @@ class PrefillProfiles:
                 self.patch(bt,'prepared_input_key_allowed',lambda *a:False)
         paths=('backend/core/training/base_trainer.py','backend/core/training/encoder_reuse.py',
             'backend/core/training/prefill_images.py','backend/core/training/prefill_metrics.py',
-            'tools/prefill_probe_support.py','tools/probe_prefill_gpu.py','tools/probe_training_startup_gpu.py')
-        receipt.update(profile=args.profile,measurement=args.measurement,baseline_binding=evidence,
+            'tools/prefill_probe_support.py','tools/probe_prefill_gpu.py','tools/probe_training_startup_gpu.py',
+            'backend/core/training/concept_plan_cache.py')
+        receipt.update(profile=args.profile,measurement=args.measurement,baseline_binding=evidence,planning_cache_suppressed=True,
             detailed_payload_checks=args.measurement=='diagnostic',
             profile_flags=dict(baseline=args.profile=='baseline',decode=args.profile in ('decode','combined'),
                 host_key=args.profile in ('key','combined'),workload=args.profile!='baseline'),

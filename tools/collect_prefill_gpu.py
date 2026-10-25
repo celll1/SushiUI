@@ -60,6 +60,7 @@ def collect(batch,receipts,logs):
             else:require(all(case['state_exact'] and case['next_update_finite'] for case in receipt['cases']),'Ownership state/update failed')
             continue
         require(receipt['profile']==row['profile'] and receipt['measurement']==row['measurement'],'Profile receipt mismatch')
+        require(receipt.get('planning_cache_suppressed') is True,'Planning cache contaminated prefill attribution')
         profile=row['profile']
         require(receipt['profile_flags']==dict(baseline=profile=='baseline',decode=profile in ('decode','combined'),
             host_key=profile in ('key','combined'),workload=profile!='baseline'),'Wrong profile switches')

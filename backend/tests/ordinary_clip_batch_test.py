@@ -1,5 +1,4 @@
 """Exact batch algebra on CPU; the CUDA guard itself is tested unchanged."""
-import copy
 import inspect
 import textwrap
 from types import SimpleNamespace
@@ -54,3 +53,20 @@ def test_batch_guard_rejects_cpu_unverified_cache_and_monitor():
     acc._ordinary_finite=True
     assert not old.clip_many([p],owner)
     assert old.clip_many([],owner)
+
+
+def test_batch_alias_guard_retains_the_sequential_path():
+    namespace = dict(vars(module))
+    source = textwrap.dedent(inspect.getsource(module.FusedGradClipper.clip_many))
+    exec(compile(source.replace("device.type != 'cuda'", "device.type != 'cpu'"), '<cpu-alias-guard>', 'exec'), namespace)
+    params = [torch.nn.Parameter(torch.ones(7)) for _ in range(2)]
+    storage = torch.ones(14)
+    for i, param in enumerate(params): param.grad = storage[i:i+7]
+    clipper = module.FusedGradClipper(8.)
+    acc = FusedGradNormAccumulator(keep_raw_norms=True); acc.enabled=True; acc._ordinary_finite=True
+    for param in params:
+        clipper.clip(param); acc.record(param)
+    owner=SimpleNamespace(); attach_grad_norm_accumulator(owner,acc)
+    before=storage.clone()
+    assert not namespace['clip_many'](clipper,params,owner)
+    assert torch.equal(before,storage)

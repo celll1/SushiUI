@@ -206,6 +206,9 @@ class FusedGradClipper:
                 p.grad.device != device or p.grad.layout != torch.strided
                 or id(p) not in self._scale for p in params):
             return False
+        if (any(self._scale[id(p)].device != device for p in params)
+                or len({p.grad.untyped_storage().data_ptr() for p in params}) != len(params)):
+            return False
         seen = [self._seen.get(id(p), 0) + 1 for p in params]
         phases = {count > self.warmup_steps for count in seen}
         if len(phases) != 1:

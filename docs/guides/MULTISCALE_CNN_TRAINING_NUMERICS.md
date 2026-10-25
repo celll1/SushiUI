@@ -60,7 +60,7 @@ residual elements, but that alone does not establish a useful production change.
 Anima receives the bounded real-checkpoint CUDA experiment. MOSS shares the
 validated grouping logic and CPU scope tests, but has no model-weight GPU or
 long-run quality acceptance from this audit. Null remains the default regardless
-of short smoke results. No epsilon change is applied to production run185.
+of short smoke results. That diagnostic did not apply an epsilon change to production run185; the later matched acceptance is recorded below.
 
 See the [plan](../decisions/RUN185_CNN_TRAINING_NUMERICS_PLAN.md). Bounded numerical acceptance and actual original production restoration are recorded in the dated audit below.
 
@@ -78,8 +78,8 @@ movement results, not image-quality gains or full-parameter long-run acceptance.
 
 CPU activation replay also found coarse projection RMS114 versus conv1.338 and
 time projection.089 before norm2. Rescaling coarse inputs in a diagnostic
-increased input gradients94-96x, but changes the forward function and is not
-shipped. The epsilon override preserves the forward contract while addressing
+increased input gradients94-96x, but changes the forward function and was not
+shipped by that diagnostic. The epsilon override preserves the forward contract while addressing
 epsilon domination and some FP32 update rounding.
 
 Named optimizer state and an identical-recorded-gradient replay round-trip
@@ -87,4 +87,15 @@ bitwise. Fresh GPU backward gradients did not: the observed relative L2 range
 was5.38-9.30%, and the dominant kernel is unisolated. Do not claim deterministic
 fresh-gradient continuation. The original production run was restored with its
 own settings and942 named states/0 fresh; the audit records actual new steps.
-The branch remains unmerged and the option remains null by default.
+At the time of that audit the branch was unmerged. The option remains null by default; later publication and selection follow below.
+
+## Later matched full-model comparison
+
+The [four-arm acceptance](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md) supersedes the earlier diagnostic's
+publication status: main now includes both optional controls. It compares all942
+production trainables from step63724,64general fit/16trial-holdout images and
+128updates per condition, plus24 canonical generated PNGs. Run185 selects
+**epsilon** and resumes original weights/moments, with real new
+updates verified. See [scale/epsilon semantics](CNN_SCALE_EPSILON_OPTIONS.md).
+The earlier causal and rounding limits still apply; there is no general
+long-term or official MOSS quality approval.

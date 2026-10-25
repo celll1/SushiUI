@@ -1,7 +1,9 @@
 # Multiscale CNN coarse-scale and epsilon options
 
-Status: branch implementation and CPU contracts; matched full-model GPU
-quality comparison and production selection are separate acceptance gates.
+Status: implemented and published in main. CPU190, frontend87 contracts,
+type-check and isolated production build pass. The matched Anima GPU comparison
+completed four128-update arms and24 canonical generated images; MOSS remains
+CPU-only for this acceptance.
 See [comparison plan](../decisions/CNN_SCALE_EPSILON_COMPARISON_PLAN.md) and
 [previous numerics audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md).
 
@@ -11,6 +13,9 @@ These options target Anima/MOSS pooled2x2 coarse DiT + retained fine CNN
 (`rewiring_multiscale` / `FineResNet`). The ordinary hybrid down/up/local
 `LocalCorrection` CNNs and native full-resolution transformer have no such
 coarse/fine/time sum, so a coarse override is refused for those graphs.
+The epsilon mechanism itself does not mathematically require pooling or U-Net.
+Its shipped scope is restricted to verified FineResNet ownership and named-state
+continuation; other CNNs require their own evidence before enabling it.
 This is a property of the installed topology, not just the architecture name
 or the presence of any Conv2d. MOSS shares CPU tests; run185 GPU evidence does
 not constitute official-weight MOSS quality acceptance.
@@ -63,3 +68,20 @@ trial chooses a bounded conservative profile, not universal optimality.
 Original source weights/moments are retained for production resumption; probe
 trained weights are never adopted. Record intended-only option changes and
 prove real new production updates after942 named states/0fresh restoration.
+
+## Matched run185 acceptance (2026-10-25)
+
+See the [measured audit](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md) for paired loss intervals, update movement,
+clipping/VRAM, blind image inspection, failure history and exact source hashes.
+The selected profile is **epsilon**:
+`multiscale_optimizer_epsilon=1e-10`,
+`multiscale_coarse_scale=null`.
+CNN eps=1e-10のみを保守的に採用する。現状比の評価lossは-0.300%（画像単位paired95%区間-0.482〜-0.121%）で事前の+1%非劣性基準を満たし、norm1の変更要素0→1867/4096、入力convのΔRMSは約87倍となった。loss/gradient/weights/momentsは有限で持続的な新規clip増加を認めない。生成は構図が変わるが、限定した4主題で新規崩壊や主題脱落は認めず、美的品質の向上は証明していない。併用のepsのみ比loss差-0.089%の区間は0を含み、生成品質の明確な追加利益もないため、forwardを変えるscaleは本番へ追加しない。128更新・general限定1024subset・固定4promptに基づく選択であり普遍的な最適性を主張しない。
+
+Run185 resumes the original step63724 checkpoint and optimizer, with only those
+selected option values changed. Actual step63726, finite
+loss and942 named states restored/0fresh are verified. Probe-trained weights,
+probe data and sampler settings are not adopted. Both global defaults remain
+null. This is a bounded production selection, not a guarantee of long-run or
+population-wide quality superiority. Browser interaction was not part of these
+static/API checks.

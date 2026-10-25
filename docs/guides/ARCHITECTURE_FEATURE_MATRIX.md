@@ -66,27 +66,20 @@ Anima native and saved residual/hybrid U-Net generation expose opt-in CFG batchi
 ConvRot shared Linear/adapter/QKV/frozen-forward callers preserve existing architecture admission and native CUDA priority. Compatible selected Triton gains independent expanded launch tuning; no new mutable INT8 training capability. [Implementation and GPU scope](CONVROT_GEMM_TUNING.md).
 
 
-## Multiscale CNN training numerics (2026-10-25 branch)
+## Multiscale CNN training numerics (2026-10-25)
 
-| Architecture | Shared implementation | Acceptance |
+| Architecture / graph | Shared implementation and boundary | Acceptance |
 |---|---|---|
-| Anima | `training/multiscale_optimizer.py`; FP32 Full CNN epsilon only | CPU contracts plus real-checkpoint CNN194-only CUDA updates and named-state replay; long-run quality unverified. |
-| MOSS-Image | Same ownership-based group split because it uses the same multiscale module | CPU scope/refusal contracts only; no official-weight CUDA acceptance here. |
-| Other architectures | Refused: no supported installed multiscale CNN full-training port | No implicit global optimizer change. |
+| Anima pooled2x2 coarse DiT + retained fine CNN | Nullable CNN epsilon ownership split and persisted coarse contribution scale, Full AdamW/8bit, no swap/groups; either residual or hybrid U-Net topology | CPU190 and UI87/type/build; same full942 trainables/moments, four128-update arms,24 canonical PNGs and original run185 resumed with selected epsilon. |
+| MOSS-Image pooled multiscale CNN | Same FineResNet, scalar validation/installer and parameter-ID ownership; native conditioning/package ports remain separate | Shared CPU scope/refusal/reload evidence. No official-weight MOSS GPU/quality acceptance from this Anima trial. |
+| Ordinary local/refiner/boundary CNNs and other architectures | Refused: no coarse/fine sum for scale; epsilon ownership/state continuation is not validated there | No blanket CNN or global optimizer change. |
 
-The nullable override is experimental and defaultnull. No forward/weight-key
-change and no production run185 adoption. See the
-[implementation contract](MULTISCALE_CNN_TRAINING_NUMERICS.md) and
-[bounded audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md). This section
-describes the dedicated branch, not publication into the running main service.
-
-
-### CNN coarse-scale / epsilon comparison branch
-
-Anima/MOSS pooled multiscale CNN Full training has nullable explicit
-`multiscale_optimizer_epsilon` and `multiscale_coarse_scale` options on the
-comparison branch. Ordinary local/refiner CNNs are excluded. Coarse scale is
-saved in topology metadata and shared by training/generation; epsilon changes
-only its owned optimizer groups. CPU contracts are implemented; matched full
-run185 GPU quality/selection and production adoption remain a separate gate.
-See [scope and shared-component rationale](CNN_SCALE_EPSILON_OPTIONS.md).
+Both options defaultnull. Legacy omitted scale is1; an explicit nonunit value
+changes the forward and is restored from topology during generation. Epsilon
+affects only CNN optimizer dynamics. Saved metadata, named-state fail-closed
+guards and inherited nonunit scales are covered by CPU contracts.
+The [implementation contract](CNN_SCALE_EPSILON_OPTIONS.md) explains shared versus
+native ownership. The [four-arm audit](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md) records limits and actual
+step63726 restoration; the [earlier diagnostic audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md)
+remains historical CNN194-only evidence. These short trials do not establish
+long-run image-quality superiority or deterministic fresh CUDA backward.

@@ -32,6 +32,7 @@ machine-local working material.
 | [docs/guides/ADD_A_MODEL_ARCHITECTURE.md](ADD_A_MODEL_ARCHITECTURE.md) | Architecture integration checklist. |
 | [docs/guides/API_TESTING.md](API_TESTING.md) | Safe API verification procedures. |
 | [docs/guides/ANIMA_PARTITION_TRAINING_DESIGN.md](ANIMA_PARTITION_TRAINING_DESIGN.md) | Anima partition/global-summary training with residual U-Net and target-native VAE IO, artifact tests and DRAM investigation. |
+| [docs/audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md) | Matched current/epsilon/coarse/combined Full training, canonical image quality, conservative selection and actual run185 restoration. |
 | [docs/audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md) | CNN input-scale/epsilon/rounding diagnosis, bounded CUDA updates, replay limits and original run185 restoration. |
 | [docs/guides/MULTISCALE_CNN_TRAINING_NUMERICS.md](MULTISCALE_CNN_TRAINING_NUMERICS.md) | Scoped opt-in FP32 CNN epsilon, optimizer ownership, named continuation, UI/YAML and acceptance limits. |
 | [docs/guides/HYBRID_UNET_SSDIT.md](HYBRID_UNET_SSDIT.md) | Internal hybrid U-Net ssDiT graph/module foundation and its current integration boundary. |

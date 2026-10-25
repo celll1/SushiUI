@@ -8,7 +8,7 @@ schedule. Continue run185 during implementation/CPU checks, then use one GPU
 window. Select a production profile only from measured stability and image
 quality, not parameter movement alone. Preserve original resume evidence and
 confirm real production updates after resumption. This branch builds on
-`6b212af4a` (previous epsilon implementation; not yet in main).
+`6b212af4a` (previous epsilon implementation; not yet in main when this plan was committed).
 
 ## Scope and shared component decision
 
@@ -136,3 +136,20 @@ epsilon-only over a forward-changing scale profile when it corrects the
 observed update disappearance. If no candidate has that supported benefit,
 retain current. This selects a conservative short-trial profile, not a global
 or long-term optimum. Do not adopt any candidate's trained weights.
+
+## Execution record
+
+Plan committed before implementation as `caea6b9f3`. Completed CPU190 and UI87,
+type-check/build, four128-update full-model arms at1024 and canonical reload
+quality24PNGs at1472x896/40steps/CFG3.5. Formal training uses code`340a51d2b`;
+canonical recovery uses`dcb5e608d`. All harness failures, precision supersession,
+metadata packaging correction and original general-filter incident are retained
+in the [audit](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md). Failed/partial trials are excluded from adoption.
+The valid8 source quality images were hash/recipe checked rather than repeated.
+
+Selected **epsilon**, with only the selected explicit options
+applied to original step63724 source weights/moments. Actual step
+**63726**, finite loss,942restored/0fresh and unchanged
+sample/unrelated configuration are verified. Global defaults remainnull;
+long-run convergence, all production aspect buckets and MOSS official-weight
+GPU quality remain outside this bounded acceptance.

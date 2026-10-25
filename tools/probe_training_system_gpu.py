@@ -280,7 +280,7 @@ def ltx(args, receipt, progress):
     inner.requires_grad_(False)
     adapter=Ltx2LoRAAdapter(SimpleNamespace(transformer=inner,config={}),4,6,torch.float32)
     layers={}; count=adapter.apply_lora_to_unet(layers); assert count>0
-    owner=SimpleNamespace(is_ltx2=True,transformer=inner,transformer_original=inner,tread_config=None,blockskip_config=None,log_prefix='[CUDA LTX]')
+    owner=SimpleNamespace(is_ltx2=True,transformer=inner,transformer_original=inner,tread_config=dict(drop_ratio=.5,start_block=0,end_block=2),blockskip_config=None,log_prefix='[CUDA LTX]')
     setup_wrapper(owner); wrapper=owner.ltx2_block_loop_wrapper
     params=[p for p in inner.parameters() if p.requires_grad]
     assert params and len(params)==count*2

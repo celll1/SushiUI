@@ -20,6 +20,10 @@ machine-local working material.
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
 | [docs/guides/CONCEPT_PREFILL_STARTUP.md](CONCEPT_PREFILL_STARTUP.md) | Exact classification reuse and coordinated initial prefill; shared/native owners, CPU/CUDA evidence and remaining optimization risks. |
+| [docs/guides/PRODUCTION_PREFILL_ANALYSIS.md](PRODUCTION_PREFILL_ANALYSIS.md) | Production workload differences, bounded CPU decode/input fingerprint candidates, shared/native ownership and limits. |
+| [docs/decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md](../decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md) | Committed plan and completed CPU-stage scope without production interruption. |
+| [docs/audits/PRODUCTION_PREFILL_CPU_2026_10_25.md](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md) | Retained-log diagnosis, CPU parity/timing, running-production invariants and 12.03 GiB cleanup evidence. |
+| [docs/decisions/PRODUCTION_PREFILL_GPU_QUEUE.md](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md) | Seven proposed CUDA gates plus conditional old/old calibration; complete baseline overlay and recovery requirements. |
 | [docs/audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md) | CPU timings, parity, running production invariants and the authorized comparison-reference cleanup. |
 | [docs/decisions/CONCEPT_PREFILL_GPU_QUEUE.md](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md) | Seven grouped CUDA gates plus one conditional repeat; admission and original-production recovery requirements. |
 | [docs/audits/CONCEPT_PREFILL_GPU_2026_10_25.md](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md) | Grouped concept/prefill GPU speed, memory, numerical bounds, main integration and production recovery. |

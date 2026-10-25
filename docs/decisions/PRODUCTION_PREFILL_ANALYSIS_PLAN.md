@@ -20,3 +20,18 @@ Measure CPU hashing and decode overlap separately with explicit synthetic fixtur
 ## Authorized cleanup
 
 Delete only the two previously proposed derived numerical references (~12.03GiB), after fresh resolved-path/SHA/process/dependency checks. Preserve every other setting/source/log/image/cache/receipt and protected production source. Record exact bytes and preservation hashes in ignored local evidence and refresh the shared inventory. Any new derived CPU outputs require a separate future deletion authorization.
+
+## CPU stage completed
+
+Plan commit `ff26db4b7` precedes implementation `110b07207` and text-timing
+completion `8b0ed61a7`. The final CPU stage
+passed 377 regression tests and 65 focused tests (overlapping), including 12
+comparisons against the actual baseline `encode_image`. Real imports left CUDA
+uninitialized. Synthetic decode timing is a CPU-only result. The authorized two
+reference files were deleted with 68 other files preserved by hash; production
+continued with unchanged params/sample/YAML and CNN epsilon 1e-10.
+
+See the [implementation ownership](../guides/PRODUCTION_PREFILL_ANALYSIS.md),
+[CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md) and
+[finite GPU queue](PRODUCTION_PREFILL_GPU_QUEUE.md). No GPU test, production
+pause, server restart or main merge was performed in this stage.

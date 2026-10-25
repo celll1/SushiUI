@@ -96,3 +96,14 @@ long-run image-quality superiority or deterministic fresh CUDA backward.
 ordinary CUDA clipのscalar batchと正確なnorm再利用は共通BaseTrainer経路の改善。
 fused/monitor/CPU/host/alias/cold/mixed phaseは元経路を保持し、YuE2専用loopや
 standalone VAE/Tagger/Style/Captionerへ同じ最適化を適用したとは扱わない。
+
+## Production prefill CPU candidate (2026-10-25)
+
+The [production-prefill ownership specification](PRODUCTION_PREFILL_ANALYSIS.md)
+records shared initial-file decode and workload summaries, with synchronous
+online/video/reference/native fallbacks. Exact-upload FP32 input fingerprints
+are limited to Anima/SD1.5/SDXL/Flux2 handlers that pass the staged tensor to the
+codec; PIL-rebuilding and other paths retain actual-pixel hashing. This is a
+separate-branch CPU candidate, not main or all-architecture GPU acceptance.
+The [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md) and
+[grouped GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md) define the bounds.

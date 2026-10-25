@@ -129,7 +129,7 @@ def anima(args, receipt, progress):
     vae.cpu(); del pixels, pixel, latent; gc.collect(); torch.cuda.empty_cache()
     te.cuda().eval().requires_grad_(False)
     conditions = []
-    prompts = [row['caption'] for row in manifest['records']] + ['']
+    prompts = [row['caption'] for row in manifest['records']] + ['', manifest['records'][0]['caption']]
     for start in range(0, len(prompts), 2):
         with torch.no_grad():
             rows = encode_prompts_batched(te, parts['tokenizer'], parts['t5_tokenizer'], prompts[start:start+2], device='cuda')

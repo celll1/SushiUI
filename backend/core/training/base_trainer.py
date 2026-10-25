@@ -19267,7 +19267,7 @@ class BaseTrainer(ABC):
                 with initial_prefill_residency(self,
                         text=swap_buffer is not None and text_encoding_mode == "swap_onthefly",
                         vae=latent_encoding_mode == "swap_onthefly") as _initial_prefill_shared:
-                    from core.training.prefill_metrics import prefill_workload, prefill_work, prefill_image
+                    from core.training.prefill_metrics import prefill_workload, prefill_work, prefill_image, prefill_count
                     # Pre-fill swap buffer for first interval (swap_onthefly only —
                     # cpu_prefetch's worker drains lazily via the queue).
                     if swap_buffer is not None and text_encoding_mode == "swap_onthefly":
@@ -19298,20 +19298,23 @@ class BaseTrainer(ABC):
 
                                 caption = item.get("caption", "")
                                 image_path = item["image_path"]
-                                if self.is_moss_image and use_reference_images:
-                                    from core.models.moss_image.reference_buffer import encode
-                                    embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
-                                else:
-                                    embeddings, auxiliary_data = self.encode_caption(
-                                        caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                                    )
+                                prefill_count("text_requests")
+                                with prefill_work("text_encoding"):
+                                    if self.is_moss_image and use_reference_images:
+                                        from core.models.moss_image.reference_buffer import encode
+                                        embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                                    else:
+                                        embeddings, auxiliary_data = self.encode_caption(
+                                            caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                        )
                                 # Store CPU latents by logical source identity.
                                 # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
-                                swap_buffer[text_buffer_key(item)] = (
-                                    embeddings.cpu(),
-                                    self._aux_to_cpu(auxiliary_data),
-                                    caption,  # String (CPU memory, minimal overhead)
-                                )
+                                with prefill_work("text_result_to_cpu"):
+                                    swap_buffer[text_buffer_key(item)] = (
+                                        embeddings.cpu(),
+                                        self._aux_to_cpu(auxiliary_data),
+                                        caption,  # String (CPU memory, minimal overhead)
+                                    )
 
                                 if progress_callback and idx % 10 == 0:
                                     progress_callback(

@@ -14042,7 +14042,7 @@
     "backend/core/training/arch/yue2.py": "ea6035b58a8cd9b349fe7fd92a0b0f4c3af126a8352b26063b9ee53c0c3c8c71",
     "backend/core/training/arch/zimage.py": "9807e643611f68f7e806e0d3ec5adb583742c162bdae9bab4715154f2968c1d3",
     "backend/core/training/audio_loader.py": "ac3ca00819aecaba03b230a11f4fae2d5b0e42315b66f57d84fd61754e009c96",
-    "backend/core/training/base_trainer.py": "e0ee61438dd86e9d3648e29f6a23be681eccd5a16138aef4df93947a0160acfb",
+    "backend/core/training/base_trainer.py": "467b155f082bdd5637e9a33b61e628ed15fc41673911256021e656c001a3fa3c",
     "backend/core/training/block_dropout.py": "b11678d363493a659f6b0803585196b1baf55fb31983fd86dd38e942dc4ff6c7",
     "backend/core/training/bucketing.py": "76f1e47629101caf81247b0f0bfe2d1a148de3014b5d9a8fe3e261db268bc682",
     "backend/core/training/caption_processor.py": "04e4c1741c473710fcfb029603295aeb8cff4badeb26e77e61560ed534ef852d",

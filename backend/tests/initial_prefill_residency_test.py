@@ -1,5 +1,6 @@
 """Execute the real shared startup prefill block with synthetic pixels and CPU tensors."""
 import ast
+import json
 from contextlib import nullcontext
 from copy import deepcopy
 from pathlib import Path
@@ -12,6 +13,7 @@ import torch
 from core.training import optimizer_residency as residency
 from core.training.sample_occurrence import source_identity,text_buffer_key
 from core.training.startup_timing import startup_stage
+from core.training import startup_timing
 
 
 class Moment:
@@ -68,6 +70,28 @@ def test_initial_wiring_preserves_payload_rng_and_restores_owned_state(monkeypat
         torch=torch,tqdm=lambda values,**kwargs:values,text_buffer_key=text_buffer_key,source_identity=source_identity,
         Image=SimpleNamespace(open=lambda path:Image.new('RGB',(32,32))),log_reuse=lambda owner:None)
     exec(prefill_block(),namespace)
+    rows=[];token=startup_timing._active.set(startup_timing.StartupTiming(emit=rows.append))
+    try:
+        _assert_prefill_result(namespace,items,events,text,vae,failure)
+    finally:
+        startup_timing._active.reset(token)
+    workloads={row['phase']:row['workload'] for line in rows
+        if (row:=json.loads(line.split(' ',1)[1]))['event']=='workload'}
+    if text:
+        data=workloads['text_swap_prefill'];requests=1 if failure=='text' else 4
+        assert data['counts']['text_requests']==requests
+        assert data['operations']['text_encoding']['calls']==requests
+        assert data['operations'].get('text_result_to_cpu',{}).get('calls',0)==(0 if failure=='text' else 4)
+    else:assert 'text_swap_prefill' not in workloads
+    if text or vae:
+        assert events.count(('main_model','cpu'))==events.count(('main_model','gpu'))==1
+        assert events.count(('moment','cpu'))==events.count(('moment','cuda:0'))==1
+        assert state['moment'].device==torch.device('cuda:0')
+    else:assert not events
+    assert state['step'].item()==71 and not torch.cuda.is_initialized()
+
+
+def _assert_prefill_result(namespace,items,events,text,vae,failure):
     torch.manual_seed(1185);initial=torch.get_rng_state()
     if failure is None:
         text_buffer,latent_buffer=namespace['invoke']()
@@ -88,12 +112,6 @@ def test_initial_wiring_preserves_payload_rng_and_restores_owned_state(monkeypat
         assert events.count(('encode','latent'))==(4 if vae else 0)
     else:
         with pytest.raises(KeyboardInterrupt if failure=='cancel' else ValueError):namespace['invoke']()
-    if text or vae:
-        assert events.count(('main_model','cpu'))==events.count(('main_model','gpu'))==1
-        assert events.count(('moment','cpu'))==events.count(('moment','cuda:0'))==1
-        assert state['moment'].device==torch.device('cuda:0')
-    else:assert not events
-    assert state['step'].item()==71 and not torch.cuda.is_initialized()
 
 
 def test_cpu_adamw_moments_and_next_update_are_unchanged():

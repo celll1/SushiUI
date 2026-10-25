@@ -21,8 +21,8 @@ The accepted full production restart took 444.017 seconds. Inclusive spans inclu
 
 ## CPU stage completed
 
-The exact classification/multiplier improvements and coordinated initial residency are implemented and CPU-verified. Measurements, parity, production continuity and cleanup evidence are in the [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md). Shared/native ownership and further opportunities are in the [implementation guide](../guides/CONCEPT_PREFILL_STARTUP.md); physical acceptance remains in the [GPU queue](CONCEPT_PREFILL_GPU_QUEUE.md).
+The exact classification/multiplier improvements and coordinated initial residency are implemented and CPU-verified. Measurements, parity, production continuity and cleanup evidence are in the [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md). Shared/native ownership and further opportunities are in the [implementation guide](../guides/CONCEPT_PREFILL_STARTUP.md); the separately authorized physical acceptance is tracked in the [GPU queue](CONCEPT_PREFILL_GPU_QUEUE.md).
 
 ## Follow-up GPU stage
 
-The owner separately authorized one grouped pause window, original-setting recovery and safe latest-main integration. Seven physical cases plus one conditional old/old repeat passed, with the invalid text disk-cache probe corrected under the existing concept guard. Measurements, remaining recovery gates and eventual production evidence are in the [GPU audit](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md).
+The owner separately authorized one grouped pause window, original-setting recovery and safe latest-main integration. Seven physical cases plus one conditional old/old repeat passed, with the invalid text disk-cache probe corrected under the existing concept guard. Main integration and original full-production restoration passed through finite step 73006, 942 named states / 0 fresh and unchanged settings including persisted CNN epsilon 1e-10. Measurements, numerical limits and the 325.797-second first actual update are in the [GPU audit](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md).

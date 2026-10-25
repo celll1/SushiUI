@@ -33,9 +33,11 @@ text-onlyはlatentを専用disk cacheへ分離し、latent-onlyはper-exposure t
 
 ## mainと本番復旧
 
-本番の元設定での再開・実更新確認はこの時点で未完了。subsetの更新を本番復旧とは扱わない。
+元step **72982** のcheckpoint/optimizerから一度だけ再開し、元の全データで **step 73006**、有限loss 0.10799740を確認。942 named state restored / 0 fresh、CNN eps=1e-10・194 FP32 tensors、元params/sample/YAML完全一致。worker開始から最初の実optimizer更新は **325.797s**。元設定はYAMLにも保持され、probe設定や重みは採用していない。
 
-GPU段階ではCPU受入済みbackend3file以降の数値演算・API/default/frontendは追加変更なし。CPU343件・81条件の完全plan/state/RNG比較に加え、実constructor事前検査と6条件の新probe CPU確認、変更backendのpy_compile/実importとdirect-file worker確認が成功した。最新mainの履歴とowner変更を保持し、受入後だけff-only統合する。backend再起動は不要。
+本番のconcept preview計2回は **71.440s**、連続prefill親spanは **148.169s**（子text 20.405s、latent 123.691s）。全driver sampled peakは **26024 MiB**。先行の本番復旧は別checkpoint/開始位置から444.017s、prefill合計111.304sだった。今回は本番prefill自体が長く、対象画像・bucket・cache条件を固定した対照ではないため、本番prefillの高速化率は算出しない。8件同条件の45.01%短縮を本番全体へ外挿せず、実際の全体325.797sを別の観測値として扱う。
+
+GPU段階ではCPU受入済みbackend3file以降の数値演算・API/default/frontendは追加変更なし。CPU343件・81条件の完全plan/state/RNG比較に加え、実constructor事前検査と6条件の新probe CPU確認、変更backendのpy_compile/実importとdirect-file worker確認が成功した。最新mainへ `f16d4d994` でff-only統合し、owner変更を保持した。backend再起動は不要。
 
 承認済みCPU派生checkpoint/moment **161ファイル / 125,419,431 logical bytes（約0.12GiB）を削除**。fresh dry-run後、設定/source/log/画像/入力モデル等467ファイルを前後SHAで保持した。新しいGPU比較用weights/momentsと保護本番sourceは削除していない。
 

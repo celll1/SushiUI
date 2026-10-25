@@ -1,6 +1,6 @@
 # Concept preview / prefill implementation
 
-The grouped CUDA gates passed on run185's Hybrid U-Net/CNN structure. Main integration and full-production recovery are the remaining publication gates. See the [GPU audit](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md), [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md), [initial plan](../decisions/CONCEPT_PREFILL_STARTUP_PLAN.md) and [finite GPU queue](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md).
+The grouped CUDA gates passed on run185's Hybrid U-Net/CNN structure and were integrated into main. Original full-production recovery reached step 73006 with finite updates, 942 named states restored / 0 fresh, CNN epsilon 1e-10 / 194 FP32 tensors and identical params/sample/YAML. First production update took 325.797 seconds. See the [GPU audit](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md), [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md), [initial plan](../decisions/CONCEPT_PREFILL_STARTUP_PLAN.md) and [finite GPU queue](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md).
 
 | Component | Shared owner or individual path | Reason / contract |
 |---|---|---|
@@ -27,3 +27,5 @@ The new scope changes residency lifetime, not the VAE/text math, item order, CPU
 - **Repeated-source prefill:** latent buffers retain the last sample for a source, but every encode can advance posterior RNG. Removing duplicate encodes without preserving the complete RNG stream is unsafe. Existing posterior-parameter reuse already removes eligible frozen codec work while retaining sampling.
 
 The GPU comparison measured concept previews at 173.934→56.600 seconds and combined eight-item prefill at 10.143→5.578 seconds. Main-model/state transfers fell from two round trips to one; peak allocated/reserved memory in the main comparison stayed 20.709/21.141 GiB. Inputs, encoded payloads, RNG and loss components matched. Learned weight differences stayed within calibrated old/old CUDA variation. AdamW8bit raw storage comparisons do not establish dequantized moment error or bitwise trajectory equality. Synthetic paired-encoder ownership gates cover shared success/cancel/error restoration, including resident trained TE2 in latent-only mode; they do not establish official SDXL quality or speed. Details and limits remain in the GPU audit.
+
+The actual full-production prefill took 148.169 seconds at the resumed position; the earlier restart's prefill was 111.304 seconds at a different checkpoint/batch. These are separate observations with different images/buckets/cache conditions. The matched-subset speedup is not a claim that every production prefill became faster.

@@ -6,10 +6,61 @@ from hashlib import sha256
 import inspect
 import json
 import threading
+import weakref
 from types import SimpleNamespace
 
 import torch
 from diffusers.models.autoencoders.vae import DiagonalGaussianDistribution
+from .prefill_metrics import prefill_count, prefill_work
+
+
+def _pixel_digest(pixels):
+    cpu = pixels.detach().contiguous().cpu()
+    return sha256(cpu.view(torch.uint8).numpy().tobytes()).digest()
+
+
+class _UploadedInputFingerprint:
+    def __init__(self, pixels, digest):
+        self.source = weakref.ref(pixels)
+        self.version = pixels._version
+        self.digest = digest
+
+    def for_pixels(self, pixels):
+        source = self.source()
+        if source is None:
+            return None
+        try:
+            # Singleton frame views preserve byte order; other transforms rehash actual pixels.
+            geometry = lambda value: tuple((size, stride) for size, stride in zip(value.shape, value.stride()) if size != 1)
+            if (source._version == pixels._version == self.version
+                    and source.device == pixels.device and source.dtype == pixels.dtype
+                    and source.data_ptr() == pixels.data_ptr() and geometry(source) == geometry(pixels)):
+                return self.digest
+        except RuntimeError:
+            pass
+        return None
+
+
+def stage_vae_input(pixels, *, device, dtype, cache_key=False):
+    digest = None
+    if (cache_key and torch.device(device).type == 'cuda' and pixels.device.type == 'cpu'
+            and pixels.dtype == dtype == torch.float32 and not pixels.requires_grad):
+        with prefill_work('vae_host_input_digest'):
+            digest = _pixel_digest(pixels)
+    with prefill_work('image_to_vae'):
+        uploaded = pixels.to(device=device, dtype=dtype)
+    fingerprint = None
+    if digest is not None:
+        try:
+            fingerprint = _UploadedInputFingerprint(uploaded, digest)
+        except RuntimeError:
+            pass
+    return uploaded, fingerprint
+
+
+def prepared_input_key_allowed(owner):
+    # These handlers pass the prepared tensor to encode; PIL-native processors rebuild it.
+    return getattr(getattr(owner, 'arch', None), 'name', None) in {'anima', 'sd15', 'sdxl', 'flux2'}
 
 
 def tree(value, transform):
@@ -122,7 +173,7 @@ def producer_identity(module):
 
 
 @contextmanager
-def reuse_vae_posterior(owner, vae):
+def reuse_vae_posterior(owner, vae, *, input_fingerprint=None):
     """Wrap the raw codec, preserving native posterior sampling and normalization."""
     if getattr(owner, "_latent_encoding_mode", None) != "swap_onthefly":
         yield
@@ -133,7 +184,8 @@ def reuse_vae_posterior(owner, vae):
         vae = vae.inner
     if isinstance(vae, SDXLVAEWrapper):
         vae = vae.vae
-    identity = producer_identity(vae)
+    with prefill_work('vae_producer_identity'):
+        identity = producer_identity(vae)
     if identity is None:
         yield
         return
@@ -143,21 +195,35 @@ def reuse_vae_posterior(owner, vae):
     local_encode = vae.__dict__.get("encode")
 
     def cached(pixels, *args, **kwargs):
-        if args or kwargs or producer_identity(vae) != identity:
+        if args or kwargs:
             return encode(pixels, *args, **kwargs)
-        cpu = pixels.detach().contiguous().cpu()
-        digest = sha256(cpu.view(torch.uint8).numpy().tobytes()).digest()
-        key = ("posterior", identity, autocast_identity(pixels.device), tuple(cpu.shape), str(cpu.dtype), digest)
-        del cpu
-        saved = cache.get(key)
+        with prefill_work('vae_producer_identity'):
+            current_identity = producer_identity(vae)
+        if current_identity != identity:
+            return encode(pixels, *args, **kwargs)
+        with prefill_work('vae_input_digest'):
+            digest = input_fingerprint.for_pixels(pixels) if input_fingerprint is not None else None
+            if digest is None:
+                prefill_count('vae_actual_pixel_digests')
+                digest = _pixel_digest(pixels)
+            else:
+                prefill_count('vae_host_fingerprints')
+        key = ("posterior", identity, autocast_identity(pixels.device), tuple(pixels.shape), str(pixels.dtype), digest)
+        with prefill_work('vae_cache_lookup'):
+            saved = cache.get(key)
         if saved is not None:
-            posterior = DiagonalGaussianDistribution(saved["parameters"].to(pixels.device, copy=True),
-                deterministic=saved["deterministic"])
+            prefill_count('vae_cache_hits')
+            with prefill_work('vae_cached_posterior_copy'):
+                posterior = DiagonalGaussianDistribution(saved["parameters"].to(pixels.device, copy=True),
+                    deterministic=saved["deterministic"])
             return SimpleNamespace(latent_dist=posterior)
-        result = encode(pixels)
+        prefill_count('vae_cache_misses')
+        with prefill_work('vae_raw_encode'):
+            result = encode(pixels)
         posterior = getattr(result, "latent_dist", None)
         if type(posterior) is DiagonalGaussianDistribution:
-            cache.put(key, {"parameters": posterior.parameters, "deterministic": posterior.deterministic})
+            with prefill_work('vae_cache_store'):
+                cache.put(key, {"parameters": posterior.parameters, "deterministic": posterior.deterministic})
         return result
 
     vae.encode = cached

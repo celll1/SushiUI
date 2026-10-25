@@ -51,7 +51,9 @@ from core.training.debug_decode_residency import DebugDecodeRestorationError
 from core.training.sample_occurrence import text_buffer_key, occurrence_batches, source_identity
 from core.training.encoder_reuse import (
     reuse_vae_posterior, reuse_caption_encoding, reuse_caption_batch, log_reuse,
+    stage_vae_input, prepared_input_key_allowed,
 )
+from core.training.prefill_metrics import prefill_work, prefill_clock, prefill_since
 from core.training import training_sample_rpc as sample_rpc
 from core.training.lr_schedules import (
     LR_SCHEDULER_NAMES,
@@ -10795,6 +10797,7 @@ class BaseTrainer(ABC):
         """
         from core.training.image_preprocessing import prepare_training_image
 
+        _preprocess_started = prefill_clock()
         image = prepare_training_image(
             image, preserve_alpha=(getattr(self, "is_qwen_image_21", False)
                                    or getattr(self, "is_ming_image_01", False))
@@ -10937,6 +10940,7 @@ class BaseTrainer(ABC):
         image_array = (image_array - 0.5) * 2.0
 
         image_tensor = torch.from_numpy(image_array).permute(2, 0, 1).unsqueeze(0)
+        prefill_since("image_preprocessing", _preprocess_started)
 
         # minit2i is dispatched BEFORE the shared VAE staging below: pixel-space has
         # no VAE, so ``next(self.vae.parameters())`` must not run. Its handler is
@@ -10957,7 +10961,10 @@ class BaseTrainer(ABC):
                   f"the trainer device is {self.device}. This is extremely slow (GPU idle). "
                   f"The VAE should be on GPU during encoding. (logged once)")
         # Match VAE dtype to prevent type mismatch errors
-        image_tensor = image_tensor.to(device=vae_device, dtype=self.vae_dtype)
+        image_tensor, _input_fingerprint = stage_vae_input(
+            image_tensor, device=vae_device, dtype=self.vae_dtype,
+            cache_key=(getattr(self, "_latent_encoding_mode", None) == "swap_onthefly"
+                       and prepared_input_key_allowed(self)))
 
         # DEBUG: Log preprocessing
         debug_preprocessing = False  # Set to True to debug latent encoding
@@ -10974,7 +10981,8 @@ class BaseTrainer(ABC):
         # encode_image call sites (cache pre-encode / train loop / sampling) run
         # post-__init__, so self.arch is always bound here.
         from core.training.vae_encode_memory import bounded_image_encode
-        with torch.no_grad(), bounded_image_encode(self, self.vae, image_tensor), reuse_vae_posterior(self, self.vae):
+        with torch.no_grad(), bounded_image_encode(self, self.vae, image_tensor), reuse_vae_posterior(
+                self, self.vae, input_fingerprint=_input_fingerprint), prefill_work("vae_dispatch_and_sampling"):
             latents = self.arch.vae_encode(
                 self, image_tensor, image=image, width=width, height=height,
                 vae_device=vae_device, debug_preprocessing=debug_preprocessing,
@@ -10984,7 +10992,8 @@ class BaseTrainer(ABC):
         del image_tensor
 
         # Convert to training dtype and move to CPU immediately to free VRAM
-        latents = latents.to(dtype=self.training_dtype, device='cpu')
+        with prefill_work('latent_to_cpu'):
+            latents = latents.to(dtype=self.training_dtype, device='cpu')
 
         # DEBUG: Log final latents after dtype conversion
         if debug_preprocessing:
@@ -19258,6 +19267,7 @@ class BaseTrainer(ABC):
                 with initial_prefill_residency(self,
                         text=swap_buffer is not None and text_encoding_mode == "swap_onthefly",
                         vae=latent_encoding_mode == "swap_onthefly") as _initial_prefill_shared:
+                    from core.training.prefill_metrics import prefill_workload, prefill_work, prefill_image
                     # Pre-fill swap buffer for first interval (swap_onthefly only —
                     # cpu_prefetch's worker drains lazily via the queue).
                     if swap_buffer is not None and text_encoding_mode == "swap_onthefly":
@@ -19270,7 +19280,7 @@ class BaseTrainer(ABC):
                             )
 
                         from core.training.optimizer_residency import encoder_refill_residency
-                        with startup_stage("text_swap_prefill"), (nullcontext() if _initial_prefill_shared else encoder_refill_residency(self, text=True, vae=False)):
+                        with startup_stage("text_swap_prefill"), prefill_workload("text_swap_prefill"), (nullcontext() if _initial_prefill_shared else encoder_refill_residency(self, text=True, vae=False)):
                             self.move_text_encoder_to_gpu()
                             if (_cfg_null_rate and self.arch.cfg_null_stage == "caption"
                                     and getattr(self, "_cfg_null_blank_encoding", None) is None):
@@ -19324,7 +19334,7 @@ class BaseTrainer(ABC):
 
                     # Pre-fill latent swap buffer for first interval
                     if latent_swap_buffer is not None:
-                        with startup_stage("latent_swap_prefill"):
+                        with startup_stage("latent_swap_prefill"), prefill_workload("latent_swap_prefill"):
                             print(f"{self.log_prefix} Pre-filling latent swap buffer for first {latent_encoding_swap_interval} steps...")
                             if self.debug_vram:
                                 _vramdiag("prefill_start")
@@ -19370,61 +19380,65 @@ class BaseTrainer(ABC):
                                 buffer_items = []
                                 for buffer_batch in batches[:latent_encoding_swap_interval]:
                                     buffer_items.extend(buffer_batch)
-                                for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding latents")):
-                                    # Abort promptly on user stop (raises KeyboardInterrupt; the
-                                    # finally below restores the training stack to the GPU).
-                                    self._check_stop_requested()
+                                from core.training.prefill_images import decoded_prefill_images, file_prefill_eligible
+                                with decoded_prefill_images(buffer_items, enabled=file_prefill_eligible(self, buffer_items),
+                                        loader=Image.open, check_stop=self._check_stop_requested) as _decoded_images:
+                                    for idx, ((item, dataset), _decoded_image) in enumerate(tqdm(_decoded_images, total=len(buffer_items), desc="Encoding latents")):
+                                        image_path = item["image_path"]
+                                        caption = item.get("caption", "")
+                                        width = item.get("width") or item.get("bucket_width")
+                                        height = item.get("height") or item.get("bucket_height")
 
-                                    image_path = item["image_path"]
-                                    caption = item.get("caption", "")
-                                    width = item.get("width") or item.get("bucket_width")
-                                    height = item.get("height") or item.get("bucket_height")
+                                        # LTX-2.3 video clip: item_type=="video" carries a .webm
+                                        # video_path (never a still image); encode a 5D clip
+                                        # latent via the LTX video VAE instead of Image.open.
+                                        if self._temporal_spec() is not None and item.get("item_type") == "video":
+                                            latent = self._encode_video_clip(item)
+                                            latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                            if self.debug_vram and idx % 50 == 0:
+                                                _vramdiag(f"prefill_item_{idx}")
+                                            if progress_callback and idx % 10 == 0:
+                                                progress_callback(
+                                                    phase="latent_cache",
+                                                    step=idx,
+                                                    total=len(buffer_items)
+                                                )
+                                            continue
 
-                                    # LTX-2.3 video clip: item_type=="video" carries a .webm
-                                    # video_path (never a still image); encode a 5D clip
-                                    # latent via the LTX video VAE instead of Image.open.
-                                    if self._temporal_spec() is not None and item.get("item_type") == "video":
-                                        latent = self._encode_video_clip(item)
-                                        latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                        _danb_b = item.get("_danbooru_image_bytes")
+                                        prefill_image(source_identity(item), width, height)
+                                        if _decoded_image is None:
+                                            with prefill_work("image_decode"):
+                                                image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
+                                                image.load()
+                                        else:
+                                            image = _decoded_image
+                                        latent = self.encode_image(
+                                            image=image,
+                                            target_width=width,
+                                            target_height=height,
+                                            bucket_strategy=bucket_strategy
+                                        )
+                                        # Logical source keys survive moving owned online media.
+                                        latent_swap_buffer[source_identity(item)] = (
+                                            latent.cpu(),
+                                            caption,  # String (CPU memory, minimal overhead)
+                                        )
+                                        if self.is_moss_image:
+                                            from core.models.moss_image.dynamic_crop import remember
+                                            remember(self,item)
+                                        if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
+                                            item["_danbooru_image_bytes"] = None
+
                                         if self.debug_vram and idx % 50 == 0:
                                             _vramdiag(f"prefill_item_{idx}")
+
                                         if progress_callback and idx % 10 == 0:
                                             progress_callback(
                                                 phase="latent_cache",
                                                 step=idx,
                                                 total=len(buffer_items)
                                             )
-                                        continue
-
-                                    _danb_b = item.get("_danbooru_image_bytes")
-                                    image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
-                                    image.load()
-                                    latent = self.encode_image(
-                                        image=image,
-                                        target_width=width,
-                                        target_height=height,
-                                        bucket_strategy=bucket_strategy
-                                    )
-                                    # Logical source keys survive moving owned online media.
-                                    latent_swap_buffer[source_identity(item)] = (
-                                        latent.cpu(),
-                                        caption,  # String (CPU memory, minimal overhead)
-                                    )
-                                    if self.is_moss_image:
-                                        from core.models.moss_image.dynamic_crop import remember
-                                        remember(self,item)
-                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
-                                        item["_danbooru_image_bytes"] = None
-
-                                    if self.debug_vram and idx % 50 == 0:
-                                        _vramdiag(f"prefill_item_{idx}")
-
-                                    if progress_callback and idx % 10 == 0:
-                                        progress_callback(
-                                            phase="latent_cache",
-                                            step=idx,
-                                            total=len(buffer_items)
-                                        )
 
                                 # Terminal tick: the loop ticks on idx % 10 from a last
                                 # index of len - 1, so the bar stalls short of 100%.

@@ -153,3 +153,9 @@ def test_probe_accepts_real_batched_encoder_per_item_contract():
     assert batched['prompt_embeds'].shape==(1,7,1024) and batched['t5_input_ids'].shape==(1,5)
     assert singleton_condition(batched)['prompt_embeds'] is batched['prompt_embeds']
     with pytest.raises(ValueError):singleton_condition(dict(batched,t5_input_ids=torch.zeros(2,5,dtype=torch.long)))
+
+def test_explicit_scale_is_logged_for_production_admission(capsys):
+    from core.models.anima.residual_unet import configure_training_topology
+    model,_=equipped()
+    configure_training_topology(model,{'training_method':'full','multiscale_coarse_scale':.01},resuming=True)
+    assert 'Multiscale coarse scale=0.01: 1 region(s)' in capsys.readouterr().out

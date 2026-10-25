@@ -209,4 +209,7 @@ def resolve_training_topology(model, config, architecture, validate_topology_ide
         restore_topology(model, resolved)
         config["dit_rewiring_mode"] = mode
         config["dit_rewiring_spec"] = resolved
+        if config.get('multiscale_coarse_scale') is not None:
+            print(f"[Training] Multiscale coarse scale={float(config['multiscale_coarse_scale']):g}: "
+                  f"{len(resolved['multiscale_regions'])} region(s); persisted in checkpoint topology")
     return resolved

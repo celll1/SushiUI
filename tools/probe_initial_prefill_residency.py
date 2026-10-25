@@ -105,6 +105,8 @@ def main():
         for failure in [None,'encode','cancel']:result['cases'].append(check(text,trained,failure))
     gc.collect()
     if args.execute:
+        from core.keep_hot import clear_blas_workspaces
+        result['blas_pool_cleared']=clear_blas_workspaces()
         torch.cuda.synchronize();torch.cuda.empty_cache()
         result['allocated_after']=torch.cuda.memory_allocated();result['reserved_after']=torch.cuda.memory_reserved()
         assert result['allocated_after']==result['reserved_after']==0

@@ -37,6 +37,7 @@ def main():
     parser.add_argument('--variant',choices=['baseline','candidate'],required=True)
     parser.add_argument('--baseline',default='a392d4d151c7be37c7057bafeda519c361b76d7e')
     parser.add_argument('--case',choices=['subset','full_metadata'],required=True)
+    parser.add_argument('--prefill',choices=['both','text','latent'],default='both')
     parser.add_argument('--save-final',action='store_true')
     parser.add_argument('--compare-final',type=Path)
     parser.add_argument('--execute',action='store_true')
@@ -71,8 +72,9 @@ def main():
     from utils.taglist_cache import taglist_cache
     initialize_tags=taglist_cache.initialize
     taglist_cache.initialize=lambda root_dir,enable_gelbooru=False:initialize_tags(str(args.owner_root),enable_gelbooru=enable_gelbooru)
-    rows=[];owners=[];diagnostic_s=0.;initial_hash=None;optimizer_initial_hash=None
+    rows=[];owners=[];diagnostic_s=0.;initial_hash=None;optimizer_initial_hash=None;phases=[]
     receipt=dict(complete=False,variant=args.variant,case=args.case,execute=args.execute,
+        prefill=args.prefill,transfers=[],encodings=[],
         source_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
         probe_source_sha256=file_hash(__file__),
         baseline=args.baseline,seed_draw=185010,
@@ -123,10 +125,17 @@ def main():
         exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'<committed-startup-baseline>','exec'),namespace)
         bt.BaseTrainer.train=namespace['train']
     original_timing=timing.StartupTiming.record
+    phase_diagnostics={}
     def record(self,phase,event,**fields):
         original_timing(self,phase,event,**fields)
+        if event=='begin':phase_diagnostics[phase]=diagnostic_s
+        elif event=='end':
+            fields['diagnostic_s']=diagnostic_s-phase_diagnostics.pop(phase,diagnostic_s)
+            fields['wall_without_diagnostics_s']=max(0.,fields.get('wall_s',0.)-fields['diagnostic_s'])
         row=dict(phase=phase,event=event,elapsed_s=time.perf_counter()-ENTRY_CLOCK[0],**fields)
         rows.append(row)
+        if event=='begin':phases.append(phase)
+        elif event=='end' and phases and phases[-1]==phase:phases.pop()
         if phase=='first_optimizer_update':
             receipt['first_update_elapsed_s']=row['elapsed_s'];receipt['first_update_loss']=fields['loss']
             save(out/'progress.json',receipt)
@@ -213,6 +222,25 @@ def main():
         if not args.execute:
             save(out/'preflight.json',dict(receipt,complete=True,cuda_initialized=torch.cuda.is_initialized()));raise Captured()
         owner=real_class(**kwargs);owners.append(owner)
+        for name in ('move_main_model_to_cpu','move_main_model_to_gpu',
+                     'move_text_encoder_to_cpu','move_text_encoder_to_gpu','move_vae_to_cpu','move_vae_to_gpu',
+                     '_relocate_main_model_optimizer_state','_relocate_text_encoder_optimizer_state'):
+            original=getattr(owner,name)
+            def transfer(*a,_call=original,_name=name,**kw):
+                started=time.perf_counter();result=_call(*a,**kw)
+                receipt['transfers'].append(dict(method=_name,phases=list(phases),wall_s=time.perf_counter()-started))
+                return result
+            setattr(owner,name,transfer)
+        for name in ('encode_caption','encode_image'):
+            original=getattr(owner,name)
+            def encode(*a,_call=original,_name=name,**kw):
+                before=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state()))
+                started=time.perf_counter();result=_call(*a,**kw)
+                receipt['encodings'].append(dict(method=_name,phases=list(phases),wall_s=time.perf_counter()-started,
+                    output_hash=diagnostic(tree_hash,result),rng_before=before,
+                    rng_after=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state()))))
+                return result
+            setattr(owner,name,encode)
         if args.case=='full_metadata':
             original_sidecar=owner._resume_sidecar_path
             def protected_sidecar(step,suffix):
@@ -251,7 +279,10 @@ def main():
         def execute_train(*a,**kw):
             kw.update(run_id=None,sample_every_n_steps=0,debug_latents=False,convergence_diagnostics_enable=False,
                       save_every_n_steps=0,update_total_steps_callback=lambda *a:None)
-            if args.case=='subset':kw.update(total_steps=2,resume_from_checkpoint=None,base_resolutions=[1024],text_encoding_swap_interval=2,latent_encoding_swap_interval=2)
+            if args.case=='subset':
+                kw.update(total_steps=2,resume_from_checkpoint=None,base_resolutions=[1024],text_encoding_swap_interval=2,latent_encoding_swap_interval=2)
+                if args.prefill=='text':kw['latent_encoding_mode']='pre_encoded_cache'
+                elif args.prefill=='latent':kw['text_encoding_mode']='pre_encoded_cache'
             return actual_train(*a,**kw)
         owner.train=execute_train
         return owner

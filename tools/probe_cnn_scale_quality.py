@@ -2,6 +2,7 @@
 import gc
 import hashlib
 import json
+import shutil
 from pathlib import Path
 import sys
 import time
@@ -55,12 +56,36 @@ def run(args):
         sampling={key:sampling[key] for key in ('width','height','sample_steps','guidance_scale','seed')},quality_prompts=prompts)
     def progress(**fields):
         receipt['progress']=fields;receipt['utc']=time.time();write(output/'receipt.json',receipt);print('CANONICAL_QUALITY',fields,flush=True)
+    reused={}
+    if args.reuse_source_quality is not None:
+        previous=json.loads((args.reuse_source_quality/'receipt.json').read_text(encoding='utf-8'))
+        for key in ('trial_receipt_sha256','prompt_length','text_encoder_dtype','vae_dtype','weight_dtype','sampling','quality_prompts'):
+            assert previous[key]==receipt[key],key
+        reused={p['label']:p for p in previous['profiles'] if p['label'] in ('source-current','source-coarse')}
+        assert len(reused)==2
+        for profile in reused.values():
+            assert len(profile['images'])==4 and profile['actual_native_checkpoint_loaded']
+            for item in profile['images']:
+                source=args.reuse_source_quality/item['file']
+                assert hashlib.sha256(source.read_bytes()).hexdigest()==item['sha256']
+                shutil.copyfile(source,output/source.name)
+                latent=source.with_name(source.stem+'-latent.pt')
+                value=torch.load(latent,map_location='cpu',weights_only=True)
+                assert torch.isfinite(value).all()
+                shutil.copyfile(latent,output/latent.name)
+                del value
+        receipt['reused_source_receipt_sha256']=hashlib.sha256((args.reuse_source_quality/'receipt.json').read_bytes()).hexdigest()
     vae.cuda()
     for label in ('source-current','source-coarse','current','epsilon','coarse','combined'):
         idle()
+        if label in reused:
+            if label=='source-current':del base
+            receipt['profiles'].append(dict(reused[label],reused_verified_images=True))
+            progress(label=label,complete=True,reused=True)
+            continue
         if label=='source-current':model=base;del base
         else:
-            path=original if label=='source-coarse' else str(args.trial/f'{label}.safetensors')
+            path=original if label=='source-coarse' else str((args.candidate_artifacts or args.trial)/f'{label}.safetensors')
             model=load_anima_dit(path,device='cpu',dtype=torch.float32)
         if label=='source-coarse':
             spec=override_coarse_scale(model._residual_unet_spec,dict(production['train'],training_method='full_finetune',multiscale_coarse_scale=.01))
@@ -94,6 +119,8 @@ if __name__=='__main__':
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
     for field in ('protected','production-config','trial','output'):parser.add_argument('--'+field,type=Path,required=True)
+    parser.add_argument('--candidate-artifacts',type=Path)
+    parser.add_argument('--reuse-source-quality',type=Path)
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args()
     if not args.execute:

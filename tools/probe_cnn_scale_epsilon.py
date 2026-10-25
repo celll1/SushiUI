@@ -49,6 +49,7 @@ def run(args):
     from core.models.anima.anima_loader import load_anima_components
     from core.models.anima.anima_pipeline_ops import encode_prompts_batched,vae_encode_image,vae_decode_latents,sample_txt2img
     from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
+    from core.models.anima.partition_global import metadata as global_metadata
     from core.models.anima.residual_unet import restore_topology,model_topology_metadata,native_config
     from core.attention import AttentionMode
     from core.models.anima.anima_attention import set_attention_backend
@@ -318,7 +319,7 @@ def run(args):
         weights={k:v.detach().cpu().contiguous() for k,v in model.state_dict().items()}
         assert all(torch.isfinite(v).all() for v in weights.values() if v.is_floating_point())
         save_file(weights,str(output/f'{label}.safetensors'),metadata=dict(transformer_config=canonical_json(native_config(model.config)),
-            **model_topology_metadata(model),comparison_probe_only='true',source_step=str(protected['step']),profile=label))
+            **model_topology_metadata(model),**global_metadata(model),comparison_probe_only='true',source_step=str(protected['step']),profile=label))
         del weights,state,final;gc.collect()
         profile['images']=generate(label)
         progress('profile_complete',label=label)

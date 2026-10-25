@@ -298,7 +298,7 @@ def ltx(args, receipt, progress):
         inner.enable_gradient_checkpointing() if checkpoint else inner.disable_gradient_checkpointing()
         wrapper.train();wrapper.attach_tread(dict(drop_ratio=.5,start_block=0,end_block=2) if routing else None)
         opt=torch.optim.AdamW(params,lr=1e-3);observed=[]
-        handles=[block.register_forward_pre_hook(lambda m,a,k:observed.append((k['hidden_states'].shape[1],k['audio_hidden_states'].shape[1])),with_kwargs=True) for block in inner.transformer_blocks]
+        handles=[block.register_forward_pre_hook(lambda m,a,k:observed.append(((k['hidden_states'] if 'hidden_states' in k else a[0]).shape[1],(k['audio_hidden_states'] if 'audio_hidden_states' in k else a[1]).shape[1])),with_kwargs=True) for block in inner.transformer_blocks]
         losses=[]
         for number in range(2):
             opt.zero_grad(set_to_none=True);video,audio=wrapper(**inputs)

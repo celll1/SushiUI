@@ -6,6 +6,17 @@ import torch
 
 
 @contextmanager
+def initial_prefill_residency(trainer, *, text, vae):
+    """Consecutive shared swap prefills need one main-model round trip."""
+    if text and vae:
+        from .startup_timing import startup_stage
+        with startup_stage("initial_encoder_prefill"), encoder_refill_residency(trainer, text=True, vae=True):
+            yield True
+    else:
+        yield False
+
+
+@contextmanager
 def park_optimizer_state(optimizers, parameters):
     """Park CUDA state for selected parameters, then restore its original devices."""
     owned = {id(parameter) for parameter in parameters}

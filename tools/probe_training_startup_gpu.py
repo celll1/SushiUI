@@ -35,6 +35,7 @@ def main():
     parser.add_argument('--owner-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--variant',choices=['baseline','candidate'],required=True)
+    parser.add_argument('--baseline',default='a392d4d151c7be37c7057bafeda519c361b76d7e')
     parser.add_argument('--case',choices=['subset','full_metadata'],required=True)
     parser.add_argument('--save-final',action='store_true')
     parser.add_argument('--compare-final',type=Path)
@@ -74,7 +75,7 @@ def main():
     receipt=dict(complete=False,variant=args.variant,case=args.case,execute=args.execute,
         source_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
         probe_source_sha256=file_hash(__file__),
-        baseline='a392d4d151c7be37c7057bafeda519c361b76d7e',seed_draw=185010,
+        baseline=args.baseline,seed_draw=185010,
         preview_counts=[],updates=[],diagnostic_s=0.,source_step=protected['step'] if protected else None)
     def tree_hash(value):
         digest=hashlib.sha256()
@@ -106,13 +107,18 @@ def main():
     if args.variant=='baseline':
         from benchmark_training_startup import load_baseline
         old,_=load_baseline(root,receipt['baseline'])
-        concept.build_concept_batch_plan=real_timed('concept_execution_plan')(old.build_concept_batch_plan)
+        concept.build_concept_batch_plan=(old.build_concept_batch_plan if hasattr(old.build_concept_batch_plan,'__wrapped__')
+            else real_timed('concept_execution_plan')(old.build_concept_batch_plan))
+        for name in ('count_concept_epochs','count_concept_batches'):
+            if hasattr(old,name):setattr(concept,name,getattr(old,name))
         source=subprocess.check_output(['git','show',receipt['baseline']+':backend/core/training/base_trainer.py'],cwd=root)
         cls=next(n for n in ast.parse(source).body if isinstance(n,ast.ClassDef) and n.name=='BaseTrainer')
         node=next(n for n in cls.body if isinstance(n,ast.FunctionDef) and n.name=='train')
         for nested in ast.walk(node):
             if isinstance(nested,ast.FunctionDef) and nested.name=='_preview_concept_counts':
-                nested.decorator_list.append(ast.Call(func=ast.Name(id='timed_startup',ctx=ast.Load()),args=[ast.Constant('concept_count_preview')],keywords=[]))
+                if not any(isinstance(decorator,ast.Call) and isinstance(decorator.func,ast.Name)
+                    and decorator.func.id=='timed_startup' for decorator in nested.decorator_list):
+                    nested.decorator_list.append(ast.Call(func=ast.Name(id='timed_startup',ctx=ast.Load()),args=[ast.Constant('concept_count_preview')],keywords=[]))
         namespace=dict(vars(bt))
         exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'<committed-startup-baseline>','exec'),namespace)
         bt.BaseTrainer.train=namespace['train']

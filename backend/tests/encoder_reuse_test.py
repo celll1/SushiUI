@@ -180,7 +180,8 @@ def test_normalized_codec_reuses_raw_posterior_and_preserves_normalized_samples(
     from backend.tests.latent_adapter_contract_test import declaration
     vae = Codec()
     vae.config = FrozenDict(scaling_factor=2., shift_factor=.1)
-    wrapper = NormalizedImageVAE(vae, declaration(3, 3, scale=8))
+    # This toy codec preserves its input grid.
+    wrapper = NormalizedImageVAE(vae, declaration(3, 3, scale=1))
     wrapper.eval()
     owner = SimpleNamespace(_latent_encoding_mode="swap_onthefly",
         _encoder_reuse_cache=EncoderReuseCache(8192))

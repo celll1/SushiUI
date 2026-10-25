@@ -19254,209 +19254,203 @@ class BaseTrainer(ABC):
                     self.chimera_prefix_prefetcher = chimera_prefix_prefetcher
                     chimera_prefix_prefetcher.start()
 
-                # Pre-fill swap buffer for first interval (swap_onthefly only —
-                # cpu_prefetch's worker drains lazily via the queue).
-                if swap_buffer is not None and text_encoding_mode == "swap_onthefly":
-                    print(f"{self.log_prefix} Pre-filling swap buffer for first {text_encoding_swap_interval} steps...")
-                    if progress_callback:
-                        progress_callback(
-                            phase="text_encoder_cache",
-                            step=0,
-                            total=text_encoding_swap_interval
-                        )
-
-                    from core.training.optimizer_residency import encoder_refill_residency
-                    with startup_stage("text_swap_prefill"), encoder_refill_residency(self, text=True, vae=False):
-                        self.move_text_encoder_to_gpu()
-                        if (_cfg_null_rate and self.arch.cfg_null_stage == "caption"
-                                and getattr(self, "_cfg_null_blank_encoding", None) is None):
-                            blank_emb, blank_aux = self.encode_caption("")
-                            self._cfg_null_blank_encoding = (
-                                blank_emb.detach().cpu(), self._aux_to_cpu(blank_aux))
-
-                        # Encode captions for first interval
-                        # Use batches (which have bucket info) instead of all_items
-                        buffer_items = []
-                        for buffer_batch in batches[:text_encoding_swap_interval]:
-                            buffer_items.extend(buffer_batch)
-                        for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding captions")):
-                            self._check_stop_requested()
-
-                            caption = item.get("caption", "")
-                            image_path = item["image_path"]
-                            if self.is_moss_image and use_reference_images:
-                                from core.models.moss_image.reference_buffer import encode
-                                embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
-                            else:
-                                embeddings, auxiliary_data = self.encode_caption(
-                                    caption, requires_grad=False, lyrics=item.get("lyrics", "")
-                                )
-                            # Store CPU latents by logical source identity.
-                            # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
-                            swap_buffer[text_buffer_key(item)] = (
-                                embeddings.cpu(),
-                                self._aux_to_cpu(auxiliary_data),
-                                caption,  # String (CPU memory, minimal overhead)
-                            )
-
-                            if progress_callback and idx % 10 == 0:
-                                progress_callback(
-                                    phase="text_encoder_cache",
-                                    step=idx,
-                                    total=len(buffer_items)
-                                )
-
-                        self.move_text_encoder_to_cpu()
-
-                    next_swap_at_step = text_encoding_swap_interval
-                    print(f"{self.log_prefix} Buffer pre-filled with {len(swap_buffer)} embeddings")
-                    log_reuse(self)
-
-                # Initialize latent swap mode buffer if needed
-                # Use dict keyed by image_path for robust lookup (immune to index misalignment)
-                latent_swap_buffer = ({} if latent_encoding_mode == "swap_onthefly"
-                                      and not getattr(self, "is_ming_image_01", False) else None)
-                next_latent_swap_at_step = 0 if latent_swap_buffer is not None else -1
-
-                # Pre-fill latent swap buffer for first interval
-                if latent_swap_buffer is not None:
-                    with startup_stage("latent_swap_prefill"):
-                        print(f"{self.log_prefix} Pre-filling latent swap buffer for first {latent_encoding_swap_interval} steps...")
-                        if self.debug_vram:
-                            _vramdiag("prefill_start")
+                from core.training.optimizer_residency import initial_prefill_residency
+                with initial_prefill_residency(self,
+                        text=swap_buffer is not None and text_encoding_mode == "swap_onthefly",
+                        vae=latent_encoding_mode == "swap_onthefly") as _initial_prefill_shared:
+                    # Pre-fill swap buffer for first interval (swap_onthefly only —
+                    # cpu_prefetch's worker drains lazily via the queue).
+                    if swap_buffer is not None and text_encoding_mode == "swap_onthefly":
+                        print(f"{self.log_prefix} Pre-filling swap buffer for first {text_encoding_swap_interval} steps...")
                         if progress_callback:
                             progress_callback(
-                                phase="latent_cache",
+                                phase="text_encoder_cache",
                                 step=0,
-                                total=latent_encoding_swap_interval
+                                total=text_encoding_swap_interval
                             )
 
-                        # This prefill is a VAE-only encode: nothing but the VAE needs to be
-                        # GPU-resident. The main model (offloaded below) is not the whole story
-                        # — when text_encoding_mode is NOT swap_onthefly the TE pre-fill block
-                        # above is skipped, so the text encoder(s) are still on the GPU here and
-                        # co-reside with the VAE. On epoch>=2 / resume their optimizer state
-                        # (fp32 m/v, as large as the trained TE params) is GPU-resident too. The
-                        # pre_encoded_cache path already offloads the TEs for its encode; mirror
-                        # that here so the two latent paths are symmetric and neither pins the
-                        # training stack beside the VAE. Guarded by pre-encode device so it is a
-                        # no-op for swap-TE / cached-TE / frozen-TE setups, and restores only
-                        # what was on the GPU to begin with.
-                        te_on_gpu = (
-                            self.text_encoder is not None
-                            and next(self.text_encoder.parameters()).device.type != "cpu"
-                        )
-                        te2_on_gpu = (
-                            getattr(self, "is_sdxl", False)
-                            and getattr(self, "text_encoder_2", None) is not None
-                            and next(self.text_encoder_2.parameters()).device.type != "cpu"
-                        )
+                        from core.training.optimizer_residency import encoder_refill_residency
+                        with startup_stage("text_swap_prefill"), (nullcontext() if _initial_prefill_shared else encoder_refill_residency(self, text=True, vae=False)):
+                            self.move_text_encoder_to_gpu()
+                            if (_cfg_null_rate and self.arch.cfg_null_stage == "caption"
+                                    and getattr(self, "_cfg_null_blank_encoding", None) is None):
+                                blank_emb, blank_aux = self.encode_caption("")
+                                self._cfg_null_blank_encoding = (
+                                    blank_emb.detach().cpu(), self._aux_to_cpu(blank_aux))
 
-                        # Release weights and optimizer state before allocating the VAE.
-                        try:
-                            self.move_main_model_to_cpu()
-                            self._relocate_main_model_optimizer_state("cpu")
-                            if self.debug_vram:
-                                _vramdiag("after_move_main_model_to_cpu")
-                            # Offload the text encoder(s) + their optimizer state too (no-op when
-                            # already on CPU, e.g. swap/cached-TE modes).
-                            if te_on_gpu or te2_on_gpu:
-                                self.move_text_encoder_to_cpu()
-                                self._relocate_text_encoder_optimizer_state("cpu")
-                            if torch.cuda.is_available():
-                                torch.cuda.empty_cache()
-                            self.move_vae_to_gpu()
-                            if self.debug_vram:
-                                _vramdiag("after_te_offload_and_empty_cache")
-
-                            # Encode images for first interval
+                            # Encode captions for first interval
                             # Use batches (which have bucket info) instead of all_items
                             buffer_items = []
-                            for buffer_batch in batches[:latent_encoding_swap_interval]:
+                            for buffer_batch in batches[:text_encoding_swap_interval]:
                                 buffer_items.extend(buffer_batch)
-                            for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding latents")):
-                                # Abort promptly on user stop (raises KeyboardInterrupt; the
-                                # finally below restores the training stack to the GPU).
+                            for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding captions")):
                                 self._check_stop_requested()
 
-                                image_path = item["image_path"]
                                 caption = item.get("caption", "")
-                                width = item.get("width") or item.get("bucket_width")
-                                height = item.get("height") or item.get("bucket_height")
+                                image_path = item["image_path"]
+                                if self.is_moss_image and use_reference_images:
+                                    from core.models.moss_image.reference_buffer import encode
+                                    embeddings,auxiliary_data=encode(self,item,dataset.unique_id,caption)
+                                else:
+                                    embeddings, auxiliary_data = self.encode_caption(
+                                        caption, requires_grad=False, lyrics=item.get("lyrics", "")
+                                    )
+                                # Store CPU latents by logical source identity.
+                                # auxiliary_data: attention_mask (Z-Image), pooled_embeddings (SDXL), None (SD1.5)
+                                swap_buffer[text_buffer_key(item)] = (
+                                    embeddings.cpu(),
+                                    self._aux_to_cpu(auxiliary_data),
+                                    caption,  # String (CPU memory, minimal overhead)
+                                )
 
-                                # LTX-2.3 video clip: item_type=="video" carries a .webm
-                                # video_path (never a still image); encode a 5D clip
-                                # latent via the LTX video VAE instead of Image.open.
-                                if self._temporal_spec() is not None and item.get("item_type") == "video":
-                                    latent = self._encode_video_clip(item)
-                                    latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                if progress_callback and idx % 10 == 0:
+                                    progress_callback(
+                                        phase="text_encoder_cache",
+                                        step=idx,
+                                        total=len(buffer_items)
+                                    )
+
+                            self.move_text_encoder_to_cpu()
+
+                        next_swap_at_step = text_encoding_swap_interval
+                        print(f"{self.log_prefix} Buffer pre-filled with {len(swap_buffer)} embeddings")
+                        log_reuse(self)
+
+                    # Initialize latent swap mode buffer if needed
+                    # Use dict keyed by image_path for robust lookup (immune to index misalignment)
+                    latent_swap_buffer = ({} if latent_encoding_mode == "swap_onthefly"
+                                          and not getattr(self, "is_ming_image_01", False) else None)
+                    next_latent_swap_at_step = 0 if latent_swap_buffer is not None else -1
+
+                    # Pre-fill latent swap buffer for first interval
+                    if latent_swap_buffer is not None:
+                        with startup_stage("latent_swap_prefill"):
+                            print(f"{self.log_prefix} Pre-filling latent swap buffer for first {latent_encoding_swap_interval} steps...")
+                            if self.debug_vram:
+                                _vramdiag("prefill_start")
+                            if progress_callback:
+                                progress_callback(
+                                    phase="latent_cache",
+                                    step=0,
+                                    total=latent_encoding_swap_interval
+                                )
+
+                            # Park resident text encoders and moments before allocating the VAE.
+                            # Restore only encoders that were resident at entry.
+                            te_on_gpu = (
+                                self.text_encoder is not None
+                                and next(self.text_encoder.parameters()).device.type != "cpu"
+                            )
+                            te2_on_gpu = (
+                                getattr(self, "is_sdxl", False)
+                                and getattr(self, "text_encoder_2", None) is not None
+                                and next(self.text_encoder_2.parameters()).device.type != "cpu"
+                            )
+
+                            # Release weights and optimizer state before allocating the VAE.
+                            try:
+                                if not _initial_prefill_shared:
+                                    self.move_main_model_to_cpu()
+                                    self._relocate_main_model_optimizer_state("cpu")
+                                if self.debug_vram:
+                                    _vramdiag("after_move_main_model_to_cpu")
+                                # Offload the text encoder(s) + their optimizer state too (no-op when
+                                # already on CPU, e.g. swap/cached-TE modes).
+                                if te_on_gpu or te2_on_gpu:
+                                    self.move_text_encoder_to_cpu()
+                                    self._relocate_text_encoder_optimizer_state("cpu")
+                                if torch.cuda.is_available():
+                                    torch.cuda.empty_cache()
+                                self.move_vae_to_gpu()
+                                if self.debug_vram:
+                                    _vramdiag("after_te_offload_and_empty_cache")
+
+                                # Encode images for first interval
+                                # Use batches (which have bucket info) instead of all_items
+                                buffer_items = []
+                                for buffer_batch in batches[:latent_encoding_swap_interval]:
+                                    buffer_items.extend(buffer_batch)
+                                for idx, (item, dataset) in enumerate(tqdm(buffer_items, desc="Encoding latents")):
+                                    # Abort promptly on user stop (raises KeyboardInterrupt; the
+                                    # finally below restores the training stack to the GPU).
+                                    self._check_stop_requested()
+
+                                    image_path = item["image_path"]
+                                    caption = item.get("caption", "")
+                                    width = item.get("width") or item.get("bucket_width")
+                                    height = item.get("height") or item.get("bucket_height")
+
+                                    # LTX-2.3 video clip: item_type=="video" carries a .webm
+                                    # video_path (never a still image); encode a 5D clip
+                                    # latent via the LTX video VAE instead of Image.open.
+                                    if self._temporal_spec() is not None and item.get("item_type") == "video":
+                                        latent = self._encode_video_clip(item)
+                                        latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                        if self.debug_vram and idx % 50 == 0:
+                                            _vramdiag(f"prefill_item_{idx}")
+                                        if progress_callback and idx % 10 == 0:
+                                            progress_callback(
+                                                phase="latent_cache",
+                                                step=idx,
+                                                total=len(buffer_items)
+                                            )
+                                        continue
+
+                                    _danb_b = item.get("_danbooru_image_bytes")
+                                    image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
+                                    image.load()
+                                    latent = self.encode_image(
+                                        image=image,
+                                        target_width=width,
+                                        target_height=height,
+                                        bucket_strategy=bucket_strategy
+                                    )
+                                    # Logical source keys survive moving owned online media.
+                                    latent_swap_buffer[source_identity(item)] = (
+                                        latent.cpu(),
+                                        caption,  # String (CPU memory, minimal overhead)
+                                    )
+                                    if self.is_moss_image:
+                                        from core.models.moss_image.dynamic_crop import remember
+                                        remember(self,item)
+                                    if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
+                                        item["_danbooru_image_bytes"] = None
+
                                     if self.debug_vram and idx % 50 == 0:
                                         _vramdiag(f"prefill_item_{idx}")
+
                                     if progress_callback and idx % 10 == 0:
                                         progress_callback(
                                             phase="latent_cache",
                                             step=idx,
                                             total=len(buffer_items)
                                         )
-                                    continue
 
-                                _danb_b = item.get("_danbooru_image_bytes")
-                                image = Image.open(BytesIO(_danb_b) if _danb_b is not None else image_path)
-                                image.load()
-                                latent = self.encode_image(
-                                    image=image,
-                                    target_width=width,
-                                    target_height=height,
-                                    bucket_strategy=bucket_strategy
-                                )
-                                # Logical source keys survive moving owned online media.
-                                latent_swap_buffer[source_identity(item)] = (
-                                    latent.cpu(),
-                                    caption,  # String (CPU memory, minimal overhead)
-                                )
-                                if self.is_moss_image:
-                                    from core.models.moss_image.dynamic_crop import remember
-                                    remember(self,item)
-                                if _danb_b is not None and not (self.is_moss_image and getattr(self,'_is_outpaint_mode',False)):
-                                    item["_danbooru_image_bytes"] = None
-
-                                if self.debug_vram and idx % 50 == 0:
-                                    _vramdiag(f"prefill_item_{idx}")
-
-                                if progress_callback and idx % 10 == 0:
+                                # Terminal tick: the loop ticks on idx % 10 from a last
+                                # index of len - 1, so the bar stalls short of 100%.
+                                if progress_callback:
                                     progress_callback(
                                         phase="latent_cache",
-                                        step=idx,
+                                        step=len(buffer_items),
                                         total=len(buffer_items)
                                     )
+                            finally:
+                                # Preserve encoder residency when encoding or cancellation raises.
+                                self.move_vae_to_cpu()
+                                if not _initial_prefill_shared:
+                                    self.move_main_model_to_gpu()
+                                    self._relocate_main_model_optimizer_state(self.device)
+                                if te_on_gpu or te2_on_gpu:
+                                    self.move_text_encoder_to_gpu()
+                                    self._relocate_text_encoder_optimizer_state(self.device)
+                                if torch.cuda.is_available():
+                                    torch.cuda.empty_cache()
 
-                            # Terminal tick: the loop ticks on idx % 10 from a last
-                            # index of len - 1, so the bar stalls short of 100%.
-                            if progress_callback:
-                                progress_callback(
-                                    phase="latent_cache",
-                                    step=len(buffer_items),
-                                    total=len(buffer_items)
-                                )
-                        finally:
-                            # Restore the training stack in a finally so an encode failure can
-                            # never strand the model / TEs on CPU. Main model always returns to
-                            # GPU (training follows immediately); TEs return only if they were
-                            # on the GPU before this prefill (swap-TE mode wants them on CPU).
-                            self.move_vae_to_cpu()
-                            self.move_main_model_to_gpu()
-                            self._relocate_main_model_optimizer_state(self.device)
-                            if te_on_gpu or te2_on_gpu:
-                                self.move_text_encoder_to_gpu()
-                                self._relocate_text_encoder_optimizer_state(self.device)
-                            if torch.cuda.is_available():
-                                torch.cuda.empty_cache()
-
-                        if self.debug_vram:
-                            _vramdiag("after_prefill_restore")
-                        next_latent_swap_at_step = latent_encoding_swap_interval
-                        print(f"{self.log_prefix} Latent buffer pre-filled with {len(latent_swap_buffer)} latents")
-                        log_reuse(self)
+                            if self.debug_vram:
+                                _vramdiag("after_prefill_restore")
+                            next_latent_swap_at_step = latent_encoding_swap_interval
+                            print(f"{self.log_prefix} Latent buffer pre-filled with {len(latent_swap_buffer)} latents")
+                            log_reuse(self)
 
                 # onthefly_gpu mode: Ensure text encoders and main model are on GPU for entire epoch
                 if text_encoding_mode == "onthefly_gpu" and not getattr(self, "is_ming_image_01", False):

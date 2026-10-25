@@ -323,13 +323,15 @@ def _batch_digest(batches: list[list[tuple[dict, Any]]],
     return digest.hexdigest()
 
 
-def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True):
+def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True,
+                     classification=None):
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
     rng = random.Random(int.from_bytes(sha256(
         f"{seed}|{epoch}|{PLAN_VERSION}".encode("utf-8")).digest()[:8], "big"))
-    groups, background, classification_hash, missing, uncategorized, missing_includes = _classification(
-        items, config, seed, fingerprint=fingerprint)
+    groups, background, classification_hash, missing, uncategorized, missing_includes = (
+        _classification(items, config, seed, fingerprint=fingerprint)
+        if classification is None else classification)
     queues = {name: deque(_make_batches(members, batch_size, rng))
               for name, members in sorted(groups.items())}
     background_batches = _make_batches(background, batch_size, rng)
@@ -348,12 +350,14 @@ def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True
 
 
 def _segment_multiplicities(members, config, epoch, seed):
+    if config.batch_multiplier_mode == "fixed":
+        return {_item_id(pair): config.batch_multiplier for pair in members}
     multiplicities = {}
     for pair in members:
-        draw = random.Random(stable_seed(seed, epoch, _item_id(pair), "multiplier-v2"))
-        multiplicities[_item_id(pair)] = (config.batch_multiplier
-            if config.batch_multiplier_mode == "fixed" else
-            draw.randint(config.batch_multiplier_min, config.batch_multiplier_max))
+        identity = _item_id(pair)
+        if identity not in multiplicities:
+            draw = random.Random(stable_seed(seed, epoch, identity, "multiplier-v2"))
+            multiplicities[identity] = draw.randint(config.batch_multiplier_min, config.batch_multiplier_max)
     return multiplicities
 
 
@@ -363,9 +367,15 @@ def count_concept_batches(items, batch_size, config, epoch, seed, *, packing_sta
     if config.replay_interval or config.packed:
         return len(build_concept_batch_plan(items, batch_size, config, epoch, seed,
                                            packing_start_batch=packing_start_batch).batches)
+    return _count_concept_batches(items, batch_size, config, epoch, seed)
+
+
+def _count_concept_batches(items, batch_size, config, epoch, seed, *, classification=None):
     (*_, background_batches, segments) = _source_schedule(
-        items, batch_size, config, epoch, seed, fingerprint=False)
+        items, batch_size, config, epoch, seed, fingerprint=False, classification=classification)
     count = len(background_batches) + sum(len(segment) for _, segment in segments)
+    if config.batch_multiplier_mode == "fixed":
+        return len(background_batches) + config.batch_multiplier * sum(len(segment) for _, segment in segments)
     if config.multiplied:
         for _, segment in segments:
             members = [pair for batch in segment for pair in batch]
@@ -384,13 +394,19 @@ def count_concept_batches(items, batch_size, config, epoch, seed, *, packing_sta
 def count_concept_epochs(prepare, epochs, batch_size, config, seed, *,
                          reuse_geometry=False, packing_starts=None):
     """Reuse only owner-proven fixed geometry, within this preview invocation."""
-    prepared = None
+    prepared = classification = None
     counts = []
     for epoch in epochs:
         if prepared is None or not reuse_geometry:
             prepared = prepare(epoch)
-        counts.append(count_concept_batches(prepared, batch_size, config, epoch, seed,
-            packing_start_batch=(packing_starts or {}).get(epoch, 0)))
+        if reuse_geometry and not (config.replay_interval or config.packed):
+            if classification is None:
+                classification = _classification(prepared, config, seed, fingerprint=False)
+            counts.append(_count_concept_batches(prepared, batch_size, config, epoch, seed,
+                                                classification=classification))
+        else:
+            counts.append(count_concept_batches(prepared, batch_size, config, epoch, seed,
+                packing_start_batch=(packing_starts or {}).get(epoch, 0)))
     return counts
 
 

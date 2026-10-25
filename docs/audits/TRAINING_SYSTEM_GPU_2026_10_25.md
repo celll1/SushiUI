@@ -73,7 +73,9 @@ native/hybridのclipped gradients・全model weights・optimizer state・running
 - 初期の検証側wrapper未作成、checkpoint hookの位置引数、Qwen3のempty-only batchを修正。
   clip校正がwarmup内だった試行も中断してpost-warmupで再計測した。失敗・中断の履歴を保持した。
 
-元のstep70128の本番weight/optimizer・CNN eps1e-10を含む全設定で一度だけ再開を受理した。実更新・942状態復元の確認は進行中であり、現段階では復旧完了ではない。
+元のstep70128の本番weight/optimizerから一度だけ再開し、実step70143、有限loss 0.045448311を確認した。
+942 named optimizer restored / 0 fresh、正しいstep070128 optimizer、元params/sample/YAMLの全体一致、
+再開ログのCNN eps1e-10 /194 FP32 tensorsを確認した。probe weightや短縮datasetは本番へ採用していない。
 
 ## 保持と運用
 

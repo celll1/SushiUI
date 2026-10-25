@@ -30,19 +30,22 @@ class BoundaryReached(BaseException):pass
 class Captured(BaseException):pass
 
 
-def main():
+def main(extension=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--evidence',type=Path,required=True)
     parser.add_argument('--owner-root',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--variant',choices=['baseline','candidate'],required=True)
+    parser.add_argument('--variant',choices=['baseline','candidate'],required=extension is None)
     parser.add_argument('--baseline',default='a392d4d151c7be37c7057bafeda519c361b76d7e')
     parser.add_argument('--case',choices=['subset','full_metadata'],required=True)
     parser.add_argument('--prefill',choices=['both','text','latent'],default='both')
     parser.add_argument('--save-final',action='store_true')
     parser.add_argument('--compare-final',type=Path)
     parser.add_argument('--execute',action='store_true')
+    if extension is not None:extension.add_arguments(parser)
     args=parser.parse_args();root=Path(__file__).resolve().parents[1]
+    detailed=extension is None or args.measurement=='diagnostic'
+    if extension is not None:extension.validate(args,root)
     e=args.evidence;out=args.output;out.mkdir(parents=True,exist_ok=True)
     initial=json.loads((e/'initial-private.json').read_text(encoding='utf-8'))
     protected=json.loads((e/'production-protected.json').read_text(encoding='utf-8')) if args.execute else None
@@ -93,10 +96,14 @@ def main():
                 for key in sorted(item,key=str):digest.update(str(key).encode());visit(item[key])
             elif isinstance(item,(list,tuple)):
                 for part in item:visit(part)
+            elif isinstance(item,np.ndarray):
+                digest.update(str((item.dtype,item.shape)).encode());digest.update(item.tobytes())
+            elif isinstance(item,bytes):digest.update(item)
             else:digest.update(repr(item).encode())
         visit(value);return digest.hexdigest()
     def diagnostic(function,*a):
         nonlocal diagnostic_s
+        if not detailed:return None
         start=time.perf_counter();result=function(*a);diagnostic_s+=time.perf_counter()-start;return result
     if args.execute:
         from core.training import optimizer_residency as residency
@@ -121,9 +128,10 @@ def main():
                     yield
             finally:
                 row['devices_exact']=devices(states)==before_devices
-                row['values_exact']=diagnostic(tree_hash,states)==before_hash
+                row['values_checked']=detailed
+                row['values_exact']=diagnostic(tree_hash,states)==before_hash if detailed else None
                 receipt.setdefault('moment_parking',[]).append(row)
-                assert row['devices_exact'] and row['values_exact']
+                assert row['devices_exact'] and (not detailed or row['values_exact'])
         residency.park_optimizer_state=checked_park
     real_timed=timing.timed_startup
     def measured(phase):
@@ -136,7 +144,7 @@ def main():
             return call
         return decorate
     bt.timed_startup=measured
-    if args.variant=='baseline':
+    if extension is None and args.variant=='baseline':
         from benchmark_training_startup import load_baseline
         old,_=load_baseline(root,receipt['baseline'])
         concept.build_concept_batch_plan=(old.build_concept_batch_plan if hasattr(old.build_concept_batch_plan,'__wrapped__')
@@ -154,6 +162,7 @@ def main():
         namespace=dict(vars(bt))
         exec(compile(ast.fix_missing_locations(ast.Module(body=[node],type_ignores=[])),'<committed-startup-baseline>','exec'),namespace)
         bt.BaseTrainer.train=namespace['train']
+    if extension is not None:extension.bind(args,root,bt,receipt,torch)
     original_timing=timing.StartupTiming.record
     phase_diagnostics={}
     def record(self,phase,event,**fields):
@@ -164,6 +173,7 @@ def main():
             fields['wall_without_diagnostics_s']=max(0.,fields.get('wall_s',0.)-fields['diagnostic_s'])
         row=dict(phase=phase,event=event,elapsed_s=time.perf_counter()-ENTRY_CLOCK[0],**fields)
         rows.append(row)
+        if extension is not None:extension.record(row)
         if event=='begin':phases.append(phase)
         elif event=='end' and phases and phases[-1]==phase:phases.pop()
         if phase=='first_optimizer_update':
@@ -209,7 +219,11 @@ def main():
     if args.execute and args.case=='subset':
         from agent_image_policy import admit_general
         for entry in admitted:
-            admit_general(api(f'datasets/{entry["dataset_id"]}/items/{entry["item_id"]}'),entry['image_path'])
+            proof=admit_general(api(f'datasets/{entry["dataset_id"]}/items/{entry["item_id"]}'),entry['image_path'])
+            if extension is not None:
+                actual=file_hash(entry['image_path'])
+                if actual!=entry['image_sha256']:raise ValueError('Admitted image bytes changed')
+                receipt.setdefault('image_admission',[]).append(dict(proof,image_sha256=actual))
     allowed={str(Path(row['image_path']).resolve()) for row in admitted} if args.case=='subset' else set()
     real_open=Image.open
     def guarded_open(file,*a,**kw):
@@ -220,6 +234,7 @@ def main():
     real_load=runner._load_dataset_cache
     production_root=Path(initial['run']['output_dir'])
     def load_cache(cache_path):
+        if extension is not None:return None
         data=real_load(production_root/'.dataset_cache'/cache_path.name)
         if data is not None and args.case=='subset':
             data=dict(data,items=[item for item in data['items'] if str(Path(item['image_path']).resolve()) in allowed])
@@ -252,6 +267,7 @@ def main():
         if not args.execute:
             save(out/'preflight.json',dict(receipt,complete=True,cuda_initialized=torch.cuda.is_initialized()));raise Captured()
         owner=real_class(**kwargs);owners.append(owner)
+        if extension is not None and detailed:extension.observe_owner(owner,diagnostic,tree_hash)
         for name in ('move_main_model_to_cpu','move_main_model_to_gpu',
                      'move_text_encoder_to_cpu','move_text_encoder_to_gpu','move_vae_to_cpu','move_vae_to_gpu',
                      '_relocate_main_model_optimizer_state','_relocate_text_encoder_optimizer_state'):
@@ -262,13 +278,19 @@ def main():
                 return result
             setattr(owner,name,transfer)
         for name in ('encode_caption','encode_image'):
+            if not detailed:continue
             original=getattr(owner,name)
             def encode(*a,_call=original,_name=name,**kw):
-                before=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state()))
+                before=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state(),random.getstate(),np.random.get_state()))
+                if extension is not None and _name=='encode_image':owner._prefill_processed_input_hash=None
                 started=time.perf_counter();result=_call(*a,**kw)
+                preprocessing=None
+                if extension is not None and _name=='encode_image':
+                    preprocessing=owner._prefill_processed_input_hash
+                    if preprocessing is None:raise ValueError('Missing processed-image proof')
                 receipt['encodings'].append(dict(method=_name,phases=list(phases),wall_s=time.perf_counter()-started,
-                    output_hash=diagnostic(tree_hash,result),rng_before=before,
-                    rng_after=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state()))))
+                    output_hash=diagnostic(tree_hash,result),preprocessing_hash=preprocessing,rng_before=before,
+                    rng_after=diagnostic(tree_hash,(torch.get_rng_state(),torch.cuda.get_rng_state(),random.getstate(),np.random.get_state()))))
                 return result
             setattr(owner,name,encode)
         if args.case=='full_metadata':
@@ -325,9 +347,10 @@ def main():
         from core.training.arch.anima import AnimaArchHandler
         step_function=AnimaArchHandler.train_step
         def step(handler,owner,context):
-            inputs={key:getattr(context,key,None) for key in ('latents','text_embeddings','anima_aux','timesteps','cfg_drop_mask')}
-            inputs['rng']=(torch.get_rng_state(),torch.cuda.get_rng_state(),random.getstate())
-            receipt.setdefault('input_hashes',[]).append(diagnostic(tree_hash,inputs))
+            if detailed:
+                inputs={key:getattr(context,key,None) for key in ('latents','text_embeddings','anima_aux','timesteps','cfg_drop_mask')}
+                inputs['rng']=(torch.get_rng_state(),torch.cuda.get_rng_state(),random.getstate())
+                receipt.setdefault('input_hashes',[]).append(diagnostic(tree_hash,inputs))
             result=step_function(handler,owner,context)
             receipt['updates'].append(dict(prediction_loss=float(result[1]),reconstruction_loss=float(result[2])))
             return result
@@ -356,9 +379,9 @@ def main():
     receipt['peak_vram_allocated']=torch.cuda.max_memory_allocated();receipt['peak_vram_reserved']=torch.cuda.max_memory_reserved()
     if args.case=='subset':
         assert 'first_update_elapsed_s' in receipt
-        receipt['final_weights_hash']=tree_hash(owners[0].transformer.state_dict())
-        receipt['final_optimizer_hash']=tree_hash(owners[0].optimizer.state_dict())
-        assert receipt['final_weights_hash']!=initial_hash
+        receipt['final_weights_hash']=diagnostic(tree_hash,owners[0].transformer.state_dict())
+        receipt['final_optimizer_hash']=diagnostic(tree_hash,owners[0].optimizer.state_dict())
+        if detailed:assert receipt['final_weights_hash']!=initial_hash
         if args.save_final:
             from safetensors.torch import save_file
             state={name:tensor.detach().cpu().contiguous() for name,tensor in owners[0].transformer.state_dict().items()}
@@ -387,6 +410,7 @@ def main():
             assert current_optimizer['param_groups']==reference_optimizer['param_groups']
             assert current_optimizer['state'].keys()==reference_optimizer['state'].keys()
             maximum=square_sum=0.;total=differing=0
+            float_max=float_squares=0.;float_total=0
             for key,state in current_optimizer['state'].items():
                 old_state=reference_optimizer['state'][key];assert state.keys()==old_state.keys()
                 for name,value in state.items():
@@ -397,8 +421,12 @@ def main():
                     delta=new.double()-old.double()
                     maximum=max(maximum,float(delta.abs().max()));square_sum+=float(delta.square().sum())
                     total+=new.numel();differing+=int((new!=old).sum())
+                    if new.is_floating_point():
+                        float_max=max(float_max,float(delta.abs().max()));float_squares+=float(delta.square().sum());float_total+=new.numel()
             receipt['optimizer_numeric_comparison']=dict(max_abs=maximum,rms=(square_sum/max(1,total))**.5,
                 elements=total,differing_elements=differing,param_groups_exact=True,steps_exact=True)
+            receipt['optimizer_floating_storage_comparison']=dict(max_abs=float_max,rms=(float_squares/max(1,float_total))**.5,
+                elements=float_total,scope='Floating storage only; not dequantized INT8 optimizer moments')
     else:assert receipt.get('metadata_boundary_reached') and receipt.get('dataset_items')==154304
     receipt['startup_events']=rows
     # Process exit also releases driver/library allocations; retain allocator counters here.
@@ -406,6 +434,7 @@ def main():
         try:owner.writer.close()
         except Exception:pass
     owners.clear();gc.collect();torch.cuda.empty_cache()
+    if extension is not None:extension.finish(receipt)
     receipt.update(complete=True,ended=time.time())
     save(out/'receipt.json',receipt)
     print('STARTUP_PROBE_COMPLETE',args.variant,args.case,receipt['elapsed_without_diagnostics_s'],flush=True)

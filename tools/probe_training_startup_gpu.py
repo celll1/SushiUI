@@ -207,6 +207,14 @@ def main():
         if not args.execute:
             save(out/'preflight.json',dict(receipt,complete=True,cuda_initialized=torch.cuda.is_initialized()));raise Captured()
         owner=real_class(**kwargs);owners.append(owner)
+        if args.case=='full_metadata':
+            original_sidecar=owner._resume_sidecar_path
+            def protected_sidecar(step,suffix):
+                if step==protected['step']:
+                    source=next((Path(row['path']) for row in protected['files'] if row['path'].endswith(suffix)),None)
+                    if source is not None:return source
+                return original_sidecar(step,suffix)
+            owner._resume_sidecar_path=protected_sidecar
         initial_hash=diagnostic(tree_hash,owner.transformer.state_dict())
         for method in ('save_checkpoint','save_optimizer_state','save_training_state','save_ema_state','_final_save_on_completion','_periodic_save_with_space_guard','_final_save_with_space_guard'):
             setattr(owner,method,lambda *a,**kw:None)

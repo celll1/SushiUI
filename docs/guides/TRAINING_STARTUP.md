@@ -27,10 +27,10 @@ venv/Scripts/python.exe tools/benchmark_training_startup.py --items 12000 --epoc
 
 `first_optimizer_update`は既存の成功したoptimizer更新カウンターを進めた後の有限lossで一度だけ記録する。initializing中の古いstepや最初のtraining progress tickは代用しない。ready・end spanが欠ける古いログから、処理別の正確な時間を復元できたとは扱わない。
 
-## 次のGPU検証（今回は未実行）
+## GPU検証手順と実績
 
 1. **最小構成の再開対照**: run185と同じHybrid U-Net/CNN構造、保護した同一起点weights/named optimizer、CNN epsilon=1e-10・194 FP32 tensorsを使う専用派生run。最小限の代表データで旧/新を交互に測り、各host span・RAM/VRAM・first update時間、942 restored/0 freshと厳密admissionを確認する。実画像をagentが開く場合だけ、事前に現在のrating:generalとexact source pathを証跡化する。
 2. **prefill/転送の内訳**: 元のtext/latent modeとswap intervalで、VAE/TE計算、weights/momentsの退避・復元、disk cache warm/coldを区別する。CUDA event等の物理計時は検証job内のみ。今回の通常ログには強制同期を加えない。
 3. **本番規模の確認と最終復旧**: metadata/caption/config/seed/bucket fingerprintとbatch counts・順序・RNGの一致を照合する。未検証の全trajectory bitwise一致は約束しない。追加修正が必要なら一つの停止枠で実装→検証を完結し、最後に元の全dataset/YAML/sample/epsilonで一度だけ本番再開する。元checkpoint/moments、942 restored/0 fresh、有限の実更新を2回以上確認する。subsetだけの更新は本番復旧の証拠にしない。
 
-このqueueは検証準備であり、停止・再開・サーバー再起動の実施や将来の自動実行を意味しない。今回の依頼ではrun185を稼働させたままCPU段階までに留める。
+この手順の後続GPU実績、数値許容範囲、最終本番復旧の状態は[GPU監査](../audits/TRAINING_STARTUP_GPU_2026_10_25.md)を参照。先行CPU段階からの追加承認で一括実行した。

@@ -2,7 +2,7 @@
 
 ## 結果と原因
 
-run185を停止せず、別worktree/branch `codex/training-resume-startup`で計画コミット`55090c808`の後に実装した。基点は`a392d4d151c7be37c7057bafeda519c361b76d7e`。GPU検証・本番設定変更・main統合は行っていない。
+run185を停止せず、別worktree/branch `codex/training-resume-startup`で計画コミット`55090c808`の後に実装した。基点は`a392d4d151c7be37c7057bafeda519c361b76d7e`。この段落以下は先行CPU段階の履歴。後続GPU検証とmain/本番復旧は[GPU監査](TRAINING_STARTUP_GPU_2026_10_25.md)を参照。
 
 主なCPU負荷は、進捗/総step用の件数だけを得るために、全20 epochの完全なconcept計画を生成していた点。occurrenceのdict/caption view構築、分類/実行digest、rebatch/shuffleまで実施し、チェックポイントseed復元時にもpreviewを再計算する。元設定seed=-1では最初に仮のseedで計画するため、同じ20 epochを違うseedで再計算し得る。固定geometryも各epochで再算出していた。
 
@@ -29,6 +29,6 @@ run185を停止せず、別worktree/branch `codex/training-resume-startup`で計
 
 読み取り専用APIでrun185がstep 70974→71361へ進み、有限loss 0.07759443を確認。params/sample/YAMLとCNN epsilon=1e-10がすべて不変。lifecycle POSTは0回。ownerのfrontend/package hashも維持した。
 
-実装所有箇所、ログの読み方、3項目のまとまったGPU検証queueは[仕様と検証手順](../guides/TRAINING_STARTUP.md)に記載。実modelのstartup時間・VRAM・元checkpointからのGPU更新は未検証であり、main統合前のgateとして残る。MOSS online strict再開問題もmerge時に既存/変更起因の差を確認する。
+実装所有箇所、ログの読み方、3項目のまとまったGPU検証queueは[仕様と検証手順](../guides/TRAINING_STARTUP.md)に記載。先行CPU段階では実modelのGPU受入が未検証だった。後続の実績・範囲はGPU監査へ記録する。MOSS online strict再開問題もmerge時に既存/変更起因の差を確認する。
 
 数値・source SHA・検証範囲はsanitized receipt（非公開証跡）を参照。設定/ソース/ログ/合成画像/失敗履歴はignored local証跡に保持している。

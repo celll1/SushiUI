@@ -25,4 +25,4 @@ Correlate the most recent restart log and API evidence with startup owners: work
 
 ## CPU stage completed
 
-The shared count/geometry path and host startup spans are implemented. See the [implementation guide](../guides/TRAINING_STARTUP.md) and [CPU acceptance audit](../audits/TRAINING_RESUME_STARTUP_2026_10_25.md). The grouped GPU queue and main integration remain pending; production run185 was not interrupted.
+The shared count/geometry path and host startup spans are implemented. See the [implementation guide](../guides/TRAINING_STARTUP.md) and [CPU acceptance audit](../audits/TRAINING_RESUME_STARTUP_2026_10_25.md). The CPU stage did not interrupt production. The subsequently authorized GPU stage and restoration evidence are recorded in the [GPU audit](../audits/TRAINING_STARTUP_GPU_2026_10_25.md).

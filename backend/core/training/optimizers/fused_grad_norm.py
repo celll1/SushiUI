@@ -30,7 +30,8 @@ def gradient_norm(gradient):
 class FusedGradNormAccumulator:
     """``id(param) -> sum of squared gradient elements`` for one step."""
 
-    def __init__(self):
+    def __init__(self, *, keep_raw_norms: bool = False):
+        self._raw_norms = {} if keep_raw_norms else None
         self._squares: Dict[int, torch.Tensor] = {}
         self.enabled = False
 
@@ -42,6 +43,8 @@ class FusedGradNormAccumulator:
         number nothing reads.
         """
         self._squares.clear()
+        if self._raw_norms is not None:
+            self._raw_norms.clear()
         self.enabled = bool(enabled)
 
     def record(self, param: torch.nn.Parameter) -> None:
@@ -51,8 +54,18 @@ class FusedGradNormAccumulator:
             return
         norm = gradient_norm(grad)
         square = (norm.double() if norm.device.type == 'cpu' else norm).pow(2)
-        previous = self._squares.get(id(param))
-        self._squares[id(param)] = square if previous is None else previous + square
+        key = id(param)
+        previous = self._squares.get(key)
+        self._squares[key] = square if previous is None else previous + square
+        if self._raw_norms is not None:
+            if previous is None:
+                self._raw_norms[key] = norm
+            else:
+                self._raw_norms.pop(key, None)
+
+    def raw_norm(self, param: torch.nn.Parameter) -> Optional[torch.Tensor]:
+        """Exact one-record norm; repeated fused observations use summed squares."""
+        return None if self._raw_norms is None else self._raw_norms.get(id(param))
 
     def has(self, param: torch.nn.Parameter) -> bool:
         return id(param) in self._squares

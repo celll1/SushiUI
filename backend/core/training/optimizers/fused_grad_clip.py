@@ -117,6 +117,10 @@ class FusedGradClipper:
         accumulator = get_grad_norm_accumulator(optimizer)
         if accumulator is None or not accumulator.enabled:
             return None
+        raw = getattr(accumulator, "raw_norm", None)
+        norm = raw(param) if callable(raw) else None
+        if norm is not None:
+            return norm
         square = accumulator.squared(param)
         return None if square is None else square.sqrt().to(dtype=torch.float32)
 

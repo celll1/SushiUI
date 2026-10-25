@@ -9348,9 +9348,8 @@ class BaseTrainer(ABC):
                 for param in group["params"]:
                     clipper.clip(param, self.optimizer)
         finally:
-            if clipper.monitor_only:
-                from .optimizers.fused_grad_norm import attach_grad_norm_accumulator
-                attach_grad_norm_accumulator(self.optimizer, None)
+            from .optimizers.fused_grad_norm import attach_grad_norm_accumulator
+            attach_grad_norm_accumulator(self.optimizer, None)
 
     def _warn_fused_clip_ignored(self) -> None:
         """Report an optimizer path that failed to arm the requested clip."""
@@ -23125,17 +23124,19 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix}   {name}")
             self._grad_norm_debug_printed = True
 
+        ordinary_accumulator = None
+        clipper = getattr(self, "_fused_grad_clipper", None)
         if recorded is None:
             from .optimizers.fused_grad_norm import (
                 FusedGradNormAccumulator, attach_grad_norm_accumulator,
             )
-            accumulator = FusedGradNormAccumulator()
+            accumulator = FusedGradNormAccumulator(
+                keep_raw_norms=clipper is not None and not clipper.monitor_only)
+            ordinary_accumulator = accumulator
             accumulator.enabled = True
             for param, _ in entries:
                 accumulator.record(param)
             recorded = accumulator.squared_norms()
-            if getattr(getattr(self, "_fused_grad_clipper", None), "monitor_only", False):
-                attach_grad_norm_accumulator(self.optimizer, accumulator)
 
         total_grad_norm = 0.0
         text_encoder_grad_norm = 0.0
@@ -23166,6 +23167,10 @@ class BaseTrainer(ABC):
         text_encoder_2_grad_norm = text_encoder_2_grad_norm ** 0.5
         unet_grad_norm = unet_grad_norm ** 0.5
         vision_encoder_grad_norm = vision_encoder_grad_norm ** 0.5
+
+        if ordinary_accumulator is not None and clipper is not None:
+            attach_grad_norm_accumulator(
+                self.optimizer, ordinary_accumulator if math.isfinite(total_grad_norm) else None)
 
         # Debug: Print values once
         if not hasattr(self, '_grad_norm_values_printed'):

@@ -36,6 +36,8 @@ def main():
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--variant',choices=['baseline','candidate'],required=True)
     parser.add_argument('--case',choices=['subset','full_metadata'],required=True)
+    parser.add_argument('--save-final',action='store_true')
+    parser.add_argument('--compare-final',type=Path)
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args();root=Path(__file__).resolve().parents[1]
     e=args.evidence;out=args.output;out.mkdir(parents=True,exist_ok=True)
@@ -71,6 +73,7 @@ def main():
     rows=[];owners=[];diagnostic_s=0.;initial_hash=None;optimizer_initial_hash=None
     receipt=dict(complete=False,variant=args.variant,case=args.case,execute=args.execute,
         source_sha=subprocess.check_output(['git','rev-parse','HEAD'],cwd=root,text=True).strip(),
+        probe_source_sha256=file_hash(__file__),
         baseline='a392d4d151c7be37c7057bafeda519c361b76d7e',seed_draw=185010,
         preview_counts=[],updates=[],diagnostic_s=0.,source_step=protected['step'] if protected else None)
     def tree_hash(value):
@@ -259,7 +262,8 @@ def main():
             result=advance(owner,*a,**kw)
             if args.variant=='baseline' and receipt['updates']:
                 row=receipt['updates'][-1]
-                timing.finish_startup(len(receipt['updates']),row['prediction_loss']+row['reconstruction_loss'])
+                weight=float(owner.reconstruction_loss_weight)
+                timing.finish_startup(len(receipt['updates']),(1-weight)*row['prediction_loss']+weight*row['reconstruction_loss'])
             return result
         bt.BaseTrainer._advance_optimizer_update=advanced
     sys.argv=[str(root/'backend/core/training/train_runner.py'),str(path),'185']
@@ -280,6 +284,27 @@ def main():
         receipt['final_weights_hash']=tree_hash(owners[0].transformer.state_dict())
         receipt['final_optimizer_hash']=tree_hash(owners[0].optimizer.state_dict())
         assert receipt['final_weights_hash']!=initial_hash
+        if args.save_final:
+            from safetensors.torch import save_file
+            state={name:tensor.detach().cpu().contiguous() for name,tensor in owners[0].transformer.state_dict().items()}
+            save_file(state,str(out/'trained-final.safetensors'));del state
+            receipt['saved_final_sha256']=file_hash(out/'trained-final.safetensors')
+        if args.compare_final:
+            from safetensors import safe_open
+            total=differing=0;square_sum=0.;maximum=0.;changed=[]
+            with safe_open(str(args.compare_final),framework='pt',device='cpu') as reference:
+                current=owners[0].transformer.state_dict()
+                assert set(reference.keys())==set(current)
+                for name,tensor in current.items():
+                    old=reference.get_tensor(name);new=tensor.detach().cpu()
+                    assert old.dtype==new.dtype and old.shape==new.shape
+                    unequal=int((old!=new).sum());total+=new.numel();differing+=unequal
+                    if unequal:
+                        delta=(new.double()-old.double());local=float(delta.abs().max())
+                        maximum=max(maximum,local);square_sum+=float(delta.square().sum())
+                        changed.append(dict(name=name,max_abs=local,elements=unequal))
+            receipt['numeric_comparison']=dict(max_abs=maximum,rms=(square_sum/max(1,total))**.5,
+                elements=total,differing_elements=differing,changed_tensors=len(changed),largest=sorted(changed,key=lambda r:-r['max_abs'])[:12])
     else:assert receipt.get('metadata_boundary_reached') and receipt.get('dataset_items')==154304
     receipt['startup_events']=rows
     # Process exit also releases driver/library allocations; retain allocator counters here.

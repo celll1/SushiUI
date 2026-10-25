@@ -1,15 +1,9 @@
-"""Architecture-neutral adapter mechanism, shared by training and generation.
+"""Architecture-neutral adapter mechanism shared by training and generation.
 
-Deliberately OUTSIDE ``core.training``. Importing ``core.training.adapters``
-executes ``core/training/__init__.py``, which reaches ``api.param_defaults``
-and transitively ``api.routes`` -- a ``core -> api`` back-edge that costs about
-8.9 s and a CUDA context in a fresh process, and which the twelve generation
-modules importing the leaf layer class were all paying. Nothing under this
-package may import ``core.training`` or ``api`` at module scope;
-``backend/tests/adapter_layering_test.py`` is the gate.
-
-Every importer -- generation, training and tests -- reaches these names here;
-see ``docs/guides/LYCORIS_ADAPTER_DESIGN.md``.
+Keep model algebra outside the training lifecycle. No module-scope imports of
+``core.training`` or ``api`` belong here; adapter_layering_test.py enforces it.
+Lazy package exports remove historical import side effects, not this ownership
+boundary. See docs/guides/LYCORIS_ADAPTER_DESIGN.md.
 """
 
 from .execution import (

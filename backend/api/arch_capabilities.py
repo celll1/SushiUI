@@ -14,11 +14,8 @@ TEXT_OUTPUT_MODES: Dict[str, Tuple[str, ...]] = {
     "sensenova": ("img2txt",),
     "sensenova_sdxl_chimera": ("img2txt",),
 }
-# Re-exported (and served by GET /schema/arch-capabilities) so the generation
-# panels can offer unet_quantization="int8" exactly where the in-place converter
-# is wired, without a second hardcoded arch list in the frontend. The tuple is
-# owned by the module that implements the conversion.
-from core.models.common.int8_runtime_quantize import (
+# API metadata shares the conversion catalog without importing model kernels.
+from core.models.common.quantization_catalog import (
     ARCH_DISPLAY_NAMES, QUANTIZED_LINEAR_ARCHS, RUNTIME_INT8_ARCHS, arch_names, runtime_int8_archs,
 )
 
@@ -371,8 +368,6 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 }
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
-    "token_routing": "TREAD token routing",
-    "stochastic_depth": "Stochastic depth",
     "dit_blockskip": "DiT-BlockSkip",
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
     "stochastic_depth": "training-only patch-trunk stochastic depth",
@@ -419,14 +414,6 @@ for _fold_arch in {"anima", "ltx2", "iris_3b"}:
     _add_training_feature_unsupported(_fold_arch, "folded_blockskip",
         "Folded BlockSkip supports LoRA and full fine-tune only",
         methods=["relora"] if _fold_arch=="iris_3b" else ["relora", "controlnet"])
-
-
-for _depth_arch in TRAINING_DECLARED_ARCHS - {"anima", "iris_3b", "moss_image"}:
-    _add_training_feature_unsupported(_depth_arch, "stochastic_depth",
-        "This architecture does not consume the shared block dropout settings")
-    _add_training_feature_unsupported(_depth_arch, "token_routing",
-        "This architecture does not consume the shared TREAD settings")
-
 
 
 _add_training_feature_unsupported("iris_3b", "vae", "Iris trains native RGB pixels without a VAE")

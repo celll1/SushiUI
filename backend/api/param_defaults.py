@@ -62,11 +62,8 @@ CAPTIONER_BATCH_DEFAULTS: Dict[str, Any] = {
     "retry_failed": False, "offset": 0, "limit": 200, "max_items": 10000,
 }
 
-# The only core import in this module. The hybrid block range is a CHECKPOINT
-# fact the loader validates against (hybrid_spec.py:71), so the API default is
-# imported rather than re-typed: two copies could disagree and the request would
-# still load.
-from core.models.minimax_h3.hybrid_spec import (
+# Checkpoint recipe facts are shared with the loader without importing it.
+from core.models.minimax_h3.hybrid_constants import (
     DEFAULT_BLOCK_RANGE_END,
     DEFAULT_BLOCK_RANGE_START,
     DEFAULT_FINAL_ADALN_FROM_OVERLAY,

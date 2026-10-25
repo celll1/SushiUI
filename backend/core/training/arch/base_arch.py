@@ -1,35 +1,8 @@
-"""
-ArchHandler ABC — the architecture axis of the training refactor.
+"""Architecture hooks and typed batch/sample contexts for the shared trainer.
 
-Training has TWO orthogonal axes (see tmp/TRAINING_REFACTOR_PLAN.md §0):
-
-  * MODE      — subclass hierarchy (BaseTrainer -> FullParameterTrainer /
-                LoRATrainer -> ReLoRATrainer, ControlNetTrainer) + the
-                ``adapters/`` layer (trainable-param / checkpoint logic).
-  * ARCHITECTURE — modeled here by COMPOSITION: an ArchHandler object held by
-                the trainer as ``trainer.arch``, replacing the 111 ``if
-                self.is_<arch>`` branches with single-dispatch on a registry.
-
-Ownership boundary (plan R3 — MUST be respected):
-
-  * ``adapters/`` OWN trainable-parameter injection and checkpoint save/load
-    (mode x arch). They hold ``self.trainer`` and reach into trainer state.
-  * ``ArchHandler`` OWNS load / encode / train-step / sample (arch only). It is
-    READ-mostly on the trainer: it reads ``trainer.unet / vae / is_sdxl / ...``
-    and calls back into the shared spine, but it does NOT duplicate adapter
-    responsibilities (no LoRA injection, no checkpoint writing).
-
-  Both objects hold a back-reference to the same trainer (the SAME contract the
-  adapters layer already uses, base_adapter.py:23). The handler stays stateless
-  w.r.t. trainer mutation: canonical methods take ``trainer`` explicitly so the
-  eventual body-move (plan A.3) is a rename+repack, not a rewrite.
-
-Math lives in ``ops/`` (and the existing ``core/models/<arch>/*_pipeline_ops``);
-handlers are THIN orchestrators (plan A.4, pain point #4).
-
-This module is P0 scaffolding: signatures + context dataclasses only. No bodies
-are moved here yet (that is P3-P7). Nothing calls these methods until later
-phases flip the base_trainer dispatchers.
+Handlers own loading, conditioning, native objective/forward and sampling.
+Training adapters own parameter injection and artifact save/load. Tensor math
+stays in native ops; neither layer duplicates the shared training lifecycle.
 """
 
 from __future__ import annotations
@@ -415,19 +388,14 @@ except Exception:  # pragma: no cover
 class ArchHandler(ABC):
     """Per-architecture handler bound to a trainer via composition.
 
-    Subclasses set ``name`` (== the ``_build_cache_namespace`` arch string, plan
-    R6) and ``wiring`` (a ComponentWiringSpec, plan A.4). All canonical methods
-    take ``trainer`` explicitly (handler stays stateless w.r.t. trainer state).
-
-    P0/P1: every method is a stub raising NotImplementedError. Bodies are moved
-    from base_trainer.py in phases P3-P7; nothing calls them until then.
+    ``name`` is the stable disk-cache identity; ``wiring`` describes component
+    geometry. Hooks take the trainer explicitly and share its lifecycle state.
     """
 
-    #: Registry key — MUST equal the arch string from _build_cache_namespace
-    #: (base_trainer.py:9821-9838). Cache-stability invariant (plan R6).
+    #: Registry key and stable architecture token in disk-cache namespaces.
     name: str = ""
 
-    #: Component-wiring spec (components/wiring.py). Placeholder in P0/P1.
+    #: Native component geometry (components/wiring.py).
     wiring: "ComponentWiringSpec" = None  # type: ignore
 
     #: Minimum PIXEL-dimension alignment this arch requires, i.e. every training
@@ -634,7 +602,7 @@ class ArchHandler(ABC):
         self.trainer = trainer
 
     #: Which ``(algorithm, weight_decompose)`` pairs this architecture supports.
-    #: Every registered handler overrides it; no caller yet (Phase 2/3).
+    #: Every registered handler declares its training and generation axes.
     adapter_capability: AdapterCapability = NO_ADAPTER_CAPABILITY
 
     def lora_adapter_class(self) -> type:

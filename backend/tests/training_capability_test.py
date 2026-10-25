@@ -180,3 +180,23 @@ def test_training_form_is_data_driven():
                  "referenceImagesUnsupported", "textEncoderTrainingUnsupported",
                  "trainingSamplesUnsupported", "vaeUnsupported"):
         assert gate in tsx, f"{gate} gate missing from the training form"
+
+
+def test_ltx2_native_tread_consumer_is_not_shadowed_by_an_older_refusal():
+    for method in ("lora", "full_finetune"):
+        assert training_feature_unsupported_reason("ltx2", "token_routing", method) is None
+    # Native routing does not imply support for a rewired topology or dropout.
+    assert training_feature_unsupported_reason("ltx2", "stochastic_depth", "lora")
+    from core.training.ops import ltx2_ops
+    from core.models.ltx2_block_loop_wrapper import Ltx2BlockLoopWrapper
+    assert callable(ltx2_ops.setup_wrapper)
+    assert callable(Ltx2BlockLoopWrapper.attach_tread)
+
+
+def test_feature_label_literals_do_not_silently_override_each_other():
+    import ast
+    tree = ast.parse((BACKEND / "api/arch_capabilities.py").read_text(encoding="utf-8"))
+    node = next(n for n in tree.body if isinstance(n, ast.AnnAssign)
+                and isinstance(n.target, ast.Name) and n.target.id == "TRAINING_FEATURE_LABELS")
+    keys = [ast.literal_eval(key) for key in node.value.keys]
+    assert len(keys) == len(set(keys))

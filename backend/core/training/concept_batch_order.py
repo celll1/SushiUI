@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, deque
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
 import json
@@ -38,13 +38,13 @@ def _bucket_key(item: dict) -> tuple:
     return concept_batch_key(item)
 
 
-def _caption_matches(caption: str, aliases: list[str]) -> bool:
-    text = _name(caption)
-    for alias in aliases:
-        phrase = _name(alias)
-        if phrase and re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text):
-            return True
-    return False
+def _caption_patterns(config):
+    """Compile once per plan; no process-wide cache of user captions or aliases."""
+    return {
+        name: tuple(re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)")
+                    for alias in (name, *aliases) if (phrase := _name(alias)))
+        for name, aliases in config.caption_aliases.items()
+    } if config.match_natural_language else {}
 
 
 @dataclass(frozen=True)
@@ -232,6 +232,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
                     seed: int) -> tuple[dict[str, list[tuple[dict, Any]]],
                                         list[tuple[dict, Any]], str, int, int, tuple[str, ...]]:
     tag_manager = None
+    caption_patterns = _caption_patterns(config)
     names_by_id: dict[tuple[str, str], set[str]] = {}
     missing, uncategorized = 0, 0
     ordered = sorted(items, key=_item_id)
@@ -253,8 +254,9 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
             aux = (item.get("_captions_by_type") or {}).get("natural_language")
             if aux:
                 captions.append(aux.get("content") or "")
-            for name, aliases in config.caption_aliases.items():
-                if any(_caption_matches(caption, [name, *aliases]) for caption in captions):
+            normalized_captions = tuple(_name(caption) for caption in captions)
+            for name, patterns in caption_patterns.items():
+                if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
                     tags.add(name)
         if config.include:
             tags.intersection_update(config.include)
@@ -328,7 +330,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         f"{seed}|{epoch}|{PLAN_VERSION}".encode("utf-8")).digest()[:8], "big"))
     groups, background, classification_hash, missing, uncategorized, missing_includes = _classification(
         items, config, seed)
-    queues = {name: _make_batches(members, batch_size, rng)
+    queues = {name: deque(_make_batches(members, batch_size, rng))
               for name, members in sorted(groups.items())}
     background_batches = _make_batches(background, batch_size, rng)
     segments: list[tuple[str, list[list[tuple[dict, Any]]]]] = []
@@ -336,8 +338,9 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         names = [name for name, queue in queues.items() if queue]
         rng.shuffle(names)
         for name in names:
-            n = config.focus_batches or len(queues[name])
-            segment, queues[name] = queues[name][:n], queues[name][n:]
+            queue = queues[name]
+            n = min(config.focus_batches or len(queue), len(queue))
+            segment = [queue.popleft() for _ in range(n)]
             segments.append((name, segment))
 
     focus_batches = [batch for _, segment in segments for batch in segment]

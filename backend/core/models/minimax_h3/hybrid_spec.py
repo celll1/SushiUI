@@ -53,7 +53,10 @@ DIGEST_VERSION = 1
 #: Which of the two files every header/metadata consumer downstream reads.
 HEADER_SOURCE = "base"
 
-PRESET_BLOCK_RANGE_ADALN = "block_range_adaln"
+from .hybrid_constants import (
+    DEFAULT_BLOCK_RANGE_START, DEFAULT_BLOCK_RANGE_END,
+    DEFAULT_FINAL_ADALN_FROM_OVERLAY, PRESET_BLOCK_RANGE_ADALN,
+)
 
 #: Every implemented preset. ``validate_preset`` accepts exactly these and the
 #: overlay-candidates API advertises exactly these, so a preset cannot be
@@ -70,14 +73,6 @@ _REFUSED_PRESETS: Dict[str, str] = {
     "multi_overlay": "with more than one overlay, per-key precedence is undesigned",
 }
 
-# The doc's MVP defaults, and the ONLY declaration of them in the repo. C5's
-# ``H3_HYBRID_LOAD_DEFAULTS`` (backend/api/param_defaults.py) must import these
-# rather than re-type 25/49, so the API default and the loader default cannot
-# drift. api -> core is the direction this repo already uses; core must not
-# import api.
-DEFAULT_BLOCK_RANGE_START = 25
-DEFAULT_BLOCK_RANGE_END = 49
-DEFAULT_FINAL_ADALN_FROM_OVERLAY = False
 
 BASE = "base"
 OVERLAY = "overlay"

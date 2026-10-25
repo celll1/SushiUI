@@ -1,18 +1,7 @@
-"""
-Arch handler registry + factory (plan A.2, requirement #2).
+"""Architecture registry and one-time handler selection.
 
-``get_arch_handler(trainer)`` reads the trainer's already-computed ``is_<arch>``
-flags ONCE and returns the registered handler, replacing the 111 ``if
-self.is_<arch>`` branches with a single dispatch point. Adding an arch = one
-registry entry.
-
-Registry keys MUST equal the arch strings produced by
-``BaseTrainer._build_cache_namespace`` (base_trainer.py:9821-9838) — cache
-stability invariant (plan R6). The module-level assertion enforces this.
-
-Flag-priority order below MIRRORS ``_build_cache_namespace`` exactly
-(zimage, flux2, anima, lens, ideogram4, minit2i, krea2, sdxl, else sd15) so the
-handler chosen here and the cache namespace can never diverge.
+Registry names are stable disk-cache identities. ``resolve_arch_name`` owns
+flag priority; the trainer's cache namespace reads the selected handler name.
 """
 
 from __future__ import annotations
@@ -124,12 +113,7 @@ def resolve_arch_name(trainer: Any) -> str:
 
 
 def get_arch_handler(trainer: Any) -> ArchHandler:
-    """Construct the ArchHandler bound to ``trainer`` (plan A.2).
-
-    Reads the ``is_<arch>`` flags once via :func:`resolve_arch_name` and returns
-    the registered handler instance. In P1 the handlers are stubs; base_trainer
-    still uses its if-chains and never calls handler methods yet.
-    """
+    """Bind the registered handler selected by the trainer architecture flags."""
     name = resolve_arch_name(trainer)
     handler_cls = ARCH_REGISTRY[name]
     return handler_cls(trainer)

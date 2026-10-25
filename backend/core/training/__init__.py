@@ -1,22 +1,24 @@
-"""
-Training module for Stable Diffusion models.
+"""Training entry points; importing configuration leaves trainer loading deferred."""
 
-Contains:
-- BaseTrainer: Base class for all trainers
-- LoRATrainer: LoRA training
-- FullParameterTrainer: Full parameter fine-tuning
-- TrainRunner: Training process orchestration
-- BucketManager: Aspect ratio bucketing
-- LatentCache: Latent caching for faster training
-- Caption processing utilities
-"""
+from importlib import import_module
 
-from .base_trainer import BaseTrainer
-from .lora_trainer import LoRATrainer
-from .full_parameter_trainer import FullParameterTrainer
+__all__ = ["BaseTrainer", "LoRATrainer", "FullParameterTrainer"]
 
-__all__ = [
-    'BaseTrainer',
-    'LoRATrainer',
-    'FullParameterTrainer',
-]
+_EXPORTS = {
+    "BaseTrainer": ".base_trainer",
+    "LoRATrainer": ".lora_trainer",
+    "FullParameterTrainer": ".full_parameter_trainer",
+}
+
+
+def __getattr__(name):
+    module = _EXPORTS.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(import_module(module, __name__), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

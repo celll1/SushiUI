@@ -194,8 +194,9 @@ def test_corrupt_or_oversized_cache_falls_back(tmp_path,monkeypatch,damage):
         else:payload['batches'][0][0][0]=-1
         store.save('epoch',key,payload)
     elif damage=='oversized':monkeypatch.setattr(cache,'MAX_PAYLOAD',128)
-    cache.cached_epoch_plan(owner(tmp_path),fixture(),4,cfg,0,185,build=build)
-    assert len(calls)==2
+    restored=cache.cached_epoch_plan(owner(tmp_path),fixture(),4,cfg,0,185,build=build)
+    expected=order.build_concept_batch_plan(fixture(),4,cfg,0,185)
+    assert len(calls)==2 and signature(restored,cfg,185)==signature(expected,cfg,185)
 
 
 def test_io_errors_do_not_repeat_computation_and_cancellation_propagates(tmp_path):

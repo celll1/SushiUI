@@ -261,6 +261,8 @@ def _restore_plan(saved,items,config,epoch,seed,batch_size):
     if len(cells)!=len(labels) or len(cells)!=len(replay) or len(cells)>MAX_REFS:raise Unsupported('Batch lists')
     if any(value is not None and not isinstance(value,str) for value in labels) or any(type(value) is not bool for value in replay):raise Unsupported('Batch labels')
     if any(not isinstance(group,list) or not all(isinstance(name,str) for name in group) for group in groups):raise Unsupported('Exposure groups')
+    # OccurrenceItem copies the raw item; groups must be present before those copies.
+    for (item,_),group in zip(items,groups):item['_concept_exposure_groups']=tuple(group)
     batches=[];seen=set();refs=0
     for batch in cells:
         if not isinstance(batch,list) or not 0<len(batch)<=batch_size:raise Unsupported('Batch size')
@@ -272,23 +274,16 @@ def _restore_plan(saved,items,config,epoch,seed,batch_size):
             seen.add(index)
             if config.occurrences:
                 if not isinstance(cell[1],str) or type(cell[2]) is not int or cell[2]<0 or cell[3] not in ('base','multiplier','replay'):raise Unsupported('Exposure')
-            members.append((index,cell))
-        refs+=len(members)
-        if refs>MAX_REFS:raise Unsupported('Reference budget')
-        batches.append(members)
-    if seen!=set(range(len(items))) or meta['focus_items']+meta['background_items']!=len(items):raise Unsupported('Source coverage')
-    if meta['partial_batches']!=sum(len(batch)<batch_size for batch in batches) or meta['replay_batches']!=sum(replay):raise Unsupported('Plan statistics')
-    for (item,_),group in zip(items,groups):item['_concept_exposure_groups']=tuple(group)
-    restored=[]
-    for batch in batches:
-        members=[]
-        for index,cell in batch:
             pair=items[index]
             if config.occurrences:pair=make_occurrence(pair,epoch=epoch,seed=seed,segment=cell[1],index=cell[2],kind=cell[3])
             members.append(pair)
-        restored.append(members)
+        refs+=len(members)
+        if refs>MAX_REFS:raise Unsupported('Reference budget')
+        batches.append(members)
+    if len(seen)!=len(items) or meta['focus_items']+meta['background_items']!=len(items):raise Unsupported('Source coverage')
+    if meta['partial_batches']!=sum(len(batch)<batch_size for batch in batches) or meta['replay_batches']!=sum(replay):raise Unsupported('Plan statistics')
     meta=dict(meta,missing_includes=tuple(meta['missing_includes']))
-    return ConceptBatchPlan(restored,labels,replay,**meta)
+    return ConceptBatchPlan(batches,labels,replay,**meta)
 
 
 def cached_epoch_plan(owner,items,batch_size,config,epoch,seed,*,packing_start_batch=0,build):

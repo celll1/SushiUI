@@ -70,9 +70,11 @@ def main():
                 try:
                     if profile=='original':
                         counts=compute_counts()
+                        count_end=time.perf_counter()
                         plan=order.build_concept_batch_plan(pairs,4,config,0,185)
                     else:
                         counts=cache.cached_counts(own,pairs,4,config,185,range(args.epochs),manager,compute_counts)
+                        count_end=time.perf_counter()
                         plan=cache.cached_epoch_plan(own,pairs,4,config,0,185,build=order.build_concept_batch_plan)
                     elapsed=time.perf_counter()-start
                 finally:_active.reset(token)
@@ -86,6 +88,7 @@ def main():
                 hits=[event['kind'] for event in parsed if event['event']=='cache' and event['status']=='hit']
                 if profile=='warm':assert hits==['counts','epoch'],hits
                 rows.append(dict(mode=mode,repeat=repeat,profile=profile,wall_s=elapsed,signature=signature,
+                    counts_s=count_end-start,epoch_s=elapsed-(count_end-start),
                     cache_events=[{key:event[key] for key in ('kind','status')} for event in parsed if event['event']=='cache'],
                     phases=[{key:event[key] for key in ('phase','wall_s','process_cpu_s')} for event in parsed if event['event']=='end'],
                     cache_bytes=sum(path.stat().st_size for path in own.output_dir.rglob('*.gz')),

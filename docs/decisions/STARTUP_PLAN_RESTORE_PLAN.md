@@ -64,3 +64,14 @@ synthetic metadata in alternating cold/warm runs, including cold-write cost
 and cache/RAM sizes. Register probes first. Do not extrapolate CPU timings into
 GPU or full-production restart speed. Publish shared/native reasons and finite
 future GPU warm/cold input/RNG/state/timing/recovery requirements, then commit.
+
+## CPU implementation status
+
+Implemented in `58351eda3`, with rebind allocations reduced in `70b6c330c`; [specification](../guides/STARTUP_PLAN_RESTORE.md),
+[CPU acceptance](../audits/STARTUP_PLAN_RESTORE_CPU_2026_10_25.md) and
+[finite physical queue](STARTUP_PLAN_RESTORE_GPU_QUEUE.md) separate completed
+CPU work from future production adoption. The final key fingerprints the actual
+fallback classifications of the relevant tags, including Rating/Quality
+precedence, rather than sorting/hashing the entire unrelated category table.
+The count path also bypasses custom instance bucket selectors. No GPU execution,
+main integration or run185 lifecycle operation occurred in this stage.

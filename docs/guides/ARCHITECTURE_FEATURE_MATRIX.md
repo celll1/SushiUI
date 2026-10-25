@@ -107,3 +107,14 @@ codec; PIL-rebuilding and other paths retain actual-pixel hashing. This is a
 separate-branch CPU candidate, not main or all-architecture GPU acceptance.
 The [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md) and
 [grouped GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md) define the bounds.
+
+## Persistent concept planning CPU candidate (2026-10-25)
+
+The [derived planning specification](STARTUP_PLAN_RESTORE.md) adds shared,
+validated count/epoch restore to the existing image concept paths. Fixed
+preview geometry and current item bindings are required; packed provenance,
+MOSS native journal ownership, dynamic preview geometry and unsupported inputs
+retain their original planners. No video/audio or standalone trainer capability
+is added. This separate-branch CPU acceptance is not deployed to run185/main;
+the [physical queue](../decisions/STARTUP_PLAN_RESTORE_GPU_QUEUE.md) covers whole
+restart speed, memory and actual-update equivalence before adoption.

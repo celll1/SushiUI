@@ -62,6 +62,16 @@ old/old error, with floors 1e-7/1e-9. Raw integer optimizer codes are retained a
 information; they are not dequantized moment differences. Group/step counters
 remain exact. These short tests do not establish long-run quality superiority.
 
+## Planning-cache isolation
+
+The later [derived-plan restore candidate](STARTUP_PLAN_RESTORE.md) is suppressed
+in every prefill profile. Current receipts require
+`planning_cache_suppressed=true`; missing proof is rejected. Source hashes also
+include the shared planning-cache module. Historical CPU preparation receipts
+describe their recorded earlier source and do not approve this new composition.
+Planning reuse has a separate [physical queue](../decisions/STARTUP_PLAN_RESTORE_GPU_QUEUE.md)
+to group in the same future authorized pause.
+
 ## Commands and evidence
 
 Use the main checkout's venv and substitute explicit private paths. Register

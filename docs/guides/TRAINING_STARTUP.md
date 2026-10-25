@@ -8,7 +8,7 @@
 | imports/config・dataset/caption | `train_runner.py` | 既存workerに構造化ログを加える。readyはtime import直後からログ設定終了までの経過時間で、純粋なimport時間ではない。 |
 | model・fingerprint・optimizer/checkpoint | BaseTrainerの既存method | 各所有methodを計時し、ロードや厳密再開の判定を共有処理のまま維持する。model_componentsはloaderが所有する構造復元を含む。 |
 | concept件数 | `concept_batch_order.py` | 分類・source schedule・multiplicityを完全な実行計画と共有。replay=0かつpacking=offではoccurrence実体・caption view・実行digestの構築を省く。実行用plan/stateは従来どおり生成する。 |
-| 固定geometry preview | `count_concept_epochs` + BaseTrainer | 同一preview内でのみ、cropなし・bucket mode=max（またはbucketなし）のgeometryを1回化。random modeと動的cropは毎epochの準備/RNG消費を維持。seed復元後の別previewにはキャッシュを持ち越さない。 |
+| 固定geometry preview | `count_concept_epochs` + BaseTrainer | 同一preview内で、cropなし・bucket mode=max（またはbucketなし）のgeometryを1回化。random modeと動的cropは毎epochの準備/RNG消費を維持。別preview/再起動へ持ち越す新候補は[派生計画復元](STARTUP_PLAN_RESTORE.md)で別途検証する。 |
 | replay / tail packing | 完全な既存plannerへ委譲 | 並び・重複source・packing開始cursorが件数に影響するため。近似の件数や無条件ceilへの置換はしない。 |
 | MOSS curriculum / online | 既存の専用count/journal owner | geometry・注入・curriculumが個別契約を持つため、BaseTrainerの既存delegateを維持。 |
 | crop precompute | CropPlanner既存method | 計時のみ追加。既存のepoch/item sampling・fingerprint仕様は変えない。 |

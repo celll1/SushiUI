@@ -4,7 +4,7 @@ The grouped CUDA gates passed on run185's Hybrid U-Net/CNN structure and were in
 
 | Component | Shared owner or individual path | Reason / contract |
 |---|---|---|
-| Fixed-geometry count classification | `concept_batch_order.count_concept_epochs` reuses the existing `_classification` result inside one invocation | Same prepared items/config/seed; epoch changes shuffle and multipliers but not classification. Nothing persists across changed seeds, data, geometry or calls. |
+| Fixed-geometry count classification | `concept_batch_order.count_concept_epochs` reuses the existing `_classification` result inside one invocation | Same prepared items/config/seed; epoch changes shuffle and multipliers but not classification. This accepted version has no cross-call persistence; the separate [derived-plan restore candidate](STARTUP_PLAN_RESTORE.md) adds validated persistence with its own acceptance gates. |
 | Scheduling and multiplication | Existing `_source_schedule` / `_segment_multiplicities` | Complete plans and previews use the same owners. Fixed multipliers need no RNG construction; uniform duplicates reuse the identical identity-keyed draw within that segment. |
 | Fixed-multiplier count | Shared exact arithmetic over original source segments | Each bucket has at most one partial source batch, so a complete additional exposure has the same count. No occurrence/caption materialization or plan ABI change. |
 | Dynamic geometry, replay, packing | Existing per-epoch geometry and full planner fallback | Crop/random geometry may consume RNG; replay and packing depend on sequence/cursor. They are not replaced by the cached count path. |

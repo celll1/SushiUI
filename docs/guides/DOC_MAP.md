@@ -19,6 +19,7 @@ machine-local working material.
 |---|---|
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
+| [docs/guides/STARTUP_PLAN_RESTORE.md](STARTUP_PLAN_RESTORE.md) | Run-local derived count/epoch restoration, strict invalidation, shared/native exclusions, CPU costs and separate physical acceptance. |
 | [docs/guides/CONCEPT_PREFILL_STARTUP.md](CONCEPT_PREFILL_STARTUP.md) | Exact classification reuse and coordinated initial prefill; shared/native owners, CPU/CUDA evidence and remaining optimization risks. |
 | [docs/guides/PRODUCTION_PREFILL_ANALYSIS.md](PRODUCTION_PREFILL_ANALYSIS.md) | Production workload differences, bounded CPU decode/input fingerprint candidates, shared/native ownership and limits. |
 | [docs/guides/PRODUCTION_PREFILL_PROBES.md](PRODUCTION_PREFILL_PROBES.md) | Complete baseline binding, five executable profiles, quiet timing, immutable metadata and fail-closed GPU receipt collection. |

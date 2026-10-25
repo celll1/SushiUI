@@ -247,11 +247,64 @@ def anima(args, receipt, progress):
                                   losses=[row['loss'] for row in trial['steps']], norms=[row['norm'] for row in trial['steps']])
         signatures.append(trial['signature'])
         opt.zero_grad(set_to_none=True); del opt,owner,scales,clipper; gc.collect(); torch.cuda.empty_cache()
-    assert all(value == signatures[0] for value in signatures), 'Matched weights/moments/norms/losses differ'
-    receipt['bitwise_matched'] = True
+    receipt['full_backward_repeat_bitwise_equal'] = all(value == signatures[0] for value in signatures)
+    receipt['reference_repeat_bitwise_equal'] = signatures[0] == signatures[-1]
+    receipt['reference_repeat_loss_max_delta'] = max(abs(a-b) for a,b in zip(signatures[0]['losses'],signatures[-1]['losses']))
     reference = statistics.median(t['median_whole_ms'] for t in receipt['trials'] if t['arm']=='reference')
     candidate = statistics.median(t['median_whole_ms'] for t in receipt['trials'] if t['arm']=='candidate')
     receipt['timing'] = dict(reference_ms=reference,candidate_ms=candidate,reduction_percent=100*(1-candidate/reference))
+    # Separate backward repeats are nondeterministic even reference vs reference.
+    # Compare the update operators from one identical real-network gradient instead.
+    model.load_state_dict(initial, strict=True)
+    owner,opt=make_optimizer()
+    opt.zero_grad(set_to_none=True); model.train()
+    torch.manual_seed(186000);torch.cuda.manual_seed_all(186000)
+    inputs,target=example(123)
+    with torch.autocast('cuda',dtype=torch.bfloat16): prediction=model(**inputs).squeeze(2)
+    loss=(prediction.float()-target.float()).square().mean();loss.backward()
+    assert math.isfinite(float(loss.detach()))
+    shared_gradients={n:named[n].grad.detach().cpu() for n in owned if named[n].grad is not None}
+    assert shared_gradients
+    opt.zero_grad(set_to_none=True)
+    del owner,opt,inputs,target,prediction,loss
+    gc.collect();torch.cuda.empty_cache()
+    proofs=[]
+    source_weights=tree_hash(initial)
+    from core.training.optimizers.fused_grad_norm import gradient_norm
+    for arm in ('reference','candidate'):
+        model.load_state_dict(initial,strict=True)
+        owner,opt=make_optimizer()
+        clipper=owner._fused_grad_clipper
+        for index,n in enumerate(owned):
+            if n not in shared_gradients:continue
+            param=named[n];param.grad=shared_gradients[n].cuda()
+            clipper._scale[id(param)]=gradient_norm(param.grad).mul(.001 if index%7==0 else 1.)
+            clipper._seen[id(param)]=clipper.warmup_steps
+        values=old_norm(owner) if arm=='reference' else bt.BaseTrainer._calculate_grad_norms(owner)
+        assert math.isfinite(values[0])
+        old_clip(owner) if arm=='reference' else bt.BaseTrainer._clip_nonfused_parameters(owner)
+        global_norm=bt.BaseTrainer._clip_global_grad_norm(owner,config['max_grad_norm'])
+        gradient_hash=tree_hash([named[n].grad for n in owned])
+        opt.step()
+        summary=clipper.take_step_summary(include_topk=True)
+        assert summary and summary.get('clipped_parameters',0)>0
+        model.eval();inputs,target=example(321)
+        with torch.no_grad(),torch.autocast('cuda',dtype=torch.bfloat16): prediction=model(**inputs)
+        proof=dict(weights=tree_hash(model.state_dict()),optimizer=tree_hash(opt.state_dict()),
+            scales=tree_hash([clipper._scale.get(id(named[n])) for n in owned]),
+            seen=tree_hash([clipper._seen.get(id(named[n])) for n in owned]),
+            gradients=gradient_hash,output=tree_hash(prediction),norms=values,summary=summary)
+        assert proof['weights']!=source_weights
+        proofs.append(proof);receipt['shared_gradient_update_proofs']=proofs
+        progress('shared_gradient_exact_update',arm=arm,clipped=summary['clipped_parameters'])
+        opt.zero_grad(set_to_none=True)
+        del opt,owner,clipper,param,inputs,target,prediction,global_norm
+        gc.collect();torch.cuda.empty_cache()
+    assert proofs[0]==proofs[1], 'Identical-gradient update operator differs'
+    receipt['shared_gradient_update_bitwise_equal']=True
+    receipt['real_updated_parameters']=len(shared_gradients)
+    del shared_gradients
+
     # Diagnostic instrumentation is deliberately excluded from the ordinary timings.
     from anima_profile_spans import Spans, instrument_anima
     owner,opt = make_optimizer(); spans=Spans(torch,cuda=True,annotations=True)
@@ -349,10 +402,13 @@ def stress(args,receipt,progress):
                     torch.manual_seed(155+step+i)
                     p.grad=None if i==2 and step%2 else torch.randn_like(p)*factor
                     q.grad=None if p.grad is None else p.grad.clone();acc.record(q)
+                acc._ordinary_finite=True
                 attach_grad_norm_accumulator(owner,acc)
+                handled=not monitor and new.clip_many(b,owner)
                 for p,q in zip(a,b):
                     # Monitor-only retains the committed squared-norm cache behavior.
-                    old.clip(p,owner if monitor else None);new.clip(q,owner)
+                    old.clip(p,owner if monitor else None)
+                    if not handled:new.clip(q,owner)
                     if p.grad is not None:
                         assert torch.equal(p.grad,q.grad)
                         if not monitor:assert torch.equal(old._scale[id(p)],new._scale[id(q)])

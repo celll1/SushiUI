@@ -189,6 +189,64 @@ class FusedGradClipper:
         contribution = previous.sub_(norm).mul_(was_clipped).add_(norm)
         scale.mul_(self.decay).add_(contribution, alpha=1.0 - self.decay)
 
+    def clip_many(self, parameters, optimizer) -> bool:
+        """Batch ordinary CUDA scalar work; return False for the sequential path."""
+        from .fused_grad_norm import get_grad_norm_accumulator
+
+        params = [p for p in parameters if p.grad is not None]
+        if not params:
+            return True
+        accumulator = get_grad_norm_accumulator(optimizer)
+        if (self.monitor_only or accumulator is None
+                or not getattr(accumulator, '_ordinary_finite', False)
+                or len({id(p) for p in params}) != len(params)):
+            return False
+        device = params[0].grad.device
+        if device.type != 'cuda' or any(
+                p.grad.device != device or p.grad.layout != torch.strided
+                or id(p) not in self._scale for p in params):
+            return False
+        seen = [self._seen.get(id(p), 0) + 1 for p in params]
+        phases = {count > self.warmup_steps for count in seen}
+        if len(phases) != 1:
+            return False
+        norms = [accumulator.raw_norm(p) for p in params]
+        if any(norm is None for norm in norms):
+            return False
+        norm = torch.stack(norms)
+        scale = torch.stack([self._scale[id(p)] for p in params])
+        unseeded = scale == 0
+        scale = torch.where(unseeded, norm, scale)
+        ratio = norm / _nonzero_denominator(scale)
+        slots = [self._slot(p) for p in params]
+        self._observed.extend((slot, value.detach(), relative.detach())
+                              for slot, value, relative in zip(slots, norms, ratio.unbind()))
+        if next(iter(phases)):
+            if self._clipped is None:
+                self._reset_counters(device)
+            previous = scale.clone()
+            threshold = previous.mul(self.factor)
+            factor = (threshold / _nonzero_denominator(norm)).clamp(max=1.0)
+            factor = torch.where(unseeded | (norm == 0), torch.ones_like(factor), factor)
+            torch._foreach_mul_([p.grad for p in params],
+                               [value.to(p.grad.dtype) for p, value in zip(params, factor.unbind())])
+            was_clipped = (factor < 1.0).to(torch.float32)
+            self._clipped.add_(was_clipped.sum())
+            spike = ratio.mul(was_clipped)
+            worst, index = spike.max(dim=0)
+            beat = (worst > self._worst_ratio).to(torch.float32)
+            slot_values = torch.tensor(slots, dtype=torch.float32, device=device)
+            self._worst_index.mul_(1.0 - beat).add_(slot_values[index] * beat)
+            torch.maximum(self._worst_ratio, worst, out=self._worst_ratio)
+            contribution = previous.sub_(norm).mul_(was_clipped).add_(norm)
+            scale.mul_(self.decay).add_(contribution, alpha=1.0 - self.decay)
+        else:
+            scale.mul_(self.decay).add_(norm, alpha=1.0 - self.decay)
+        for param, value, count in zip(params, scale.unbind(), seen):
+            self._scale[id(param)] = value
+            self._seen[id(param)] = count
+        return True
+
     def take_step_summary(self, *, include_topk: bool = False) -> Optional[Dict[str, object]]:
         """What this step clipped or observed, then reset.
 

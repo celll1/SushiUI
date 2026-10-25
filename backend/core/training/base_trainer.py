@@ -9344,8 +9344,10 @@ class BaseTrainer(ABC):
         if clipper is None:
             return
         try:
-            for group in self.optimizer.param_groups:
-                for param in group["params"]:
+            params = [param for group in self.optimizer.param_groups for param in group["params"]]
+            batch_clip = getattr(clipper, "clip_many", None)
+            if batch_clip is None or not batch_clip(params, self.optimizer):
+                for param in params:
                     clipper.clip(param, self.optimizer)
         finally:
             from .optimizers.fused_grad_norm import attach_grad_norm_accumulator
@@ -23169,6 +23171,7 @@ class BaseTrainer(ABC):
         vision_encoder_grad_norm = vision_encoder_grad_norm ** 0.5
 
         if ordinary_accumulator is not None and clipper is not None:
+            ordinary_accumulator._ordinary_finite = math.isfinite(total_grad_norm)
             attach_grad_norm_accumulator(
                 self.optimizer, ordinary_accumulator if math.isfinite(total_grad_norm) else None)
 

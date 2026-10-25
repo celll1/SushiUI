@@ -136,6 +136,19 @@ RGBA image layers, not video; the training registry has 19 handlers.
   owner's ordinary training data or silently add a runtime rating filter.
   See `docs/guides/HYBRID_UNET_SSDIT.md` and
   `docs/decisions/VAE_SWAP_SAMPLING_METHOD.md`.
+- **Use a minimal representative dataset for restart-path verification.** When
+  initialization/restart checks need data, prefer a dedicated verification run
+  or temporary derived config with the smallest sufficient subset. Preserve
+  architecture, topology, source weights and named optimizer state. Record the
+  original config and selected items; do not silently reset moments or weaken
+  admission. Restore the full original dataset/config before production resume,
+  and verify real production updates there. A subset-only update is not proof
+  that the original production run was restored.
+- **Keep one GPU validation window across implementation iterations.** If more
+  GPU checks are likely after a change, keep the authorized production run
+  stopped while iterating implementation -> validation. Resume only when the
+  batch is complete; avoid repeated stop/restart initialization. Preserve the
+  promised original-setting resume and verify actual finite updates afterward.
 - **Yield long waits to a scheduled follow-up.** When a durable background job
   needs several minutes and no useful work remains, avoid repeated short
   polling and progress-only messages. If scheduling is available and authorized,

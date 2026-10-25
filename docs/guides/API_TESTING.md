@@ -72,3 +72,18 @@ old HTTP connection will drop.
 For anything beyond a one-shot status poll (e.g. watching a generation or
 training run step-by-step), use the WebSocket protocol documented in
 `backend/api/WS_PROTOCOL.md` rather than tight-polling `/generation/status`.
+
+## Restart checks and GPU validation windows
+
+Use a minimal representative temporary dataset for restart-path checks, preferably
+in a dedicated verification run or derived config. Retain architecture/topology,
+source weights and named optimizer ownership, preserve the original config and
+subset manifest, and restore the original dataset/settings before production
+resume. Subset-only updates do not establish production restoration. Agent image
+inspection still requires current general rating and path admission.
+
+When another implementation pass is likely to need GPU acceptance, keep the
+explicitly authorized run stopped across the implementation/verification cycle.
+Complete the batch, then resume once under the original settings and confirm
+finite actual updates and complete optimizer restoration. Do not send another
+start after an accepted or unknown request without diagnosing its outcome.

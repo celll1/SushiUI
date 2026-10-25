@@ -67,6 +67,8 @@ def main():
     from core.training import base_trainer as bt,startup_timing as timing,concept_batch_order as concept
     from core.training import train_runner as runner
     from core.training import full_parameter_trainer as ft
+    from core.training import latent_cache
+    latent_cache.get_cache_base_dir=lambda:str(out/'isolated-encoder-cache')
     import database
     from PIL import Image
     from utils.taglist_cache import taglist_cache

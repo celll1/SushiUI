@@ -1,5 +1,12 @@
 # Training system — grouped GPU verification queue
 
+## 後続実施の記録
+
+このqueueはCPU監査時点の計画。後続のG1/G4の実測と採用、G2のnative tiny CUDA範囲、
+本番再開の証拠は[GPU監査](../audits/TRAINING_SYSTEM_GPU_2026_10_25.md)を参照。
+G3のloss同期省略、G5のcache/offload意味を変える候補は採用していない。
+official LTX19Bと全19構造/全414項目の受入は残る。
+
 ## 状態と優先順位
 
 2026-10-25、CPU audit/source `a976fb616`。

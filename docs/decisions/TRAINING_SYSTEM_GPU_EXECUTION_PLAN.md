@@ -46,3 +46,14 @@ manifest restricted deletion to its `.next` build tree; source/config/log/image
 files outside it were hash-checked, and trace/types/maps/JSON/images inside it
 were copied to private evidence before deletion. Actual removed logical size was
 327,653,113 bytes (~0.305GiB); residual source and logs are intentionally retained.
+
+## 測定後の採用gateの明確化
+
+独立backwardを含むtrajectoryは旧対旧でもbitwise一致しなかった。最初のforwardは一致し、
+backward後のnormと後続更新が変動したため、これをcandidate固有差として扱わない。
+通常計時は元の実GPU経路で交互反復し、別に一度だけ求めた実勾配を両方式へ渡す。
+この厳密試験では同一開始weight/moments/clip stateから意図的outlierをclipし、
+全weight/optimizer/scale/summary/gradient/更新後model出力のbitwise一致を必須にする。
+生成品質や独立training trajectoryまで一致したとは記載しない。
+CPU検証との競合があったhybridは、最後にCPUが空いた状態で計時だけを再確認する。
+結果と共有/個別処理の理由は[GPU監査](../audits/TRAINING_SYSTEM_GPU_2026_10_25.md)を参照。

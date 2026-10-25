@@ -85,3 +85,14 @@ native ownership. The [four-arm audit](../audits/CNN_SCALE_EPSILON_COMPARISON_20
 step63726 restoration; the [earlier diagnostic audit](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md)
 remains historical CNN194-only evidence. These short trials do not establish
 long-run image-quality superiority or deterministic fresh CUDA backward.
+
+## 学習機能の横断監査（2026-10-25）
+
+全19 handler・method・24 feature group・414中央defaultの宣言と共有/native所有者を
+[Training system census](TRAINING_SYSTEM_CENSUS.md)へ列挙した。
+宣言の許可と公式weightの動作承認は別であり、全組合せのGPU承認表ではない。
+[CPU監査](../audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md) と
+[GPU監査](../audits/TRAINING_SYSTEM_GPU_2026_10_25.md)に検証範囲と採否を記録した。
+ordinary CUDA clipのscalar batchと正確なnorm再利用は共通BaseTrainer経路の改善。
+fused/monitor/CPU/host/alias/cold/mixed phaseは元経路を保持し、YuE2専用loopや
+standalone VAE/Tagger/Style/Captionerへ同じ最適化を適用したとは扱わない。

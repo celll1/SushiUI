@@ -242,9 +242,12 @@ def anima(args, receipt, progress):
         trial['peak_reserved'] = torch.cuda.max_memory_reserved()
         trial['median_whole_ms'] = statistics.median(row['whole_ms'] for row in trial['steps'][args.warmup:])
         scales = [owner._fused_grad_clipper._scale[id(named[n])] for n in owned if id(named[n]) in owner._fused_grad_clipper._scale]
-        trial['signature'] = dict(weights=tree_hash(model.state_dict()), optimizer=tree_hash(opt.state_dict()),
-                                  scales=tree_hash(scales), seen=tree_hash([owner._fused_grad_clipper._seen.get(id(named[n])) for n in owned]),
-                                  losses=[row['loss'] for row in trial['steps']], norms=[row['norm'] for row in trial['steps']])
+        if not args.timing_only:
+            trial['signature'] = dict(weights=tree_hash(model.state_dict()), optimizer=tree_hash(opt.state_dict()),
+                                      scales=tree_hash(scales), seen=tree_hash([owner._fused_grad_clipper._seen.get(id(named[n])) for n in owned]),
+                                      losses=[row['loss'] for row in trial['steps']], norms=[row['norm'] for row in trial['steps']])
+        else:
+            trial['signature'] = dict(losses=[row['loss'] for row in trial['steps']], norms=[row['norm'] for row in trial['steps']])
         signatures.append(trial['signature'])
         opt.zero_grad(set_to_none=True); del opt,owner,scales,clipper; gc.collect(); torch.cuda.empty_cache()
     receipt['full_backward_repeat_bitwise_equal'] = all(value == signatures[0] for value in signatures)
@@ -253,6 +256,11 @@ def anima(args, receipt, progress):
     reference = statistics.median(t['median_whole_ms'] for t in receipt['trials'] if t['arm']=='reference')
     candidate = statistics.median(t['median_whole_ms'] for t in receipt['trials'] if t['arm']=='candidate')
     receipt['timing'] = dict(reference_ms=reference,candidate_ms=candidate,reduction_percent=100*(1-candidate/reference))
+    if args.timing_only:
+        receipt['timing_only'] = True
+        model.cpu();vae.cpu()
+        del model,vae,parts,initial,payload,named,latents,conditions
+        return
     # Separate backward repeats are nondeterministic even reference vs reference.
     # Compare the update operators from one identical real-network gradient instead.
     model.load_state_dict(initial, strict=True)
@@ -427,6 +435,7 @@ def main():
     parser.add_argument('--batch',type=int,default=4)
     parser.add_argument('--warmup',type=int,default=2)
     parser.add_argument('--steps',type=int,default=4)
+    parser.add_argument('--timing-only',action='store_true')
     parser.add_argument('--execute',action='store_true')
     args=parser.parse_args()
     assert args.batch in (1,2,4) and args.steps>=2 and args.warmup>=1

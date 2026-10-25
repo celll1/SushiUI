@@ -34,3 +34,5 @@ venv/Scripts/python.exe tools/benchmark_training_startup.py --items 12000 --epoc
 3. **本番規模の確認と最終復旧**: metadata/caption/config/seed/bucket fingerprintとbatch counts・順序・RNGの一致を照合する。未検証の全trajectory bitwise一致は約束しない。追加修正が必要なら一つの停止枠で実装→検証を完結し、最後に元の全dataset/YAML/sample/epsilonで一度だけ本番再開する。元checkpoint/moments、942 restored/0 fresh、有限の実更新を2回以上確認する。subsetだけの更新は本番復旧の証拠にしない。
 
 この手順の後続GPU実績、数値許容範囲、最終本番復旧の状態は[GPU監査](../audits/TRAINING_STARTUP_GPU_2026_10_25.md)を参照。先行CPU段階からの追加承認で一括実行した。
+
+分類のpreview内再利用と初回prefillの転送統合を進めた後続のCPU候補は[共有/個別の実装仕様](CONCEPT_PREFILL_STARTUP.md)を参照。候補のGPU gateは上記の受入済みbaselineとは別に管理する。

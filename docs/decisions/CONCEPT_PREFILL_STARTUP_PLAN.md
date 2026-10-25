@@ -18,3 +18,7 @@ The accepted full production restart took 444.017 seconds. Inclusive spans inclu
 - Register probe/build roots before creation. Retain configs/source/logs/images and failure history. Separately delete only the owner-authorized prior 7.98 GiB numerical reference after a fresh exact dry run and preservation hashes.
 - Benchmark alternating old/new CPU passes with declared fixture, scope and medians. Do not extrapolate CPU count timings or symbolic transfer counts into production restart speed or GPU memory savings.
 - Publish shared-versus-native ownership, measurements, residual risks and a finite grouped GPU queue. Future acceptance should compare original Hybrid U-Net/CNN weights/moments and general-only agent-read images, complete startup/prefill time, allocator/driver VRAM, inputs/posteriors/RNG/updates, cancellation/release and final original-data production restoration including CNN epsilon 1e-10. No GPU execution or main merge in this CPU stage.
+
+## CPU stage completed
+
+The exact classification/multiplier improvements and coordinated initial residency are implemented and CPU-verified. Measurements, parity, production continuity and cleanup evidence are in the [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md). Shared/native ownership and further opportunities are in the [implementation guide](../guides/CONCEPT_PREFILL_STARTUP.md); physical acceptance remains in the [GPU queue](CONCEPT_PREFILL_GPU_QUEUE.md).

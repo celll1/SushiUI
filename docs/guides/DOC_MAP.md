@@ -19,6 +19,9 @@ machine-local working material.
 |---|---|
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
+| [docs/guides/CONCEPT_PREFILL_STARTUP.md](CONCEPT_PREFILL_STARTUP.md) | Exact classification reuse and coordinated initial prefill CPU candidate; shared/native owners and remaining optimization risks. |
+| [docs/audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md) | CPU timings, parity, running production invariants and the authorized comparison-reference cleanup. |
+| [docs/decisions/CONCEPT_PREFILL_GPU_QUEUE.md](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md) | Seven grouped CUDA gates plus one conditional repeat; not an authorization to pause production. |
 | [docs/audits/TRAINING_RESUME_STARTUP_2026_10_25.md](../audits/TRAINING_RESUME_STARTUP_2026_10_25.md) | CPU startup bottleneck evidence, exact-plan parity, production continuity and outstanding acceptance limits. |
 | [docs/audits/TRAINING_STARTUP_GPU_2026_10_25.md](../audits/TRAINING_STARTUP_GPU_2026_10_25.md) | Full-metadata GPU startup comparison, VRAM, calibrated numerical parity and original run185 recovery evidence. |
 | [docs/decisions/TRAINING_SYSTEM_AUDIT_PLAN.md](../decisions/TRAINING_SYSTEM_AUDIT_PLAN.md) | Whole-training audit scope, evidence rules, common/native ownership and grouped GPU/production recovery gates. |

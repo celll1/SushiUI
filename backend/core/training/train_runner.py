@@ -10,6 +10,7 @@ import yaml
 import os
 import signal
 import time
+_worker_entry_clock = (time.perf_counter(), time.process_time(), time.time())
 import re
 import json
 import threading
@@ -71,6 +72,8 @@ from datetime import datetime
 
 backend_dir = Path(__file__).parent.parent.parent  # backend/
 sys.path.insert(0, str(backend_dir))
+
+from core.training.startup_timing import begin_startup, startup_stage, timed_startup
 
 from database import (
     TrainingSessionLocal,
@@ -2420,6 +2423,7 @@ def _apply_video_metadata(item_dict: dict, item_type, exif_data, image_path: str
         item_dict["item_type"] = item_type or "single"
 
 
+@timed_startup("dataset_query")
 def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = None,
                            auxiliary_caption_types: list = None,
                            run_id: int = None, output_dir=None,
@@ -2554,6 +2558,7 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
     return dataset_items
 
 
+@timed_startup("dataset_metadata")
 def get_dataset_items_cached(
     db: Session,
     dataset_id: int,
@@ -2689,6 +2694,7 @@ def get_dataset_items_cached(
     return processed_items
 
 
+@timed_startup("caption_processing")
 def _process_cached_items(
     raw_items: list,
     epoch_num: int,
@@ -3166,6 +3172,8 @@ def main():
         print(f"[TrainRunner] Warning: Failed to set up log file: {e}")
         # Initialize logger without file
         logger = TrainingLogger(log_file=None)
+
+    begin_startup(_worker_entry_clock)
 
     # The generation model's VRAM belongs to the BACKEND process. Releasing it
     # from here is impossible: importing core.pipeline in this child builds a

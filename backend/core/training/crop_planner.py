@@ -34,6 +34,8 @@ See docs/guides/DYNAMIC_CROP_BUCKETING.md.
 
 from __future__ import annotations
 
+from .startup_timing import timed_startup
+
 import hashlib
 import math
 import random
@@ -295,6 +297,7 @@ class CropPlanner:
         return self._spec_from(ow, oh, (cx, cy, cw, ch), bucket, is_full=False)
 
     # --------------------------------------------------------- step accounting
+    @timed_startup("crop_precompute")
     def precompute(self, items: List[Tuple[str, int, int]], num_epochs: int, batch_size: int,
                    sample_epochs: int = 4, max_sample_items: int = 50_000) -> None:
         """Precompute per-epoch batch counts for step accounting (for the progress total).

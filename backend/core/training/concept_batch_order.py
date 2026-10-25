@@ -14,6 +14,7 @@ from typing import Any
 from api.param_defaults import TRAINING_DEFAULTS
 from .sample_occurrence import CAPTION_RNG_VERSION, make_occurrence, stable_seed, source_identity
 from .concept_support import concept_batch_key
+from .startup_timing import timed_startup
 
 
 PLAN_VERSION = 1
@@ -229,7 +230,7 @@ def _candidate_tags(item: dict, category: str, tag_manager: Any) -> tuple[set[st
 
 
 def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
-                    seed: int) -> tuple[dict[str, list[tuple[dict, Any]]],
+                    seed: int, *, fingerprint: bool = True) -> tuple[dict[str, list[tuple[dict, Any]]],
                                         list[tuple[dict, Any]], str, int, int, tuple[str, ...]]:
     tag_manager = None
     caption_patterns = _caption_patterns(config)
@@ -262,11 +263,12 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
             tags.intersection_update(config.include)
         tags.difference_update(config.exclude)
         names_by_id[_item_id(pair)] = tags
-        classification_digest.update(json.dumps(
-            (_item_id(pair), sorted(tags), item.get("raw_caption"),
-             item.get("tag_data"), item.get("_captions_by_type")),
-            ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
-        classification_digest.update(b"\n")
+        if fingerprint:
+            classification_digest.update(json.dumps(
+                (_item_id(pair), sorted(tags), item.get("raw_caption"),
+                 item.get("tag_data"), item.get("_captions_by_type")),
+                ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
+            classification_digest.update(b"\n")
     counts = Counter(name for names in names_by_id.values() for name in names)
     missing_includes = tuple(sorted(set(config.include) - set(counts)))
     eligible = {name for name, count in counts.items()
@@ -321,15 +323,13 @@ def _batch_digest(batches: list[list[tuple[dict, Any]]],
     return digest.hexdigest()
 
 
-def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
-                             config: ConceptOrderConfig, epoch: int,
-                             seed: int, *, packing_start_batch: int = 0) -> ConceptBatchPlan:
+def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True):
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
     rng = random.Random(int.from_bytes(sha256(
         f"{seed}|{epoch}|{PLAN_VERSION}".encode("utf-8")).digest()[:8], "big"))
     groups, background, classification_hash, missing, uncategorized, missing_includes = _classification(
-        items, config, seed)
+        items, config, seed, fingerprint=fingerprint)
     queues = {name: deque(_make_batches(members, batch_size, rng))
               for name, members in sorted(groups.items())}
     background_batches = _make_batches(background, batch_size, rng)
@@ -342,6 +342,65 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
             n = min(config.focus_batches or len(queue), len(queue))
             segment = [queue.popleft() for _ in range(n)]
             segments.append((name, segment))
+
+    return (rng, groups, background, classification_hash, missing, uncategorized,
+            missing_includes, background_batches, segments)
+
+
+def _segment_multiplicities(members, config, epoch, seed):
+    multiplicities = {}
+    for pair in members:
+        draw = random.Random(stable_seed(seed, epoch, _item_id(pair), "multiplier-v2"))
+        multiplicities[_item_id(pair)] = (config.batch_multiplier
+            if config.batch_multiplier_mode == "fixed" else
+            draw.randint(config.batch_multiplier_min, config.batch_multiplier_max))
+    return multiplicities
+
+
+def count_concept_batches(items, batch_size, config, epoch, seed, *, packing_start_batch=0):
+    """Count exact unmerged exposures without allocating caption views or digests."""
+    # Replay and packing depend on member order; retain their complete planner.
+    if config.replay_interval or config.packed:
+        return len(build_concept_batch_plan(items, batch_size, config, epoch, seed,
+                                           packing_start_batch=packing_start_batch).batches)
+    (*_, background_batches, segments) = _source_schedule(
+        items, batch_size, config, epoch, seed, fingerprint=False)
+    count = len(background_batches) + sum(len(segment) for _, segment in segments)
+    if config.multiplied:
+        for _, segment in segments:
+            members = [pair for batch in segment for pair in batch]
+            multiplicities = _segment_multiplicities(members, config, epoch, seed)
+            bucket_counts = Counter((_bucket_key(pair[0]), multiplicities[_item_id(pair)])
+                                    for pair in members)
+            for exposure_index in range(1, max(multiplicities.values())):
+                active = Counter()
+                for (bucket, multiplicity), size in bucket_counts.items():
+                    if multiplicity > exposure_index:
+                        active[bucket] += size
+                count += sum((size + batch_size - 1) // batch_size for size in active.values())
+    return count
+
+
+def count_concept_epochs(prepare, epochs, batch_size, config, seed, *,
+                         reuse_geometry=False, packing_starts=None):
+    """Reuse only owner-proven fixed geometry, within this preview invocation."""
+    prepared = None
+    counts = []
+    for epoch in epochs:
+        if prepared is None or not reuse_geometry:
+            prepared = prepare(epoch)
+        counts.append(count_concept_batches(prepared, batch_size, config, epoch, seed,
+            packing_start_batch=(packing_starts or {}).get(epoch, 0)))
+    return counts
+
+
+@timed_startup("concept_execution_plan")
+def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
+                             config: ConceptOrderConfig, epoch: int,
+                             seed: int, *, packing_start_batch: int = 0) -> ConceptBatchPlan:
+    (rng, groups, background, classification_hash, missing, uncategorized,
+     missing_includes, background_batches, segments) = _source_schedule(
+        items, batch_size, config, epoch, seed)
 
     focus_batches = [batch for _, segment in segments for batch in segment]
     focus_labels = [name for name, segment in segments for _ in segment]
@@ -384,12 +443,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
             local_labels = focus_labels[pos:pos + len(segment)]
             pos += len(segment)
             members = [pair for batch in segment for pair in batch]
-            multiplicities = {}
-            for pair in members:
-                draw = random.Random(stable_seed(seed, epoch, _item_id(pair), "multiplier-v2"))
-                multiplicities[_item_id(pair)] = (config.batch_multiplier
-                    if config.batch_multiplier_mode == "fixed" else
-                    draw.randint(config.batch_multiplier_min, config.batch_multiplier_max))
+            multiplicities = _segment_multiplicities(members, config, epoch, seed)
             for exposure_index in range(1, max(multiplicities.values())):
                 repeated = [make_occurrence(pair, epoch=epoch, seed=seed, segment=sid,
                                             index=exposure_index, kind="multiplier")

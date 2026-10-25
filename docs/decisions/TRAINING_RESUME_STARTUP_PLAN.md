@@ -22,3 +22,7 @@ Correlate the most recent restart log and API evidence with startup owners: work
 - Run focused and adjacent CPU tests, compile changed backend modules and import the real stack with CUDA initialization stubbed. Record frontend static verification separately.
 - Publish reproducible CPU timings and their limits, implementation ownership and a finite GPU queue: representative derived restart, optimizer/checkpoint/RNG equivalence, memory, prefill and time to real update. No GPU job or production interruption in this task.
 - Recheck run185 read-only, including unchanged params/sample/YAML and CNN epsilon `1e-10`; refresh probe inventory and commit results. Main integration is a separate gate.
+
+## CPU stage completed
+
+The shared count/geometry path and host startup spans are implemented. See the [implementation guide](../guides/TRAINING_STARTUP.md) and [CPU acceptance audit](../audits/TRAINING_RESUME_STARTUP_2026_10_25.md). The grouped GPU queue and main integration remain pending; production run185 was not interrupted.

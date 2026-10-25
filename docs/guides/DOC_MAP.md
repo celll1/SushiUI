@@ -18,6 +18,8 @@ machine-local working material.
 | Document | Purpose |
 |---|---|
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
+| [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
+| [docs/audits/TRAINING_RESUME_STARTUP_2026_10_25.md](../audits/TRAINING_RESUME_STARTUP_2026_10_25.md) | CPU startup bottleneck evidence, exact-plan parity, production continuity and outstanding acceptance limits. |
 | [docs/decisions/TRAINING_SYSTEM_AUDIT_PLAN.md](../decisions/TRAINING_SYSTEM_AUDIT_PLAN.md) | Whole-training audit scope, evidence rules, common/native ownership and grouped GPU/production recovery gates. |
 | [docs/guides/TRAINING_SYSTEM_CENSUS.md](TRAINING_SYSTEM_CENSUS.md) | Generated 19-handler methods/features/defaults and standalone training ownership census. |
 | [docs/audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md](../audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md) | Shared/native lifecycle audit, import and concept-plan CPU improvements, verified limits and production continuity. |

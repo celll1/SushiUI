@@ -38,8 +38,8 @@ def main():
         torch.manual_seed(185)
         models=[torch.nn.Linear(32,32).to(device) for _ in range(3)]
         main,te,te2=models
-        opts=[torch.optim.AdamW([main.weight],lr=.001),torch.optim.AdamW([main.bias],lr=.001),
-              torch.optim.AdamW(te2.parameters(),lr=.001)]
+        opts=[torch.optim.AdamW([main.weight],lr=.001),torch.optim.AdamW([main.bias],lr=.001)]
+        if trained:opts.append(torch.optim.AdamW(te2.parameters(),lr=.001))
         parameter_ids={id(parameter) for model in (main,te2) for parameter in model.parameters()}
         for opt in opts:
             for group in opt.param_groups:
@@ -65,7 +65,7 @@ def main():
                 for key,value in list(state.items()):
                     if value.device.type!='cpu' or key!='step':state[key]=value.to(target)
         owner._relocate_main_model_optimizer_state=lambda target:[relocate(opt,target) for opt in opts[:2]]
-        owner._relocate_text_encoder_optimizer_state=lambda target:relocate(opts[2],target)
+        owner._relocate_text_encoder_optimizer_state=lambda target:[relocate(opt,target) for opt in opts[2:]]
         def caption(*a,**kw):
             with torch.no_grad():return te(torch.ones(1,32,device=device)),{'pooled':te2(torch.ones(1,32,device=device)).cpu()}
         def latent(**kw):

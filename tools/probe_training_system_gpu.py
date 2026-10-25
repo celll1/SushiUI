@@ -231,6 +231,11 @@ def anima(args, receipt, progress):
         owner, opt = make_optimizer(); torch.cuda.reset_peak_memory_stats()
         trial = dict(arm=arm, repeat=repeat, steps=[]); receipt['trials'].append(trial)
         for number in range(args.warmup + args.steps):
+            if number == args.warmup:
+                clipper = owner._fused_grad_clipper
+                clipper._seen = {key: max(value, clipper.warmup_steps) for key, value in clipper._seen.items()}
+                trial['clip_scale_calibration_steps'] = args.warmup
+                trial['clip_phase'] = 'post-warmup with matched short calibration scales'
             trial['steps'].append(step(owner, opt, arm, number))
             progress('training', graph=args.graph, arm=arm, repeat=repeat, step=number)
         trial['peak_allocated'] = torch.cuda.max_memory_allocated()
@@ -241,7 +246,7 @@ def anima(args, receipt, progress):
                                   scales=tree_hash(scales), seen=tree_hash([owner._fused_grad_clipper._seen.get(id(named[n])) for n in owned]),
                                   losses=[row['loss'] for row in trial['steps']], norms=[row['norm'] for row in trial['steps']])
         signatures.append(trial['signature'])
-        opt.zero_grad(set_to_none=True); del opt,owner,scales; gc.collect(); torch.cuda.empty_cache()
+        opt.zero_grad(set_to_none=True); del opt,owner,scales,clipper; gc.collect(); torch.cuda.empty_cache()
     assert all(value == signatures[0] for value in signatures), 'Matched weights/moments/norms/losses differ'
     receipt['bitwise_matched'] = True
     reference = statistics.median(t['median_whole_ms'] for t in receipt['trials'] if t['arm']=='reference')

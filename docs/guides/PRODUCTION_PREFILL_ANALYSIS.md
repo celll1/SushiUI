@@ -35,3 +35,9 @@ The input fingerprint is scoped to one actual upload. It does not use filenames/
 Worker decode duration overlaps consumer work. Raw encode/dispatch durations are host enqueue intervals; latent copy can include pending CUDA work. Parent/child operation times are inclusive and must not be summed into a kernel or critical-path total. Main/optimizer transfer ownership remains in the existing residency helper and parent span. Old logs without these summaries cannot be retroactively split into these categories.
 
 The remaining physical measurements and baseline-overlay requirements are explicit in the GPU queue. No new public option/default or frontend surface is added by this internal CPU candidate.
+
+The subsequent [executable probe preparation](PRODUCTION_PREFILL_PROBES.md)
+provides the complete committed baseline binding, five profile switches, quiet
+repetitions, immutable scalar metadata and strict result collection. CPU
+constructor/micro/ownership acceptance is recorded separately; it does not grant
+physical CUDA acceptance or apply the candidate to main.

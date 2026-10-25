@@ -21,6 +21,9 @@ machine-local working material.
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
 | [docs/guides/CONCEPT_PREFILL_STARTUP.md](CONCEPT_PREFILL_STARTUP.md) | Exact classification reuse and coordinated initial prefill; shared/native owners, CPU/CUDA evidence and remaining optimization risks. |
 | [docs/guides/PRODUCTION_PREFILL_ANALYSIS.md](PRODUCTION_PREFILL_ANALYSIS.md) | Production workload differences, bounded CPU decode/input fingerprint candidates, shared/native ownership and limits. |
+| [docs/guides/PRODUCTION_PREFILL_PROBES.md](PRODUCTION_PREFILL_PROBES.md) | Complete baseline binding, five executable profiles, quiet timing, immutable metadata and fail-closed GPU receipt collection. |
+| [docs/decisions/PRODUCTION_PREFILL_PROBE_PLAN.md](../decisions/PRODUCTION_PREFILL_PROBE_PLAN.md) | CPU-only implementation and verification plan for the grouped GPU harness. |
+| [docs/audits/PRODUCTION_PREFILL_PROBE_PREP_2026_10_25.md](../audits/PRODUCTION_PREFILL_PROBE_PREP_2026_10_25.md) | Probe preparation CPU tests, constructor dry runs, synthetic ownership checks and uninterrupted production evidence. |
 | [docs/decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md](../decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md) | Committed plan and completed CPU-stage scope without production interruption. |
 | [docs/audits/PRODUCTION_PREFILL_CPU_2026_10_25.md](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md) | Retained-log diagnosis, CPU parity/timing, running-production invariants and 12.03 GiB cleanup evidence. |
 | [docs/decisions/PRODUCTION_PREFILL_GPU_QUEUE.md](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md) | Seven proposed CUDA gates plus conditional old/old calibration; complete baseline overlay and recovery requirements. |

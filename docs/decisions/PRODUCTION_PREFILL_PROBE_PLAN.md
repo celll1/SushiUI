@@ -39,3 +39,17 @@ synthetic tests from physical acceptance; prepared commands are not executed
 GPU evidence. A later authorized GPU window must protect fresh weights/moments
 and current general-only fixture metadata, keep one pause across iterations,
 then resume original full production settings and verify finite real updates.
+
+## CPU preparation completed
+
+Plan `72d2398e1` precedes implementation `d9174e0c2`. CPU regression116 passed;
+the committed source passed five constructor profiles, a quiet constructor,
+five synthetic microcases and six shared-ownership cases. Actual API idleness
+guard refused the running production job through GET only. The collector also
+refused the CPU batch as physical GPU evidence. Mutable metadata SHA rejection
+and the explicit eight-item scalar refresh are retained in local history.
+
+[Implementation/commands](../guides/PRODUCTION_PREFILL_PROBES.md) and
+[acceptance receipt](../audits/PRODUCTION_PREFILL_PROBE_PREP_2026_10_25.md)
+record completed CPU work and remaining physical limits. CUDA execution,
+production lifecycle and main adoption remain outside this preparation.

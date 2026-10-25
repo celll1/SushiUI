@@ -1,6 +1,6 @@
 # Production prefill grouped GPU queue
 
-**Prepared requirements only: zero cases executed, no production pause/main merge authorized by this CPU stage.** Baseline `338624748`. Finish probe preparation and CPU dry runs before a separately authorized single GPU window. Use fresh protected weights/named optimizer/config/sample/YAML including CNN epsilon1e-10/194FP32 and current exact-path rating:general admission before any agent-operated image read.
+**Zero CUDA cases executed; no production pause/main merge in this CPU stage.** Baseline `338624748`. Dedicated executable tools and CPU dry runs are documented in [PRODUCTION_PREFILL_PROBES](../guides/PRODUCTION_PREFILL_PROBES.md), with [preparation acceptance](../audits/PRODUCTION_PREFILL_PROBE_PREP_2026_10_25.md). Use fresh protected weights/named optimizer/config/sample/YAML including CNN epsilon1e-10/194FP32 and current exact-path rating:general admission before any agent-operated image read.
 
 | Cases | Purpose | Required evidence |
 |---|---|---|
@@ -14,6 +14,13 @@
 | Conditional repeat | Old/old only if independent backward results differ | Require matching initial state/input/RNG/loss; calibrate all learned tensor errors against old/old2× with the existing max1e-7/RMS1e-9 floors. Raw INT8 optimizer codes are not dequantized numerical error. |
 
 The existing `probe_training_startup_gpu.py` baseline overlay replaces `train` and count helpers only. It is **insufficient unchanged for this candidate**, because `encode_image` and `encoder_reuse` also changed. A future probe must bind the complete committed baseline encode path/cache helpers, or run the actual baseline checkout. Verify CPU constructor admission and source SHA for each variant before stopping production. Preserve all original failed attempts; do not reuse old stop/start receipts or the deleted numerical reference.
+
+The dedicated `probe_prefill_gpu.py` now supplies that complete binding through
+an optional extension, while preserving the historical harness path. The seven
+categories expand to13 fixed subprocesses (five diagnostic profiles, three
+alternating quiet baseline/combined pairs, microcases, ownership) and at most one
+conditional old/old calibration. Only quiet repetitions supply speed medians.
+No physical result is claimed by the preparation's CPU dry runs.
 
 Use the same original weights/942named moments and smallest sufficient general fixture. For startup workload equivalence, freeze the ordered item/bucket manifest and processed-pixel hashes. If 256-batch behavior needs a larger exposure list, derive repeated occurrences from that admitted fixture rather than reading unadmitted dataset pixels. Warm/cold conditions and random state must be declared; use matched iteration counts and repeated order alternation.
 

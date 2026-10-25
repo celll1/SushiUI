@@ -2058,5 +2058,15 @@
     "status": "共有実装・静的確認",
     "evidence": "backend/core/training/base_trainer.py",
     "scope": "共通sample writerがschema既定webpと明示png/jpegを消費し、live sample変更も同じ検証を通る。Iris個別の全format GPU検証は行っていない。"
+  },
+  "multiscale_optimizer_epsilon": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/training/multiscale_optimizer.py",
+    "scope": "Anima/MOSSのFP32 multiscale FineResNet Full専用。Irisはarchitecture/installed-module guardの対象外で、明示overrideを対応機能とは扱わない。nullは既存global epsilonを維持する。今回のAnima実測はIrisのCPU/GPU受入証拠ではない。"
+  },
+  "multiscale_coarse_scale": {
+    "status": "他architecture専用（静的評価）",
+    "evidence": "backend/core/rewiring/multiscale_spec.py",
+    "scope": "Anima/MOSSのpooled coarse DiT＋fine CNN合流部専用。Irisは対応するshared multiscale architectureに含まれず、通常CNN/U-Net全体を一律にscaleしない。nullは未指定。Iris個別の実行受入を主張しない。"
   }
 }

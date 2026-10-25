@@ -5,17 +5,17 @@
 「CPU 一部検証」「GPU 一部検証」とも記載した subset の証拠であり、全値・全組合せの対応宣言ではありません。
 未個別評価の項目は未完了の評価・実装作業です。個別 GPU 検証と API／owner UI acceptance は別 gate です。
 
-- 全 defaults: 412
+- 全 defaults: 414
 - CPU 一部検証: 297
 - CPU 拒否検証（未実装）: 4
 - GPU 一部検証: 5
-- 他architecture専用（静的評価）: 93
+- 他architecture専用（静的評価）: 95
 - 共有実装・静的確認: 1
 - 現状未消費・shared 通知: 3
 - 静的拒否確認: 7
 - 静的接続確認・個別受入保留: 1
 - 静的確認・モデル入力非適用: 1
-- Defaults declaration SHA-256: `97a561790dc32e0feb9064345070cb0bd18dd9bd0d1f779051a3e2b43e2c534e`
+- Defaults declaration SHA-256: `f38c5f0d388f6e76b61ec1da9db73f4966e59e8a63cf70986c0a3cc608173918`
 
 再生成: repo venv Python で `tools/audit_iris_3b_training_options.py --write`。
 照合: 同じ command の `--check`。review JSON に根拠と検証範囲を明記してから更新します。
@@ -63,6 +63,8 @@
 | `optimizer_beta1` | `0.9` | CPU 一部検証: [backend/tests/iris_3b_scheduler_test.py](../../backend/tests/iris_3b_scheduler_test.py)<br>全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_beta2` | `0.999` | CPU 一部検証: [backend/tests/iris_3b_scheduler_test.py](../../backend/tests/iris_3b_scheduler_test.py)<br>全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_epsilon` | `1e-8` | CPU 一部検証: [backend/tests/iris_3b_scheduler_test.py](../../backend/tests/iris_3b_scheduler_test.py)<br>全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `multiscale_optimizer_epsilon` | `None` | 他architecture専用（静的評価）: [backend/core/training/multiscale_optimizer.py](../../backend/core/training/multiscale_optimizer.py)<br>Anima/MOSSのFP32 multiscale FineResNet Full専用。Irisはarchitecture/installed-module guardの対象外で、明示overrideを対応機能とは扱わない。nullは既存global epsilonを維持する。今回のAnima実測はIrisのCPU/GPU受入証拠ではない。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
+| `multiscale_coarse_scale` | `None` | 他architecture専用（静的評価）: [backend/core/rewiring/multiscale_spec.py](../../backend/core/rewiring/multiscale_spec.py)<br>Anima/MOSSのpooled coarse DiT＋fine CNN合流部専用。Irisは対応するshared multiscale architectureに含まれず、通常CNN/U-Net全体を一律にscaleしない。nullは未指定。Iris個別の実行受入を主張しない。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_weight_decay` | `0.01` | CPU 一部検証: [backend/tests/iris_3b_scheduler_test.py](../../backend/tests/iris_3b_scheduler_test.py)<br>全9 scheduler（alias含む）× tiny full/LoRA × accumulation 1/2 × global/unet group override。AdamW FP32・layer decay 3 group の LR を独立式と照合し、同一totalの中間 checkpointから optimizer再開。beta1=.8/beta2=.95/eps=1e-6/WD=.04 を実 group 照合、clip=.07 を独立 FP64 norm/scale と全grad照合。optimizer保存上限3で中間状態を保持。18 API/YAML/edit 往復。実weight GPU、他optimizer、runtime retarget、reset時rewarmupの組合せは未検証。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_schedule_free` | `False` | CPU 一部検証: [backend/tests/iris_3b_optimizer_options_test.py](../../backend/tests/iris_3b_optimizer_options_test.py)<br>tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |
 | `optimizer_schedule_free_r` | `0.0` | CPU 一部検証: [backend/tests/iris_3b_optimizer_options_test.py](../../backend/tests/iris_3b_optimizer_options_test.py)<br>tiny Iris実full trainer・通常AdamWで指定flagが無効である旨を名前付き通知し、1更新/保存を完了。Lion Schedule-Freeはfactory/fallback前の拒否を検証。UI capabilityとレシピ復元の静的レビューは[optimizer audit](../audits/IRIS_3B_GPU_BNB8_2026_10.md)。有効RingBuffer経路のIris学習数値、GPU、Block Swap併用、実API/UIは未受入。 | [backend/core/training/base_trainer.py](../../backend/core/training/base_trainer.py)<br>[backend/api/routes.py](../../backend/api/routes.py) |

@@ -18,6 +18,7 @@ machine-local working material.
 | Document | Purpose |
 |---|---|
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
+| [docs/decisions/TRAINING_SYSTEM_AUDIT_PLAN.md](../decisions/TRAINING_SYSTEM_AUDIT_PLAN.md) | Whole-training audit scope, evidence rules, common/native ownership and grouped GPU/production recovery gates. |
 | [docs/reference/architectures/](../reference/architectures/README.md) | Per-architecture components, load path, tensor contract, and hook points. |
 | [docs/guides/REQUEST_LIFECYCLE.md](REQUEST_LIFECYCLE.md) | Generation request flow from frontend to persistence. |
 | [docs/guides/FIXED_CONDITION_KV_CACHE.md](FIXED_CONDITION_KV_CACHE.md) | Exact optional SD/Anima cross-KV reuse and existing YuE2 NAR cache controls; shared ownership, defaults, CPU acceptance and future GPU gates. |

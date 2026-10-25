@@ -1,6 +1,6 @@
-# Concept preview / prefill CPU implementation
+# Concept preview / prefill implementation
 
-This candidate lives in a separate worktree; physical CUDA acceptance and main integration remain pending. See the [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md), [initial plan](../decisions/CONCEPT_PREFILL_STARTUP_PLAN.md) and [finite GPU queue](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md).
+The grouped CUDA gates passed on run185's Hybrid U-Net/CNN structure. Main integration and full-production recovery are the remaining publication gates. See the [GPU audit](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md), [CPU audit](../audits/CONCEPT_PREFILL_STARTUP_2026_10_25.md), [initial plan](../decisions/CONCEPT_PREFILL_STARTUP_PLAN.md) and [finite GPU queue](../decisions/CONCEPT_PREFILL_GPU_QUEUE.md).
 
 | Component | Shared owner or individual path | Reason / contract |
 |---|---|---|
@@ -26,4 +26,4 @@ The new scope changes residency lifetime, not the VAE/text math, item order, CPU
 - **Producer/cache-key overhead:** the existing frozen-encoder cache scans module versions and hashes processed input; profile CPU work and transfers inside the grouped GPU window. Skipping invalidation or caching sampled latents would change semantics.
 - **Repeated-source prefill:** latent buffers retain the last sample for a source, but every encode can advance posterior RNG. Removing duplicate encodes without preserving the complete RNG stream is unsafe. Existing posterior-parameter reuse already removes eligible frozen codec work while retaining sampling.
 
-CPU timing and symbolic transfer counts do not establish GPU speed, VRAM savings, long-run stability or official-weight quality. These boundaries are explicit in the acceptance queue.
+The GPU comparison measured concept previews at 173.934→56.600 seconds and combined eight-item prefill at 10.143→5.578 seconds. Main-model/state transfers fell from two round trips to one; peak allocated/reserved memory in the main comparison stayed 20.709/21.141 GiB. Inputs, encoded payloads, RNG and loss components matched. Learned weight differences stayed within calibrated old/old CUDA variation. AdamW8bit raw storage comparisons do not establish dequantized moment error or bitwise trajectory equality. Synthetic paired-encoder ownership gates cover shared success/cancel/error restoration, including resident trained TE2 in latent-only mode; they do not establish official SDXL quality or speed. Details and limits remain in the GPU audit.

@@ -2,6 +2,8 @@
 
 run185を止めず、別worktree/branch `codex/concept-prefill-startup`で計画 `8de151442` を先にコミットし、実装 `faa3c1662` をCPU検証した。mainへの統合と物理GPU検証は未実施。
 
+この文書はCPU段階時点の履歴。後続の承認済みGPU検証・main反映・本番復旧の現在の状態は[GPU監査](CONCEPT_PREFILL_GPU_2026_10_25.md)で管理する。
+
 ## 実装と実測
 
 concept件数の残る負荷は、同じgeometry/config/seedの分類を各epochで繰り返すこと。既存分類・schedule ownerを共有し、1回の固定geometry preview内だけ分類結果を再利用する。固定倍率では不要なRNG生成と反復countを除き、uniformの重複identityは同じsegment内の同一drawを再利用する。実行用plan/stateのABIと分類/seedの所有者は変更しない。

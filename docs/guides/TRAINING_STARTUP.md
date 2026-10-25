@@ -35,4 +35,4 @@ venv/Scripts/python.exe tools/benchmark_training_startup.py --items 12000 --epoc
 
 この手順の後続GPU実績、数値許容範囲、最終本番復旧の状態は[GPU監査](../audits/TRAINING_STARTUP_GPU_2026_10_25.md)を参照。先行CPU段階からの追加承認で一括実行した。
 
-分類のpreview内再利用と初回prefillの転送統合を進めた後続のCPU候補は[共有/個別の実装仕様](CONCEPT_PREFILL_STARTUP.md)を参照。候補のGPU gateは上記の受入済みbaselineとは別に管理する。
+分類のpreview内再利用と初回prefillの転送統合は[共有/個別の実装仕様](CONCEPT_PREFILL_STARTUP.md)を参照。後続の[concept/prefill GPU監査](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md)に別の一括受入、VRAM・数値差、本番復旧の状態を記録する。

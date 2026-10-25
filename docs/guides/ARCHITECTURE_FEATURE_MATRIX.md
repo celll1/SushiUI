@@ -1,6 +1,6 @@
 # Architecture feature / integration matrix
 
-Updated 2026-10-23. Main source census:20 generation architectures,19 training handlers. Iris and MOSS are merged into main; bounded acceptance is recorded in the [joint integration audit](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md).
+Updated 2026-10-25. Main source census:20 generation architectures,19 training handlers. Iris and MOSS are merged into main; bounded acceptance is recorded in the [joint integration audit](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md).
 
 The table records registered native execution ports, not blanket GPU acceptance. Per-method precision, ownership, saved-topology and per-run refusals still apply through the API capability tables. Individual generation modes differ for image, video and audio models. See [MODEL_FACTS](MODEL_FACTS.md) for those contracts.
 
@@ -27,9 +27,11 @@ The table records registered native execution ports, not blanket GPU acceptance.
 | SenseNova SDXL Chimera | Registered | Registered | No port | No port | Refused |
 | YuE2 | Registered | Registered | No port | No port | Refused |
 
-Training handler registration does not imply every training method: YuE2 is Phase-A planner LoRA only; MiniMax Music 3 is generation-only. Chimera exposes stage-aware Full; SenseNova and quantized architecture merge boundaries remain in their design documents and served capability declarations.
+Training handler registration does not imply every training method: YuE2 supports Phase-A planner LoRA and conditional dense-BF16 Full (semantic/NAR/audio-VAE remain refused); MiniMax Music 3 is generation-only. Chimera exposes stage-aware Full; SenseNova and quantized architecture merge boundaries remain in their design documents and served capability declarations.
 
 [Iris / MOSS feature-by-feature implementation and main compatibility](../audits/IRIS_MOSS_MAIN_INTEGRATION_2026_10_22.md) distinguishes CPU, GPU and remaining browser/quality acceptance. Adapter algorithm/decomposition pairs remain owned by `backend/core/adapters/capability.py`.
+
+The [whole-training census](TRAINING_SYSTEM_CENSUS.md) and [system audit](../audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md) cover all registered handlers, central option declarations, shared/native lifecycle ownership and remaining GPU gates.
 
 The merged-main fixed eight-case GPU batch passed: official Iris and MOSS
 generation, Iris Full/LoRA save/latest continuation, MOSS LoRA/native Control

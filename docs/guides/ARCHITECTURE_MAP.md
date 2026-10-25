@@ -1,26 +1,26 @@
 # Architecture Map
 
-The backend drives **19 architectures**: 14 image (SD1.5, SDXL, Z-Image, Flux2,
-Anima, Lens, Krea2, Qwen-Image 2.1, Ideogram4, MiniT2I, SenseNova U1.5,
-SenseNova SDXL Chimera, Ming-Image 0.1, MOSS-Image), 2 video that also
-generate audio jointly (LTX-2.3, MiniMax-H3) and 3 audio (ACE-Step 1.5,
-MiniMax Music 3, YuE2). `ModelType` in `backend/core/model_loader.py` is the
-authoritative generation list. `ARCH_REGISTRY` in
-`backend/core/training/arch/__init__.py` is the authoritative
-*training-capable* list (a module-level assertion pins it against the
-trainer's cache-namespace keys) — it has 18 entries, including MOSS; MiniMax Music 3 is
-generation-only; MOSS exposes LoRA/Full and conditional FP32 ReLoRA, while YuE2 exposes ABC-planner LoRA only. See
-`docs/guides/MINIMAX_MUSIC3_DESIGN.md` and the
-`yue2` row in `docs/guides/MODEL_FACTS.md` for those boundaries.
-`docs/guides/MODEL_FACTS.md` holds the
-per-architecture facts.
-Ming has a staged native training handler; shared dataset/loop/resume integration remains pending and its training methods are unavailable.
+The backend drives **20 generation architectures**: 15 image, 2 joint audio/video
+and 3 audio. `ModelType` in `backend/core/model_loader.py` owns this list.
+`ARCH_REGISTRY` in `backend/core/training/arch/__init__.py` owns the **19 training
+handlers**; MiniMax Music 3 is generation-only. Registration is not acceptance
+of every method or option. The generated [training census](TRAINING_SYSTEM_CENSUS.md)
+records method/feature declarations and source ownership, with runtime and GPU
+limits explained in the [system audit](../audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md).
 
-Ming-Image 0.1 has native Design/Layer generation and package inspection
-(`ModelType` has 19 entries). Native CPU integration is verified; official-weight
-GPU acceptance and the common trainer remain pending. See
-`docs/guides/MING_IMAGE_01_DESIGN.md`. Layer's frame axis denotes ordered RGBA
-image layers, not video; the training registry has 18 handlers, including MOSS.
+Iris exposes native RGB Full/LoRA/ReLoRA/Control. MOSS exposes native
+LoRA/Full/ReLoRA/Control with per-run precision and topology guards. YuE2 uses
+its token-native Phase-A ABC planner loop: ordinary LoRA over the frozen ConvRot
+base, or Full over a complete dense-BF16 file under strict optimizer/checkpoint
+constraints; semantic/NAR/audio-VAE training remain refused. See
+[MODEL_FACTS](MODEL_FACTS.md) and the architecture design documents.
+
+Ming-Image 0.1 has native Design/Layer generation, package inspection and
+DiT/caption-bridge LoRA and Full training. Shared dataset/loop/continuation CPU
+integration is implemented; official-weight GPU acceptance remains separate.
+Layer's frame axis denotes ordered RGBA image layers, not video. See
+[Ming design](MING_IMAGE_01_DESIGN.md) and its
+[parity audit](../audits/MING_IMAGE_01_PARITY_AUDIT.md).
 
 ## Directory tree (top 2 levels + key `backend/core` modules)
 

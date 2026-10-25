@@ -19,6 +19,9 @@ machine-local working material.
 |---|---|
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/decisions/TRAINING_SYSTEM_AUDIT_PLAN.md](../decisions/TRAINING_SYSTEM_AUDIT_PLAN.md) | Whole-training audit scope, evidence rules, common/native ownership and grouped GPU/production recovery gates. |
+| [docs/guides/TRAINING_SYSTEM_CENSUS.md](TRAINING_SYSTEM_CENSUS.md) | Generated 19-handler methods/features/defaults and standalone training ownership census. |
+| [docs/audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md](../audits/TRAINING_SYSTEM_AUDIT_2026_10_25.md) | Shared/native lifecycle audit, import and concept-plan CPU improvements, verified limits and production continuity. |
+| [docs/decisions/TRAINING_SYSTEM_GPU_QUEUE.md](../decisions/TRAINING_SYSTEM_GPU_QUEUE.md) | Finite profiling/optimization GPU queue and one-window production protection/resume procedure. |
 | [docs/reference/architectures/](../reference/architectures/README.md) | Per-architecture components, load path, tensor contract, and hook points. |
 | [docs/guides/REQUEST_LIFECYCLE.md](REQUEST_LIFECYCLE.md) | Generation request flow from frontend to persistence. |
 | [docs/guides/FIXED_CONDITION_KV_CACHE.md](FIXED_CONDITION_KV_CACHE.md) | Exact optional SD/Anima cross-KV reuse and existing YuE2 NAR cache controls; shared ownership, defaults, CPU acceptance and future GPU gates. |

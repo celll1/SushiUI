@@ -4,6 +4,7 @@ ENTRY_CLOCK=(time.perf_counter(),time.process_time(),time.time())
 import argparse
 import ast
 from copy import deepcopy
+from contextlib import contextmanager
 import gc
 import hashlib
 import importlib.util
@@ -97,6 +98,33 @@ def main():
     def diagnostic(function,*a):
         nonlocal diagnostic_s
         start=time.perf_counter();result=function(*a);diagnostic_s+=time.perf_counter()-start;return result
+    if args.execute:
+        from core.training import optimizer_residency as residency
+        original_park=residency.park_optimizer_state
+        @contextmanager
+        def checked_park(optimizers,parameters):
+            optimizers,parameters=list(optimizers),tuple(parameters)
+            owned={id(parameter) for parameter in parameters}
+            states=[state for optimizer in optimizers for parameter,state in optimizer.state.items() if id(parameter) in owned]
+            def devices(value):
+                if isinstance(value,torch.Tensor):return [(str(value.device),value.numel()*value.element_size())]
+                if isinstance(value,dict):return [row for item in value.values() for row in devices(item)]
+                if isinstance(value,(list,tuple)):return [row for item in value for row in devices(item)]
+                return []
+            before_devices=devices(states);before_hash=diagnostic(tree_hash,states)
+            row=dict(phases=list(phases),cuda_tensors=sum(device.startswith('cuda') for device,_ in before_devices),
+                cuda_bytes=sum(size for device,size in before_devices if device.startswith('cuda')))
+            try:
+                with original_park(optimizers,parameters):
+                    assert all(not device.startswith('cuda') for device,_ in devices(states))
+                    assert diagnostic(tree_hash,states)==before_hash
+                    yield
+            finally:
+                row['devices_exact']=devices(states)==before_devices
+                row['values_exact']=diagnostic(tree_hash,states)==before_hash
+                receipt.setdefault('moment_parking',[]).append(row)
+                assert row['devices_exact'] and row['values_exact']
+        residency.park_optimizer_state=checked_park
     real_timed=timing.timed_startup
     def measured(phase):
         def decorate(function):

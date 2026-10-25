@@ -312,7 +312,7 @@ def main():
             if args.case=='subset':
                 kw.update(total_steps=2,resume_from_checkpoint=None,base_resolutions=[1024],text_encoding_swap_interval=2,latent_encoding_swap_interval=2)
                 if args.prefill=='text':kw['latent_encoding_mode']='pre_encoded_cache'
-                elif args.prefill=='latent':kw['text_encoding_mode']='pre_encoded_cache'
+                elif args.prefill=='latent':kw['text_encoding_mode']='onthefly_gpu'
             return actual_train(*a,**kw)
         owner.train=execute_train
         return owner

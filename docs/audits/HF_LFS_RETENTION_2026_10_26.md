@@ -18,7 +18,9 @@ frontendの表示説明以外のdefault/state/API型は変更していない。f
 
 ## 本番と実repo
 
-旧90923 OIDの実削除・5000stepへの永続変更・本番再開は、このCPU段階では未実施。
+旧OID `071fbbd2827e5b28b8245b08a9fdc3121920fb5ade2ab250f856e5c6be706616` の消滅と、現行モデルOID `6e5d5ff6b6fc917840ecb73821023405f9f66b3679de174bc0d353a4d2af2978`、1モデル/1commit/1LFS実体を確認。public/manual-gatedと現行HEAD/fileを保持した。
+
+run185はsave_every=5000/stepsをYAML/DBへ保存し、元の全データ・CNN eps=1e-10を維持して一度だけ再開。元step91699の942 named optimizer states restored/0 fresh、194 FP32 CNN tensorsと、実step91717の有限loss 0.20587867を確認した。変更は保存間隔だけで、sampleと他の全設定を照合した。
 
 旧90923は別途手動送信されたcheckpointであり、修復対象OIDはその過去receiptと照合した。
 通常送信に固定stepの特例は追加していない。次の定期保存はglobal stepの5000間隔に従う。

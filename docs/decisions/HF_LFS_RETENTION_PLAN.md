@@ -46,3 +46,17 @@ delay with verified object deletion.
 
 Sources: [HF LFS APIs](https://huggingface.co/docs/huggingface_hub/en/package_reference/hf_api#huggingface_hub.HfApi.permanently_delete_lfs_files),
 [HF storage](https://huggingface.co/docs/hub/en/storage-limits).
+
+## Completed acceptance
+
+Implemented in `48fb7098d`, safely integrated into main. CPU59 and frontend89
+contracts, type-check and isolated build passed; imports did not initialize CUDA.
+The old manual90923 OID was deleted from the actual LFS inventory while the
+current model hash, single commit and existing public/manual settings remained.
+Run185 resumed once from step91699 with save_every5000/steps
+and the original full dataset/CNN epsilon/named states. Actual step91717
+was verified (942 restored,0 fresh). No model copy, manual reupload, new GPU
+benchmark or fixed-step training exception was introduced.
+See the [final audit](../audits/HF_LFS_RETENTION_2026_10_26.md) for measured
+object inventory and recovery evidence; the next natural periodic save is not
+forced early by this acceptance.

@@ -263,12 +263,128 @@ class HubRemote:
             raise UploadRefused('invalid_remote_manifest')
         return result
 
+
+    def _members(self, config, manifest):
+        if (manifest.get('version') != 1 or manifest.get('owner') != config['owner']
+                or not isinstance(manifest.get('checkpoints'), list)):
+            raise UploadRefused('invalid_owned_manifest')
+        members = {}
+        for record in manifest['checkpoints']:
+            step = record.get('step')
+            if type(step) is not int or step < 0 or record.get('prefix') != f'{PREFIX}step-{step:012d}/':
+                raise UploadRefused('invalid_owned_paths')
+            for member in record['files']:
+                name = member['name']
+                relative = Path(name)
+                if (not name or '\\' in name or relative.is_absolute() or relative.drive
+                        or '..' in relative.parts or type(member.get('size')) is not int or member['size'] < 0
+                        or not re.fullmatch(r'[a-f0-9]{64}', member.get('sha256', ''))):
+                    raise UploadRefused('invalid_owned_member')
+                key = record['prefix'] + name
+                if key in members:
+                    raise UploadRefused('duplicate_owned_member')
+                members[key] = member
+        return members
+
+    def _gc_path(self, config):
+        key = hashlib.sha256(f"{config['repo']}:{config['owner']}".encode()).hexdigest()
+        return self.root / f'lfs-gc-{key}.json'
+
+    def _gc_journal(self, config):
+        path = self._gc_path(config)
+        journal = (_read(path) if path.exists() else
+            dict(repo=config['repo'], owner=config['owner'], objects={}))
+        if (not isinstance(journal, dict) or journal.get('repo') != config['repo']
+                or journal.get('owner') != config['owner'] or not isinstance(journal.get('objects'), dict)):
+            raise UploadRefused('invalid_lfs_cleanup_journal')
+        for oid, record in journal['objects'].items():
+            if (not re.fullmatch(r'[a-f0-9]{64}', oid) or not isinstance(record, dict)
+                    or type(record.get('size')) is not int or record['size'] < 0):
+                raise UploadRefused('invalid_lfs_cleanup_journal')
+        return journal
+
+    def _remember_retired(self, config, members):
+        path = self._gc_path(config)
+        journal = self._gc_journal(config)
+        for name, member in members.items():
+            previous = journal['objects'].get(member['sha256'])
+            if previous and previous['size'] != member['size']:
+                raise UploadRefused('lfs_cleanup_size_conflict')
+            journal['objects'][member['sha256']] = dict(size=member['size'], source=name)
+        _write(path, journal)
+
+    def _dedicated_main(self, config):
+        refs = self.api.list_repo_refs(config['repo'], repo_type='model', include_pull_requests=True)
+        if ([branch.name for branch in refs.branches] != ['main'] or refs.tags or refs.pull_requests
+                or getattr(refs, 'converts', [])):
+            raise UploadRefused('remote_refs_changed')
+
+    def _verify_members(self, info, members):
+        metadata = {item.rfilename: item for item in info.siblings}
+        if set(metadata) - set(members) - {'.gitattributes', 'README.md', MANIFEST}:
+            raise UploadRefused('unmanaged_repository_files')
+        for name, member in members.items():
+            stored = metadata.get(name)
+            if stored is None or stored.size != member['size']:
+                raise UploadRefused('remote_model_size_mismatch')
+            if stored.lfs is not None and stored.lfs.sha256 != member['sha256']:
+                raise UploadRefused('remote_model_hash_mismatch')
+
+    def reclaim_lfs(self, config, manifest, expected_head):
+        api, repo = self.api, config['repo']
+        if not config['settings']['hf_upload_squash_history']:
+            raise UploadRefused('lfs_cleanup_requires_history_option')
+        if not callable(getattr(api, 'list_lfs_files', None)) or not callable(getattr(api, 'permanently_delete_lfs_files', None)):
+            raise UploadRefused('lfs_cleanup_api_required')
+        self._dedicated_main(config)
+        if len(api.list_repo_commits(repo, repo_type='model', revision='main')) != 1:
+            raise UploadRefused('lfs_cleanup_requires_squashed_history')
+        members = self._members(config, manifest)
+        head = api.repo_info(repo, repo_type='model', files_metadata=True)
+        if head.sha != expected_head or self._manifest(repo, head.sha) != manifest:
+            raise UploadRefused('remote_head_changed')
+        self._verify_members(head, members)
+        kept = {item.lfs.sha256 for item in head.siblings if item.lfs is not None}
+        journal = self._gc_journal(config)
+        inventory = {item.file_oid: item for item in api.list_lfs_files(repo, repo_type='model')}
+        if not kept.issubset(inventory):
+            raise ConnectionError('Retained LFS inventory is not visible yet')
+        obsolete = []
+        for oid, record in journal['objects'].items():
+            if not re.fullmatch(r'[a-f0-9]{64}', oid):
+                raise UploadRefused('invalid_lfs_cleanup_oid')
+            if oid in inventory and oid not in kept:
+                item = inventory[oid]
+                if item.size != record['size']:
+                    raise UploadRefused('lfs_cleanup_size_conflict')
+                obsolete.append(item)
+        if (self.root / 'disabled.json').exists():
+            raise UploadRefused('upload_disabled_before_lfs_cleanup')
+        self._dedicated_main(config)
+        if api.repo_info(repo, repo_type='model').sha != expected_head:
+            raise UploadRefused('remote_head_changed')
+        if obsolete:
+            # All refs already point to one verified commit without these OIDs.
+            api.permanently_delete_lfs_files(repo, obsolete, repo_type='model', rewrite_history=False)
+        remaining = {item.file_oid for item in api.list_lfs_files(repo, repo_type='model')}
+        if any(item.file_oid in remaining for item in obsolete) or not kept.issubset(remaining):
+            raise ConnectionError('LFS object reclamation is not verified yet')
+        self._dedicated_main(config)
+        final = api.repo_info(repo, repo_type='model', files_metadata=True)
+        if final.sha != expected_head or self._manifest(repo, final.sha) != manifest:
+            raise UploadRefused('remote_head_changed')
+        self._verify_members(final, members)
+        _write(self._gc_path(config), dict(repo=repo, owner=config['owner'], objects={}))
+        return dict(lfs_reclamation_verified=True, lfs_objects_deleted=len(obsolete),
+            lfs_bytes_deleted=sum(item.size for item in obsolete), lfs_objects_remaining=len(remaining),
+            lfs_unmanaged_objects_preserved=len(remaining - kept))
+
     def publish(self, config, job, files):
         from huggingface_hub import CommitOperationAdd, CommitOperationDelete
         from huggingface_hub.errors import RepositoryNotFoundError
         api, repo, values = self.api, config['repo'], config['settings']
         try:
-            info = api.repo_info(repo, repo_type='model', files_metadata=False)
+            info = api.repo_info(repo, repo_type='model', files_metadata=True)
         except RepositoryNotFoundError:
             job['creation_attempted'] = True
             if (self.root / 'active.json').exists():
@@ -315,8 +431,12 @@ class HubRemote:
             raise UploadRefused('invalid_owned_paths')
         if (names - {'.gitattributes', 'README.md', MANIFEST} - owned):
             raise UploadRefused('unmanaged_repository_files')
+        manifest = dict(version=1, owner=config['owner'], checkpoints=candidates)
+        old_members, new_members = self._members(config, previous), self._members(config, manifest)
+        self._verify_members(info, old_members)
+        self._remember_retired(config, {name: member for name, member in old_members.items()
+            if name not in new_members or new_members[name]['sha256'] != member['sha256']})
         if same is None:
-            manifest = dict(version=1, owner=config['owner'], checkpoints=candidates)
             operations = [CommitOperationAdd(path_in_repo=prefix + member['name'],
                 path_or_fileobj=str(_artifact_path(self.root, job, member['name']))) for member in files
                 if prefix + member['name'] in allowed]
@@ -328,7 +448,7 @@ class HubRemote:
         # Reconcile a lost commit response before any retry or history rewrite.
         head = api.repo_info(repo, repo_type='model', files_metadata=True)
         verified = self._manifest(repo, head.sha)
-        if not any(item == record for item in verified.get('checkpoints', [])):
+        if verified != manifest or not any(item == record for item in verified.get('checkpoints', [])):
             raise UploadRefused('remote_publication_not_verified')
         metadata = {item.rfilename: item for item in head.siblings}
         for member in files:
@@ -348,8 +468,11 @@ class HubRemote:
         final = api.repo_info(repo, repo_type='model')
         if self._manifest(repo, final.sha) != verified:
             raise UploadRefused('remote_head_changed')
+        reclaimed = (self.reclaim_lfs(config, verified, final.sha) if values['hf_upload_squash_history']
+            else dict(lfs_reclamation_verified=False))
         return dict(repo=repo, step=job['step'], checkpoints=len(verified['checkpoints']),
-            commit=final.sha, files=files, history_compacted=values['hf_upload_squash_history'], quota_reflection='asynchronous_up_to_36h')
+            commit=final.sha, files=files, history_compacted=values['hf_upload_squash_history'],
+            quota_reflection='asynchronous_up_to_36h', **reclaimed)
 
 
 def _failure(error):

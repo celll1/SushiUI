@@ -39069,7 +39069,7 @@ components:
         hf_upload_squash_history:
           type: boolean
           default: true
-          description: "Compact dedicated main history after publication so obsolete model versions cease to be retained. Requires main only with no tags/PR refs and a managed repository. Quota reflection can take36h."
+          description: "Compact dedicated main history and permanently delete recorded obsolete model LFS objects after verifying all retained files. Requires managed main only with no other refs. Unknown LFS objects are preserved; quota display can lag36h."
           example: true
         max_optimizer_saves_to_keep:
           type: integer

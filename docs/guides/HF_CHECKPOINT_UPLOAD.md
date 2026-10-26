@@ -13,7 +13,7 @@
 | `hf_upload_gated` | off | 新規作成時のみoff/auto/manual。既存の設定は変更しない |
 | `hf_upload_max_retries` | 3 | 初回後の最大再試行回数 |
 | `hf_upload_retry_cooldown_seconds` | 60 | 指数backoff、上限86400秒 |
-| `hf_upload_squash_history` | true | 完了後に専用mainの履歴を圧縮 |
+| `hf_upload_squash_history` | true | 専用mainの履歴を圧縮し、記録済みの不要LFS実体を削除・再確認 |
 
 値の所有者は`backend/api/param_defaults.py`。公開API、YAMLの`save`、
 create/edit、preset、Training monitorのCheckpointsタブを共通に配線する。
@@ -48,9 +48,25 @@ active1個と最新pending1個に制限し、中間pendingを置換する。各j
 main以外のbranch/tag/PR/conversion参照や他owner/unmanaged fileがあれば履歴圧縮を拒否する。
 README/.gitattributesは保持。専用repoで運用する。
 
-容量解放にはfile削除だけでなく`super_squash_history`が必要で、完了後commit数1と
-manifestを再確認する。履歴書換えは不可逆。HFの容量表示への反映は最大36時間かかり得る。
-既定をOFFにすれば履歴に古いモデルが残るため、容量削減は保証しない。
+ツリーからの削除・履歴圧縮だけでは、旧OIDがLFS Files一覧に残る場合がある。
+退役する所有モデルのSHA/sizeを、remote commit前に同じoutboxの`lfs-gc-<repo-owner>.json`へ
+永続記録する。新しい全保持bundleをSHA/size照合し、専用mainの履歴1commitと全refsを
+確認してから、`list_lfs_files`と`permanently_delete_lfs_files`で不要実体を削除する。
+全保持fileが使うOIDは保護するので、同じ重みを複数checkpointが共有していても削除しない。
+全refsが単一の検証済みcommitへ集約済みで対象OIDを参照しないため、LFS削除時は
+`rewrite_history=False`とし、HEAD・manifest・保持fileの不変と対象OIDの消滅を再確認する。
+
+所有記録にないorphanを、古さやfilenameだけで一括削除しない。これらは保持し、
+`lfs_unmanaged_objects_preserved`で別に報告する。従来版で既に退役したOIDは、
+検証済み過去receiptとowner許可による個別修復で同じ共有処理へ渡す。
+LFS API不足・破損journal・size/hash不一致・refs/HEAD変更では削除を拒否する。
+削除応答消失は一覧を再取得して照合し、盲目的に再送しない。通信失敗は既存の有限retryを使い、
+未完了journalとjobを残してuploadだけをblockedにする。学習は継続する。
+`completed`には`lfs_reclamation_verified`、削除OID数/bytes、残存LFS数を含める。
+履歴圧縮をOFFにすると実体削除も行わず、旧モデルの容量保持が続く。
+
+履歴書換え・LFS実体削除は不可逆。OID消滅と保持fileの健全性を直接検証することと、
+HFの容量表示の反映（最大36時間かかり得ること）は区別する。
 
 一時的な通信/429/5xxは有限回backoff。認証・権限・入力・容量拒否はblockedとし、
 無限再試行しない。上限到達後はcooldownを経た次checkpointまたは明示retryで再開する。
@@ -72,3 +88,9 @@ Animaの実証を全公式architectureの保存形式・品質やHFの即時容�
 参照：[HF容量と履歴](https://huggingface.co/docs/hub/en/storage-limits)、
 [repo作成・設定](https://huggingface.co/docs/huggingface_hub/main/guides/repository)、
 [統合計画](../decisions/PREFILL_RESTORE_HF_ACCEPTANCE_PLAN.md)。
+
+## LFS実体保持の追加修正（2026-10-26）
+
+前回のtree/main履歴1件の受入は、LFS実体の保持数を証明していなかった。
+[追加監査](../audits/HF_LFS_RETENTION_2026_10_26.md)に旧OID修復、CPU故障注入、
+5000step設定の永続化と本番再開の結果を記録する。

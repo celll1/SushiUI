@@ -48,10 +48,10 @@ export default function HubUploadOptions({ params, defaults, onChange }: Props) 
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value("hf_upload_private") === true}
         onChange={e => onChange("hf_upload_private", e.target.checked)} /> Create new repositories as private</label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={value("hf_upload_squash_history") === true}
-        onChange={e => onChange("hf_upload_squash_history", e.target.checked)} /> Compact remote history after upload</label>
+        onChange={e => onChange("hf_upload_squash_history", e.target.checked)} /> Compact history and reclaim obsolete LFS objects</label>
       {!String(value("hf_upload_account") ?? "").trim() && <p className="text-xs text-yellow-400">No account set: uploads are refused; training continues.</p>}
       <p className="text-xs text-gray-400">Uses your locally configured Hugging Face token. Each checkpoint gets a subdirectory, even when retaining one. Network work runs separately; pending work keeps the newest checkpoint. Only model artifacts are uploaded.</p>
-      <p className="text-xs text-gray-400">Public/private and gating apply only when creating a repository. Existing settings stay as they are. History compaction permanently replaces dedicated main history and requires no other branches, tags or pull-request refs. Storage accounting can take up to 36 hours. Without compaction, deleted models remain in history.</p>
+      <p className="text-xs text-gray-400">Public/private and gating apply only when creating a repository. Existing settings stay as they are. History compaction permanently replaces dedicated main history and requires no other branches, tags or pull-request refs. Recorded obsolete LFS objects are deleted only after retained hashes are verified; unknown objects are preserved. Storage accounting can take up to 36 hours. Without compaction, old models remain in history and LFS storage.</p>
     </>}
   </fieldset>;
 }

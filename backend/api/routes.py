@@ -15665,7 +15665,7 @@ class TrainingRunCreateRequest(BaseModel):
     hf_upload_gated: Literal["off", "auto", "manual"] = Field(default=TRAINING_DEFAULTS["hf_upload_gated"], description='New repository gating: off, auto or manual. Existing gating is preserved.')
     hf_upload_max_retries: int = Field(default=TRAINING_DEFAULTS["hf_upload_max_retries"], ge=0, le=10, description='Retries after the first attempt per checkpoint; persistent bounded retries, transient errors only.')
     hf_upload_retry_cooldown_seconds: int = Field(default=TRAINING_DEFAULTS["hf_upload_retry_cooldown_seconds"], ge=1, le=86400, description='Initial retry cooldown in seconds, exponentially increased to a one-day bound; applies before subsequent exhausted-checkpoint attempts.')
-    hf_upload_squash_history: bool = Field(default=TRAINING_DEFAULTS["hf_upload_squash_history"], description='Compact dedicated main history after publication so obsolete model versions cease to be retained. Requires main only with no tags/PR refs and a managed repository. Quota reflection can take36h.')
+    hf_upload_squash_history: bool = Field(default=TRAINING_DEFAULTS["hf_upload_squash_history"], description='Compact dedicated main history and permanently delete recorded obsolete model LFS objects after verifying all retained files. Requires managed main only with no other refs. Unknown LFS objects are preserved; quota display can lag36h.')
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
     sample_prompts: List[Dict[str, Any]] = Field(
         default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],

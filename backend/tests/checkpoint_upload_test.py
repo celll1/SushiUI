@@ -175,13 +175,13 @@ def test_explicit_retry_prefers_newest_pending_checkpoint(tmp_path):
 
 class Api:
     def __init__(self):
-        self.tree={'.gitattributes':b'attrs'};self.sha='0';self.history=[];self.tags=[];self.branches=['main'];self.pulls=[];self.settings=[];self.missing=False;self.fail_after_commit=False;self.private=False;self.gated=False
+        self.tree={'.gitattributes':b'attrs'};self.sha='0';self.history=[];self.tags=[];self.branches=['main'];self.pulls=[];self.settings=[];self.missing=False;self.fail_after_commit=False;self.private=False;self.gated=False;self.lfs={};self.deleted_lfs=[];self.commit_count=0
     def repo_info(self,*a,**kw):
         if self.missing:
             import httpx
             from huggingface_hub.errors import RepositoryNotFoundError
             raise RepositoryNotFoundError('not found', response=httpx.Response(404,request=httpx.Request('GET','https://huggingface.co/api/models/org/example')))
-        return SimpleNamespace(sha=self.sha,private=self.private,gated=self.gated,siblings=[SimpleNamespace(rfilename=name,size=len(data),lfs=SimpleNamespace(sha256=hashlib.sha256(data).hexdigest())) for name,data in self.tree.items()])
+        return SimpleNamespace(sha=self.sha,private=self.private,gated=self.gated,siblings=[SimpleNamespace(rfilename=name,size=len(data),lfs=SimpleNamespace(sha256=hashlib.sha256(data).hexdigest()) if name.endswith('.safetensors') else None) for name,data in self.tree.items()])
     def list_repo_refs(self,*a,**kw):
         return SimpleNamespace(branches=[SimpleNamespace(name=name) for name in self.branches],tags=self.tags,pull_requests=self.pulls)
     def create_repo(self,*a,**kw):self.missing=False;self.private=kw.get('private',False);self.settings.append(('create',kw))
@@ -193,10 +193,21 @@ class Api:
         for op in operations:
             if isinstance(op,CommitOperationAdd):current[op.path_in_repo]=op.path_or_fileobj if isinstance(op.path_or_fileobj,bytes) else Path(op.path_or_fileobj).read_bytes()
             else:current.pop(op.path_in_repo)
+        for name,data in current.items():
+            if name.endswith('.safetensors'):
+                oid=hashlib.sha256(data).hexdigest()
+                self.lfs[oid]=SimpleNamespace(file_oid=oid,size=len(data),filename=name)
+        self.commit_count+=1
         self.tree=current;self.sha=str(int(self.sha)+1);self.history.append(deepcopy(current))
         if self.fail_after_commit:self.fail_after_commit=False;raise ConnectionError('lost response')
     def super_squash_history(self,*a,**kw):self.history=[deepcopy(self.tree)];self.sha=str(int(self.sha)+1)
     def list_repo_commits(self,*a,**kw):return self.history
+    def list_lfs_files(self,*a,**kw):return list(self.lfs.values())
+    def permanently_delete_lfs_files(self,repo,files,**kw):
+        assert kw['rewrite_history'] is False
+        for item in files:
+            assert not any(hashlib.sha256(data).hexdigest()==item.file_oid for name,data in self.tree.items() if name.endswith('.safetensors'))
+            self.deleted_lfs.append(item.file_oid);self.lfs.pop(item.file_oid,None)
 
 
 class MockHub(hub.HubRemote):
@@ -210,6 +221,7 @@ def test_keep_count_subdirectories_and_history_reclamation(tmp_path,keep):
         root,job,path=queue(trainer,step,bytes([step]));files=hub._hash_files(root,job)
         result=MockHub(root,api).publish(hub._read(root/'config.json'),job,files)
         assert result['checkpoints']==min(step,keep) and result['history_compacted'] and len(api.history)==1
+        assert result['lfs_reclamation_verified'] and len(api.lfs)==min(step,keep)
         assert len([name for name in api.tree if name.startswith('checkpoints/')])==min(step,keep)
     assert all(name.startswith('checkpoints/step-') for name in api.tree if name.endswith('.safetensors'))
 
@@ -246,7 +258,8 @@ def test_remote_file_hash_is_verified_before_history_compaction(tmp_path):
     def wrong(*a,**kw):
         result=info(*a,**kw)
         if kw.get('files_metadata'):
-            for member in result.siblings:member.lfs.sha256='wrong'
+            for member in result.siblings:
+                if member.lfs:member.lfs.sha256='wrong'
         return result
     api.repo_info=wrong
     with pytest.raises(hub.UploadRefused,match='hash_mismatch'):
@@ -321,3 +334,118 @@ def test_create_edit_yaml_defaults_and_presets_roundtrip(method):
     assert {key:process['save'][key] for key in values}==values
     extracted=_extract_request_params_from_yaml(process,method)
     assert {key:extracted[key] for key in values}==values
+
+
+def published_pair(tmp_path, *, keep=1, first=b'old', second=b'new', squash=True):
+    trainer=owner(tmp_path,hf_upload_keep_last=keep,hf_upload_squash_history=squash)
+    root,job,_=queue(trainer,1,first);api=Api();remote=MockHub(root,api)
+    remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    root,job,_=queue(trainer,2,second)
+    return root,job,api,remote
+
+
+def test_unknown_lfs_objects_are_preserved_and_reported(tmp_path):
+    root,job,api,remote=published_pair(tmp_path)
+    unknown=hashlib.sha256(b'unowned').hexdigest()
+    api.lfs[unknown]=SimpleNamespace(file_oid=unknown,size=7,filename='unmanaged.safetensors')
+    result=remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    assert result['lfs_unmanaged_objects_preserved']==1 and unknown in api.lfs
+    assert hashlib.sha256(b'old').hexdigest() not in api.lfs
+
+
+@pytest.mark.parametrize('keep',[1,2])
+def test_shared_oid_is_kept_until_the_last_retained_reference_is_removed(tmp_path,keep):
+    root,job,api,remote=published_pair(tmp_path,keep=keep,second=b'old')
+    result=remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    oid=hashlib.sha256(b'old').hexdigest()
+    assert result['lfs_objects_deleted']==0 and oid in api.lfs and not api.deleted_lfs
+    trainer=owner(tmp_path,hf_upload_keep_last=1);root,job,_=queue(trainer,3,b'different')
+    result=remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    assert result['lfs_objects_deleted']==1 and api.deleted_lfs==[oid] and len(api.lfs)==1
+
+
+@pytest.mark.parametrize('when',['before','after'])
+def test_lost_lfs_delete_response_reconciles_durable_journal_without_duplicate_commit(tmp_path,when):
+    root,job,api,remote=published_pair(tmp_path);original=api.permanently_delete_lfs_files;calls=[]
+    def fail(*a,**kw):
+        calls.append(1)
+        if when=='after' or len(calls)>1:original(*a,**kw)
+        if len(calls)==1:raise ConnectionError('lost cleanup response')
+    api.permanently_delete_lfs_files=fail
+    config=hub._read(root/'config.json');files=hub._hash_files(root,job)
+    with pytest.raises(ConnectionError):remote.publish(config,job,files)
+    assert remote._gc_journal(config)['objects']
+    result=MockHub(root,api).publish(config,job,files)
+    assert result['lfs_reclamation_verified'] and api.commit_count==2 and len(api.lfs)==1
+    assert len(calls)==(2 if when=='before' else 1) and not remote._gc_journal(config)['objects']
+
+
+@pytest.mark.parametrize('race',['head','ref','corrupt','size','missing_api','retained_hash','disabled'])
+def test_lfs_cleanup_refuses_unsafe_state_before_deletion(tmp_path,race):
+    root,job,api,remote=published_pair(tmp_path)
+    config=hub._read(root/'config.json');remote.publish(config,job,hub._hash_files(root,job))
+    old=hashlib.sha256(b'old').hexdigest()
+    api.lfs[old]=SimpleNamespace(file_oid=old,size=3,filename='old')
+    remote._remember_retired(config,{'checkpoints/step-000000000001/old.safetensors':dict(sha256=old,size=3)})
+    manifest=remote._manifest(config['repo'],api.sha);head=api.sha
+    if race=='head':api.sha=str(int(api.sha)+1)
+    elif race=='ref':api.tags=['other']
+    elif race=='corrupt':remote._gc_path(config).write_text('{bad')
+    elif race=='size':api.lfs[old].size=4
+    elif race=='missing_api':api.permanently_delete_lfs_files=None
+    elif race=='disabled':(root/'disabled.json').write_text('{}')
+    elif race=='retained_hash':
+        original=api.repo_info
+        def wrong(*a,**kw):
+            value=original(*a,**kw)
+            for item in value.siblings:
+                if item.lfs:item.lfs.sha256='0'*64
+            return value
+        api.repo_info=wrong
+    count=len(api.deleted_lfs)
+    with pytest.raises(hub.UploadRefused):remote.reclaim_lfs(config,manifest,head)
+    assert len(api.deleted_lfs)==count and old in api.lfs
+
+
+def test_history_opt_out_does_not_delete_lfs_objects(tmp_path):
+    root,job,api,remote=published_pair(tmp_path,squash=False)
+    result=remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    assert not result['lfs_reclamation_verified'] and len(api.lfs)==2 and not api.deleted_lfs
+
+
+def test_lfs_still_listed_never_reports_completed_reclamation(tmp_path):
+    root,job,api,remote=published_pair(tmp_path)
+    api.permanently_delete_lfs_files=lambda *a,**kw:None
+    config=hub._read(root/'config.json')
+    with pytest.raises(ConnectionError,match='not verified'):remote.publish(config,job,hub._hash_files(root,job))
+    assert remote._gc_journal(config)['objects']
+
+
+def test_ref_created_during_inventory_scan_aborts_delete(tmp_path):
+    root,job,api,remote=published_pair(tmp_path);original=api.list_lfs_files
+    def changed(*a,**kw):api.tags=['late'];return original(*a,**kw)
+    api.list_lfs_files=changed
+    with pytest.raises(hub.UploadRefused,match='refs_changed'):
+        remote.publish(hub._read(root/'config.json'),job,hub._hash_files(root,job))
+    assert not api.deleted_lfs
+
+
+def test_cleanup_transport_exhaustion_blocks_only_upload_and_keeps_job(tmp_path):
+    root,job,api,remote=published_pair(tmp_path)
+    config=hub._read(root/'config.json');config['settings'].update(hf_upload_max_retries=1,hf_upload_retry_cooldown_seconds=1)
+    job['config']=config;hub._write(root/'pending.json',job);hub._write(root/'config.json',config)
+    calls=[]
+    def offline(*a,**kw):calls.append(1);raise ConnectionError('offline')
+    api.permanently_delete_lfs_files=offline
+    waits=[];hub.run_worker(root,remote=remote,sleep=waits.append,alive=lambda pid:False)
+    assert len(calls)==2 and waits==[1] and hub.status(tmp_path)['state']=='blocked'
+    assert hub._read(root/'active.json')['id']==job['id'] and remote._gc_journal(config)['objects']
+    assert len(api.lfs)==2 and not api.deleted_lfs
+
+
+def test_explicit_cleanup_also_requires_the_history_option(tmp_path):
+    root,job,api,remote=published_pair(tmp_path)
+    config=hub._read(root/'config.json');manifest=remote._manifest(config['repo'],api.sha)
+    config['settings']['hf_upload_squash_history']=False
+    with pytest.raises(hub.UploadRefused,match='requires_history_option'):
+        remote.reclaim_lfs(config,manifest,api.sha)

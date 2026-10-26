@@ -84,3 +84,7 @@ Sources: [HF storage/history](https://huggingface.co/docs/hub/en/storage-limits)
 [HF repository settings](https://huggingface.co/docs/huggingface_hub/main/guides/repository),
 [prefill specification](../guides/PRODUCTION_PREFILL_PROBES.md),
 [planning specification](../guides/STARTUP_PLAN_RESTORE.md).
+
+## Subsequent physical acceptance
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records the authorized combined window. An unchanged-baseline control and three deterministic causal controls were added only after the original numerical guard failed. The original failure remains explicit. The initial step90923 upload was a separate manual SDK operation; no fixed-step rule was added to training.

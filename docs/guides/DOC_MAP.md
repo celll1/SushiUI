@@ -537,3 +537,5 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 ## Hub checkpoint publication
 
 [非同期Hubチェックポイント](HF_CHECKPOINT_UPLOAD.md) — 共通保存通知、保持と履歴、retryとCPU/GPU受入境界。
+
+[Prefill/planning/Hub GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) — quiet計時、数値判定と決定的対照、手動初期uploadと通常保存、本番復旧。

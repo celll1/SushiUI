@@ -27,3 +27,7 @@ Use the same original weights/942named moments and smallest sufficient general f
 Record host summaries, CUDA events in the probe only, allocator peaks and whole-driver sampling separately. Include CPU RAM because one-image lookahead can hold two full source images. Keep all images/settings/source/logs and exact admission proof. Register every output/source/reference path before creation and refresh capacity after saves.
 
 Keep one authorized pause window through any necessary implementation/validation iterations. After all gates pass, safely reconcile latest main, preserve owner changes, and resume the original full production dataset/config/sample/epsilon once. Confirm actual finite updates, correct source checkpoint/optimizer, 942 restored/0 fresh and unchanged params/sample/YAML. Subset updates are not production recovery. No scheduled continuation or lifecycle action is created by this queue.
+
+## Subsequent physical acceptance
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records the authorized combined window. An unchanged-baseline control and three deterministic causal controls were added only after the original numerical guard failed. The original failure remains explicit. The initial step90923 upload was a separate manual SDK operation; no fixed-step rule was added to training.

@@ -36,3 +36,7 @@ venv/Scripts/python.exe tools/benchmark_training_startup.py --items 12000 --epoc
 この手順の後続GPU実績、数値許容範囲、最終本番復旧の状態は[GPU監査](../audits/TRAINING_STARTUP_GPU_2026_10_25.md)を参照。先行CPU段階からの追加承認で一括実行した。
 
 分類のpreview内再利用と初回prefillの転送統合は[共有/個別の実装仕様](CONCEPT_PREFILL_STARTUP.md)を参照。後続の[concept/prefill GPU監査](../audits/CONCEPT_PREFILL_GPU_2026_10_25.md)に別の一括受入、VRAM・数値差、本番復旧の状態を記録する。
+
+## Prefill / planning / Hub acceptance (2026-10-26)
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にprefillの反復比較、計画のcold/warm復元、独立backward上限の未成立と決定的対照、共有/個別Hub保存と本番復旧を記録する。Animaの実証を全公式architectureへ外挿しない。

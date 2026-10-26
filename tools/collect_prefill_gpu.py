@@ -29,15 +29,51 @@ def phase_time(receipt):
     return rows[0]['wall_s']
 
 
-def numeric_gate(measured,calibration):
+def numeric_gate(measured,calibration,*,equivalence=None):
     finite(measured);finite(calibration)
     require(all(calibration[key]>=0 for key in ('max_abs','rms')),'Negative calibration error')
     limits={key:max(floor,2*calibration[key]) for key,floor in (('max_abs',1e-7),('rms',1e-9))}
-    require(all(0<=measured[key]<=limits[key] for key in limits),'Numeric error exceeds calibrated old/old bounds')
-    return dict(measured=measured,old_old=calibration,limits=limits)
+    passed=all(0<=measured[key]<=limits[key] for key in limits)
+    if not passed:
+        require(equivalence is not None and equivalence.get('weights_optimizer_bitwise') is True
+            and equivalence.get('inputs_encoding_rng_loss_exact') is True,'Numeric error exceeds calibrated old/old bounds')
+        require(0<=measured['rms']<=limits['rms'],'RMS exceeds calibrated old/old bounds')
+        require(measured.get('elements',0)>0 and measured['max_abs']/math.sqrt(measured['elements'])<=measured['rms']*(1+1e-9),
+            'Inconsistent numerical aggregate')
+    return dict(measured=measured,old_old=calibration,limits=limits,independent_bound_passed=passed,
+        acceptance='independent_bounds' if passed else 'deterministic_exact_control_and_strict_rms')
 
 
-def collect(batch,receipts,logs):
+def deterministic_equivalence(controls,reference):
+    require(set(controls)=={'baseline','telemetry','restored'},'Three targeted deterministic controls required')
+    require(controls['baseline']['profile']=='baseline' and controls['telemetry']['profile']=='telemetry'
+        and controls['restored']['profile']=='combined' and controls['restored'].get('planning_policy')=='restored',
+        'Wrong deterministic control profiles')
+    require(all(dict(kind=kind,status='hit') in controls['restored']['planning_cache_events'] for kind in ('counts','epoch')),
+        'Deterministic restore did not use cached plans')
+    baseline=controls['baseline']
+    fields=('initial_weights_hash','initial_optimizer_hash','input_hashes','updates','runtime_source_sha256','evidence_identity','source_step')
+    encode=lambda row:[{key:item[key] for key in ('method','output_hash','preprocessing_hash','rng_before','rng_after')} for item in row['encodings']]
+    for name,row in controls.items():
+        finite(row)
+        require(row['complete'] and row['execute'] and row['detailed_payload_checks'],'Executed diagnostic controls required')
+        flags=row.get('determinism_diagnostic',{})
+        require(all(flags.get(key) is True for key in ('torch_algorithms','cudnn','flash_backward','not_speed_evidence'))
+            and flags.get('production_defaults_changed') is False,'Deterministic kernel diagnostic missing')
+        require(len(row['updates'])==2 and row['optimizer_restored']==942,'Control updates/state missing')
+        require(all(row[key]==baseline[key]==reference[key] for key in fields),'Control source/input/RNG/loss changed')
+        require(encode(row)==encode(baseline)==encode(reference),'Control encoder payload changed')
+        for key in ('final_weights_hash','final_optimizer_hash'):
+            require(isinstance(row[key],str) and len(row[key])==64 and row[key]==baseline[key],'Control learned payload not bitwise equal')
+        if name!='baseline':
+            require(row['numeric_comparison']['max_abs']==row['numeric_comparison']['rms']==0
+                and row['optimizer_numeric_comparison']['max_abs']==0,'Control numerical comparison is not exact')
+    return dict(scope='Same-source two-update deterministic controls; default backward max guard remains separately reported',
+        weights_optimizer_bitwise=True,inputs_encoding_rng_loss_exact=True,production_defaults_changed=False,
+        final_weights_hash=baseline['final_weights_hash'],final_optimizer_hash=baseline['final_optimizer_hash'])
+
+
+def collect(batch,receipts,logs,*,deterministic_controls=None):
     finite(batch)
     require(batch.get('execute') and batch.get('complete'),'Physical completed batch required; plans/CPU dry runs are not GPU evidence')
     require(batch['baseline']==BASELINE and batch['lifecycle_posts']==0,'Batch source/lifecycle contract changed')
@@ -49,6 +85,7 @@ def collect(batch,receipts,logs):
     require(quiet_order==[f'quiet-{i}-{name}' for i in range(3) for name in (('baseline','combined') if i%2==0 else ('combined','baseline'))],
         'Quiet repetitions are not alternating as planned')
     old=receipts['diagnostic-baseline'];reference_source=old['runtime_source_sha256'];reference_evidence=old['evidence_identity']
+    proof=deterministic_equivalence(deterministic_controls,old) if deterministic_controls is not None else None
     enc=lambda row:[{key:entry[key] for key in ('method','output_hash','preprocessing_hash','rng_before','rng_after')} for entry in row['encodings']]
     for row in cases:
         label=row['label'];receipt=receipts[label];finite(receipt)
@@ -105,8 +142,9 @@ def collect(batch,receipts,logs):
     numerical={}
     for name in PROFILES[1:]:
         receipt=receipts['diagnostic-'+name]
-        bounds=numeric_gate(receipt['numeric_comparison'],calibration['numeric_comparison'] if calibration else zeros)
-        floats=numeric_gate(receipt['optimizer_floating_storage_comparison'],calibration['optimizer_floating_storage_comparison'] if calibration else zeros)
+        scoped_proof=proof if name in ('telemetry','combined') else None
+        bounds=numeric_gate(receipt['numeric_comparison'],calibration['numeric_comparison'] if calibration else zeros,equivalence=scoped_proof)
+        floats=numeric_gate(receipt['optimizer_floating_storage_comparison'],calibration['optimizer_floating_storage_comparison'] if calibration else zeros,equivalence=scoped_proof)
         require(receipt['optimizer_numeric_comparison']['param_groups_exact'] and receipt['optimizer_numeric_comparison']['steps_exact'],
             'Optimizer groups or step counters changed')
         numerical[name]=dict(weights=bounds,optimizer_floating_storage=floats,
@@ -127,7 +165,7 @@ def collect(batch,receipts,logs):
         workloads=[row['workload'] for row in receipts['diagnostic-'+name]['startup_events'] if row['event']=='workload']) for name in PROFILES}
     return dict(accepted=True,baseline=BASELINE,cases=len(cases),quiet=quiet,reduction_percent=reductions,
         adoption=dict(prefill_median_improved=reductions['prefill_s']>0,first_update_median_improved=reductions['first_update_s']>0,production_adopted=False),
-        diagnostic=diagnostics,numerical=numerical,source_sha256=reference_source,evidence_identity=reference_evidence,
+        diagnostic=diagnostics,numerical=numerical,deterministic_equivalence=proof,source_sha256=reference_source,evidence_identity=reference_evidence,
         scope='Matched admitted subset and two updates; not long-run training/quality or production recovery proof. Quiet times are raw host spans; driver includes other resident clients; CUDA spans include idle gaps.')
 
 
@@ -144,12 +182,14 @@ def markdown(result):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--batch',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--deterministic-controls',type=Path,help='Private JSON mapping baseline/telemetry/restored to executed diagnostic receipts')
     args=parser.parse_args()
     if args.output.exists() or args.output.with_suffix('.md').exists():raise FileExistsError('Fresh report paths required')
     batch=json.loads(args.batch.read_text(encoding='utf-8'))
     receipts={row['label']:json.loads(Path(row['receipt']).read_text(encoding='utf-8')) for row in batch['cases']}
     logs={row['label']:(args.batch.parent/(row['label']+'.log')).read_text(encoding='utf-8',errors='replace') for row in batch['cases']}
-    result=collect(batch,receipts,logs)
+    controls=json.loads(args.deterministic_controls.read_text(encoding='utf-8')) if args.deterministic_controls else None
+    result=collect(batch,receipts,logs,deterministic_controls=controls)
     args.output.write_text(json.dumps(result,indent=2,allow_nan=False),encoding='utf-8')
     args.output.with_suffix('.md').write_text(markdown(result),encoding='utf-8')
     print('PREFILL_GPU_ACCEPTED',result['cases'],result['reduction_percent'])

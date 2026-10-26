@@ -122,3 +122,7 @@ restart speed, memory and actual-update equivalence before adoption.
 ## Shared checkpoint Hub publication
 
 [HF checkpoint upload](HF_CHECKPOINT_UPLOAD.md) shares completed BaseTrainer bundles, with native YuE2/VAE notifications. Tagger/style/captioner are separate; official per-architecture GPU artifact acceptance remains bounded.
+
+## Prefill / planning / Hub acceptance (2026-10-26)
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にprefillの反復比較、計画のcold/warm復元、独立backward上限の未成立と決定的対照、共有/個別Hub保存と本番復旧を記録する。Animaの実証を全公式architectureへ外挿しない。

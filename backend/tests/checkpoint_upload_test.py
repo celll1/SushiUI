@@ -69,7 +69,8 @@ def test_pins_saved_checkpoint_without_copying_before_local_pruning(tmp_path):
 
 
 @pytest.mark.parametrize('fail',[False,True])
-def test_actual_shared_bundle_notifies_only_after_complete_save(tmp_path,monkeypatch,fail):
+@pytest.mark.parametrize('kind',['periodic','final','interrupted'])
+def test_actual_shared_bundle_notifies_only_after_complete_save(tmp_path,monkeypatch,fail,kind):
     from core.training.base_trainer import BaseTrainer
     launched=[];monkeypatch.setattr(hub,'_spawn',lambda root:launched.append(root))
     class Tiny:
@@ -87,11 +88,12 @@ def test_actual_shared_bundle_notifies_only_after_complete_save(tmp_path,monkeyp
             if fail:raise OSError('partial save')
     trainer=Tiny();hub.configure(trainer,dict(hf_upload_enabled=True,hf_upload_account='org'))
     if fail:
-        with pytest.raises(OSError):trainer._save_checkpoint_bundle(1,0,0,1)
+        with pytest.raises(OSError):trainer._save_checkpoint_bundle(1,0,0,1,save_kind=kind)
         assert not launched and not (tmp_path/'.hf_upload').exists()
     else:
-        trainer._save_checkpoint_bundle(1,0,0,1)
-        assert len(launched)==1 and hub._read(tmp_path/'.hf_upload/pending.json')['step']==1
+        trainer._save_checkpoint_bundle(1,0,0,1,save_kind=kind)
+        if kind=='interrupted':assert not launched and not (tmp_path/'.hf_upload').exists()
+        else:assert len(launched)==1 and hub._read(tmp_path/'.hf_upload/pending.json')['step']==1
 
 
 def test_pending_latest_only_and_active_is_preserved(tmp_path):

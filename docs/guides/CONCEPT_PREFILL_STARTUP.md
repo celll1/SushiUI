@@ -31,3 +31,7 @@ The GPU comparison measured concept previews at 173.934→56.600 seconds and com
 The actual full-production prefill took 148.169 seconds at the resumed position; the earlier restart's prefill was 111.304 seconds at a different checkpoint/batch. These are separate observations with different images/buckets/cache conditions. The matched-subset speedup is not a claim that every production prefill became faster.
 
 The subsequent [production-prefill CPU investigation](PRODUCTION_PREFILL_ANALYSIS.md) established 497→623 occurrences and 219→254 actual VAE encodes in the two startup windows. It adds aggregated workload timing, bounded decode lookahead and an exact-upload FP32 input-key candidate in a separate branch. CPU parity and synthetic decode timing are recorded in the [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md). Those candidates are not applied to main; physical CUDA speed, VRAM and equality remain in the [next GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md).
+
+## Prefill / planning / Hub acceptance (2026-10-26)
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にprefillの反復比較、計画のcold/warm復元、独立backward上限の未成立と決定的対照、共有/個別Hub保存と本番復旧を記録する。Animaの実証を全公式architectureへ外挿しない。

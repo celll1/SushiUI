@@ -5,10 +5,12 @@ import math
 from pathlib import Path
 import re
 
-from collect_prefill_gpu import finite,require
+from collect_prefill_gpu import deterministic_equivalence,finite,numeric_gate,require
 
 
-def collect(batch,receipts,logs,recompute,calibration=None):
+def collect(batch,receipts,logs,recompute,calibration=None,*,deterministic_controls=None):
+    proof=deterministic_equivalence(deterministic_controls,recompute) if deterministic_controls is not None else None
+    numerical={}
     require(batch['execute'] and batch['complete'],'Physical planning batch required')
     require(batch['lifecycle_posts']==0,'Planning batch changed production lifecycle')
     cases=batch['cases'];expected={'full_metadata-'+name for name in ('recompute','cold','restored')}|{'subset-cold','subset-restored'}
@@ -43,15 +45,16 @@ def collect(batch,receipts,logs,recompute,calibration=None):
                 receipt['preview_counts']==recompute['preview_counts'],'Subset original plan/count mismatch')
             for field in ('numeric_comparison','optimizer_floating_storage_comparison'):
                 require(field in receipt,'Missing numerical result')
-                for metric,floor in (('max_abs',1e-7),('rms',1e-9)):
-                    bound=max(floor,2*(calibration[field][metric] if calibration else 0))
-                    require(receipt[field][metric]<=bound,'Planning difference exceeds old/old numerical bounds')
+                numerical.setdefault(case['label'],{})[field]=numeric_gate(receipt[field],
+                    calibration[field] if calibration else dict(max_abs=0.,rms=0.),
+                    equivalence=proof if case['policy']=='restored' else None)
     full=[receipts['full_metadata-'+name] for name in ('recompute','cold','restored')]
     require(all(row['plans']==full[0]['plans'] and row['preview_counts'][-1]==full[0]['preview_counts'][-1] for row in full),'Admitted full plan/count mismatch')
     require(all(row['concept_plan_state']==full[0]['concept_plan_state'] and row['evidence_identity']==full[0]['evidence_identity'] for row in full),'Full state or frozen metadata changed')
     subset=[receipts['subset-'+name] for name in ('cold','restored')]
     require(subset[0]['plans']==subset[1]['plans'] and subset[0]['preview_counts']==subset[1]['preview_counts'],'Subset plan mismatch')
     return dict(accepted=True,scope='Full scalar metadata to pixel boundary; actual two-update subset; no full-trajectory claim',
+        numerical=numerical,deterministic_equivalence=proof,
         full_metadata={name:dict(elapsed_s=receipts['full_metadata-'+name]['elapsed_without_diagnostics_s'],
             peak_allocated=receipts['full_metadata-'+name]['peak_vram_allocated'],
             peak_reserved=receipts['full_metadata-'+name]['peak_vram_reserved'],
@@ -67,11 +70,14 @@ def collect(batch,receipts,logs,recompute,calibration=None):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--batch',type=Path,required=True);parser.add_argument('--output',type=Path,required=True)
+    parser.add_argument('--deterministic-controls',type=Path)
     args=parser.parse_args();batch=json.loads(args.batch.read_text(encoding='utf-8'))
     rows={row['label']:json.loads(Path(row['receipt']).read_text(encoding='utf-8')) for row in batch['cases']}
     logs={row['label']:(args.batch.parent/(row['label']+'.log')).read_text(encoding='utf-8',errors='replace') for row in batch['cases']}
     calibration=json.loads(Path(batch['calibration_receipt']).read_text(encoding='utf-8')) if batch.get('calibration_receipt') else None
-    result=collect(batch,rows,logs,json.loads(Path(batch['recompute_subset_receipt']).read_text(encoding='utf-8')),calibration)
+    controls=json.loads(args.deterministic_controls.read_text(encoding='utf-8')) if args.deterministic_controls else None
+    result=collect(batch,rows,logs,json.loads(Path(batch['recompute_subset_receipt']).read_text(encoding='utf-8')),calibration,
+        deterministic_controls=controls)
     if args.output.exists():raise FileExistsError(args.output)
     args.output.write_text(json.dumps(result,indent=2,allow_nan=False),encoding='utf-8')
     print('PLANNING_GPU_ACCEPTED')

@@ -1,6 +1,6 @@
 # Production prefill CPU candidate and ownership
 
-Baseline `338624748`; branch `codex/production-prefill-analysis`. This candidate is CPU-verified only. Production run185 keeps using main; no GPU execution, lifecycle POST, server restart or main integration belongs to this stage. See the [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md), [plan](../decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md) and [GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md).
+Baseline `338624748`; branch `codex/production-prefill-analysis`. The initial stage below is historical CPU evidence. Subsequent [GPU acceptance](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records physical measurements and adoption/recovery status. See the [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md), [plan](../decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md) and [GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md).
 
 ## Established workload differences
 

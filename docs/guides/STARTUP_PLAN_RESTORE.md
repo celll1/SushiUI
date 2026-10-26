@@ -1,6 +1,6 @@
 # 概念バッチ計画の保存・再開
 
-CPU実装・検証済みの候補。専用ブランチで保持し、main・稼働中run185には未適用。
+同一sourceの全scalar metadataと実GPU2更新で受入。初回保存の追加costとwarm復元を比較した。[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)に数値判定・決定的対照・本番復旧を記録する。
 計画は[実装前計画](../decisions/STARTUP_PLAN_RESTORE_PLAN.md)、測定結果は
 [CPU監査](../audits/STARTUP_PLAN_RESTORE_CPU_2026_10_25.md)、物理受入は
 [GPU検証項目](../decisions/STARTUP_PLAN_RESTORE_GPU_QUEUE.md)を参照する。

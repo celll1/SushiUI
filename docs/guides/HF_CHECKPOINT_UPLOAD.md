@@ -23,7 +23,7 @@ Monitorは既存のstatus取得と手動refresh/retryを使う。停止後も送
 
 | 経路 | 所有 | 理由 |
 |---|---|---|
-| BaseTrainerの完成bundle | 共有`checkpoint_upload.py` | 全保存stageとEMA完了後、local pruning前に通知。単一・分割safetensors/既存bundle memberを再利用 |
+| BaseTrainerの完成bundle | 共有`checkpoint_upload.py` | 定期/最終の全保存stageとEMA完了後、local pruning前に通知。interruptedは除外。単一・分割safetensors/既存bundle memberを再利用 |
 | YuE2 native / VAE decoder | 同じoutboxへ個別通知 | 保存loopがBaseTrainerと異なるため、完成点のみ各ownerが決定 |
 | tagger/style/captioner | 今回追加なし | 独立UI/設定と保存契約。画像モデル学習の公開設定を流用しない |
 | ネットワーク・保持・再試行 | CPU専用子process | torch/CUDAをロードせず、学習threadでhash/network/backoffを行わない |

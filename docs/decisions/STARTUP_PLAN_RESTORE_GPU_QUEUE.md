@@ -52,3 +52,7 @@ CNN epsilon=1e-10, protected original weights and named optimizer. Verify at
 least two finite production updates and original-state restoration. No new
 stop/start, backend restart, automation or production change is authorized by
 this CPU-stage document.
+
+## Subsequent physical acceptance
+
+[2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records the authorized combined window. An unchanged-baseline control and three deterministic causal controls were added only after the original numerical guard failed. The original failure remains explicit. The initial step90923 upload was a separate manual SDK operation; no fixed-step rule was added to training.

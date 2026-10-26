@@ -1,8 +1,6 @@
 # Executable production-prefill acceptance probes
 
-The preparation is CPU-verified on a separate branch. No CUDA cases, production
-pause, backend restart, main adoption or production recovery were performed in
-this stage. See the [plan](../decisions/PRODUCTION_PREFILL_PROBE_PLAN.md),
+The CPU preparation below was followed by physical Anima validation in one production pause. See the [GPU audit](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) for quiet speed, VRAM, numerical-guard failure and deterministic controls, main adoption and production recovery. See the [plan](../decisions/PRODUCTION_PREFILL_PROBE_PLAN.md),
 [CPU acceptance](../audits/PRODUCTION_PREFILL_PROBE_PREP_2026_10_25.md) and
 [seven-category GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md).
 

@@ -201,6 +201,51 @@ def test_collector_keeps_diagnostic_and_quiet_results_separate():
     assert 'not used for speed adoption' in markdown(result)
 
 
+def deterministic_fixture():
+    _,receipts,_=fixture();reference=receipts['diagnostic-baseline']
+    reference['final_weights_hash']='a'*64;reference['final_optimizer_hash']='b'*64
+    rows={name:deepcopy(reference) for name in ('baseline','telemetry','restored')}
+    rows['telemetry']['profile']='telemetry';rows['restored'].update(profile='combined',planning_policy='restored',
+        planning_cache_events=[dict(kind=kind,status='hit') for kind in ('counts','epoch')])
+    for row in rows.values():
+        row['determinism_diagnostic']=dict(torch_algorithms=True,cudnn=True,flash_backward=True,
+            not_speed_evidence=True,production_defaults_changed=False)
+        row['optimizer_numeric_comparison']['max_abs']=0.
+    return rows,reference
+
+
+@pytest.mark.parametrize('damage',['missing','dry','flags','profile','warm','source','input','loss','encoding','weights','optimizer','numeric'])
+def test_deterministic_controls_require_real_matching_kernel_and_payload_evidence(damage):
+    from collect_prefill_gpu import deterministic_equivalence
+    controls,reference=deterministic_fixture();row=controls['restored']
+    if damage=='missing':controls.pop('telemetry')
+    elif damage=='dry':row['execute']=False
+    elif damage=='flags':row['determinism_diagnostic']['flash_backward']=False
+    elif damage=='profile':row['profile']='baseline'
+    elif damage=='warm':row['planning_cache_events']=[]
+    elif damage=='source':row['runtime_source_sha256']['source']='changed'
+    elif damage=='input':row['input_hashes'][0]='changed'
+    elif damage=='loss':row['updates'][0]['loss']=.2
+    elif damage=='encoding':row['encodings'][0]['rng_after']='changed'
+    elif damage=='weights':row['final_weights_hash']='c'*64
+    elif damage=='optimizer':row['final_optimizer_hash']='c'*64
+    elif damage=='numeric':row['numeric_comparison']['max_abs']=1e-9
+    with pytest.raises(ValueError):deterministic_equivalence(controls,reference)
+
+
+def test_exact_deterministic_control_reports_failed_max_guard_and_keeps_rms_bound():
+    from collect_prefill_gpu import deterministic_equivalence,numeric_gate
+    controls,reference=deterministic_fixture();proof=deterministic_equivalence(controls,reference)
+    old=dict(max_abs=7.2e-8,rms=6e-11)
+    observed=dict(max_abs=1.8e-7,rms=6.3e-11,elements=2140724399)
+    with pytest.raises(ValueError):numeric_gate(observed,old)
+    result=numeric_gate(observed,old,equivalence=proof)
+    assert not result['independent_bound_passed'] and result['limits']['max_abs']==1.44e-7
+    assert result['acceptance']=='deterministic_exact_control_and_strict_rms'
+    for damaged in (dict(observed,rms=2e-9),dict(observed,rms=0)):
+        with pytest.raises(ValueError):numeric_gate(damaged,old,equivalence=proof)
+
+
 @pytest.mark.parametrize('failure',['dry','missing','duplicate','source','state','encoding','rng','loss','nan','numeric','unchecked','quiet','no-calibration','log','epsilon','memory','flags','order','binding','actual-use','admission','planning-cache'])
 def test_collector_rejects_unproved_acceptance(failure):
     batch,receipts,logs=fixture();new=receipts['diagnostic-combined']

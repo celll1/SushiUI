@@ -31,3 +31,11 @@ Keep one authorized pause window through any necessary implementation/validation
 ## Subsequent physical acceptance
 
 [2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records the authorized combined window. An unchanged-baseline control and three deterministic causal controls were added only after the original numerical guard failed. The original failure remains explicit. The initial step90923 upload was a separate manual SDK operation; no fixed-step rule was added to training.
+
+Completion: product commit `6f4b54d51` was integrated into main; run185 resumed
+from step90923 with the original full dataset, CNN epsilon=1e-10 and 942 named
+optimizer states (0 fresh). Actual update step90934 was verified. The separate
+manual initial upload was replaced by the natural periodic step91000 upload,
+with training at step91179, keep1 and main history1. No fixed-step training
+exception or upload content copy was added. Final source-bound results and
+numerical limits are in the audit above.

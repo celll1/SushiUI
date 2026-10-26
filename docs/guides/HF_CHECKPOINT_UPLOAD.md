@@ -58,8 +58,16 @@ manifestを再確認する。履歴書換えは不可逆。HFの容量表示へ�
 worker再起動でもjob/試行数/未確認作成設定を保持する。無効化後は新規通信を開始しないが、
 既に送信中のHTTP要求が完了する場合はある。
 
-CPUの故障注入・契約検証とfrontend静的検証は実施。実repo送信、物理GPU計時、
-run185の全データ復旧は別の受入証跡で記録する。
+CPU最終573件とfrontend契約89件、型検査・分離build、ブラウザーの設定保持表示を確認した。
+run185は元の全データ・CNN eps=1e-10・942 optimizer statesから再開して実更新を確認。
+初期step90923は別途手動SDKで送信し、通常save_everyのstep91000は実際の独立CPU workerから
+自動送信した。送信完了時も学習はstep91179へ進行していた。
+[指定repo](https://huggingface.co/celstk/Anima_Original_UNet6F16C6F_CNN256)の
+`checkpoints/step-000000091000/`に最新1モデル、main履歴1commit、
+保存fileとremote LFSのSHA/size一致、旧90923 directoryの除去を確認した。
+既存public/manual-gatedを保持し、固定stepのtraining特例は追加していない。
+[GPU受入・本番復旧記録](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にsource、速度・VRAM・数値判定、本番復旧と手動/定期送信の証跡を記録する。
+Animaの実証を全公式architectureの保存形式・品質やHFの即時容量反映へ外挿しない。
 
 参照：[HF容量と履歴](https://huggingface.co/docs/hub/en/storage-limits)、
 [repo作成・設定](https://huggingface.co/docs/huggingface_hub/main/guides/repository)、

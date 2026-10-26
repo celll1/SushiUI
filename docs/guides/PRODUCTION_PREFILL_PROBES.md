@@ -60,6 +60,15 @@ old/old error, with floors 1e-7/1e-9. Raw integer optimizer codes are retained a
 information; they are not dequantized moment differences. Group/step counters
 remain exact. These short tests do not establish long-run quality superiority.
 
+When the independent max gate fails, the collector keeps that failure explicit.
+A bounded alternative requires three source/input/RNG/start-state-bound
+baseline/telemetry/restored controls with deterministic backward and bitwise
+equality of all learned weights and optimizer storage. The original default-
+backward RMS gate still applies; neither its floor nor the max factor increases.
+Without this exact control evidence, a failed max gate still rejects the result.
+The audit records the actual failed gate and these controls; production
+determinism flags and quiet timing flags were not changed.
+
 ## Planning-cache isolation
 
 The later [derived-plan restore candidate](STARTUP_PLAN_RESTORE.md) is suppressed
@@ -68,7 +77,7 @@ in every prefill profile. Current receipts require
 include the shared planning-cache module. Historical CPU preparation receipts
 describe their recorded earlier source and do not approve this new composition.
 Planning reuse has a separate [physical queue](../decisions/STARTUP_PLAN_RESTORE_GPU_QUEUE.md)
-to group in the same future authorized pause.
+which was executed in the same authorized pause; the audit separates its cold/warm timings from prefill.
 
 ## Commands and evidence
 

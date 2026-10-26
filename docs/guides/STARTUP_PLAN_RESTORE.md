@@ -80,3 +80,11 @@ venv/Scripts/python.exe tools/benchmark_concept_plan_cache.py --owner-root <MAIN
 
 初回保存には追加コストがあり、小さいplanでは復元が逆転する場合もある。
 合成CPUの結果を本番再開全体・GPU速度・VRAM削減へ外挿しない。
+
+## 実GPU受入と本番採用（2026-10-26）
+
+同じ全scalar metadataのpixel前処理は再計算139.871秒、初回保存154.641秒、
+復元111.488秒。warmは20.29%短縮、coldは10.56%遅く、両者のallocator peakは同程度。
+検証済み派生cacheを自動利用する経路をmainへ統合し、元全データ・CNN eps=1e-10で
+run185の実更新を確認した。本番cold起動の最初の更新は311.257秒だが、異なるcursorの
+過去起動との因果的比較には使わない。数値判定の境界は[GPU受入・本番復旧記録](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)を参照する。

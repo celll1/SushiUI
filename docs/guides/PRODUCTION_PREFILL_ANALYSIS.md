@@ -1,4 +1,4 @@
-# Production prefill CPU candidate and ownership
+# Production prefill analysis and shared ownership
 
 Baseline `338624748`; branch `codex/production-prefill-analysis`. The initial stage below is historical CPU evidence. Subsequent [GPU acceptance](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md) records physical measurements and adoption/recovery status. See the [CPU audit](../audits/PRODUCTION_PREFILL_CPU_2026_10_25.md), [plan](../decisions/PRODUCTION_PREFILL_ANALYSIS_PLAN.md) and [GPU queue](../decisions/PRODUCTION_PREFILL_GPU_QUEUE.md).
 
@@ -26,7 +26,7 @@ The raw VAE miss counts approximately track distinct sources; cumulative evictio
 | Rebuilt PIL inputs / other paths | Existing actual-pixel digest | Qwen2.1, Lens and Krea2 rebuild pixels in individual processors. Pixel-native models bypass the VAE. Unsupported families, CPU/BF16 conversions, replaced/mutated/non-singleton transforms and expired bindings retain the existing digest. No blanket all-architecture speed claim. |
 | Frozen producer validity | Existing `producer_identity` and `EncoderReuseCache` | Training flags, parameters/buffers/config/tiling and actual input shape/dtype still govern reuse. Native encode arguments retain the previous bypass. Cache budget and eviction policy are unchanged. |
 
-The input fingerprint is scoped to one actual upload. It does not use filenames/mtime, and its weak device reference cannot retain a GPU input after encoding. The existing posterior parameters are copied and sampled on every exposure, preserving the sampling stream. The prepared-host path still needs physical CUDA equality and performance acceptance.
+The input fingerprint is scoped to one actual upload. It does not use filenames/mtime, and its weak device reference cannot retain a GPU input after encoding. The existing posterior parameters are copied and sampled on every exposure, preserving the sampling stream. The prepared-host path has bounded Anima CUDA acceptance in the linked GPU audit: matched quiet prefill improved 4.78%, with unchanged allocator peaks. The original independent-backward max gate failed for telemetry; exact deterministic controls and the unchanged RMS gate establish the narrower acceptance. This does not approve every architecture or long-run trajectory.
 
 ## Reading the new summaries
 
@@ -34,10 +34,10 @@ The input fingerprint is scoped to one actual upload. It does not use filenames/
 
 Worker decode duration overlaps consumer work. Raw encode/dispatch durations are host enqueue intervals; latent copy can include pending CUDA work. Parent/child operation times are inclusive and must not be summed into a kernel or critical-path total. Main/optimizer transfer ownership remains in the existing residency helper and parent span. Old logs without these summaries cannot be retroactively split into these categories.
 
-The remaining physical measurements and baseline-overlay requirements are explicit in the GPU queue. No new public option/default or frontend surface is added by this internal CPU candidate.
+The GPU queue preserves the original measurement and baseline-overlay requirements; the linked audit records their completed Anima execution and production adoption. The internal decode/key optimization adds no public option/default or frontend control; the separate Hub checkpoint feature does.
 
 The subsequent [executable probe preparation](PRODUCTION_PREFILL_PROBES.md)
 provides the complete committed baseline binding, five profile switches, quiet
 repetitions, immutable scalar metadata and strict result collection. CPU
-constructor/micro/ownership acceptance is recorded separately; it does not grant
-physical CUDA acceptance or apply the candidate to main.
+constructor/micro/ownership acceptance is recorded separately. The subsequent
+physical audit establishes bounded Anima acceptance, main adoption and original full-data production recovery.

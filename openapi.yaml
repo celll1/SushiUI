@@ -9344,6 +9344,27 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/hf-upload/retry:
+    post:
+      tags: [training]
+      summary: Retry a blocked asynchronous checkpoint upload
+      description: Resets the bounded retry budget for the retained immutable job; does not stop/start training or change its settings.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Whether a blocked job was rescheduled
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  queued: {type: boolean}
+        '404':
+          description: Training run not found
   /training/runs/{run_id}/status:
     get:
       tags:
@@ -33864,6 +33885,11 @@ components:
 
         '
       properties:
+        hf_upload:
+          type: object
+          description: CPU-only asynchronous checkpoint publication status; no credentials or local paths. Empty before any job. States include queued, hashing, uploading, cooldown, completed and blocked.
+          additionalProperties: true
+          example: {state: completed, step: 100, checkpoints: 1, history_compacted: true}
         status:
           type: string
           description: Run state (pending, starting, running, completed, stopped, failed)
@@ -38993,6 +39019,58 @@ components:
 
             '
           example: 3
+        hf_upload_enabled:
+          type: boolean
+          default: false
+          description: "Publish completed periodic/final model checkpoints asynchronously; training never waits for Hub network work."
+          example: false
+        hf_upload_account:
+          type: string
+          default: ""
+          description: "Explicit HF user/organization namespace. Missing account refuses uploads with a warning while training continues. Uses cached HF credentials, never a run token."
+          example: ""
+        hf_upload_repo_name:
+          type: string
+          default: ""
+          description: "Repository name without account. Empty uses the run name."
+          example: ""
+        hf_upload_keep_last:
+          type: integer
+          default: 1
+          description: "Managed checkpoint directories retained at main, including a subdirectory when one is retained. Old remote versions require history compaction."
+          example: 1
+          minimum: 1
+          maximum: 10000
+        hf_upload_private:
+          type: boolean
+          default: false
+          description: "Create a new repository as private; public by default. Existing repository visibility is preserved."
+          example: false
+        hf_upload_gated:
+          type: string
+          default: "off"
+          description: "New repository gating: off, auto or manual. Existing gating is preserved."
+          example: "off"
+          enum: ["off", "auto", "manual"]
+        hf_upload_max_retries:
+          type: integer
+          default: 3
+          description: "Retries after the first attempt per checkpoint; persistent bounded retries, transient errors only."
+          example: 3
+          minimum: 0
+          maximum: 10
+        hf_upload_retry_cooldown_seconds:
+          type: integer
+          default: 60
+          description: "Initial retry cooldown in seconds, exponentially increased to a one-day bound; applies before subsequent exhausted-checkpoint attempts."
+          example: 60
+          minimum: 1
+          maximum: 86400
+        hf_upload_squash_history:
+          type: boolean
+          default: true
+          description: "Compact dedicated main history after publication so obsolete model versions cease to be retained. Requires main only with no tags/PR refs and a managed repository. Quota reflection can take36h."
+          example: true
         max_optimizer_saves_to_keep:
           type: integer
           minimum: 0

@@ -387,6 +387,8 @@ def train_abc_ar_loop(trainer, *, datasets, num_epochs=1, total_steps=None,
                     trainer.save_optimizer_state(global_step)
                     trainer.save_training_state(global_step, epoch,
                                                 completed_batch)
+                    from core.training.checkpoint_upload import notify_checkpoint
+                    notify_checkpoint(trainer, global_step)
                     if hasattr(trainer, "_cleanup_old_checkpoints"):
                         trainer._cleanup_old_checkpoints(int(max_step_saves_to_keep or 0))
                     if hasattr(trainer, "_cleanup_old_optimizer_states"):
@@ -400,6 +402,8 @@ def train_abc_ar_loop(trainer, *, datasets, num_epochs=1, total_steps=None,
             trainer.save_checkpoint(global_step, max(0, epoch - 1))
             trainer.save_optimizer_state(global_step)
             trainer.save_training_state(global_step, max(0, epoch - 1), batches_per_epoch)
+            from core.training.checkpoint_upload import notify_checkpoint
+            notify_checkpoint(trainer, global_step)
             if hasattr(trainer, "_cleanup_old_checkpoints"):
                 trainer._cleanup_old_checkpoints(int(max_step_saves_to_keep or 0))
             if hasattr(trainer, "_cleanup_old_optimizer_states"):

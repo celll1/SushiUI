@@ -11,6 +11,7 @@ import ast
 import yaml
 
 from core.training.dataset_params import extract_dataset_params
+from core.training.checkpoint_upload import settings as upload_settings
 from api.param_defaults import (TRAINING_DEFAULTS, resolve_training_sample_defaults,
                                 resolve_training_guidance_loss_defaults,
                                 validate_reconstruction_loss_weight)
@@ -1158,6 +1159,7 @@ class TrainingConfigGenerator:
                             "save": p.get("output_dtype", "fp32"),
                         },
                         "save": {
+                            **upload_settings(p),
                             "save_every": p.get("save_every", 100),
                             "save_every_unit": p.get("save_every_unit", "steps"),
                             "max_step_saves_to_keep": p.get("max_step_saves_to_keep") if p.get("max_step_saves_to_keep") is not None else 10,
@@ -1309,6 +1311,7 @@ class TrainingConfigGenerator:
                             "save": p.get("output_dtype", "fp32"),
                         },
                         "save": {
+                            **upload_settings(p),
                             "save_every": p.get("save_every", 100),
                             "save_every_unit": p.get("save_every_unit", "steps"),
                             "max_step_saves_to_keep": p.get("max_step_saves_to_keep") if p.get("max_step_saves_to_keep") is not None else 3,
@@ -1427,6 +1430,7 @@ class TrainingConfigGenerator:
                             "save": p.get("output_dtype", "fp32"),
                         },
                         "save": {
+                            **upload_settings(p),
                             "save_every": p.get("save_every", 500),
                             "save_every_unit": p.get("save_every_unit", "steps"),
                             "max_step_saves_to_keep": p.get("max_step_saves_to_keep") if p.get("max_step_saves_to_keep") is not None else 5,
@@ -1587,6 +1591,7 @@ class TrainingConfigGenerator:
                         "model": {"name_or_path": base_model_path},
                         "datasets": datasets_array,
                         "save": {
+                            **upload_settings(p),
                             "save_every": value_of("save_every"),
                             "save_every_unit": "steps",
                             "max_step_saves_to_keep": value_of("max_step_saves_to_keep"),

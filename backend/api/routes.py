@@ -15657,6 +15657,15 @@ class TrainingRunCreateRequest(BaseModel):
     max_optimizer_saves_to_keep: int = Field(
         default=TRAINING_DEFAULTS["max_optimizer_saves_to_keep"], ge=0
     )
+    hf_upload_enabled: bool = Field(default=TRAINING_DEFAULTS["hf_upload_enabled"], description='Publish completed periodic/final model checkpoints asynchronously; training never waits for Hub network work.')
+    hf_upload_account: str = Field(default=TRAINING_DEFAULTS["hf_upload_account"], description='Explicit HF user/organization namespace. Missing account refuses uploads with a warning while training continues. Uses cached HF credentials, never a run token.')
+    hf_upload_repo_name: str = Field(default=TRAINING_DEFAULTS["hf_upload_repo_name"], description='Repository name without account. Empty uses the run name.')
+    hf_upload_keep_last: int = Field(default=TRAINING_DEFAULTS["hf_upload_keep_last"], ge=1, le=10000, description='Managed checkpoint directories retained at main, including a subdirectory when one is retained. Old remote versions require history compaction.')
+    hf_upload_private: bool = Field(default=TRAINING_DEFAULTS["hf_upload_private"], description='Create a new repository as private; public by default. Existing repository visibility is preserved.')
+    hf_upload_gated: Literal["off", "auto", "manual"] = Field(default=TRAINING_DEFAULTS["hf_upload_gated"], description='New repository gating: off, auto or manual. Existing gating is preserved.')
+    hf_upload_max_retries: int = Field(default=TRAINING_DEFAULTS["hf_upload_max_retries"], ge=0, le=10, description='Retries after the first attempt per checkpoint; persistent bounded retries, transient errors only.')
+    hf_upload_retry_cooldown_seconds: int = Field(default=TRAINING_DEFAULTS["hf_upload_retry_cooldown_seconds"], ge=1, le=86400, description='Initial retry cooldown in seconds, exponentially increased to a one-day bound; applies before subsequent exhausted-checkpoint attempts.')
+    hf_upload_squash_history: bool = Field(default=TRAINING_DEFAULTS["hf_upload_squash_history"], description='Compact dedicated main history after publication so obsolete model versions cease to be retained. Requires main only with no tags/PR refs and a managed repository. Quota reflection can take36h.')
     sample_every: int = Field(default=TRAINING_DEFAULTS["sample_every"], ge=0)
     sample_prompts: List[Dict[str, Any]] = Field(
         default_factory=lambda: [dict(prompt) for prompt in TRAINING_DEFAULTS["sample_prompts"]],
@@ -17244,6 +17253,15 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "save_every_unit": ("save",),
     "max_step_saves_to_keep": ("save",),
     "max_optimizer_saves_to_keep": ("save",),
+    "hf_upload_enabled": ("save",),
+    "hf_upload_account": ("save",),
+    "hf_upload_repo_name": ("save",),
+    "hf_upload_keep_last": ("save",),
+    "hf_upload_private": ("save",),
+    "hf_upload_gated": ("save",),
+    "hf_upload_max_retries": ("save",),
+    "hf_upload_retry_cooldown_seconds": ("save",),
+    "hf_upload_squash_history": ("save",),
     # sample section (some keys are renamed in YAML)
     "sample_every": ("sample",),
     "sample_prompts": ("sample", "prompts"),
@@ -18768,6 +18786,19 @@ def _resolve_training_epoch(run, db: Session):
     return current_epoch, total_epochs
 
 
+@router.post("/training/runs/{run_id}/hf-upload/retry")
+async def retry_training_upload(run_id: int, db: Session = Depends(get_training_db)):
+    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Training run not found")
+    from core.training.checkpoint_upload import retry
+    from filelock import Timeout
+    try:
+        return {"queued": bool(run.output_dir and retry(run.output_dir))}
+    except (OSError, Timeout):
+        return {"queued": False}
+
+
 @router.get("/training/runs/{run_id}/status")
 async def get_training_status(run_id: int, db: Session = Depends(get_training_db)):
     """Get current training status"""
@@ -18783,7 +18814,9 @@ async def get_training_status(run_id: int, db: Session = Depends(get_training_db
 
     current_epoch, total_epochs = _resolve_training_epoch(run, db)
 
+    from core.training.checkpoint_upload import status as upload_status
     return {
+        "hf_upload": upload_status(run.output_dir),
         "status": run.status,
         "error_message": run.error_message,
         "progress": run.progress,

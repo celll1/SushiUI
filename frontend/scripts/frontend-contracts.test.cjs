@@ -6,6 +6,32 @@ const Module = require('node:module');
 const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
+test('Hub checkpoint settings survive saved presets and request pass-through', () => {
+  const params = load('components/training/trainingParams.ts');
+  const values = {hf_upload_enabled:true,hf_upload_account:'org',hf_upload_repo_name:'',hf_upload_keep_last:1,
+    hf_upload_private:false,hf_upload_gated:'manual',hf_upload_max_retries:0,hf_upload_retry_cooldown_seconds:60,hf_upload_squash_history:true};
+  for (const key of Object.keys(values)) assert(params.PARAM_KEYS.includes(key));
+  const restored = params.presetConfigToParams(values);
+  for (const key of Object.keys(values)) assert.equal(restored[key], values[key]);
+  for (const key of Object.keys(values)) assert.equal(params.passThroughParams(restored)[key], values[key]);
+});
+
+test('Hub controls use served defaults, preserve false/zero and refuse invalid numeric input', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const Component=load('components/training/HubUploadOptions.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx}}).default;
+  const defaults={hf_upload_enabled:true,hf_upload_account:'org',hf_upload_repo_name:'',hf_upload_keep_last:7,
+    hf_upload_private:true,hf_upload_gated:'manual',hf_upload_max_retries:3,hf_upload_retry_cooldown_seconds:60,hf_upload_squash_history:true};
+  const changes=[];let view=Component({params:{hf_upload_private:false,hf_upload_max_retries:0},defaults,onChange:(k,v)=>changes.push([k,v])});
+  let inputs=walk(view).filter(n=>n.type==='input');
+  assert.equal(inputs[0].props.checked,true);
+  const numbers=inputs.filter(n=>n.props.type==='number');assert.deepEqual(numbers.map(n=>n.props.value),[7,0,60]);
+  assert.equal(inputs.find(n=>n.props.type==='checkbox'&&n!==inputs[0]).props.checked,false);
+  numbers[0].props.onChange({currentTarget:{valueAsNumber:NaN}});assert.deepEqual(changes,[]);
+  numbers[0].props.onChange({currentTarget:{valueAsNumber:1}});assert.deepEqual(changes,[['hf_upload_keep_last',1]]);
+  view=Component({params:{hf_upload_enabled:false},defaults,onChange:()=>{}});
+  assert.equal(walk(view).filter(n=>n.type==='input').length,1);
+});
 function load(relative, stubs = {}, expose = '') {
   const filename = path.resolve(sourceRoot, relative);
   const source = fs.readFileSync(filename, 'utf8');

@@ -183,6 +183,7 @@ def main(extension=None):
     source_config=yaml.safe_load((e/'production-config-original.yaml' if protected else e/'original-config.yaml').read_text(encoding='utf-8'))
     config=deepcopy(source_config);process=config['config']['process'][0];train=process['train']
     process['training_folder']=str(out);process.setdefault('save',{})['save_every']=0
+    process['save']['hf_upload_enabled']=False
     source_checkpoint=(next(row['path'] for row in protected['files'] if row['path'].endswith('.safetensors')) if protected else 'latest')
     train['resume_from_checkpoint']=source_checkpoint
     train['debug_latents']=False;train['convergence_diagnostics_enable']=False
@@ -376,6 +377,7 @@ def main(extension=None):
     receipt['diagnostic_s']=diagnostic_s
     receipt['elapsed_without_diagnostics_s']=receipt['measured_end_s']-diagnostic_s
     receipt['initial_weights_hash']=initial_hash;receipt['initial_optimizer_hash']=optimizer_initial_hash
+    receipt['concept_plan_state']=getattr(owners[0],'_concept_batch_plan_state',None)
     receipt['peak_vram_allocated']=torch.cuda.max_memory_allocated();receipt['peak_vram_reserved']=torch.cuda.max_memory_reserved()
     if args.case=='subset':
         assert 'first_update_elapsed_s' in receipt

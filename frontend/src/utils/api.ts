@@ -7510,6 +7510,15 @@ export interface TrainingRunCreateRequest {
   // Optimizer .pt sidecars to keep (0 = keep all). Pruned independently of the
   // weights; only the newest is ever resumed from.
   max_optimizer_saves_to_keep?: number;
+  hf_upload_enabled?: boolean;
+  hf_upload_account?: string;
+  hf_upload_repo_name?: string;
+  hf_upload_keep_last?: number;
+  hf_upload_private?: boolean;
+  hf_upload_gated?: "off" | "auto" | "manual";
+  hf_upload_max_retries?: number;
+  hf_upload_retry_cooldown_seconds?: number;
+  hf_upload_squash_history?: boolean;
   sample_every?: number;
   sample_prompts?: SamplePrompt[];
   resume_from_checkpoint?: string | null;
@@ -7980,7 +7989,21 @@ export interface TrainingRunListResponse {
   total: number;
 }
 
+export interface HubCheckpointUploadStatus {
+  state?: string;
+  step?: number;
+  repo?: string;
+  error_code?: string;
+  next_retry_at?: number;
+  checkpoints?: number;
+  history_compacted?: boolean;
+}
+
+export const retryTrainingUpload = async (id: number): Promise<{ queued: boolean }> =>
+  (await api.post(`/training/runs/${id}/hf-upload/retry`)).data;
+
 export interface TrainingStatus {
+  hf_upload?: HubCheckpointUploadStatus;
   status: TrainingRun["status"];
   error_message?: string | null;
   progress: number;

@@ -5,8 +5,8 @@
 モデル固有の構造、optimizer、dtype、目的関数などの実行時制約は別途適用されます。
 未記載 feature は UI 能力表では許可扱いです。default の静的参照はコメントや他モデルも含み、消費の証明には使えません。
 
-- 学習 handler: 19 / 中央 training defaults: 414
-- 能力 feature group: 24 / group に含まれない defaults: 356
+- 学習 handler: 19 / 中央 training defaults: 423
+- 能力 feature group: 25 / group に含まれない defaults: 356
 - 全 defaults・method 別拒否理由・必須値・advisory・hook の出典・静的候補・source SHA は [JSON](../audits/data/TRAINING_SYSTEM_CENSUS.json) を参照。
 - 更新: repo venv Python で `tools/audit_training_system.py --write`、照合は `--check`。
 
@@ -50,6 +50,7 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 | folded_blockskip | ×××— | ○×○— | ×××— | ×—×— | ○×○○ | ×××— | ×××— |
 | fused_optimizer_groups | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— | ○○○— |
 | guidance_loss | ×××— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— | ○○○— |
+| hf_checkpoint_upload | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— | ○○○— |
 | latent_refiner | ×××— | ××○— | ×××— | ×—×— | ×××× | ×××— | ×××— |
 | lr_layer_decay | ○○○— | ○○○— | ○○○— | ○—○— | ○○○○ | ○○○— | ○○○— |
 | reference_images | ×××— | ×××— | ○○○— | ×—×— | ○○○○ | ×××— | ×××— |
@@ -77,6 +78,7 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 | folded_blockskip | ○×○— | ×—×— | ×—×— | ×××— | ○○○○ | ×—×— | ×××× |
 | fused_optimizer_groups | ○○○— | ○—○— | ○—○— | ○○○— | ○○○○ | ○—○— | ×××× |
 | guidance_loss | ○○○— | ○—○— | ×—×— | ○○○— | ○○○○ | ○—○— | ○○○○ |
+| hf_checkpoint_upload | ○○○— | ○—○— | ○—○— | ○○○— | ○○○○ | ○—○— | ○○○○ |
 | latent_refiner | ×××— | ×—×— | ×—×— | ×××— | ○○○○ | ×—×— | ×××× |
 | lr_layer_decay | ○○○— | ○—○— | ○—○— | ○○○— | ○○○○ | ○—○— | ×××× |
 | reference_images | ×××— | ○—○— | ×—×— | ×××— | ○○○○ | ×—×— | ○○○○ |
@@ -104,6 +106,7 @@ refiner/partition/TE/swap 等の構造・checkpoint・optimizer 制約は JSON �
 | folded_blockskip | ×××× | ×—×— | ——×— | ×—×— | ×××— |
 | fused_optimizer_groups | ×××× | ○—×— | ——×— | ×—×— | ○○○— |
 | guidance_loss | ○○○○ | ○—○— | ——○— | ×—×— | ○○○— |
+| hf_checkpoint_upload | ○○○○ | ○—○— | ——○— | ○—○— | ○○○— |
 | latent_refiner | ×××× | ×—×— | ——×— | ×—×— | ×××— |
 | lr_layer_decay | ×××× | ○—○— | ——×— | ○—○— | ○○○— |
 | reference_images | ○○○○ | ○—○— | ——×— | ×—×— | ×××— |

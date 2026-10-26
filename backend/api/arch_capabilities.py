@@ -292,6 +292,7 @@ TRAINING_DECLARED_ARCHS = frozenset({
 # feature is unavailable for every method.
 # ---------------------------------------------------------------------------
 TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
+    "hf_checkpoint_upload": [key for key in TRAINING_DEFAULTS if key.startswith("hf_upload_")],
     "concept_batch_order": ["concept_batch_order"],
     "stochastic_depth": ["block_skip_rate", "block_skip_protect_start", "block_skip_protect_end"],
     "token_routing": ["tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block"],
@@ -368,6 +369,7 @@ TRAINING_FEATURE_PARAMS: Dict[str, List[str]] = {
 }
 
 TRAINING_FEATURE_LABELS: Dict[str, str] = {
+    "hf_checkpoint_upload": "Asynchronous Hugging Face checkpoints",
     "dit_blockskip": "DiT-BlockSkip",
     "concept_batch_order": "Concept batch order and sample exposure multiplier",
     "stochastic_depth": "training-only patch-trunk stochastic depth",

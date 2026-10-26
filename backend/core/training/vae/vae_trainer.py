@@ -1185,6 +1185,8 @@ class VaeTrainer:
             )
         print(f"{self.log_prefix} Checkpoint saved: {ckpt_dir}")
         self._record_checkpoint_row(ckpt_dir, step)
+        from core.training.checkpoint_upload import enqueue
+        enqueue(self, step, [path for path in ckpt_dir.glob("*.safetensors")])
         self._prune_checkpoints()
         return ckpt_dir
 

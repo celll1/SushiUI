@@ -118,3 +118,7 @@ retain their original planners. No video/audio or standalone trainer capability
 is added. This separate-branch CPU acceptance is not deployed to run185/main;
 the [physical queue](../decisions/STARTUP_PLAN_RESTORE_GPU_QUEUE.md) covers whole
 restart speed, memory and actual-update equivalence before adoption.
+
+## Shared checkpoint Hub publication
+
+[HF checkpoint upload](HF_CHECKPOINT_UPLOAD.md) shares completed BaseTrainer bundles, with native YuE2/VAE notifications. Tagger/style/captioner are separate; official per-architecture GPU artifact acceptance remains bounded.

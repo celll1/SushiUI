@@ -2770,6 +2770,15 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # on run 121) and only the newest is ever resumed from, so they are pruned
     # independently of the weights and, by default, harder. 0 = keep all.
     "max_optimizer_saves_to_keep": 1,
+    "hf_upload_enabled": False,
+    "hf_upload_account": '',
+    "hf_upload_repo_name": '',
+    "hf_upload_keep_last": 1,
+    "hf_upload_private": False,
+    "hf_upload_gated": 'off',
+    "hf_upload_max_retries": 3,
+    "hf_upload_retry_cooldown_seconds": 60,
+    "hf_upload_squash_history": True,
     "sample_every": 100,
     "sample_image_format": "webp",
     # The fallback when a run enables previews but supplies no prompts. It

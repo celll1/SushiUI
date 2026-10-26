@@ -25,6 +25,7 @@ import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRat
   usesLearningRateSchedule, hasLearningRateDecay, learningRatePreviewQueries, LearningRatePreviewCurve, LearningRatePreviewQuery } from "./learningRateSettings";
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
+import HubUploadOptions from "./HubUploadOptions";
 import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
 import { trainingRequestError } from "./trainingRequestError";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -136,7 +137,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       let changed = false;
       for (const [key, value] of Object.entries(trainingDefaults as Record<string, unknown>)) {
         if (key === "sample_prompts") continue;
-        if (!key.startsWith("sample_") && !key.startsWith("sensenova_sample_")
+        if (!key.startsWith("sample_") && !key.startsWith("sensenova_sample_") && !key.startsWith("hf_upload_")
           && key !== "dit_rewiring_mode" && key !== "dit_rewiring_spec" && key !== "dit_structure_transition") continue;
         if (existing.get(key) === undefined && value !== undefined) {
           Object.assign(next, { [key]: value });
@@ -9391,6 +9392,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               </p>
             )}
           </div>
+
+          <HubUploadOptions params={params} defaults={trainingDefaults as Partial<TrainingRunCreateRequest> | null} onChange={updateParam} />
 
           {/* Max Checkpoints to Keep */}
           <div>

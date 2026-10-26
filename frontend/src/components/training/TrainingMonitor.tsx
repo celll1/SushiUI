@@ -11,6 +11,8 @@ import ResizableChartRow, { ChartPaneCount, useChartLayout } from "./ResizableCh
 import DanbooruImageMetricsPanel from "./DanbooruImageMetricsPanel";
 import ConceptExposurePanel from "./ConceptExposurePanel";
 import CheckpointList from "./CheckpointList";
+import HubUploadStatus from "./HubUploadStatus";
+import type { HubCheckpointUploadStatus } from "@/utils/api";
 import TimestepDistributionGraph, { TimestepGraphCurve } from "./TimestepDistributionGraph";
 import { densityOf, morphDensity } from "@/utils/timestepDistribution";
 import LrScheduleRetargetPanel from "./LrScheduleRetargetPanel";
@@ -181,6 +183,8 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
   const [epochInfo, setEpochInfo] = useState<{ current: number | null; total: number | null }>({ current: null, total: null });
 
   // Configuration viewing and editing
+  const [hubUpload, setHubUpload] = useState<HubCheckpointUploadStatus>({});
+  useEffect(() => { setHubUpload({}); }, [currentRun.id]);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [editedConfig, setEditedConfig] = useState<string>("");
   const [isSavingConfig, setIsSavingConfig] = useState(false);
@@ -251,6 +255,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
       .then((status) => {
         if (!cancelled) {
           setEpochInfo({ current: status.current_epoch ?? null, total: status.total_epochs ?? null });
+          setHubUpload(status.hf_upload ?? {});
           if (status.warnings?.length) mergeNotices(status.warnings);
         }
       })
@@ -320,6 +325,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
       try {
         const status = await getTrainingStatus(currentRun.id);
         setEpochInfo({ current: status.current_epoch ?? null, total: status.total_epochs ?? null });
+          setHubUpload(status.hf_upload ?? {});
         // Also the recovery path when the SSE connection dropped and reconnected.
         if (status.warnings?.length) mergeNotices(status.warnings);
         const now = performance.now();
@@ -1468,6 +1474,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           {!timestepStatus?.status && !lrSchedule?.status && currentRun.status !== "running" && currentRun.status !== "starting" && <p className="text-sm text-gray-400">No runtime schedule state has been published for this run.</p>}
           </section>
           <section role="tabpanel" id={`${monitorPrefix}-panel-checkpoints`} aria-labelledby={`${monitorPrefix}-tab-checkpoints`} hidden={monitorTab !== "checkpoints"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
+          <HubUploadStatus key={currentRun.id} runId={currentRun.id} value={hubUpload} onRefresh={setHubUpload} />
           {/* Checkpoint List */}
           {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
             <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} active={monitorTab === "checkpoints"} />

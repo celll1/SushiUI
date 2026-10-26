@@ -53,6 +53,25 @@ def build_cases(root,owner,evidence,output,*,execute=False):
     return cases
 
 
+def build_planning_cases(root,owner,evidence,output,*,execute=False):
+    python=owner/('venv/Scripts/python.exe' if os.name=='nt' else 'venv/bin/python')
+    cases=[]
+    for scope,policies in (('full_metadata',('recompute','cold','restored')),('subset',('cold','restored'))):
+        for policy in policies:
+            label=f'{scope}-{policy}';folder=output/label
+            measurement='quiet' if scope=='full_metadata' else 'diagnostic'
+            command=[str(python),'-X','utf8',str(root/'tools/probe_planning_restore_gpu.py'),
+                '--owner-root',str(owner),'--evidence',str(evidence/'full-evidence' if scope=='full_metadata' else evidence),
+                '--output',str(folder),'--case',scope,'--planning-policy',policy,'--measurement',measurement]
+            if policy=='restored':command+=['--planning-cache-from',str(output/f'{scope}-cold')]
+            if execute:
+                command.append('--execute')
+                if scope=='subset':command+=['--compare-final',str(output.parent/'diagnostic-baseline/trained-final.safetensors')]
+            cases.append(dict(label=label,profile='combined',policy=policy,case=scope,measurement=measurement,
+                output=str(folder),command=command,receipt=str(folder/('receipt.json' if execute else 'preflight.json'))))
+    return cases
+
+
 def verify_physical_admission(owner,evidence,output,get=api):
     ensure_idle(get)
     if (evidence/'resume-request.json').exists():raise ValueError('Resume was already requested; use fresh protected evidence')
@@ -117,6 +136,7 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     for name in ('owner-root','evidence','output'):parser.add_argument('--'+name,type=Path,required=True)
     mode=parser.add_mutually_exclusive_group();mode.add_argument('--execute',action='store_true');mode.add_argument('--cpu-dry-run',action='store_true')
+    parser.add_argument('--include-planning',action='store_true')
     args=parser.parse_args();root=Path(__file__).resolve().parents[1]
     if args.output.exists():raise FileExistsError('Fresh batch output required')
     if args.execute:verify_physical_admission(args.owner_root,args.evidence,args.output)
@@ -138,6 +158,29 @@ def main():
         command[command.index('--output')+1]=repeat['output']
         command+=['--compare-final',str(args.output/'diagnostic-baseline/trained-final.safetensors')];repeat['command']=command
         receipts[repeat['label']]=run_case(repeat,state,args.output,root,True)
+    if args.include_planning:
+        folder=args.output/'planning';folder.mkdir()
+        planned=build_planning_cases(root,args.owner_root,args.evidence,folder,execute=args.execute)
+        planning=dict(complete=False,execute=args.execute,owner_pid=os.getpid(),cases=[],plan=planned,
+            recompute_subset_receipt=str(args.output/'diagnostic-combined/receipt.json'),lifecycle_posts=0)
+        save(folder/'batch.json',planning)
+        state['planning_batch']=str(folder/'batch.json');save(args.output/'batch.json',state)
+        planning_receipts={}
+        for case in planned:
+            if args.cpu_dry_run and case['case']=='full_metadata' and case['policy']!='cold':continue
+            planning_receipts[case['label']]=run_case(case,planning,folder,root,args.execute)
+        if args.execute and 'calibration-baseline' not in receipts and any(
+                row['final_weights_hash']!=receipts['diagnostic-baseline']['final_weights_hash']
+                for label,row in planning_receipts.items() if label.startswith('subset-')):
+            repeat=dict(cases[0]);repeat.update(label='calibration-baseline',output=str(args.output/'calibration-baseline'),
+                receipt=str(args.output/'calibration-baseline/receipt.json'))
+            command=list(cases[0]['command']);command.remove('--save-final')
+            command[command.index('--output')+1]=repeat['output']
+            command+=['--compare-final',str(args.output/'diagnostic-baseline/trained-final.safetensors')];repeat['command']=command
+            receipts[repeat['label']]=run_case(repeat,state,args.output,root,True)
+        if 'calibration-baseline' in receipts:
+            planning['calibration_receipt']=str(args.output/'calibration-baseline/receipt.json')
+        planning.update(complete=True,ended=time.time());save(folder/'batch.json',planning)
     state.update(complete=True,ended=time.time());save(args.output/'batch.json',state)
     print('PREFILL_BATCH_COMPLETE',len(state['cases']),'CUDA' if args.execute else 'CPU_CONSTRUCTOR_ONLY')
 

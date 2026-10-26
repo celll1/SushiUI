@@ -7406,6 +7406,8 @@ class BaseTrainer(ABC):
             self.save_ema_state(step=step)
             self._save_ema_checkpoint(step=step, epoch=epoch)
             self._note_checkpoint_bundle_stage(step, "ema")
+            from core.training.checkpoint_upload import notify_checkpoint
+            notify_checkpoint(self, step)
         finally:
             if previous_kind is None:
                 delattr(self, "_checkpoint_save_kind")

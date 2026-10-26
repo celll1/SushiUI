@@ -44,6 +44,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "optimizer_state_host_resident",
   "save_every", "save_every_unit", "max_step_saves_to_keep",
   "max_optimizer_saves_to_keep", "resume_from_checkpoint", "resume_dataset_change_policy",
+  "hf_upload_enabled", "hf_upload_account", "hf_upload_repo_name", "hf_upload_keep_last", "hf_upload_private", "hf_upload_gated", "hf_upload_max_retries", "hf_upload_retry_cooldown_seconds", "hf_upload_squash_history",
   "train_unet", "train_text_encoder", "train_image_encoder",
   "moss_image_max_sequence_length", "moss_optimizer_warmstart_path", "moss_adapter_initialization_path", "ming_conditioner_groups", "ming_conditioner_lrs",
   "full_finetune_dequantize_int8_base", "training_export_format",

@@ -3819,6 +3819,8 @@ def main():
                 from core.training.priority_training import PriorityTrainingConfig
                 priority_training = {"_legacy_path": priority_training}
 
+            from core.training.checkpoint_upload import configure as configure_upload
+            configure_upload(trainer, process_config.get("save", {}))
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -4230,6 +4232,8 @@ def main():
             if isinstance(priority_training, str):
                 priority_training = {"_legacy_path": priority_training}
 
+            from core.training.checkpoint_upload import configure as configure_upload
+            configure_upload(trainer, process_config.get("save", {}))
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -4689,6 +4693,8 @@ def main():
             param_tracking = train_config.get('param_tracking', TRAINING_DEFAULTS['param_tracking'])
             param_tracking_interval = train_config.get('param_tracking_interval', TRAINING_DEFAULTS['param_tracking_interval'])
 
+            from core.training.checkpoint_upload import configure as configure_upload
+            configure_upload(trainer, process_config.get("save", {}))
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -5042,6 +5048,8 @@ def main():
             trajectory_blend_alpha = train_config.get('trajectory_blend_alpha', 0.7)
             timestep_sampling_config = train_config.get('timestep_sampling', None)
 
+            from core.training.checkpoint_upload import configure as configure_upload
+            configure_upload(trainer, process_config.get("save", {}))
             trainer.train(
                 datasets=training_datasets,
                 num_epochs=num_epochs if num_epochs else 1,
@@ -5187,6 +5195,8 @@ def main():
                 progress_callback=vae_progress_callback,
             )
             try:
+                from core.training.checkpoint_upload import configure as configure_upload
+                configure_upload(trainer, process_config.get("save", {}))
                 stopped = trainer.train(vae_items)
             finally:
                 trainer.cleanup()

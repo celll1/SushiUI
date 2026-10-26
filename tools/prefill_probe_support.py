@@ -132,7 +132,8 @@ class PrefillProfiles:
             'backend/core/training/prefill_images.py','backend/core/training/prefill_metrics.py',
             'tools/prefill_probe_support.py','tools/probe_prefill_gpu.py','tools/probe_training_startup_gpu.py',
             'backend/core/training/concept_plan_cache.py')
-        receipt.update(profile=args.profile,measurement=args.measurement,baseline_binding=evidence,planning_cache_suppressed=True,
+        paths+=('backend/core/training/checkpoint_upload.py','tools/planning_probe_support.py','tools/probe_planning_restore_gpu.py')
+        receipt.update(profile=args.profile,measurement=args.measurement,baseline_binding=evidence,planning_cache_suppressed=True,hub_upload_disabled=True,
             detailed_payload_checks=args.measurement=='diagnostic',
             profile_flags=dict(baseline=args.profile=='baseline',decode=args.profile in ('decode','combined'),
                 host_key=args.profile in ('key','combined'),workload=args.profile!='baseline'),

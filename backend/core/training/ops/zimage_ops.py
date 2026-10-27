@@ -686,28 +686,11 @@ def generate_sample(
             generator=generator,
         )
 
-        # Setup scheduler (create new instance with same config)
-        # Note: We cannot use from_config() because Z-Image scheduler.config is not a standard ConfigMixin
-        inference_scheduler = type(trainer.scheduler)(
-            num_train_timesteps=trainer.scheduler.config.get("num_train_timesteps", 1000),
-            shift=trainer.scheduler.config.get("shift", 1.0),
-            use_dynamic_shifting=trainer.scheduler.config.get("use_dynamic_shifting", False),
-        )
-
-        # Calculate dynamic shift for flow matching (same as pipeline.py:964-981)
-        from core.zimage_utils import calculate_shift
-        image_seq_len = (latent_height // 2) * (latent_width // 2)
-        mu = calculate_shift(
-            image_seq_len,
-            trainer.scheduler.config.get("base_image_seq_len", 256),
-            trainer.scheduler.config.get("max_image_seq_len", 4096),
-            trainer.scheduler.config.get("base_shift", 0.5),
-            trainer.scheduler.config.get("max_shift", 1.15),
-        )
-
-        # Set scheduler parameters (same as pipeline.py:977-981)
-        inference_scheduler.sigma_min = 0.0
-        inference_scheduler.set_timesteps(num_inference_steps, device=trainer.device, mu=mu)
+        from core.inference.flow_schedules import clone_flow_scheduler
+        from core.models.zimage_sampling import prepare_schedule
+        inference_scheduler = clone_flow_scheduler(trainer.scheduler)
+        prepare_schedule(inference_scheduler, num_inference_steps,
+                         latent_height, latent_width, trainer.device)
 
         # Denoising loop
         latents = _run_zimage_denoising_loop(
@@ -809,6 +792,7 @@ def _run_zimage_denoising_loop(
 
     Note: Uses transformer_original (not batched wrapper) for single-image inference.
     """
+    time_scale = float(scheduler.config.num_train_timesteps)
     # Autocast the denoise loop to the sampling compute dtype (transformer dtype,
     # typically bf16). This is unconditional (NOT gated on trainer.mixed_precision):
     # sampling always runs the DiT in its param dtype (bf16), while LoRA adapters
@@ -861,7 +845,7 @@ def _run_zimage_denoising_loop(
             timestep = t.to(trainer.device).expand(latent_input.shape[0])
 
             # Normalize timestep to [0, 1] (Z-Image expects normalized timesteps)
-            timestep = (1000 - timestep) / 1000
+            timestep = (time_scale - timestep) / time_scale
 
             # Convert latents to transformer dtype (same as inference pipeline:1037-1046)
             transformer_dtype = next(trainer.transformer_original.parameters()).dtype

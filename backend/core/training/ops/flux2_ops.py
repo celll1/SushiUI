@@ -815,7 +815,7 @@ def train_step(
 # ============================================================
 # Verbatim bodies of BaseTrainer._generate_sample_flux2 and its sample-only
 # helpers (_flux2_encode_prompt_for_sample / _flux2_prepare_latent_ids_for_sample
-# / _flux2_pack_latents_for_sample / _flux2_compute_empirical_mu_for_sample /
+# / _flux2_pack_latents_for_sample /
 # _decode_flux2_latents), moved out of the spine with the mechanical
 # self.->trainer. receiver rename, a sanctioned lazy base_trainer import for
 # log_verbose, and the relocated .optimizers -> ..optimizers relative import.
@@ -986,13 +986,11 @@ def generate_sample(
 
         log_verbose(f"{trainer.log_prefix} [Sample] Running denoising loop")
 
-        image_seq_len = latents.shape[1]
-        mu = _flux2_compute_empirical_mu_for_sample(image_seq_len, num_inference_steps)
-
-        sigmas = np.linspace(1.0, 1 / num_inference_steps, num_inference_steps)
-        trainer.scheduler.set_timesteps(num_inference_steps, device=trainer.device, mu=mu)
-        timesteps = trainer.scheduler.timesteps
-        trainer.scheduler.set_begin_index(0)
+        from core.inference.flow_schedules import clone_flow_scheduler
+        from core.models.flux2.sampling_schedule import prepare_schedule
+        sample_scheduler = clone_flow_scheduler(trainer.scheduler)
+        time_scale = float(sample_scheduler.config.num_train_timesteps)
+        timesteps = prepare_schedule(sample_scheduler, num_inference_steps, latents.shape[1], trainer.device)
 
         is_distilled = getattr(trainer.transformer.config, "is_distilled", False)
         do_classifier_free_guidance = cfg_peak > 1.0 and not is_distilled
@@ -1041,7 +1039,7 @@ def generate_sample(
                     # Single forward pass for both unconditional and conditional
                     noise_pred_combined = forward_with_noise(trainer.transformer, exposure_noise,
                         hidden_states=latent_model_input_doubled,
-                        timestep=timestep_doubled / 1000,
+                        timestep=timestep_doubled / time_scale,
                         guidance=None,
                         encoder_hidden_states=prompt_embeds_combined,
                         txt_ids=text_ids_combined,
@@ -1062,7 +1060,7 @@ def generate_sample(
                     )
                     noise_pred = forward_with_noise(trainer.transformer, exposure_noise,
                         hidden_states=latent_model_input,
-                        timestep=timestep / 1000,
+                        timestep=timestep / time_scale,
                         guidance=guidance_vec,
                         encoder_hidden_states=prompt_embeds,
                         txt_ids=text_ids,
@@ -1075,7 +1073,7 @@ def generate_sample(
 
                 # Scheduler step
                 latents_dtype = latents.dtype
-                latents = trainer.scheduler.step(noise_pred, t, latents, return_dict=False)[0]
+                latents = sample_scheduler.step(noise_pred, t, latents, return_dict=False)[0]
                 if latents.dtype != latents_dtype:
                     latents = latents.to(latents_dtype)
 
@@ -1218,10 +1216,6 @@ def _flux2_pack_latents_for_sample(latents: torch.Tensor) -> torch.Tensor:
     return latents
 
 
-def _flux2_compute_empirical_mu_for_sample(image_seq_len: int, num_steps: int) -> float:
-    """Compute empirical mu for FLUX.2 timestep scheduling."""
-    # From diffusers FLUX implementation
-    return 0.5 * (math.log(1 + image_seq_len) - math.log(num_steps))
 
 
 def _decode_flux2_latents(

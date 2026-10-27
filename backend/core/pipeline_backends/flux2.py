@@ -27,6 +27,8 @@ from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.callback_utils import callback_requests
 from core.inference.schedule_utils import snapshot_schedule_scalars
+from core.inference.flow_schedules import clone_flow_scheduler
+from core.models.flux2.sampling_schedule import prepare_schedule
 from core.models.flux2.vae_alignment import forward_with_noise as _aligned_forward, validate_noise_contract
 from core.models.components.vae_registry import (
     normalize as _vae_normalize,
@@ -932,7 +934,8 @@ class Flux2Mixin:
             vae = self.flux2_components["vae"]
             text_encoder = self.flux2_components["text_encoder"]
             tokenizer = self.flux2_components["tokenizer"]
-            scheduler = self.flux2_components["scheduler"]
+            scheduler = clone_flow_scheduler(self.flux2_components["scheduler"])
+            time_scale = float(scheduler.config.num_train_timesteps)
             validate_noise_contract(transformer, scheduler=scheduler)
             config = self.flux2_components.get("config", {})
 
@@ -1277,10 +1280,7 @@ class Flux2Mixin:
                 fbcache_target = None
 
             image_seq_len = latents.shape[1]
-            mu = self._flux2_compute_empirical_mu(image_seq_len, num_inference_steps)
-
-            sigmas = np.linspace(1.0, 1 / num_inference_steps, num_inference_steps)
-            scheduler.set_timesteps(num_inference_steps, device=self.device, mu=mu)
+            prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
             timesteps = scheduler.timesteps
             timestep_scalars = snapshot_schedule_scalars(timesteps)
             scheduler.set_begin_index(0)
@@ -1435,7 +1435,7 @@ class Flux2Mixin:
                         if style_refs is not None:
                             noise_pred = self._flux2_style_step_multi(
                                 transformer_wrapper, style_refs, style_combine_mode, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -1444,7 +1444,7 @@ class Flux2Mixin:
                         else:
                             noise_pred = self._flux2_style_step(
                                 transformer_wrapper, style_cfg, style_ref_x0, style_eps_ref, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -1482,7 +1482,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input_doubled,
-                                            timestep=timestep_doubled / 1000,
+                                            timestep=timestep_doubled / time_scale,
                                             guidance=None,
                                             encoder_hidden_states=prompt_embeds_combined,
                                             txt_ids=text_ids_combined,
@@ -1492,7 +1492,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input_doubled,
-                                        timestep=timestep_doubled / 1000,
+                                        timestep=timestep_doubled / time_scale,
                                         guidance=None,
                                         encoder_hidden_states=prompt_embeds_combined,
                                         txt_ids=text_ids_combined,
@@ -1528,7 +1528,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input,
-                                            timestep=timestep / 1000,
+                                            timestep=timestep / time_scale,
                                             guidance=guidance_vec,
                                             encoder_hidden_states=_nag_enc,
                                             txt_ids=_nag_tids,
@@ -1538,7 +1538,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input,
-                                        timestep=timestep / 1000,
+                                        timestep=timestep / time_scale,
                                         guidance=guidance_vec,
                                         encoder_hidden_states=_nag_enc,
                                         txt_ids=_nag_tids,
@@ -1553,7 +1553,7 @@ class Flux2Mixin:
 
                     # Predicted clean latent for preview, computed from the
                     # pre-step latents + noise_pred. x_t = (1-σ)·x_0 + σ·noise,
-                    # v = noise - x_0, σ = t / 1000 -> pred_x0 = x_t - σ·v.
+                    # v = noise - x_0, σ = t / time_scale -> pred_x0 = x_t - σ·v.
                     # The progress callback receives this as the 5th positional
                     # arg (pred_original_sample) and the factory uses it when
                     # preview_predicted_x0=True (defaulted on for FLUX.2 below).
@@ -1563,8 +1563,8 @@ class Flux2Mixin:
                     ):
                         try:
                             sigma = (
-                                t.float() / 1000.0 if isinstance(t, torch.Tensor)
-                                else float(t) / 1000.0
+                                t.float() / time_scale if isinstance(t, torch.Tensor)
+                                else float(t) / time_scale
                             )
                             preview_pred_x0 = (
                                 latents.float() - sigma * noise_pred.float()
@@ -1974,23 +1974,6 @@ class Flux2Mixin:
             return None
         return build_fbcache(params, label="FLUX.2")
 
-    def _flux2_compute_empirical_mu(self, image_seq_len: int, num_steps: int) -> float:
-        """Compute empirical mu for FLUX.2 scheduler"""
-        a1, b1 = 8.73809524e-05, 1.89833333
-        a2, b2 = 0.00016927, 0.45666666
-
-        if image_seq_len > 4300:
-            mu = a2 * image_seq_len + b2
-            return float(mu)
-
-        m_200 = a2 * image_seq_len + b2
-        m_10 = a1 * image_seq_len + b1
-
-        a = (m_200 - m_10) / 190.0
-        b = m_200 - 200.0 * a
-        mu = a * num_steps + b
-
-        return float(mu)
 
     def _flux2_prepare_style_reference(self, style_image: Image.Image, height: int, width: int, device) -> torch.Tensor:
         """VAE-encode + patchify + BatchNorm-normalize a style reference image to the
@@ -2140,8 +2123,9 @@ class Flux2Mixin:
         Noising convention (verified against this loop's own scheduler stepping,
         ``pipeline_backends/flux2.py``'s ``t_value = timesteps[0]/1000`` + linear
         interpolation): flow-matching ``x_t = (1 - sigma) * x0 + sigma * eps``,
-        ``sigma = t / 1000``, matching Krea2's identical convention.
+        ``sigma = t / time_scale``, matching Krea2's identical convention.
         """
+        time_scale = float(self.flux2_components["scheduler"].config.num_train_timesteps)
         from core.inference.reference_style import StyleContext
         from core.inference.style_flux2 import set_flux2_style_context
 
@@ -2150,7 +2134,7 @@ class Flux2Mixin:
 
         text_seq_len = text_ids.shape[1]
         image_seq_len = latents.shape[1]
-        timestep = t.expand(latents.shape[0]).to(transformer_input_dtype) / 1000
+        timestep = t.expand(latents.shape[0]).to(transformer_input_dtype) / time_scale
 
         capture_ctx = StyleContext(mode="capture", config=style_cfg, progress=progress)
         capture_ctx.img_start = text_seq_len
@@ -2291,12 +2275,13 @@ class Flux2Mixin:
         None`` branch routes ``len(style_refs) <= 1`` through the byte-identical
         ``_flux2_style_step`` instead (see ``_flux2_style_configs``).
         """
+        time_scale = float(self.flux2_components["scheduler"].config.num_train_timesteps)
         from core.inference.reference_style import StyleContext
         from core.inference.style_flux2 import set_flux2_style_context
 
         text_seq_len = text_ids.shape[1]
         image_seq_len = latents.shape[1]
-        timestep = t.expand(latents.shape[0]).to(transformer_input_dtype) / 1000
+        timestep = t.expand(latents.shape[0]).to(transformer_input_dtype) / time_scale
 
         active_refs = []
         overall_progress = 0.0
@@ -2563,7 +2548,8 @@ class Flux2Mixin:
             vae = self.flux2_components["vae"]
             text_encoder = self.flux2_components["text_encoder"]
             tokenizer = self.flux2_components["tokenizer"]
-            scheduler = self.flux2_components["scheduler"]
+            scheduler = clone_flow_scheduler(self.flux2_components["scheduler"])
+            time_scale = float(scheduler.config.num_train_timesteps)
             validate_noise_contract(transformer, scheduler=scheduler)
             config = self.flux2_components.get("config", {})
 
@@ -2733,15 +2719,14 @@ class Flux2Mixin:
             init_latents = self._flux2_pack_latents(init_latents)
 
             image_seq_len = init_latents.shape[1]
-            mu = self._flux2_compute_empirical_mu(image_seq_len, num_inference_steps)
-            scheduler.set_timesteps(num_inference_steps, device=self.device, mu=mu)
+            prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
             timesteps = scheduler.timesteps
 
             t_start = max(int(len(timesteps) * (1 - denoising_strength)), 1)
             timesteps = timesteps[t_start:]
             timestep_scalars = snapshot_schedule_scalars(timesteps)
 
-            t_value = timestep_scalars[0] / 1000.0
+            t_value = timestep_scalars[0] / time_scale
             noise = torch.randn(init_latents.shape, generator=generator, device=init_latents.device, dtype=init_latents.dtype)
             latents = (1 - t_value) * init_latents + t_value * noise
             exposure_noise = noise
@@ -3069,7 +3054,7 @@ class Flux2Mixin:
                         if style_refs is not None:
                             noise_pred = self._flux2_style_step_multi(
                                 transformer_wrapper, style_refs, style_combine_mode, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -3078,7 +3063,7 @@ class Flux2Mixin:
                         else:
                             noise_pred = self._flux2_style_step(
                                 transformer_wrapper, style_cfg, style_ref_x0, style_eps_ref, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -3116,7 +3101,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input_doubled,
-                                            timestep=timestep_doubled / 1000,
+                                            timestep=timestep_doubled / time_scale,
                                             guidance=None,
                                             encoder_hidden_states=prompt_embeds_combined,
                                             txt_ids=text_ids_combined,
@@ -3126,7 +3111,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input_doubled,
-                                        timestep=timestep_doubled / 1000,
+                                        timestep=timestep_doubled / time_scale,
                                         guidance=None,
                                         encoder_hidden_states=prompt_embeds_combined,
                                         txt_ids=text_ids_combined,
@@ -3162,7 +3147,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input,
-                                            timestep=timestep / 1000,
+                                            timestep=timestep / time_scale,
                                             guidance=guidance_vec,
                                             encoder_hidden_states=_nag_enc,
                                             txt_ids=_nag_tids,
@@ -3172,7 +3157,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input,
-                                        timestep=timestep / 1000,
+                                        timestep=timestep / time_scale,
                                         guidance=guidance_vec,
                                         encoder_hidden_states=_nag_enc,
                                         txt_ids=_nag_tids,
@@ -3381,7 +3366,8 @@ class Flux2Mixin:
             vae = self.flux2_components["vae"]
             text_encoder = self.flux2_components["text_encoder"]
             tokenizer = self.flux2_components["tokenizer"]
-            scheduler = self.flux2_components["scheduler"]
+            scheduler = clone_flow_scheduler(self.flux2_components["scheduler"])
+            time_scale = float(scheduler.config.num_train_timesteps)
             validate_noise_contract(transformer, scheduler=scheduler)
             config = self.flux2_components.get("config", {})
 
@@ -3578,15 +3564,14 @@ class Flux2Mixin:
             mask_packed = mask_patchified.reshape(1, 1, -1).permute(0, 2, 1)
 
             image_seq_len = init_latents_packed.shape[1]
-            mu = self._flux2_compute_empirical_mu(image_seq_len, num_inference_steps)
-            scheduler.set_timesteps(num_inference_steps, device=self.device, mu=mu)
+            prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
             timesteps = scheduler.timesteps
 
             t_start = max(int(len(timesteps) * (1 - denoising_strength)), 1)
             timesteps = timesteps[t_start:]
             timestep_scalars = snapshot_schedule_scalars(timesteps)
 
-            t_value = timestep_scalars[0] / 1000.0
+            t_value = timestep_scalars[0] / time_scale
             noise = torch.randn(init_latents_packed.shape, generator=generator, device=init_latents_packed.device, dtype=init_latents_packed.dtype)
             latents = (1 - t_value) * init_latents_packed + t_value * noise
             exposure_noise = noise
@@ -3914,7 +3899,7 @@ class Flux2Mixin:
                         if style_refs is not None:
                             noise_pred = self._flux2_style_step_multi(
                                 transformer_wrapper, style_refs, style_combine_mode, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -3923,7 +3908,7 @@ class Flux2Mixin:
                         else:
                             noise_pred = self._flux2_style_step(
                                 transformer_wrapper, style_cfg, style_ref_x0, style_eps_ref, style_processors,
-                                i, total_steps, t, t_scalar / 1000.0, latents, prompt_embeds, text_ids,
+                                i, total_steps, t, t_scalar / time_scale, latents, prompt_embeds, text_ids,
                                 negative_prompt_embeds, negative_text_ids, latent_ids,
                                 do_classifier_free_guidance, current_guidance_scale, style_guidance_vec,
                                 transformer_input_dtype,
@@ -3961,7 +3946,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input_doubled,
-                                            timestep=timestep_doubled / 1000,
+                                            timestep=timestep_doubled / time_scale,
                                             guidance=None,
                                             encoder_hidden_states=prompt_embeds_combined,
                                             txt_ids=text_ids_combined,
@@ -3971,7 +3956,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred_combined = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input_doubled,
-                                        timestep=timestep_doubled / 1000,
+                                        timestep=timestep_doubled / time_scale,
                                         guidance=None,
                                         encoder_hidden_states=prompt_embeds_combined,
                                         txt_ids=text_ids_combined,
@@ -4007,7 +3992,7 @@ class Flux2Mixin:
                                     with torch.autocast(device_type='cuda', dtype=torch.bfloat16):
                                         noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                             hidden_states=latent_model_input,
-                                            timestep=timestep / 1000,
+                                            timestep=timestep / time_scale,
                                             guidance=guidance_vec,
                                             encoder_hidden_states=_nag_enc,
                                             txt_ids=_nag_tids,
@@ -4017,7 +4002,7 @@ class Flux2Mixin:
                                 else:
                                     noise_pred = _aligned_forward(transformer_wrapper, exposure_noise,
                                         hidden_states=latent_model_input,
-                                        timestep=timestep / 1000,
+                                        timestep=timestep / time_scale,
                                         guidance=guidance_vec,
                                         encoder_hidden_states=_nag_enc,
                                         txt_ids=_nag_tids,
@@ -4042,7 +4027,7 @@ class Flux2Mixin:
                 # Noise original latents to current timestep using Flow Matching interpolation
                 if i < len(timesteps) - 1:
                     # Flow Matching: normalize timestep [0, 1000] -> [0.0, 1.0]
-                    t_value = timestep_scalars[i + 1] / 1000.0
+                    t_value = timestep_scalars[i + 1] / time_scale
                     # Linear interpolation: x_t = (1 - t) * x_0 + t * noise
                     init_latents_noised = (1 - t_value) * init_latents_packed + t_value * noise
                 else:

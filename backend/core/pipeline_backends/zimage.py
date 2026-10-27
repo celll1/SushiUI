@@ -26,6 +26,8 @@ from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.callback_utils import callback_requests
 from core.inference.schedule_utils import snapshot_schedule_scalars
+from core.inference.flow_schedules import clone_flow_scheduler, edit_timesteps
+from core.models.zimage_sampling import prepare_schedule
 import time as _time
 from core.inference.generation_timing import generation_timer
 from core.models.components.vae_registry import normalize, denormalize
@@ -635,7 +637,8 @@ class ZImageMixin:
         if sampler == "heun":
             scheduler_class = FlowMatchHeunDiscreteScheduler
             print(f"[Z-Image] Using FlowMatchHeunDiscreteScheduler for sampler '{sampler}'")
-            return scheduler_class.from_config(config)
+            return clone_flow_scheduler(base_scheduler, scheduler_class=scheduler_class,
+                                        overrides={"stochastic_sampling": False})
         else:
             # Euler/Euler a: use FlowMatchEulerDiscreteScheduler with stochastic_sampling flag
             is_ancestral = sampler in ["euler_a", "dpm2_a"]
@@ -644,7 +647,8 @@ class ZImageMixin:
             scheduler_config = dict(config)
             scheduler_config["stochastic_sampling"] = is_ancestral
 
-            return FlowMatchEulerDiscreteScheduler.from_config(scheduler_config)
+            return clone_flow_scheduler(base_scheduler, scheduler_class=FlowMatchEulerDiscreteScheduler,
+                                        overrides={"stochastic_sampling": is_ancestral})
 
     def _generate_txt2img_zimage(self, params: Dict[str, Any], progress_callback=None, step_callback=None) -> tuple[Image.Image, int]:
         """Generate image from text using Z-Image
@@ -1197,26 +1201,12 @@ class ZImageMixin:
             else:
                 vae_scale_factor = 8
 
-            from core.zimage_utils import calculate_shift
-            image_seq_len = (init_latents.shape[2] // 2) * (init_latents.shape[3] // 2)
-            mu = calculate_shift(
-                image_seq_len,
-                scheduler.config.get("base_image_seq_len", 256),
-                scheduler.config.get("max_image_seq_len", 4096),
-                scheduler.config.get("base_shift", 0.5),
-                scheduler.config.get("max_shift", 1.15),
-            )
+            time_scale = float(scheduler.config.num_train_timesteps)
+            timesteps = prepare_schedule(scheduler, num_inference_steps,
+                                         init_latents.shape[2], init_latents.shape[3], device)
+            timesteps_img2img = edit_timesteps(scheduler, num_inference_steps, denoising_strength)
+            t_start = scheduler.begin_index
 
-            scheduler.sigma_min = 0.0
-            scheduler_kwargs = {"mu": mu}
-
-            scheduler.set_timesteps(num_inference_steps, device=device, **scheduler_kwargs)
-            timesteps = scheduler.timesteps
-
-            init_timestep = int(num_inference_steps * denoising_strength)
-            t_start = max(num_inference_steps - init_timestep, 0)
-
-            timesteps_img2img = timesteps[t_start:]
 
             print(f"[Z-Image] img2img: Using {len(timesteps_img2img)}/{len(timesteps)} timesteps (t_start={t_start}, strength={denoising_strength})")
 
@@ -1231,7 +1221,7 @@ class ZImageMixin:
                 # Manual flow matching noise addition: x_t = (1 - t) * x_0 + t * noise
                 # Normalize timestep to [0, 1] range (Z-Image: 1000=start/noisy, 0=end/clean)
                 start_t = snapshot_schedule_scalars(timesteps_img2img[:1])[0]
-                t_normalized = start_t / 1000.0
+                t_normalized = start_t / time_scale
                 print(f"[Z-Image] Manual flow matching noise addition: t={start_t:.1f}, t_norm={t_normalized:.3f}")
                 noised_latents = (1.0 - t_normalized) * init_latents + t_normalized * noise
 
@@ -1438,7 +1428,7 @@ class ZImageMixin:
             tokenizer = self.zimage_components["tokenizer"]
             transformer = self.zimage_components["transformer"]
             vae = self.zimage_components["vae"]
-            scheduler = self.zimage_components["scheduler"]
+            scheduler = self._get_zimage_scheduler(params.get("sampler", "euler"))
 
             self._unload_lora_zimage()
             self._load_lora_zimage(params.get("loras", []))
@@ -1585,26 +1575,12 @@ class ZImageMixin:
             else:
                 vae_scale_factor = 8
 
-            from core.zimage_utils import calculate_shift
-            image_seq_len = (init_latents.shape[2] // 2) * (init_latents.shape[3] // 2)
-            mu = calculate_shift(
-                image_seq_len,
-                scheduler.config.get("base_image_seq_len", 256),
-                scheduler.config.get("max_image_seq_len", 4096),
-                scheduler.config.get("base_shift", 0.5),
-                scheduler.config.get("max_shift", 1.15),
-            )
+            time_scale = float(scheduler.config.num_train_timesteps)
+            timesteps = prepare_schedule(scheduler, num_inference_steps,
+                                         init_latents.shape[2], init_latents.shape[3], device)
+            timesteps_inpaint = edit_timesteps(scheduler, num_inference_steps, denoising_strength)
+            t_start = scheduler.begin_index
 
-            scheduler.sigma_min = 0.0
-            scheduler_kwargs = {"mu": mu}
-
-            scheduler.set_timesteps(num_inference_steps, device=device, **scheduler_kwargs)
-            timesteps = scheduler.timesteps
-
-            init_timestep = int(num_inference_steps * denoising_strength)
-            t_start = max(num_inference_steps - init_timestep, 0)
-
-            timesteps_inpaint = timesteps[t_start:]
 
             print(f"[Z-Image] inpaint: Using {len(timesteps_inpaint)}/{len(timesteps)} timesteps (t_start={t_start}, strength={denoising_strength})")
 
@@ -1619,7 +1595,7 @@ class ZImageMixin:
             else:
                 # Manual flow matching noise addition: x_t = (1 - t) * x_0 + t * noise
                 start_t = snapshot_schedule_scalars(timesteps_inpaint[:1])[0]
-                t_normalized = start_t / 1000.0
+                t_normalized = start_t / time_scale
                 print(f"[Z-Image] Manual flow matching noise addition: t={start_t:.1f}, t_norm={t_normalized:.3f}")
                 noised_latents = (1.0 - t_normalized) * init_latents + t_normalized * noise
 
@@ -2094,12 +2070,13 @@ class ZImageMixin:
         Returns the final signed noise_pred (``-model_output.squeeze(2)``, same convention the
         non-style branch produces) ready for ``scheduler.step``.
         """
+        time_scale = float(self.zimage_components["scheduler"].config.num_train_timesteps)
         from core.inference.reference_style import StyleContext
 
         batch_size = len(prompt_embeds_list)
         input_dtype = torch.bfloat16 if has_fp8_weights else next(transformer.parameters()).dtype
         timestep = t.expand(latents.shape[0]).to(input_dtype)
-        timestep = (1000 - timestep) / 1000
+        timestep = (time_scale - timestep) / time_scale
 
         latents_list = list(latents.to(input_dtype).unsqueeze(2).unbind(dim=0))
 
@@ -2274,18 +2251,8 @@ class ZImageMixin:
         Returns:
             latents: Denoised latents (torch.Tensor)
         """
+        time_scale = float(scheduler.config.num_train_timesteps)
         _t_phase = _time.perf_counter()
-        # Import calculate_shift from local zimage_utils (with fallback)
-        try:
-            from core.zimage_utils import calculate_shift
-        except ImportError:
-            # Fallback implementation if zimage_utils is not available
-            def calculate_shift(image_seq_len, base_seq_len=256, max_seq_len=4096, base_shift=0.5, max_shift=1.15):
-                m = (max_shift - base_shift) / (max_seq_len - base_seq_len)
-                b = base_shift - m * base_seq_len
-                mu = image_seq_len * m + b
-                return mu
-
         # Use self.device instead of transformer device (Block Swap may have weights on CPU)
         device = torch.device(self.device)
 
@@ -2318,35 +2285,11 @@ class ZImageMixin:
         from core.models.zimage_vae_alignment import noise_kwargs
         noise_kwargs(transformer, exposure_noise, batch_size)
 
-        image_seq_len = (latents.shape[2] // 2) * (latents.shape[3] // 2)
-
-        # Use local calculate_shift implementation (from zimage_utils.py or fallback)
-        mu = calculate_shift(
-            image_seq_len,
-            scheduler.config.get("base_image_seq_len", 256),
-            scheduler.config.get("max_image_seq_len", 4096),
-            scheduler.config.get("base_shift", 0.5),
-            scheduler.config.get("max_shift", 1.15),
-        )
-
-        scheduler.sigma_min = 0.0
-
-        # Prepare timesteps (use override if provided for img2img, otherwise calculate normally)
         if timesteps_override is not None:
             timesteps = timesteps_override
-            print(f"[Z-Image] Using {len(timesteps)} timesteps for img2img (strength-based, from t_start)")
         else:
-            # Only FlowMatchEulerDiscreteScheduler supports 'mu' parameter
-            # FlowMatchHeunDiscreteScheduler does not support it
-            if hasattr(scheduler, '__class__') and 'Euler' in scheduler.__class__.__name__:
-                scheduler_kwargs = {"mu": mu}
-                scheduler.set_timesteps(num_inference_steps, device=device, **scheduler_kwargs)
-                print(f"[Z-Image] Denoising loop: {num_inference_steps} steps requested, {len(scheduler.timesteps)} timesteps generated, shift={mu:.3f}")
-            else:
-                # Heun or other schedulers: no mu parameter
-                scheduler.set_timesteps(num_inference_steps, device=device)
-                print(f"[Z-Image] Denoising loop: {num_inference_steps} steps requested, {len(scheduler.timesteps)} timesteps generated (scheduler: {scheduler.__class__.__name__})")
-            timesteps = scheduler.timesteps
+            timesteps = prepare_schedule(scheduler, num_inference_steps,
+                                         latents.shape[2], latents.shape[3], device)
 
         # Detect a legacy FP8 CAST (check once before loop).
         #
@@ -2502,7 +2445,7 @@ class ZImageMixin:
         # We normalize progress to user-requested num_inference_steps for UI consistency
         timestep_scalars = snapshot_schedule_scalars(timesteps)
         normalized_timestep_scalars = snapshot_schedule_scalars(
-            (1000 - timesteps) / 1000
+            (time_scale - timesteps) / time_scale
         )
         for i, t in enumerate(timesteps):
             t_scalar = timestep_scalars[i]
@@ -2525,7 +2468,7 @@ class ZImageMixin:
 
             # Normalize timestep to [0, 1]
             timestep = t.expand(latents.shape[0])
-            timestep = (1000 - timestep) / 1000
+            timestep = (time_scale - timestep) / time_scale
             t_norm = normalized_timestep_scalars[i]
 
             # Dynamic CFG rises from the noisy first step toward the configured
@@ -2573,7 +2516,7 @@ class ZImageMixin:
             if style_active_step:
                 noise_pred = self._zimage_style_step(
                     transformer, style_cfg, style_ref_x0, style_eps_ref,
-                    t, t_scalar / 1000.0, latents,
+                    t, t_scalar / time_scale, latents,
                     prompt_embeds_list, negative_prompt_embeds_list,
                     apply_cfg, current_guidance_scale, has_fp8_weights,
                     normalized_step, num_inference_steps,
@@ -2771,7 +2714,7 @@ class ZImageMixin:
                     noise_for_original = torch.randn_like(original_latents_device)
 
                     # Flow Matching: add noise at next timestep level
-                    t_next_normalized = timestep_scalars[i + 1] / 1000.0
+                    t_next_normalized = timestep_scalars[i + 1] / time_scale
                     noised_original = (1.0 - t_next_normalized) * original_latents_device + t_next_normalized * noise_for_original
                 else:
                     # Last step: use clean original latents

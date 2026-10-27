@@ -199,7 +199,7 @@ def test_zimage_sampler_supplies_cfg_noise_and_updates_inpaint_anchor(mode):
             [torch.randn(3,12)],[torch.randn(3,12)],128,128,3,4,True,
             torch.Generator().manual_seed(217),None,None,**kwargs)
         handle.remove()
-        assert torch.isfinite(output).all() and len(seen)==2
+        assert torch.isfinite(output).all() and len(seen)==3
         noise=(torch.randn(initial.shape,generator=torch.Generator().manual_seed(217)) if mode=='txt2img' else initial).unsqueeze(2)
         torch.testing.assert_close(seen[0],noise.repeat(2,1,1,1,1),rtol=0,atol=0)
         if mode=='inpaint':

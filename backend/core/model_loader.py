@@ -1788,11 +1788,7 @@ class ModelLoader:
             with open(scheduler_config_path, 'r') as f:
                 scheduler_config = json.load(f)
 
-            scheduler = FlowMatchEulerDiscreteScheduler(
-                num_train_timesteps=scheduler_config.get("num_train_timesteps", 1000),
-                shift=scheduler_config.get("shift", 1.0),
-                use_dynamic_shifting=scheduler_config.get("use_dynamic_shifting", False),
-            )
+            scheduler = FlowMatchEulerDiscreteScheduler.from_config(scheduler_config)
 
             vae_type = (declared_vae.family if declared_vae is not None
                         else ("sdxl" if use_sdxl_vae else "flux"))

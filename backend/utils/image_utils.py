@@ -332,11 +332,10 @@ def save_image_with_metadata(
     if params.get("use_tipo", False):
         metadata.add_text("use_tipo", "True")
 
-    # SenseNova U1.5 flow-matching time-shift (non-default only; every other
-    # architecture ignores the field entirely).
+    # Anima records even the default so legacy auto-shift images stay distinct.
     timestep_shift = params.get("timestep_shift")
     if timestep_shift is not None:
-        if float(timestep_shift) != float(GENERATION_DEFAULTS["timestep_shift"]):
+        if (model_info or {}).get("type") == "anima" or float(timestep_shift) != float(GENERATION_DEFAULTS["timestep_shift"]):
             metadata.add_text("timestep_shift", str(timestep_shift))
 
     # SenseNova U1.5 reference-image editing second CFG scale (non-default

@@ -1745,6 +1745,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                           )}
                           <div className="text-gray-400">
                             {p.steps} steps / CFG {p.cfg_scale} / seed {p.seed}
+                            {p.anima_timestep_shift !== undefined && <> / shift {p.anima_timestep_shift}</>}
                           </div>
                           <div className="text-gray-400">{p.width} × {p.height}</div>
                           {p.schedule_type && p.schedule_type !== "uniform" && (

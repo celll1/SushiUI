@@ -17,7 +17,8 @@ import torch.nn.functional as F
 import numpy as np
 from PIL import Image
 
-from .anima_scheduler import AnimaFlowMatchScheduler, calculate_shift_anima
+from .anima_scheduler import AnimaFlowMatchScheduler
+from api.param_defaults import GENERATION_DEFAULTS
 from core.inference.cancellation import raise_if_cancelled
 from core.inference.callback_utils import callback_requests
 from core.inference.generation_timing import time_phase
@@ -571,6 +572,7 @@ def sample_txt2img(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
 ) -> torch.Tensor:
     """Run the Rectified-Flow Euler denoising loop and return latents
     of shape [1, 16, 1, H/8, W/8].
@@ -637,10 +639,7 @@ def sample_txt2img(
     latent_h = height // scale
     latent_w = width // scale
 
-    # Resolution-dependent shift (FLUX/Z-Image-style)
-    seq_len = latent_h * latent_w
-    shift = calculate_shift_anima(seq_len)
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=shift)
+    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 
@@ -888,6 +887,7 @@ def sample_img2img(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
 ) -> torch.Tensor:
     """img2img: start from `init_latents` partially noised. Returns final latents.
 
@@ -930,9 +930,7 @@ def sample_img2img(
 
     latent_h = init_latents.shape[-2]
     latent_w = init_latents.shape[-1]
-    seq_len = latent_h * latent_w
-    shift = calculate_shift_anima(seq_len)
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=shift)
+    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 
@@ -1130,6 +1128,7 @@ def sample_inpaint(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1179,9 +1178,7 @@ def sample_inpaint(
 
     latent_h = init_latents.shape[-2]
     latent_w = init_latents.shape[-1]
-    seq_len = latent_h * latent_w
-    shift = calculate_shift_anima(seq_len)
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=shift)
+    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 

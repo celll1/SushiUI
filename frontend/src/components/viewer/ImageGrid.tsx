@@ -640,7 +640,7 @@ export default function ImageGrid() {
     if (sendParameters) {
       txt2imgParams.steps = image.steps;
       txt2imgParams.cfg_scale = image.cfg_scale;
-      // SenseNova U1.5 flow-matching time-shift; absent for every other architecture.
+      // Anima and SenseNova record their effective fixed flow shift.
       txt2imgParams.timestep_shift = image.parameters?.timestep_shift ?? timestepShiftDefault;
       // SenseNova U1.5 second CFG scale; absent for every other architecture.
       txt2imgParams.img_cfg_scale = image.parameters?.img_cfg_scale ?? imgCfgScaleDefault;
@@ -1417,7 +1417,7 @@ export default function ImageGrid() {
                       </div>
                       {/* SenseNova U1.5 flow-matching time-shift; absent for every other architecture */}
                       {selectedImage.parameters?.timestep_shift !== undefined
-                        && selectedImage.parameters.timestep_shift !== timestepShiftDefault && (
+                        && (
                         <div>
                           <span className="text-gray-400">Timestep Shift:</span> {selectedImage.parameters.timestep_shift}
                         </div>

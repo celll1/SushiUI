@@ -14160,6 +14160,7 @@ class BaseTrainer(ABC):
         nag_alpha: float = _TRAINING_DEFAULTS["sample_nag_alpha"],
         nag_sigma_end: float = _TRAINING_DEFAULTS["sample_nag_sigma_end"],
         nag_negative_prompt: str = _TRAINING_DEFAULTS["sample_nag_negative_prompt"],
+        anima_timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"],
         sensenova_timestep_shift: float = _TRAINING_DEFAULTS["sensenova_sample_timestep_shift"],
         sensenova_img_cfg_scale: float = _TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"],
         sensenova_cfg_norm: str = _TRAINING_DEFAULTS["sensenova_sample_cfg_norm"],
@@ -14204,6 +14205,7 @@ class BaseTrainer(ABC):
             nag_enable=nag_enable, nag_scale=nag_scale, nag_tau=nag_tau,
             nag_alpha=nag_alpha, nag_sigma_end=nag_sigma_end,
             nag_negative_prompt=nag_negative_prompt,
+            anima_timestep_shift=anima_timestep_shift,
             sensenova_timestep_shift=sensenova_timestep_shift,
             sensenova_img_cfg_scale=sensenova_img_cfg_scale,
             sensenova_cfg_norm=sensenova_cfg_norm,
@@ -14542,6 +14544,7 @@ class BaseTrainer(ABC):
         condition_image_path: Optional[str] = None,
         reference_image_path: Optional[str] = None,
         reference_image_paths: Optional[List[str]] = None,
+        anima_timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"],
     ) -> None:
         # Only what this architecture's sample path actually reads. A SenseNova
         # preview is produced by its own prefix + Euler loop, which has no
@@ -14577,6 +14580,7 @@ class BaseTrainer(ABC):
             "nag_alpha": nag_alpha,
             "nag_sigma_end": nag_sigma_end,
             "nag_negative_prompt": nag_negative_prompt,
+            "anima_timestep_shift": anima_timestep_shift,
             "sensenova_timestep_shift": sensenova_timestep_shift,
             "sensenova_img_cfg_scale": sensenova_img_cfg_scale,
             "sensenova_cfg_norm": sensenova_cfg_norm,
@@ -14584,6 +14588,8 @@ class BaseTrainer(ABC):
             if not training_sample_key_supported(_arch_name, key):
                 continue
             metadata.add_text(key, str(value))
+        if _arch_name == "anima":
+            metadata.add_text("timestep_shift", str(anima_timestep_shift))
         if condition_image_path:
             metadata.add_text("condition_image_path", condition_image_path)
         if reference_image_path:
@@ -14634,6 +14640,7 @@ class BaseTrainer(ABC):
         sensenova_sample_cfg_norm: str,
         global_step: int,
         progress_callback: Optional[Callable] = None,
+        anima_sample_timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"],
     ) -> None:
         """Step-0 base-model verification sample.
 
@@ -14704,6 +14711,7 @@ class BaseTrainer(ABC):
             nag_tau=sample_nag_tau, nag_alpha=sample_nag_alpha,
             nag_sigma_end=sample_nag_sigma_end,
             nag_negative_prompt=sample_nag_negative_prompt,
+            anima_timestep_shift=anima_sample_timestep_shift,
             sensenova_timestep_shift=sensenova_sample_timestep_shift,
             sensenova_img_cfg_scale=sensenova_sample_img_cfg_scale,
             sensenova_cfg_norm=sensenova_sample_cfg_norm,
@@ -14734,6 +14742,7 @@ class BaseTrainer(ABC):
                 nag_tau=sample_nag_tau, nag_alpha=sample_nag_alpha,
                 nag_sigma_end=sample_nag_sigma_end,
                 nag_negative_prompt=sample_nag_negative_prompt,
+                anima_timestep_shift=anima_sample_timestep_shift,
                 sensenova_timestep_shift=sensenova_sample_timestep_shift,
                 sensenova_img_cfg_scale=sensenova_sample_img_cfg_scale,
                 sensenova_cfg_norm=sensenova_sample_cfg_norm,
@@ -16277,6 +16286,7 @@ class BaseTrainer(ABC):
         sample_nag_alpha: float = _TRAINING_DEFAULTS["sample_nag_alpha"],
         sample_nag_sigma_end: float = _TRAINING_DEFAULTS["sample_nag_sigma_end"],
         sample_nag_negative_prompt: str = _TRAINING_DEFAULTS["sample_nag_negative_prompt"],
+        anima_sample_timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"],
         sensenova_sample_timestep_shift: float = _TRAINING_DEFAULTS["sensenova_sample_timestep_shift"],
         sensenova_sample_img_cfg_scale: float = _TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"],
         sensenova_sample_cfg_norm: str = _TRAINING_DEFAULTS["sensenova_sample_cfg_norm"],
@@ -18299,6 +18309,7 @@ class BaseTrainer(ABC):
             sample_nag_tau=sample_nag_tau, sample_nag_alpha=sample_nag_alpha,
             sample_nag_sigma_end=sample_nag_sigma_end,
             sample_nag_negative_prompt=sample_nag_negative_prompt,
+            anima_sample_timestep_shift=anima_sample_timestep_shift,
             sensenova_sample_timestep_shift=sensenova_sample_timestep_shift,
             sensenova_sample_img_cfg_scale=sensenova_sample_img_cfg_scale,
             sensenova_sample_cfg_norm=sensenova_sample_cfg_norm,
@@ -22222,11 +22233,14 @@ class BaseTrainer(ABC):
                             next_seed = int(values["seed"])
                             next_format = values.get("image_format", self._sample_image_format)
                             sample_rpc.sample_filename(0, 0, image_format=next_format)
+                            from core.models.anima.anima_scheduler import validate_timestep_shift
+                            next_anima_shift = validate_timestep_shift(values.get("anima_timestep_shift", anima_sample_timestep_shift))
                             next_revision = int(live_sample["revision"])
                             sample_every_n_steps = next_every
                             self._sample_prompts = next_prompts
                             sample_width, sample_height = next_width, next_height
                             sample_steps = next_steps
+                            anima_sample_timestep_shift = next_anima_shift
                             sample_guidance_scale, sample_seed = next_guidance, next_seed
                             self._sample_image_format = next_format
                             sample_rpc.write_live_applied(self.output_dir, {
@@ -22406,6 +22420,7 @@ class BaseTrainer(ABC):
                                     nag_tau=sample_nag_tau, nag_alpha=sample_nag_alpha,
                                     nag_sigma_end=sample_nag_sigma_end,
                                     nag_negative_prompt=sample_nag_negative_prompt,
+                                    anima_timestep_shift=anima_sample_timestep_shift,
                                     sensenova_timestep_shift=sensenova_sample_timestep_shift,
                                     sensenova_img_cfg_scale=sensenova_sample_img_cfg_scale,
                                     sensenova_cfg_norm=sensenova_sample_cfg_norm,
@@ -22454,6 +22469,7 @@ class BaseTrainer(ABC):
                                     nag_tau=sample_nag_tau, nag_alpha=sample_nag_alpha,
                                     nag_sigma_end=sample_nag_sigma_end,
                                     nag_negative_prompt=sample_nag_negative_prompt,
+                                    anima_timestep_shift=anima_sample_timestep_shift,
                                     sensenova_timestep_shift=sensenova_sample_timestep_shift,
                                     sensenova_img_cfg_scale=sensenova_sample_img_cfg_scale,
                                     sensenova_cfg_norm=sensenova_sample_cfg_norm,

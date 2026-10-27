@@ -17,6 +17,7 @@ machine-local working material.
 
 | Document | Purpose |
 |---|---|
+| [docs/guides/ANIMA_SAMPLING_SHIFT.md](ANIMA_SAMPLING_SHIFT.md) | Official fixed flow shift, live previews and independent training timestep semantics. |
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |
 | [docs/guides/STARTUP_PLAN_RESTORE.md](STARTUP_PLAN_RESTORE.md) | Run-local derived count/epoch restoration, strict invalidation, shared/native exclusions, CPU costs and separate physical acceptance. |

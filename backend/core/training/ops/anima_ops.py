@@ -699,6 +699,7 @@ def generate_sample(
     seed: int = -1,
     negative_prompt: str = "",
     step_progress_callback=None,
+    timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"],
     cfg_schedule_type: str = _TRAINING_DEFAULTS["sample_cfg_schedule_type"],
     cfg_schedule_min: float = _TRAINING_DEFAULTS["sample_cfg_schedule_min"],
     cfg_schedule_max=_TRAINING_DEFAULTS["sample_cfg_schedule_max"],
@@ -712,6 +713,9 @@ def generate_sample(
     low-VRAM training layouts.  A deep-copied scheduler is used so setting the
     inference timesteps never mutates the training scheduler.
     """
+    from core.models.anima.anima_scheduler import validate_timestep_shift
+    timestep_shift = validate_timestep_shift(timestep_shift)
+    print(f"{trainer.log_prefix} Anima sample timestep_shift={timestep_shift}")
     import copy as _copy
     import random as _random
     from core.models.anima.anima_pipeline_ops import (
@@ -789,6 +793,7 @@ def generate_sample(
         with torch.no_grad(), torch.autocast(device_type=device.type, dtype=compute_dtype):
             latents = _anima_sample_txt2img(
                 transformer=trainer.transformer, scheduler=sample_scheduler,
+                timestep_shift=timestep_shift,
                 cond_embeds=cond, uncond_embeds=uncond,
                 height=height, width=width,
                 num_inference_steps=num_inference_steps,

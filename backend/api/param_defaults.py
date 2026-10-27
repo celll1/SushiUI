@@ -2809,6 +2809,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "sample_nag_alpha": GENERATION_DEFAULTS["nag_alpha"],
     "sample_nag_sigma_end": GENERATION_DEFAULTS["nag_sigma_end"],
     "sample_nag_negative_prompt": GENERATION_DEFAULTS["nag_negative_prompt"],
+    "anima_sample_timestep_shift": GENERATION_DEFAULTS["timestep_shift"],
     "sample_seed": -1,
     # SenseNova/Chimera training-preview controls. These mirror normal generation
     # but remain separate so training samples never inherit unrelated features.

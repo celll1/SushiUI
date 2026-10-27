@@ -762,7 +762,7 @@ export interface GenerationParams {
   negative_prompt?: string;
   steps?: number;
   cfg_scale?: number;
-  // SenseNova U1.5 flow-matching time-shift; every other architecture ignores it.
+  // Fixed sampling shift for Anima and SenseNova flow samplers.
   timestep_shift?: number;
   // SenseNova U1.5 second CFG scale (it2i_generate reference-image editing path),
   // active only alongside cfg_scale when ref_images is supplied. Every other
@@ -7545,6 +7545,7 @@ export interface TrainingRunCreateRequest {
   sample_nag_sigma_end?: number;
   sample_nag_negative_prompt?: string;
   sample_seed?: number;
+  anima_sample_timestep_shift?: number;
   sensenova_sample_timestep_shift?: number;
   sensenova_sample_img_cfg_scale?: number;
   sensenova_sample_cfg_norm?: "none" | "global";
@@ -8478,6 +8479,8 @@ export interface TrainingSampleImage {
   preview_path?: string;
   version?: string;
   params?: {
+    anima_timestep_shift?: string;
+    timestep_shift?: string;
     prompt?: string;
     negative_prompt?: string;
     steps?: string;
@@ -8555,6 +8558,7 @@ export interface TrainingSampleQueueResponse {
 }
 
 export interface TrainingLiveSampleConfig {
+  anima_timestep_shift?: number;
   sample_every: number;
   prompts: SamplePrompt[];
   width: number;
@@ -8566,6 +8570,7 @@ export interface TrainingLiveSampleConfig {
 }
 
 export interface TrainingLiveSampleConfigStatus {
+  anima_timestep_shift_supported?: boolean;
   run_id: number;
   reference_images_supported?: boolean;
   is_running: boolean;

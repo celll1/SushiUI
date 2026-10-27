@@ -12,7 +12,7 @@ The table records registered native execution ports, not blanket GPU acceptance.
 | SDXL | Registered | Registered | Native U-Net | No port | Standard / LLLite |
 | Z-Image | Registered | Registered | Registered | No port | Refused |
 | FLUX.2 | Registered | Registered | Registered | No port | Refused |
-| Anima | Registered | Registered | Registered | Registered | Refused |
+| Anima | Registered; [fixed shift](ANIMA_SAMPLING_SHIFT.md) | Registered; live/on-demand shift | Registered | Registered | Refused |
 | Lens | Registered | Registered | Registered | No port | Refused |
 | Ideogram 4 | Registered | Registered | Registered | No port | Refused |
 | MiniT2I | Registered | Registered | Registered | No port | Refused |

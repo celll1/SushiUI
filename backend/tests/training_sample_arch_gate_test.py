@@ -59,6 +59,9 @@ def test_the_allowlist_names_the_fields_the_arch_handlers_actually_read():
             and f"={'sample_ctx.'}{ctx_field}" in f.read_text(encoding="utf-8")
         }
         delegates = {
+            "iris_3b": (BACKEND / "core/training/ops/iris_3b_ops.py",
+                        BACKEND / "core/models/iris_3b/guidance.py",
+                        BACKEND / "core/models/iris_3b/nag.py"),
             "moss_image": (BACKEND / "core/models/moss_image/training_sampling.py",
                            BACKEND / "core/models/moss_image/nag.py"),
             "ideogram4": (BACKEND / "core/training/ops/ideogram4_ops.py",),
@@ -66,9 +69,9 @@ def test_the_allowlist_names_the_fields_the_arch_handlers_actually_read():
         for arch, files in delegates.items():
             handler = (arch_dir / (arch+".py")).read_text(encoding="utf-8")
             source = "\n".join(file.read_text(encoding="utf-8") for file in files)
-            assert "trainer,sample_ctx" in handler
-            variable = "ctx" if arch == "moss_image" else "sample_ctx"
-            if (arch == "moss_image" and f"ctx.{ctx_field}" in source) or (
+            assert "trainer,sample_ctx" in handler.replace(" ", "")
+            variable = "ctx" if arch in ("moss_image", "iris_3b") else "sample_ctx"
+            if (arch in ("moss_image", "iris_3b") and f"ctx.{ctx_field}" in source) or (
                     f"getattr({variable}," in source and any(quote+ctx_field+quote in source for quote in ("'", chr(34)))):
                 readers.add(arch)
         declared = {a for a, params in TRAINING_SAMPLE_SUPPORTED_PARAMS.items()
@@ -289,8 +292,9 @@ def test_edit_mode_backfills_preview_defaults_but_not_the_explicit_only_keys():
     backend is really applying its default. cfg_uncond_drop_rate must stay out
     of it: there, absent and 0.0 mean different things."""
     start = _PANEL_TS.index("if (!editRunId || !trainingDefaults) return;")
-    block = _PANEL_TS[start:start + 900]
+    block = _PANEL_TS[start:_PANEL_TS.index("}, [trainingDefaults, editRunId]);", start)]
     assert 'key.startsWith("sample_")' in block
     assert 'key.startsWith("sensenova_sample_")' in block
-    assert "next[key] === undefined" in block, "must not overwrite the run's own value"
+    assert 'key.startsWith("anima_sample_")' in block
+    assert "existing.get(key) === undefined" in block, "must not overwrite the run's own value"
     assert "cfg_uncond_drop_rate" not in block

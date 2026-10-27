@@ -3063,6 +3063,7 @@ def _resolve_training_sample_config(
         "nag_sigma_end": section.get("nag_sigma_end", TRAINING_DEFAULTS["sample_nag_sigma_end"]),
         "nag_negative_prompt": section.get("nag_negative_prompt", TRAINING_DEFAULTS["sample_nag_negative_prompt"]),
         "seed": section.get("seed", TRAINING_DEFAULTS["sample_seed"]),
+        "anima_timestep_shift": section.get("anima_timestep_shift", TRAINING_DEFAULTS["anima_sample_timestep_shift"]),
         "sensenova_timestep_shift": section.get("sensenova_timestep_shift", TRAINING_DEFAULTS["sensenova_sample_timestep_shift"]),
         "sensenova_img_cfg_scale": section.get("sensenova_img_cfg_scale", TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"]),
         "sensenova_cfg_norm": section.get("sensenova_cfg_norm", TRAINING_DEFAULTS["sensenova_sample_cfg_norm"]),
@@ -3781,6 +3782,7 @@ def main():
             sample_seed = sample_config["seed"]
             sample_sampler = sample_config["sampler"]
             sample_schedule_type = sample_config["schedule_type"]
+            anima_sample_timestep_shift = sample_config["anima_timestep_shift"]
             sensenova_sample_timestep_shift = sample_config["sensenova_timestep_shift"]
             sensenova_sample_img_cfg_scale = sample_config["sensenova_img_cfg_scale"]
             sensenova_sample_cfg_norm = sample_config["sensenova_cfg_norm"]
@@ -3851,6 +3853,7 @@ def main():
                 sample_nag_alpha=sample_config["nag_alpha"],
                 sample_nag_sigma_end=sample_config["nag_sigma_end"],
                 sample_nag_negative_prompt=sample_config["nag_negative_prompt"],
+                anima_sample_timestep_shift=anima_sample_timestep_shift,
                 sensenova_sample_timestep_shift=sensenova_sample_timestep_shift,
                 sensenova_sample_img_cfg_scale=sensenova_sample_img_cfg_scale,
                 sensenova_sample_cfg_norm=sensenova_sample_cfg_norm,
@@ -4197,6 +4200,7 @@ def main():
             sample_seed = sample_config["seed"]
             sample_sampler = sample_config["sampler"]
             sample_schedule_type = sample_config["schedule_type"]
+            anima_sample_timestep_shift = sample_config["anima_timestep_shift"]
             sensenova_sample_timestep_shift = sample_config["sensenova_timestep_shift"]
             sensenova_sample_img_cfg_scale = sample_config["sensenova_img_cfg_scale"]
             sensenova_sample_cfg_norm = sample_config["sensenova_cfg_norm"]
@@ -4264,6 +4268,7 @@ def main():
                 sample_nag_alpha=sample_config["nag_alpha"],
                 sample_nag_sigma_end=sample_config["nag_sigma_end"],
                 sample_nag_negative_prompt=sample_config["nag_negative_prompt"],
+                anima_sample_timestep_shift=anima_sample_timestep_shift,
                 sensenova_sample_timestep_shift=sensenova_sample_timestep_shift,
                 sensenova_sample_img_cfg_scale=sensenova_sample_img_cfg_scale,
                 sensenova_sample_cfg_norm=sensenova_sample_cfg_norm,
@@ -4662,6 +4667,7 @@ def main():
             sample_seed = sample_config["seed"]
             sample_sampler = sample_config["sampler"]
             sample_schedule_type = sample_config["schedule_type"]
+            anima_sample_timestep_shift = sample_config["anima_timestep_shift"]
             sensenova_sample_timestep_shift = sample_config["sensenova_timestep_shift"]
             sensenova_sample_img_cfg_scale = sample_config["sensenova_img_cfg_scale"]
             sensenova_sample_cfg_norm = sample_config["sensenova_cfg_norm"]
@@ -4725,6 +4731,7 @@ def main():
                 sample_nag_alpha=sample_config["nag_alpha"],
                 sample_nag_sigma_end=sample_config["nag_sigma_end"],
                 sample_nag_negative_prompt=sample_config["nag_negative_prompt"],
+                anima_sample_timestep_shift=anima_sample_timestep_shift,
                 sensenova_sample_timestep_shift=sensenova_sample_timestep_shift,
                 sensenova_sample_img_cfg_scale=sensenova_sample_img_cfg_scale,
                 sensenova_sample_cfg_norm=sensenova_sample_cfg_norm,
@@ -4994,6 +5001,7 @@ def main():
             sample_seed = sample_config["seed"]
             sample_sampler = sample_config["sampler"]
             sample_schedule_type = sample_config["schedule_type"]
+            anima_sample_timestep_shift = sample_config["anima_timestep_shift"]
             sensenova_sample_timestep_shift = sample_config["sensenova_timestep_shift"]
             sensenova_sample_img_cfg_scale = sample_config["sensenova_img_cfg_scale"]
             sensenova_sample_cfg_norm = sample_config["sensenova_cfg_norm"]
@@ -5080,6 +5088,7 @@ def main():
                 sample_nag_alpha=sample_config["nag_alpha"],
                 sample_nag_sigma_end=sample_config["nag_sigma_end"],
                 sample_nag_negative_prompt=sample_config["nag_negative_prompt"],
+                anima_sample_timestep_shift=anima_sample_timestep_shift,
                 sensenova_sample_timestep_shift=sensenova_sample_timestep_shift,
                 sensenova_sample_img_cfg_scale=sensenova_sample_img_cfg_scale,
                 sensenova_sample_cfg_norm=sensenova_sample_cfg_norm,

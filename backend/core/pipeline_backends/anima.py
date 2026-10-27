@@ -1,3 +1,4 @@
+from api.param_defaults import GENERATION_DEFAULTS
 from typing import Dict, Any, Optional, List, Callable
 from PIL import Image
 import torch
@@ -1028,6 +1029,7 @@ class AnimaMixin:
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks
                 latents = sample_txt2img(
+                    timestep_shift=params.get("timestep_shift", GENERATION_DEFAULTS["timestep_shift"]),
                     transformer=transformer, scheduler=scheduler,
                     cond_embeds=cond, uncond_embeds=uncond,
                     height=height, width=width,
@@ -1299,6 +1301,7 @@ class AnimaMixin:
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks
                 latents = sample_img2img(
+                    timestep_shift=params.get("timestep_shift", GENERATION_DEFAULTS["timestep_shift"]),
                     transformer=transformer, scheduler=scheduler,
                     init_latents=init_latents,
                     cond_embeds=cond, uncond_embeds=uncond,
@@ -1581,6 +1584,7 @@ class AnimaMixin:
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks
                 latents = sample_inpaint(
+                    timestep_shift=params.get("timestep_shift", GENERATION_DEFAULTS["timestep_shift"]),
                     transformer=transformer, scheduler=scheduler,
                     init_latents=init_latents, mask_latents=mask_latents,
                     cond_embeds=cond, uncond_embeds=uncond,

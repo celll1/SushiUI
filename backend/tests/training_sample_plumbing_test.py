@@ -503,6 +503,7 @@ def test_generate_sample_forwards_step_progress_callback_to_sd_sdxl_ops(monkeypa
     to ops.sd_sdxl_ops.generate_sample() unchanged -- the only place the real
     denoise loop's per-step callback is wired in."""
     trainer = _ConcreteTrainer.__new__(_ConcreteTrainer)
+    trainer.is_moss_image = False
     from core.training.ops import sd_sdxl_ops
 
     generate = Mock(return_value="sample")

@@ -122,6 +122,7 @@ _GATED_SAMPLE_KEYS_LEADING = (
     "nag_negative_prompt",
 )
 _GATED_SAMPLE_KEYS_TRAILING = (
+    "anima_timestep_shift",
     "sensenova_timestep_shift", "sensenova_img_cfg_scale", "sensenova_cfg_norm",
 )
 

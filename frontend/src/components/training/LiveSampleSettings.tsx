@@ -127,6 +127,14 @@ export default function LiveSampleSettings({ runId, isRunning, disabledReason }:
           ))}
           {draft.prompts.length < 20 && <button type="button" className="text-blue-400" onClick={() => edit({ ...draft, prompts: [...draft.prompts, { positive: "", negative: "" }] })}>+ Add prompt</button>}
           <div className="grid grid-cols-2 gap-2">
+            {status?.anima_timestep_shift_supported && <label className="space-y-1 text-gray-400">Anima sampling shift
+              <input aria-label="Anima sampling shift" type="number" min="0.001" step="any"
+                className="w-full rounded bg-gray-900 p-1.5 text-gray-100"
+                value={draft.anima_timestep_shift ?? ""}
+                onChange={(e) => edit({ ...draft, anima_timestep_shift: Number(e.target.value) })} />
+              <span className="block text-gray-500">Applies to scheduled and on-demand samples; training noise is unchanged.</span>
+            </label>}
+
             <label className="space-y-1 text-gray-400">Saved sample format
               <select value={draft.image_format} className="w-full rounded bg-gray-900 p-1.5 text-gray-100"
                 onChange={(e) => edit({ ...draft, image_format: e.target.value as "webp" | "png" })}>

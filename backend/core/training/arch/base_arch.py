@@ -129,6 +129,7 @@ class SampleContext:
     nag_alpha: float = _TRAINING_DEFAULTS["sample_nag_alpha"]
     nag_sigma_end: float = _TRAINING_DEFAULTS["sample_nag_sigma_end"]
     nag_negative_prompt: str = _TRAINING_DEFAULTS["sample_nag_negative_prompt"]
+    anima_timestep_shift: float = _TRAINING_DEFAULTS["anima_sample_timestep_shift"]
     sensenova_timestep_shift: float = _TRAINING_DEFAULTS["sensenova_sample_timestep_shift"]
     sensenova_img_cfg_scale: float = _TRAINING_DEFAULTS["sensenova_sample_img_cfg_scale"]
     sensenova_cfg_norm: str = _TRAINING_DEFAULTS["sensenova_sample_cfg_norm"]

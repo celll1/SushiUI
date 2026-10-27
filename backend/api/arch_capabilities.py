@@ -196,7 +196,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "lora": "loras (LoRA)",
     "fuse_output_proj": "fuse_output_proj (output-tail head fusion)",
     "audio_reference_conditioning": "reference_audio_path/reference_audio_enable/is_cover (reference-audio conditioning)",
-    "timestep_shift": "timestep_shift (SenseNova/Chimera flow-matching time-shift)",
+    "timestep_shift": "timestep_shift (Anima/SenseNova/Chimera flow-matching time-shift)",
     "img_cfg_scale": "img_cfg_scale (SenseNova U1.5 reference-image editing second CFG scale)",
     "cfg_norm": "cfg_norm (SenseNova/Chimera CFG-overshoot clamp)",
     "sensenova_mot_phase_eviction": "sensenova_mot_phase_eviction (SenseNova U1.5 per-phase weight-half CPU eviction)",
@@ -466,6 +466,7 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
         "sample_cfg_schedule_type", "sample_cfg_schedule_min",
         "sample_cfg_schedule_max", "sample_cfg_schedule_power",
     ]
+TRAINING_SAMPLE_SUPPORTED_PARAMS["anima"].append("anima_sample_timestep_shift")
 TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = [
     "sample_sampler", "sample_schedule_type", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
     "sample_cfg_schedule_max", "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
@@ -522,6 +523,7 @@ TRAINING_SAMPLE_KEY_PARAM: Dict[str, str] = {
     "nag_alpha": "sample_nag_alpha",
     "nag_sigma_end": "sample_nag_sigma_end",
     "nag_negative_prompt": "sample_nag_negative_prompt",
+    "anima_timestep_shift": "anima_sample_timestep_shift",
     "sensenova_timestep_shift": "sensenova_sample_timestep_shift",
     "sensenova_img_cfg_scale": "sensenova_sample_img_cfg_scale",
     "sensenova_cfg_norm": "sensenova_sample_cfg_norm",
@@ -1002,11 +1004,10 @@ for _feature in ("unet_quantization", "text_encoder_quantization"):
     _add_supported_values("moss_image", _feature, ["int8"])
 _add("moss_image", "quantized_gemm", "MOSS ConvRot uses its fixed native kernel or saved decoded execution contract; generic GEMM selection is not applied")
 
-# timestep_shift: a SenseNova/Chimera flow-matching time-shift; every other
-# architecture's sampler has no equivalent knob and ignores it.
-for _a in [a for a in _ALL_ARCHS if a not in {"sensenova", "sensenova_sdxl_chimera"}]:
+# Fixed flow shift is shared only by samplers that consume it.
+for _a in [a for a in _ALL_ARCHS if a not in {"anima", "sensenova", "sensenova_sdxl_chimera"}]:
     _add(_a, "timestep_shift",
-         "timestep_shift is a SenseNova/Chimera flow-matching time-shift parameter; this architecture's sampler does not consult it")
+         "timestep_shift is an Anima/SenseNova/Chimera flow-matching time-shift parameter; this architecture's sampler does not consult it")
 
 # Chimera has a dedicated U-Net sampler. Features inherited only by the legacy
 # SD/SDXL sampling loop are not silently advertised for it.

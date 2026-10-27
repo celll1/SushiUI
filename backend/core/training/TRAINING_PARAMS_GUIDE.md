@@ -383,3 +383,9 @@ and position are not loaded. New checkpoints retain `moss_control_initialization
 provenance and can resume after the seed is removed. Raw converted artifacts
 cannot be renamed into resumable bundles. See
 [CPU acceptance](../../../docs/audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md).
+
+## Anima training previews
+
+`anima_sample_timestep_shift` controls only step0, periodic and on-demand sampling.
+Its central default3.0 matches upstream inference; it is not a training timestep
+sampling rule. See [contract](../../../docs/guides/ANIMA_SAMPLING_SHIFT.md).

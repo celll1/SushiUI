@@ -658,7 +658,7 @@ def load_anima_components(
             )
 
     from .anima_scheduler import AnimaFlowMatchScheduler
-    scheduler = AnimaFlowMatchScheduler(num_train_timesteps=1000, shift=1.0)
+    scheduler = AnimaFlowMatchScheduler(num_train_timesteps=1000)
 
     return {
         "type": "anima",

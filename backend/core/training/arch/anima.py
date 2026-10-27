@@ -218,6 +218,7 @@ class AnimaArchHandler(ArchHandler):
             width=sample_ctx.width,
             num_inference_steps=sample_ctx.num_inference_steps,
             guidance_scale=sample_ctx.guidance_scale,
+            timestep_shift=sample_ctx.anima_timestep_shift,
             seed=sample_ctx.seed,
             negative_prompt=sample_ctx.negative_prompt,
             cfg_schedule_type=sample_ctx.cfg_schedule_type,

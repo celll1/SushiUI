@@ -2582,3 +2582,11 @@ Schedule-Free artifact declaration. Policy, source identity, model config,
 step/epoch and tensor inventories are checked before conversion. A changed
 source/manifest or unexpected bundle member prevents publication; output inside
 that bundle is refused. See `docs/audits/MOSS_IMAGE_SF_MATERIALIZATION_2026_10.md`.
+
+## Anima sampling shift
+
+`anima_sample_timestep_shift` is a finite positive preview-only scalar, defaulted
+centrally to3.0. YAML uses `sample.anima_timestep_shift`; the live sample-config
+API accepts the same YAML key and revision guard, and on-demand sampling uses
+the adopted value. See [contract](../../../docs/guides/ANIMA_SAMPLING_SHIFT.md).
+Training noise distribution and optimizer epsilon are independent.

@@ -15,15 +15,25 @@ for high-resolution inference).
 from typing import List, Optional, Tuple
 
 import torch
-import numpy as np
+import math
+from api.param_defaults import GENERATION_DEFAULTS
+
+
+def validate_timestep_shift(value):
+    if isinstance(value, bool):
+        raise ValueError("Anima timestep shift must be finite and positive")
+    value = float(value)
+    if not math.isfinite(value) or value <= 0:
+        raise ValueError("Anima timestep shift must be finite and positive")
+    return value
 
 
 class AnimaFlowMatchScheduler:
     """Minimal flow-matching Euler scheduler for Anima."""
 
-    def __init__(self, num_train_timesteps: int = 1000, shift: float = 1.0):
+    def __init__(self, num_train_timesteps: int = 1000, shift: float = GENERATION_DEFAULTS["timestep_shift"]):
         self.num_train_timesteps = num_train_timesteps
-        self.shift = shift
+        self.shift = validate_timestep_shift(shift)
         self.sigmas: Optional[torch.Tensor] = None
         self.timesteps: Optional[torch.Tensor] = None
         self.num_inference_steps: Optional[int] = None
@@ -37,6 +47,8 @@ class AnimaFlowMatchScheduler:
                        shift: Optional[float] = None) -> None:
         if shift is None:
             shift = self.shift
+        shift = validate_timestep_shift(shift)
+        self.effective_shift = shift
         # sigmas linear from 1.0 -> 0.0 across N+1 boundaries, drop final 0.
         sigmas = torch.linspace(1.0, 1.0 / num_inference_steps, num_inference_steps, device=device, dtype=torch.float32)
         if shift != 1.0:
@@ -63,14 +75,3 @@ class AnimaFlowMatchScheduler:
 
     def get_timestep(self, step_index: int, device: torch.device, dtype: torch.dtype = torch.float32) -> torch.Tensor:
         return self.timesteps[step_index].to(device=device, dtype=dtype)
-
-
-def calculate_shift_anima(latent_seq_len: int, base_seq_len: int = 256,
-                          max_seq_len: int = 4096,
-                          base_shift: float = 0.5, max_shift: float = 1.15) -> float:
-    """Compute resolution-dependent shift (same idea as FLUX/Z-Image)."""
-    m = (max_shift - base_shift) / (max_seq_len - base_seq_len)
-    b = base_shift - m * base_seq_len
-    mu = m * latent_seq_len + b
-    # Convert linear mu to shift factor (exp); flux uses mu directly for time_shift.
-    return float(np.exp(mu))

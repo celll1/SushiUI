@@ -137,7 +137,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       let changed = false;
       for (const [key, value] of Object.entries(trainingDefaults as Record<string, unknown>)) {
         if (key === "sample_prompts") continue;
-        if (!key.startsWith("sample_") && !key.startsWith("sensenova_sample_") && !key.startsWith("hf_upload_")
+        if (!key.startsWith("sample_") && !key.startsWith("anima_sample_") && !key.startsWith("sensenova_sample_") && !key.startsWith("hf_upload_")
           && key !== "dit_rewiring_mode" && key !== "dit_rewiring_spec" && key !== "dit_structure_transition") continue;
         if (existing.get(key) === undefined && value !== undefined) {
           Object.assign(next, { [key]: value });
@@ -794,6 +794,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     archCapabilities, trainingSampleArch, "sample_cfg_schedule_type");
   const sampleNagSupported = trainingSampleParameterSupported(
     archCapabilities, trainingSampleArch, "sample_nag_enable");
+  const animaTimestepShiftSupported = trainingSampleParameterSupported(
+    archCapabilities, trainingSampleArch, "anima_sample_timestep_shift");
   const sensenovaTimestepShiftSupported = trainingSampleParameterSupported(
     archCapabilities, trainingSampleArch, "sensenova_sample_timestep_shift");
   const sensenovaImgCfgSupported = trainingSampleParameterSupported(
@@ -9964,11 +9966,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               the section they configure, which is where they were looked for
               and not found. */}
           {(
-            sensenovaTimestepShiftSupported || sensenovaImgCfgSupported || sensenovaCfgNormSupported
+            animaTimestepShiftSupported || sensenovaTimestepShiftSupported || sensenovaImgCfgSupported || sensenovaCfgNormSupported
           ) && (
             <details className="border border-gray-700 rounded p-3">
               <summary className="text-sm text-gray-300 cursor-pointer">Flow Preview Options</summary>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                {animaTimestepShiftSupported && <div>
+                  <label className="block text-xs text-gray-400 mb-1">Anima Sampling Shift</label>
+                  <input type="number" min="0.001" step="any"
+                    value={params.anima_sample_timestep_shift ?? ""}
+                    onChange={(e) => updateParam("anima_sample_timestep_shift", e.target.value === "" ? undefined : parseFloat(e.target.value))}
+                    className="w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm focus:outline-none focus:border-blue-500" />
+                  <p className="text-xs text-gray-500 mt-1">Sampling only; the training timestep distribution is unchanged.</p>
+                </div>}
                 {sensenovaTimestepShiftSupported && <div>
                   <label className="block text-xs text-gray-400 mb-1">Timestep Shift</label>
                   <input

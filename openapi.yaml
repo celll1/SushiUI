@@ -21688,22 +21688,15 @@ components:
             '
         timestep_shift:
           type: number
+          exclusiveMinimum: 0
           default: 3.0
-          description: 'SenseNova U1.5 and SenseNova SDXL Chimera flow-matching time-shift
-
-            (upstream `examples/t2i/inference.py`
-
-            default 3.0, distinct from `config.json`''s `timestep_shift: 1.0` -- the example
-
-            script''s value is the one this API uses). Reshapes the sampling schedule
-
-            (`sigma = shift*sigma / (1 + (shift-1)*sigma)`); higher values concentrate
-
-            steps near the clean end. Ignored (accepted and warned) by every other
-
-            architecture, which has no equivalent time-shift knob at the API layer.
-
-            '
+          description: >-
+            Finite positive fixed flow shift for Anima, SenseNova U1.5 and SenseNova
+            SDXL Chimera. Anima defaults to the official fixed 3.0 and disables
+            the former resolution-extrapolated schedule. For Anima sigma1 is noise
+            and sigma0 is clean; higher shift favors high-noise evaluations.
+            SenseNova uses the opposite time direction. Other architectures ignore
+            this control with their existing capability warning.
           example: 3.0
         img_cfg_scale:
           type: number
@@ -34088,6 +34081,11 @@ components:
       - guidance_scale
       - seed
       properties:
+        anima_timestep_shift:
+          type: number
+          exclusiveMinimum: 0
+          description: Optional finite positive Anima-only sampling shift. Omission preserves the current value; legacy missing configuration resolves to the central default 3.0.
+          example: 3.0
         sample_every:
           type: integer
           minimum: 0
@@ -34161,6 +34159,9 @@ components:
           nullable: true
         pending:
           type: boolean
+        anima_timestep_shift_supported:
+          type: boolean
+          description: True only when this run uses the Anima sampling path.
         reference_images_supported:
           type: boolean
           description: True for an Iris Full run configured with reference conditioning; allows ordered preview prefix upload/edit
@@ -41233,6 +41234,12 @@ components:
           default: -1
           description: Training-preview seed. -1 resolves separately for every generated prompt; the concrete seed used is
             saved in the PNG metadata.
+        anima_sample_timestep_shift:
+          type: number
+          default: 3.0
+          exclusiveMinimum: 0
+          description: Anima sampling-only fixed flow shift for step-zero, periodic and on-demand previews. Does not change the training timestep distribution.
+          example: 3.0
         sensenova_sample_timestep_shift:
           type: number
           default: 3.0

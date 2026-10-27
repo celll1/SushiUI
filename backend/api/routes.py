@@ -572,8 +572,8 @@ class GenerationParams(BaseModel):
     negative_prompt: Optional[str] = ""
     steps: int = 20
     cfg_scale: float = 7.0
-    # SenseNova U1.5 flow-matching time-shift; every other architecture ignores it.
-    timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"]
+    # Fixed flow shift for Anima and SenseNova samplers.
+    timestep_shift: float = Field(default=GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False)
     # SenseNova U1.5 second CFG scale for reference-image editing (active only
     # with ref_images); every other architecture ignores it.
     img_cfg_scale: float = GENERATION_DEFAULTS["img_cfg_scale"]
@@ -1340,7 +1340,7 @@ async def generate_txt2img(
     # openapi schema keeps documenting the base values (20 / 7.0).
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"]),  # SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
@@ -2377,7 +2377,7 @@ async def generate_img2img(
     # `model_fields_set`). Filled from `image_defaults_for_arch` below.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"]),  # SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
@@ -7900,7 +7900,7 @@ async def generate_inpaint(
     # `model_fields_set`). Filled from `image_defaults_for_arch` below.
     steps: Optional[int] = Form(None),
     cfg_scale: Optional[float] = Form(None),
-    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"]),  # SenseNova/Chimera flow-matching time-shift
+    timestep_shift: float = Form(GENERATION_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),  # Anima/SenseNova/Chimera flow-matching time-shift
     img_cfg_scale: float = Form(GENERATION_DEFAULTS["img_cfg_scale"]),  # SenseNova U1.5 reference-image editing second CFG scale; other archs ignore it
     cfg_norm: str = Form(GENERATION_DEFAULTS["cfg_norm"]),  # SenseNova/Chimera CFG-overshoot clamp
     sensenova_mot_phase_eviction: bool = Form(GENERATION_DEFAULTS["sensenova_mot_phase_eviction"]),  # SenseNova U1.5 per-phase weight-half CPU eviction; other archs ignore it
@@ -16401,6 +16401,8 @@ class TrainingRunCreateRequest(BaseModel):
     sample_nag_sigma_end: float = TRAINING_DEFAULTS["sample_nag_sigma_end"]
     sample_nag_negative_prompt: str = TRAINING_DEFAULTS["sample_nag_negative_prompt"]
     sample_seed: int = TRAINING_DEFAULTS["sample_seed"]  # -1 for random
+    anima_sample_timestep_shift: float = Field(default=TRAINING_DEFAULTS["anima_sample_timestep_shift"], gt=0, allow_inf_nan=False,
+        description="Anima sampling-only fixed flow shift; does not change the training timestep distribution.")
     sensenova_sample_timestep_shift: float = TRAINING_DEFAULTS[
         "sensenova_sample_timestep_shift"
     ]
@@ -17286,6 +17288,7 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "sample_nag_sigma_end": ("sample", "nag_sigma_end"),
     "sample_nag_negative_prompt": ("sample", "nag_negative_prompt"),
     "sample_seed": ("sample", "seed"),
+    "anima_sample_timestep_shift": ("sample", "anima_timestep_shift"),
     "sensenova_sample_timestep_shift": ("sample", "sensenova_timestep_shift"),
     "sensenova_sample_img_cfg_scale": ("sample", "sensenova_img_cfg_scale"),
     "sensenova_sample_cfg_norm": ("sample", "sensenova_cfg_norm"),
@@ -19951,6 +19954,7 @@ def _training_cfg_probe_support(run: "TrainingRun") -> tuple[Optional[str], Opti
 class TrainingLiveSampleConfigUpdate(BaseModel):
     model_config = {"extra": "forbid"}
 
+    anima_timestep_shift: Optional[float] = Field(default=None, gt=0, allow_inf_nan=False)
     expected_revision: int = Field(ge=0)
     sample_every: int = Field(ge=0)
     prompts: List[Dict[str, Any]] = Field(min_length=1, max_length=20)
@@ -20008,6 +20012,9 @@ def _live_sample_section(run):
     config = {
         key: section.get(key, fallback[key]) for key in _LIVE_SAMPLE_KEYS
     }
+    from core.training.training_config import _detect_arch
+    if _detect_arch(getattr(run, "base_model_path", "")) == "anima":
+        config["anima_timestep_shift"] = section.get("anima_timestep_shift", TRAINING_DEFAULTS["anima_sample_timestep_shift"])
     config["prompts"] = [
         {"negative": "", **prompt} for prompt in config["prompts"]
     ]
@@ -20033,6 +20040,7 @@ def _live_sample_status(run):
         "run_id": run.id,
         "is_running": running,
         "reference_images_supported": references_supported,
+        "anima_timestep_shift_supported": _detect_arch(getattr(run, "base_model_path", "")) == "anima",
         "config": config,
         "desired_revision": desired_revision,
         "applied_revision": applied_revision,
@@ -20062,7 +20070,7 @@ async def update_live_training_sample_config(
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if not run:
         raise HTTPException(status_code=404, detail="Training run not found")
-    _, unsupported = _training_sample_support(run)
+    sample_arch, unsupported = _training_sample_support(run)
     if unsupported:
         raise HTTPException(status_code=400, detail=unsupported)
     proc = training_process_manager.processes.get(int(run_id))
@@ -20073,8 +20081,13 @@ async def update_live_training_sample_config(
     if request.expected_revision != revision:
         raise HTTPException(status_code=409, detail="Sample settings changed; reload before saving")
 
-    document, section, _ = _live_sample_section(run)
-    values = request.model_dump(exclude={"expected_revision"})
+    document, section, current = _live_sample_section(run)
+    values = request.model_dump(exclude={"expected_revision", "anima_timestep_shift"})
+    if request.anima_timestep_shift is not None and sample_arch != "anima":
+        raise HTTPException(status_code=400, detail="Anima sampling shift requires an Anima run")
+    if sample_arch == "anima":
+        values["anima_timestep_shift"] = (request.anima_timestep_shift
+            if request.anima_timestep_shift is not None else current["anima_timestep_shift"])
     if any(prompt.get("reference_image_paths") for prompt in values["prompts"]):
         from core.training.training_config import _detect_arch
         root = document.get("config") or document

@@ -1,5 +1,13 @@
 # Sampling after an image VAE swap
 
+Update 2026-10-27: the Anima native fixed-shift baseline is now implemented,
+including VAE-swap generation and training previews. Run176's omitted legacy
+sample shift resolves to3.0. The remaining grid/solver profiles in this decision
+are still proposals; the fixed-shift implementation does not establish that
+run176's bridge artifacts are solved. See the
+[cross-architecture audit](../audits/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.md).
+The dated status/facts below describe the original investigation.
+
 Status: design decision, 2026-10-12. Production implementation is pending.
 The numerical and bounded inference validation is complete; long-training
 quality acceptance is explicitly deferred to owner runs.

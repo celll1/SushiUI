@@ -63,3 +63,13 @@ finite step128108, full original data/CNN eps1e-10. Two real on-demand CFG5/7
 PNG images embedshift3.0. Original other sample settings are restored and applied.
 See the [acceptance audit](../audits/ANIMA_SAMPLING_SHIFT_2026_10_27.md) for images'
 steps, visual findings, exact bounds and publication/recovery evidence.
+
+
+## VAE swap and cross-architecture follow-up
+
+The fixed shift also covers Anima with a swapped VAE, including run176's Qwen2.1
+codec. Missing legacy YAML values resolve to3.0; historical images remain unchanged.
+The [cross-architecture audit](../audits/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.md)
+records the smaller old stride16 shift3.776320, remaining independent bridge
+limitations and newly identified FLUX.2/Z-Image schedule discrepancies.
+Those other architectures' product paths are not changed by this Anima fix.

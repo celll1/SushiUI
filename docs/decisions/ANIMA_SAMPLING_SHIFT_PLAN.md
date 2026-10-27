@@ -65,3 +65,7 @@ CPU/GPU/publication/resume evidence, commit final docs and safely integrate
 with latest main. Never delete checkpoints or comparison evidence without
 separate owner approval. Long waits use current phase/observed ETA if an
 authorized scheduled follow-up is needed.
+
+## Completion
+
+Implemented and bounded acceptance completed; see [audit](../audits/ANIMA_SAMPLING_SHIFT_2026_10_27.md).

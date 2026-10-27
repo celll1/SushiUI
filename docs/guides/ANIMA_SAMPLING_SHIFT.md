@@ -5,6 +5,8 @@ The central default is3.0, matching the official Diffusers scheduler,
 ComfyUI's standard Anima declaration and sd-scripts' preview sampler.
 Sampling shift does not modify the training timestep distribution, loss,
 optimizer, CNN epsilon or checkpoint topology.
+Matching the shift scalar does not imply identical images or every scheduler's
+endpoints across ComfyUI, Diffusers and sd-scripts; SushiUI keeps its Euler grid.
 
 | Surface | Field | Persistence / ownership |
 |---|---|---|
@@ -55,9 +57,9 @@ fixed3.0 images or evidence of training/architecture limitations.
 
 ## Acceptance
 
-The [plan](../decisions/ANIMA_SAMPLING_SHIFT_PLAN.md) separates CPU/source/UI
-checks from actual running-trainer images and original-setting recovery.
-Production publication, exact finite-update proof and CFG5/7 image inspection
-remain acceptance gates until their receipts are recorded. Sequential
-on-demand images can use different training weights; preserve their actual
-steps and avoid claiming a matched-weight quality experiment.
+CPU244+6subtests, frontend89/type/build0 and CUDA-free real imports pass.
+Run185 resumes originalstep128082 with942named states/0fresh and actual
+finite step128108, full original data/CNN eps1e-10. Two real on-demand CFG5/7
+PNG images embedshift3.0. Original other sample settings are restored and applied.
+See the [acceptance audit](../audits/ANIMA_SAMPLING_SHIFT_2026_10_27.md) for images'
+steps, visual findings, exact bounds and publication/recovery evidence.

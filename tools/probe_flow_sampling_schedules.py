@@ -157,7 +157,7 @@ def flux_case(route, device, dtype, folder, cancel=False):
         with ExitStack() as stack:
             stack.enter_context(patch.object(backend,'_vae_normalize',side_effect=lambda x,vae:x))
             stack.enter_context(patch.object(backend,'_vae_denormalize',side_effect=lambda x,vae:x))
-            stack.enter_context(patch('core.vram_optimization.move_flux2_transformer_to_gpu',side_effect=lambda model,*a,**kw:model))
+            stack.enter_context(patch('core.vram_optimization.move_flux2_transformer_to_gpu',side_effect=lambda model,*a,**kw:model.to(device)))
             if variant!='candidate':stack.enter_context(patch.object(backend,'prepare_schedule',side_effect=setup))
             torch.manual_seed(606)
             if cancel:

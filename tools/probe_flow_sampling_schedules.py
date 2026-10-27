@@ -218,6 +218,7 @@ def preview_case(architecture,device,dtype,folder):
     from diffusers import FlowMatchEulerDiscreteScheduler
     from core.training.ops import flux2_ops,zimage_ops
     flux=architecture=='flux'
+    dtype = dtype if flux else torch.float32
     model=(make_flux if flux else make_z)(device,dtype).train()
     trainer=SimpleNamespace(transformer=model,transformer_original=model,device=device,log_prefix='[FlowProbe]',
         vae=SyntheticVAE().eval(),text_encoder=torch.nn.Linear(12,12).eval(),vae_dtype=torch.float32,
@@ -272,7 +273,7 @@ def preview_case(architecture,device,dtype,folder):
             else:assert value==actual['state'][key][name]
     assert model.training and not trainer.text_encoder.training and not trainer.vae.training
     second=update()
-    return dict(loss_before=first,loss_after=second,preview_metrics=metrics,
+    return dict(owned_dtype=str(dtype),loss_before=first,loss_after=second,preview_metrics=metrics,
                 source_scheduler_unchanged=True,optimizer_preserved=True,rng_preserved=True,
                 modes_preserved=True,actual_updates=2,latent_finite=bool(torch.isfinite(captured[0]).all()))
 
@@ -292,9 +293,9 @@ def main():
     parser.add_argument('--execute',action='store_true')
     parser.add_argument('--device',choices=('cpu','cuda'),default='cpu')
     parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--case',choices=CASES)
+    parser.add_argument('--case',choices=CASES,action='append')
     args=parser.parse_args()
-    cases=[args.case] if args.case else list(CASES)
+    cases=args.case if args.case else list(CASES)
     if not args.execute:
         print(json.dumps(dict(dry_run=True,cases=cases,device=args.device,output=str(args.output))))
         return

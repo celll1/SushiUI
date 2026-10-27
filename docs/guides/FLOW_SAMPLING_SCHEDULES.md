@@ -15,6 +15,7 @@ loss, parameters, optimizer or original checkpoint state.
 | Generation and previews | Shared entry points per architecture | txt2img/img2img/inpaint and preview resolve the same grid. Their state resides in a request-local scheduler rather than the loaded/training instance. |
 | Z-Image loader | Native loader, full config | `from_config` retains terminal, calibration, sigma conversion and time-shift fields previously dropped by partial construction. |
 | Z-Image Heun | Shared grid adapter, native step implementation | A Diffusers Euler boundary grid is mapped to Heun's repeated predictor/corrector evaluations. Constructor-omitted calibration is retained. Stochastic/inverted Heun grids are refused. |
+| `core/training/preview_state.py` | Shared training guard for FLUX/Z previews | Existing staged restore moved CPU AdamW step tensors onto CUDA. Preserve each state tensor's original device independently of the model device, including on error. No optimizer values or ownership change. |
 | Anima, Qwen, MOSS and inverse-time models | Existing native processing | Their fixed scalar, terminal, snapping or time direction must not be replaced by FLUX/Z rules. No new global schedule default is introduced. |
 
 ## Behavior
@@ -39,7 +40,7 @@ historical images are not rewritten or treated as evidence for the corrected gri
 
 ## CPU evidence
 
-The focused suite currently passes139 cases with CUDA uninitialized, including
+The focused suite currently passes142 cases with CUDA uninitialized, including
 the pinned BFL golden vectors, static/dynamic/linear/terminal/converted grids,
 Heun integration and edits, nested configuration independence, and real tiny
 generation loops with native and swapped codec paths. A fixed10-case CLI preflight

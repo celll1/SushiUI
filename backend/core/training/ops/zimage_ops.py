@@ -1,5 +1,6 @@
 """Z-Image component loading, training, and sampling operations."""
 from __future__ import annotations
+from core.training.preview_state import preserve_preview_optimizer_devices
 
 from api.param_defaults import TRAINING_DEFAULTS as _TRAINING_DEFAULTS
 
@@ -573,6 +574,7 @@ def train_step(
 # log_verbose). arch/zimage.py::sample() unpacks SampleContext into this.
 
 
+@preserve_preview_optimizer_devices
 def generate_sample(
     trainer,
     prompt: str,

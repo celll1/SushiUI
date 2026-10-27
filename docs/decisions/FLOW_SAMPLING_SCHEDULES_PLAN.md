@@ -71,3 +71,7 @@ sanitized receipts and explicit acceptance boundaries; exact production recovery
 proof; docs/feature map updates; commits and safe integration into latest main.
 Register/refresh ignored probe inventory before artifacts. No artifact deletion
 without separate authorization. No subagents (Astra repository rule).
+
+## Execution status
+
+Implementation, CPU142/frontend89/type-check and bounded fixed10 GPU cases are complete. Original full-data run185 recovery remains pending after main publication. See the [audit](../audits/FLOW_SAMPLING_SCHEDULES_2026_10_28.md) for failures and precision/official-weight limits.

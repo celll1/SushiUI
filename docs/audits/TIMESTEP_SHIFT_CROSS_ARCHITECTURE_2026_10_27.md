@@ -1,5 +1,7 @@
 # 生成timestep shift横断調査 — 2026-10-27
 
+追記（2026-10-28）: 下記は調査時点の履歴。D1〜D3の後続修正と検証は[FLUX/Z修正監査](FLOW_SAMPLING_SCHEDULES_2026_10_28.md)を参照。
+
 対象sourceは`670496e64`。調査のみで、生成・学習のproductコードや設定は変更していない。
 Anima既修正のVAE swap適用範囲と、全20生成architectureのschedule所有者を確認した。
 CPUの時刻列・小型dummy denoiser・既存回帰で確認し、公式重みのGPU品質確認は実施していない。

@@ -20,6 +20,7 @@ machine-local working material.
 | [docs/guides/ANIMA_SAMPLING_SHIFT.md](ANIMA_SAMPLING_SHIFT.md) | Official fixed flow shift, live previews and independent training timestep semantics. |
 | [Anima shift acceptance](../audits/ANIMA_SAMPLING_SHIFT_2026_10_27.md) | CPU/grid, live CFG5/7 images and one-stop original run185 recovery. |
 | [Anima shift plan](../decisions/ANIMA_SAMPLING_SHIFT_PLAN.md) | Shared/native ownership and publication/recovery gates. |
+| [FLUX.2 / Z-Image flow schedules](FLOW_SAMPLING_SCHEDULES.md) | Shared schedule/config ownership, CPU and bounded GPU/recovery evidence. |
 | [Timestep shift cross-architecture audit](../audits/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.md) | Anima VAE-swap coverage, FLUX.2/Z-Image discrepancies and remaining scheduler/version gates. |
 | [docs/guides/ARCHITECTURE_MAP.md](ARCHITECTURE_MAP.md) | Backend/frontend ownership map. |
 | [docs/guides/TRAINING_STARTUP.md](TRAINING_STARTUP.md) | Host startup spans, exact concept-count previews, shared/native ownership and grouped GPU restart gates. |

@@ -53,20 +53,16 @@ pass there. Those failures are retained separately and are not claimed fixed.
 
 ## GPU and production acceptance
 
-GPU acceptance is pending. The bounded matrix is fixed before stopping run185:
-FLUX.2's three production image routes, Z's Euler/Euler-a/Heun loops, each model's
-real training preview between two updates, and each model's cancellation path.
-The CLI defaults to dry-run, writes fresh output only and preserves failed attempts.
+The fixed10 tiny real-architecture CUDA cases pass: three FLUX image routes,
+Z Euler/Euler-a/Heun, each preview between two actual updates, and cancellation.
+Six generated outputs match independently constructed reference schedules exactly.
+Every case releases allocator allocated/reserved to0. Preview state/device/RNG/mode
+are preserved. Z preview acceptance uses FP32-owned weights; its BF16-owned tiny
+random model failed before preview and remains unaccepted. Generation and FLUX
+preview use BF16-owned weights. This is not official-weight image quality,
+full-model performance or all-composition acceptance. Single-pass tiny timings
+are diagnostic only. All failed histories remain preserved.
 
-The public model inventory contains no official FLUX.2/Z-Image weights. Unless
-the owner supplies an existing path, validation uses tiny real DiTs and synthetic
-conditioning/codecs. This verifies numerical/lifecycle execution, not official-weight
-visual quality, full-model performance or every adapter/hybrid/solver composition.
-Timings and peak allocator VRAM must retain this boundary.
-
-If run185 is stopped, preserve its full original configuration and corresponding
-checkpoint/named optimizer state; retain CNN eps1e-10,194 FP32 CNN tensors,
-sample shift3.0, save5000 and existing Hub settings. Complete all iterations in
-one stop window, integrate safely, then resume once and verify actual finite
-updates plus942 named states restored/0fresh. A queued or initializing run is not
-proof of recovery. The final audit will link real GPU and recovery receipts.
+Run185 recovery is pending after the accepted GPU batch; an initializing run is not proof of recovery.
+See the [GPU/recovery audit](../audits/FLOW_SAMPLING_SCHEDULES_2026_10_28.md) and its sanitized receipt
+for sources, exact evidence, inherited baseline failures and remaining boundaries.

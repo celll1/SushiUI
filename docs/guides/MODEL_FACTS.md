@@ -4846,3 +4846,5 @@ records corrected official SFT50 native48.575s and the identical old image hash,
 with load/save and first/subsequent requests separated. Native-hot mean41.066s
 is pixel-identical;37.193s applies only to the tested warm Flash+fusion+hot
 profile. One prompt/seed is not a general speed or quality guarantee.
+
+FLUX.2 and Z-Image generation/training previews share config-preserving flow schedule utilities, while model-specific mu/calibration remain native. CPU142 and fixed10 tiny CUDA cases pass; Z preview is accepted only with FP32-owned weights. Official-weight quality and BF16-owned Z updates remain unaccepted. See [flow sampling schedules](FLOW_SAMPLING_SCHEDULES.md).

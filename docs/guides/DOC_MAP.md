@@ -557,3 +557,5 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 
 - [Concept history GPU acceptance](../audits/CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md):
   official Anima and tiny MOSS equivalence, overhead, safe main integration and retained production hold.
+
+- [Concept production resume](../audits/CONCEPT_PRIORITY_PRODUCTION_RESUME_2026_10_28.md): changed-dataset audit, saved sample shift1.0, real history/optimizer continuation and wall performance.

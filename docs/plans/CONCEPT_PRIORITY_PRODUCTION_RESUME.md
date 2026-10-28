@@ -1,6 +1,6 @@
 # Audit and activate concept priority for a changed production dataset
 
-Status: planned before implementation, 2026-10-28.
+Status: audited, merged and production finite updates verified, 2026-10-28. The initial plan was committed before product edits.
 
 The owner authorized resuming run185 after adding dataset items, enabling exposure
 priority and natural-language matching in its saved YAML, and setting only this
@@ -38,3 +38,5 @@ identities. For this production activation choose indexed word matching plus aut
 discovery, which retains case/width/underscore normalization. The physical GPU and
 CPU evidence still apply within their documented scopes. Record priority stage timing
 and mode in production logs without raw captions or dataset paths in tracked docs.
+
+Final results: [production audit](../audits/CONCEPT_PRIORITY_PRODUCTION_RESUME_2026_10_28.md).

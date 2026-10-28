@@ -145,3 +145,5 @@ passed official Anima native/hybrid direct steps and four tiny MOSS trainer cont
 methods, including saved priority and NL membership. Implementation is merged to main;
 run185 remains stopped. Defaults stay off/legacy. Other official architectures,
 quality/convergence and whole-worker production acceptance are not implied.
+
+[Concept production activation](../audits/CONCEPT_PRIORITY_PRODUCTION_RESUME_2026_10_28.md) verifies changed-data fresh-epoch admission and actual run185 updates with least_mean/word NL discovery. Shared seam guards preserve pending-runtime/journal refusals; no broader official-model acceptance is added.

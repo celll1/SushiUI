@@ -12,6 +12,7 @@ from typing import Optional, Tuple, Dict, Any, Callable, List
 
 import math
 from .generation_optimization import optimized_sampler, cfg_pair, predict_pair
+from .sampling_precision import sampling_autocast
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -550,6 +551,7 @@ def _anima_style_capture_multi(
 @torch.no_grad()
 @time_phase("denoise")
 @optimized_sampler
+@sampling_autocast
 def sample_txt2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -865,6 +867,7 @@ def sample_txt2img(
 @torch.no_grad()
 @time_phase("denoise")
 @optimized_sampler
+@sampling_autocast
 def sample_img2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -1105,6 +1108,7 @@ def sample_img2img(
 @torch.no_grad()
 @time_phase("denoise")
 @optimized_sampler
+@sampling_autocast
 def sample_inpaint(
     transformer,
     scheduler: AnimaFlowMatchScheduler,

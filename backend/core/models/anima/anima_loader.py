@@ -11,7 +11,6 @@ Supports two distribution formats:
 
 import os
 import json
-import struct
 from pathlib import Path
 from typing import Optional, Dict, Any, Tuple, List
 
@@ -23,7 +22,7 @@ from .anima_models import Anima, ANIMA_DIT_CONFIG
 from .discovery import (
     QWEN3_TE_PATTERNS, QWEN_VAE_PATTERNS, ANIMA_KEY_SIGNATURES,
     _strip_net_prefix, is_anima_state_dict_keys, is_anima_safetensors,
-    detect_anima_split_layout, _find_first,
+    detect_anima_split_layout, _find_first, inspect_anima_component_candidate,
 )
 
 
@@ -41,55 +40,6 @@ QWEN_IMAGE_VAE_CONFIG = dict(
 )
 
 
-def inspect_anima_component_candidate(path: str, slot: str) -> Dict[str, Any]:
-    """Header-only wiring check for Anima's explicit TE/VAE loader inputs."""
-    result = {"compatible": False, "reason": "Anima component geometry is unknown."}
-    if slot not in ("text_encoder", "vae") or not os.path.isfile(path):
-        result["reason"] = "Anima switching currently requires a standalone safetensors file."
-        return result
-    try:
-        with open(path, "rb") as handle:
-            raw_length = handle.read(8)
-            if len(raw_length) != 8:
-                raise ValueError("truncated safetensors header")
-            (header_length,) = struct.unpack("<Q", raw_length)
-            if header_length <= 0 or header_length > 512 * 1024 * 1024:
-                raise ValueError("invalid safetensors header length")
-            header = json.loads(handle.read(header_length).decode("utf-8"))
-    except Exception as exc:
-        result["reason"] = f"Header inspection failed: {exc}"
-        return result
-
-    def shape(key: str):
-        entry = header.get(key)
-        return entry.get("shape") if isinstance(entry, dict) else None
-
-    if slot == "text_encoder":
-        layers = {
-            int(parts[2])
-            for key in header
-            if key.startswith("model.layers.")
-            for parts in (key.split("."),)
-            if len(parts) > 3 and parts[2].isdigit()
-        }
-        if shape("model.embed_tokens.weight") != [151936, 1024] or layers != set(range(28)):
-            result["reason"] = "Anima requires the 28-layer Qwen3-0.6B 1024-wide encoder geometry."
-            return result
-        result.update(compatible=True, reason="Qwen3 input vocabulary, output width 1024, and 28 layers match Anima wiring.")
-        return result
-
-    expected = {
-        "encoder.conv1.weight": [96, 3, 3, 3, 3],
-        "decoder.conv1.weight": [384, 16, 3, 3, 3],
-        "conv2.weight": [16, 16, 1, 1, 1],
-    }
-    if any(shape(key) != value for key, value in expected.items()):
-        result["reason"] = "Anima VAE RGB input or 16-channel latent geometry does not match."
-        return result
-    result.update(compatible=True, reason="RGB input and 16-channel Qwen-Image latent geometry match Anima wiring.")
-    return result
-
-
 def discover_anima_components(dit_path: str, models_root: Optional[str] = None,
                               text_encoder_override: Optional[str] = None,
                               vae_override: Optional[str] = None) -> Dict[str, Optional[str]]:
@@ -99,7 +49,7 @@ def discover_anima_components(dit_path: str, models_root: Optional[str] = None,
       1. explicit overrides
       2. split-files layout next to the DiT
       3. <models_root>/text_encoders/, <models_root>/vae/
-      4. sibling directories of the DiT file
+      4. compatible sibling files, then configured model roots (TE only)
     """
     out = {"dit": dit_path, "text_encoder": text_encoder_override, "vae": vae_override}
 
@@ -133,6 +83,19 @@ def discover_anima_components(dit_path: str, models_root: Optional[str] = None,
                 out["vae"] = str(f)
                 break
 
+    if not out["text_encoder"]:
+        from core.models.common.model_root import configured_model_roots
+        matches = {}
+        for root in configured_model_roots(models_root):
+            for subdir in ("text_encoders", "anima_components", "split_files/text_encoders",
+                           "anima/split_files/text_encoders", "anima/text_encoders", ""):
+                candidate = _find_first(Path(root) / subdir, QWEN3_TE_PATTERNS)
+                if candidate:
+                    matches[os.path.normcase(os.path.realpath(candidate))] = str(candidate)
+        if len(matches) > 1:
+            raise ValueError("Multiple compatible Anima Qwen3 encoders found; select text_encoder_path explicitly")
+        if matches:
+            out["text_encoder"] = next(iter(matches.values()))
     return out
 
 
@@ -369,6 +332,17 @@ def load_qwen3_text_encoder(qwen3_path: str,
     Returns:
         (model, tokenizer)
     """
+    if qwen3_path.endswith(".safetensors"):
+        report = inspect_anima_component_candidate(qwen3_path, "text_encoder")
+        if not report["compatible"]:
+            raise ValueError("Invalid Anima Qwen3 text encoder: " + report["reason"])
+    elif os.path.isdir(qwen3_path):
+        with open(os.path.join(qwen3_path, "config.json"), encoding="utf-8") as handle:
+            declaration = json.load(handle)
+        if any(declaration.get(key) != expected for key, expected in
+               (("model_type", "qwen3"), ("hidden_size", 1024), ("num_hidden_layers", 28),
+                ("vocab_size", 151936))):
+            raise ValueError("Anima requires a Qwen3-0.6B text encoder directory")
     import transformers
     from transformers import AutoTokenizer
 
@@ -377,9 +351,13 @@ def load_qwen3_text_encoder(qwen3_path: str,
 
     if os.path.isdir(qwen3_path):
         tokenizer = AutoTokenizer.from_pretrained(qwen3_path, local_files_only=True)
-        model = transformers.AutoModelForCausalLM.from_pretrained(
-            qwen3_path, torch_dtype=dtype, local_files_only=True,
-        ).model
+        causal, info = transformers.AutoModelForCausalLM.from_pretrained(
+            qwen3_path, torch_dtype=dtype, local_files_only=True, output_loading_info=True,
+        )
+        missing = [key for key in info.get("missing_keys", []) if key != "lm_head.weight"]
+        if missing or info.get("mismatched_keys") or info.get("error_msgs"):
+            raise ValueError(f"Incomplete Anima Qwen3 text encoder: missing={missing[:5]}")
+        model = causal.model
     else:
         if not os.path.isdir(config_dir):
             raise FileNotFoundError(
@@ -404,13 +382,15 @@ def load_qwen3_text_encoder(qwen3_path: str,
             else:
                 new_sd[k] = v
         info = model.load_state_dict(new_sd, strict=False)
-        print(f"[AnimaLoader] Qwen3 load: missing={len(info.missing_keys)}, unexpected={len(info.unexpected_keys)}")
+        if info.missing_keys:
+            raise ValueError(f"Incomplete Anima Qwen3 text encoder: missing={info.missing_keys[:5]}")
+        print(f"[AnimaLoader] Qwen3 load: missing=0, unexpected={len(info.unexpected_keys)}")
 
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
     model.config.use_cache = False
-    model = model.requires_grad_(False).to(device, dtype=dtype)
+    model = model.eval().requires_grad_(False).to(device, dtype=dtype)
     return model, tokenizer
 
 

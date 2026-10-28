@@ -33,3 +33,9 @@ FP32のまま、VAEはBF16。保存されないLLMAdapterのRoPE bufferの差を
 証拠はmain checkoutのignored local/anima-generation-output-parity/に保存する。
 実データセットの画像は開かず、生成画像だけを目視する。全体の画質・学習品質は
 限定的な経路比較だけで承認しない。
+
+## 実施結果
+
+外部Qwen3誤解決を修正し、CPU/GPUの経路比較を完了。詳細と残るprompt条件の境界は
+[実装・監査仕様](../audits/ANIMA_GENERATION_COMPONENT_PARITY_2026_10_28.md)に記録。
+mainへの反映と本番backendの再起動は未実施。run185は停止を維持。

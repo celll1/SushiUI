@@ -28,3 +28,21 @@ def external_model_path(*parts: str) -> str:
     """A path under the external model tree, or "" when no tree is configured."""
     root = external_model_root()
     return os.path.join(root, *parts) if root else ""
+
+
+def configured_model_roots(primary=None):
+    """Read the owner's configured search roots without scanning their contents."""
+    from config.settings import settings
+    roots = [primary or settings.models_dir, external_model_root()]
+    if os.path.isfile(os.path.join(settings.root_dir, "gallery.db")):
+        from database import GallerySessionLocal
+        from database.models import UserSettings
+        with GallerySessionLocal() as session:
+            row = session.query(UserSettings).first()
+            if row is not None:
+                roots.extend(row.model_dirs or [])
+    unique = {}
+    for root in roots:
+        if root:
+            unique.setdefault(os.path.normcase(os.path.realpath(root)), str(root))
+    return list(unique.values())

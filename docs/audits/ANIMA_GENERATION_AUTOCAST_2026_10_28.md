@@ -48,3 +48,5 @@ quality or speed benchmark. No real dataset images or new GPU jobs were used.
 Frontend/API source is unchanged, so its preceding successful91 contracts,
 type-check and isolated build are not rerun. Run185 remains under the owner's
 testing hold at139399; no production resume is part of this fix.
+
+Follow-up: actual-checkpoint Generate/training sample source parity and external Qwen3 integrity are recorded in [component parity audit](ANIMA_GENERATION_COMPONENT_PARITY_2026_10_28.md).

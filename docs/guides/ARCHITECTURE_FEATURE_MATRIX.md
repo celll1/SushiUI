@@ -128,3 +128,14 @@ restart speed, memory and actual-update equivalence before adoption.
 [2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にprefillの反復比較、計画のcold/warm復元、独立backward上限の未成立と決定的対照、共有/個別Hub保存と本番復旧を記録する。Animaの実証を全公式architectureへ外挿しない。
 
 FLUX.2 and Z-Image generation/training previews share config-preserving flow schedule utilities, while model-specific mu/calibration remain native. CPU142 and fixed10 tiny CUDA cases pass; Z preview is accepted only with FP32-owned weights. Official-weight quality and BF16-owned Z updates remain unaccepted. See [flow sampling schedules](FLOW_SAMPLING_SCHEDULES.md).
+
+### Optional concept history ordering and caption names
+
+The shared concept planner's 15 supported image architectures now have opt-in
+cumulative-exposure ordering and indexed script-aware literal caption matching.
+These are CPU control-plane features, not blanket official-model GPU acceptance.
+Native tiny Iris/MOSS continuation and registry/API refusal contracts are CPU tested.
+MOSS online journals call the common priority stage before recording execution order.
+Existing unsupported modalities remain refused. See
+[specification and limits](CONCEPT_HISTORY_PRIORITY.md) and
+[CPU audit](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md).

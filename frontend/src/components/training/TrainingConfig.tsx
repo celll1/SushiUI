@@ -26,6 +26,7 @@ import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRat
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
 import GpuSelect from "./GpuSelect";
 import HubUploadOptions from "./HubUploadOptions";
+import { ConceptHistoryOptions, ConceptCaptionOptions } from "./ConceptOrderEnhancements";
 import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
 import { trainingRequestError } from "./trainingRequestError";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -8997,6 +8998,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     value={conceptOrder.local_swap_window}
                     onChange={e => updateConceptOrder({ local_swap_window: Number(e.target.value) })} />
                 </label>
+                <ConceptHistoryOptions config={conceptOrder} onChange={updateConceptOrder} />
                 <label>Sample exposure mode
                   <select className="block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white"
                     value={conceptOrder.batch_multiplier_mode}
@@ -9111,6 +9113,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 Match natural language captions
               </label>
               {conceptOrder.match_natural_language && (
+                <div className="space-y-2">
+                <ConceptCaptionOptions config={conceptOrder} onChange={updateConceptOrder} />
                 <label className="block">Caption aliases (JSON: concept name to spellings)
                   <textarea rows={4} className="block w-full bg-gray-800 border border-gray-600 rounded p-2 font-mono text-white"
                     value={conceptAliasText}
@@ -9124,6 +9128,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       } catch { /* Submit reports incomplete JSON. */ }
                     }} />
                 </label>
+                </div>
               )}
               {priorityEnabled && priorityText.trim() &&
                 <p className="text-yellow-400">Disable Priority Training to use concept ordering.</p>}

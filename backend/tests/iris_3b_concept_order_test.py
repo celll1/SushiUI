@@ -11,7 +11,7 @@ from iris_3b_full_trainer_test import setup,cpu_threads
 @pytest.mark.parametrize('mode,randomized,policy,gas',[('swap_onthefly',False,'strict',2),
     ('cpu_prefetch',True,'strict',2),('cpu_prefetch',True,'rebase_remaining',2),
     ('cpu_prefetch',True,'rebase_remaining',3)])
-def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeypatch,method,mode,randomized,policy,gas):
+def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeypatch,method,mode,randomized,policy,gas,*,concept_options=None):
     from core.training.full_parameter_trainer import FullParameterTrainer
     from core.training.lora_trainer import LoRATrainer
     initial,data,root=setup(tmp_path,monkeypatch,mode);initial.cleanup()
@@ -28,6 +28,7 @@ def test_real_iris_concept_multiplier_resume_matches_continuous(tmp_path,monkeyp
     concept=dict(enabled=True,min_items_per_concept=1,focus_batches=2,local_swap_window=0,
         batch_multiplier=2,batch_multiplier_mode='uniform_int' if randomized else 'fixed',
         batch_multiplier_min=2,batch_multiplier_max=3)
+    concept.update(concept_options or {})
     cls=FullParameterTrainer if method=='full_finetune' else LoRATrainer
     cfg=dict(seed=17,text_encoding_mode=mode,concept_batch_order=concept,cfg_uncond_drop_rate=.5,cfg_uncond_drop_per_mnt=False)
     def trainer(folder,resume=None):

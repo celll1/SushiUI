@@ -26,7 +26,7 @@ MAX_REFS=2_000_000
 _suppressed=ContextVar('concept_plan_cache_suppressed',default=False)
 _FILE=re.compile(r'(counts|epoch)-[a-f0-9]{64}\.gz\Z')
 _MODULES=('concept_batch_order','sample_occurrence','concept_support','concept_tail_packing',
-    'bucketing','caption_processor','tag_group_utils','base_trainer','concept_plan_cache')
+    'bucketing','caption_processor','tag_group_utils','base_trainer','concept_plan_cache','concept_matching')
 
 
 class Unsupported(ValueError):pass

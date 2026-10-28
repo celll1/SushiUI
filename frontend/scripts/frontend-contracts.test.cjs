@@ -1211,3 +1211,36 @@ test('Selected overrides remain visible and clearable outside component tabs', (
   assert(section.indexOf('<GenerationOverrideSummary')<section.indexOf('className="overflow-y-auto overscroll-contain pr-1"'));
   assert(section.includes('selectedVae?.path === vaePath'));
 });
+
+test('Concept history and caption controls preserve explicit off and false values', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const controls=load('components/training/ConceptOrderEnhancements.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx}});
+  const changes=[];
+  let config={exposure_priority:'least_mean',caption_match_mode:'script_aware',caption_auto_discover:true};
+  const update=patch=>{changes.push(patch);config={...config,...patch};};
+  let nodes=walk(controls.ConceptHistoryOptions({config,onChange:update}));
+  assert.equal(nodes.find(n=>n.type==='select').props.value,'least_mean');
+  assert(nodes.some(n=>n.type==='p'));
+  nodes.find(n=>n.type==='select').props.onChange({target:{value:'off'}});
+  nodes=walk(controls.ConceptHistoryOptions({config,onChange:update}));
+  assert.equal(nodes.find(n=>n.type==='select').props.value,'off');
+  assert(!nodes.some(n=>n.type==='p'));
+  nodes=walk(controls.ConceptCaptionOptions({config,onChange:update}));
+  nodes.find(n=>n.type==='select').props.onChange({target:{value:'word'}});
+  nodes.find(n=>n.type==='input').props.onChange({target:{checked:false}});
+  assert.deepEqual(config,{exposure_priority:'off',caption_match_mode:'word',caption_auto_discover:false});
+  assert.deepEqual(changes,[{exposure_priority:'off'},{caption_match_mode:'word'},{caption_auto_discover:false}]);
+  assert.equal(controls.ConceptHistoryOptions({config:{},onChange:update}),null);
+  assert.equal(controls.ConceptCaptionOptions({config:{},onChange:update}),null);
+});
+
+test('Enhanced concept recipe survives presets and request pass-through as one nested object', () => {
+  const params=load('components/training/trainingParams.ts');
+  const recipe={enabled:true,category:'character',exposure_priority:'least_mean',caption_match_mode:'script_aware',
+    caption_auto_discover:false,match_natural_language:true,caption_aliases:{synthetic_subject:['Alternate Subject','synthetic_subject']}};
+  assert(params.PARAM_KEYS.includes('concept_batch_order'));
+  const restored=params.presetConfigToParams({concept_batch_order:JSON.parse(JSON.stringify(recipe))});
+  assert.deepEqual(restored.concept_batch_order,recipe);
+  assert.deepEqual(params.passThroughParams(restored).concept_batch_order,recipe);
+});

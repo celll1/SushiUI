@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 import json
+from api.param_defaults import TRAINING_DEFAULTS
 
 
 @dataclass(frozen=True)
@@ -26,9 +27,17 @@ CONCEPT_ORDER_SUPPORT["yue2"] = ConceptOrderSupport(False,
 
 
 
-def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dataset_configs=(), training_method=None):
+def validate_concept_resume(config, policy):
+    if (getattr(config, "exposure_priority", TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority"]) != "off"
+            and policy == "rebase_remaining"):
+        raise ValueError("Concept exposure priority cannot combine rebase_remaining; use existing or strict")
+
+
+def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dataset_configs=(), training_method=None,
+                           resume_dataset_change_policy=None):
     if config is None:
         return
+    validate_concept_resume(config, resume_dataset_change_policy)
     if training_method == "vae_decoder":
         raise ValueError("concept_batch_order requires image generation training, not VAE-only training")
     support = CONCEPT_ORDER_SUPPORT.get(arch)

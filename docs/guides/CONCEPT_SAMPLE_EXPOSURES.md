@@ -220,3 +220,12 @@ Concept acquisition and image quality improvements are unmeasured.
 
 See the original [concept ordering contract](../plans/CONCEPT_BATCH_ORDER_DESIGN_2026-09.md)
 for category matching and unsupported task combinations.
+
+## History priority and literal caption matching
+
+Optional cumulative-exposure ordering, per-image observation history, checkpoint-bound
+epoch permutations and script-aware literal caption matching are described in
+[CONCEPT_HISTORY_PRIORITY.md](CONCEPT_HISTORY_PRIORITY.md). It reorders complete batch
+components without changing occurrence counts; focus/replay spacing may change.
+Defaults retain the original planner. Remaining-data rebase and mid-epoch packing
+migration are explicitly refused when history priority is enabled.

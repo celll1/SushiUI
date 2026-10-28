@@ -59,7 +59,7 @@ def item_key(item, dataset):
 
 
 class ConceptExposure:
-    def __init__(self, output_dir: Path, mode: str, saved: dict | None = None):
+    def __init__(self, output_dir: Path, mode: str, saved: dict | None = None, *, track_items=False, start_step=0, category=None):
         if saved is not None and saved.get("mode") != mode:
             raise ValueError("Cannot resume exposure counts after changing training mode")
         self.path = Path(output_dir) / "concept_exposure.json"
@@ -99,6 +99,32 @@ class ConceptExposure:
             self.timestep_loss_variance_counts[key] = counts
             self.timestep_loss_variance_means[key] = means
             self.timestep_loss_m2[key] = m2s
+        self.item_counts = Counter()
+        self.item_history_start_step = None
+        self.item_history_category = category
+        history = (saved or {}).get("item_history")
+        if history is not None:
+            import re
+            if (not isinstance(history, dict) or set(history) - {"version", "start_step", "counts", "category"}
+                    or not {"version", "start_step", "counts"} <= set(history)
+                    or type(history["version"]) is not int or history["version"] != 1
+                    or type(history["start_step"]) is not int or history["start_step"] < 0
+                    or not isinstance(history["counts"], dict)
+                    or any(not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key)
+                           or type(count) is not int or count < 0 for key, count in history["counts"].items())):
+                raise ValueError("Invalid concept sample exposure history")
+            saved_category = history.get("category")
+            if saved_category is not None and saved_category not in ("character", "artist"):
+                raise ValueError("Invalid concept sample history category")
+            if category is not None and saved_category is not None and category != saved_category:
+                raise ValueError("Cannot resume concept sample history after changing category")
+            self.item_history_category = category or saved_category
+            self.item_counts.update(history["counts"])
+            self.item_history_start_step = history["start_step"]
+        elif track_items:
+            if type(start_step) is not int or start_step < 0:
+                raise ValueError("Invalid concept sample history start step")
+            self.item_history_start_step = start_step
         self.completed_batches = 0
         self._writer = None
 
@@ -107,6 +133,7 @@ class ConceptExposure:
             if key in self.names and self.names[key] != name:
                 raise ValueError(f"Cannot resume exposure counts after changing group {key}")
         self.names.update(names)
+        self.target_items = dict.fromkeys(self.target_items, 0)
         self.target_items.update(target_items)
 
     def record(self, batch, step: int, passes: int, timesteps=None, *, convention="t0", losses=None):
@@ -117,6 +144,9 @@ class ConceptExposure:
         if losses is not None and len(losses) != len(batch):
             raise ValueError("Exposure losses must match the completed sample batch")
         for index, (item, _dataset) in enumerate(batch):
+            if self.item_history_start_step is not None:
+                from .concept_priority import history_item_key
+                self.item_counts[history_item_key(item, _dataset)] += passes
             bin_index = None
             if timesteps is not None:
                 value = float(timesteps[index])
@@ -161,7 +191,7 @@ class ConceptExposure:
             self.publish()
 
     def state(self):
-        return {"mode": self.mode, "counts": dict(self.counts),
+        state = {"mode": self.mode, "counts": dict(self.counts),
                 "last_step": dict(self.last_step),
                 "target_items": dict(self.target_items),
                 "names": dict(self.names),
@@ -173,6 +203,12 @@ class ConceptExposure:
                 "timestep_loss_variance_counts": {key: list(values) for key, values in self.timestep_loss_variance_counts.items()},
                 "timestep_loss_variance_means": {key: list(values) for key, values in self.timestep_loss_variance_means.items()},
                 "timestep_loss_m2": {key: list(values) for key, values in self.timestep_loss_m2.items()}}
+        if self.item_history_start_step is not None:
+            state["item_history"] = dict(version=1, start_step=self.item_history_start_step,
+                                         counts=dict(self.item_counts))
+            if self.item_history_category is not None:
+                state["item_history"]["category"] = self.item_history_category
+        return state
 
     def publish(self, *, wait: bool = False):
         if self._writer is not None and self._writer.is_alive():

@@ -15413,6 +15413,9 @@ class ConceptBatchOrderRequest(BaseModel):
     caption_aliases: Dict[str, List[str]] = Field(
         default_factory=lambda: dict(_CONCEPT_DEFAULTS["caption_aliases"]))
     match_natural_language: bool = _CONCEPT_DEFAULTS["match_natural_language"]
+    caption_match_mode: Literal["word", "script_aware"] = _CONCEPT_DEFAULTS["caption_match_mode"]
+    caption_auto_discover: bool = _CONCEPT_DEFAULTS["caption_auto_discover"]
+    exposure_priority: Literal["off", "least_total", "least_mean"] = _CONCEPT_DEFAULTS["exposure_priority"]
     batch_multiplier: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier"], ge=1, le=64, strict=True)
     batch_multiplier_mode: Literal["fixed", "uniform_int"] = _CONCEPT_DEFAULTS["batch_multiplier_mode"]
     batch_multiplier_min: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier_min"], ge=1, le=64, strict=True)
@@ -16512,9 +16515,10 @@ class TrainingRunCreateRequest(BaseModel):
             if self.training_method == "vae_decoder":
                 raise ValueError("concept_batch_order requires image generation training")
             from core.training.concept_batch_order import ConceptOrderConfig
-            from core.training.concept_support import validate_concept_order
+            from core.training.concept_support import validate_concept_order, validate_concept_resume
             from core.model_loader import ModelLoader
             concept = ConceptOrderConfig.parse(self.concept_batch_order.model_dump())
+            validate_concept_resume(concept, self.resume_dataset_change_policy)
             if concept.multiplied and self.text_encoding_mode == "pre_encoded_cache":
                 raise ValueError("Concept sample multiplier requires per-exposure text encoding")
             try:

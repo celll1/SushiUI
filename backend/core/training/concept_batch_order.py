@@ -8,7 +8,7 @@ from hashlib import sha256
 import json
 import random
 import re
-import unicodedata
+from .concept_matching import normalize_name
 from typing import Any
 
 from api.param_defaults import TRAINING_DEFAULTS
@@ -26,8 +26,7 @@ def _digest(value: Any) -> str:
 
 
 def _name(value: str) -> str:
-    normalized = unicodedata.normalize("NFKC", str(value)).casefold().replace("_", " ")
-    return " ".join(normalized.split())
+    return normalize_name(value)
 
 
 def _item_id(pair: tuple[dict, Any]) -> tuple[str, str]:
@@ -69,6 +68,10 @@ class ConceptOrderConfig:
     tail_packing_window_batches: int = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_window_batches"]
     tail_packing_max_focus_boundaries: int | None = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_max_focus_boundaries"]
     tail_packing_resume_policy: str = TRAINING_DEFAULTS["concept_batch_order"]["tail_packing_resume_policy"]
+
+    caption_match_mode: str = TRAINING_DEFAULTS["concept_batch_order"]["caption_match_mode"]
+    caption_auto_discover: bool = TRAINING_DEFAULTS["concept_batch_order"]["caption_auto_discover"]
+    exposure_priority: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority"]
 
     @property
     def packed(self):
@@ -132,6 +135,16 @@ class ConceptOrderConfig:
                 continue
             if type(data[key]) is not int or not low <= data[key] <= 4096:
                 raise ValueError(f"concept_batch_order.{key} must be an integer in [{low}, 4096]")
+        if data["caption_match_mode"] not in ("word", "script_aware"):
+            raise ValueError("Invalid concept_batch_order caption_match_mode")
+        if data["exposure_priority"] not in ("off", "least_total", "least_mean"):
+            raise ValueError("Invalid concept_batch_order exposure_priority")
+        for key in ("match_natural_language", "caption_auto_discover"):
+            if type(data[key]) is not bool:
+                raise ValueError(f"concept_batch_order.{key} must be a boolean")
+        if (data["exposure_priority"] != "off" and data["tail_packing_mode"] != "off"
+                and data["tail_packing_resume_policy"] == "remaining"):
+            raise ValueError("Concept exposure priority cannot migrate remaining packed batches; use epoch_boundary")
         if not isinstance(data["include"], list) or not isinstance(data["exclude"], list):
             raise ValueError("concept_batch_order include/exclude must be lists")
         if not isinstance(data["caption_aliases"], dict):
@@ -140,7 +153,10 @@ class ConceptOrderConfig:
         for key, names in data["caption_aliases"].items():
             if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
                 raise ValueError("concept_batch_order caption aliases must be string lists")
-            aliases[_name(key)] = tuple(names)
+            normalized = _name(key)
+            if not normalized or normalized in aliases:
+                raise ValueError("Concept caption names must be nonempty and unique after normalization")
+            aliases[normalized] = tuple(names)
         return cls(data["category"], data["min_items_per_concept"],
                    tuple(_name(x) for x in data["include"]),
                    tuple(_name(x) for x in data["exclude"]),
@@ -150,11 +166,18 @@ class ConceptOrderConfig:
                    data["batch_multiplier"], data["batch_multiplier_mode"],
                    data["batch_multiplier_min"], data["batch_multiplier_max"],
                    data["tail_packing_mode"], data["tail_packing_window_batches"],
-                   data["tail_packing_max_focus_boundaries"], data["tail_packing_resume_policy"])
+                   data["tail_packing_max_focus_boundaries"], data["tail_packing_resume_policy"],
+                   data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"])
 
     def fingerprint(self) -> str:
         data = asdict(self)
         data.pop("tail_packing_resume_policy")
+        if not self.match_natural_language or self.caption_match_mode == "word":
+            data.pop("caption_match_mode")
+        if not self.match_natural_language or not self.caption_auto_discover:
+            data.pop("caption_auto_discover")
+        if self.exposure_priority == "off":
+            data.pop("exposure_priority")
         if not self.packed:
             data = {key: value for key, value in data.items() if not key.startswith("tail_packing_")}
         if not self.multiplied:
@@ -184,6 +207,7 @@ class ConceptBatchPlan:
     tail_packing: dict | None = None
     member_labels: list | None = None
     member_replay: list | None = None
+    exposure_priority: dict | None = None
 
     def state(self, config: ConceptOrderConfig, seed: int, crop_fingerprint: str | None) -> dict:
         state = {"version": config.plan_version, "seed": seed,
@@ -197,6 +221,9 @@ class ConceptBatchPlan:
             state["multiplier_samples"] = sum(
                 item.get("_sample_occurrence", {}).get("kind") == "multiplier"
                 for batch in self.batches for item, _ in batch)
+        if self.exposure_priority is not None:
+            state["exposure_priority"] = {**self.exposure_priority,
+                                          "permutation": list(self.exposure_priority["permutation"])}
         if self.tail_packing is not None:
             state["tail_packing"] = {**self.tail_packing, "source_state": {
                 **self.tail_packing["source_state"], "crop_plan_fingerprint": crop_fingerprint}}
@@ -233,7 +260,28 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
                     seed: int, *, fingerprint: bool = True) -> tuple[dict[str, list[tuple[dict, Any]]],
                                         list[tuple[dict, Any]], str, int, int, tuple[str, ...]]:
     tag_manager = None
-    caption_patterns = _caption_patterns(config)
+    indexed = config.match_natural_language and (config.caption_auto_discover or config.caption_match_mode != "word")
+    caption_patterns = {} if indexed else _caption_patterns(config)
+    discovered = set(config.include) if config.caption_auto_discover else set()
+    preclassified = {}
+    if config.caption_auto_discover and config.match_natural_language:
+        if any(item.get("is_tags_format", False) and not item.get("tag_data") for item, _ in items):
+            from core.training.tag_group_utils import get_tag_group_manager
+            tag_manager = get_tag_group_manager()
+        for pair in items:
+            row = _candidate_tags(pair[0], config.category, tag_manager)
+            preclassified[_item_id(pair)] = row
+            discovered.update(row[0])
+            aux = (pair[0].get("_captions_by_type") or {}).get("tags")
+            if aux and aux.get("is_tags_format", True):
+                discovery_item = dict(is_tags_format=True, raw_caption=aux.get("content"), tag_data=aux.get("tag_data"))
+                discovered.update(_candidate_tags(discovery_item, config.category, tag_manager)[0])
+    matcher = None
+    if indexed:
+        from .concept_matching import CaptionMatcher
+        names = {name: () for name in sorted(discovered)}
+        names.update(config.caption_aliases)
+        matcher = CaptionMatcher(names, script_aware=config.caption_match_mode == "script_aware")
     names_by_id: dict[tuple[str, str], set[str]] = {}
     missing, uncategorized = 0, 0
     ordered = sorted(items, key=_item_id)
@@ -244,8 +292,9 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
             if tag_manager is None:
                 from core.training.tag_group_utils import get_tag_group_manager
                 tag_manager = get_tag_group_manager()
-        tags, was_missing, was_uncategorized = _candidate_tags(
-            item, config.category, tag_manager)
+        tags, was_missing, was_uncategorized = (preclassified[_item_id(pair)] if preclassified else _candidate_tags(
+            item, config.category, tag_manager))
+        tags = set(tags)
         missing += int(was_missing)
         uncategorized += int(was_uncategorized)
         if config.match_natural_language:
@@ -255,10 +304,14 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
             aux = (item.get("_captions_by_type") or {}).get("natural_language")
             if aux:
                 captions.append(aux.get("content") or "")
-            normalized_captions = tuple(_name(caption) for caption in captions)
-            for name, patterns in caption_patterns.items():
-                if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
-                    tags.add(name)
+            if matcher is not None:
+                for caption in captions:
+                    tags.update(matcher.match(caption))
+            else:
+                normalized_captions = tuple(_name(caption) for caption in captions)
+                for name, patterns in caption_patterns.items():
+                    if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
+                        tags.add(name)
         if config.include:
             tags.intersection_update(config.include)
         tags.difference_update(config.exclude)

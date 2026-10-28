@@ -389,3 +389,12 @@ cannot be renamed into resumable bundles. See
 `anima_sample_timestep_shift` controls only step0, periodic and on-demand sampling.
 Its central default3.0 matches upstream inference; it is not a training timestep
 sampling rule. See [contract](../../../docs/guides/ANIMA_SAMPLING_SHIFT.md).
+
+## Concept history priority and caption matching
+
+The nested `concept_batch_order` recipe adds `exposure_priority` (off, least_total,
+least_mean), `caption_match_mode` (word, script_aware) and `caption_auto_discover`.
+All defaults come from `TRAINING_DEFAULTS`. History priority changes ordering only;
+remaining-data rebase and mid-epoch packing migration remain unavailable with it.
+See [the specification](../../../docs/guides/CONCEPT_HISTORY_PRIORITY.md) for per-image
+history coverage, names/aliases, restoration and CPU/GPU acceptance boundaries.

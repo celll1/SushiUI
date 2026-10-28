@@ -1744,7 +1744,8 @@ def _prepare_training_process_config(
     if concept_order is not None:
         validate_concept_order(ModelLoader.detect_model_type(base_model_path), concept_order,
             text_encoding_mode=train_config.get("text_encoding_mode", TRAINING_DEFAULTS["text_encoding_mode"]),
-            dataset_configs=process_config.get("datasets") or (), training_method=network_type)
+            dataset_configs=process_config.get("datasets") or (), training_method=network_type,
+            resume_dataset_change_policy=train_config.get("resume_dataset_change_policy"))
     if ModelLoader.detect_model_type(base_model_path) == "ming_image_01":
         from core.models.ming_image_01.training_options import preflight_training
         for key in _TRAINING_SCOPE_FLAGS:
@@ -3315,8 +3316,8 @@ def main():
             task_views = ds_params["task_views"]
             from core.training.sensenova_tasks import required_caption_types
             task_caption_types = required_caption_types(task_views)
-            if (train_config.get("concept_batch_order") or {}).get("match_natural_language"):
-                task_caption_types = list(dict.fromkeys([*task_caption_types, "natural_language"]))
+            from core.training.concept_matching import auxiliary_caption_types
+            task_caption_types = list(dict.fromkeys([*task_caption_types, *auxiliary_caption_types(train_config.get("concept_batch_order"))]))
             output_dir = Path(run.output_dir)
             is_resume = start_epoch > 0
             dataset_items = get_dataset_items_cached(
@@ -3416,8 +3417,8 @@ def main():
                 from core.training.sensenova_tasks import required_caption_types
 
                 auxiliary_types = required_caption_types(task_views)
-                if (train_config.get("concept_batch_order") or {}).get("match_natural_language"):
-                    auxiliary_types = list(dict.fromkeys([*auxiliary_types, "natural_language"]))
+                from core.training.concept_matching import auxiliary_caption_types
+                auxiliary_types = list(dict.fromkeys([*auxiliary_types, *auxiliary_caption_types(train_config.get("concept_batch_order"))]))
 
                 items = get_dataset_items_cached(
                     db=datasets_db,

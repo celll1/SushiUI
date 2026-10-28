@@ -40,6 +40,18 @@ def validate_state(value,ref=None):
     return state
 
 
+def resume_batch_count(trainer, state):
+    from .online_crop import validate_training_state
+    validate_training_state(trainer, state)
+    ref = trainer._moss_online_resume_ref
+    count = ref.get('total_batches')
+    proof = (ref.get('concept') or {}).get('state') or {}
+    if (type(count) is not int or count < 1 or proof.get('batch_count') != count
+            or state.get('batches_per_epoch') != count or state.get('epoch') != ref.get('epoch')):
+        raise ValueError('MOSS online concept execution batch count differs from its checkpoint journal')
+    return count
+
+
 def prepare(trainer,items,base_plan,datasets,epoch,batch_size,config):
     from . import online_crop as online
     active=online.policy(trainer.config);seed=trainer._concept_order_seed
@@ -78,6 +90,9 @@ def prepare(trainer,items,base_plan,datasets,epoch,batch_size,config):
             raw_caption=row['caption'],_caption_processing_config=dict(trainer._danbooru_caption_config or {}))
         pool.append((item,datasets[0]))
     plan=build_concept_batch_plan(pool,batch_size,config,epoch,seed)
+    from core.training.concept_priority import prioritize_plan
+    saved_priority=value['concept']['state'].get('exposure_priority') if value is not None else None
+    plan=prioritize_plan(plan,getattr(trainer,'_concept_exposure',None),config,epoch,saved=saved_priority)
     state=plan.state(config,seed,trainer._crop_plan_fingerprint);schedule=rows(plan)
     proof=dict(format=FORMAT,state=state)
     if value is not None:

@@ -1,6 +1,6 @@
 # Concept exposure priority and caption matching
 
-Status: planned, 2026-10-28. Production training remains on owner hold.
+Status: implementation and CPU/frontend acceptance complete, 2026-10-28. Production training remains on owner hold.
 
 ## Purpose
 
@@ -70,3 +70,5 @@ classification while retaining the existing classifier and default plan digests.
   GPU performance. List a small combined GPU acceptance matrix for a later request.
 - Real dataset images and generated examples are unnecessary and will not be
   inspected or committed. Keep local paths and raw production evidence untracked.
+
+Implementation: [guide](../guides/CONCEPT_HISTORY_PRIORITY.md) and [CPU audit](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md).

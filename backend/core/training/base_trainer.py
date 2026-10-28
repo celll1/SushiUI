@@ -16592,7 +16592,8 @@ class BaseTrainer(ABC):
         if concept_config:
             from core.training.concept_support import validate_concept_order
             validate_concept_order(_arch_name, concept_config,
-                                   text_encoding_mode=text_encoding_mode, datasets=datasets)
+                                   text_encoding_mode=text_encoding_mode, datasets=datasets,
+                                   resume_dataset_change_policy=resume_dataset_change_policy)
             if priority_training:
                 raise ValueError("concept_batch_order cannot be combined with priority_training")
             if self.config.get("danbooru_aug_enable") and not _moss_online_concept:
@@ -17908,7 +17909,10 @@ class BaseTrainer(ABC):
         self._concept_exposure = (
             ConceptExposure(self.output_dir,
                             "concept" if concept_config else "priority",
-                            _saved_exposure)
+                            _saved_exposure,
+                            track_items=getattr(concept_config, "exposure_priority", None) in ("least_mean", "least_total"),
+                            start_step=global_step,
+                            category=concept_config.category if getattr(concept_config, "exposure_priority", None) in ("least_mean", "least_total") else None)
             if concept_config or priority_training else None
         )
         self._resume_structure_changed = False
@@ -18035,7 +18039,11 @@ class BaseTrainer(ABC):
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
             saved_bpe = resume_training_state.get('batches_per_epoch')
-            compared_bpe = _moss_online_source_batches if _moss_online_concept else batches_per_epoch
+            if _moss_online_concept:
+                from core.models.moss_image.online_concept import resume_batch_count
+                compared_bpe = resume_batch_count(self, resume_training_state)
+            else:
+                compared_bpe = batches_per_epoch
             bpe_changed = (saved_bpe is not None and saved_bpe != compared_bpe)
             if (fp_changed or bpe_changed) and not _concept_epoch_transition and not (
                     concept_config and concept_config.packed and not fp_changed):
@@ -18955,6 +18963,14 @@ class BaseTrainer(ABC):
                     from core.models.moss_image.online_concept import prepare as prepare_online_concept
                     concept_plan=prepare_online_concept(self,_concept_items,concept_plan,datasets,epoch,batch_size,concept_config)
                     batches=concept_plan.batches
+                if concept_config:
+                    from core.training.concept_priority import prioritize_plan
+                    _priority_saved = ((resume_training_state or {}).get("concept_batch_plan") or {}).get("exposure_priority") if epoch == start_epoch else None
+                    if (resume_training_state is not None and epoch == start_epoch
+                            and concept_config.exposure_priority != "off" and _priority_saved is None):
+                        raise ValueError("Cannot resume concept exposure priority without its epoch decision")
+                    concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved)
+                    batches = concept_plan.batches
                 if self._concept_exposure is not None:
                     from collections import Counter
                     from core.training.concept_exposure import item_key

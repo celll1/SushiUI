@@ -5,7 +5,7 @@ import { X, Play, Square, Trash2, AlertTriangle, Download } from "lucide-react";
 import { TrainingRun, TrainingLogEvent, getTrainingRun, getTrainingStatus, startTrainingRun, stopTrainingRun, deleteTrainingRun, updateTrainingConfig, reloadTrainingConfig, getTrainingSamples, TrainingSampleStep, getDebugLatents, DebugLatent, visualizeDebugLatent, DebugLatentVisualization, skipTrainingRescan, queueTrainingSample, getTrainingSampleQueue, TrainingSampleQueueResponse, trainingFeatureUnsupportedReason, getLrScheduleStatus, queueLrScheduleCommand, LrScheduleStatusResponse, lrScheduleResultExplanation, getTimestepDistributionStatus, TimestepDistributionStatusResponse, getTrainingExportStatus, startTrainingExport, TrainingExportStatus } from "@/utils/api";
 import { useStartup } from "@/contexts/StartupContext";
 import { wsClient, DatasetScanProgress, TrainingLogMessage } from "@/utils/websocket";
-import { TrainingMetricsProvider } from "./TrainingMetricsContext";
+import { TrainingMetricsProvider, useTrainingMetrics } from "./TrainingMetricsContext";
 import TrainingMetricsChart from "./TrainingMetricsChart";
 import ResizableChartRow, { ChartPaneCount, useChartLayout } from "./ResizableChartRow";
 import DanbooruImageMetricsPanel from "./DanbooruImageMetricsPanel";
@@ -26,6 +26,8 @@ import MossDecoderAdapterRebindControls from "./MossDecoderAdapterRebindControls
 
 import TrainingMonitorTabs, { type MonitorTab } from "./TrainingMonitorTabs";
 import TrainingArchitecturePanel from "./TrainingArchitecturePanel";
+
+import { epochLabel } from "@/utils/trainingEpochs";
 
 interface TrainingMonitorProps {
   run: TrainingRun;
@@ -135,7 +137,14 @@ function DebugPartitionOverlay({ visualization }: { visualization: DebugLatentVi
 const PANE_SLOTS = ["a", "b", "c"] as const;
 const PANE_DEFAULT_PRESETS = ["loss-overview", "gradient-norms", "param-update"];
 
-export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete, onEditConfig }: TrainingMonitorProps) {
+export default function TrainingMonitor(props: TrainingMonitorProps) {
+  return <TrainingMetricsProvider key={props.run.id} runId={props.run.id} isRunning={props.run.status === "running"}>
+    <TrainingMonitorContent {...props} />
+  </TrainingMetricsProvider>;
+}
+
+function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEditConfig }: TrainingMonitorProps) {
+  const { epochContext } = useTrainingMetrics();
   const monitorPrefix = useId();
   const [monitorTab, setMonitorTab] = useState<MonitorTab>("metrics");
   const [structureVisited, setStructureVisited] = useState(false);
@@ -1065,8 +1074,8 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
               {epochInfo.current !== null && (
                 <div>
                   <span className="text-gray-400">Epoch:</span>{" "}
-                  <span className="font-mono">
-                    {epochInfo.total ? `${epochInfo.current} / ${epochInfo.total}` : epochInfo.current}
+                  <span className="font-mono" title="The dataset epoch counts the current dataset plan. A confirmed dataset reset starts a new display epoch without changing the configured training budget.">
+                    {epochLabel(epochContext, epochInfo.current, epochInfo.total)}
                   </span>
                 </div>
               )}
@@ -1235,7 +1244,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
           <section role="tabpanel" id={`${monitorPrefix}-panel-metrics`} aria-labelledby={`${monitorPrefix}-tab-metrics`} hidden={monitorTab !== "metrics"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
           {/* Loss Chart */}
           {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
-            <TrainingMetricsProvider key={currentRun.id} runId={currentRun.id} isRunning={currentRun.status === "running"}>
+            <>
               {/* Shared height keeps metric panes comparable. */}
               <div className="flex items-center justify-end mb-1">
                 <ChartPaneCount panes={chartLayout.panes} onChange={setChartPanes} />
@@ -1258,7 +1267,7 @@ export default function TrainingMonitor({ run, onClose, onStatusChange, onDelete
                 <ConceptExposurePanel runId={currentRun.id} active={currentRun.status === "running"} />
               </div>
               </details>
-            </TrainingMetricsProvider>
+            </>
           )}
 
           {currentRun.status === "pending" && <p className="text-sm text-gray-400">Metrics appear after training starts.</p>}

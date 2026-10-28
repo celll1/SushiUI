@@ -5,10 +5,12 @@ import {
   getTrainingMetrics,
   type MetricPoint,
   type EpochBoundary,
+  type EpochContext,
   type ResumeMarker,
   type MetricSeriesDef,
   type TrainingMetrics as MetricsPayload,
 } from "@/utils/api";
+import { liveEpochBoundary, mergeEpochBoundaries } from "@/utils/trainingEpochs";
 import { wsClient, type TrainingMetrics as LiveMetrics } from "@/utils/websocket";
 
 /**
@@ -63,6 +65,7 @@ export interface TrainingMetricsValue {
   extraSeries: Record<string, MetricPoint[]>;
   defs: Record<string, MetricSeriesDef>;
   epochBoundaries: EpochBoundary[];
+  epochContext: EpochContext | null;
   resumeMarkers: ResumeMarker[];
   loading: boolean;
   error: string | null;
@@ -109,6 +112,7 @@ export function TrainingMetricsProvider({
   const [extras, setExtras] = useState<Record<string, MetricPoint[]>>({});
   const [defs, setDefs] = useState<Record<string, MetricSeriesDef>>({});
   const [fetchedBoundaries, setFetchedBoundaries] = useState<EpochBoundary[]>([]);
+  const [epochContext, setEpochContext] = useState<EpochContext | null>(null);
   const [fetchedMarkers, setFetchedMarkers] = useState<ResumeMarker[]>([]);
   const [liveBoundaries, setLiveBoundaries] = useState<EpochBoundary[]>([]);
   const [liveMarkers, setLiveMarkers] = useState<ResumeMarker[]>([]);
@@ -117,7 +121,7 @@ export function TrainingMetricsProvider({
   const requestRef = useRef<AbortController | null>(null);
 
   // Live epoch/resume tracking (refs survive re-renders without re-subscribing).
-  const liveEpochRef = useRef<{ epoch: number; maxStep: number } | null>(null);
+  const liveEpochRef = useRef<{ epoch: number; maxStep: number; resume: number } | null>(null);
   const seenResumesRef = useRef<Set<number>>(new Set());
 
   const fetchMetrics = useCallback(async (showLoading: boolean) => {
@@ -136,7 +140,11 @@ export function TrainingMetricsProvider({
       setBuiltins(next);
       setExtras(data.extra_metrics || {});
       setDefs(data.extra_metric_defs || {});
-      setFetchedBoundaries(data.epoch_boundaries || []);
+      // Older servers include a moving endpoint for the unfinished epoch.
+      const end = Math.max(...(data.loss || []).map(p => p.step), -1);
+      setFetchedBoundaries((data.epoch_boundaries || []).filter(b => data.epoch_context !== undefined || b.step < end));
+      setEpochContext(data.epoch_context ?? null);
+      setLiveBoundaries([]);
       setFetchedMarkers(data.resume_markers || []);
     } catch (err: any) {
       if (controller.signal.aborted) return;
@@ -189,6 +197,7 @@ export function TrainingMetricsProvider({
   useEffect(() => {
     liveEpochRef.current = null;
     seenResumesRef.current = new Set();
+    setEpochContext(null);
     setLiveBoundaries([]);
     setLiveMarkers([]);
   }, [runId]);
@@ -225,12 +234,12 @@ export function TrainingMetricsProvider({
       // Live epoch boundary: when epoch increments, the previous epoch ended at its max step.
       if (m.epoch !== undefined && m.epoch !== null) {
         const cur = liveEpochRef.current;
-        if (cur && m.epoch > cur.epoch) {
-          const ended = { epoch: cur.epoch, step: cur.maxStep };
-          setLiveBoundaries((prev) => prev.some((b) => b.epoch === ended.epoch) ? prev : [...prev, ended]);
-          liveEpochRef.current = { epoch: m.epoch, maxStep: m.step };
+        if (cur && rs === cur.resume && m.epoch > cur.epoch) {
+          const ended = liveEpochBoundary(cur.epoch, cur.maxStep, epochContext);
+          setLiveBoundaries((prev) => prev.some((b) => b.epoch === ended.epoch && b.step === ended.step) ? prev : [...prev, ended]);
+          liveEpochRef.current = { epoch: m.epoch, maxStep: m.step, resume: rs };
         } else {
-          liveEpochRef.current = { epoch: m.epoch, maxStep: Math.max(cur?.maxStep ?? 0, m.step) };
+          liveEpochRef.current = { epoch: m.epoch, maxStep: Math.max(cur?.resume === rs ? cur.maxStep : 0, m.step), resume: rs };
         }
       }
       // Live resume marker
@@ -241,15 +250,10 @@ export function TrainingMetricsProvider({
     };
     wsClient.subscribeToTrainingMetrics(handle);
     return () => wsClient.unsubscribeFromTrainingMetrics(handle);
-  }, [isRunning, runId]);
+  }, [isRunning, runId, epochContext]);
 
   // Merge fetched (authoritative) + live boundaries/markers.
-  const epochBoundaries = useMemo<EpochBoundary[]>(() => {
-    const map = new Map<number, number>();
-    for (const b of fetchedBoundaries) map.set(b.epoch, b.step);
-    for (const b of liveBoundaries) if (!map.has(b.epoch)) map.set(b.epoch, b.step);
-    return [...map.entries()].sort((a, b) => a[0] - b[0]).map(([epoch, step]) => ({ epoch, step }));
-  }, [fetchedBoundaries, liveBoundaries]);
+  const epochBoundaries = useMemo(() => mergeEpochBoundaries(fetchedBoundaries, liveBoundaries), [fetchedBoundaries, liveBoundaries]);
 
   const resumeMarkers = useMemo<ResumeMarker[]>(() => {
     const map = new Map<number, number>();
@@ -274,8 +278,8 @@ export function TrainingMetricsProvider({
 
   const value = useMemo<TrainingMetricsValue>(() => ({
     seriesByKey, extraSeries: extras, defs,
-    epochBoundaries, resumeMarkers, loading, error, refresh,
-  }), [seriesByKey, extras, defs, epochBoundaries, resumeMarkers, loading, error, refresh]);
+    epochBoundaries, epochContext, resumeMarkers, loading, error, refresh,
+  }), [seriesByKey, extras, defs, epochBoundaries, epochContext, resumeMarkers, loading, error, refresh]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

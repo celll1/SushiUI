@@ -1083,6 +1083,7 @@ test('MOSS dense decomposed families follow server capabilities and transfer pol
 });
 
 require("../tests/training-monitor.test.cjs");
+require("../tests/training-epochs.test.cjs");
 
 
 test('fixed KV controls derive defaults from schema and preserve explicit false', () => {

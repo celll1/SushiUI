@@ -89,3 +89,7 @@ checks. Local screenshots and raw receipts are retained under
 `local/training-monitor-layout/`; isolated source/config/log snapshots are kept
 under `tmp/training-monitor-layout-frontend/`. GPU execution and training output
 quality were outside this frontend change.
+
+## Dataset resets and epoch lines (2026-10-28)
+
+The [epoch presentation specification](TRAINING_MONITOR_EPOCHS.md) separates current-dataset counters from confirmed reset segments and keeps coincident epoch/resume markers visible. This follow-up adds optional metrics metadata; the original verification above remains historical.

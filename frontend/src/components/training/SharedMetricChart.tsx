@@ -1,5 +1,7 @@
 "use client";
 
+import TrainingChartMarkers from "./TrainingChartMarkers";
+import type { EpochBoundary, ResumeMarker } from "@/utils/api";
 import { useState, useEffect, useMemo, useRef, useId, useCallback } from "react";
 
 /**
@@ -66,15 +68,7 @@ export interface AxisConfig {
   zeroLine?: boolean;
 }
 
-export interface EpochBoundary {
-  epoch: number;
-  step: number;
-}
-
-export interface ResumeMarker {
-  resume_seq: number;
-  step: number;
-}
+export type { EpochBoundary, ResumeMarker } from "@/utils/api";
 
 interface SharedMetricChartProps {
   series: ChartSeries[];
@@ -1015,21 +1009,8 @@ export default function SharedMetricChart({
               <text key={`x${i}`} x={toX(s)} y={height - 4} textAnchor="middle" fontSize={9} fill="#6b7280">{formatX(s)}</text>
             ))}
 
-            {/* Epoch boundaries (dotted) */}
-            {epochBoundaries?.filter((b) => inX(b.step)).map((b, i) => (
-              <g key={`ep${i}`}>
-                <line x1={toX(b.step)} y1={PAD.top} x2={toX(b.step)} y2={PAD.top + chartH} stroke="#6b7280" strokeWidth={1} strokeDasharray="3 3" opacity={0.7} />
-                <text x={toX(b.step) + 2} y={PAD.top + 8} fontSize={8} fill="#9ca3af">E{b.epoch}</text>
-              </g>
-            ))}
-
-            {/* Resume markers (solid, distinct color) */}
-            {resumeMarkers?.filter((m) => inX(m.step)).map((m, i) => (
-              <g key={`rs${i}`}>
-                <line x1={toX(m.step)} y1={PAD.top} x2={toX(m.step)} y2={PAD.top + chartH} stroke="#f59e0b" strokeWidth={1.5} opacity={0.8} />
-                <text x={toX(m.step) + 2} y={PAD.top + chartH - 2} fontSize={8} fill="#fbbf24">R{m.resume_seq}</text>
-              </g>
-            ))}
+            <TrainingChartMarkers epochs={epochBoundaries || []} resumes={resumeMarkers || []}
+              toX={toX} top={PAD.top} height={chartH} left={PAD.left} right={width - PAD.right} />
 
             {/* Series lines. When smoothing is on, the raw values of PRIMARY
                 (non-dashed) series are drawn faintly behind the smoothed line

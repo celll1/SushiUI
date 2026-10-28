@@ -223,3 +223,34 @@ def test_unknown_tagger_metrics_preserve_legacy_empty_response(tmp_path):
     central = sessionmaker(bind=engine)()
     assert get_tagger_training_metrics("missing", 0, 2000, central) == []
     central.close()
+
+
+@pytest.mark.parametrize("v2", [False, True])
+def test_dataset_reset_timeline_and_coincident_resume_are_read_only(tmp_path, v2):
+    from datetime import datetime
+    central, run = _central(tmp_path, v2=v2)
+    run.current_step = 102
+    run.resumed_from_step = 100
+    run.last_resumed_at = datetime.now()
+    central.commit()
+    if v2:
+        initialize_run_detail_database(run)
+    store = open_run_detail_session(run) if v2 else central
+    store.add_all([TrainingMetrics(run_id=run.id, step=100, epoch=0, loss=.1),
+                   TrainingMetrics(run_id=run.id, step=101, resume_seq=1, epoch=0, loss=.2),
+                   TrainingMetrics(run_id=run.id, step=102, resume_seq=1, epoch=0, loss=.3)])
+    store.commit()
+    count_before = store.query(TrainingMetrics).count()
+    logs = tmp_path/'logs'; logs.mkdir()
+    (logs/'training_1.log').write_text('global_step=100 and optimizer state, restarting epoch bookkeeping from a fresh boundary.\nMetrics resume_seq = 1')
+    data = _metrics(central, run)
+    assert data['epoch_context']['display_epoch'] == 2
+    assert data['epoch_context']['dataset_epoch'] == 1
+    assert data['epoch_boundaries'][0]['step'] == 100
+    assert data['resume_markers'] == [dict(resume_seq=1, step=100)]
+    assert store.query(TrainingMetrics).count() == count_before
+    assert run.current_step == 102
+    assert _resolve_training_epoch(run, central)[0] == 1
+    if v2:
+        store.close()
+    central.close()

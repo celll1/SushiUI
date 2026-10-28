@@ -8399,9 +8399,20 @@ export interface MetricPoint {
   resume_seq?: number;
 }
 
-/** Step at which an epoch ended (for dotted vertical boundary lines). */
+/** Completed transition; repeated local epoch numbers can occur after dataset resets. */
 export interface EpochBoundary {
   epoch: number;
+  step: number;
+  display_epoch?: number;
+  next_epoch?: number;
+  kind?: "epoch" | "dataset_reset";
+  segment?: number;
+}
+
+export interface EpochContext {
+  display_epoch: number;
+  dataset_epoch: number;
+  dataset_segment: number;
   step: number;
 }
 
@@ -8463,6 +8474,7 @@ export interface TrainingMetrics {
   param_cumulative_drift_te2?: MetricPoint[];
   param_cumulative_drift_ve?: MetricPoint[];
   epoch_boundaries?: EpochBoundary[];
+  epoch_context?: EpochContext | null;
   resume_markers?: ResumeMarker[];
 }
 

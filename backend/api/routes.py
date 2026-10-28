@@ -19615,13 +19615,17 @@ async def get_training_metrics_db(
         if (
             run.last_resumed_at is not None
             and fallback_step is not None
-            and not any(marker["step"] == int(fallback_step) for marker in markers)
+            and not any(marker["step"] in (int(fallback_step), int(fallback_step) + 1) for marker in markers)
         ):
             # Older/in-flight writers may have labelled every row as session 0.
             # The catalogue still records the exact restart boundary, so do not
             # hide a known resume merely because its metric label is absent.
             next_seq = max((marker["resume_seq"] for marker in markers), default=0) + 1
             markers.append({"resume_seq": next_seq, "step": int(fallback_step)})
+        if fallback_step is not None:
+            for marker in markers:
+                if marker["step"] == int(fallback_step) + 1:
+                    marker["step"] = int(fallback_step)
         return sorted(markers, key=lambda marker: (marker["step"], marker["resume_seq"]))
 
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
@@ -19685,6 +19689,7 @@ async def get_training_metrics_db(
                 "param_cumulative_drift_te2": [],
                 "param_cumulative_drift_ve": [],
                 "epoch_boundaries": [],
+                "epoch_context": None,
                 "resume_markers": _resume_markers_with_catalog_fallback([]),
             }
             if owns_metrics_db:
@@ -19799,20 +19804,16 @@ async def get_training_metrics_db(
             if is_valid_float(getattr(m, 'param_cumulative_drift_ve', None)):
                 param_cumulative_drift_ve_data.append({**point, "value": m.param_cumulative_drift_ve})
 
-        # Epoch boundaries (last recorded step of each epoch) and resume markers
-        # (first step of each resume_seq > 0), computed from ALL rows (not just the
-        # sampled subset) so the markers are accurate. The UI draws dotted vertical
-        # lines for epochs and a distinct marker for resume boundaries.
+        from core.training.epoch_timeline import epoch_timeline, read_dataset_resets
         epoch_rows = metrics_db.query(
-            TrainingMetrics.epoch, func.max(TrainingMetrics.step)
+            TrainingMetrics.resume_seq, TrainingMetrics.epoch,
+            func.min(TrainingMetrics.step), func.max(TrainingMetrics.step),
         ).filter(
             TrainingMetrics.run_id == run_id,
             TrainingMetrics.epoch.isnot(None),
-        ).group_by(TrainingMetrics.epoch).order_by(TrainingMetrics.epoch.asc()).all()
-        epoch_boundaries = [
-            {"epoch": int(e), "step": int(s)}
-            for e, s in epoch_rows if e is not None and s is not None
-        ]
+            TrainingMetrics.step <= (run.current_step if run.current_step is not None else max_step),
+        ).group_by(TrainingMetrics.resume_seq, TrainingMetrics.epoch).all()
+        timeline = epoch_timeline(epoch_rows, read_dataset_resets(run.output_dir))
 
         resume_rows = metrics_db.query(
             TrainingMetrics.resume_seq, func.min(TrainingMetrics.step)
@@ -19850,7 +19851,7 @@ async def get_training_metrics_db(
             "param_cumulative_drift_te1": param_cumulative_drift_te1_data,
             "param_cumulative_drift_te2": param_cumulative_drift_te2_data,
             "param_cumulative_drift_ve": param_cumulative_drift_ve_data,
-            "epoch_boundaries": epoch_boundaries,
+            **timeline,
             "resume_markers": resume_markers,
         }
         if owns_metrics_db:

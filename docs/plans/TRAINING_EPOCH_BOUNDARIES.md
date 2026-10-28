@@ -13,3 +13,7 @@
 ## Acceptance
 
 Current run evidence: local dataset epoch is 1 after a confirmed reset at step139399, not a completed traversal of all new data. The monitor must distinguish that meaning from the prior dataset segment. Counts and training schedule must remain unchanged.
+
+## Implementation
+
+Shared CPU timeline reconstruction, optional API metadata, segment-aware frontend merging and shared SVG markers are implemented. Verification and deployment boundary are recorded in [the audit](../audits/TRAINING_EPOCH_BOUNDARIES_2026_10_28.md). Production publication is intentionally pending a future authorized backend restart; run185 stays running.

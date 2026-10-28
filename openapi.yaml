@@ -9991,12 +9991,34 @@ paths:
           default: 1000
       responses:
         '200':
-          description: Sampled metric series
+          description: Sampled metric series. Epoch boundaries are completed transitions, including confirmed dataset resets; epoch_context distinguishes cumulative display epoch from the dataset-local configured budget.
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: true
+                properties:
+                  epoch_context:
+                    nullable: true
+                    type: object
+                    required: [display_epoch, dataset_epoch, dataset_segment, step]
+                    properties:
+                      display_epoch: {type: integer, minimum: 1}
+                      dataset_epoch: {type: integer, minimum: 1}
+                      dataset_segment: {type: integer, minimum: 1}
+                      step: {type: integer, minimum: 0}
+                  epoch_boundaries:
+                    type: array
+                    items:
+                      type: object
+                      required: [epoch, step]
+                      properties:
+                        epoch: {type: integer, minimum: 0, description: Zero-based ended display epoch}
+                        step: {type: integer, minimum: 0}
+                        display_epoch: {type: integer, minimum: 1}
+                        next_epoch: {type: integer, minimum: 1}
+                        segment: {type: integer, minimum: 1}
+                        kind: {type: string, enum: [epoch, dataset_reset]}
         '404':
           description: Training run not found
           content:

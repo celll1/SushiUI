@@ -139,3 +139,9 @@ MOSS online journals call the common priority stage before recording execution o
 Existing unsupported modalities remain refused. See
 [specification and limits](CONCEPT_HISTORY_PRIORITY.md) and
 [CPU audit](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md).
+
+Concept history follow-up: [bounded CUDA acceptance](../audits/CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md)
+passed official Anima native/hybrid direct steps and four tiny MOSS trainer continuation
+methods, including saved priority and NL membership. Implementation is merged to main;
+run185 remains stopped. Defaults stay off/legacy. Other official architectures,
+quality/convergence and whole-worker production acceptance are not implied.

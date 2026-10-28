@@ -125,18 +125,23 @@ captionの確認が必要。同じ正規化別名を異なるconceptへ割り当
 共有のconcept ordering対応15画像アーキテクチャに配線する。LTX、MiniMax-H3、ACE-Step、YuE2、
 VAE-only等は既存の拒否を維持する。各アーキテクチャのmethod・conditioning・cacheの制限も残る。
 
-## 検証と今後のGPU受け入れ
+## 検証とGPU受け入れ
 
-CPU結果・既存不具合の比較・source SHAは
-[CPU監査](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md)を参照。
-実データ画像・実生成例の閲覧やコミットは行っていない。
+先行[CPU監査](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md)の351件に加え、
+追加重点CPU91件と一括[GPU監査](../audits/CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md)を完了し、
+実装をmainへ統合した。run185はstep139399で停止holdを維持し、元設定・重み・momentsを変更しない。
+サーバー再起動とブラウザー受け入れは未実施。既定OFF／legacyを維持する。
 
-| 後続の一括GPU項目 | 確認内容 |
+| 項目 | 実証と境界 |
 | --- | --- |
-| Anima native／run185相当hybridの専用検証run | 方式off/onの追加CPU時間・host RAM・初期化時間・VRAMと有限更新。順序変更時の重み一致を要求しない。 |
-| 固定priority計画の保存→再開 | 同じ開始重み・全設定・GAS/MNT・named optimizerから同じsuffix、入力/RNGと更新結果を比較する。 |
-| 新epochでデータを追加する専用検証 | 旧履歴とoptimizer維持、新concept・観測passの少ない画像の順序、元の全データ復帰を確認する。 |
-| 必要な場合のMOSS online／packed | 公式重みでjournal再利用、オンライン画像の移動、学習・生成動作を一つの検証枠で確認する。 |
+| Anima native／run185 hybrid | 公式重み、合成512入力で共有計画が駆動する実学習・負荷を比較。prefill／DB／通常worker全体を含まない。 |
+| 固定priority保存→再開 | Anima hybridは942 named moments／CNN eps1e-10から同じsuffix・入力・loss・重み・momentsが一致。probe-only math attentionとstep seed固定。 |
+| MOSS Full／LoRA／ReLoRA／Control | 小型実CUDA trainerのcheckpoint／runtime／GAS・MNT再開で入力・ノイズ・重み・moments・露出がbitwise一致。公式MOSS重みの品質保証ではない。 |
+| 新epochのデータ追加 | CPUで旧履歴保持と新concept優先。実データの変更・本番復旧は行わない。 |
+| 他の構造・method・online／packed | 既存CPU証拠と拒否契約を維持。全公式重みの物理GPU受け入れには外挿しない。 |
 
-収束・画質改善は別の同一予算／複数seedの学習比較が必要で、このCPU受け入れでは承認しない。
-本作業はrun185の停止holdを維持し、GPU実行・サーバー再起動・main統合を行わない。
+優先段階は今回の小規模入力で約0.24～0.38ms、露出record約0.14～0.17ms。
+allocated差2MiB以内、reserved差最大32MiB。
+固定arm順序・異なる提示順の短い測定から速度優劣は判断しない。大規模履歴の定期JSON書込は
+別の負荷であり、全データ初期化の追加時間をこの数値で保証しない。
+収束・画質改善は同一予算／複数seedの別検証が必要。実データ画像・実生成例の閲覧やコミットは行わない。

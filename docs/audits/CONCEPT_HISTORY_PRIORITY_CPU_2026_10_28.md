@@ -1,6 +1,9 @@
 # Concept露出優先・自然言語照合 CPU監査
 
-2026-10-28。CPU実装・検証を完了。独立branchの受け入れであり、main／稼働backendへの適用と
+2026-10-28。以下はGPU検証前に確定したCPU受け入れ時点の記録。
+後続の[GPU監査・main統合](CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md)を参照。
+
+CPU実装・検証を完了。独立branchの受け入れであり、main／稼働backendへの適用と
 GPU・ブラウザー受け入れは未実施。run185はstep139399の停止holdを保持し、元のモデル・生成設定・
 params・sampleのread-only比較は不変だった。実データ画像は読まず、実生成例はコミットしない。
 

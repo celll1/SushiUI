@@ -1,6 +1,6 @@
 # Concept exposure priority and caption matching
 
-Status: implementation and CPU/frontend acceptance complete, 2026-10-28. Production training remains on owner hold.
+Status: implementation, CPU/frontend and bounded GPU acceptance complete; implementation merged to main, 2026-10-28. Production training remains stopped on owner hold.
 
 ## Purpose
 
@@ -72,3 +72,15 @@ classification while retaining the existing classifier and default plan digests.
   inspected or committed. Keep local paths and raw production evidence untracked.
 
 Implementation: [guide](../guides/CONCEPT_HISTORY_PRIORITY.md) and [CPU audit](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md).
+
+## Authorized grouped GPU follow-up (completed 2026-10-28)
+
+The subsequent owner request authorized one grouped CUDA window, safe main integration
+and deletion of the two measured completed frontend builds; it explicitly retained
+run185's stopped state. No production resume or server restart was performed.
+Official Anima native/hybrid direct training and four tiny real MOSS trainer methods
+passed the bounded matrix. Hybrid fixed-seed math-attention continuation and MOSS
+actual runtime/pending-gradient restoration have different, documented scopes.
+See the [GPU audit](../audits/CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md) for timings,
+VRAM, exact equivalence, source hashes and remaining quality/architecture boundaries.
+Shared CPU components and the individual MOSS journal ownership are unchanged.

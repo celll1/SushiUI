@@ -551,6 +551,9 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 [HF LFS実体保持・5000step再開監査](../audits/HF_LFS_RETENTION_2026_10_26.md) — 退役OID journal、明示実体削除、保持SHA保護、障害注入と本番復旧。
 
 - [Concept history priority and natural-language matching](CONCEPT_HISTORY_PRIORITY.md):
-  options, shared/individual ownership, continuation limits and queued GPU acceptance.
+  options, shared/individual ownership, continuation limits and bounded GPU acceptance.
 - [CPU audit](../audits/CONCEPT_HISTORY_PRIORITY_CPU_2026_10_28.md): synthetic training,
   online-journal correction, source hashes and CPU/frontend evidence.
+
+- [Concept history GPU acceptance](../audits/CONCEPT_HISTORY_PRIORITY_GPU_2026_10_28.md):
+  official Anima and tiny MOSS equivalence, overhead, safe main integration and retained production hold.

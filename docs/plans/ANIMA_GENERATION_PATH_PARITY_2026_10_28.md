@@ -38,4 +38,7 @@ FP32のまま、VAEはBF16。保存されないLLMAdapterのRoPE bufferの差を
 
 外部Qwen3誤解決を修正し、CPU/GPUの経路比較を完了。詳細と残るprompt条件の境界は
 [実装・監査仕様](../audits/ANIMA_GENERATION_COMPONENT_PARITY_2026_10_28.md)に記録。
-mainへの反映と本番backendの再起動は未実施。run185は停止を維持。
+承認後、TE修正`fdae36071`を最新mainへff-only統合し、専用APIでbackendを1回再起動した。
+同じcheckpoint・保存済み生成設定を保持し、実サーバーで正しいQwen3の選択と
+missing0/unexpected0を確認した。run185はstopped139399を維持。
+実生成例はコミットに含めていない。詳細は上記監査の「承認後のmain統合・本番公開」を参照。

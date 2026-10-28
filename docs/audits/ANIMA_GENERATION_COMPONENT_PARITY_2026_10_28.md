@@ -86,10 +86,31 @@ mainでも同じ`anima_spatial_boundaries`のlegacy/auto fresh-swap fixtureで�
 新規の失敗として隠さず、全件成功とは報告しない。compileとAPIの実importは成功し、
 CPU検証でCUDAは未初期化。ヘッダーの最終2ガードはGPUのtensor処理を変更せず、CPUで検証。
 
-run185のstart、stop、backend restart、main変更は行っていない。現在のmodel選択を保持。
+隔離調査フェーズではrun185のstart、stop、backend restart、main変更は行わず、model選択を保持した。
 GPUプロセス終了まで確認する。allocatorのプロセス内残量は約9MiB、reserved約22MiBで、
 モデル自体のGPU保持は終了。0と記録しない。
 
 実生成例、latent、prompt本文、生ログ、端末固有パスはコミットしない。これらは
 main checkoutのignored `local/anima-generation-output-parity/`と既存galleryに保持し、
 新規checkpointのコピーは作っていない。実データセット画像は開いていない。
+
+
+## 承認後のmain統合・本番公開
+
+ユーザー承認に基づき、TE修正`fdae3607161d08c81057ebc6812960b2b0965279`を
+最新mainへ競合なしのff-onlyで統合した。main上でも変更モジュールのcompileと
+APIの実importを行い、CUDA未初期化で成功した。
+
+専用`POST /api/v1/system/restart-backend`を1回実行し、再起動前と異なる
+listener PID・起動時刻で新backendへの置換を確認した。実サーバーのロードログで
+`qwen_3_06b_base.safetensors`の選択と`Qwen3 load: missing=0, unexpected=0`を
+確認し、モデルのロード完了を確認した。隔離probeの結果だけで本番ロードを代用していない。
+
+checkpointは同じ`step_139399.safetensors`、VAEは同じembedded bundleを維持。
+保存済み生成設定、生成・学習default、run185 params/sample、元YAML、モデル復元設定、
+登録directory設定、ownerのpackage hashは再起動前後で一致した。
+run185はstopped139399を維持し、startは送信していない。
+
+この公開確認では新たな生成を行っていない。実生成例・prompt本文・生ログ・端末固有パスは
+引き続きignored localだけに保持し、この追記も監査文書とsanitized JSONのみをコミットする。
+前段の限定的な品質証拠と、残るprompt条件・精度差の境界は変更しない。

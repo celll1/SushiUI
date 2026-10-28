@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import Select from "./Select";
 import { fetchVaes, VaeEntry } from "@/utils/api";
+import { isVaeCompatible } from "@/utils/vaeCompatibility";
+export { isVaeCompatible } from "@/utils/vaeCompatibility";
 
 interface VaeOverrideSelectorProps {
   value: string | null;
@@ -19,29 +21,9 @@ interface VaeOverrideSelectorProps {
   // isVaeCompatible below). Defaults to false (show everything) so existing
   // callers that don't pass loaded-model info are unaffected.
   compatibleOnly?: boolean;
-  // Loaded model's arch (modelInfo.type) and latent channel count, used only
-  // when compatibleOnly is true.
+  // Loaded model metadata drives filtering and selected-value warnings.
   loadedArch?: string | null;
   loadedLatentChannels?: number | null;
-}
-
-// A candidate is compatible when its latent_channels matches the loaded
-// model's latent_channels (the most reliable signal — a VAE with a different
-// channel count cannot decode the model's latents at all). If either side's
-// latent_channels is unknown, fall back to an arch-name match. If both
-// signals are unknown, don't hide the candidate (avoid false negatives).
-export function isVaeCompatible(
-  v: VaeEntry,
-  loadedLatentChannels: number | null | undefined,
-  loadedArch: string | null | undefined
-): boolean {
-  if (loadedLatentChannels != null && v.latent_channels != null) {
-    return v.latent_channels === loadedLatentChannels;
-  }
-  if (loadedArch && v.arch) {
-    return v.arch.toLowerCase() === loadedArch.toLowerCase();
-  }
-  return true;
 }
 
 export default function VaeOverrideSelector({
@@ -104,6 +86,7 @@ export default function VaeOverrideSelector({
   const selectedVisible = value
     ? visibleVaes.some((v) => v.path === value)
     : true;
+  const incompatible = !!selectedKnown && !isVaeCompatible(selectedKnown, loadedLatentChannels, loadedArch);
   const missing = !loading && !loadFailed && !!value && !selectedKnown;
   const hiddenByFilter = !loading && !!value && !!selectedKnown && !selectedVisible;
   // Candidate list unavailable while an override IS selected. Generation still
@@ -215,10 +198,10 @@ export default function VaeOverrideSelector({
           checked. Generation will still use the selected VAE.
         </p>
       )}
-      {hiddenByFilter && (
+      {!loading && incompatible && (
         <p className="text-xs text-yellow-400">
-          The selected VAE does not match the loaded model and is hidden by the
-          compatibility filter.
+          The selected VAE is incompatible with the loaded model. Clear the
+          override to use the model&apos;s VAE, or select a compatible VAE.
         </p>
       )}
       {/* An empty list after a FAILED fetch is not evidence that no VAE exists;

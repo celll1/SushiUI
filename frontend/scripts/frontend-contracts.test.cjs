@@ -1168,3 +1168,46 @@ test('Anima optimization options preserve omitted and explicit booleans in all i
     }
   }
 });
+
+
+test('PiD override checks both architecture and channels', () => {
+  const {isVaeCompatible,isPidDecoderPath}=load('utils/vaeCompatibility.ts');
+  const pid={kind:'pid_decoder',arch:'sdxl',latent_channels:4};
+  for(const [channels,arch,expected] of [[16,'anima',false],[4,'anima',false],[4,'sd15',false],
+    [16,'sdxl',false],[4,'sdxl',true],[4,'SDXL',true],[null,'sd15',false],
+    [16,null,false],[4,null,true],[null,null,true]]) {
+    assert.equal(isVaeCompatible(pid,channels,arch),expected,`${arch}/${channels}`);
+  }
+  assert(isVaeCompatible({kind:'autoencoder',arch:'sd15',latent_channels:4},4,'sdxl'));
+  assert(!isVaeCompatible({kind:'autoencoder',latent_channels:4},16,'anima'));
+  assert(isPidDecoderPath('C:\\models\\PiD_sdxl.pth'));
+  assert(!isPidDecoderPath('/models/PiD_sdxl/other.pth'));
+  assert(!isPidDecoderPath(null));
+});
+
+test('Selected overrides remain visible and clearable outside component tabs', () => {
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const compat=load('utils/vaeCompatibility.ts');
+  const Summary=load('components/common/GenerationOverrideSummary.tsx',{
+    'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/vaeCompatibility':compat,
+  }).default;
+  const changes=[];
+  const props={vaePath:'C:/models/PiD_sdxl.pth',textEncoderPath:'C:/models/encoder',
+    isPidDecoder:true,loadedArch:'anima',loadedLatentChannels:16,
+    onClearVae:()=>changes.push(['vae_path',null]),onClearTextEncoder:()=>changes.push(['text_encoder_path',null])};
+  let nodes=walk(Summary(props));
+  assert.equal(nodes.filter(n=>n.props?.role==='alert').length,1);
+  const buttons=nodes.filter(n=>n.type==='button');
+  buttons[0].props.onClick();buttons[1].props.onClick();
+  assert.deepEqual(changes,[['vae_path',null],['text_encoder_path',null]]);
+  nodes=walk(Summary({...props,loadedArch:'sdxl',loadedLatentChannels:4}));
+  assert.equal(nodes.filter(n=>n.props?.role==='alert').length,0);
+  nodes=walk(Summary({...props,isPidDecoder:false,disabled:true}));
+  assert.equal(nodes.filter(n=>n.props?.role==='alert').length,0);
+  assert(nodes.filter(n=>n.type==='button').every(n=>n.props.disabled));
+  assert.equal(Summary({...props,vaePath:null,textEncoderPath:null}),null);
+  const section=fs.readFileSync(path.join(sourceRoot,'components/common/ModelLoadSection.tsx'),'utf8');
+  assert(section.indexOf('<GenerationOverrideSummary')<section.indexOf('className="overflow-y-auto overscroll-contain pr-1"'));
+  assert(section.includes('selectedVae?.path === vaePath'));
+});

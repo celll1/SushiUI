@@ -5,6 +5,8 @@ import Card from "./Card";
 import ModelSelector from "./ModelSelector";
 import MiniMaxH3LoadOptionsGroup, { useMiniMaxH3LoadOptions } from "./MiniMaxH3LoadOptions";
 import VaeOverrideSelector from "./VaeOverrideSelector";
+import GenerationOverrideSummary from "./GenerationOverrideSummary";
+import { isPidDecoderPath } from "@/utils/vaeCompatibility";
 import QuantizedExportSection from "./QuantizedExportSection";
 import TextEncoderOverrideSelector from "./TextEncoderOverrideSelector";
 import Select from "./Select";
@@ -93,14 +95,18 @@ export default function ModelLoadSection({
   } = useModelComponents();
   const panelHeight = useResizablePanelHeight(`${storageKeyPrefix}_workspace_height`);
   const modelType = modelInfo?.type;
-  const [selectedVaeKind, setSelectedVaeKind] = useState<string | null>(null);
+  const [selectedVae, setSelectedVae] = useState<{ path: string | null; kind: string | null } | null>(null);
+  const handleVaeKindChange = useCallback((kind: string | null) => {
+    setSelectedVae({ path: vaePath, kind });
+  }, [vaePath]);
   const [activeTab, setActiveTab] = useState<ModelWorkspaceTab>("model");
   const [quantizationAvailable, setQuantizationAvailable] = useState(false);
   const [quantizationResolved, setQuantizationResolved] = useState(false);
   const [tabStateMounted, setTabStateMounted] = useState(false);
   const [modelLoadRevision, setModelLoadRevision] = useState(0);
   const [quantizationProbeEnabled, setQuantizationProbeEnabled] = useState(false);
-  const isPidDecoder = selectedVaeKind === "pid_decoder";
+  const isPidDecoder = (selectedVae?.path === vaePath && selectedVae?.kind === "pid_decoder")
+    || isPidDecoderPath(vaePath);
   // Which checkpoint ModelSelector's Load button would load, reported by it so
   // the load-time selectors below can list against the same base.
   const [selectedModelPath, setSelectedModelPath] = useState("");
@@ -200,7 +206,7 @@ export default function ModelLoadSection({
   const _vaeName = _basename(vaePath);
   // Recognize a PiD checkpoint from the path too, so its flags show in the
   // collapsed summary even before VaeOverrideSelector has mounted to report kind.
-  const _looksPid = isPidDecoder || (!!_vaeName && /^PiD_.*\.pth$/i.test(_vaeName));
+  const _looksPid = isPidDecoder;
   const overrideSummary: string[] = [];
   if (_vaeName) {
     let v = `VAE: ${_vaeName}`;
@@ -306,6 +312,17 @@ export default function ModelLoadSection({
           </button>
         )}
       </div>
+
+      <GenerationOverrideSummary
+        vaePath={vaePath}
+        textEncoderPath={textEncoderPath}
+        isPidDecoder={isPidDecoder}
+        loadedArch={loadedArch}
+        loadedLatentChannels={loadedLatentChannels}
+        disabled={modelLoading}
+        onClearVae={() => onVaePathChange(null)}
+        onClearTextEncoder={() => onTextEncoderChange(null)}
+      />
 
       <div
         className="overflow-y-auto overscroll-contain pr-1"
@@ -466,7 +483,7 @@ export default function ModelLoadSection({
               <VaeOverrideSelector
                 value={vaePath}
                 onChange={onVaePathChange}
-                onKindChange={setSelectedVaeKind}
+                onKindChange={handleVaeKindChange}
                 compatibleOnly={compatibleOnly}
                 loadedArch={loadedArch}
                 loadedLatentChannels={loadedLatentChannels}

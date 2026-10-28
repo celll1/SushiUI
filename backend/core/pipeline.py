@@ -498,6 +498,19 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # return nor the DiT-only fast path below may fire for it. The fast path
         # in particular recomputes both layouts without the override, so the
         # encoder would compare equal and the request would vanish silently.
+        from core.models.anima.discovery import is_anima_safetensors, detect_anima_split_layout
+        anima_te_selected = text_encoder_file or kwargs.get("text_encoder_path")
+        anima_split = detect_anima_split_layout(source) if os.path.isdir(source) else None
+        anima_source = is_anima_safetensors(anima_split["dit"] if anima_split else source)
+        if str(source).endswith(".safetensors.index.json"):
+            anima_source = ModelLoader.detect_model_type(source) == "anima"
+        anima_te_target = anima_te_selected
+        if anima_source:
+            from core.models.anima.te_source import resolve_declared
+            anima_te_target = resolve_declared(source, explicit=anima_te_selected)
+        anima_te_selection_changed = bool(anima_source and anima_te_target and
+            os.path.normcase(os.path.realpath(anima_te_target)) != os.path.normcase(os.path.realpath(
+                (self.anima_components or {}).get("paths", {}).get("text_encoder") or ".")))
         h3_te_selection_changed = self._minimax_h3_te_selection_differs(
             text_encoder_file, clip_projection_file)
         # Same reasoning as H3's own check, one architecture over: a different
@@ -514,6 +527,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         if (self.current_model == model_id and not force_reload
                 and not h3_te_selection_changed
                 and not music3_te_selection_changed
+                and not anima_te_selection_changed
                 and self.component_health != "degraded"):
             return
 
@@ -797,8 +811,11 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     self._fold_component_latent_identity(model_result, "anima"))
                 self._save_last_model(
                     source_type, source, pipeline_type,
+                    text_encoder_file=text_encoder_file,
                     text_encoder_path=kwargs.get("text_encoder_path"),
                     vae_path=kwargs.get("vae_path"))
+                self.current_model_info["text_encoder_reference"] = model_result.get("text_encoder_reference")
+                self.current_model_info["text_encoder_file"] = text_encoder_file or kwargs.get("text_encoder_path")
                 print("[Pipeline] Anima model loaded successfully")
                 return
 

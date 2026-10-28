@@ -4957,21 +4957,17 @@ paths:
                 text_encoder_file:
                   type: string
                   nullable: true
-                  description: "Absolute path to the `.safetensors` or `.gguf` text encoder to\nbuild, inside this model's\
-                    \ tree. Implemented for two\narchitectures, each with its own default and its own set of\nloadable files:\n\
-                    \n- **MiniMax-H3**: omitted/null uses the loader's own preference\n  order — which never auto-selects\
-                    \ a small stand-in Qwen3-VL\n  (converted or GGUF), so reaching one takes this field. List\n  the choices\
-                    \ with `GET /models/minimax-h3/text-encoders`. Pairs\n  with `clip_projection_file` below.\n- **MiniMax\
-                    \ Music 3**: omitted/null builds the language model +\n  RVQ depth decoder from `official/language_model`,\
-                    \ unchanged\n  from every load that does not set this field. A named file is\n  detected by its own content\
-                    \ (safetensors vs. GGUF, pruned vs.\n  non-pruned vocabulary, Q8_0-packed vs. dense) and routed to the\n\
-                    \  matching one of this architecture's four text-encoder\n  builders — not by filename. `clip_projection_file`\
-                    \ has no\n  meaning for this architecture and is refused if sent. There is\n  no discovery endpoint for\
-                    \ these files (unlike MiniMax-H3's\n  `GET /models/minimax-h3/text-encoders`, which is H3-only): a\n \
-                    \ caller must already know the path, e.g.\n  `<root>/text_encoders/minimax_music3_text_encoder_pruned_Q8_0.gguf`.\n\
-                    \  A bad path or a file this loader cannot route is answered with\n  a 400 naming the reason, before anything\
-                    \ already loaded is torn\n  down.\n\nSent for any other architecture, the request is refused rather\n\
-                    than silently ignored.\n"
+                  description: >-
+                    Explicit local text encoder. Anima accepts a compatible Qwen3-0.6B
+                    safetensors file or complete local HF directory. Omitted/null first
+                    resolves the checkpoint's recorded SHA-256 from local component stores,
+                    configured models and existing HF cache; an unavailable identity returns
+                    HTTP 400 and requires explicit selection. An explicit compatible
+                    replacement is deliberate and is persisted in local model-load settings;
+                    its local path is never exported in checkpoint provenance.
+                    MiniMax-H3 accepts its encoder file paired with clip_projection_file.
+                    MiniMax Music 3 accepts its language-model/RVQ decoder file.
+                    Other architectures refuse this field. No new default is introduced.
                   example: <MODEL_ROOT>/minimax_h3/text_encoders/qwen3vl_4b_heretic_tap24_bf16.safetensors
                 clip_projection_file:
                   type: string
@@ -29642,6 +29638,52 @@ components:
         limit:
           type: integer
           description: Echo of the requested `limit`.
+    PortableTextEncoderReference:
+      type: object
+      additionalProperties: false
+      required: [schema_version, component, te_type, format, sha256, size]
+      description: >-
+        Checkpoint-safe exact artifact identity. No local paths or credentials.
+        Repository source is optional when public origin is unknown; it never
+        authorizes a download. Directories hash a deterministic file manifest.
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        component:
+          type: string
+          enum: [text_encoder]
+        te_type:
+          type: string
+          pattern: '^[a-z0-9][a-z0-9_.-]{0,63}$'
+          example: qwen3_06b
+        format:
+          type: string
+          enum: [single_file, hf_directory]
+        sha256:
+          type: string
+          pattern: '^[0-9a-f]{64}$'
+          example: cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba
+        size:
+          type: integer
+          minimum: 1
+          example: 1192135096
+        source:
+          type: object
+          additionalProperties: false
+          required: [repo_id, revision, path]
+          properties:
+            repo_id:
+              type: string
+              example: circlestone-labs/Anima
+            revision:
+              type: string
+              pattern: '^[0-9a-f]{40}$'
+              example: e26179e4b23bcb3a9e91b4ad2961a76ab9644d43
+            path:
+              type: string
+              description: Repository-relative component path; empty for a repository root directory.
+              example: split_files/text_encoders/qwen_3_06b_base.safetensors
     ModelInfo:
       type: object
       properties:
@@ -29976,14 +30018,18 @@ components:
 
             '
           example: 32
+        text_encoder_reference:
+          nullable: true
+          allOf:
+          - $ref: '#/components/schemas/PortableTextEncoderReference'
+          description: Anima's verified portable identity of the actually loaded external text encoder.
         text_encoder_file:
           type: string
           nullable: true
-          description: 'MiniMax-H3 only: basename of the text encoder the conditioning is
-
-            produced by.
-
-            '
+          description: >-
+            MiniMax-H3 reports its encoder basename. Anima reports the explicit
+            local file/directory selection, or null for automatic checkpoint-identity
+            resolution. This owner-local API field is not exported into checkpoints.
           example: qwen3vl_4b_heretic_tap24_bf16.safetensors
         clip_projection_file:
           type: string

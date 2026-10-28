@@ -2386,7 +2386,8 @@ class ModelLoader:
         # Anima (DiT + Qwen3 + Qwen-Image VAE)
         if model_type == "anima":
             print(f"[ModelLoader] Loading as Anima (Cosmos-Predict2 DiT)")
-            return ModelLoader.load_anima_from_files(file_path, device, torch.bfloat16)
+            return ModelLoader.load_anima_from_files(file_path, device, torch.bfloat16,
+                                                     text_encoder_path=text_encoder_file)
 
         # Lens single-file (full-FT net.* DiT; TE/VAE/tokenizer resolved from dirs)
         if model_type == "lens":
@@ -2879,7 +2880,8 @@ class ModelLoader:
         # Anima split-files directory layout
         if model_type == "anima":
             print(f"[ModelLoader] Loading as Anima (split-files layout)")
-            return ModelLoader.load_anima_from_files(model_path, device, torch.bfloat16)
+            return ModelLoader.load_anima_from_files(model_path, device, torch.bfloat16,
+                                                     text_encoder_path=text_encoder_file)
 
         # Lens (microsoft/Lens) diffusers directory
         if model_type == "lens":
@@ -3118,11 +3120,11 @@ class ModelLoader:
         second refusal naming the one this function already knew about.
         """
         invalid: List[tuple] = []
-        if text_encoder_file is not None and model_type not in ("minimax_h3", "minimax_music3"):
+        if text_encoder_file is not None and model_type not in ("minimax_h3", "minimax_music3", "anima"):
             invalid.append((
                 "text_encoder_file",
                 "selects the text encoder built at load time and is implemented for minimax_h3 "
-                "and minimax_music3 only",
+                "minimax_music3 and anima only",
             ))
         if clip_projection_file is not None and model_type != "minimax_h3":
             invalid.append((
@@ -3174,7 +3176,7 @@ class ModelLoader:
                 source,
                 device,
                 torch.bfloat16,
-                text_encoder_path=kwargs.get("text_encoder_path"),
+                text_encoder_path=text_encoder_file or kwargs.get("text_encoder_path"),
                 vae_path=kwargs.get("vae_path"),
             )
         if source_type == "safetensors" or source_type == "gguf":
@@ -3250,8 +3252,7 @@ class ModelLoader:
                     f"Anima split layout expected at {path} but no DiT safetensors found."
                 )
             dit_path = split["dit"]
-            if text_encoder_path is None:
-                text_encoder_path = split.get("text_encoder")
+            companion_path = companion_path or path
             if vae_path is None:
                 vae_path = split.get("vae")
 
@@ -3284,6 +3285,7 @@ class ModelLoader:
             vae_dtype=torch_dtype,
             companion_path=companion_path,
         )
+        components["text_encoder_explicit"] = explicit_text_encoder
         components["text_encoder_origin"] = (
             "selected_external" if explicit_text_encoder else "architecture_default"
         )

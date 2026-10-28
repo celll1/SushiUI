@@ -16,7 +16,11 @@ Resolution precedence (``resolve_te_dir``) — identical shape to
   3. the model's own ``te/`` subfolder (``model_own_te``)
   4. the existing Hugging Face hub cache (offline probe)
   5. the shared store ``<models_dir>/text_encoders/<store_subdir>`` (if populated)
-  6. Hugging Face Hub download INTO the shared store (so it is fetched once)
+  6. borrow an exact pinned-default component from configured model directories
+  7. pinned Hugging Face download INTO the shared store, one weight representation
+
+Automatic cache/store/borrow paths verify public file digests through the local
+component index. Explicit/env/model-owned sources remain deliberate selections.
 
 Never moves or deletes existing local files; the store is opportunistic.
 """
@@ -25,6 +29,7 @@ from __future__ import annotations
 
 import os
 from typing import Dict, Optional
+from .te_public_assets import GEMMA_FILES, GEMMA_REVISION
 
 
 # te_type -> registry entry.
@@ -44,6 +49,9 @@ TE_REGISTRY: Dict[str, Dict] = {
         # which is gated) — same weights, byte-identical embeddings, redistributable.
         "default_repo": "Efficient-Large-Model/gemma-2-2b-it",
         "license": "Gemma Terms",
+        "config_identity": {"model_type": "gemma2", "hidden_size": 2304, "vocab_size": 256000},
+        "revision": GEMMA_REVISION,
+        "public_files": GEMMA_FILES,
     },
 }
 
@@ -66,10 +74,11 @@ def _has_te_dir(directory: Optional[str]) -> bool:
     """True when ``directory`` holds a loadable text encoder (config + weights)."""
     if not _has_te_config(directory):
         return False
-    return any(
-        name.endswith((".safetensors", ".bin"))
-        for name in os.listdir(directory)
-    )
+    from .component_identity import directory_files
+    try:
+        return bool(directory_files(directory))
+    except (OSError, ValueError):
+        return False
 
 
 def store_dir_for(te_type: str) -> Optional[str]:
@@ -81,9 +90,6 @@ def store_dir_for(te_type: str) -> Optional[str]:
         return None
     entry = TE_REGISTRY[te_type]
     return os.path.join(models_dir, "text_encoders", entry["store_subdir"])
-
-
-_ALLOW_PATTERNS = ["*.json", "*.safetensors", "*.bin", "*.model"]
 
 
 def _cache_repo_id_candidates(repo_id: str) -> list:
@@ -116,12 +122,13 @@ def _probe_hf_cache(te_type: str) -> Optional[str]:
             from huggingface_hub import snapshot_download
             snapshot_root = snapshot_download(
                 repo_id,
-                allow_patterns=_ALLOW_PATTERNS,
+                revision=entry["revision"],
+                allow_patterns=list(entry["public_files"]),
                 local_files_only=True,
             )
         except Exception:
             continue
-        if _has_te_dir(snapshot_root):
+        if _matches_default(snapshot_root, te_type):
             print(f"[TEStore] Reusing {te_type} text encoder from HF hub cache: {snapshot_root}")
             return snapshot_root
     inner = _scan_cached_snapshots(te_type)
@@ -145,7 +152,7 @@ def _scan_cached_snapshots(te_type: str) -> Optional[str]:
             continue
         for snap in sorted(os.listdir(snap_root)):
             inner = os.path.join(snap_root, snap)
-            if _has_te_dir(inner):
+            if _matches_default(inner, te_type):
                 return inner
     return None
 
@@ -166,7 +173,10 @@ def _download_into_store(te_type: str) -> Optional[str]:
     store_root = os.path.join(models_dir, "text_encoders", entry["store_subdir"])
 
     if _has_te_dir(store_root):
-        return store_root
+        if _matches_default(store_root, te_type):
+            return store_root
+        print(f"[TEStore] Existing {te_type} store differs from the pinned default; preserving it. Select it explicitly if intended.")
+        return None
 
     try:
         from huggingface_hub import snapshot_download
@@ -178,11 +188,61 @@ def _download_into_store(te_type: str) -> Optional[str]:
     print(f"[TEStore] Downloading {te_type} text encoder ({entry['default_repo']}, "
           f"{entry['license']}) into shared store: {store_root}")
     try:
-        snapshot_download(entry["default_repo"], allow_patterns=_ALLOW_PATTERNS, local_dir=store_root)
+        snapshot_download(entry["default_repo"], revision=entry["revision"],
+                          allow_patterns=list(entry["public_files"]), local_dir=store_root)
     except Exception as e:
         print(f"[TEStore] Download failed for {te_type} text encoder: {e}. Falling back to null-caption.")
         return None
-    return store_root if _has_te_dir(store_root) else None
+    return store_root if _matches_default(store_root, te_type) else None
+
+
+def _matches_default(directory, te_type, index=None):
+    import json
+    from pathlib import Path
+    from .component_identity import ComponentIndex
+    if not _has_te_dir(directory):
+        return False
+    entry = TE_REGISTRY[te_type]
+    try:
+        config = json.loads((Path(directory) / "config.json").read_text(encoding="utf-8"))
+        if not all(config.get(key) == value for key, value in entry["config_identity"].items()):
+            return False
+        if any(not (Path(directory) / name).is_file() or
+               (Path(directory) / name).stat().st_size != facts[0]
+               for name, facts in entry["public_files"].items()):
+            return False
+        index = index or ComponentIndex()
+        return all(index.file_digest(Path(directory) / name, facts[1]) == facts[2]
+                   for name, facts in entry["public_files"].items())
+    except (OSError, ValueError):
+        return False
+
+
+def _borrow_configured(te_type):
+    from pathlib import Path
+    from .model_root import configured_model_roots
+    from .component_identity import ComponentIndex
+    index = ComponentIndex()
+    entry = TE_REGISTRY[te_type]
+    candidates = index.candidates(te_type)
+    for root in configured_model_roots():
+        base = Path(root)
+        roots = [base]
+        if base.is_dir():
+            roots.extend(item for item in base.iterdir() if item.is_dir())
+        for parent in roots:
+            candidates.extend(str(parent / suffix) for suffix in
+                ("", "text_encoder", "te", "text_encoders/" + entry["store_subdir"], entry["store_subdir"]))
+    for candidate in dict.fromkeys(candidates):
+        try:
+            if not _matches_default(candidate, te_type, index):
+                continue
+            index.describe(candidate, te_type)
+        except (OSError, ValueError):
+            continue
+        print(f"[TEStore] Borrowing existing {te_type} text encoder: {candidate}")
+        return candidate
+    return None
 
 
 def resolve_te_dir(
@@ -226,10 +286,14 @@ def resolve_te_dir(
     # 5. shared store (already populated) — require config + weights so a partial
     #    download (config.json only) doesn't permanently short-circuit the retry.
     store_inner = store_dir_for(te_type)
-    if _has_te_dir(store_inner):
+    if _matches_default(store_inner, te_type):
         return store_inner
 
-    # 6. download into the shared store
+    borrowed = _borrow_configured(te_type)
+    if borrowed:
+        return borrowed
+
+    # 6. download only after local model/store/cache reuse was exhausted.
     if download:
         return _download_into_store(te_type)
     return None

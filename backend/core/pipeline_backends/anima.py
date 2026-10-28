@@ -254,6 +254,9 @@ class AnimaMixin:
         self._anima_lora_missing: List[str] = []
         files = self._anima_lora_session.parse(lora_configs)
         from core.adapters import AdapterIncompatible
+        from core.models.anima.te_source import validate_adapter_references
+        validate_adapter_references(files, self.anima_components.get("text_encoder_reference"),
+                                    explicit=bool(self.anima_components.get("text_encoder_explicit")))
         from core.rewiring.adapters import resolve_adapter_topology, HybridPayloadTransaction
         from core.models.anima.residual_unet import restore_topology, validate_topology_identity
         model = self.anima_components["transformer"]

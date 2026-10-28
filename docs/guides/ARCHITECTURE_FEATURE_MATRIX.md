@@ -128,3 +128,11 @@ restart speed, memory and actual-update equivalence before adoption.
 [2026-10-26 GPU監査](../audits/PREFILL_RESTORE_HF_GPU_2026_10_26.md)にprefillの反復比較、計画のcold/warm復元、独立backward上限の未成立と決定的対照、共有/個別Hub保存と本番復旧を記録する。Animaの実証を全公式architectureへ外挿しない。
 
 FLUX.2 and Z-Image generation/training previews share config-preserving flow schedule utilities, while model-specific mu/calibration remain native. CPU142 and fixed10 tiny CUDA cases pass; Z preview is accepted only with FP32-owned weights. Official-weight quality and BF16-owned Z updates remain unaccepted. See [flow sampling schedules](FLOW_SAMPLING_SCHEDULES.md).
+
+
+Anima Full/LoRA/ReLoRA checkpoints record their external TE's
+[portable identity](PORTABLE_TE_PROVENANCE.md); generation/resume prefer exact
+local content and require explicit selection when unavailable. This has CPU,
+frontend-build and real-file hash evidence, not production publication or GPU
+generation acceptance. The common index is reusable; other training handlers have
+not all migrated to this reference contract.

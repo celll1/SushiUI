@@ -181,6 +181,8 @@ class AnimaLoRAAdapter(BaseLoRAAdapter):
         }
         from core.models.anima.residual_unet import model_topology_metadata
         metadata.update(model_topology_metadata(self.trainer.transformer))
+        from core.models.anima.te_source import export_metadata
+        metadata.update(export_metadata(self.trainer))
         return metadata
 
 
@@ -454,6 +456,8 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
                 raise
             print(f"[AnimaFullParameterAdapter] component metadata skipped: {_e}")
 
+        from core.models.anima.te_source import export_metadata
+        metadata.update(export_metadata(trainer))
         print(f"[AnimaFullParameterAdapter] Saving to {output_path}...")
         from core.models.common.single_file_format import save_single_file_state
         output_path=Path(save_single_file_state(combined,metadata,str(output_path)))

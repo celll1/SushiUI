@@ -10414,8 +10414,9 @@ async def load_model(
     MiniMax-H3 (paired with ``clip_projection_file``, the trained projection
     to go with it -- see ``GET /models/minimax-h3/text-encoders``) or for
     MiniMax Music 3 (the language model + RVQ depth decoder source; no
-    projection concept, so ``clip_projection_file`` is refused for it). Sent
-    for any other architecture, either field is refused rather than silently
+    projection concept, so ``clip_projection_file`` is refused for it).
+    Anima accepts an explicit Qwen3 file/directory through ``text_encoder_file``.
+    For other architectures, either field is refused rather than silently
     ignored. Neither field needs ``force``: naming an encoder other than the
     loaded one reloads by itself.
 
@@ -10475,6 +10476,9 @@ async def load_model(
         # The test is the refusal TYPE, not "the request named an overlay": a
         # plain ValueError raised while merging is a fault to debug with the
         # traceback above, not a 400 telling the caller their request was bad.
+        from core.models.common.component_identity import ComponentResolutionError
+        if isinstance(e, ComponentResolutionError):
+            raise HTTPException(status_code=400, detail=str(e)) from e
         from core.models.minimax_h3.hybrid_spec import MiniMaxH3HybridRefusal
         if isinstance(e, MiniMaxH3HybridRefusal):
             raise HTTPException(status_code=400, detail=str(e)) from e

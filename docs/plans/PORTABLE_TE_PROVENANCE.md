@@ -72,3 +72,16 @@ https://huggingface.co/circlestone-labs/Anima/blob/e26179e4b23bcb3a9e91b4ad2961a
 
 Published SHA-256: `cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba`.
 The checksum identifies that artifact, not arbitrary Qwen3-compatible encoders.
+
+
+## Implemented outcome
+
+Implemented portable Anima Full/LoRA/ReLoRA references, exact local/HF-cache
+reuse, explicit owner recovery before teardown, load-time API/UI selection,
+checkpoint continuation and pinned-default shared TE borrowing. Gemma acquisition
+now selects one sharded representation instead of downloading its monolithic
+duplicate too. CPU, frontend and real-file hash evidence are recorded in
+[the audit](../audits/PORTABLE_TE_PROVENANCE_2026_10_28.md) and
+[implementation specification](../guides/PORTABLE_TE_PROVENANCE.md).
+run185 remains stopped. Existing checkpoints, main and the serving backend are
+unchanged; actual generated examples are excluded from Git.

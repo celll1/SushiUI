@@ -17932,11 +17932,21 @@ class BaseTrainer(ABC):
             _concept_changed = (_saved_plan.get("version") != concept_config.plan_version
                                 or _saved_plan.get("config_hash") != concept_config.fingerprint())
             _saved_count = _saved_plan.get("batch_count")
-            # A completed epoch has no cursor to transplant into the new plan.
+            _saved_dataset = resume_training_state.get("dataset_fingerprint")
+            _transition_dataset_changed = bool(_saved_dataset) and self._check_dataset_fingerprint_changed(
+                _saved_dataset, self._dataset_fingerprint)
+            _dataset_config_boundary = (
+                _transition_dataset_changed and not _moss_online_concept and not concept_config.packed
+                and _saved_plan.get("version") in (1, 2)
+                and getattr(self, "_pending_training_runtime", None) is None
+                and type(_saved_count) is int
+                and type(resume_training_state.get("batch_idx")) is int
+                and 0 <= resume_training_state["batch_idx"] <= _saved_count)
+            # A proven dataset change can discard its old cursor at a clean update seam.
             if (_concept_changed and resume_dataset_change_policy == "existing"
                     and _saved_plan.get("version") in (1, 2, 3)
                     and type(_saved_count) is int and _saved_count > 0
-                    and resume_training_state.get("batch_idx") == _saved_count
+                    and (resume_training_state.get("batch_idx") == _saved_count or _dataset_config_boundary)
                     and resume_training_state.get("batches_per_epoch") == _saved_count
                     and type(resume_training_state.get("epoch")) is int
                     and resume_training_state["epoch"] >= 0
@@ -17947,16 +17957,14 @@ class BaseTrainer(ABC):
                     and not resume_training_state.get("occurrence_gradients")
                     and self.crop_planner is None):
                 _concept_epoch_transition = True
-                _transition_dataset_changed = self._check_dataset_fingerprint_changed(
-                    resume_training_state.get("dataset_fingerprint"), self._dataset_fingerprint)
                 start_epoch = (0 if _transition_dataset_changed
                                else resume_training_state["epoch"] + 1)
                 resume_batch_idx = 0
                 if _transition_dataset_changed:
                     self._resume_structure_changed = True
-                    print(f"{self.log_prefix} Dataset changed with concept settings at a completed epoch; "
+                    print(f"{self.log_prefix} Dataset changed with concept settings at a clean update seam; "
                           "existing policy restarts dataset epoch bookkeeping at epoch 1.")
-                print(f"{self.log_prefix} Concept settings changed at a completed epoch; "
+                print(f"{self.log_prefix} Concept settings changed at a verified fresh epoch boundary; "
                       f"starting epoch {start_epoch + 1} with the new plan, keeping step {global_step} and optimizer.")
         if _ledger_resume and resume_from_checkpoint:
             if (global_step > 0 and resume_training_state is None) or (
@@ -18969,8 +18977,19 @@ class BaseTrainer(ABC):
                     if (resume_training_state is not None and epoch == start_epoch
                             and concept_config.exposure_priority != "off" and _priority_saved is None):
                         raise ValueError("Cannot resume concept exposure priority without its epoch decision")
-                    concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved)
+                    _priority_started = time.perf_counter()
+                    with startup_stage("concept_exposure_priority"):
+                        concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved)
                     batches = concept_plan.batches
+                    if concept_config.exposure_priority != "off":
+                        _priority_order = concept_plan.exposure_priority["permutation"]
+                        print(f"{self.log_prefix} [ConceptPriority] mode={concept_config.exposure_priority} "
+                              f"batches={len(batches)} moved={sum(i != j for i, j in enumerate(_priority_order))} "
+                              f"wall_s={time.perf_counter() - _priority_started:.6f} "
+                              f"history_start={self._concept_exposure.item_history_start_step} "
+                              f"natural_language={concept_config.match_natural_language} "
+                              f"caption_mode={concept_config.caption_match_mode} "
+                              f"auto_discover={concept_config.caption_auto_discover}")
                 if self._concept_exposure is not None:
                     from collections import Counter
                     from core.training.concept_exposure import item_key

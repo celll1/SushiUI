@@ -232,3 +232,48 @@ def test_boundary_restores_saved_random_state_before_later_local_import(tmp_path
         assert random.getstate() == saved
     finally:
         random.setstate(previous)
+
+
+def changed_recipe_context(tmp_path):
+    scope = boundary_context(tmp_path)
+    scope["resume_training_state"]["batch_idx"] = 12
+    scope["resume_batch_idx"] = 12
+    scope["self"]._dataset_fingerprint = {"image_paths_hash": "added-items"}
+    scope["resume_training_state"]["concept_exposure"] = {
+        "mode": "concept", "counts": {"hero": 73}, "last_step": {"hero": 115}}
+    scope["concept_config"].exposure_priority = "least_mean"
+    scope["concept_config"].category = "character"
+    return scope
+
+
+def test_dataset_addition_can_activate_concepts_at_clean_update_seam(guard, tmp_path):
+    scope = changed_recipe_context(tmp_path)
+    optimizer = scope["self"].optimizer
+    exec(guard, scope)
+    assert scope["resume_training_state"] is None
+    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
+    assert scope["global_step"] == 116 and scope["self"].optimizer is optimizer
+    assert scope["self"]._resume_structure_changed
+    tracker = scope["self"]._concept_exposure
+    assert tracker.counts["hero"] == 73 and tracker.item_history_start_step == 116
+    assert scope["self"]._concept_order_seed == 123
+
+
+@pytest.mark.parametrize("damage", ["unchanged", "strict", "gas", "mnt", "gradients", "ledger",
+                                    "online", "runtime", "packed", "unknown", "missing_fp", "bad_cursor"])
+def test_changed_dataset_recipe_never_bypasses_continuation_ownership(guard, tmp_path, damage):
+    scope = changed_recipe_context(tmp_path)
+    if damage == "unchanged":
+        scope["self"]._dataset_fingerprint = scope["resume_training_state"]["dataset_fingerprint"]
+    elif damage == "strict":scope["resume_dataset_change_policy"] = "strict"
+    elif damage == "gas":scope["gradient_accumulation_steps"] = 2
+    elif damage == "mnt":scope["multi_noise_timesteps"] = 2
+    elif damage == "gradients":scope["resume_training_state"]["occurrence_gradients"] = {"pending": True}
+    elif damage == "ledger":scope["resume_training_state"]["resume_batch_plan"] = {"version": 1}
+    elif damage == "online":scope["_moss_online_concept"] = True
+    elif damage == "runtime":scope["self"]._pending_training_runtime = {"pending": True}
+    elif damage == "packed":scope["resume_training_state"]["concept_batch_plan"]["version"] = 3
+    elif damage == "unknown":scope["resume_training_state"]["concept_batch_plan"]["version"] = 99
+    elif damage == "missing_fp":scope["resume_training_state"].pop("dataset_fingerprint")
+    else:scope["resume_training_state"]["batch_idx"] = 25
+    with pytest.raises(ValueError):exec(guard, scope)

@@ -83,6 +83,14 @@ optimizer・露出履歴を保持する。`strict` は変更を拒否する。�
 MOSS onlineの保存済みepochは元のsourceと不変journalの一致も必要で、実行中の入力変更を
 新たに許可するものではない。
 
+データ追加とオプション有効化を同時に行う `existing` 再開は、保存fingerprintから画像集合の
+変更を証明できる場合だけ、新epochへ移行できる。通常の非packed plan v1/v2で、保存・現在の
+GASが1、MNT一致、正常なcursor、pending勾配・runtime・ledger・online journal・cropなしが必要。
+global step・optimizer・既存concept履歴とseedを保持し、旧cursor/permutationを新計画へ移さない。
+同じデータのepoch途中、strict、複雑な継続所有の変更は従来どおり拒否する。
+優先適用時のmode・移動batch数・履歴開始step・NL設定・CPU時間は `[ConceptPriority]` に記録する。
+
+
 `rebase_remaining` と優先順序の併用、および `tail_packing_resume_policy: remaining` による
 途中packing移行と優先順序の併用は明示拒否する。完了済みprefixの保持を別の計画台帳が所有する
 ため、epoch全体のpermutationと同時に変更する継続証拠をまだ実装していない。

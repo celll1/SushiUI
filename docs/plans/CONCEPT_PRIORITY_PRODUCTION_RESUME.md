@@ -31,3 +31,10 @@ source weights and named optimizer moments. Do not edit the original checkpoint.
 Shared admission stays in BaseTrainer with existing fingerprint/optimizer ownership;
 no Anima-only bypass or checkpoint metadata rewrite. MOSS immutable journal owners
 keep their own continuation proof and are excluded from the new mid-epoch transition.
+
+Real metadata audit found a script-aware collision between automatically discovered
+canonical names differing by dash/space. Keep its ambiguity refusal; do not merge
+identities. For this production activation choose indexed word matching plus automatic
+discovery, which retains case/width/underscore normalization. The physical GPU and
+CPU evidence still apply within their documented scopes. Record priority stage timing
+and mode in production logs without raw captions or dataset paths in tracked docs.

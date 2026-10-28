@@ -1,5 +1,7 @@
 # Anima Generate mixed compute — 2026-10-28
 
+Follow-up: Spectrum was outside the original combination matrix. Its autocast numerical regression and correction are recorded in [Spectrum precision](SPECTRUM_AUTOCAST_PRECISION_2026_10_28.md).
+
 The owner's Generate request already had `vae_path=None`, so the preceding PiD
 selection problem was resolved. The next failure occurred in the LLMAdapter
 cross-attention `k_proj`: BF16 Qwen embeddings met FP32-owned Linear weights.

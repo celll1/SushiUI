@@ -206,20 +206,22 @@ class SpectrumForecaster:
         if K == 0:
             self._coeffs = None
             return
-        device = self._device
-        M1 = min(self.num_basis, K)   # can't fit more basis than samples
-        taus = [self._window_tau(s) for s in self._steps]
-        Phi = torch.stack([_cheb_row(tau, M1, device, torch.float32) for tau in taus], dim=0)  # [K, M1]
-        H = torch.stack(self._H, dim=0).float()  # [K, F] (cast to fp32 for the fit)
-        # Ridge close-form: C = (ΦᵀΦ + λI)^-1 Φᵀ H, via Cholesky-backed solve.
-        A = Phi.transpose(0, 1) @ Phi                       # [M1, M1]
-        A = A + self.lam * torch.eye(M1, device=device, dtype=A.dtype)
-        B = Phi.transpose(0, 1) @ H                          # [M1, F]
-        try:
-            self._coeffs = torch.linalg.solve(A, B)          # [M1, F]
-        except Exception:
-            self._coeffs = torch.linalg.lstsq(A, B).solution
-        self._cur_basis = M1
+        # Autocast also lowers FP32 matrix products before the solver.
+        with torch.autocast(device_type=self._device.type, enabled=False):
+            device = self._device
+            M1 = min(self.num_basis, K)   # can't fit more basis than samples
+            taus = [self._window_tau(s) for s in self._steps]
+            Phi = torch.stack([_cheb_row(tau, M1, device, torch.float32) for tau in taus], dim=0)  # [K, M1]
+            H = torch.stack(self._H, dim=0).float()  # [K, F] (cast to fp32 for the fit)
+            # Ridge close-form: C = (ΦᵀΦ + λI)^-1 Φᵀ H, via Cholesky-backed solve.
+            A = Phi.transpose(0, 1) @ Phi                       # [M1, M1]
+            A = A + self.lam * torch.eye(M1, device=device, dtype=A.dtype)
+            B = Phi.transpose(0, 1) @ H                          # [M1, F]
+            try:
+                self._coeffs = torch.linalg.solve(A, B)          # [M1, F]
+            except Exception:
+                self._coeffs = torch.linalg.lstsq(A, B).solution
+            self._cur_basis = M1
 
     def _linear_extrap(self, step_idx: int) -> torch.Tensor:
         """Linear extrapolation from the two most recent anchors (stabilizer)."""
@@ -236,44 +238,45 @@ class SpectrumForecaster:
         """Forecast the denoiser output at a skipped step (Eq.14), mixed with linear."""
         if self._coeffs is None:
             raise RuntimeError("SpectrumForecaster.forecast called before any record()")
-        point = step_idx if coordinate is None else float(coordinate)
-        tau = self._window_tau(point)
-        phi = _cheb_row(tau, self._cur_basis, self._device, torch.float32)  # [M1]
-        cheb = phi @ self._coeffs                                           # [F] float32
-        # OPT-IN per-step decay of the spectral mix weight. When w_decay > 0 the Chebyshev
-        # term (an extrapolation at tau>1) is damped toward the stable linear extrapolation
-        # over the course of sampling. w_decay == 0 (default) => w_eff == w, reproducing the
-        # original bit-identical w-mix below.
-        if self.w_decay > 0:
-            frac = step_idx / max(1, self.num_steps - 1)
-            w_eff = self.w * (1.0 - frac) ** self.w_decay
-        else:
-            w_eff = self.w
-        if w_eff >= 0.999:
-            out = cheb
-        else:
-            lin = self._linear_extrap(point)
-            out = w_eff * cheb + (1.0 - w_eff) * lin
-        # OPT-IN delta-cap (trajectory speed limiter). Bounds how far the forecast may
-        # ADVANCE past the last real anchor relative to the actually-observed trajectory
-        # speed: the Chebyshev extrapolation effectively predicts eps(t+delta), which can
-        # advance the trajectory too fast. This caps the advance distance while PRESERVING
-        # direction (unlike shrinking toward the anchor, so it does not force
-        # ghosting-by-staleness). Enabled only when delta_cap > 0.
-        if self.delta_cap > 0 and len(self._H) >= 2:
-            s0, s1 = self._steps[-2], self._steps[-1]
-            if s1 != s0:
-                v = (self._H[-1].float() - self._H[-2].float()).norm() / abs(s1 - s0)
-                dist = point - s1
-                if dist > 0 and v > 0:
-                    max_delta = float(v) * dist * self.delta_cap
-                    h_last = self._H[-1].float()
-                    delta = out - h_last
-                    dn = delta.norm()
-                    if dn > max_delta and dn > 0:
-                        out = h_last + delta * (max_delta / dn)
-        self._n_forecast += 1
-        return out.reshape(self._shape).to(self._dtype)
+        with torch.autocast(device_type=self._device.type, enabled=False):
+            point = step_idx if coordinate is None else float(coordinate)
+            tau = self._window_tau(point)
+            phi = _cheb_row(tau, self._cur_basis, self._device, torch.float32)  # [M1]
+            cheb = phi @ self._coeffs                                           # [F] float32
+            # OPT-IN per-step decay of the spectral mix weight. When w_decay > 0 the Chebyshev
+            # term (an extrapolation at tau>1) is damped toward the stable linear extrapolation
+            # over the course of sampling. w_decay == 0 (default) => w_eff == w, reproducing the
+            # original bit-identical w-mix below.
+            if self.w_decay > 0:
+                frac = step_idx / max(1, self.num_steps - 1)
+                w_eff = self.w * (1.0 - frac) ** self.w_decay
+            else:
+                w_eff = self.w
+            if w_eff >= 0.999:
+                out = cheb
+            else:
+                lin = self._linear_extrap(point)
+                out = w_eff * cheb + (1.0 - w_eff) * lin
+            # OPT-IN delta-cap (trajectory speed limiter). Bounds how far the forecast may
+            # ADVANCE past the last real anchor relative to the actually-observed trajectory
+            # speed: the Chebyshev extrapolation effectively predicts eps(t+delta), which can
+            # advance the trajectory too fast. This caps the advance distance while PRESERVING
+            # direction (unlike shrinking toward the anchor, so it does not force
+            # ghosting-by-staleness). Enabled only when delta_cap > 0.
+            if self.delta_cap > 0 and len(self._H) >= 2:
+                s0, s1 = self._steps[-2], self._steps[-1]
+                if s1 != s0:
+                    v = (self._H[-1].float() - self._H[-2].float()).norm() / abs(s1 - s0)
+                    dist = point - s1
+                    if dist > 0 and v > 0:
+                        max_delta = float(v) * dist * self.delta_cap
+                        h_last = self._H[-1].float()
+                        delta = out - h_last
+                        dn = delta.norm()
+                        if dn > max_delta and dn > 0:
+                            out = h_last + delta * (max_delta / dn)
+            self._n_forecast += 1
+            return out.reshape(self._shape).to(self._dtype)
 
     def stats(self):
         return {"anchors": self._n_anchor, "forecasts": self._n_forecast,

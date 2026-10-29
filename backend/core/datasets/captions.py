@@ -51,6 +51,12 @@ def select_caption(
     if source_field is not None:
         query = query.filter(DatasetCaption.source_field == source_field)
     matches = query.limit(2).all()
+    matches += [
+        pending for pending in db.new
+        if isinstance(pending, DatasetCaption) and pending.item_id == item_id
+        and pending.caption_type == caption_type
+        and (source_field is None or pending.source_field == source_field)
+    ]
     if len(matches) > 1:
         raise CaptionSelectionError(
             "Multiple captions match; provide caption_id or source_field"
@@ -67,8 +73,8 @@ def _update_tag_statistics(
     old_content: str | None,
     new_content: str,
     tag_data: list[dict[str, str]] | None,
+    statistics: dict[str, Any],
 ) -> None:
-    statistics: dict[str, Any] = copy.deepcopy(dataset.tag_statistics or {})
     old_tags = _tag_set(old_content)
     new_tags = _tag_set(new_content)
     categories = {
@@ -92,6 +98,90 @@ def _update_tag_statistics(
     dataset.tag_statistics = statistics
 
 
+class CaptionRollbackError(RuntimeError):
+    """Sidecar restoration failed; the caller must stop instead of claiming success."""
+
+
+class CaptionWriteTransaction:
+    """Bounded caller-owned commit scope; no auto-commit on context exit."""
+
+    def __init__(self, db: Session):
+        self.db = db
+        self._snapshots = {}
+        self._statistics = {}
+        self._datasets = {}
+        self._tag_items = set()
+        self._dirty = False
+
+    def __enter__(self):
+        self._autoflush = self.db.no_autoflush
+        self._autoflush.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc, traceback):
+        try:
+            if self._dirty:
+                self.rollback()
+        finally:
+            self._autoflush.__exit__(exc_type, exc, traceback)
+
+    def dataset(self, dataset_id):
+        if dataset_id not in self._datasets:
+            self._datasets[dataset_id] = self.db.query(Dataset).filter(Dataset.id == dataset_id).first()
+        return self._datasets[dataset_id]
+
+    def statistics(self, dataset):
+        if dataset.id not in self._statistics:
+            self._statistics[dataset.id] = copy.deepcopy(dataset.tag_statistics or {})
+        return self._statistics[dataset.id]
+
+    def capture(self, media_path):
+        from pathlib import Path
+        key = Path(media_path).with_suffix("").resolve()
+        if key not in self._snapshots:
+            self._snapshots[key] = capture_sidecars(media_path)
+
+    def update(self, **kwargs):
+        self._dirty = True
+        try:
+            return _apply_caption(self, **kwargs)
+        except BaseException:
+            self.rollback()
+            raise
+
+    def _clear(self):
+        self._snapshots.clear()
+        self._statistics.clear()
+        self._datasets.clear()
+        self._tag_items.clear()
+        self._dirty = False
+
+    def commit(self):
+        if not self._dirty:
+            return
+        try:
+            self.db.commit()
+        except BaseException:
+            self.rollback()
+            raise
+        self._clear()
+
+    def rollback(self):
+        failures = []
+        try:
+            self.db.rollback()
+        except BaseException as exc:
+            failures.append(exc)
+        for snapshot in reversed(list(self._snapshots.values())):
+            try:
+                restore_sidecars(snapshot)
+            except BaseException as exc:
+                failures.append(exc)
+        self._clear()
+        if failures:
+            raise CaptionRollbackError("Caption transaction restoration failed") from failures[0]
+
+
 def update_caption(
     db: Session,
     *,
@@ -107,6 +197,32 @@ def update_caption(
     sidecar_json_only: bool = False,
     sidecar_image_path: str | None = None,
 ) -> CaptionUpdateResult:
+    with CaptionWriteTransaction(db) as transaction:
+        result = transaction.update(item_id=item_id, dataset_id=dataset_id, caption_type=caption_type, content=content,
+            tag_data=tag_data, caption_id=caption_id, source_field=source_field,
+            persist_sidecar=persist_sidecar, source=source, sidecar_json_only=sidecar_json_only,
+            sidecar_image_path=sidecar_image_path)
+        transaction.commit()
+        db.refresh(result.caption)
+        return result
+
+
+def _apply_caption(
+    transaction,
+    *,
+    item_id: int,
+    dataset_id: int | None,
+    caption_type: str,
+    content: str,
+    tag_data: list[dict[str, str]] | None = None,
+    caption_id: int | None = None,
+    source_field: str | None = None,
+    persist_sidecar: bool = False,
+    source: str | None = None,
+    sidecar_json_only: bool = False,
+    sidecar_image_path: str | None = None,
+) -> CaptionUpdateResult:
+    db = transaction.db
     item_query = db.query(DatasetItem).filter(DatasetItem.id == item_id)
     if dataset_id is not None:
         item_query = item_query.filter(DatasetItem.dataset_id == dataset_id)
@@ -114,13 +230,13 @@ def update_caption(
     if item is None:
         raise LookupError("Dataset item not found")
 
-    dataset = db.query(Dataset).filter(Dataset.id == item.dataset_id).first()
+    dataset = transaction.dataset(item.dataset_id)
     item_had_tag_caption = False
     if caption_type == "tags":
         item_had_tag_caption = db.query(DatasetCaption.id).filter(
             DatasetCaption.item_id == item.id,
             DatasetCaption.is_tags_format == True,
-        ).first() is not None
+        ).first() is not None or item.id in transaction._tag_items
     caption = select_caption(
         db,
         item.id,
@@ -130,56 +246,50 @@ def update_caption(
     )
     old_content = caption.content if caption else None
     media_path = sidecar_image_path or item.image_path
-    snapshot = capture_sidecars(media_path) if persist_sidecar else None
+    if persist_sidecar:
+        transaction.capture(media_path)
     sidecar = None
 
-    try:
-        if persist_sidecar:
-            sidecar = write_indexed_caption(
-                media_path,
-                content,
-                caption_type=caption_type,
-                source_field=(caption.source_field if caption else source_field),
-                json_only=sidecar_json_only,
-            )
+    if persist_sidecar:
+        sidecar = write_indexed_caption(
+            media_path,
+            content,
+            caption_type=caption_type,
+            source_field=(caption.source_field if caption else source_field),
+            json_only=sidecar_json_only,
+        )
 
-        if caption is None:
-            caption = DatasetCaption(
-                item_id=item.id,
-                caption_type=caption_type,
-                content=content,
-                source=source or "manual",
-                source_field=source_field,
-            )
-            db.add(caption)
-        else:
-            caption.content = content
-            caption.updated_at = datetime.utcnow()
-            if source is not None:
-                caption.source = source
+    if caption is None:
+        caption = DatasetCaption(
+            item_id=item.id,
+            caption_type=caption_type,
+            content=content,
+            source=source or "manual",
+            source_field=source_field,
+        )
+        db.add(caption)
+    else:
+        caption.content = content
+        caption.updated_at = datetime.utcnow()
+        if source is not None:
+            caption.source = source
 
-        if caption_type == "tags":
-            caption.field_category = "training"
-            caption.is_tags_format = True
-            if dataset is not None:
-                if not item_had_tag_caption:
-                    dataset.total_tags = (dataset.total_tags or 0) + 1
-                _update_tag_statistics(dataset, old_content, content, tag_data)
-            caption.tag_data = (
-                json.dumps(tag_data, ensure_ascii=False)
-                if tag_data is not None
-                else None
-            )
-        elif tag_data is not None:
-            caption.tag_data = json.dumps(tag_data, ensure_ascii=False)
-
+    if caption_type == "tags":
+        transaction._tag_items.add(item.id)
+        caption.field_category = "training"
+        caption.is_tags_format = True
         if dataset is not None:
-            bump_dataset_revision(dataset)
-        db.commit()
-        db.refresh(caption)
-        return CaptionUpdateResult(caption=caption, sidecar=sidecar)
-    except Exception:
-        db.rollback()
-        if snapshot is not None:
-            restore_sidecars(snapshot)
-        raise
+            if not item_had_tag_caption:
+                dataset.total_tags = (dataset.total_tags or 0) + 1
+            _update_tag_statistics(dataset, old_content, content, tag_data, transaction.statistics(dataset))
+        caption.tag_data = (
+            json.dumps(tag_data, ensure_ascii=False)
+            if tag_data is not None
+            else None
+        )
+    elif tag_data is not None:
+        caption.tag_data = json.dumps(tag_data, ensure_ascii=False)
+
+    if dataset is not None:
+        bump_dataset_revision(dataset)
+    return CaptionUpdateResult(caption=caption, sidecar=sidecar)

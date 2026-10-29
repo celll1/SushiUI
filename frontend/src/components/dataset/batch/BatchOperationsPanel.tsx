@@ -12,6 +12,7 @@ import {
   BatchReplaceTagRequest,
 } from "@/utils/api";
 import { wsClient } from "@/utils/websocket";
+import { batchCompletionProgress } from "@/utils/batchProgress";
 
 interface BatchOperationsPanelProps {
   datasetId: number;
@@ -165,7 +166,7 @@ export default function BatchOperationsPanel({
       console.log(`[BatchReorder] ${result.message}`);
       console.log(`[BatchReorder] Processed: ${result.processed_count}, Updated: ${result.updated_count}`);
 
-      setProgress(100);
+      setProgress(batchCompletionProgress(result.status, result.processed_count, targetCount));
       setProgressMessage(result.message);
 
       setTimeout(() => {
@@ -212,7 +213,7 @@ export default function BatchOperationsPanel({
       console.log(`[BatchReplace] ${result.message}`);
       console.log(`[BatchReplace] Processed: ${result.processed_count}, Updated: ${result.updated_count}`);
 
-      setProgress(100);
+      setProgress(batchCompletionProgress(result.status, result.processed_count, targetCount));
       setProgressMessage(result.message);
 
       setTimeout(() => {

@@ -120,3 +120,18 @@ tagger/style等の別table writerは格納契約が異なるためここへ移�
 force/cleanupは古い非同期jobを待ってから最終同期writeを行う。通常cadenceは変えない。
 保存失敗はnonfatalのままで、耐障害journalや自動retryはこのserviceの責務ではない。
 旧goldenと合成SQL/時間/RAM、失敗注入の範囲は[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)参照。
+
+## Caption mutation（D04）
+
+| 所有者 | 共通/個別と理由 | 契約 |
+|---|---|---|
+| CaptionWriteTransaction | dataset種類に依存しないDB/sidecar mutationの共通所有者 | snapshot/統計一回copy/no_autoflush、明示commit、未確定exitはrollback |
+| update_caption | 単一編集の互換API | 同じmutation、item単位commit/refresh。保存後refresh失敗でsidecarを戻さない |
+| _batch_edit_tags | reorder/replace共通。CPU処理の取消/確定件数を共有 | 選択最大32件、失敗は現在未commit分をfailed、前のcommitは維持 |
+| transform/reorder/replace | 個別のタグ順/照合policy | legacy lower/underscore照合やcategory順を維持。自然文照合と混同しない |
+| tagger/backfill | 個別。長いGPU推論/既存の専用schemaが異なる | taggerはitem単位、backfillは既存chunk。transaction内にGPU推論を抱えない |
+
+batchのfailure単位変更はOpenAPIにも記載する。現在範囲は全sidecarを復旧し、成功を先に通知しない。
+復旧失敗は例外で止める。通常取消は処理済みprefixだけcommitしてprocessedのまま表示する。
+全jobの原子的commitやcrash journal、跨processのeditor排他は保証しない。
+追加操作は同じshared mutationへ参加させ、独自の統計/sidecar更新を複製しない。

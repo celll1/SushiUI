@@ -1712,3 +1712,13 @@ test('startup change detection distinguishes a restarted backend with the same c
   assert.notEqual(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo({server_id:'b'.repeat(32)})));
   assert.equal(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo()));
 });
+
+test('Dataset edit completion preserves partial cancellation instead of forcing 100 percent', () => {
+  const { batchCompletionProgress } = load('utils/batchProgress.ts');
+  assert.equal(batchCompletionProgress('cancelled', 5, 20), 25);
+  assert.equal(batchCompletionProgress('cancelled', 0, 0), 0);
+  assert.equal(batchCompletionProgress('cancelled', 21, 20), 100);
+  assert.equal(batchCompletionProgress('completed', 20, 20), 100);
+  const source = fs.readFileSync(path.join(sourceRoot, 'components/dataset/batch/BatchOperationsPanel.tsx'), 'utf8');
+  assert.equal((source.match(/setProgress\(batchCompletionProgress\(result.status, result.processed_count, targetCount\)\)/g) || []).length, 2);
+});

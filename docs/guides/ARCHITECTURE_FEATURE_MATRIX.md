@@ -167,3 +167,12 @@ CPU279＋6 subtests、frontend120/型/分離buildが成功した。main/稼働ba
 [仕様](CPU_IMPROVEMENTS_IMPLEMENTATION.md)／
 [監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)／
 [公開後gate](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)。
+
+
+### CPU control-plane保存の共通化
+
+TrainingMetricsのBase/VAE writerはscalar mergeを共有し、各callerのnullable/timestamp/store policyを維持する。
+dataset reorder/replaceはarchitecture非依存の有界caption transactionを共有する。
+GPU taggerの推論自体や各architectureの学習能力を追加承認する変更ではない。
+CPU409＋6 subtests/frontend121/型/分離buildで受入した作業ブランチであり、main/稼働workerは未更新。
+[仕様](CPU_IMPROVEMENTS_IMPLEMENTATION.md)／[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)。

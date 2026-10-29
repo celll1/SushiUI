@@ -393,3 +393,40 @@ frontendは変更なしでM3の120contracts/型0/build0とsource一致を再確�
 sanitized証跡（非公開証跡）。
 read-only確認はrun185 step177000、元params/sample/再開identity不変。
 稼働workerには未反映であり、停止/再起動は行わない。M4全体は未完了。
+
+## M4/D04 — captionの有界保存と確定progress（2026-10-30）
+
+reorder/replaceのCPU batchは最大32選択itemを一つのcommit範囲にする。
+shared CaptionWriteTransactionが統計のdeepcopyをdataset/transactionごと一回にし、
+no_autoflushで各item query前の大きいJSON再書込みを避ける。
+caption選択、tag_data/分類、unknown JSON、total_tags、更新ごとのrevision増分を維持する。
+single-item APIは同じmutationとitem単位commitを使い、GPU taggerもitem単位を維持する。
+backfillは既存の独立chunk経路を残した。
+
+失敗単位は旧item単位から、現在の未commit範囲へ明示的に変わる。
+DBとその範囲の全sidecarを戻し、staged更新をfailedへ数え直して次itemから続行する。
+以前のcommit範囲と、変更していないskipは維持する。自動retryはしない。
+復旧自体の失敗は全snapshotを試してから例外とし、完了を返さない。
+途中cancelは処理済みprefixだけcommitし、chunk間yieldで取消要求も受け付ける。
+task cancellation/例外によるcontext exitは未確定分をrollbackする。
+commit済みの後続refreshが失敗しても、保存済みsidecarを旧内容へ戻さない。
+
+progress currentは確定outcomeだけ。cancel最後もprocessed/totalのままで、
+frontendのreorder/replaceが結果を無条件100%へ上書きしない。
+既存WSはglobal broadcastであり、job別routingを追加した変更ではない。
+
+合成file-backed SQLite、65item、無関係な統計1000項目、実atomic sidecar writeを
+同入力で5回交互測定。旧commit/copy65→新3、SELECT456→329、
+中央値691.767→293.956ms（57.51%短縮）。
+tracemallocはquiet計時と別に測り、peak1529164→1713449bytes。
+旧新の全scalar/統計/sidecarは一致し、混在TXT/nested JSON/自然文captionの旧goldenも一致。
+実画像は存在させず、decodeも行わない。sidecar内容の保持分だけRAMは増えるため、
+32item boundを任意サイズfileに対する一定RAM上限とは扱わない。
+
+CPU409件＋6 subtests/23files、compile5/実import3でCUDAfalse/runtime0。
+frontend121件、型0/build0、分離copyと変更source3fileが一致。
+最初のfocused runは28pass/4errorでYAML説明indentの不備を検出し、修正後全gateを通過した。
+失敗履歴はignored証跡へ保持した。sanitized証跡（非公開証跡）。
+run185 read-only step177287、元params/sample/再開identity不変。
+main/稼働serviceへの公開は未実施。crash時のfile/DB二相commitや別process editorの
+排他を新たに保証する機能ではない。

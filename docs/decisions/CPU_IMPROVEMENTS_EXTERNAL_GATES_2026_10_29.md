@@ -49,3 +49,10 @@ CPUの13route/mock成功を全公式weightの品質受入として扱わない�
 現workerへは公開しない。将来の承認済みworker更新時に、通常flush、checkpoint時force、
 最終cleanupでstep/resume別の最新値とWS通知順を確認する。学習step時間とDB待ち時間は別計測する。
 合成in-memory SQLの改善率を全architectureのtraining throughputへ外挿しない。
+
+## D04の公開後受入
+
+承認済みの合成datasetでreorder/replace32件境界、途中cancel、失敗表示・明示retryをbrowser確認する。
+WSが既存global broadcastである制約も確認し、他jobのmessageを所有jobとして保証しない。
+実datasetを使う場合は別途承認とbackupを用い、agentが画像を開く場合はrating:generalを実証する。
+GPU taggerの既存item単位保存は将来のまとめたGPU枠で確認する。現run185は停止しない。

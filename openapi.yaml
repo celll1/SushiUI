@@ -14593,6 +14593,13 @@ paths:
       tags:
       - datasets
       summary: Reorder tags by category for multiple dataset items
+      description: |
+        Edits are committed in bounded groups of at most 32 selected items.
+        Cancellation commits the already processed prefix only. A write failure
+        rolls back the current uncommitted group, restores its sidecars, counts
+        its staged updates as failed, and continues with the next item.
+        Previously committed groups remain intact. Progress counts confirmed
+        outcomes only; no automatic retry is performed.
       operationId: batchReorderDatasetTags
       parameters:
       - name: dataset_id
@@ -14618,6 +14625,13 @@ paths:
       tags:
       - datasets
       summary: Replace a specific tag with another tag across multiple dataset items
+      description: |
+        Edits are committed in bounded groups of at most 32 selected items.
+        Cancellation commits the already processed prefix only. A write failure
+        rolls back the current uncommitted group, restores its sidecars, counts
+        its staged updates as failed, and continues with the next item.
+        Previously committed groups remain intact. Progress counts confirmed
+        outcomes only; no automatic retry is performed.
       operationId: batchReplaceDatasetTag
       parameters:
       - name: dataset_id

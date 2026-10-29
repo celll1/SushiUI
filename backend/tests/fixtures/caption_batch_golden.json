@@ -1,0 +1,130 @@
+{
+  "baseline_commit": "03d1ddb43",
+  "values": {
+    "rows": [
+      {
+        "item_id": 1,
+        "caption_type": "tags",
+        "content": "new, stable",
+        "tag_data": "[{\"tag\": \"new\", \"category\": \"General\"}, {\"tag\": \"stable\", \"category\": \"General\"}]",
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": true,
+        "field_category": "training"
+      },
+      {
+        "item_id": 1,
+        "caption_type": "description",
+        "content": "Keep this sentence.",
+        "tag_data": null,
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": false,
+        "field_category": "training"
+      },
+      {
+        "item_id": 2,
+        "caption_type": "tags",
+        "content": "new, stable",
+        "tag_data": "[{\"tag\": \"new\", \"category\": \"General\"}, {\"tag\": \"stable\", \"category\": \"General\"}]",
+        "source": "fixture",
+        "source_field": "nested.tags",
+        "is_tags_format": true,
+        "field_category": "training"
+      },
+      {
+        "item_id": 2,
+        "caption_type": "description",
+        "content": "Keep this sentence.",
+        "tag_data": null,
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": false,
+        "field_category": "training"
+      },
+      {
+        "item_id": 3,
+        "caption_type": "tags",
+        "content": "unmatched, stable",
+        "tag_data": null,
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": true,
+        "field_category": "training"
+      },
+      {
+        "item_id": 3,
+        "caption_type": "description",
+        "content": "Keep this sentence.",
+        "tag_data": null,
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": false,
+        "field_category": "training"
+      },
+      {
+        "item_id": 4,
+        "caption_type": "tags",
+        "content": "new, new, stable",
+        "tag_data": "[{\"tag\": \"new\", \"category\": \"General\"}, {\"tag\": \"new\", \"category\": \"General\"}, {\"tag\": \"stable\", \"category\": \"General\"}]",
+        "source": "fixture",
+        "source_field": "nested.tags",
+        "is_tags_format": true,
+        "field_category": "training"
+      },
+      {
+        "item_id": 4,
+        "caption_type": "description",
+        "content": "Keep this sentence.",
+        "tag_data": null,
+        "source": "fixture",
+        "source_field": null,
+        "is_tags_format": false,
+        "field_category": "training"
+      }
+    ],
+    "statistics": {
+      "unused-0": {
+        "count": 1,
+        "category": "Unknown",
+        "extra": "retained"
+      },
+      "unused-1": {
+        "count": 1,
+        "category": "Unknown",
+        "extra": "retained"
+      },
+      "stable": {
+        "count": 4,
+        "category": "General"
+      },
+      "unmatched": {
+        "count": 1,
+        "category": "General"
+      },
+      "new": {
+        "count": 3,
+        "category": "General"
+      }
+    },
+    "total_tags": 4,
+    "revision": 3,
+    "sidecars": {
+      "item-0.txt": "new, stable",
+      "item-1.json": "{\n  \"nested\": {\n    \"tags\": \"new, stable\",\n    \"keep\": 7\n  },\n  \"unknown\": [\n    \"保留\"\n  ]\n}\n",
+      "item-2.txt": "unmatched, stable",
+      "item-3.json": "{\n  \"nested\": {\n    \"tags\": \"new, new, stable\",\n    \"keep\": 7\n  },\n  \"unknown\": [\n    \"保留\"\n  ]\n}\n"
+    }
+  },
+  "counts": {
+    "processed_count": 4,
+    "updated_count": 3,
+    "skipped_count": 1,
+    "failed_count": 0
+  },
+  "excluded": [
+    "volatile timestamp/id",
+    "synthetic path"
+  ],
+  "images_decoded": 0
+}

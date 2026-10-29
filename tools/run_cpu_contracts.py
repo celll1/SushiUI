@@ -22,6 +22,8 @@ TESTS = (
     "dataset_preview_route_test.py",
     "dataset_query_semantics_test.py",
     "dataset_batch_scope_test.py",
+    "dataset_caption_update_test.py",
+    "dataset_caption_batch_test.py",
     "dataset_revision_cache_test.py",
     "training_metrics_reader_test.py",
     "training_metric_writer_test.py",

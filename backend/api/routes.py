@@ -21458,6 +21458,9 @@ async def batch_reorder_tags_endpoint(
 ):
     """
     Reorder tags by category for multiple items.
+    Commits at most 32 selected items per group; cancellation commits the processed prefix.
+    Failure rolls back the current uncommitted group and restores its sidecars.
+    Earlier committed groups remain; progress counts confirmed outcomes only.
     If item_ids is empty, process all items in the dataset.
     """
     operation_id = _start_dataset_batch(dataset_id, request, db)
@@ -21490,6 +21493,9 @@ async def batch_replace_tag_endpoint(
 ):
     """
     Replace a specific tag with another tag for multiple items.
+    Commits at most 32 selected items per group; cancellation commits the processed prefix.
+    Failure rolls back the current uncommitted group and restores its sidecars.
+    Earlier committed groups remain; progress counts confirmed outcomes only.
     If item_ids is empty, process all items in the dataset.
     """
     operation_id = _start_dataset_batch(dataset_id, request, db)

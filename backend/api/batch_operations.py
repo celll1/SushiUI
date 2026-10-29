@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 import asyncio
 import json
 
-from core.datasets.captions import update_caption
+from core.datasets.captions import CaptionRollbackError, CaptionWriteTransaction, update_caption
 from core.datasets.revisions import bump_dataset_revision
 from core.datasets.tags import build_tag_data
 from utils.taglist_cache import taglist_cache
@@ -67,9 +67,10 @@ def _tag_data(tags: List[str], existing_json: Optional[str] = None) -> List[Dict
     )
 
 
-def _persist_tags(item, caption, tags: List[str], db, *, source: Optional[str] = None) -> None:
-    update_caption(
-        db,
+def _persist_tags(item, caption, tags: List[str], db, *, source: Optional[str] = None,
+                  transaction: Optional[CaptionWriteTransaction] = None) -> None:
+    write = transaction.update if transaction is not None else lambda **kwargs: update_caption(db, **kwargs)
+    write(
         item_id=item.id,
         caption_type="tags",
         content=", ".join(tags),
@@ -253,240 +254,128 @@ async def batch_tagger_inference(
 
 
 
-async def batch_reorder_tags(
-    request: BatchReorderTagsRequest,
-    db,
-    send_progress_callback,
-    *,
-    dataset_id: int,
-    should_cancel: Callable[[], bool],
-) -> BatchOperationResponse:
-    """
-    Reorder tags by category for multiple items
-    """
+# Internal transaction bound, not a request parameter or API default.
+_CAPTION_TRANSACTION_ITEMS = 32
+
+
+async def _batch_edit_tags(request, db, send_progress, *, dataset_id, should_cancel, transform, label):
     from database.models import DatasetItem, DatasetCaption
 
     total = len(request.item_ids)
+    if not total:
+        return BatchOperationResponse(status="completed", processed_count=0, updated_count=0,
+            skipped_count=0, failed_count=0, message="No items selected")
+    processed = updated = skipped = failed = 0
+    pending = pending_updates = pending_skips = 0
+    cancelled = False
+    send_progress(0, total, f"Starting {label}...")
 
-    # Validate input
-    if total == 0:
-        return BatchOperationResponse(
-            status="completed",
-            processed_count=0,
-            updated_count=0,
-            skipped_count=0,
-            failed_count=0,
-            message="No items selected"
-        )
+    with CaptionWriteTransaction(db) as transaction:
+        def confirm():
+            nonlocal processed, updated, skipped, failed, pending, pending_updates, pending_skips
+            if not pending:
+                return
+            try:
+                transaction.commit()
+                updated += pending_updates
+            except CaptionRollbackError:
+                raise
+            except Exception as exc:
+                print(f"[{label}] Group commit failed: {exc}")
+                failed += pending_updates
+            processed += pending
+            skipped += pending_skips
+            pending = pending_updates = pending_skips = 0
+            send_progress(processed, total, f"Confirmed {processed}/{total} items")
 
-    processed = 0
-    updated = 0
-    skipped = 0
-    failed = 0
-
-    send_progress_callback(0, total, "Starting batch tag reordering...")
-
-    taglist_cache.initialize(settings.root_dir)
-
-    for idx, item_id in enumerate(request.item_ids):
-        if should_cancel():
-            send_progress_callback(processed, total, "Batch operation cancelled")
-            break
-
-        try:
-            item = db.query(DatasetItem).filter(
-                DatasetItem.id == item_id,
-                DatasetItem.dataset_id == dataset_id,
-            ).first()
-            if not item:
-                skipped += 1
-                processed += 1
-                continue
-
-            tags_caption = db.query(DatasetCaption).filter(
-                DatasetCaption.item_id == item.id,
-                DatasetCaption.caption_type == "tags"
-            ).first()
-
-            if not tags_caption:
-                skipped += 1
-                processed += 1
-                continue
-
-            send_progress_callback(
-                processed,
-                total,
-                f"Reordering {item.base_name} ({processed + 1}/{total})"
-            )
-
-            tags = [t.strip() for t in tags_caption.content.split(',') if t.strip()]
-
-            # Categorize tags using cache (O(1) lookup per tag)
-            categorized = {cat: [] for cat in request.category_order}
-            categorized['Unknown'] = []
-
-            for tag in tags:
-                category = taglist_cache.get_category(tag)
-                if category in categorized:
-                    categorized[category].append(tag)
+        for item_id in request.item_ids:
+            if should_cancel():
+                cancelled = True
+                break
+            try:
+                item = db.query(DatasetItem).filter(
+                    DatasetItem.id == item_id, DatasetItem.dataset_id == dataset_id,
+                ).first()
+                caption = db.query(DatasetCaption).filter(
+                    DatasetCaption.item_id == item.id, DatasetCaption.caption_type == "tags",
+                ).first() if item else None
+                tags = transform(caption) if caption else None
+                if tags is None:
+                    pending_skips += 1
                 else:
-                    categorized['Unknown'].append(tag)
+                    send_progress(processed, total, f"Staging {item.base_name} ({processed + pending + 1}/{total})")
+                    _persist_tags(item, caption, tags, db, transaction=transaction)
+                    pending_updates += 1
+                pending += 1
+            except CaptionRollbackError:
+                raise
+            except Exception as exc:
+                transaction.rollback()
+                print(f"[{label}] Uncommitted group rolled back at item {item_id}: {exc}")
+                failed += pending_updates + 1
+                skipped += pending_skips
+                processed += pending + 1
+                pending = pending_updates = pending_skips = 0
+                send_progress(processed, total, f"Confirmed {processed}/{total} items (group rolled back)")
+                await asyncio.sleep(0)
+                continue
+            if pending >= _CAPTION_TRANSACTION_ITEMS:
+                confirm()
+                await asyncio.sleep(0)
+        confirm()
 
-            # Rebuild tag list in category order
-            reordered_tags = []
-            for category in request.category_order:
-                reordered_tags.extend(categorized[category])
-            reordered_tags.extend(categorized['Unknown'])
-
-            new_content = ', '.join(reordered_tags)
-            if new_content != tags_caption.content:
-                _persist_tags(item, tags_caption, reordered_tags, db)
-                updated += 1
-            else:
-                skipped += 1
-
-        except Exception as e:
-            print(f"[BatchReorder] Failed to process item {item_id}: {e}")
-            failed += 1
-
-        processed += 1
-        send_progress_callback(processed, total, f"Processed {processed}/{total} items")
-
-    cancelled = should_cancel()
-    status = "cancelled" if cancelled else "completed"
-    message = f"Batch reorder: {updated} updated, {skipped} skipped, {failed} failed"
+    cancelled = cancelled or should_cancel()
+    message = f"{label}: {updated} updated, {skipped} skipped, {failed} failed"
     if cancelled:
         message += " (cancelled)"
-
-    send_progress_callback(total, total, message)
-
+    send_progress(processed, total, message)
     return BatchOperationResponse(
-        status=status,
-        processed_count=processed,
-        updated_count=updated,
-        skipped_count=skipped,
-        failed_count=failed,
-        message=message
+        status="cancelled" if cancelled else "completed", processed_count=processed,
+        updated_count=updated, skipped_count=skipped, failed_count=failed, message=message,
     )
 
+
+async def batch_reorder_tags(
+    request: BatchReorderTagsRequest, db, send_progress_callback, *,
+    dataset_id: int, should_cancel: Callable[[], bool],
+) -> BatchOperationResponse:
+    if request.item_ids:
+        taglist_cache.initialize(settings.root_dir)
+
+    def reorder(caption):
+        tags = [tag.strip() for tag in caption.content.split(",") if tag.strip()]
+        categorized = {category: [] for category in request.category_order}
+        categorized["Unknown"] = []
+        for tag in tags:
+            category = taglist_cache.get_category(tag)
+            categorized[category if category in categorized else "Unknown"].append(tag)
+        result = [tag for category in request.category_order for tag in categorized[category]]
+        result.extend(categorized["Unknown"])
+        return result if ", ".join(result) != caption.content else None
+
+    return await _batch_edit_tags(
+        request, db, send_progress_callback, dataset_id=dataset_id, should_cancel=should_cancel,
+        transform=reorder, label="Batch reorder",
+    )
 
 
 async def batch_replace_tag(
-    request: BatchReplaceTagRequest,
-    db,
-    send_progress_callback,
-    *,
-    dataset_id: int,
-    should_cancel: Callable[[], bool],
+    request: BatchReplaceTagRequest, db, send_progress_callback, *,
+    dataset_id: int, should_cancel: Callable[[], bool],
 ) -> BatchOperationResponse:
-    """
-    Replace a specific tag with another tag for multiple items
-    """
-    from database.models import DatasetItem, DatasetCaption
+    match = normalize_tag_for_matching if request.normalize_match else lambda tag: tag
+    from_tag = match(request.from_tag)
 
-    total = len(request.item_ids)
+    def replace(caption):
+        tags = [tag.strip() for tag in caption.content.split(",") if tag.strip()]
+        if not any(match(tag) == from_tag for tag in tags):
+            return None
+        return [request.to_tag if match(tag) == from_tag else tag for tag in tags]
 
-    # Validate input
-    if total == 0:
-        return BatchOperationResponse(
-            status="completed",
-            processed_count=0,
-            updated_count=0,
-            skipped_count=0,
-            failed_count=0,
-            message="No items selected"
-        )
-
-    processed = 0
-    updated = 0
-    skipped = 0
-    failed = 0
-
-    from_tag_normalized = normalize_tag_for_matching(request.from_tag) if request.normalize_match else request.from_tag
-
-    send_progress_callback(0, total, f"Starting batch tag replacement: '{request.from_tag}' → '{request.to_tag}'...")
-
-    for idx, item_id in enumerate(request.item_ids):
-        if should_cancel():
-            send_progress_callback(processed, total, "Batch operation cancelled")
-            break
-
-        try:
-            item = db.query(DatasetItem).filter(
-                DatasetItem.id == item_id,
-                DatasetItem.dataset_id == dataset_id,
-            ).first()
-            if not item:
-                skipped += 1
-                processed += 1
-                continue
-
-            tags_caption = db.query(DatasetCaption).filter(
-                DatasetCaption.item_id == item.id,
-                DatasetCaption.caption_type == "tags"
-            ).first()
-
-            if not tags_caption:
-                skipped += 1
-                processed += 1
-                continue
-
-            tags = [t.strip() for t in tags_caption.content.split(',') if t.strip()]
-
-            # Replace tag
-            replaced = False
-            new_tags = []
-            for tag in tags:
-                if request.normalize_match:
-                    if normalize_tag_for_matching(tag) == from_tag_normalized:
-                        new_tags.append(request.to_tag)
-                        replaced = True
-                    else:
-                        new_tags.append(tag)
-                else:
-                    if tag == request.from_tag:
-                        new_tags.append(request.to_tag)
-                        replaced = True
-                    else:
-                        new_tags.append(tag)
-
-            if replaced:
-                send_progress_callback(
-                    processed,
-                    total,
-                    f"Replacing in {item.base_name} ({processed + 1}/{total})"
-                )
-
-                _persist_tags(item, tags_caption, new_tags, db)
-                updated += 1
-            else:
-                skipped += 1
-
-        except Exception as e:
-            print(f"[BatchReplace] Failed to process item {item_id}: {e}")
-            failed += 1
-
-        processed += 1
-        if processed % 10 == 0 or processed == total:
-            send_progress_callback(processed, total, f"Processed {processed}/{total} items")
-
-    cancelled = should_cancel()
-    status = "cancelled" if cancelled else "completed"
-    message = f"Batch replace: {updated} updated, {skipped} skipped, {failed} failed"
-    if cancelled:
-        message += " (cancelled)"
-
-    send_progress_callback(total, total, message)
-
-    return BatchOperationResponse(
-        status=status,
-        processed_count=processed,
-        updated_count=updated,
-        skipped_count=skipped,
-        failed_count=failed,
-        message=message
+    return await _batch_edit_tags(
+        request, db, send_progress_callback, dataset_id=dataset_id, should_cancel=should_cancel,
+        transform=replace, label="Batch replace",
     )
-
 
 
 async def batch_backfill_tag_data(

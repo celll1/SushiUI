@@ -27,6 +27,8 @@ import MossDecoderAdapterRebindControls from "./MossDecoderAdapterRebindControls
 import TrainingMonitorTabs, { type MonitorTab } from "./TrainingMonitorTabs";
 import TrainingArchitecturePanel from "./TrainingArchitecturePanel";
 
+import { useSerialPolling } from "@/hooks/useSerialPolling";
+
 import { epochLabel } from "@/utils/trainingEpochs";
 
 interface TrainingMonitorProps {
@@ -249,23 +251,13 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     });
   };
 
-  // Epoch is not on the run row, so fetch it once on open (covers finished runs
-  // and the gap before the first poll tick). Same call carries the notice backlog.
+  // Saved YAML is not necessarily present on the catalogue row.
   useEffect(() => {
     let cancelled = false;
     getTrainingRun(currentRun.id)
       .then((detail) => {
         if (!cancelled && detail.config_yaml) {
           setCurrentRun((prev) => ({ ...prev, config_yaml: detail.config_yaml }));
-        }
-      })
-      .catch(() => {});
-    getTrainingStatus(currentRun.id)
-      .then((status) => {
-        if (!cancelled) {
-          setEpochInfo({ current: status.current_epoch ?? null, total: status.total_epochs ?? null });
-          setHubUpload(status.hf_upload ?? {});
-          if (status.warnings?.length) mergeNotices(status.warnings);
         }
       })
       .catch(() => {});
@@ -324,17 +316,11 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     if (currentRun.status === "starting") setNotices([]);
   }, [currentRun.status]);
 
-  // Poll training status
-  useEffect(() => {
-    if (currentRun.status !== "starting" && currentRun.status !== "running") {
-      return;
-    }
-
-    const interval = setInterval(async () => {
-      try {
-        const status = await getTrainingStatus(currentRun.id);
+  useSerialPolling(
+    signal => getTrainingStatus(currentRun.id, signal),
+    status => {
         setEpochInfo({ current: status.current_epoch ?? null, total: status.total_epochs ?? null });
-          setHubUpload(status.hf_upload ?? {});
+        setHubUpload(status.hf_upload ?? {});
         // Also the recovery path when the SSE connection dropped and reconnected.
         if (status.warnings?.length) mergeNotices(status.warnings);
         const now = performance.now();
@@ -374,13 +360,14 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
         };
         setCurrentRun(updatedRun);
         onStatusChange(updatedRun);
-      } catch (err) {
-        console.error("[TrainingMonitor] Failed to fetch training status:", err);
-      }
-    }, 2000);
-
-    return () => clearInterval(interval);
-  }, [currentRun.status, currentRun.id, currentRun.config_yaml]);
+    },
+    {
+      identity: JSON.stringify([currentRun.id, currentRun.last_resumed_at]),
+      enabled: true,
+      intervalMs: currentRun.status === "starting" || currentRun.status === "running" ? 2000 : null,
+      onError: error => console.error("[TrainingMonitor] Failed to fetch training status:", error),
+    },
+  );
 
   // A VAE fine-tune has no sample-image concept at all: it has no denoiser and
   // no prompt to generate from, and its quality signal is the validation
@@ -545,55 +532,15 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     hasSampleImages && sampleQueue !== null && !samplesUnsupportedReason &&
     currentRun.status === "running";
 
-  // The published state changes on its own as the decay reaches the floor and
-  // as a cancellation's ramp finishes, so it is polled, not fetched once.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const data = await getLrScheduleStatus(currentRun.id);
-        if (!cancelled) setLrSchedule(data);
-      } catch {
-        if (!cancelled) setLrSchedule(null);
-      }
-    };
-    load();
-    if (currentRun.status === "running" || currentRun.status === "starting") {
-      const interval = setInterval(load, 5000);
-      return () => {
-        cancelled = true;
-        clearInterval(interval);
-      };
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [currentRun.id, currentRun.status]);
-
-  // Same reason as the LR schedule poll: lambda advances with the run, so the
-  // published state changes with no command behind it.
-  useEffect(() => {
-    let cancelled = false;
-    const load = async () => {
-      try {
-        const data = await getTimestepDistributionStatus(currentRun.id);
-        if (!cancelled) setTimestepStatus(data);
-      } catch {
-        if (!cancelled) setTimestepStatus(null);
-      }
-    };
-    load();
-    if (currentRun.status === "running" || currentRun.status === "starting") {
-      const interval = setInterval(load, 5000);
-      return () => {
-        cancelled = true;
-        clearInterval(interval);
-      };
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [currentRun.id, currentRun.status]);
+  const runtimePollInterval = currentRun.status === "running" || currentRun.status === "starting" ? 5000 : null;
+  useSerialPolling(signal => getLrScheduleStatus(currentRun.id, signal), setLrSchedule, {
+    identity: currentRun.id, enabled: true, intervalMs: runtimePollInterval,
+    onError: () => setLrSchedule(null),
+  });
+  useSerialPolling(signal => getTimestepDistributionStatus(currentRun.id, signal), setTimestepStatus, {
+    identity: currentRun.id, enabled: true, intervalMs: runtimePollInterval,
+    onError: () => setTimestepStatus(null),
+  });
 
   // The overlay: source and target faint, the active sampling law solid.
   const timestepCurves = useMemo<TimestepGraphCurve[] | null>(() => {

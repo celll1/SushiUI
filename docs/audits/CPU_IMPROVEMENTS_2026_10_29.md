@@ -73,3 +73,25 @@ frontend104件、型0 diagnostics、分離build exit0。
 計8回だけで完了し、以降の検索/照合では追加fetch0を確認。
 途中/完了後remount、部分失敗/拒否/明示retry、購読解除を確認した。
 認証済みbrowserと実IndexedDBの受入は未実施。server/GPU操作なし。
+
+## M1/U01 — 非同期取得の所有権と直列poll
+
+共有`useSerialPolling`は応答完了後に次のtimeoutを予約し、遅いreadを重ねない。
+run identity変更/disabled/unmountでabortとtimer取消を行う。
+abortを無視したPromiseでも現在identityに一致する場合だけ最新callbackへ渡す。
+callbackの変更だけではリクエストを再起動しない。
+Training monitorのstatus/LR/timestepを共通hookへ移行し、open時statusとの
+二重取得を除いた。停止済みrunも最初に一度取得し、activeだけ2/5秒の休止後に再取得する。
+statusの親callbackも最新run設定を利用する。既存のsample/debug等のguardは保持した。
+API helperへoptional AbortSignalを追加しただけで、endpoint/default変更はない。
+
+ItemGrid候補検索はcleanup後の古い結果を捨てる。context object全体への依存を
+検索関数/ロード状態に限定し、無関係renderで検索を繰り返さない。
+blur timerもunmount時に回収する。Hub statusの手動Refresh/Retryもrun別requestを
+所有し、別runやunmount後の結果を親へ通知しない。既に押したRetry POSTを
+取り消した扱いにはせず、後続のread/表示だけを抑止する。
+
+frontend109件、型0 diagnostics、分離build exit0。
+fake timerと逆順Promiseで重複0・identity切替・最新callback・read失敗後の継続・
+timer/blur回収・Hub run切替を確認。status3transportのsignal/URLを確認した。
+認証済みbrowserでの操作は未実施。本番run/server/GPU操作なし。

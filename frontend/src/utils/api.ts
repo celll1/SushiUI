@@ -8323,8 +8323,8 @@ export const reloadTrainingConfig = async (id: number): Promise<{ message: strin
   return response.data;
 };
 
-export const getTrainingStatus = async (id: number): Promise<TrainingStatus> => {
-  const response = await api.get(`/training/runs/${id}/status`);
+export const getTrainingStatus = async (id: number, signal?: AbortSignal): Promise<TrainingStatus> => {
+  const response = await api.get(`/training/runs/${id}/status`, { signal });
   return response.data;
 };
 
@@ -8794,16 +8794,16 @@ export interface TimestepDistributionStatusResponse {
 }
 
 export const getTimestepDistributionStatus = async (
-  runId: number
+  runId: number, signal?: AbortSignal
 ): Promise<TimestepDistributionStatusResponse> => {
-  const response = await api.get(`/training/runs/${runId}/timestep-distribution`);
+  const response = await api.get(`/training/runs/${runId}/timestep-distribution`, { signal });
   return response.data;
 };
 
 export const getLrScheduleStatus = async (
-  runId: number
+  runId: number, signal?: AbortSignal
 ): Promise<LrScheduleStatusResponse> => {
-  const response = await api.get(`/training/runs/${runId}/lr-schedule`);
+  const response = await api.get(`/training/runs/${runId}/lr-schedule`, { signal });
   return response.data;
 };
 

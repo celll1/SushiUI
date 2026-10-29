@@ -86,6 +86,8 @@ export default function ItemGridColumn({
   const [suggestionPosition, setSuggestionPosition] = useState({ top: 0, left: 0 });
   const [suppressSuggestions, setSuppressSuggestions] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (blurTimerRef.current !== null) clearTimeout(blurTimerRef.current); }, []);
 
   // Sync tagFilterTags array with parent's comma-separated string
   useEffect(() => {
@@ -103,6 +105,7 @@ export default function ItemGridColumn({
 
   // Tag suggestions search
   useEffect(() => {
+    let active = true;
     const handleSearch = async () => {
       if (newFilterTag.trim().length < 2) {
         setTagSuggestions([]);
@@ -116,6 +119,7 @@ export default function ItemGridColumn({
 
       try {
         const results = await tagSuggestionsContext.searchTags(newFilterTag.trim(), 20, filterMode);
+        if (!active) return;
         const suggestions: TagSuggestion[] = results.map(r => ({
           tag: r.tag,
           count: r.count,
@@ -147,13 +151,13 @@ export default function ItemGridColumn({
           });
         }
       } catch (err) {
-        console.error("[TagFilter] Failed to search tags:", err);
+        if (active) console.error("[TagFilter] Failed to search tags:", err);
       }
     };
 
     const debounceTimer = setTimeout(handleSearch, 300);
-    return () => clearTimeout(debounceTimer);
-  }, [newFilterTag, filterMode, tagSuggestionsContext, suppressSuggestions]);
+    return () => { active = false; clearTimeout(debounceTimer); };
+  }, [newFilterTag, filterMode, tagSuggestionsContext.searchTags, tagSuggestionsContext.loadStatus, suppressSuggestions]);
 
   const handleAddFilterTag = (tagToAdd?: string) => {
     const tag = tagToAdd || newFilterTag.trim();
@@ -219,7 +223,8 @@ export default function ItemGridColumn({
   };
 
   const handleBlur = () => {
-    setTimeout(() => {
+    if (blurTimerRef.current !== null) clearTimeout(blurTimerRef.current);
+    blurTimerRef.current = setTimeout(() => {
       setShowSuggestions(false);
     }, 200);
   };

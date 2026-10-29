@@ -8,15 +8,26 @@ export default function HubUploadStatus({ runId, value, onRefresh }: {
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
+  const request = useRef<AbortController | null>(null);
+  const currentRun = useRef(runId);
+  currentRun.current = runId;
+  useEffect(() => {
+    setBusy(false); setError(null);
+    return () => { request.current?.abort(); request.current = null; };
+  }, [runId]);
   const refresh = async (retry: boolean) => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
+    const active = () => request.current === controller && !controller.signal.aborted && currentRun.current === runId;
     setBusy(true); setError(null);
     try {
       if (retry) await retryTrainingUpload(runId);
-      const status = await getTrainingStatus(runId); if (live.current) onRefresh(status.hf_upload ?? {});
-    } catch { if (live.current) setError("Could not refresh Hub upload status."); }
-    finally { if (live.current) setBusy(false); }
+      if (!active()) return;
+      const status = await getTrainingStatus(runId, controller.signal);
+      if (active()) onRefresh(status.hf_upload ?? {});
+    } catch { if (active()) setError("Could not refresh Hub upload status."); }
+    finally { if (active()) setBusy(false); }
   };
   if (!value.state) return null;
   return <div className="rounded border border-gray-700 p-3 text-sm space-y-2">

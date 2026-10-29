@@ -1367,3 +1367,100 @@ test('concurrent tag searches share the real loader and ready searches do not re
     await tags.getCategoriesForTags(['cat']);assert.equal(urls.length,8);
   } finally {global.fetch=original;}
 });
+
+
+test('serial polling never overlaps, discards old identities and survives recoverable errors', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(),requests=[],applied=[],errors=[];
+  const h=hookHarness(react=>load('hooks/useSerialPolling.ts',{react}).useSerialPolling);
+  const read=signal=>{const task=deferred();requests.push({signal,...task});return task.promise;};
+  const render=(id=1,enabled=true)=>h.render(read,value=>applied.push([id,value]),
+    {identity:id,enabled,intervalMs:2000,onError:error=>errors.push(error.message)});
+  try {
+    render();assert.equal(requests.length,1);assert.equal(clock.size,0);
+    render();await clock.flush();assert.equal(requests.length,1);
+    render(2);assert(requests[0].signal.aborted);assert.equal(requests.length,2);
+    requests[0].resolve('old');await Promise.resolve();assert.deepEqual(applied,[]);
+    requests[1].resolve('new');await Promise.resolve();assert.deepEqual(applied,[[2,'new']]);
+    assert.equal(clock.size,1);await clock.flush();assert.equal(requests.length,3);
+    requests[2].reject(new Error('offline'));await Promise.resolve();assert.deepEqual(errors,['offline']);
+    await clock.flush();assert.equal(requests.length,4);
+    render(2,false);assert(requests[3].signal.aborted);
+    requests[3].resolve('late');await Promise.resolve();assert.equal(applied.length,1);assert.equal(clock.size,0);
+    h.unmount();
+  } finally {clock.restore();}
+});
+
+test('serial polling uses current callbacks without restarting and cancels delayed first ticks', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(),task=deferred(),values=[];let reads=0;
+  const h=hookHarness(react=>load('hooks/useSerialPolling.ts',{react}).useSerialPolling);
+  const render=label=>h.render(async()=>{reads++;return task.promise;},value=>values.push([label,value]),
+    {identity:'same',enabled:true,intervalMs:2000,immediate:false});
+  try {
+    render('old');assert.equal(reads,0);await clock.flush();assert.equal(reads,1);
+    render('latest');task.resolve(7);await Promise.resolve();await Promise.resolve();await Promise.resolve();
+    assert.deepEqual(values,[['latest',7]]);assert.equal(clock.size,1);
+    h.unmount();assert.equal(clock.size,0);
+  } finally {clock.restore();}
+});
+
+test('grid suggestions reject inverse-order responses and cancel blur work on unmount', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(),requests=[];
+  const context={loadStatus:{},searchTags(){const task=deferred();requests.push(task);return task.promise;}};
+  const jsx=(type,props)=>({type,props}),walk=(node,out=[])=>{
+    if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;
+  };
+  const h=hookHarness(react=>load('components/dataset/viewer/ItemGridColumn.tsx',{
+    react,'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':{},'@/utils/api':{},
+    '@/components/common/TagSuggestions':{default:'suggestions'},'@/utils/tagSuggestions':{},
+    '@/contexts/TagSuggestionsContext':{useTagSuggestions:()=>context},
+  }).default);
+  const props={items:[],selectedItems:new Set(),excludedItems:new Set(),currentItem:null,tagFilter:'',
+    search:'',page:1,pageSize:50,total:0,loading:false,allMatchingSelected:false};
+  const render=()=>h.render(props);
+  const input=()=>walk(render()).find(n=>n.type==='input'&&n.props.placeholder==='Add tag filter...').props;
+  try {
+    input().onChange({target:{value:'old'}});render();await clock.flush();
+    input().onChange({target:{value:'new'}});render();await clock.flush();
+    requests[1].resolve([{tag:'new',count:2,category:'general'}]);await Promise.resolve();
+    assert.equal(walk(render()).find(n=>n.type==='suggestions').props.suggestions[0].tag,'new');
+    requests[0].resolve([{tag:'old',count:1,category:'general'}]);await Promise.resolve();
+    assert.equal(walk(render()).find(n=>n.type==='suggestions').props.suggestions[0].tag,'new');
+    input().onBlur();assert.equal(clock.size,1);h.unmount();assert.equal(clock.size,0);
+  } finally {clock.restore();}
+});
+
+
+test('training status transports forward read cancellation without altering endpoints', async () => {
+  const requests=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},
+    async get(url,options){requests.push({url,options});return {data:{}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
+  const controller=new AbortController();
+  await api.getTrainingStatus(12,controller.signal);await api.getLrScheduleStatus(12,controller.signal);
+  await api.getTimestepDistributionStatus(12,controller.signal);
+  assert.deepEqual(requests.map(row=>row.url),['/training/runs/12/status','/training/runs/12/lr-schedule','/training/runs/12/timestep-distribution']);
+  assert(requests.every(row=>row.options.signal===controller.signal));
+});
+
+test('Hub status refresh cannot publish an old run response or update after unmount', async () => {
+  const {hookHarness,deferred}=require('./test-hook-harness.cjs');
+  const tasks=[],updates=[],jsx=(type,props)=>({type,props});
+  const walk=(node,out=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;};
+  const h=hookHarness(react=>load('components/training/HubUploadStatus.tsx',{
+    react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/api':{
+      getTrainingStatus(id,signal){const task=deferred();tasks.push({id,signal,...task});return task.promise;},
+    },
+  }).default);
+  const props=id=>({runId:id,value:{state:'completed'},onRefresh:value=>updates.push([id,value])});
+  walk(h.render(props(1))).find(n=>n.type==='button').props.onClick();
+  h.render(props(2));assert(tasks[0].signal.aborted);
+  tasks[0].resolve({hf_upload:{state:'old'}});await Promise.resolve();assert.deepEqual(updates,[]);
+  walk(h.render(props(2))).find(n=>n.type==='button').props.onClick();h.unmount();
+  assert(tasks[1].signal.aborted);tasks[1].resolve({hf_upload:{state:'late'}});await Promise.resolve();
+  assert.deepEqual(updates,[]);
+});

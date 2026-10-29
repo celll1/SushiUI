@@ -9,14 +9,17 @@ import {
   getNextFilterMode,
   getPreviousFilterMode,
   getFilterDisplayName,
-  getCategoriesLoadStatus,
-  onCategoryLoaded,
+  getTagLoadSnapshot,
+  subscribeTagLoadState,
+  retryTagLists,
 } from "@/utils/tagSuggestions";
 
 interface TagSuggestionsContextValue {
   isLoading: boolean;
   isLoaded: boolean;
   loadStatus: Record<string, boolean>;
+  error: string | null;
+  retryLoad: () => Promise<void>;
   searchTags: (
     input: string,
     limit?: number,
@@ -30,47 +33,13 @@ interface TagSuggestionsContextValue {
 
 const TagSuggestionsContext = createContext<TagSuggestionsContextValue | undefined>(undefined);
 
-// Global flag to prevent duplicate loading (across re-mounts in dev mode)
-let globalLoadingStarted = false;
-
 export function TagSuggestionsProvider({ children }: { children: React.ReactNode }) {
-  const [isLoading, setIsLoading] = useState(false); // Don't block UI
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [loadStatus, setLoadStatus] = useState<Record<string, boolean>>({});
+  const [snapshot, setSnapshot] = useState(getTagLoadSnapshot);
 
   useEffect(() => {
-    // Prevent duplicate loading if already started
-    if (globalLoadingStarted) {
-      console.log("[TagSuggestionsProvider] Already loading, skipping duplicate mount");
-      setLoadStatus(getCategoriesLoadStatus());
-      return;
-    }
-
-    globalLoadingStarted = true;
-    console.log("[TagSuggestionsProvider] Starting to load all tags (background)...");
-    setIsLoading(true);
-
-    // Listen to category load events
-    const unsubscribe = onCategoryLoaded((category, loaded) => {
-      setLoadStatus((prev) => ({ ...prev, [category]: loaded }));
-    });
-
-    loadAllTags()
-      .then(() => {
-        console.log("[TagSuggestionsProvider] All tags loaded successfully");
-        setIsLoaded(true);
-        setIsLoading(false);
-        setLoadStatus(getCategoriesLoadStatus());
-      })
-      .catch((err) => {
-        console.error("[TagSuggestionsProvider] Failed to load tags:", err);
-        setIsLoading(false);
-        globalLoadingStarted = false; // Allow retry on error
-      });
-
-    return () => {
-      unsubscribe();
-    };
+    const unsubscribe = subscribeTagLoadState(setSnapshot);
+    void loadAllTags();
+    return unsubscribe;
   }, []);
 
   const searchTags = useCallback(
@@ -88,9 +57,8 @@ export function TagSuggestionsProvider({ children }: { children: React.ReactNode
   );
 
   const value: TagSuggestionsContextValue = {
-    isLoading,
-    isLoaded,
-    loadStatus,
+    ...snapshot,
+    retryLoad: retryTagLists,
     searchTags,
     getCategoriesForTags,
     getNextFilterMode,

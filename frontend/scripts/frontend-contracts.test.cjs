@@ -1310,3 +1310,60 @@ test('dictionary transport inherits omitted pagination and forwards abort owners
   assert.deepEqual(requests[1].options.params,{search:'x',category:'artist',page:2,page_size:0});
   assert.equal(requests[1].options.signal,controller.signal);
 });
+
+
+test('tag load state shares work, survives remount and retries partial or failed loads', async () => {
+  const {deferred}=require('./test-hook-harness.cjs');
+  const {createTagLoadState}=load('utils/tagLoadState.ts');
+  const tasks=[],seen=[];let status={general:false,aliases:false},progress;
+  const store=createTagLoadState(()=>{const task=deferred();tasks.push(task);return task.promise;},
+    ()=>status,callback=>{progress=callback;return ()=>{};});
+  const unsubscribe=store.subscribe(value=>seen.push(value));
+  const first=store.ensure();assert.equal(first,store.ensure());await Promise.resolve();assert.equal(tasks.length,1);
+  unsubscribe();const remount=[];const off=store.subscribe(value=>remount.push(value));
+  assert.equal(remount[0].isLoading,true);
+  status={general:true,aliases:false};progress();assert.equal(remount.at(-1).loadStatus.general,true);
+  tasks[0].resolve();await first;
+  assert.equal(store.getSnapshot().isLoaded,false);assert(store.getSnapshot().error);
+  await store.ensure();assert.equal(tasks.length,1); // Back off incomplete loads.
+  const retry=store.ensure(true);await Promise.resolve();tasks[1].reject(new Error('offline'));await retry;
+  assert.equal(store.getSnapshot().error,'offline');
+  const success=store.ensure(true);await Promise.resolve();status={general:true,aliases:true};
+  tasks[2].resolve();await success;assert.equal(store.getSnapshot().isLoaded,true);
+  await store.ensure();assert.equal(tasks.length,3);assert.equal(store.getSnapshot().error,null);
+  off();const before=remount.length;progress();assert.equal(remount.length,before);
+  assert.equal(seen.at(-1).isLoading,true); // Unmounted subscriber receives no completion.
+});
+
+test('tag provider always subscribes during and after a true unmount/remount', async () => {
+  const {hookHarness}=require('./test-hook-harness.cjs');
+  const listeners=new Set();let snapshot={isLoading:true,isLoaded:false,loadStatus:{general:false},error:null},loads=0;
+  const utility={getTagLoadSnapshot:()=>snapshot,subscribeTagLoadState(fn){listeners.add(fn);fn(snapshot);return ()=>listeners.delete(fn);},
+    loadAllTags:async()=>{loads++;},retryTagLists:async()=>{},searchTags:async()=>[],getCategoriesForTags:async()=>new Map()};
+  const jsx=(type,props)=>({type,props});
+  const create=()=>hookHarness(react=>{
+    react.createContext=()=>({Provider:'provider'});
+    return load('contexts/TagSuggestionsContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/tagSuggestions':utility}).TagSuggestionsProvider;
+  });
+  const old=create();old.render({children:null});old.unmount();assert.equal(listeners.size,0);
+  const during=create();assert.equal(during.render({children:null}).props.value.isLoading,true);
+  snapshot={isLoading:false,isLoaded:true,loadStatus:{general:true},error:null};listeners.forEach(fn=>fn(snapshot));
+  assert.equal(during.render({children:null}).props.value.isLoaded,true);during.unmount();
+  const after=create();assert.equal(after.render({children:null}).props.value.isLoaded,true);
+  assert.equal(listeners.size,1);after.unmount();assert.equal(listeners.size,0);assert.equal(loads,3);
+});
+
+
+test('concurrent tag searches share the real loader and ready searches do not refetch timestamps', async () => {
+  const original=global.fetch,urls=[];
+  global.fetch=async url=>{urls.push(url);return {ok:true,json:async()=>
+    url.endsWith('/timestamps')?{}:url.includes('/tagother/')?{cat:['ねこ']}:{cat:100}};};
+  try {
+    const tags=load('utils/tagSuggestions.ts');
+    await Promise.all([tags.loadAllTags(),tags.searchTags('cat'),tags.getCategoriesForTags(['cat'])]);
+    assert.equal(urls.length,8);assert.equal(urls.filter(url=>url.endsWith('/timestamps')).length,1);
+    assert.equal(tags.getTagLoadSnapshot().isLoaded,true);
+    const result=await tags.searchTags('ca');assert(result.some(row=>row.tag==='cat'));
+    await tags.getCategoriesForTags(['cat']);assert.equal(urls.length,8);
+  } finally {global.fetch=original;}
+});

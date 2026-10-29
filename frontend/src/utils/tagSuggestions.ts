@@ -1,3 +1,5 @@
+import { createTagLoadState } from "./tagLoadState";
+
 /**
  * Tag suggestion utility for prompt input
  * Loads tag lists from JSON files and provides search functionality
@@ -611,7 +613,7 @@ async function loadTagOtherNames(fileTimestamps?: Record<string, number>): Promi
  * Each category will trigger onCategoryLoaded callback when it finishes
  * Fetches file timestamps first to avoid unnecessary data fetches
  */
-export async function loadAllTags(): Promise<void> {
+async function loadTagLists(): Promise<void> {
   console.log('[TagSuggestions] Fetching file timestamps...');
   const fileTimestamps = await fetchFileTimestamps();
   console.log('[TagSuggestions] File timestamps:', fileTimestamps);
@@ -637,6 +639,14 @@ export async function loadAllTags(): Promise<void> {
     _tagLookupIndexCategoryCount = loadedCount;
   }
 }
+
+// One in-flight load and a reusable snapshot survive provider remounts.
+const tagLoadState = createTagLoadState(loadTagLists, getCategoriesLoadStatus,
+  listener => onCategoryLoaded(listener));
+export const loadAllTags = () => tagLoadState.ensure();
+export const retryTagLists = () => tagLoadState.ensure(true);
+export const getTagLoadSnapshot = tagLoadState.getSnapshot;
+export const subscribeTagLoadState = tagLoadState.subscribe;
 
 // Special tags that should always be available
 // Must match backend/core/training/tag_group_utils.py hardcoded tags

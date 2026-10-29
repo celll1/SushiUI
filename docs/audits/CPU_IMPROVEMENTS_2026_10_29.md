@@ -54,3 +54,22 @@ frontend契約101件、型検査0 diagnostics、分離Next build exit0。
 APIのsignal伝播とpagination省略/明示0維持をmockで確認した。
 UI source reviewは型・状態・取消・error・operationを確認済み。
 認証済みbrowserでの目視/操作は未実施。server/本番データ変更なし。
+
+## M1/U02 — タグ候補の共有ロード状態
+
+providerのglobal開始flagを廃止し、tag utility側のsingle-flight promiseと
+snapshot/購読を利用する。実unmount後の再mountもロード中の進捗/完了を復元し、
+解除した購読へ完了通知を送らない。全7リストが揃った場合だけisLoaded=true。
+部分失敗は既に取得できた候補を利用しつつerrorを保持し、5秒のretry抑制と
+明示retryLoadを用意する。同時retryも一つのpromiseに合流する。
+UIの既存search/category/alias/indexを利用し、重複したindexは作らない。
+
+従来は各search/category照合でtimestampsを再取得したが、同一SPAでロード済みの
+categoryは更新しない実装だった。新方式は完了後のtimestamps取得も省略する。
+リスト更新のための強制invalidatorを追加したものではない。
+
+frontend104件、型0 diagnostics、分離build exit0。
+実utilityにmock fetchを入れた並列load/search/categoryはtimestamps1＋7リストの
+計8回だけで完了し、以降の検索/照合では追加fetch0を確認。
+途中/完了後remount、部分失敗/拒否/明示retry、購読解除を確認した。
+認証済みbrowserと実IndexedDBの受入は未実施。server/GPU操作なし。

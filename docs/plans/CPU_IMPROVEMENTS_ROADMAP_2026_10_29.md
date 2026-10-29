@@ -131,3 +131,19 @@ parallel読取りをCPU検証する。in-memory thread専用fixtureは実際に�
 trainerの計画/optimizer/数値loopはsource hashで不変を確認する。
 既存のCPU plan digest・RNG・cursor・named moments回帰も同じguarded入口で確認する。
 forward/backward所有権の大きい抽出はこのCPU-only枠で行わない。
+
+## R02の共有policy・未参照処理整理（2026-10-30）
+
+同一だったdatasetのgrid/detail category色を共有し、summaryのhoverなし/Unknown橙、
+chipのUnknown緑という役割差は維持する。suggestion/taggerの別paletteは混同しない。
+カテゴリmapでprototype名がstyleとして返る場合は明示fallbackへ直す。
+
+タグ識別はexact casefold、旧batch lower/underscore/trim、候補検索escape除去/trim順の
+別policyに命名する。共通CPU-only helperへ実装を集約して旧import名をaliasで維持し、
+training/tagger migration/frontend候補indexの意味を変えない。自然文aliasのNFKC/空白collapse/
+collision規約は既存所有者に残し、単一のnormalizeへ潰さない。
+旧関数goldenとfrontend/backendのUnicode・空白・underscore・escapeを比較する。
+
+全repo参照/CLI/registry/exportを確認して、未使用のcomputeEpochBoundariesFromPointsだけを削除する。
+使用中のepoch_timeline/API境界、拒否コードや互換aliasは削除しない。
+表示の旧golden、normalize/自然文alias衝突、静的参照、CPU全体/型/分離buildを確認する。

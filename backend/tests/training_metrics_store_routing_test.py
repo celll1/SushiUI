@@ -254,3 +254,27 @@ def test_dataset_reset_timeline_and_coincident_resume_are_read_only(tmp_path, v2
     if v2:
         store.close()
     central.close()
+
+
+@pytest.mark.parametrize("v2", [False, True])
+def test_sparse_builtin_and_extra_series_survive_small_budget(tmp_path, v2):
+    central, run = _central(tmp_path, v2=v2)
+    run.current_step = 1000
+    central.commit()
+    if v2:
+        initialize_run_detail_database(run)
+    store = open_run_detail_session(run) if v2 else central
+    store.add_all([TrainingMetrics(run_id=run.id,step=step,loss=step/1000,
+        param_update_norm_unet=step if step % 100 == 0 else None,
+        extra_metrics={'unregistered_probe':step*2} if step % 100 == 0 else None)
+        for step in range(2,1001)])
+    store.commit()
+    data = asyncio.run(get_training_metrics_db(run.id,10,central))
+    assert [p['step'] for p in data['param_update_norm_unet']] == list(range(100,1001,100))
+    assert [p['step'] for p in data['extra_metrics']['unregistered_probe']] == list(range(100,1001,100))
+    assert data['extra_metric_defs']['unregistered_probe']['label']=='unregistered_probe'
+    assert data['loss'][0]['step']==(2 if v2 else 1)
+    assert data['loss'][-1]['step']==1000
+    if v2:
+        store.close()
+    central.close()

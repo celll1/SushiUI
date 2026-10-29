@@ -9959,7 +9959,7 @@ paths:
       tags:
       - training
       summary: Get training metrics from the database
-      description: "Returns metrics with uniform step sampling from 0 to the latest step.\n\n`extra_metrics` carries the bespoke\
+      description: "Returns independently sampled metric series through the latest recorded step. Sparse measurements are preserved independently of dense loss; bucket extrema and resume endpoints are retained.\n\n`extra_metrics` carries the bespoke\
         \ per-step scalars a run actually\nemitted, `{name: MetricPoint[]}`, with `extra_metric_defs` giving each\npresent\
         \ name its presentation AND its semantics from\n`core/training/metric_registry.EXTRA_METRIC_DEFS`:\n\n- `label` /\
         \ `color` / `dashed` — how the series is drawn.\n- `family` — what the metric IS (`loss`, `gradient_norm`,\n  `learning_rate`,\
@@ -9989,6 +9989,7 @@ paths:
         schema:
           type: integer
           default: 1000
+        description: Per-series sampling target. Sparse series retain every finite point up to this target; dense series retain bucket extrema plus each resume session's first and last point, which can exceed the target. No values are averaged or interpolated.
       responses:
         '200':
           description: Sampled metric series. Epoch boundaries are completed transitions, including confirmed dataset resets; epoch_context distinguishes cumulative display epoch from the dataset-local configured budget.

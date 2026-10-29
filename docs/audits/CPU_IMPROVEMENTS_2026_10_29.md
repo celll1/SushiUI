@@ -10,3 +10,28 @@ GPU、モデル実load、実dataset画像、server lifecycle、本番DB変更は
 
 [ロードマップ](../plans/CPU_IMPROVEMENTS_ROADMAP_2026_10_29.md)と
 機械可読進捗（非公開証跡）を併用する。
+
+## M1/M01 — 疎な指標を保持する読取り
+
+`training_metrics_reader`へ指標選択を分離した。全指標をlossの抽出stepに
+合わせる方式をやめ、指標別に選択する。点数がtarget以下なら全点、超える場合は
+step bucketの極値とresume sessionの先頭/末尾を残す。値を平均・補間しない。
+`max_points`はtargetであり、多数の再開区間があればanchor分だけ超える。
+メモリーは指標数×(target＋session数)とSQL fetch chunkで有界。
+SQL射影は既存17列とextra JSON、step/session/timestampだけに限定する。
+extraの非数値/NaN/InfはJSONへ流さず、未知の指標定義fallbackを維持する。
+legacyとrun-owned DBのrouting、epoch/resume marker生成は変更しない。
+
+CPU30件成功。dense lossと100step周期probe、未知extra、rollback sessionの重複step、
+極値・0・False・tiny target・DB fallbackを確認した。最初の1失敗はrun-owned fixtureに
+存在しないstep1を期待したテストの誤りで、実DBの先頭step2を期待して修正した。
+changed backendのcompile、実routes import、OpenAPI parse成功、CUDA未初期化。
+frontendのpayload型/series選択は互換で、frontend変更なし。
+
+合成10万行の読取り計測（非公開証跡）は
+warm3回medianで旧uniform SQL 0.0180秒、新stream 0.7175秒。
+Python peakは約0.99/2.00MB。1000個の周期probeを旧方式は1個、新方式は全個保持した。
+旧SQLは不完全な選択であり、同等品質での速度比較ではない。
+全履歴を読むCPUコスト増加は明示した制約で、速度改善とは扱わない。
+本番全体latency/非常に長い履歴の負荷を承認した証拠ではない。
+Serving backendへの公開・再起動は未実施。

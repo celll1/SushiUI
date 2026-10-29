@@ -19577,31 +19577,10 @@ async def get_training_metrics_db(
     max_points: int = 1000,
     db: Session = Depends(get_training_db)
 ):
-    """
-    Get training metrics from database with uniform step sampling.
+    """Sample each metric independently, retaining sparse probes and resume edges.
 
-    This endpoint reads metrics from SQLAlchemy DB and returns uniformly sampled
-    data points to ensure consistent chart density across updates.
-
-    Features:
-    - Uniform sampling: Returns evenly distributed steps from 0 to max_step
-    - Consistent density: Same points returned on every fetch (no jumping)
-    - Indexed queries: Fast filtering by (run_id, step)
-    - UPSERT-safe: Metrics with same (run_id, step) are overwritten (training restart support)
-
-    Args:
-        run_id: Training run ID
-        max_points: Maximum number of data points to return (default: 1000)
-
-    Returns:
-        {
-            "loss": [{"step": int, "value": float, "timestamp": str}, ...],
-            "recon_loss": [{"step": int, "value": float, "timestamp": str}, ...],
-            "learning_rate": [{"step": int, "value": float, "timestamp": str}, ...],
-            "grad_norm": [{"step": int, "value": float, "timestamp": str}, ...],
-            "grad_norm_text_encoder": [{"step": int, "value": float, "timestamp": str}, ...],
-            "grad_norm_unet": [{"step": int, "value": float, "timestamp": str}, ...]
-        }
+    Dense series retain bucket extrema without averaging. Session anchors may
+    exceed the target count; the reader streams a narrow projection of history.
     """
     from database.models import TrainingMetrics
     from core.training.metric_registry import EXTRA_METRIC_DEFS
@@ -19696,113 +19675,9 @@ async def get_training_metrics_db(
                 metrics_db.close()
             return response
 
-        total_steps = max_step - min_step + 1
-        if total_steps <= max_points:
-            sample_steps = list(range(min_step, max_step + 1))
-        else:
-            # Uniform sampling: divide range into max_points intervals
-            step_interval = total_steps / max_points
-            sample_steps = [
-                int(min_step + i * step_interval)
-                for i in range(max_points)
-            ]
-            # Always include the last step
-            if max_step not in sample_steps:
-                sample_steps.append(max_step)
-
-        query = metrics_db.query(TrainingMetrics).filter(
-            TrainingMetrics.run_id == run_id,
-            TrainingMetrics.step.in_(sample_steps)
-        ).order_by(TrainingMetrics.step.asc(), TrainingMetrics.resume_seq.asc())
-
-        metrics = query.all()
-
-        loss_data = []
-        recon_loss_data = []
-        # Bespoke arch/method-specific metrics (REPA, outpaint gen_loss, …) stored
-        # generically in TrainingMetrics.extra_metrics -> {name: MetricPoint[]}.
-        extra_series: dict[str, list] = {}
-        lr_data = []
-        grad_norm_data = []
-        grad_norm_te_data = []
-        grad_norm_te1_data = []
-        grad_norm_te2_data = []
-        grad_norm_unet_data = []
-        grad_norm_ve_data = []
-        param_update_norm_unet_data = []
-        param_update_norm_te1_data = []
-        param_update_norm_te2_data = []
-        param_update_norm_ve_data = []
-        param_cumulative_drift_unet_data = []
-        param_cumulative_drift_te1_data = []
-        param_cumulative_drift_te2_data = []
-        param_cumulative_drift_ve_data = []
-
-        import math
-
-        def is_valid_float(v):
-            """Check if value is a valid JSON-serializable float (not inf/nan)."""
-            if v is None:
-                return False
-            return not (math.isinf(v) or math.isnan(v))
-
-        for m in metrics:
-            point = {
-                "step": m.step,
-                # resume_seq is carried on every point so the chart can later split
-                # curves per resume; epoch markers are precomputed below.
-                "resume_seq": getattr(m, "resume_seq", 0) or 0,
-                "timestamp": m.timestamp.isoformat() if m.timestamp else None
-            }
-
-            if is_valid_float(m.loss):
-                loss_data.append({**point, "value": m.loss})
-
-            if is_valid_float(m.recon_loss):
-                recon_loss_data.append({**point, "value": m.recon_loss})
-
-            _extra = getattr(m, "extra_metrics", None) or {}
-            for _k, _v in _extra.items():
-                if is_valid_float(_v):
-                    extra_series.setdefault(_k, []).append({**point, "value": _v})
-
-            if is_valid_float(m.learning_rate):
-                lr_data.append({**point, "value": m.learning_rate})
-
-            if is_valid_float(m.grad_norm):
-                grad_norm_data.append({**point, "value": m.grad_norm})
-
-            if is_valid_float(m.grad_norm_text_encoder):
-                grad_norm_te_data.append({**point, "value": m.grad_norm_text_encoder})
-
-            if is_valid_float(getattr(m, 'grad_norm_text_encoder_1', None)):
-                grad_norm_te1_data.append({**point, "value": m.grad_norm_text_encoder_1})
-
-            if is_valid_float(getattr(m, 'grad_norm_text_encoder_2', None)):
-                grad_norm_te2_data.append({**point, "value": m.grad_norm_text_encoder_2})
-
-            if is_valid_float(m.grad_norm_unet):
-                grad_norm_unet_data.append({**point, "value": m.grad_norm_unet})
-
-            if is_valid_float(getattr(m, 'grad_norm_vision_encoder', None)):
-                grad_norm_ve_data.append({**point, "value": m.grad_norm_vision_encoder})
-
-            if is_valid_float(getattr(m, 'param_update_norm_unet', None)):
-                param_update_norm_unet_data.append({**point, "value": m.param_update_norm_unet})
-            if is_valid_float(getattr(m, 'param_update_norm_te1', None)):
-                param_update_norm_te1_data.append({**point, "value": m.param_update_norm_te1})
-            if is_valid_float(getattr(m, 'param_update_norm_te2', None)):
-                param_update_norm_te2_data.append({**point, "value": m.param_update_norm_te2})
-            if is_valid_float(getattr(m, 'param_update_norm_ve', None)):
-                param_update_norm_ve_data.append({**point, "value": m.param_update_norm_ve})
-            if is_valid_float(getattr(m, 'param_cumulative_drift_unet', None)):
-                param_cumulative_drift_unet_data.append({**point, "value": m.param_cumulative_drift_unet})
-            if is_valid_float(getattr(m, 'param_cumulative_drift_te1', None)):
-                param_cumulative_drift_te1_data.append({**point, "value": m.param_cumulative_drift_te1})
-            if is_valid_float(getattr(m, 'param_cumulative_drift_te2', None)):
-                param_cumulative_drift_te2_data.append({**point, "value": m.param_cumulative_drift_te2})
-            if is_valid_float(getattr(m, 'param_cumulative_drift_ve', None)):
-                param_cumulative_drift_ve_data.append({**point, "value": m.param_cumulative_drift_ve})
+        from api.training_metrics_reader import read_metric_series
+        series = read_metric_series(metrics_db, run_id, max_points, min_step, max_step)
+        extra_series = series["extra_metrics"]
 
         from core.training.epoch_timeline import epoch_timeline, read_dataset_resets
         epoch_rows = metrics_db.query(
@@ -19823,9 +19698,7 @@ async def get_training_metrics_db(
         resume_markers = _resume_markers_with_catalog_fallback(resume_rows)
 
         response = {
-            "loss": loss_data,
-            "recon_loss": recon_loss_data,
-            "extra_metrics": extra_series,
+            **series,
             "extra_metric_defs": {
                 # Deliberately NO "family" for an unregistered key: the frontend
                 # resolves one from the key shape, and stamping "other" here
@@ -19836,21 +19709,6 @@ async def get_training_metrics_db(
                 k: EXTRA_METRIC_DEFS.get(k, {"label": k, "dashed": True})
                 for k in extra_series
             },
-            "learning_rate": lr_data,
-            "grad_norm": grad_norm_data,
-            "grad_norm_text_encoder": grad_norm_te_data,
-            "grad_norm_text_encoder_1": grad_norm_te1_data,
-            "grad_norm_text_encoder_2": grad_norm_te2_data,
-            "grad_norm_unet": grad_norm_unet_data,
-            "grad_norm_vision_encoder": grad_norm_ve_data,
-            "param_update_norm_unet": param_update_norm_unet_data,
-            "param_update_norm_te1": param_update_norm_te1_data,
-            "param_update_norm_te2": param_update_norm_te2_data,
-            "param_update_norm_ve": param_update_norm_ve_data,
-            "param_cumulative_drift_unet": param_cumulative_drift_unet_data,
-            "param_cumulative_drift_te1": param_cumulative_drift_te1_data,
-            "param_cumulative_drift_te2": param_cumulative_drift_te2_data,
-            "param_cumulative_drift_ve": param_cumulative_drift_ve_data,
             **timeline,
             "resume_markers": resume_markers,
         }

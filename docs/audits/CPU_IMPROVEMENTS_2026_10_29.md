@@ -280,3 +280,20 @@ warm250回のpayload再読取は旧新とも0、索引書込は250→0。
 前日の77件と実Qwen hash計測は元監査の歴史として維持する。
 
 read-only確認はrun185 step174949で進行、元params/sample・再開identity不変。
+
+## M3/G03 — 画像transportの純粋な共有部分
+
+txt2img/img2img/inpaint/outpaintのattention選択、Anima/固定KVの明示flag、partition、
+compile選択、in-loop flatten選択、順序付きreference filesとcomponent overrideを
+`imageGenerationTransport.ts`へ集約した。型だけapi.tsを参照し、runtimeの循環importを作らない。
+MOSS optionsは既存のvalidatorを維持する。各routeの画像/latent/mask/placement、
+ControlNet画像復元、既存default fallback、post/error/cancelはcallerの責務として残す。
+新しいdefault literalや独自のdefault表を作っていない。
+
+変更前commit`b5ee1d3c1`から、4transport×8条件のordered FormData goldenを先に記録した。
+省略、false/0/null、空文字/空配列、JSON、Blob/URL file、複数reference順、latent入力、
+ControlNet一時画像復元を含む。全fieldの順/値とfile名/type/bytesのSHAが32条件で一致し、
+caller paramsも非破壊。legacyのnull文字列化や既存fallbackの癖を新しい受入仕様と誤認せず、
+今回それらを変えない互換性検査として固定する。
+フロント113件、型0 diagnostics、分離build exit0。backend変更と実生成はない。
+これは重複解消であり、画像生成速度の改善として計上しない。

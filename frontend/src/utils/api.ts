@@ -1,3 +1,5 @@
+import { resolveImageAttention, appendImageOptimizationFlags, appendImagePartitions,
+  appendImageCompileSelection, appendImageFlattenSelection, appendImageComponentSelection } from "./imageGenerationTransport";
 import { appendMossImageOptions } from "./mossImageOptions";
 import axios from "axios";
 
@@ -2949,13 +2951,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
     ? await loadControlNetImages(params.controlnets, "txt2img_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = {
-    ...params,
-    sparse_attention: resolveSparseAttention(params.sparse_attention),
-    attention_type: resolveGlobalAttentionType(params.attention_type),
-    attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
-    controlnets: controlnets,
-  };
+  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
 
   const formData = new FormData();
 
@@ -2963,8 +2959,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
   formData.append("steps", String(paramsWithImages.steps || 20));
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
-  // SenseNova U1.5 flow-matching time-shift; every other architecture ignores it.
-  // Module-level helper, no React context here -- mirrors DEFAULT_PARAMS' fallback.
+  // Flow-matching scheduler shift; architecture admission is server-owned.
   formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
@@ -2974,25 +2969,10 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
-  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
-  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
-  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
-  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
-  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
+  appendImageOptimizationFlags(formData, paramsWithImages);
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
-  if (paramsWithImages.ming_image_01_layers !== undefined) {
-    formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
-  }
-  if (paramsWithImages.ming_image_01_partition) {
-    formData.append("ming_image_01_partition", JSON.stringify(paramsWithImages.ming_image_01_partition));
-  }
-  if (paramsWithImages.anima_partition) {
-    formData.append("anima_partition", JSON.stringify(paramsWithImages.anima_partition));
-  }
-  if (paramsWithImages.qwen_image_21_partition) {
-    formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
-  }
+  appendImagePartitions(formData, paramsWithImages);
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
@@ -3044,7 +3024,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
+  appendImageCompileSelection(formData, paramsWithImages);
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -3054,9 +3034,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
-  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
-  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
+  appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -3092,25 +3070,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
   formData.append("block_swap_h2d_only", String(paramsWithImages.block_swap_h2d_only ?? false));
   formData.append("block_swap_ring_size", String(paramsWithImages.block_swap_ring_size ?? 2));
 
-  // FLUX.2 Image Edit / Vision Encoder (reference images)
-  if (paramsWithImages.ref_images && paramsWithImages.ref_images.length > 0) {
-    for (let i = 0; i < paramsWithImages.ref_images.length; i++) {
-      formData.append("ref_images", paramsWithImages.ref_images[i]);
-    }
-  }
-
-  // SigLIP2 Vision Encoder path
-  if (paramsWithImages.vision_encoder_path) {
-    formData.append("vision_encoder_path", paramsWithImages.vision_encoder_path);
-  }
-
-  // VAE / Text encoder override paths (empty = model default)
-  if (paramsWithImages.vae_path) {
-    formData.append("vae_path", paramsWithImages.vae_path);
-  }
-  if (paramsWithImages.text_encoder_path) {
-    formData.append("text_encoder_path", paramsWithImages.text_encoder_path);
-  }
+  appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
   formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
@@ -3325,13 +3285,7 @@ export const generateImg2Img = async (
     ? await loadControlNetImages(params.controlnets, "img2img_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = {
-    ...params,
-    sparse_attention: resolveSparseAttention(params.sparse_attention),
-    attention_type: resolveGlobalAttentionType(params.attention_type),
-    attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
-    controlnets: controlnets,
-  };
+  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
 
   const formData = new FormData();
 
@@ -3358,8 +3312,7 @@ export const generateImg2Img = async (
   formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
   formData.append("steps", String(paramsWithImages.steps || 20));
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
-  // SenseNova U1.5 flow-matching time-shift; every other architecture ignores it.
-  // Module-level helper, no React context here -- mirrors DEFAULT_PARAMS' fallback.
+  // Flow-matching scheduler shift; architecture admission is server-owned.
   formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
@@ -3369,25 +3322,10 @@ export const generateImg2Img = async (
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
-  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
-  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
-  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
-  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
-  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
+  appendImageOptimizationFlags(formData, paramsWithImages);
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
-  if (paramsWithImages.ming_image_01_layers !== undefined) {
-    formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
-  }
-  if (paramsWithImages.ming_image_01_partition) {
-    formData.append("ming_image_01_partition", JSON.stringify(paramsWithImages.ming_image_01_partition));
-  }
-  if (paramsWithImages.anima_partition) {
-    formData.append("anima_partition", JSON.stringify(paramsWithImages.anima_partition));
-  }
-  if (paramsWithImages.qwen_image_21_partition) {
-    formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
-  }
+  appendImagePartitions(formData, paramsWithImages);
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
@@ -3451,7 +3389,7 @@ export const generateImg2Img = async (
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
+  appendImageCompileSelection(formData, paramsWithImages);
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -3461,9 +3399,7 @@ export const generateImg2Img = async (
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
-  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
-  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
+  appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -3492,25 +3428,7 @@ export const generateImg2Img = async (
   formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
   formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
 
-  // FLUX.2 Image Edit / Vision Encoder (reference images)
-  if (paramsWithImages.ref_images && paramsWithImages.ref_images.length > 0) {
-    for (let i = 0; i < paramsWithImages.ref_images.length; i++) {
-      formData.append("ref_images", paramsWithImages.ref_images[i]);
-    }
-  }
-
-  // SigLIP2 Vision Encoder path
-  if (paramsWithImages.vision_encoder_path) {
-    formData.append("vision_encoder_path", paramsWithImages.vision_encoder_path);
-  }
-
-  // VAE / Text encoder override paths (empty = model default)
-  if (paramsWithImages.vae_path) {
-    formData.append("vae_path", paramsWithImages.vae_path);
-  }
-  if (paramsWithImages.text_encoder_path) {
-    formData.append("text_encoder_path", paramsWithImages.text_encoder_path);
-  }
+  appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
   formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
@@ -4283,13 +4201,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
     ? await loadControlNetImages(params.controlnets, "inpaint_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = {
-    ...params,
-    sparse_attention: resolveSparseAttention(params.sparse_attention),
-    attention_type: resolveGlobalAttentionType(params.attention_type),
-    attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
-    controlnets: controlnets,
-  };
+  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
 
   const formData = new FormData();
 
@@ -4313,8 +4225,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
   formData.append("steps", String(paramsWithImages.steps || 20));
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
-  // SenseNova U1.5 flow-matching time-shift; every other architecture ignores it.
-  // Module-level helper, no React context here -- mirrors DEFAULT_PARAMS' fallback.
+  // Flow-matching scheduler shift; architecture admission is server-owned.
   formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
   formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
@@ -4324,25 +4235,10 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
   formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
-  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
-  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
-  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
-  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
-  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
+  appendImageOptimizationFlags(formData, paramsWithImages);
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
-  if (paramsWithImages.ming_image_01_layers !== undefined) {
-    formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
-  }
-  if (paramsWithImages.ming_image_01_partition) {
-    formData.append("ming_image_01_partition", JSON.stringify(paramsWithImages.ming_image_01_partition));
-  }
-  if (paramsWithImages.anima_partition) {
-    formData.append("anima_partition", JSON.stringify(paramsWithImages.anima_partition));
-  }
-  if (paramsWithImages.qwen_image_21_partition) {
-    formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
-  }
+  appendImagePartitions(formData, paramsWithImages);
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
   if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
@@ -4431,7 +4327,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
 
   // torch.compile optimization
-  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
+  appendImageCompileSelection(formData, paramsWithImages);
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -4441,9 +4337,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
-  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
-  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
-  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
+  appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
@@ -4472,25 +4366,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
   formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
 
-  // FLUX.2 Image Edit / Vision Encoder (reference images)
-  if (paramsWithImages.ref_images && paramsWithImages.ref_images.length > 0) {
-    for (let i = 0; i < paramsWithImages.ref_images.length; i++) {
-      formData.append("ref_images", paramsWithImages.ref_images[i]);
-    }
-  }
-
-  // SigLIP2 Vision Encoder path
-  if (paramsWithImages.vision_encoder_path) {
-    formData.append("vision_encoder_path", paramsWithImages.vision_encoder_path);
-  }
-
-  // VAE / Text encoder override paths (empty = model default)
-  if (paramsWithImages.vae_path) {
-    formData.append("vae_path", paramsWithImages.vae_path);
-  }
-  if (paramsWithImages.text_encoder_path) {
-    formData.append("text_encoder_path", paramsWithImages.text_encoder_path);
-  }
+  appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
   formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
@@ -4522,13 +4398,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
     ? await loadControlNetImages(params.controlnets, "outpaint_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = {
-    ...params,
-    sparse_attention: resolveSparseAttention(params.sparse_attention),
-    attention_type: resolveGlobalAttentionType(params.attention_type),
-    attention_impl: resolveGlobalAttentionImpl(params.attention_impl),
-    controlnets: controlnets,
-  };
+  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
 
   const formData = new FormData();
 
@@ -4546,25 +4416,10 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
   formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
   if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
-  if (paramsWithImages.anima_cfg_batch !== undefined) formData.append("anima_cfg_batch", String(paramsWithImages.anima_cfg_batch));
-  if (paramsWithImages.anima_fuse_pointwise !== undefined) formData.append("anima_fuse_pointwise", String(paramsWithImages.anima_fuse_pointwise));
-  if (paramsWithImages.anima_reuse_allocator !== undefined) formData.append("anima_reuse_allocator", String(paramsWithImages.anima_reuse_allocator));
-  if (paramsWithImages.cross_attention_kv_cache !== undefined) formData.append("cross_attention_kv_cache", String(paramsWithImages.cross_attention_kv_cache));
-  if (paramsWithImages.cross_attention_kv_cache_max_mb !== undefined) formData.append("cross_attention_kv_cache_max_mb", String(paramsWithImages.cross_attention_kv_cache_max_mb));
+  appendImageOptimizationFlags(formData, paramsWithImages);
   formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
-  if (paramsWithImages.ming_image_01_layers !== undefined) {
-    formData.append("ming_image_01_layers", String(paramsWithImages.ming_image_01_layers));
-  }
-  if (paramsWithImages.ming_image_01_partition) {
-    formData.append("ming_image_01_partition", JSON.stringify(paramsWithImages.ming_image_01_partition));
-  }
-  if (paramsWithImages.anima_partition) {
-    formData.append("anima_partition", JSON.stringify(paramsWithImages.anima_partition));
-  }
-  if (paramsWithImages.qwen_image_21_partition) {
-    formData.append("qwen_image_21_partition", JSON.stringify(paramsWithImages.qwen_image_21_partition));
-  }
+  appendImagePartitions(formData, paramsWithImages);
   formData.append("sampler", paramsWithImages.sampler || "euler");
   formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
   formData.append("seed", String(paramsWithImages.seed || -1));
@@ -4690,7 +4545,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   }
 
   formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
-  if (paramsWithImages.use_torch_compile != null) formData.append("use_torch_compile", String(paramsWithImages.use_torch_compile));
+  appendImageCompileSelection(formData, paramsWithImages);
   formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
   formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
   formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
@@ -4698,9 +4553,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
   formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
   if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
-  if (paramsWithImages.flatten_in_loop != null) formData.append("flatten_in_loop", String(paramsWithImages.flatten_in_loop));
-  if (paramsWithImages.flatten_in_loop_last_steps != null) formData.append("flatten_in_loop_last_steps", String(paramsWithImages.flatten_in_loop_last_steps));
-  if (paramsWithImages.flatten_in_loop_min_region != null) formData.append("flatten_in_loop_min_region", String(paramsWithImages.flatten_in_loop_min_region));
+  appendImageFlattenSelection(formData, paramsWithImages);
   formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
   formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
   formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
@@ -4727,22 +4580,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
   formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
 
-  // FLUX.2 Image Edit / Vision Encoder (reference images)
-  if (paramsWithImages.ref_images && paramsWithImages.ref_images.length > 0) {
-    for (let i = 0; i < paramsWithImages.ref_images.length; i++) {
-      formData.append("ref_images", paramsWithImages.ref_images[i]);
-    }
-  }
-
-  if (paramsWithImages.vision_encoder_path) {
-    formData.append("vision_encoder_path", paramsWithImages.vision_encoder_path);
-  }
-  if (paramsWithImages.vae_path) {
-    formData.append("vae_path", paramsWithImages.vae_path);
-  }
-  if (paramsWithImages.text_encoder_path) {
-    formData.append("text_encoder_path", paramsWithImages.text_encoder_path);
-  }
+  appendImageComponentSelection(formData, paramsWithImages);
   formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
   formData.append("pid_use_gemma", String(paramsWithImages.pid_use_gemma ?? false));
   formData.append("pid_low_vram", String(paramsWithImages.pid_low_vram ?? false));

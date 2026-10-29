@@ -1531,3 +1531,31 @@ test('portable Anima encoder choices are model-scoped, explicit and recoverable 
     await submit();assert.equal(requests.at(-1)[4],null);assert.equal(refreshes,4);
   } finally {h.unmount();clock.restore();global.window=oldWindow;global.alert=oldAlert;console.error=oldConsole;}
 });
+
+
+test('image transport refactoring preserves all ordered fields and file bytes against pre-refactor goldens', async () => {
+  const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tests/fixtures/image-transport-golden.json'),'utf8'));
+  const crypto=require('node:crypto'),sent=[],originalFetch=global.fetch,originalStorage=global.localStorage;
+  const oldLog=console.log;console.log=()=>{};
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './tempImageStorage':{loadTempImage:async()=> 'data:image/png;base64,Zml4dHVyZQ=='},
+    './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit',resolveGlobalAttentionMethod:x=>x??'normal'},'./trainingCapabilities':{}});
+  global.localStorage={getItem:key=>key.endsWith('_images')?JSON.stringify({'1':'fixture-temp'}):null};
+  global.fetch=async()=>({blob:async()=>new Blob(['URL fixture'],{type:'image/png'})});
+  try {
+    for(const expected of fixture.records){
+      const item=fixture.cases.find(item=>item.id===expected.case),params=structuredClone(item.params);
+      if(item.reference_files)params.ref_images=[new Blob(['reference1']),new Blob(['reference2'])];
+      const before=structuredClone(params);
+      const image=item.url_files?'fixture://image':new Blob(['image fixture'],{type:'image/png'});
+      await api[expected.method](params,image,image);
+      assert.deepEqual(params,before,'transport must not mutate its caller');
+      const {url,body}=sent.at(-1),entries=[];
+      for(const [key,value]of body.entries())entries.push([key,typeof value==='string'?value:{name:value.name,type:value.type,hex:Buffer.from(await value.arrayBuffer()).toString('hex')}]);
+      const digest=crypto.createHash('sha256').update(JSON.stringify({url,entries})).digest('hex');
+      assert.equal(entries.length,expected.entry_count,expected.method+'/'+expected.case);
+      assert.equal(digest,expected.sha256,expected.method+'/'+expected.case);
+    }
+  } finally {global.fetch=originalFetch;global.localStorage=originalStorage;console.log=oldLog;}
+});

@@ -71,3 +71,13 @@ warm索引は属性照合のみでpayloadとJSON再書込を省略する。
 型不正shard mapを共有validatorで拒否し、load前後のstable_artifactで変更を検出する。
 未確認sourceは新checkpointへ転記しない。既存checkpointを改変しない。
 GPU/実TEロード/公開後UIの確認は外部gateを維持する。
+
+## Image transport（G03）
+
+`imageGenerationTransport.ts`はattention選択と純粋なFormData append部品を共有する。
+undefinedだけ省略するflagとnullも省略するcompile/flattenを区別する。
+partitionのtruthy条件、reference file順とcomponent pathの空値省略を維持する。
+default解決・file fetch・ControlNet storage・endpoint選択・取消はここに持ち込まない。
+動画/音声/学習previewはpayloadとadmissionが異なり、無理に同じbuilderへ合わせない。
+新規optionは意味が一致する部品へ追加し、各modeのgoldenと明示値の契約を更新する。
+golden fixtureの基準commitはJSON内に記載し、期待値を無検証で再生成しない。

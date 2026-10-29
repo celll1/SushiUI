@@ -2388,7 +2388,7 @@ class VaeTrainer:
             return
         try:
             from database import get_training_db
-            from database.models import TrainingMetrics
+            from database.training_metrics import merge_metric_rows
             from database.training_detail_store import open_training_history_session
             catalog_db = next(get_training_db())
             history_db = None
@@ -2397,23 +2397,11 @@ class VaeTrainer:
                 history_db, owns_history_db, _ = open_training_history_session(
                     catalog_db, self.run_id
                 )
-                for step, entry in sorted(buffer.items()):
-                    row = (history_db.query(TrainingMetrics)
-                           .filter(TrainingMetrics.run_id == self.run_id,
-                                   TrainingMetrics.resume_seq == self.resume_seq,
-                                   TrainingMetrics.step == step)
-                           .first())
-                    if row is None:
-                        row = TrainingMetrics(run_id=self.run_id, step=step, epoch=0,
-                                              resume_seq=self.resume_seq)
-                        history_db.add(row)
-                    for column in ("loss", "recon_loss", "learning_rate", "grad_norm"):
-                        if entry.get(column) is not None:
-                            setattr(row, column, entry[column])
-                    if entry["extra"]:
-                        merged = dict(row.extra_metrics or {})
-                        merged.update(entry["extra"])
-                        row.extra_metrics = merged
+                entries = [dict(entry, step=step, epoch=0, resume_seq=self.resume_seq)
+                           for step, entry in sorted(buffer.items())]
+                merge_metric_rows(history_db, self.run_id, entries,
+                                  columns=("loss", "recon_loss", "learning_rate", "grad_norm"),
+                                  required_fields=("extra",))
                 history_db.commit()
             finally:
                 if owns_history_db and history_db is not None:

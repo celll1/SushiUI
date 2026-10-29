@@ -43,3 +43,9 @@ file取得/shared refresh待ちの取消、loop/chain継承、別panelへの移�
 将来の承認済みGPU枠では代表画像/動画/音声の正常経路とload/switch競合をまとめて確認する。
 CPUの13route/mock成功を全公式weightの品質受入として扱わない。
 このGoalでrun185停止・backend公開・main統合を行わない。
+
+## T01の採用境界
+
+現workerへは公開しない。将来の承認済みworker更新時に、通常flush、checkpoint時force、
+最終cleanupでstep/resume別の最新値とWS通知順を確認する。学習step時間とDB待ち時間は別計測する。
+合成in-memory SQLの改善率を全architectureのtraining throughputへ外挿しない。

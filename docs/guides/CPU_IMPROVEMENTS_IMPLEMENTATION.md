@@ -107,3 +107,16 @@ request_identityへ公開する。旧clientの省略は許可するが、新queu
 401/通信失敗で古いprofileしか得られなければ再queueを案内する。
 training-preview/upscale/Iris downstreamへ通常model tokenを流さない。
 これはcontent hashではなく、旧checkpointを書き換えるものでもない。
+
+## Metric writer（T01）
+
+database/training_metrics.pyはTrainingMetricsのCPU-only mergeを共有する。
+callerはcatalog/run-owned routing、session/commit/close、WS通知を所有する。
+BaseのNone→0 insert/timestamp更新とVAEのnullable/timestamp保持は明示policyにする。
+既存epochと非Noneだけのscalar更新、extra key merge、resume別keyを維持する。
+tagger/style等の別table writerは格納契約が異なるためここへ移していない。
+
+256組の先読みは旧SQLiteのbind上限を超えない。RAMは履歴全体でなくbufferに比例する。
+force/cleanupは古い非同期jobを待ってから最終同期writeを行う。通常cadenceは変えない。
+保存失敗はnonfatalのままで、耐障害journalや自動retryはこのserviceの責務ではない。
+旧goldenと合成SQL/時間/RAM、失敗注入の範囲は[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)参照。

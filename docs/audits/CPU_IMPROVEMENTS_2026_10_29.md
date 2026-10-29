@@ -362,3 +362,34 @@ filesystemの同path書換、counterを通さない外部tensor改変、distribu
 sanitized証跡（非公開証跡）。
 
 M3区切りread-only確認: run185 step175983、元params/sample・再開identity不変。
+
+## M4/T01 — metrics保存と同期flush順序（2026-10-30）
+
+共通mergeはrun/resume/stepを256keyずつ先読みし、既存行とbuffer内の新規重複を同じmapで扱う。
+17scalar/extraの旧writer golden、legacy/run-owned両store、Base/VAEの個別policyを比較した。
+Noneは既存値を維持、新規Baseのloss/recon/LRは0、VAEはnullableのまま。
+既存epochとVAE timestampは維持し、Base timestampだけ更新する。
+extraは新しいdictで合流する。routing/session/commit/WSはcallerが所有する。
+
+旧writerのforce flush順序逆転を合成thread制御で再現した（new→old）。
+候補は古いfuture完了後に同期保存し、cleanupもexecutorをdrainしてから最終bufferを保存する。
+通常の非同期cadenceは変更しない。DB失敗は従来同様nonfatalで、commit失敗をWS成功通知しない。
+buffer再試行/永続journalを追加した変更ではない。
+
+1万行の合成in-memory SQLite履歴、同入力・交互5反復の中央値。quiet時間とtracemallocは別測定。
+scalar行は全条件で一致。routing/WSは計時からstubし、学習step全体の速度とは扱わない。
+
+| buffer/操作 | SELECT旧→新 | 時間旧→新 ms | Python peak旧→新 bytes |
+|---|---:|---:|---:|
+| 10/existing | 10→1 | 3.0382→0.7358 | 28014→47272 |
+| 10/insert | 10→1 | 3.0851→0.9792 | 29034→61753 |
+| 1000/existing | 1000→4 | 285.1653→27.2999 | 53230→3097656 |
+| 1000/insert | 1000→4 | 306.5284→41.7880 | 53378→4109983 |
+
+buffer内のORM行を保持するため、1000行burstは一時RAMが約3～4MBへ増える。
+全履歴をloadする方式ではない。SQLite query planはrun/resume/step index使用を確認した。
+CPU389件＋6 subtests/21files、compile5file/実import4moduleでCUDAfalse/runtime0。
+frontendは変更なしでM3の120contracts/型0/build0とsource一致を再確認し、同じ証拠を再利用した。
+sanitized証跡（非公開証跡）。
+read-only確認はrun185 step177000、元params/sample/再開identity不変。
+稼働workerには未反映であり、停止/再起動は行わない。M4全体は未完了。

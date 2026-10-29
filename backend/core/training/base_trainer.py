@@ -23463,34 +23463,10 @@ class BaseTrainer(ABC):
         param_cumulative_drift_ve: float = None,
         force_flush: bool = False
     ):
-        """
-        Log training metrics to database with buffering (dual logging: TensorBoard + DB).
+        """Buffer prediction/reconstruction/scalar metadata; None preserves values.
 
-        OPTIMIZED: Buffers metrics and batch commits every N steps to reduce I/O overhead.
-        This reduces DB operations from every step to every _metrics_flush_interval steps.
-
-        Features:
-        - UPSERT behavior: Same (run_id, step) will overwrite existing values
-        - Allows training restart from checkpoint without duplicating metrics
-        - Fast queries: indexed by (run_id, step) for incremental fetching
-        - Partial update: If a parameter is None, existing value is preserved
-        - Buffered commits: Batches DB writes for performance
-
-        Args:
-            step: Global training step
-            loss: Prediction loss value (MSE with Min-SNR weighting), None to keep existing
-            recon_loss: Reconstruction loss value, None to keep existing
-            learning_rate: Current learning rate, None to keep existing
-            grad_norm: Total gradient norm, None to keep existing
-            grad_norm_text_encoder: Text encoder gradient norm, None to keep existing
-            grad_norm_unet: U-Net/Transformer gradient norm, None to keep existing
-            grad_norm_vision_encoder: Vision Encoder gradient norm, None to keep existing
-            force_flush: If True, flush buffer immediately (for checkpoints, end of training)
-
-        Note:
-            The 'loss' parameter stores prediction loss (not combined loss).
-            This allows monitoring pred_loss and recon_loss separately in DB.
-            Combined loss can be calculated as: (1-β)*loss + β*recon_loss
+        Rows belong to a run/resume/step. Normal batches use the single metadata
+        worker; force_flush waits for older writes before committing this buffer.
         """
         self._feed_lr_trigger_signals(step, loss, grad_norm)
 
@@ -23587,7 +23563,13 @@ class BaseTrainer(ABC):
         self._metrics_buffer = []
 
         if force_flush:
-            # Synchronous flush for checkpoints/end of training (ensure data is written)
+            # Older asynchronous rows must not overwrite this newer synchronous flush.
+            for pending in getattr(self, "_db_futures", []):
+                try:
+                    pending.result()
+                except Exception as exc:
+                    print(f"{self.log_prefix} WARNING: Earlier metrics write failed: {exc}")
+            self._db_futures = []
             self._flush_metrics_to_db(buffer_to_flush)
         else:
             # Async flush: submit to background thread, don't block training
@@ -23597,12 +23579,7 @@ class BaseTrainer(ABC):
             self._db_futures.append(future)
 
     def _flush_metrics_to_db(self, buffer: list):
-        """
-        Actually flush metrics buffer to database (runs in background thread).
-
-        Args:
-            buffer: List of metrics dicts to flush
-        """
+        """Persist in the routed history store, then notify the latest metrics."""
         if not buffer:
             return
 
@@ -23610,7 +23587,9 @@ class BaseTrainer(ABC):
         history_db = None
         owns_history_db = False
         try:
-            from database.models import TrainingMetrics
+            from database.training_metrics import (
+                merge_metric_rows, DIFFUSION_INSERT_VALUES, DIFFUSION_REQUIRED_FIELDS,
+            )
             from database import get_training_db
             from database.training_detail_store import open_training_history_session
 
@@ -23619,102 +23598,10 @@ class BaseTrainer(ABC):
                 catalog_db, self.run_id
             )
 
-            for metrics in buffer:
-                m_step = metrics['step']
-                m_loss = metrics['loss']
-                m_recon_loss = metrics['recon_loss']
-                m_extra = metrics.get('extra')
-                m_learning_rate = metrics['learning_rate']
-                m_grad_norm = metrics['grad_norm']
-                m_grad_norm_te = metrics['grad_norm_text_encoder']
-                m_grad_norm_te1 = metrics.get('grad_norm_text_encoder_1')
-                m_grad_norm_te2 = metrics.get('grad_norm_text_encoder_2')
-                m_grad_norm_unet = metrics['grad_norm_unet']
-                m_grad_norm_ve = metrics.get('grad_norm_vision_encoder')
-                m_param_upd_unet = metrics.get('param_update_norm_unet')
-                m_param_upd_te1  = metrics.get('param_update_norm_te1')
-                m_param_upd_te2  = metrics.get('param_update_norm_te2')
-                m_param_upd_ve   = metrics.get('param_update_norm_ve')
-                m_param_dft_unet = metrics.get('param_cumulative_drift_unet')
-                m_param_dft_te1  = metrics.get('param_cumulative_drift_te1')
-                m_param_dft_te2  = metrics.get('param_cumulative_drift_te2')
-                m_param_dft_ve   = metrics.get('param_cumulative_drift_ve')
-
-                # UPSERT only within this resume session. A rollback can revisit
-                # the same global step without destroying the previous branch.
-                existing = history_db.query(TrainingMetrics).filter(
-                    TrainingMetrics.run_id == self.run_id,
-                    TrainingMetrics.resume_seq == metrics.get('resume_seq', 0),
-                    TrainingMetrics.step == m_step
-                ).first()
-
-                if existing:
-                    if m_loss is not None:
-                        existing.loss = m_loss
-                    if m_recon_loss is not None:
-                        existing.recon_loss = m_recon_loss
-                    if m_extra:
-                        # Reassign a NEW dict so SQLAlchemy sees the mutation
-                        # (in-place edits of a JSON column are not tracked).
-                        existing.extra_metrics = {**(existing.extra_metrics or {}), **m_extra}
-                    if m_learning_rate is not None:
-                        existing.learning_rate = m_learning_rate
-                    if m_grad_norm is not None:
-                        existing.grad_norm = m_grad_norm
-                    if m_grad_norm_te is not None:
-                        existing.grad_norm_text_encoder = m_grad_norm_te
-                    if m_grad_norm_te1 is not None:
-                        existing.grad_norm_text_encoder_1 = m_grad_norm_te1
-                    if m_grad_norm_te2 is not None:
-                        existing.grad_norm_text_encoder_2 = m_grad_norm_te2
-                    if m_grad_norm_unet is not None:
-                        existing.grad_norm_unet = m_grad_norm_unet
-                    if m_grad_norm_ve is not None:
-                        existing.grad_norm_vision_encoder = m_grad_norm_ve
-                    if m_param_upd_unet is not None:
-                        existing.param_update_norm_unet = m_param_upd_unet
-                    if m_param_upd_te1 is not None:
-                        existing.param_update_norm_te1 = m_param_upd_te1
-                    if m_param_upd_te2 is not None:
-                        existing.param_update_norm_te2 = m_param_upd_te2
-                    if m_param_upd_ve is not None:
-                        existing.param_update_norm_ve = m_param_upd_ve
-                    if m_param_dft_unet is not None:
-                        existing.param_cumulative_drift_unet = m_param_dft_unet
-                    if m_param_dft_te1 is not None:
-                        existing.param_cumulative_drift_te1 = m_param_dft_te1
-                    if m_param_dft_te2 is not None:
-                        existing.param_cumulative_drift_te2 = m_param_dft_te2
-                    if m_param_dft_ve is not None:
-                        existing.param_cumulative_drift_ve = m_param_dft_ve
-                    existing.timestamp = datetime.now()
-                else:
-                    # Insert new metric
-                    metric = TrainingMetrics(
-                        run_id=self.run_id,
-                        step=m_step,
-                        epoch=metrics.get('epoch'),
-                        resume_seq=metrics.get('resume_seq', 0),
-                        loss=m_loss if m_loss is not None else 0.0,
-                        recon_loss=m_recon_loss if m_recon_loss is not None else 0.0,
-                        extra_metrics=(m_extra or None),
-                        learning_rate=m_learning_rate if m_learning_rate is not None else 0.0,
-                        grad_norm=m_grad_norm,
-                        grad_norm_text_encoder=m_grad_norm_te,
-                        grad_norm_text_encoder_1=m_grad_norm_te1,
-                        grad_norm_text_encoder_2=m_grad_norm_te2,
-                        grad_norm_unet=m_grad_norm_unet,
-                        grad_norm_vision_encoder=m_grad_norm_ve,
-                        param_update_norm_unet=m_param_upd_unet,
-                        param_update_norm_te1=m_param_upd_te1,
-                        param_update_norm_te2=m_param_upd_te2,
-                        param_update_norm_ve=m_param_upd_ve,
-                        param_cumulative_drift_unet=m_param_dft_unet,
-                        param_cumulative_drift_te1=m_param_dft_te1,
-                        param_cumulative_drift_te2=m_param_dft_te2,
-                        param_cumulative_drift_ve=m_param_dft_ve,
-                    )
-                    history_db.add(metric)
+            merge_metric_rows(
+                history_db, self.run_id, buffer, insert_values=DIFFUSION_INSERT_VALUES,
+                update_timestamps=True, required_fields=DIFFUSION_REQUIRED_FIELDS,
+            )
 
             # Single commit for entire buffer
             history_db.commit()
@@ -23803,14 +23690,13 @@ class BaseTrainer(ABC):
             finally:
                 self.sensenova_phase_evictor = None
 
-        # Flush any remaining metrics to database
+        # Drain older asynchronous rows before the final synchronous buffer.
+        self._shutdown_db_executor()
+
         if hasattr(self, '_metrics_buffer') and self._metrics_buffer and self.run_id is not None:
             print(f"{self.log_prefix} Flushing {len(self._metrics_buffer)} remaining metrics to database...")
             buffer_to_flush, self._metrics_buffer = self._metrics_buffer, []
             self._flush_metrics_to_db(buffer_to_flush)
-
-        # Shutdown DB executor (wait for async writes to complete)
-        self._shutdown_db_executor()
 
         # Cleanup Layer Offload Conductor
         for conductor in self._layer_offload_conductors():

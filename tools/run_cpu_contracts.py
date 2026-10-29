@@ -24,6 +24,8 @@ TESTS = (
     "dataset_batch_scope_test.py",
     "dataset_revision_cache_test.py",
     "training_metrics_reader_test.py",
+    "training_metric_writer_test.py",
+    "lr_schedule_trigger_test.py",
     "training_metrics_store_routing_test.py",
     "epoch_timeline_test.py",
     "params_roundtrip_defaults_test.py",

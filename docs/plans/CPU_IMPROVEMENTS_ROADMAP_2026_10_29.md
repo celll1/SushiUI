@@ -114,3 +114,20 @@ GPU tagger推論は長い処理をDB write transaction内へ抱えないためit
 backfillは既に有界commitの独立経路であり再実装しない。
 合成DB/sidecarで旧新正常値、統計copy/SQL/commit回数、失敗/復旧失敗/cancel/再試行を確認する。
 実datasetへの書込み・画像閲覧・GPU操作・main公開は行わない。
+
+## R01のmetadata/API責務分離（2026-10-30）
+
+metrics_dbの集計/routing/epoch/resume marker構築を同期serviceへ抽出し、HTTP routeは
+中央defaultとasync transportの互換入口を保持する。共通threadpoolで処理し、渡すものは
+Engineとscalar引数だけ。worker自身がcatalog Sessionを開閉し、request Sessionをthreadへ渡さない。
+run-owned detail/fallbackのSessionもworker内で閉じ、取消後もworkerが後片付けできるようにする。
+系列sampling/値/時刻/extra fallback/epoch・resumeのpayloadは旧版goldenと一致させる。
+
+これはCPU総処理量の削減ではなく、HTTP event loopの同期占有を減らす責務分離である。
+合成長履歴で全response時間とloop応答機会を別測定する。DBエラー/404、cancel、session所有、
+parallel読取りをCPU検証する。in-memory thread専用fixtureは実際に共有可能なfile-backed
+合成DBへ変更し、workerを迂回するテスト分岐は作らない。
+
+trainerの計画/optimizer/数値loopはsource hashで不変を確認する。
+既存のCPU plan digest・RNG・cursor・named moments回帰も同じguarded入口で確認する。
+forward/backward所有権の大きい抽出はこのCPU-only枠で行わない。

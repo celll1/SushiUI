@@ -176,3 +176,19 @@ dataset reorder/replaceはarchitecture非依存の有界caption transactionを�
 GPU taggerの推論自体や各architectureの学習能力を追加承認する変更ではない。
 CPU409＋6 subtests/frontend121/型/分離buildで受入した作業ブランチであり、main/稼働workerは未更新。
 [仕様](CPU_IMPROVEMENTS_IMPLEMENTATION.md)／[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)。
+
+
+### CPU改善の最終受入 — 2026-10-30
+
+| 機能層 | 共通/個別 | 今回の証拠 | 公開/実機 |
+|---|---|---|---|
+| registry/能力/表示名 | ModelType20とtraining registry19。Music3は生成専用 | 実import/census/能力表coverage。Music3表示名を補完 | 宣言であり公式weightの承認ではない |
+| scalar履歴/API | shared sampler・metadata service。Base/VAE writerは個別policy | legacy/run-owned、疎値、RNG/cursor/named状態、FIFO/failure | 稼働worker採用と全体throughputはT1 |
+| dataset管理/UI | query/preview/caption transactionと表示roleを共有 | 合成DB/sidecar/画像byte/CSS、rollback/取消/Unicode | browser B1、実datasetは別承認 |
+| 生成共通制御 | image transport/identity/cancel共通、各modality数値は個別 | 32golden/13header/parallel admission/旧client | G1/G2で実pipelineとTEを確認 |
+| 公開状態 | checkoutとobserved schema、実装/worker/browserを別軸 | read-only CLI、誤昇格防止、5defaults比較 | schema一致で公開済とは判定しない |
+
+最終CPU548＋6 subtests/32files、frontend123/型/分離build/CSS27。
+sourceの公開、各official-modelのGPU品質/速度を追加承認する表ではない。
+[17項目対応表](../audits/CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md)／
+[readiness](CPU_READINESS.md)／[後日のgate](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)。

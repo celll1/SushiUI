@@ -80,3 +80,7 @@ indexed in [the performance acceptance](audits/MOSS_IMAGE_GENERATION_PERFORMANCE
 and [the maintained shared specification](guides/SHARED_SPARSE_ATTENTION.md).
 The specification includes per-architecture shared/individual ownership and
 the reasons for excluding protected components.
+
+## CPU改善の受入入口
+
+[17項目の最終対応表](audits/CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md)と[readiness手順](guides/CPU_READINESS.md)は、sourceのCPU受入と実環境の公開/GPU/browser gateを分けて記録する。

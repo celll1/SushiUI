@@ -1,5 +1,8 @@
 # SushiUI CPU改善ロードマップ — 2026-10-29
 
+2026-10-30 status: 17項目のCPU受入完了。稼働公開/GPU/browserは別gate。
+[最終対応表](../audits/CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md)を参照。
+
 ## 目的と運用境界
 
 main `30d6ef456`の静的調査17候補を段階的に実装する。

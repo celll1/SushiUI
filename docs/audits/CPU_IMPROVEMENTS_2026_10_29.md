@@ -499,3 +499,23 @@ frontend123件、型0/分離build0/CSS27。最初の契約testは新依存のmod
 sanitized証跡（非公開証跡）。
 M4区切りrun185 read-only step178055、元params/sample/再開identity不変。
 17候補中16がCPU受入済み。V01の最終可視化/能力census/公開後gate整理は残る。
+
+## M5/V01 — 最終受入（2026-10-30）
+
+17項目を実commit/受入条件/通過したtest領域/公開後gateへ対応付けた。
+[最終対応表](CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md)と
+機械可読証跡（非公開証跡）を現時点の受入とする。
+過去のCPU件数・計測receiptは歴史として残し、最新結果で上書きしない。
+
+readiness CLIと能力coverageを追加。初回542pass/2failで生成専用Music3の表示名漏れを
+検出し、共有catalogを補完した。表示名は学習/量子化能力を付与しない。
+不正metadata、deep JSON、通信/サイズ上限、source-only key診断、prefix正規化、
+schema一致を実装公開へ誤昇格させない回帰を含め、最終548＋6 subtests成功。
+JUnitは548 case要素と554集計を別に検証した。local audit scriptの最初の同一視は修正し、
+製品testの期待値は緩和していない。
+
+全変更Python61 compile/42module実import CUDAfalse/runtime0。frontend123/型/build0、
+現source298fileが最終分離copyと一致し、CSS27selectorを確認した。
+稼働APIのmetadata差はGETだけで観測。global defaultsと保存runの設定を区別した。
+D03のimport incidentは残し、counterをscheduled_gpu_validation_jobsへ明確化した。
+main/稼働workerの公開・GPU/browserは未実施。全gateの具体手順と合否を記録した。

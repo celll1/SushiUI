@@ -1,5 +1,8 @@
 # CPU改善の実装仕様と保守境界
 
+2026-10-30 status: 17項目のCPU受入完了。稼働公開/GPU/browserは別gate。
+[最終対応表](../audits/CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md)を参照。
+
 段階別の[計画](../plans/CPU_IMPROVEMENTS_ROADMAP_2026_10_29.md)、
 [証拠/制約](../audits/CPU_IMPROVEMENTS_2026_10_29.md)、
 進捗JSON（非公開証跡）を併用する。

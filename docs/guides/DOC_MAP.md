@@ -567,3 +567,5 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 - [CPU改善の実装仕様と保守境界](CPU_IMPROVEMENTS_IMPLEMENTATION.md) — 共通所有権・CPU受入と公開境界。
 
 - [CPU readinessと公開metadata](CPU_READINESS.md) — read-only census、状態の意味、guarded CPU gate。
+
+- [CPU改善17項目の最終受入](../audits/CPU_IMPROVEMENTS_ACCEPTANCE_2026_10_30.md) — source/test/公開後gate対応、計測と制約。

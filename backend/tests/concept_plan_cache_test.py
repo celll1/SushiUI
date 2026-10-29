@@ -221,11 +221,15 @@ import sys,json
 from pathlib import Path
 from types import SimpleNamespace
 sys.path.insert(0,sys.argv[1])
+sys.path.insert(0,str(Path(sys.argv[1]).parent))
+from tools.run_cpu_contracts import install_cpu_guard
+torch,blocked=install_cpu_guard()
 from core.training import concept_plan_cache as c,concept_batch_order as o
 pairs=[(dict(image_path=str(i),width=32,height=32,is_tags_format=True,tag_data=[dict(tag='hero',category='Character')]),SimpleNamespace(unique_id='test',caption_config={})) for i in range(4)]
 calls=[]
 def build(*a,**kw):calls.append(1);return o.build_concept_batch_plan(*a,**kw)
 plan=c.cached_epoch_plan(SimpleNamespace(output_dir=Path(sys.argv[2])),pairs,2,o.ConceptOrderConfig.parse(dict(enabled=True,min_items_per_concept=1)),0,185,build=build)
+assert not torch.cuda.is_initialized() and not blocked
 print('RESULT',len(calls),plan.digest)
 '''
     python=Path(sys.prefix)/('Scripts/python.exe' if os.name=='nt' else 'bin/python')

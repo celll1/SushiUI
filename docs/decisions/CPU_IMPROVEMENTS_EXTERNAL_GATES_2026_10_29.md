@@ -56,3 +56,10 @@ CPUの13route/mock成功を全公式weightの品質受入として扱わない�
 WSが既存global broadcastである制約も確認し、他jobのmessageを所有jobとして保証しない。
 実datasetを使う場合は別途承認とbackupを用い、agentが画像を開く場合はrating:generalを実証する。
 GPU taggerの既存item単位保存は将来のまとめたGPU枠で確認する。現run185は停止しない。
+
+## R01の公開後受入
+
+承認済み公開後に長履歴のmonitor表示、別HTTP readの応答、同時client数を測る。
+CPU read時間とHTTP JSON serialization/転送/描画を分け、取消でSessionが残らないことを確認する。
+合成workerのticker改善をGPU速度や全体throughputへ外挿しない。
+request Sessionを別threadへ渡す独自callerは追加せず、専用worker入口を再利用する。

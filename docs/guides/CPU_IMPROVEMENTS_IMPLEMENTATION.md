@@ -135,3 +135,15 @@ batchのfailure単位変更はOpenAPIにも記載する。現在範囲は全side
 復旧失敗は例外で止める。通常取消は処理済みprefixだけcommitしてprocessedのまま表示する。
 全jobの原子的commitやcrash journal、跨processのeditor排他は保証しない。
 追加操作は同じshared mutationへ参加させ、独自の統計/sidecar更新を複製しない。
+
+## Metrics read service（R01）
+
+HTTP routeは中央default/validation/async transport、training_metrics_serviceは同期metadata構築、
+training_metrics_readerは系列samplerをそれぞれ所有する。全architectureのscalar履歴で共通である。
+owned workerへ渡すのはEngineとrun_id/max_pointsだけ。request Session/ORMを渡さない。
+同期serviceの直接callerはSessionを所有し、worker入口は自分でSessionを開閉する。
+run-owned routing/fallbackとepoch/marker構築はservice内にあり、各architectureへ複製しない。
+
+取消はCPU readの即時打切りを保証しない。workerのfinallyが解放を完了させる。
+samplerは変更しておらず、全履歴scanのCPU量やGILによる遅延は残る。
+trainer/plan/optimizer抽出は大きなGPU所有権変更になるため、このCPU-only範囲では行わない。

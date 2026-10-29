@@ -36,7 +36,7 @@ from database.training_detail_store import (  # noqa: E402
 
 
 def _central(tmp_path, *, v2):
-    engine = create_engine("sqlite:///:memory:")
+    engine = create_engine(f"sqlite:///{tmp_path / 'central.db'}")
     TrainingBase.metadata.create_all(engine)
     db = sessionmaker(bind=engine)()
     run = TrainingRun(

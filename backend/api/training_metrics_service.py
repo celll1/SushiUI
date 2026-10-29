@@ -1,0 +1,139 @@
+"""Synchronous metrics metadata service; workers own every database session."""
+from fastapi import HTTPException
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from database.models import TrainingRun
+
+
+def read_metrics_owned(engine, run_id, max_points):
+    with Session(bind=engine, autoflush=False) as db:
+        return read_metrics_payload(db, run_id, max_points)
+
+
+def read_metrics_payload(db, run_id, max_points):
+    from database.models import TrainingMetrics
+    from core.training.metric_registry import EXTRA_METRIC_DEFS
+
+    def _resume_markers_with_catalog_fallback(rows):
+        markers = [
+            {"resume_seq": int(rs), "step": int(step)}
+            for rs, step in rows if rs and int(rs) > 0 and step is not None
+        ]
+        fallback_step = run.resumed_from_step
+        if (
+            run.last_resumed_at is not None
+            and fallback_step is not None
+            and not any(marker["step"] in (int(fallback_step), int(fallback_step) + 1) for marker in markers)
+        ):
+            # Older writers may retain the restart boundary only in the catalogue.
+            next_seq = max((marker["resume_seq"] for marker in markers), default=0) + 1
+            markers.append({"resume_seq": next_seq, "step": int(fallback_step)})
+        if fallback_step is not None:
+            for marker in markers:
+                if marker["step"] == int(fallback_step) + 1:
+                    marker["step"] = int(fallback_step)
+        return sorted(markers, key=lambda marker: (marker["step"], marker["resume_seq"]))
+
+    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
+    if not run:
+        raise HTTPException(status_code=404, detail="Training run not found")
+
+    metrics_db = db
+    owns_metrics_db = False
+    try:
+        from database.training_detail_store import (
+            RUN_DB_V2,
+            detail_store_kind,
+            open_run_detail_session,
+        )
+        if detail_store_kind(run) == RUN_DB_V2 and run.detail_state == "ready":
+            try:
+                metrics_db = open_run_detail_session(run)
+                owns_metrics_db = True
+            except Exception:
+                # Keep the retained central rollback copy when the output drive is unavailable.
+                metrics_db = db
+
+        result = metrics_db.query(
+            func.min(TrainingMetrics.step),
+            func.max(TrainingMetrics.step)
+        ).filter(TrainingMetrics.run_id == run_id).first()
+
+        min_step, max_step = result
+        if min_step is None and owns_metrics_db:
+            # The central mirror can commit before the first run-owned batch.
+            central_bounds = db.query(
+                func.min(TrainingMetrics.step),
+                func.max(TrainingMetrics.step)
+            ).filter(TrainingMetrics.run_id == run_id).first()
+            if central_bounds[0] is not None:
+                metrics_db.close()
+                metrics_db = db
+                owns_metrics_db = False
+                min_step, max_step = central_bounds
+        if min_step is None or max_step is None:
+            # No metrics yet
+            response = {
+                "loss": [],
+                "recon_loss": [],
+                "learning_rate": [],
+                "grad_norm": [],
+                "grad_norm_text_encoder": [],
+                "grad_norm_unet": [],
+                "grad_norm_vision_encoder": [],
+                "param_update_norm_unet": [],
+                "param_update_norm_te1": [],
+                "param_update_norm_te2": [],
+                "param_update_norm_ve": [],
+                "param_cumulative_drift_unet": [],
+                "param_cumulative_drift_te1": [],
+                "param_cumulative_drift_te2": [],
+                "param_cumulative_drift_ve": [],
+                "epoch_boundaries": [],
+                "epoch_context": None,
+                "resume_markers": _resume_markers_with_catalog_fallback([]),
+            }
+            return response
+
+        from api.training_metrics_reader import read_metric_series
+        series = read_metric_series(metrics_db, run_id, max_points, min_step, max_step)
+        extra_series = series["extra_metrics"]
+
+        from core.training.epoch_timeline import epoch_timeline, read_dataset_resets
+        epoch_rows = metrics_db.query(
+            TrainingMetrics.resume_seq, TrainingMetrics.epoch,
+            func.min(TrainingMetrics.step), func.max(TrainingMetrics.step),
+        ).filter(
+            TrainingMetrics.run_id == run_id,
+            TrainingMetrics.epoch.isnot(None),
+            TrainingMetrics.step <= (run.current_step if run.current_step is not None else max_step),
+        ).group_by(TrainingMetrics.resume_seq, TrainingMetrics.epoch).all()
+        timeline = epoch_timeline(epoch_rows, read_dataset_resets(run.output_dir))
+
+        resume_rows = metrics_db.query(
+            TrainingMetrics.resume_seq, func.min(TrainingMetrics.step)
+        ).filter(
+            TrainingMetrics.run_id == run_id,
+        ).group_by(TrainingMetrics.resume_seq).order_by(TrainingMetrics.resume_seq.asc()).all()
+        resume_markers = _resume_markers_with_catalog_fallback(resume_rows)
+
+        response = {
+            **series,
+            "extra_metric_defs": {
+                # Unknown keys keep frontend family inference instead of forcing "other".
+                k: EXTRA_METRIC_DEFS.get(k, {"label": k, "dashed": True})
+                for k in extra_series
+            },
+            **timeline,
+            "resume_markers": resume_markers,
+        }
+        return response
+
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Failed to read metrics from DB: {str(e)}")
+    finally:
+        if owns_metrics_db:
+            metrics_db.close()

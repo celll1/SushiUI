@@ -430,3 +430,35 @@ frontend121件、型0/build0、分離copyと変更source3fileが一致。
 run185 read-only step177287、元params/sample/再開identity不変。
 main/稼働serviceへの公開は未実施。crash時のfile/DB二相commitや別process editorの
 排他を新たに保証する機能ではない。
+
+## M4/R01 — metrics metadata serviceの責務とSession所有（2026-10-30）
+
+大きいasync routeから同期のrouting/系列/epoch/resume/extra定義構築を抽出した。
+async互換入口と中央defaultは維持し、共通threadpoolへEngine/scalarだけを渡す。
+request Session/ORM objectをworkerへ貸さず、catalogとrun-owned Sessionはworkerが開閉する。
+成功/例外はfinallyで閉じ、取消後もworkerが使うSessionをHTTP側から閉じない。
+legacy/run-owned/欠損fallback/空detail/空historyの旧全payload goldenが一致した。
+404/500、未知extra family、複数resume同step、epoch context、timestampも旧契約を保持する。
+
+既存testのthread専用in-memory fixture一箇所を共有可能な合成file DBへ変更した。
+workerを迂回するtest分岐はなく、request Session queryをtripwireにして別threadの
+Session生成/使用/close、並行read別所有、取消・エラー時解放を確認する。
+旧fixture必須total_steps不足の失敗を修正し、製品schemaは緩和していない。
+最初のローカル編集guardは同file内の別tagger fixtureを検出して停止し、
+対象のmetrics fixtureだけへ限定して続けた。失敗履歴を保持した。
+
+10万行＋6既存行の合成SQLite、旧新3回交互、同じsampler/outputを使用。
+全response digestは一致。読取り完了中央値は1.1691→0.9882秒、
+5ms tickerで観測した最大loop gapの中央値は1.1691→0.3127秒、
+処理中のloop tickは1→104だった。HTTP JSON serializationは計測外である。
+この実測をCPU総量削減や本番API全体の速度保証とは扱わない。
+GIL/SQL/JSONのCPU負荷と残る約0.31秒のgap、multi-clientの負荷は残る。
+
+trainer/VAE/plan/cache/concept/optimizerの6 source SHAはR01前と不変。
+既存CPUのplan digest・RNG・cursor・次更新とnamed-state復元回帰をrunnerへ追加し、
+別processのplan-cache testにもcollection前と同じCUDA guardを入れた。
+CPU470件＋6 subtests/27files、compile6/実import3でCUDAfalse/runtime0。
+frontendはD04後に差分がなく、121contracts/型0/build0の証拠を再利用する。
+sanitized証跡（非公開証跡）。
+run185 read-only step177552、元params/sample/再開identity不変。
+大きい数値loopの所有権変更やGPU受入、main公開は行っていない。

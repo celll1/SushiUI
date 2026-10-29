@@ -1,0 +1,442 @@
+{
+  "baseline_commit": "15ab57488",
+  "payloads": {
+    "legacy": {
+      "loss": [
+        {
+          "step": 1,
+          "resume_seq": 0,
+          "value": 0.1,
+          "timestamp": "2026-01-01T00:00:00"
+        },
+        {
+          "step": 4,
+          "resume_seq": 0,
+          "value": 0.4,
+          "timestamp": "2026-01-02T00:00:04"
+        },
+        {
+          "step": 5,
+          "resume_seq": 1,
+          "value": 0.5,
+          "timestamp": "2026-01-02T00:00:05"
+        },
+        {
+          "step": 6,
+          "resume_seq": 1,
+          "value": 0.6,
+          "timestamp": "2026-01-02T00:00:06"
+        },
+        {
+          "step": 7,
+          "resume_seq": 0,
+          "value": 0.7,
+          "timestamp": "2026-01-02T00:00:07"
+        },
+        {
+          "step": 9,
+          "resume_seq": 1,
+          "value": 0.9,
+          "timestamp": "2026-01-02T00:00:09"
+        }
+      ],
+      "recon_loss": [],
+      "learning_rate": [],
+      "grad_norm": [],
+      "grad_norm_text_encoder": [],
+      "grad_norm_text_encoder_1": [],
+      "grad_norm_text_encoder_2": [],
+      "grad_norm_unet": [
+        {
+          "step": 4,
+          "resume_seq": 0,
+          "value": 0.0,
+          "timestamp": "2026-01-02T00:00:04"
+        }
+      ],
+      "grad_norm_vision_encoder": [],
+      "param_update_norm_unet": [],
+      "param_update_norm_te1": [
+        {
+          "step": 9,
+          "resume_seq": 1,
+          "value": 0.02,
+          "timestamp": "2026-01-02T00:00:09"
+        }
+      ],
+      "param_update_norm_te2": [],
+      "param_update_norm_ve": [],
+      "param_cumulative_drift_unet": [],
+      "param_cumulative_drift_te1": [],
+      "param_cumulative_drift_te2": [],
+      "param_cumulative_drift_ve": [],
+      "extra_metrics": {
+        "lr_unregistered": [
+          {
+            "step": 4,
+            "resume_seq": 0,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:04"
+          },
+          {
+            "step": 5,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:05"
+          },
+          {
+            "step": 6,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:06"
+          },
+          {
+            "step": 7,
+            "resume_seq": 0,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:07"
+          },
+          {
+            "step": 9,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:09"
+          }
+        ],
+        "custom_zero": [
+          {
+            "step": 4,
+            "resume_seq": 0,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:04"
+          },
+          {
+            "step": 5,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:05"
+          },
+          {
+            "step": 6,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:06"
+          },
+          {
+            "step": 7,
+            "resume_seq": 0,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:07"
+          },
+          {
+            "step": 9,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:09"
+          }
+        ]
+      },
+      "extra_metric_defs": {
+        "lr_unregistered": {
+          "label": "lr_unregistered",
+          "dashed": true
+        },
+        "custom_zero": {
+          "label": "custom_zero",
+          "dashed": true
+        }
+      },
+      "epoch_boundaries": [
+        {
+          "epoch": 0,
+          "step": 4,
+          "display_epoch": 1,
+          "next_epoch": 2,
+          "kind": "epoch",
+          "segment": 1
+        }
+      ],
+      "epoch_context": {
+        "display_epoch": 2,
+        "dataset_epoch": 2,
+        "dataset_segment": 1,
+        "step": 9
+      },
+      "resume_markers": [
+        {
+          "resume_seq": 1,
+          "step": 5
+        }
+      ]
+    },
+    "v2": {
+      "loss": [
+        {
+          "step": 4,
+          "resume_seq": 0,
+          "value": 0.4,
+          "timestamp": "2026-01-02T00:00:04"
+        },
+        {
+          "step": 5,
+          "resume_seq": 1,
+          "value": 0.5,
+          "timestamp": "2026-01-02T00:00:05"
+        },
+        {
+          "step": 6,
+          "resume_seq": 1,
+          "value": 0.6,
+          "timestamp": "2026-01-02T00:00:06"
+        },
+        {
+          "step": 7,
+          "resume_seq": 0,
+          "value": 0.7,
+          "timestamp": "2026-01-02T00:00:07"
+        },
+        {
+          "step": 9,
+          "resume_seq": 1,
+          "value": 0.9,
+          "timestamp": "2026-01-02T00:00:09"
+        }
+      ],
+      "recon_loss": [],
+      "learning_rate": [],
+      "grad_norm": [],
+      "grad_norm_text_encoder": [],
+      "grad_norm_text_encoder_1": [],
+      "grad_norm_text_encoder_2": [],
+      "grad_norm_unet": [
+        {
+          "step": 4,
+          "resume_seq": 0,
+          "value": 0.0,
+          "timestamp": "2026-01-02T00:00:04"
+        }
+      ],
+      "grad_norm_vision_encoder": [],
+      "param_update_norm_unet": [],
+      "param_update_norm_te1": [
+        {
+          "step": 9,
+          "resume_seq": 1,
+          "value": 0.02,
+          "timestamp": "2026-01-02T00:00:09"
+        }
+      ],
+      "param_update_norm_te2": [],
+      "param_update_norm_ve": [],
+      "param_cumulative_drift_unet": [],
+      "param_cumulative_drift_te1": [],
+      "param_cumulative_drift_te2": [],
+      "param_cumulative_drift_ve": [],
+      "extra_metrics": {
+        "lr_unregistered": [
+          {
+            "step": 4,
+            "resume_seq": 0,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:04"
+          },
+          {
+            "step": 5,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:05"
+          },
+          {
+            "step": 6,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:06"
+          },
+          {
+            "step": 7,
+            "resume_seq": 0,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:07"
+          },
+          {
+            "step": 9,
+            "resume_seq": 1,
+            "value": 0.001,
+            "timestamp": "2026-01-02T00:00:09"
+          }
+        ],
+        "custom_zero": [
+          {
+            "step": 4,
+            "resume_seq": 0,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:04"
+          },
+          {
+            "step": 5,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:05"
+          },
+          {
+            "step": 6,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:06"
+          },
+          {
+            "step": 7,
+            "resume_seq": 0,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:07"
+          },
+          {
+            "step": 9,
+            "resume_seq": 1,
+            "value": false,
+            "timestamp": "2026-01-02T00:00:09"
+          }
+        ]
+      },
+      "extra_metric_defs": {
+        "lr_unregistered": {
+          "label": "lr_unregistered",
+          "dashed": true
+        },
+        "custom_zero": {
+          "label": "custom_zero",
+          "dashed": true
+        }
+      },
+      "epoch_boundaries": [
+        {
+          "epoch": 0,
+          "step": 4,
+          "display_epoch": 1,
+          "next_epoch": 2,
+          "kind": "epoch",
+          "segment": 1
+        }
+      ],
+      "epoch_context": {
+        "display_epoch": 2,
+        "dataset_epoch": 2,
+        "dataset_segment": 1,
+        "step": 9
+      },
+      "resume_markers": [
+        {
+          "resume_seq": 1,
+          "step": 5
+        }
+      ]
+    },
+    "missing": {
+      "loss": [
+        {
+          "step": 1,
+          "resume_seq": 0,
+          "value": 0.1,
+          "timestamp": "2026-01-01T00:00:00"
+        }
+      ],
+      "recon_loss": [],
+      "learning_rate": [],
+      "grad_norm": [],
+      "grad_norm_text_encoder": [],
+      "grad_norm_text_encoder_1": [],
+      "grad_norm_text_encoder_2": [],
+      "grad_norm_unet": [],
+      "grad_norm_vision_encoder": [],
+      "param_update_norm_unet": [],
+      "param_update_norm_te1": [],
+      "param_update_norm_te2": [],
+      "param_update_norm_ve": [],
+      "param_cumulative_drift_unet": [],
+      "param_cumulative_drift_te1": [],
+      "param_cumulative_drift_te2": [],
+      "param_cumulative_drift_ve": [],
+      "extra_metrics": {},
+      "extra_metric_defs": {},
+      "epoch_boundaries": [],
+      "epoch_context": {
+        "display_epoch": 1,
+        "dataset_epoch": 1,
+        "dataset_segment": 1,
+        "step": 1
+      },
+      "resume_markers": [
+        {
+          "resume_seq": 1,
+          "step": 5
+        }
+      ]
+    },
+    "empty_detail": {
+      "loss": [
+        {
+          "step": 1,
+          "resume_seq": 0,
+          "value": 0.1,
+          "timestamp": "2026-01-01T00:00:00"
+        }
+      ],
+      "recon_loss": [],
+      "learning_rate": [],
+      "grad_norm": [],
+      "grad_norm_text_encoder": [],
+      "grad_norm_text_encoder_1": [],
+      "grad_norm_text_encoder_2": [],
+      "grad_norm_unet": [],
+      "grad_norm_vision_encoder": [],
+      "param_update_norm_unet": [],
+      "param_update_norm_te1": [],
+      "param_update_norm_te2": [],
+      "param_update_norm_ve": [],
+      "param_cumulative_drift_unet": [],
+      "param_cumulative_drift_te1": [],
+      "param_cumulative_drift_te2": [],
+      "param_cumulative_drift_ve": [],
+      "extra_metrics": {},
+      "extra_metric_defs": {},
+      "epoch_boundaries": [],
+      "epoch_context": {
+        "display_epoch": 1,
+        "dataset_epoch": 1,
+        "dataset_segment": 1,
+        "step": 1
+      },
+      "resume_markers": [
+        {
+          "resume_seq": 1,
+          "step": 5
+        }
+      ]
+    },
+    "empty": {
+      "loss": [],
+      "recon_loss": [],
+      "learning_rate": [],
+      "grad_norm": [],
+      "grad_norm_text_encoder": [],
+      "grad_norm_unet": [],
+      "grad_norm_vision_encoder": [],
+      "param_update_norm_unet": [],
+      "param_update_norm_te1": [],
+      "param_update_norm_te2": [],
+      "param_update_norm_ve": [],
+      "param_cumulative_drift_unet": [],
+      "param_cumulative_drift_te1": [],
+      "param_cumulative_drift_te2": [],
+      "param_cumulative_drift_ve": [],
+      "epoch_boundaries": [],
+      "epoch_context": null,
+      "resume_markers": [
+        {
+          "resume_seq": 1,
+          "step": 5
+        }
+      ]
+    }
+  }
+}

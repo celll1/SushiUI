@@ -29,3 +29,20 @@ cursorだけafter_id/limitを渡し、full count/offset/batchの全件性を保�
 DB captionを毎回参照する方式で、未確定変更やrollbackをglobal cacheへ漏らさない。
 SQL LIKEは予備選択であり、Unicode casefoldとcomma tokenの最終判定を代替しない。
 query resultは早期停止/例外でもcloseする。初回SQLite sortとfull countの改善は別課題。
+
+## Dataset preview
+
+`backend/core/datasets/previews.py`が静止画と既存video/audio posterのpreviewを共通所有する。
+encoder/format/fingerprintを個別実装せず、同じrenderを最大2件に制限する。
+canonical parent＋leafによるkey lockは待機者込みの参照が0になれば削除する。
+global lockを保持したままkey/slotを待たない。publishとindex変更はglobal lock内。
+metadata indexは8root、初回/期限60秒後missでdiskと再照合する。
+外部writerの即時quota保証ではない。明示pruneは毎回全走査する。
+維持コストと並行decodeのRAM増、warm hitの微小な遅延増は監査を参照。
+
+## CPU受入の入口
+
+repo venvで`tools/run_cpu_contracts.py`を実行する。pytest collection前にCUDAの
+import triggerをstubし、fresh process/終了時の未初期化を検査する。
+掲載suiteを追加する際はmodel/GPU操作がないことをsource reviewする。
+GPU testや実重み品質の証拠には使わない。

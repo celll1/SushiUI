@@ -149,3 +149,46 @@ ID/total/cursor/has_more一致。実SELECTは旧新とも2回。
 SQLite内部の全処理を有界化しない。このため全pageで同じ速度改善とは主張しない。
 native SQLite割当はtracemallocに含まれず、RAM全体や本番UIの計測でもない。
 run185継続中の合成CPU比較であり、実datasetの読み直し/変更やGPU操作はしていない。
+
+## M2/D03 — previewのsingle-flight/並行化とcache index
+
+fingerprint・EXIF処理・LANCZOS・WebP82/method4・atomic replace・HTTP ETagを維持した。
+同一出力だけをkey lockで直列化し、別出力はCPU render2件まで並行にする。
+cache hitはkey lockを作らず、publish/prune/LRU metadataだけ短い共通lockで保護する。
+keyは作成済みparentのcanonical path＋leaf名で固定し、終了時に参照を回収する。
+初期案の並行回帰で同一出力の二重renderが出たため、leafの存在状態に依存する
+resolveを除き、parent作成とidentityを固定した。最終は5round×8要求でrender各1回。
+
+cache indexは最大8rootのLRU、所有するfile数/byteをpublish時に更新する。
+cache全走査は初回と60秒経過後のmissに限定し、明示pruneは毎回再走査する。
+cache hitはLRU順を更新する。自身のpublishは既存4096files/512MiB上限を維持し、
+返すkeep fileが単独で上限を超える例外も旧契約どおり保つ。
+別process/外部が増やしたfileは次の期限経過missまで即時には集計しない。
+一つの画像をdecodeしていた旧方式より、PIL native RAMの同時使用は増える可能性がある。
+
+合成preview計測（非公開証跡）は1024px入力→512px、
+背景cache1000files、4並行要求×8画像、順序を交互にした3round。
+batch medianは0.6922→0.3127秒（約54.8%短縮）。
+warm100hitは0.0248→0.0343秒で、hit単体は約0.095ms/件の追加コスト。
+全経路が速くなるとは主張しない。全batch、RGB/RGBA/palette＋EXIFのETagとWebP bytes一致。
+実dataset/モデル生成/本番HTTP負荷・native RAM全体の測定ではない。
+
+最終の専用CPU入口は10file、105件＋6 subtests成功、CUDA未初期化をassertした。
+same-keyと別key最大2並行、scan回数、LRU/容量/外部file再集計、render/replace失敗後の
+tmp/lock回収とretry、preview APIの200/304/422、query/default/metrics回帰を確認。
+backend compileと実routes importもCUDA未初期化で成功。frontendコード変更なし。
+
+### 検証入口の不備と是正
+
+途中のpreviewテストは収集順によりroutesをstub前にimportした。
+`d03-tests-final`の6つの未初期化assertが実際のCUDA初期化を検出した。
+同じ順序の先行2回にも事前guardがなく、CPU未初期化の証拠として扱わない。
+該当subprocessは終了済み。モデル/tensorのGPU検証を実行したものではないが、
+一時的なcontext/VRAM使用が起きた点は運用条件からの逸脱で、peak VRAMは未記録。
+read-onlyでrun185のstep173703、params/sample/再開identity不変を確認した。
+
+V01の専用入口`tools/run_cpu_contracts.py`を前倒しで追加し、pytest収集前に
+AGENTS所定のCUDA import stubを設定する。fresh processと終了時の実未初期化を検査する。
+以後このGoalのまとまったbackend検証はこの入口を用い、manifestを追加していく。
+任意のGPU testまでCPUに変換する道具ではなく、掲載した契約suiteのimport guardである。
+途中失敗のログ/traceはignored local証跡に保持する。

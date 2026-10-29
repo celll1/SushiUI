@@ -61,3 +61,22 @@ CPUで完了できるものは完了させる。認証済みbrowser、実重み�
 - D02はcache追加よりも、既存cursorの走査停止を先に採用した。
   未確定transaction/rollbackの無効化責務を増やさず、10万件で効果を確認した。
   初回sort/full countは残るため、全queryを高速化完了とは扱わない。
+
+## G04の生成開始契約
+
+queueは登録時にmodel/component revision、architecture/source、backend起動identityを固定する。
+TE/VAEの明示overrideとnested params/参照はqueue側で複製する。モデル実体をhash/loadしない。
+dispatch前に最新model情報を再取得し、さらに任意のexpected-model headerを共通生成開始gateで
+照合する。これによりUIでの事前確認とPOSTの間のload/component switchも409で拒否する。
+revisionの確定を既存mutation gate内へ移し、起動ごとのidentityでcounter再利用を区別する。
+
+headerはURI-encoded JSON、API defaultは省略（既存client互換）。13の通常画像/動画/音声/理解
+routeへ共有dependencyを付ける。payload/metadataへ混ぜず、フロントは明示的なrequest optionsで
+渡す。globalなexpected-modelの一時変数や隠れたparams属性は使用しない。
+training previewはrun identity、upscale/専用Iris downstreamは固有のmodel選択契約を保持する。
+新しいqueueがidentity非対応backendに対して無保証で続行せず、公開更新と再queueを案内する。
+
+取消が事前確認・入力file取得中に来た場合も、共通POST直前で停止意図を照合して送信を抑止する。
+loop/chainでidentityを引き継ぎ、retryで別モデルへ自動で向け直さない。
+合成managerのthread barrier、ContextVar並行HTTP、旧client、Unicode header、mock queue/chain/
+取消/再送と全transportの入力・出力契約をCPU検証する。実GPU/公開後browserは外部gate。

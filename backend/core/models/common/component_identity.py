@@ -115,15 +115,14 @@ def directory_files(directory):
     root = Path(directory)
     if not (root / "config.json").is_file():
         raise ComponentResolutionError("Text-encoder directory requires config.json")
-    weights = []
+    # Transformers prefers monolithic weights even when a shard index coexists.
+    weights = [root / name for name in ("model.safetensors", "pytorch_model.bin") if (root / name).is_file()]
     indices = [root / name for name in ("model.safetensors.index.json", "pytorch_model.bin.index.json") if (root / name).is_file()]
     for index in indices:
         data = json.loads(index.read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ComponentResolutionError("Invalid component shard index")
         weights.extend(root / name for name in sibling_shard_names(data.get("weight_map")))
-    if not weights:
-        weights = [root / name for name in ("model.safetensors", "pytorch_model.bin") if (root / name).is_file()]
     if not weights or any(not path.is_file() for path in weights):
         raise ComponentResolutionError("Text-encoder directory has missing weight shards")
     assets = [path for path in root.iterdir() if path.is_file() and

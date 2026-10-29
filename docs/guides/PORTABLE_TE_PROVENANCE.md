@@ -36,6 +36,8 @@ hashとsizeで識別する。checkpoint由来のsourceは探索のヒントで�
 
 単体はserialized artifact全体のSHA-256。HF directoryは、完全なweight／shard indexと
 config・tokenizer資産の相対名、size、SHA-256を整列したmanifestのSHA-256である。
+単一weightとshard indexが共存する場合は、単一weightも全てmanifest／load中の変更検知へ含める。
+固定defaultの自動借用では、同梱weightに未検証の別表現があれば拒否し、明示選択へ委ねる。
 配置場所の移動に影響されず、tokenizerの変更も検出する。再packや別形式への変換まで
 同一とみなすtensor正規化hashではない。別表現を使う場合は明示選択が必要になる。
 
@@ -60,6 +62,8 @@ config・tokenizer資産の相対名、size、SHA-256を整列したmanifestのS
 明示選択は互換TEへの意図的な置換も許可する。元checkpointの参照を書き換えない。
 そのモデルから新たに学習・保存する場合は、実際に使うTEのidentityを記録する。
 LoRAの生成適用にも参照を検査し、ロード済みTEが異なれば明示選択を求める。
+VAEだけの切替や失敗からの復元は、保持したTE pathを明示選択へ読み替えない。
+選択意図のbooleanはローカル復元設定にも保存する。旧設定の明示TE pathは従来の意味を維持する。
 学習継続は元の参照との一致を必要とし、LoRA resumeではbaseをロードする前に解決する。
 
 ## 索引と確認コスト

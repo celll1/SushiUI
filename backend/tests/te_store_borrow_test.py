@@ -85,3 +85,22 @@ def test_malformed_config_is_not_borrowed(offline):
     path = gemma(offline / "models/other-model/text_encoder")
     (path / "config.json").write_text("[]")
     assert te_store.resolve_te_dir("gemma-2-2b-it", download=False) is None
+
+
+
+def test_pinned_shards_do_not_authorize_an_unverified_monolithic_override(offline, monkeypatch):
+    path = gemma(offline / "models/other-model/text_encoder")
+    shard = path / "shard.safetensors"
+    shard.write_bytes(b"pinned shard fixture")
+    shard_index = path / "model.safetensors.index.json"
+    shard_index.write_text(json.dumps({"weight_map": {"a": shard.name}}))
+    entry = dict(te_store.TE_REGISTRY["gemma-2-2b-it"])
+    entry["public_files"] = {
+        file.name: (file.stat().st_size, "sha256", hashlib.sha256(file.read_bytes()).hexdigest())
+        for file in (path / "config.json", shard_index, shard)
+    }
+    monkeypatch.setitem(te_store.TE_REGISTRY, "gemma-2-2b-it", entry)
+    assert te_store.resolve_te_dir("gemma-2-2b-it", download=False) is None
+    assert (path / "model.safetensors").is_file()
+    (path / "model.safetensors").unlink()
+    assert Path(te_store.resolve_te_dir("gemma-2-2b-it", download=False)) == path

@@ -255,6 +255,7 @@ def _switch_anima_component(manager: Any, slot: str, candidate: Dict[str, Any]) 
         raise ComponentSwitchError("Anima model source provenance is unavailable.")
     paths = components.get("paths") if isinstance(components.get("paths"), dict) else {}
     old_te = paths.get("text_encoder")
+    old_te_explicit = bool(components.get("text_encoder_explicit"))
     old_vae = paths.get("vae") if components.get("vae_source") != "embedded (checkpoint)" else None
     selected = candidate.get("_path")
     if not isinstance(selected, str):
@@ -274,27 +275,24 @@ def _switch_anima_component(manager: Any, slot: str, candidate: Dict[str, Any]) 
     if discarded:
         _set_operation(discarded_overrides=discarded)
 
-    def reload(text_encoder_path: Optional[str], vae_path: Optional[str]) -> None:
-        # _load_model_locked, not load_model. The public entry point takes the
-        # lifecycle mutation and _load_model_lock, both of which this switch is
-        # already holding, and neither is re-entrant: the mutation refuses a
-        # second holder outright, and _load_model_lock is a plain Lock, so
-        # "tidying" this into load_model() deadlocks the request thread.
+    def reload(text_encoder_path: Optional[str], vae_path: Optional[str], te_explicit: bool) -> None:
+        # The switch already holds both non-reentrant lifecycle/load locks.
         manager._load_model_locked(
             source_type,
             source,
             "txt2img",
             force_reload=True,
             text_encoder_path=text_encoder_path,
+            text_encoder_explicit=te_explicit,
             vae_path=vae_path,
         )
 
     try:
-        reload(new_te, new_vae)
+        reload(new_te, new_vae, slot == "text_encoder" or old_te_explicit)
     except Exception as switch_error:
         _release_device_cache()
         try:
-            reload(old_te, old_vae)
+            reload(old_te, old_vae, old_te_explicit)
             manager.component_health = "ready"
         except Exception as restore_error:
             manager.component_health = "degraded"

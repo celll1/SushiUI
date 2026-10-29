@@ -62,6 +62,8 @@ candidate公開fieldの選択はcomponent_catalogの共有関数が一箇所で�
 Refresh componentsはforce_rescan=true。通常呼出しはAPI defaultを継承する。
 live component切替のadmissionにはcacheを使わず、独立scanと既存expected revision gateを使う。
 header/identity/TE内容hashの既存storeは置換しない。hash cacheを追加した機能ではない。
+base-model一覧もmonotonic clockで最大1秒保持し、Windows等でrootのtimestampが変わらない
+追加／削除を次の期限後readで再走査する。forceは期限内でも再走査する。
 base-model nested置換の再分類には明示forceが必要で、全filesystem変更の即時watchではない。
 新規architectureのswitch adapter対応を増やした証拠ではない。
 

@@ -779,9 +779,12 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     source_type, source, pipeline_type,
                     text_encoder_file=text_encoder_file,
                     text_encoder_path=kwargs.get("text_encoder_path"),
+                    text_encoder_explicit=model_result.get("text_encoder_explicit"),
                     vae_path=kwargs.get("vae_path"))
                 self.current_model_info["text_encoder_reference"] = model_result.get("text_encoder_reference")
-                self.current_model_info["text_encoder_file"] = text_encoder_file or kwargs.get("text_encoder_path")
+                self.current_model_info["text_encoder_file"] = (
+                    text_encoder_file or kwargs.get("text_encoder_path")
+                ) if model_result.get("text_encoder_explicit") else None
                 print("[Pipeline] Anima model loaded successfully")
                 return
 
@@ -2676,7 +2679,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                          clip_projection_file: Optional[str] = None,
                          text_encoder_path: Optional[str] = None,
                          vae_path: Optional[str] = None,
-                         hybrid: Optional[Dict[str, Any]] = None):
+                         hybrid: Optional[Dict[str, Any]] = None,
+                         text_encoder_explicit: Optional[bool] = None):
         """Save the last loaded model configuration to file.
 
         The optional fields are written only when they were requested, so a
@@ -2701,6 +2705,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 config["clip_projection_file"] = clip_projection_file
             if text_encoder_path is not None:
                 config["text_encoder_path"] = text_encoder_path
+            if (text_encoder_file is not None or text_encoder_path is not None) and text_encoder_explicit is not None:
+                config["text_encoder_explicit"] = text_encoder_explicit
             if vae_path is not None:
                 config["vae_path"] = vae_path
             if hybrid is not None:
@@ -2734,6 +2740,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 for key in ("text_encoder_path", "vae_path")
                 if config.get(key)
             }
+            if "text_encoder_explicit" in config:
+                companions["text_encoder_explicit"] = config["text_encoder_explicit"]
             # MiniMax-H3's overlay request. Absent for every base-only load;
             # re-validated (and re-digested) by the load it is passed to. NOT
             # `or None`: an empty/malformed entry in a hand-edited file must

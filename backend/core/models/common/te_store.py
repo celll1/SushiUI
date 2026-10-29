@@ -199,7 +199,7 @@ def _download_into_store(te_type: str) -> Optional[str]:
 def _matches_default(directory, te_type, index=None):
     import json
     from pathlib import Path
-    from .component_identity import ComponentIndex
+    from .component_identity import ComponentIndex, directory_files
     if not _has_te_dir(directory):
         return False
     entry = TE_REGISTRY[te_type]
@@ -210,6 +210,9 @@ def _matches_default(directory, te_type, index=None):
         if any(not (Path(directory) / name).is_file() or
                (Path(directory) / name).stat().st_size != facts[0]
                for name, facts in entry["public_files"].items()):
+            return False
+        if any(path.suffix in (".safetensors", ".bin") and path.name not in entry["public_files"]
+               for path in directory_files(directory)):
             return False
         index = index or ComponentIndex()
         return all(index.file_digest(Path(directory) / name, facts[1]) == facts[2]

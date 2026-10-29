@@ -222,3 +222,17 @@ def test_model_info_enrichment_does_not_publish_a_mixed_identity(live,monkeypatc
     def changed(*a,**k):manager.component_revision+=1;return None
     monkeypatch.setattr(routes,"loaded_video_codec_contract",changed)
     assert asyncio.run(routes.get_current_model())["model_info"]["generation_identity"] is None
+
+
+
+def test_deeply_nested_header_is_400_without_allocating_a_generation(live):
+    raw = quote("[" * 1100 + "0" + "]" * 1100, safe="")
+    assert len(raw) <= 8192
+    app = application()
+    next_id = status._next_id
+    response = request(app, {"X-SushiUI-Expected-Model": raw})
+    assert response.status_code == 400
+    assert response.json()["code"] == "generation_identity_invalid"
+    assert status._next_id == next_id
+    assert live[1].snapshot()["active_generations"] == 0
+    assert request(app, header(identity.capture_model_identity(live[0]))).status_code == 200

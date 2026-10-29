@@ -241,3 +241,25 @@ def test_stable_artifact_keeps_original_loader_error(tmp_path):
         with identity.stable_artifact(path):
             path.write_bytes(b"changed")
             raise RuntimeError("original loader error")
+
+
+
+@pytest.mark.parametrize("filename,index_name", [
+    ("model.safetensors", "model.safetensors.index.json"),
+    ("pytorch_model.bin", "pytorch_model.bin.index.json"),
+])
+def test_mixed_directory_tracks_monolithic_weights_in_identity_and_load_guard(tmp_path, filename, index_name):
+    path = tmp_path / "encoder"
+    path.mkdir()
+    (path / "config.json").write_text('{"model_type":"test"}')
+    (path / index_name).write_text(json.dumps({"weight_map": {"a": "shard.safetensors"}}))
+    (path / "shard.safetensors").write_bytes(b"indexed fixture")
+    selected = path / filename
+    selected.write_bytes(b"version A")
+    index = store(tmp_path)
+    reference = index.describe(path, "test")
+    with pytest.raises(identity.ComponentResolutionError, match="changed during"):
+        with identity.stable_artifact(path):
+            selected.write_bytes(b"version B")
+    assert index.describe(path, "test")["sha256"] != reference["sha256"]
+    assert index.resolve(reference) is None

@@ -3177,6 +3177,7 @@ class ModelLoader:
                 device,
                 torch.bfloat16,
                 text_encoder_path=text_encoder_file or kwargs.get("text_encoder_path"),
+                text_encoder_explicit=True if text_encoder_file is not None else kwargs.get("text_encoder_explicit"),
                 vae_path=kwargs.get("vae_path"),
             )
         if source_type == "safetensors" or source_type == "gguf":
@@ -3226,6 +3227,7 @@ class ModelLoader:
         vae_path: Optional[str] = None,
         models_root: Optional[str] = None,
         companion_path: Optional[str] = None,
+        text_encoder_explicit: Optional[bool] = None,
     ) -> Dict[str, Any]:
         """Load Anima (DiT + Qwen3 + Qwen-Image VAE) from either a single DiT
         safetensors file or a split-files directory layout.
@@ -3240,7 +3242,9 @@ class ModelLoader:
             load_anima_components, detect_anima_split_layout, discover_anima_components,
         )
 
-        explicit_text_encoder = text_encoder_path is not None
+        explicit_text_encoder = text_encoder_path is not None if text_encoder_explicit is None else text_encoder_explicit
+        if type(explicit_text_encoder) is not bool:
+            raise ValueError("text_encoder_explicit must preserve a boolean selection intent")
         explicit_vae = vae_path is not None
 
         # If the user pointed at a directory (split layout), pick the DiT file

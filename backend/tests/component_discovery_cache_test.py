@@ -196,7 +196,8 @@ def test_candidate_serialization_and_unknown_size_are_evaluated_once(monkeypatch
 
 def test_force_rescan_api_default_matches_openapi():
     spec=yaml.safe_load((Path(__file__).resolve().parents[2]/"openapi.yaml").read_text(encoding="utf-8"))
-    for function,path in [(routes.get_current_model_components,"/models/current/components"),
+    for function,path in [(routes.get_models,"/models"),
+                          (routes.get_current_model_components,"/models/current/components"),
                           (routes.list_current_model_component_candidates,"/models/current/components/candidates")]:
         assert inspect.signature(function).parameters["force_rescan"].default is COMPONENT_DISCOVERY_DEFAULTS["force_rescan"]
         schema=next(p["schema"] for p in spec["paths"][path]["get"]["parameters"] if p["name"]=="force_rescan")
@@ -211,10 +212,14 @@ def test_base_model_cache_invalidates_for_root_changes_and_separate_engines(env,
     monkeypatch.setattr(routes,"_expand_qwen_image_21_tree",lambda *args:[])
     monkeypatch.setattr(ModelLoader,"detect_model_type",lambda path:"sdxl")
     monkeypatch.setattr(registry,"get_or_scan",lambda *args:{})
+    import os
+    stamp = env.root.stat()
     assert routes.get_models(env.db)["models"]==[]
     (env.root/"added.safetensors").write_bytes(b"synthetic")
+    os.utime(env.root, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 1_000_000))
     assert len(routes.get_models(env.db)["models"])==1
     (env.root/"added.safetensors").unlink()
+    os.utime(env.root, ns=(stamp.st_atime_ns, stamp.st_mtime_ns + 2_000_000))
     assert routes.get_models(env.db)["models"]==[]
 
 
@@ -259,3 +264,29 @@ def test_models_cache_does_not_reuse_another_database_context(env,monkeypatch):
             second=routes.get_models(db)
             assert second==first and second is not first
     finally:other.dispose()
+
+
+
+def test_models_cache_expires_even_when_directory_stamps_collide(env, monkeypatch):
+    import time
+    from core.model_loader import ModelLoader
+    import core.models.component_registry as registry
+    from api.param_defaults import COMPONENT_DISCOVERY_CACHE
+    monkeypatch.setattr(routes, "_models_cache", None)
+    monkeypatch.setattr(routes, "directory_stamps", lambda roots: ("unchanged stamp",))
+    monkeypatch.setattr(routes, "_expand_minimax_h3_tree", lambda *args: [])
+    monkeypatch.setattr(routes, "_expand_qwen_image_21_tree", lambda *args: [])
+    monkeypatch.setattr(ModelLoader, "detect_model_type", lambda path: "sdxl")
+    monkeypatch.setattr(registry, "get_or_scan", lambda *args: {})
+    monkeypatch.setattr(time, "monotonic", lambda: env.clock[0])
+    assert routes.get_models(env.db)["models"] == []
+    source = env.root / "added.safetensors"
+    source.write_bytes(b"synthetic")
+    assert routes.get_models(env.db)["models"] == []
+    env.clock[0] += COMPONENT_DISCOVERY_CACHE["ttl_seconds"]
+    assert len(routes.get_models(env.db)["models"]) == 1
+    source.unlink()
+    env.clock[0] += COMPONENT_DISCOVERY_CACHE["ttl_seconds"]
+    assert routes.get_models(env.db)["models"] == []
+    source.write_bytes(b"synthetic")
+    assert len(routes.get_models(env.db, force_rescan=True)["models"]) == 1

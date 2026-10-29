@@ -9675,7 +9675,9 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = COMPO
     roots, _ = _component_scan_settings(db)
     signature = (db.get_bind().engine, directory_stamps(roots))
     with _models_cache_lock:
-        if not force_rescan and _models_cache is not None and signature == _models_cache_signature:
+        age = time.monotonic() - _models_cache_timestamp
+        if (not force_rescan and _models_cache is not None and signature == _models_cache_signature
+                and 0 <= age < COMPONENT_DISCOVERY_CACHE["ttl_seconds"]):
             return _models_cache
 
     print(f"[Models] Scanning model directories...")
@@ -9905,7 +9907,7 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = COMPO
     with _models_cache_lock:
         _models_cache_signature = signature
         _models_cache = result
-        _models_cache_timestamp = time.time()
+        _models_cache_timestamp = time.monotonic()
 
     return result
 

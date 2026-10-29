@@ -244,3 +244,60 @@ def test_unreadable_root_does_not_hide_other_configured_encoder(tmp_path, index,
         return original(self)
     monkeypatch.setattr(Path, "iterdir", scan)
     assert str(right) in te_source.candidates(str(tmp_path / "model.safetensors"))
+
+
+
+@pytest.mark.parametrize("explicit", [False, True])
+@pytest.mark.parametrize("slot,fail", [("vae", False), ("vae", True), ("text_encoder", False), ("text_encoder", True)])
+def test_component_switch_preserves_encoder_intent_through_restore_and_restart(tmp_path, monkeypatch, explicit, slot, fail):
+    from core.adapters import AdapterIncompatible
+    from core.model_loader import ModelLoader
+    from core.models.anima import anima_loader
+    from core.models.components import component_switcher
+    from core.pipeline import DiffusionPipelineManager
+    from core import pipeline
+    old_te = str(tmp_path / "original.safetensors")
+    old_vae = str(tmp_path / "original-vae.safetensors")
+    selected = str(tmp_path / "replacement.safetensors")
+    reference = dict(schema_version=1, component="text_encoder", te_type=te_source.TE_TYPE,
+                     format="single_file", sha256="a" * 64, size=100)
+    mismatch = dict(reference, sha256="b" * 64)
+    files = [SimpleNamespace(metadata=component_identity.reference_metadata(mismatch))]
+    manager = DiffusionPipelineManager.__new__(DiffusionPipelineManager)
+    manager.current_model_info = dict(type="anima", source="base", source_type="safetensors")
+    manager.anima_components = dict(paths=dict(text_encoder=old_te, vae=old_vae),
+        text_encoder_explicit=explicit, text_encoder_reference=reference)
+    config_path = tmp_path / "last-model.json"
+    monkeypatch.setattr(pipeline, "LAST_MODEL_CONFIG_FILE", config_path)
+    monkeypatch.setattr(component_switcher, "_release_device_cache", lambda: None)
+    def load_components(**kwargs):
+        return dict(paths=dict(text_encoder=kwargs["text_encoder_path"], vae=kwargs["vae_path"]),
+                    text_encoder_reference=reference)
+    monkeypatch.setattr(anima_loader, "load_anima_components", load_components)
+    def reload(source_type, source, pipeline_type, **kwargs):
+        if fail and selected in (kwargs["text_encoder_path"], kwargs["vae_path"]):
+            manager.anima_components = None
+            raise RuntimeError("replacement failed")
+        manager.anima_components = ModelLoader.load_anima_from_files(
+            source, device="cpu", models_root=str(tmp_path),
+            text_encoder_path=kwargs["text_encoder_path"], vae_path=kwargs["vae_path"],
+            **({"text_encoder_explicit": kwargs["text_encoder_explicit"]} if "text_encoder_explicit" in kwargs else {}))
+        manager._save_last_model(source_type, source, pipeline_type, **{
+            key: value for key, value in kwargs.items() if key != "force_reload"})
+    manager._load_model_locked = reload
+    if fail:
+        with pytest.raises(component_switcher.ComponentSwitchFailed):
+            component_switcher._switch_anima_component(manager, slot, {"_path": selected})
+    else:
+        component_switcher._switch_anima_component(manager, slot, {"_path": selected})
+    expected_explicit = explicit or (slot == "text_encoder" and not fail)
+    assert manager.anima_components["text_encoder_explicit"] is expected_explicit
+    if expected_explicit:
+        te_source.validate_adapter_references(files, reference, explicit=expected_explicit)
+    else:
+        with pytest.raises(AdapterIncompatible):
+            te_source.validate_adapter_references(files, reference, explicit=expected_explicit)
+    calls = []
+    manager.load_model = lambda **kwargs: calls.append(kwargs)
+    manager._auto_load_last_model()
+    assert calls[0]["text_encoder_explicit"] is expected_explicit

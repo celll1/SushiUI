@@ -4194,8 +4194,20 @@ paths:
       tags:
       - models
       summary: List available models
-      description: Get list of all available Stable Diffusion models
+      description: >-
+        Get available models. Directory/settings changes invalidate cached metadata;
+        a one-second expiry also catches unchanged directory timestamps. Use
+        force_rescan for an immediate full discovery refresh.
       operationId: listModels
+      parameters:
+      - in: query
+        name: force_rescan
+        required: false
+        schema:
+          type: boolean
+          default: false
+        example: true
+        description: Bypass cached model metadata and rescan configured roots.
       responses:
         '200':
           description: List of models
@@ -15863,7 +15875,7 @@ components:
         Optional encodeURIComponent(JSON.stringify(model_info.generation_identity)) from GET /models/current.
         The server checks this frozen identity inside generation lifecycle admission. A changed checkpoint,
         TE/VAE component revision or backend instance returns 409 generation_identity_mismatch before GPU work.
-        Malformed identity values return 400 generation_identity_invalid; a header over 8192 characters returns 422.
+        Malformed identity values, including excessively nested JSON, return 400 generation_identity_invalid; a header over 8192 characters returns 422.
         Omission preserves legacy client behavior.
         Training preview, upscale and dedicated Iris downstream use their separate resource contracts.
       schema:

@@ -60,3 +60,33 @@ def test_load_route_reports_selection_required_as_http400(monkeypatch):
     assert response.status_code == 400
     assert "Select text_encoder_file explicitly" in response.json()["detail"]
     assert manager.load_model.call_args.kwargs["text_encoder_file"] == "chosen-qwen"
+
+
+
+@pytest.mark.parametrize("owner_choice,expected_explicit", [(None, False), ("chosen-qwen", True)])
+def test_reload_companions_keep_encoder_intent_and_public_selection_wins(monkeypatch, owner_choice, expected_explicit):
+    from core.model_loader import ModelLoader
+    monkeypatch.setattr(ModelLoader, "detect_model_type", lambda path: "anima")
+    load = Mock(return_value=object())
+    monkeypatch.setattr(ModelLoader, "load_anima_from_files", load)
+    ModelLoader.load_model("safetensors", "base", text_encoder_path="retained-qwen",
+                           text_encoder_explicit=False, vae_path="new-vae", text_encoder_file=owner_choice)
+    assert load.call_args.kwargs["text_encoder_explicit"] is expected_explicit
+    assert load.call_args.kwargs["text_encoder_path"] == (owner_choice or "retained-qwen")
+
+
+def test_legacy_saved_companion_still_means_explicit_selection(tmp_path, monkeypatch):
+    import json
+    from core import pipeline
+    from core.models.anima import anima_loader
+    from core.model_loader import ModelLoader
+    config = tmp_path / "legacy-model.json"
+    config.write_text(json.dumps(dict(source_type="safetensors", source="base", text_encoder_path="chosen-qwen")))
+    monkeypatch.setattr(pipeline, "LAST_MODEL_CONFIG_FILE", config)
+    monkeypatch.setattr(ModelLoader, "detect_model_type", lambda path: "anima")
+    monkeypatch.setattr(anima_loader, "load_anima_components", lambda **kwargs: {})
+    loaded = []
+    manager = pipeline.DiffusionPipelineManager.__new__(pipeline.DiffusionPipelineManager)
+    manager.load_model = lambda **kwargs: loaded.append(ModelLoader.load_model(**kwargs))
+    manager._auto_load_last_model()
+    assert loaded[0]["text_encoder_explicit"] is True

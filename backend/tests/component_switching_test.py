@@ -759,6 +759,7 @@ def test_anima_geometry_candidates_and_full_reload_adapter(monkeypatch, tmp_path
     assert kwargs == {
         "force_reload": True,
         "text_encoder_path": str(te_path),
+        "text_encoder_explicit": True,
         "vae_path": old_vae,
     }
     assert manager.component_revision == 8

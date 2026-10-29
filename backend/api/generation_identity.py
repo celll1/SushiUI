@@ -53,7 +53,7 @@ async def generation_identity_dependency(raw: Optional[str] = Header(
     if raw is not None:
         try:
             expected = GenerationModelIdentity.model_validate(json.loads(unquote(raw, errors="strict")))
-        except (ValueError, TypeError, ValidationError) as exc:
+        except (ValueError, TypeError, ValidationError, RecursionError) as exc:
             raise APIError("Invalid queued model identity", status_code=400,
                            code="generation_identity_invalid") from exc
     token = _expected.set(expected)

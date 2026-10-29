@@ -93,3 +93,29 @@ repo venvでtools/run_cpu_contracts.py、frontendでnpm.cmd run test:contracts�
 型/buildは[分離検証手順](../guides/FRONTEND_VERIFICATION.md)を使う。
 readinessは通常通信せず、明示originの場合だけmetadataをGETする。
 公開・GPU/browser gateを進めるには別の承認枠を用い、現在のrunを勝手に停止しない。
+
+
+## 2026-10-30 — b5dfb3c7a監査への修正追補
+
+上記の受入は当時の履歴として維持する。後続監査の4件を次の範囲で修正した。
+
+| 指摘 | 修正と回帰の境界 |
+|---|---|
+| HF directoryの実ロードweightがidentityから漏れる | monolithic weightとindexed shardを共にmanifest／stable_artifactへ含める。固定Gemmaの自動借用は未検証の別weight表現を拒否し、既存fileは保持する |
+| VAE切替でTE明示選択の意味が変わる | internal reloadに選択意図を別途渡す。VAE切替・失敗復元・ローカル設定の保存／再読込で元のbooleanを保持し、旧設定の明示pathと新しいowner選択も確認する |
+| Windowsでdirectory stampの衝突を取りこぼす | base-model cacheにも既存の1秒TTLをmonotonic clockで適用する。stamp不変でも期限後readで追加／削除を再走査し、forceは期限内でも反映する |
+| 深いidentity JSONが500になる | header上限内の深いJSONを400 generation_identity_invalidで拒否する。generation ID／leaseを消費せず、後続の正常requestが通ることも確認する |
+
+修正前に主要回帰13caseの失敗を確認し、修正後は全13caseが通過した。
+旧ローカル設定と共通loaderの選択意図の伝播について追加3caseも通過した。
+最終CPU suiteは32files、564件＋6 subtests、failure/error/skip0。
+py_compileは変更Python14files、実importは変更production7modulesで成功した。
+これらの検証はCUDA未初期化、runtime tripwire0を確認したCPU検証である。
+
+frontendは変更していない。型検査exit0、契約123件成功を再確認した。
+分離production buildは同一frontend sourceに対する本監査時のexit0を参照し、
+今回のbackend修正後に再buildしたとは主張しない。OpenAPIに重複keyはない。
+差分を再監査し、API default／内部選択意図／Session・lifecycleの所有権を確認した。
+
+稼働公開、実重みGPU、認証済みbrowser、main統合は引き続き未実施である。
+production設定／DB／model／学習run／server lifecycleは操作していない。

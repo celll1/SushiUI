@@ -95,3 +95,22 @@ catalog/run-owned sessionの選択とcommit/close、WS通知はcallerの所有�
 DB失敗は学習を止めず、失敗を成功通知しない。合成SQLiteの旧新全scalar比較、
 SQL回数/時間/RAM、resume別同step、None/extra、failure/rollback/closeと順序をCPUで検証する。
 学習のdata order、RNG、forward/backward、optimizerには触れない。
+
+## D04のcaption batch契約（2026-10-30）
+
+CPU-onlyのreorder/replaceを最大32選択itemごとのtransactionにする。
+共通caption serviceはsidecar snapshot、dataset statisticsのtransaction内一回copy、revisionを所有し、
+single-item APIも同じmutationを使う。batch callerがcommit境界と確定済み件数を所有する。
+個別captionの選択条件、tag_data、TXT/JSON未知field、tag統計、revision増分を維持する。
+
+途中cancelは既に処理したprefixだけcommitし、未処理itemを成功表示しない。
+失敗時は現在の未commit範囲をDB rollback＋全sidecar復旧し、その範囲の更新をfailedと数える。
+以前にcommitした範囲は維持し、次itemから続行する。自動再試行はしない。
+これは旧版のitem単位commitからの明示的なfailure単位変更であり、監査/仕様/OpenAPIへ記録する。
+復旧そのものが失敗した場合は継続成功を返さず例外にする。progressのcurrentは確定済み範囲だけ。
+chunk間でevent loopへyieldし、取消要求が処理される機会を確保する。
+
+GPU tagger推論は長い処理をDB write transaction内へ抱えないためitem単位commitを残す。
+backfillは既に有界commitの独立経路であり再実装しない。
+合成DB/sidecarで旧新正常値、統計copy/SQL/commit回数、失敗/復旧失敗/cancel/再試行を確認する。
+実datasetへの書込み・画像閲覧・GPU操作・main公開は行わない。

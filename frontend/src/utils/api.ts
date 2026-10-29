@@ -7076,11 +7076,13 @@ export interface TagDictionaryStatsResponse {
 export const searchTagDictionary = async (
   search?: string,
   category?: string,
-  page: number = 1,
-  page_size: number = 100
+  page?: number,
+  page_size?: number,
+  signal?: AbortSignal
 ): Promise<TagDictionarySearchResponse> => {
   const response = await api.get("/tag-dictionary", {
     params: { search, category, page, page_size },
+    signal,
   });
   return response.data;
 };

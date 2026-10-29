@@ -35,3 +35,22 @@ Python peakは約0.99/2.00MB。1000個の周期probeを旧方式は1個、新方
 全履歴を読むCPUコスト増加は明示した制約で、速度改善とは扱わない。
 本番全体latency/非常に長い履歴の負荷を承認した証拠ではない。
 Serving backendへの公開・再起動は未実施。
+
+## M1/D01 — Tag Dictionaryを既存検索APIへ接続
+
+常時空配列を表示するplaceholderと無動作のImport/Export/Addボタンを除き、
+read-only表示、検索、category、totalとページ切替、Refresh、失敗時Retryを実装した。
+APIの`TagDictionaryEntry/SearchResponse`型を再利用し、重複型を除いた。
+pagination省略値はbackendに継承する。既存の4引数呼出しを維持し、
+第5引数にAbortSignalを追加した。API surface/default/schema変更なし。
+
+`useTagDictionary`が250ms debounceとrequest所有権を管理する。
+検索/category変更でpage1へ戻し、削除などで最終pageを超えた場合も戻す。
+cleanupでtimeout取消とabortを行い、abortを無視して到着する古いPromiseも破棄する。
+loading・empty・通信失敗を分け、旧結果を新filterの結果として表示しない。
+
+frontend契約101件、型検査0 diagnostics、分離Next build exit0。
+逆順応答、page/category/total変化、空応答、失敗/Retry、unmount後の応答、
+APIのsignal伝播とpagination省略/明示0維持をmockで確認した。
+UI source reviewは型・状態・取消・error・operationを確認済み。
+認証済みbrowserでの目視/操作は未実施。server/本番データ変更なし。

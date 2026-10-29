@@ -1245,3 +1245,68 @@ test('Enhanced concept recipe survives presets and request pass-through as one n
   assert.deepEqual(restored.concept_batch_order,recipe);
   assert.deepEqual(params.passThroughParams(restored).concept_batch_order,recipe);
 });
+
+
+test('dictionary paging cancels obsolete queries and ignores inverse-order replies', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(), requests=[];
+  const h=hookHarness(react=>load('hooks/useTagDictionary.ts',{react,'@/utils/api':{
+    searchTagDictionary(...args){const task=deferred();requests.push({args,...task});return task.promise;},
+  }}).useTagDictionary);
+  try {
+    h.render(); await clock.flush();
+    assert.equal(requests.length,1); assert.equal(requests[0].args[1],undefined);
+    assert.equal(requests[0].args[2],1); assert.equal(requests[0].args[3],undefined);
+    h.render().setQuery(' new ');h.render();
+    assert(requests[0].args[4].aborted);await clock.flush();
+    assert.equal(requests[1].args[0],'new');
+    requests[1].resolve({tags:[{id:2,tag:'new'}],total:3,page:1,page_size:2});await Promise.resolve();
+    assert.equal(h.render().data.tags[0].tag,'new');
+    requests[0].resolve({tags:[{id:1,tag:'old'}],total:1,page:1,page_size:2});await Promise.resolve();
+    assert.equal(h.render().data.tags[0].tag,'new');
+    h.render().setPage(2);h.render();await clock.flush();assert.equal(requests[2].args[2],2);
+    requests[2].reject(new Error('Offline'));await Promise.resolve();
+    assert.equal(h.render().error,'Offline');assert.equal(h.render().loading,false);
+    h.render().refresh();h.render();await clock.flush();
+    requests[3].resolve({tags:[],total:0,page:2,page_size:2});await Promise.resolve();
+    h.render();await clock.flush();assert.equal(requests[4].args[2],1);
+    requests[4].resolve({tags:[],total:0,page:1,page_size:2});await Promise.resolve();
+    assert.equal(h.render().data.total,0);assert.equal(h.render().error,null);
+    h.render().setCategory('character');h.render();await clock.flush();
+    assert.equal(requests[5].args[1],'character');assert.equal(requests[5].args[2],1);
+    h.unmount();assert(requests[5].args[4].aborted);
+    requests[5].resolve({tags:[],total:0,page:1,page_size:2});await Promise.resolve();
+  } finally { clock.restore(); }
+});
+
+test('dictionary view displays API rows and distinct loading/error/empty states', () => {
+  const jsx=(type,props)=>({type,props}),walk=(node,out=[])=>{
+    if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;
+  };
+  let view={query:'',category:'all',page:1,data:null,loading:true,error:null,
+    refresh(){},setQuery(){},setCategory(){},setPage(){}};
+  const Component=load('components/dataset/TagDictionaryManager.tsx',{
+    'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':{},
+    '@/hooks/useTagDictionary':{useTagDictionary:()=>view},
+  }).default;
+  assert(walk(Component()).some(n=>n.props?.role==='status'));
+  view={...view,loading:false,error:'Offline'};assert(walk(Component()).some(n=>n.props?.role==='alert'));
+  view={...view,error:null,data:{tags:[{id:1,tag:'visible_tag',category:'general',count:42,is_official:true}],total:3,page_size:2}};
+  const nodes=walk(Component());assert(nodes.some(n=>n.type==='td'&&n.props.children==='visible_tag'));
+  assert.equal(nodes.find(n=>n.type==='button'&&n.props.children==='Next').props.disabled,false);
+  assert(!nodes.some(n=>['Import','Export','Add Tag'].includes(n.props?.children)));
+});
+
+
+test('dictionary transport inherits omitted pagination and forwards abort ownership', async () => {
+  const requests=[];
+  const client={interceptors:{request:{use(){}},response:{use(){}}},
+    async get(url,options){requests.push({url,options});return {data:{tags:[],total:0,page:1,page_size:100}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
+  await api.searchTagDictionary();assert.equal(requests[0].options.params.page,undefined);
+  assert.equal(requests[0].options.params.page_size,undefined);
+  const controller=new AbortController();await api.searchTagDictionary('x','artist',2,0,controller.signal);
+  assert.deepEqual(requests[1].options.params,{search:'x',category:'artist',page:2,page_size:0});
+  assert.equal(requests[1].options.signal,controller.signal);
+});

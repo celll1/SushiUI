@@ -1,5 +1,7 @@
 """Pixel-space inference and differentiable native flow objective."""
 
+from core.inference.cancellation import GenerationCancelled
+
 import math
 import torch
 
@@ -9,7 +11,7 @@ from .vendor.flow.schedule import resolution_shift
 from .vendor.flow.transport import RectifiedFlow
 
 
-class IrisCancelled(RuntimeError):
+class IrisCancelled(GenerationCancelled):
     pass
 
 

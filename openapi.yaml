@@ -31369,7 +31369,8 @@ components:
             only partially matches, or fails an architecture-specific compatibility check) answers 400 and reports the same
             code here that it recorded in `warnings[]`, so a client can branch on the reason without parsing `error`/`detail`.
             Null for any failure that is not a tagged refusal -- an unexpected exception still produces a well-formed response
-            with `code: null`.'
+            with `code: null`. A deliberate generation cancellation carries `generation_cancelled` (existing HTTP
+            status is retained); clients must use this code before any legacy message fallback.'
           example: lora_incompatible
         status_code:
           type: integer

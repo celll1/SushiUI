@@ -8,6 +8,8 @@ This module provides a custom sampling loop that allows:
 Based on diffusers' pipeline implementation but with added flexibility.
 """
 
+from core.inference.cancellation import GenerationCancelled
+
 import os
 import torch
 from core.inference.fixed_kv_cache import fixed_condition_cat
@@ -2303,7 +2305,7 @@ def custom_sampling_loop(
             from core.pipeline import pipeline_manager
             if pipeline_manager.cancel_requested:
                 print("[CustomSampling] Generation cancelled by user")
-                raise RuntimeError("Generation cancelled by user")
+                raise GenerationCancelled("Generation cancelled by user")
         except (ImportError, AttributeError):
             # pipeline_manager not available (e.g., in training subprocess)
             pass
@@ -3415,7 +3417,7 @@ def custom_img2img_sampling_loop(
             from core.pipeline import pipeline_manager
             if pipeline_manager.cancel_requested:
                 print("[CustomSampling] Generation cancelled by user")
-                raise RuntimeError("Generation cancelled by user")
+                raise GenerationCancelled("Generation cancelled by user")
         except (ImportError, AttributeError):
             # pipeline_manager not available (e.g., in training subprocess)
             pass
@@ -5377,7 +5379,7 @@ def custom_inpaint_sampling_loop(
             from core.pipeline import pipeline_manager
             if pipeline_manager.cancel_requested:
                 print("[CustomSampling] Generation cancelled by user")
-                raise RuntimeError("Generation cancelled by user")
+                raise GenerationCancelled("Generation cancelled by user")
         except (ImportError, AttributeError):
             # pipeline_manager not available (e.g., in training subprocess)
             pass

@@ -1,4 +1,6 @@
 """MOSS native image operations, phase residency and generation metadata."""
+
+from core.inference.cancellation import GenerationCancelled
 import math
 import random
 
@@ -239,7 +241,7 @@ class MossImageMixin:
                 branches=['positive'],encoded=False,images=reference_metadata,processor=processor_receipt)
             if external_vision is not None:params['moss_image_actual'][reference_key]['selection']=external_selection
         def cancel():
-            if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
+            if getattr(self,'cancel_requested',False):raise GenerationCancelled('Generation cancelled by user')
         cancel()
         passthrough=init_image is not None and (strength==0 or (mask_image is not None and mask_image.getbbox() is None))
         if passthrough and values['resize_mode']=='image':
@@ -604,7 +606,7 @@ class MossImageMixin:
         from api.generation_status import add_warning
         def warn(message,code):add_warning(message,code=code)
         def cancel():
-            if getattr(self,'cancel_requested',False):raise RuntimeError('Generation cancelled by user')
+            if getattr(self,'cancel_requested',False):raise GenerationCancelled('Generation cancelled by user')
         boundary_record=work['moss_image_actual']['boundary_relaxation']
         record=work['moss_image_actual'].setdefault('outpaint_reconciliation',describe_reconciliation(reconcile_options))
         images=finish_reconciliation(images,placed,rect,canvas.size,reconcile_options,record,

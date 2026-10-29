@@ -10,6 +10,11 @@ contexts where the pipeline singleton is absent (e.g. training subprocesses).
 """
 
 
+class GenerationCancelled(RuntimeError):
+    """A deliberate stop, distinct from a transport failure or sampling fault."""
+    code = "generation_cancelled"
+
+
 def is_cancelled() -> bool:
     try:
         from core.pipeline import pipeline_manager
@@ -20,4 +25,4 @@ def is_cancelled() -> bool:
 
 def raise_if_cancelled() -> None:
     if is_cancelled():
-        raise RuntimeError("Generation cancelled by user")
+        raise GenerationCancelled("Generation cancelled by user")

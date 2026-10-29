@@ -1,3 +1,5 @@
+
+from core.inference.cancellation import GenerationCancelled
 from typing import Any, Dict, List, Optional
 import os
 import random
@@ -781,7 +783,7 @@ class SenseNovaMixin:
                 )
             generation_seconds = time.perf_counter() - started
             if self.cancel_requested:
-                raise RuntimeError("Generation cancelled by user")
+                raise GenerationCancelled("Generation cancelled by user")
             return response, actual_seed, {
                 "preprocess_seconds": preprocess_seconds,
                 "generation_seconds": generation_seconds,

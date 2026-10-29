@@ -1,5 +1,7 @@
 """Ming native lifecycle, task/profile routing and RGBA image operations."""
 
+from core.inference.cancellation import GenerationCancelled
+
 import math
 import random
 from copy import deepcopy
@@ -224,7 +226,7 @@ class MingImage01Mixin:
                     preview_callback=preview if progress_callback is not None else None,
                     color_flatten_strength=resolved["color_flatten_strength"])
             except MingGenerationCancelled as exc:
-                raise RuntimeError("Generation cancelled by user") from exc
+                raise GenerationCancelled("Generation cancelled by user") from exc
             model_info["dit_rewiring_spec"] = topology
             result = MingGenerationOutput(tuple(groups), model_info).validate()
             return result, seed, seed

@@ -1,3 +1,5 @@
+
+from core.inference.cancellation import GenerationCancelled
 from typing import Dict, Any, Optional, List, Callable
 from PIL import Image
 import torch
@@ -2451,7 +2453,7 @@ class ZImageMixin:
             t_scalar = timestep_scalars[i]
             if self.cancel_requested:
                 print("[Z-Image] Generation cancelled by user")
-                raise RuntimeError("Generation cancelled by user")
+                raise GenerationCancelled("Generation cancelled by user")
             # Skip last step if t=0 (flow matching termination)
             if t_scalar == 0 and i == len(timesteps) - 1:
                 print(f"[Z-Image] Step {i+1}/{len(timesteps)} | t={t_scalar:.2f} | Skipping last step (flow matching termination)")

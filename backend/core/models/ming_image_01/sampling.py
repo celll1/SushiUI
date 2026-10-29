@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.inference.cancellation import GenerationCancelled
+
 from contextlib import nullcontext
 from typing import Callable
 
@@ -14,7 +16,7 @@ from .vendor.diffusion.pipeline import ImageGenerationPipeline
 from .vae_alignment import forward_with_noise, sampling_noise_scope, uses_gaussian
 
 
-class MingGenerationCancelled(RuntimeError):
+class MingGenerationCancelled(GenerationCancelled):
     pass
 
 

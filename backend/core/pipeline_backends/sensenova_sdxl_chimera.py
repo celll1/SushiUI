@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.inference.cancellation import GenerationCancelled
+
 import random
 import time
 
@@ -94,7 +96,7 @@ class SenseNovaSDXLChimeraMixin:
 
             def report(step, total, current):
                 if getattr(self, "cancel_requested", False):
-                    raise RuntimeError("Generation cancelled by user")
+                    raise GenerationCancelled("Generation cancelled by user")
                 if progress_callback is not None:
                     progress_callback(step, total, current, None, current)
 
@@ -311,7 +313,7 @@ class SenseNovaSDXLChimeraMixin:
 
             def report(step, total, current):
                 if getattr(self, "cancel_requested", False):
-                    raise RuntimeError("Generation cancelled by user")
+                    raise GenerationCancelled("Generation cancelled by user")
                 if progress_callback is not None:
                     progress_callback(step, total, current, None, current)
 

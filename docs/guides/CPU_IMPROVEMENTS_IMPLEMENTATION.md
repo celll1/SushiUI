@@ -81,3 +81,12 @@ default解決・file fetch・ControlNet storage・endpoint選択・取消はこ�
 動画/音声/学習previewはpayloadとadmissionが異なり、無理に同じbuilderへ合わせない。
 新規optionは意味が一致する部品へ追加し、各modeのgoldenと明示値の契約を更新する。
 golden fixtureの基準commitはJSON内に記載し、期待値を無検証で再生成しない。
+
+## Generation cancellation（G05）
+
+新しい生成取消producerは`GenerationCancelled`またはそのsubclassを使用する。
+共通error_contextのcode伝播を再利用し、warning bucketや文言からcodeを推測しない。
+class継承以外のsampling変更を伴わない。HTTP statusは元契約を維持する。
+frontendのgenerationErrorsはcodeが第一、旧版用は有限の完全一致文だけを維持する。
+stall/ネットワーク障害をcancelで隠さず、任意error全体のJSON stringifyをしない。
+img2txtのHTTPExceptionも、生成contextがあるときは既存detail/status/headerを保持して追加する。

@@ -1559,3 +1559,21 @@ test('image transport refactoring preserves all ordered fields and file bytes ag
     }
   } finally {global.fetch=originalFetch;global.localStorage=originalStorage;console.log=oldLog;}
 });
+
+
+test('generation cancel detection uses codes and rejects incidental cancel text or circular payloads', () => {
+  const {isGenerationCancelled:cancelled}=load('utils/generationErrors.ts');
+  assert(cancelled({response:{data:{code:'generation_cancelled',detail:'localized text'}}}));
+  assert(cancelled({code:'ERR_CANCELED'}));
+  assert(!cancelled({code:'SUSHIUI_GENERATION_STALLED',message:'Generation cancelled by user'}));
+  assert(!cancelled({response:{data:{code:'lora_not_found',detail:'Generation cancelled by user'}}}));
+  for(const message of ['Cannot open cancel.safetensors','failed to cancel request','cancellation check failed','Cancel decoder broken'])
+    assert(!cancelled({message}));
+  const error={message:'failure',filename:'cancel'};error.self=error;assert(!cancelled(error));
+  assert(cancelled({response:{data:{detail:'Generation cancelled by user\n\nlegacy traceback'}}}));
+  assert(cancelled({code:'ERR_BAD_RESPONSE',response:{data:{code:null,detail:'Generation cancelled by user\n\nlegacy traceback'}}}));
+  assert(!cancelled({code:'ERR_CANCELED',response:{data:{code:'lora_not_found'}}}));
+  assert(cancelled({message:'Iris generation cancelled during Reference Guide'}));
+  assert(!cancelled({response:{data:{detail:{reason:'cancelled'}}}}));
+  for(const value of [null,undefined,'cancelled',1])assert(!cancelled(value));
+});

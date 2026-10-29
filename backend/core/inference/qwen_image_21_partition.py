@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from core.inference.cancellation import GenerationCancelled
+
 from dataclasses import asdict, dataclass, replace
 import copy
 import json
@@ -286,7 +288,7 @@ class PartitionExecutor:
             self.caches[branch] = cache
         for core, box in zip(plan.cores, plan.inputs):
             if self.cancelled():
-                raise RuntimeError("Generation cancelled between Qwen partitions")
+                raise GenerationCancelled("Generation cancelled between Qwen partitions")
             tile = grid[:, box.top:box.bottom, box.left:box.right].reshape(grid.shape[0], box.tokens, -1)
             states = torch.cat([prefix, tile], dim=1) if prefix.shape[1] else tile
             from core.models.qwen_image_21.vae_alignment import noise_kwargs

@@ -10,6 +10,7 @@
 // state. Panels render `progressSnapshot` and `completedResults` instead.
 
 import { useCallback, useEffect, useRef } from "react";
+import { isGenerationCancelled } from "@/utils/generationErrors";
 import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loopGenerationInheritance";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
@@ -87,22 +88,6 @@ const resultWarnings = (result: any): string[] =>
 
 const errorDetail = (error: any) =>
   error?.response?.data?.detail || error?.message || "Unknown error";
-
-// The video branches read a cancel off the message/detail only, deliberately
-// narrower than the image branches' JSON sweep below: a false positive there
-// swallows the failure alert for a whole chain.
-const isCancelledVideoError = (error: any) =>
-  String(error?.message || error?.response?.data?.detail || "").toLowerCase().includes("cancel");
-
-// A deliberate cancelGeneration() surfaces as the backend's own RuntimeError,
-// not a distinct error type, so it has to be recognised by its text.
-const isCancelledError = (error: any) => {
-  const message = String(error?.message || "").toLowerCase();
-  const detail = String(error?.response?.data?.detail || "").toLowerCase();
-  return message.includes("cancel")
-    || detail.includes("cancel")
-    || JSON.stringify(error).toLowerCase().includes("cancel");
-};
 
 // Types that do not need a loaded diffusion model: an upscale can run on a
 // spandrel checkpoint alone, and UpscalePanel never held its queue on
@@ -207,7 +192,7 @@ export default function GenerationQueueProcessor() {
       completeCurrentItem();
       scheduleNext();
     } catch (error: any) {
-      const cancelled = isCancelledError(error);
+      const cancelled = isGenerationCancelled(error);
       busyRef.current = false;
       publishFailure({ panel: "iris_downstream", itemId: item.id, cancelled });
       failCurrentItem(isGenerationStalledError(error) ? error.message : errorDetail(error));
@@ -667,7 +652,7 @@ export default function GenerationQueueProcessor() {
       scheduleNext();
     } catch (error: any) {
       console.error("[Queue] Inpaint generation failed:", error);
-      const cancelled = isCancelledError(error);
+      const cancelled = isGenerationCancelled(error);
       busyRef.current = false;
       publishFailure({ panel: "inpaint", itemId: item.id, cancelled });
       failCurrentItem();
@@ -731,7 +716,7 @@ export default function GenerationQueueProcessor() {
       if (!chainOutcome.driftPause) scheduleNext();
     } catch (error: any) {
       console.error(`[Queue] ${item.type} generation failed:`, error);
-      const cancelled = isCancelledVideoError(error);
+      const cancelled = isGenerationCancelled(error);
       busyRef.current = false;
       // No publishFailure: restore-on-cancel is an image-run contract, and a
       // cancelled video run must not resurrect a stale still into the slot the
@@ -892,7 +877,7 @@ export default function GenerationQueueProcessor() {
       busyRef.current = false;
       failCurrentItem();
       scheduleNext();
-      if (!isCancelledError(error)) {
+      if (!isGenerationCancelled(error)) {
         alert(`img2txt generation failed: ${errorDetail(error)}`);
       }
     }
@@ -983,7 +968,7 @@ export default function GenerationQueueProcessor() {
       scheduleNext();
     } catch (error: any) {
       console.error(`[Queue] ${item.type} generation failed:`, error);
-      const cancelled = isCancelledError(error);
+      const cancelled = isGenerationCancelled(error);
       const message = isGenerationStalledError(error)
         ? error.message
         : `Generation failed: ${errorDetail(error)}`;

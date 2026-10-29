@@ -1,3 +1,5 @@
+
+from core.inference.cancellation import GenerationCancelled
 from typing import Dict, Any, Optional, List, Callable, Tuple, Mapping
 from PIL import Image
 import torch
@@ -1383,7 +1385,7 @@ class Flux2Mixin:
                     # Cleanup block offloader if used
                     if block_offloader is not None:
                         block_offloader.cleanup()
-                    raise RuntimeError("Generation cancelled by user")
+                    raise GenerationCancelled("Generation cancelled by user")
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
@@ -3003,7 +3005,7 @@ class Flux2Mixin:
                     self.cancel_requested = False
                     if block_offloader is not None:
                         block_offloader.cleanup()
-                    raise RuntimeError("Generation cancelled by user")
+                    raise GenerationCancelled("Generation cancelled by user")
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
@@ -3848,7 +3850,7 @@ class Flux2Mixin:
                     self.cancel_requested = False
                     if block_offloader is not None:
                         block_offloader.cleanup()
-                    raise RuntimeError("Generation cancelled by user")
+                    raise GenerationCancelled("Generation cancelled by user")
 
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:

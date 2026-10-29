@@ -297,3 +297,30 @@ caller paramsも非破壊。legacyのnull文字列化や既存fallbackの癖を�
 今回それらを変えない互換性検査として固定する。
 フロント113件、型0 diagnostics、分離build exit0。backend変更と実生成はない。
 これは重複解消であり、画像生成速度の改善として計上しない。
+
+## M3/G05 — 機械codeで生成取消を判定
+
+`GenerationCancelled(RuntimeError)`へ`generation_cancelled`を定義した。
+共有denoise callback、既存の直接raise14箇所、Iris/Mingの専用取消classから同じcodeを返す。
+RuntimeErrorとの互換性、元のmessage、sampling計算とunwind経路は保持する。
+YuE2等の共有cancel callback利用者にも適用し、vendored codeは改変しない。
+既存error_contextが例外codeをHTTPへ転送する機構を再利用する。HTTP statusは変更しない。
+
+queueの画像/動画分岐は共通generationErrorsを利用する。
+backendの明示codeを優先し、transport stallを取消と誤認しない。
+旧backendに対しては既知の取消文の先頭行だけを許可し、Axiosの汎用HTTP codeがある場合も
+この互換性を維持する。任意のfilename/detail内のcancel文字やJSON全体を検索しない。
+循環error payloadで判定自体が例外になる問題も避ける。
+
+追加した既存拒否codeの広域gateは、img2txtのHTTPException経路のcontext欠落で一度失敗した。
+gateを緩和せず、code/警告があればdetail/status/headerを維持して返すように修正した。
+code/警告がなければ従来のHTTPExceptionをそのまま返す。
+合成PNGとGPU slot mockで実routeの409/Retry-After/警告とgeneration gate解放を確認した。
+実dataset画像/実modelは使用していない。
+
+最終CPU256件＋6 subtests、compileと実import成功、CUDAfalse/runtime tripwire0。
+frontend114件、型検査0、分離build exit0。
+取消codeの実HTTP、既存LoRA拒否code、無関係error、旧server traceback、誤検出を検証した。
+稼働backendへは未公開。GPU上での中断・allocator解放は今回の実証範囲に含めない。
+
+節目のread-only確認: run185 step175227、元設定/sample/再開identity不変。

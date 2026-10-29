@@ -1,6 +1,6 @@
 from core.attention.sparse import canonical_options as _canonical_sparse_options
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFile, File, Form, Request, Body, Query
-from fastapi.responses import Response, StreamingResponse, FileResponse
+from fastapi.responses import Response, StreamingResponse, FileResponse, JSONResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from typing import Annotated, List, Optional, Dict, Any, Callable, Sequence, Tuple, Literal, get_args
@@ -1319,6 +1319,10 @@ async def generate_img2txt(
         return result
     except HTTPException as exc:
         fail_generation(str(exc.detail), generation_id=_gen_id)
+        context = error_context(exc, _gen_id)
+        if context["code"] or context["warnings"]:
+            return JSONResponse(status_code=exc.status_code, headers=exc.headers,
+                                content={"detail": exc.detail, **context})
         raise
     except GenerationError as exc:
         fail_generation(str(exc), generation_id=_gen_id)

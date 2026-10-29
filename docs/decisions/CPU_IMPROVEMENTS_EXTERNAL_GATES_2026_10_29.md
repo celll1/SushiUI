@@ -27,3 +27,9 @@ source/revisionを確認する。CPU metadataの速度を実weight load速度と
 将来の停止枠で実TEのfile/directory移動、同一hash借用、Full/LoRA保存・resumeを確認する。
 run185をこのGoalで停止したり既存checkpointを書き換えたりしない。
 元portable branchのCPU/実hash証拠をGPU生成品質の承認として扱わない。
+
+## G05の公開後受入
+
+将来の一括GPU枠で画像/動画/音声の代表1経路ずつを途中cancelし、generation_cancelled、
+queue再始動、既存解放規約を確認する。通信断は別のstall表示になることを確認する。
+このGoalではrun185停止やGPU中断試験を行わない。

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useId } from "react";
 import Card from "./Card";
 import Button from "./Button";
 import Select from "./Select";
@@ -10,7 +10,8 @@ import ModelParameterStructure from "./ModelParameterStructure";
 import DiTAcousticExportPanel from "./DiTAcousticExportPanel";
 import { ChevronDown, ChevronUp, Folder } from "lucide-react";
 import { useStartup } from "@/contexts/StartupContext";
-import { getModels, loadModel } from "@/utils/api";
+import { getModels, loadModel, fetchTextEncoders } from "@/utils/api";
+import type { TextEncoderEntry } from "@/utils/api";
 import { archDisplayName } from "@/utils/archConstraints";
 import type { MiniMaxH3LoadOptions } from "./MiniMaxH3LoadOptions";
 
@@ -80,6 +81,11 @@ export default function ModelSelector({
   const [selectedSourceDir, setSelectedSourceDir] = useState<string>("all");
   const [showDirectoryFilter, setShowDirectoryFilter] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [animaTextEncoderChoices, setAnimaTextEncoderChoices] = useState<Record<string, string>>({});
+  const animaEncoderId = useId();
+  const animaTextEncoder = animaTextEncoderChoices[selectedModelPath] ??
+    (modelInfo?.source === selectedModelPath ? modelInfo?.text_encoder_file || "" : "");
+  const [textEncoders, setTextEncoders] = useState<TextEncoderEntry[]>([]);
 
   useEffect(() => {
     if (!isBackendReady) return;
@@ -129,13 +135,14 @@ export default function ModelSelector({
     const isReload = currentModel?.source === source;
     const model = models.find(m => m.path === source);
     const isMiniMaxH3 = (model?.architecture || model?.type) === "minimax_h3";
+    const isAnima = (model?.architecture || model?.type) === "anima";
     try {
       const data = await loadModel(
         sourceType,
         source,
         undefined,
         isReload,
-        isMiniMaxH3 ? h3LoadOptions.textEncoderFile : null,
+        isAnima ? animaTextEncoder.trim() || null : isMiniMaxH3 ? h3LoadOptions.textEncoderFile : null,
         isMiniMaxH3 ? h3LoadOptions.clipProjectionFile : null,
         isMiniMaxH3 ? h3LoadOptions.hybrid : null
       );
@@ -186,6 +193,20 @@ export default function ModelSelector({
     ? variantDisplayName(archOf(selectedModel), selectedModel.variant)
     : null;
   const selectedIsMiniMaxH3 = !!selectedModel && archOf(selectedModel) === "minimax_h3";
+  const selectedIsAnima = !!selectedModel && archOf(selectedModel) === "anima";
+
+  useEffect(() => {
+    setLoadError("");
+  }, [selectedModelPath]);
+
+  useEffect(() => {
+    if (!isBackendReady || !selectedIsAnima) return;
+    let cancelled = false;
+    fetchTextEncoders().then(data => {
+      if (!cancelled) setTextEncoders(data.text_encoders || []);
+    }).catch(() => { if (!cancelled) setTextEncoders([]); });
+    return () => { cancelled = true; };
+  }, [isBackendReady, selectedIsAnima]);
   // Both terms of the gate are computed in the render that draws the button.
   // The load-time state reaches its host through an effect, so it can still be
   // keyed to the previously selected base; an overlay checked against THAT base
@@ -360,6 +381,26 @@ export default function ModelSelector({
                   one selected above, so it follows currentModel. */}
               {currentModel?.type === "minimax_h3" && (
                 <MiniMaxH3ReferenceBankPanel className="sm:col-span-2" modelVersion={modelInfoVersion} />
+              )}
+
+              {selectedIsAnima && (
+                <div className="sm:col-span-2 space-y-1">
+                  <label className="block text-xs text-gray-300" htmlFor={animaEncoderId}>
+                    Anima text encoder (optional explicit selection)
+                  </label>
+                  <input id={animaEncoderId} list={`${animaEncoderId}-candidates`}
+                    value={animaTextEncoder} onChange={event => setAnimaTextEncoderChoices({
+                      ...animaTextEncoderChoices, [selectedModelPath]: event.target.value })}
+                    disabled={loading} placeholder="Automatic: match checkpoint identity"
+                    className="w-full rounded border border-gray-700 bg-gray-900 px-2 py-1 text-xs" />
+                  <datalist id={`${animaEncoderId}-candidates`}>
+                    {textEncoders.map(entry => <option key={entry.path} value={entry.path}>{entry.name}</option>)}
+                  </datalist>
+                  <p className="text-[11px] text-gray-400">
+                    Leave empty to resolve the recorded encoder. If unavailable, select a local Qwen3-0.6B
+                    safetensors file or HF directory. Explicit selection permits a compatible replacement.
+                  </p>
+                </div>
               )}
 
               {/* Model Details */}

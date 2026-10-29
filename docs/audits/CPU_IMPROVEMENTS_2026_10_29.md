@@ -250,3 +250,33 @@ native SQLite/OS/PyTorch割当や本番HTTP全体/公式重み分類の速度で
 metadata snapshotとHTTPのlive formatは異なる責務であり、全moduleをcacheしたものではない。
 
 M2区切りのread-only確認はrun185 step174471、元params/sampleと再開identity不変。
+
+## M3/G02 — portable TEの再利用と統合監査
+
+既存ブランチ`codex/portable-te-provenance`の`dade1948454`をこの作業ブランチに統合した。
+重複したresolverを追加せず、完全hash/Windows ChangeTime/relocatable directory manifest/
+既存HF cache・configured modelsからの借用を再利用する。
+文書の競合はconcept exposureとportable TEの両方の受入範囲を保持して解決した。
+mainへの反映と本番backendへの公開は未実施。
+
+共通のcomponent_identityがschema/索引/hash/失効を所有し、AnimaのQwen構造・必須TEの
+拒否条件はte_sourceが所有する。任意captionerのGemma fallbackは別policyのまま維持する。
+全19architectureやVAEへ自動拡張したものではない。
+
+追加監査では、型不正shard map/metadataの明示拒否、読めないrootからの継続、
+ロード中の変更検出、warm索引の無駄なatomic rewriteの省略を実装した。
+checkpointが宣言した任意のrepo名を新しいcheckpointへ無検証で転記せず、既知の公開digestのみ
+公式locatorを付与する。ローカルpath/tokenはcheckpoint参照に含めない。
+
+CPU236件＋6 subtests、compile16file/実import10module、CUDAfalse/runtime tripwire0。
+frontend112件には実ModelSelectorのmock操作（モデル別選択、非Animaへの非流出、
+明示clear、load失敗時の選択保持とerror表示）を含む。型検査0、分離build exit0。
+認証済みbrowser/本番loadは未実施。
+
+合成約8MBファイルの照合（非公開証跡）では、同じ内容参照を保持し、
+warm250回のpayload再読取は旧新とも0、索引書込は250→0。
+50照合×5round中央値は102.30→40.80ms。cold初回は約18.0/11.7msだが単発であり、
+本番TEのcoldhashやmodel-load全体の高速化としては扱わない。実TEを再hash/loadしていない。
+前日の77件と実Qwen hash計測は元監査の歴史として維持する。
+
+read-only確認はrun185 step174949で進行、元params/sample・再開identity不変。

@@ -61,3 +61,13 @@ live component切替のadmissionにはcacheを使わず、独立scanと既存exp
 header/identity/TE内容hashの既存storeは置換しない。hash cacheを追加した機能ではない。
 base-model nested置換の再分類には明示forceが必要で、全filesystem変更の即時watchではない。
 新規architectureのswitch adapter対応を増やした証拠ではない。
+
+## Portable TE identity（G02）
+
+既存[TE仕様](PORTABLE_TE_PROVENANCE.md)を再利用する。schema/hash/local索引は共通、
+Qwen3形状・既知公式由来・必須TEの拒否はAnima個別。optional Gemmaのfallbackと混同しない。
+一覧のmetadata snapshotと内容hash索引は別の寿命を持ち、同じcacheへ統合しない。
+warm索引は属性照合のみでpayloadとJSON再書込を省略する。
+型不正shard mapを共有validatorで拒否し、load前後のstable_artifactで変更を検出する。
+未確認sourceは新checkpointへ転記しない。既存checkpointを改変しない。
+GPU/実TEロード/公開後UIの確認は外部gateを維持する。

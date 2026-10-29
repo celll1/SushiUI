@@ -10,6 +10,10 @@ import sys
 TESTS = (
     "dataset_defaults_contract_test.py",
     "component_discovery_cache_test.py",
+    "component_identity_test.py",
+    "anima_te_reference_test.py",
+    "anima_te_load_contract_test.py",
+    "te_store_borrow_test.py",
     "component_switching_test.py",
     "dataset_preview_cache_test.py",
     "dataset_preview_route_test.py",

@@ -41,6 +41,11 @@ def load_components(trainer) -> None:
     print(f"{trainer.log_prefix} Loading Anima components from {trainer.model_path}")
 
     from core.model_loader import ModelLoader
+    from core.models.anima.te_source import resolve_declared
+    resume_te = None
+    if getattr(trainer, "resume_from_checkpoint", None):
+        resume_te = resolve_declared(trainer.resume_from_checkpoint,
+                                     companion_path=getattr(trainer, "anima_companion_path", None) or trainer.model_path)
     components = ModelLoader.load_anima_from_files(
         path=trainer.model_path,
         device="cpu",
@@ -48,8 +53,15 @@ def load_components(trainer) -> None:
         # Set only on a resume, where model_path is the checkpoint and the Qwen3
         # TE / VAE companions live next to the base model instead.
         companion_path=getattr(trainer, "anima_companion_path", None),
+        **({"text_encoder_path": resume_te} if resume_te is not None else {}),
     )
 
+    trainer._anima_te_reference = components.get("text_encoder_reference")
+    trainer._anima_te_provenance_required = True
+    resume = getattr(trainer, "resume_from_checkpoint", None)
+    if resume:
+        from core.models.anima.te_source import validate_resume
+        validate_resume(resume, trainer._anima_te_reference)
     trainer.transformer = components["transformer"]
     if trainer.weight_dtype == torch.float32:
         # The loader keeps each stored tensor's dtype; FP32 training weights need all

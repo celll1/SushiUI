@@ -147,3 +147,10 @@ run185 remains stopped. Defaults stay off/legacy. Other official architectures,
 quality/convergence and whole-worker production acceptance are not implied.
 
 [Concept production activation](../audits/CONCEPT_PRIORITY_PRODUCTION_RESUME_2026_10_28.md) verifies changed-data fresh-epoch admission and actual run185 updates with least_mean/word NL discovery. Shared seam guards preserve pending-runtime/journal refusals; no broader official-model acceptance is added.
+
+Anima Full/LoRA/ReLoRA checkpoints record their external TE's
+[portable identity](PORTABLE_TE_PROVENANCE.md); generation/resume prefer exact
+local content and require explicit selection when unavailable. This has CPU,
+frontend-build and real-file hash evidence, not production publication or GPU
+generation acceptance. The common index is reusable; other training handlers have
+not all migrated to this reference contract.

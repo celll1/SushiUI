@@ -19,3 +19,11 @@ CPU証拠と実機証拠を混同せず、候補の実装後に必要な最小�
 候補削除時の409/404と再取得を確認する。稼働backendへまだ反映していない。
 切替GPU枠は既存adapterの安全規約を維持し、実TE/VAEのresident表示と切替前後の
 source/revisionを確認する。CPU metadataの速度を実weight load速度として扱わない。
+
+## G02の実機・公開後受入
+
+認証済みGenerateでAnimaを選び、記録TEの自動解決、未配置時の明示選択、モデル別の選択保持、
+意図的な互換置換と他architectureへの非流出を確認する。
+将来の停止枠で実TEのfile/directory移動、同一hash借用、Full/LoRA保存・resumeを確認する。
+run185をこのGoalで停止したり既存checkpointを書き換えたりしない。
+元portable branchのCPU/実hash証拠をGPU生成品質の承認として扱わない。

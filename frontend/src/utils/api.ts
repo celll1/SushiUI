@@ -464,7 +464,19 @@ export interface MingGlobalSummaryInfo {
     hidden_dim: number; rank: number; summary_tokens: number; target_patch_size: 2; coordinate_axes: string[] };
 }
 
+export interface PortableTextEncoderReference {
+  schema_version: 1;
+  component: "text_encoder";
+  te_type: string;
+  format: "single_file" | "hf_directory";
+  sha256: string;
+  size: number;
+  source?: { repo_id: string; revision: string; path: string };
+}
+
 export interface ModelInfo {
+  text_encoder_reference?: PortableTextEncoderReference | null;
+  text_encoder_file?: string | null;
   generation_dimension_multiples?: { width: number; height: number };
   generation_block_swap_max?: number;
   generation_style_block_max?: number;
@@ -5309,7 +5321,8 @@ export const switchCurrentModelComponent = async (
 // "load the model again" the working recovery for the one-way in-place INT8
 // conversion (unet_quantization="int8" on anima/krea2/flux2/ideogram4).
 //
-// `textEncoderFile`/`clipProjectionFile` (MiniMax-H3 only, absolute paths): omit
+// `textEncoderFile` also selects Anima's external Qwen3 file/HF directory.
+// `clipProjectionFile` pairs MiniMax-H3 only. Omit
 // both to get the loader's preference order and its projection auto-discovery.
 export const loadModel = async (
   sourceType: string,

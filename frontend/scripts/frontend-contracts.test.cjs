@@ -1494,3 +1494,40 @@ test('forced component refresh supersedes ordinary in-flight reads without dupli
   calls[0].resolve({model_revision:4,component_revision:7});await first;
   assert.equal(view().snapshot.component_revision,8);h.unmount();
 });
+
+
+test('portable Anima encoder choices are model-scoped, explicit and recoverable after load failure', async () => {
+  const {hookHarness,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(),oldWindow=global.window,oldAlert=global.alert,oldConsole=console.error;
+  global.window={setTimeout:global.setTimeout,clearTimeout:global.clearTimeout};global.alert=()=>{};console.error=()=>{};
+  const jsx=(type,props)=>({type,props}),requests=[];
+  const models=[['anima','a'],['anima','b'],['sdxl','sd']].map(([architecture,path])=>({architecture,path,name:path,source_type:'safetensors'}));
+  let fail=false,refreshes=0;
+  const startup={isBackendReady:true,modelInfo:null,modelInfoVersion:0,refreshModelInfo:async()=>{refreshes++;}};
+  const h=hookHarness(react=>{
+    react.useId=()=> 'fixture-encoder';
+    const stubs={react,'react/jsx-runtime':{jsx,jsxs:jsx},'lucide-react':{},
+      '@/contexts/StartupContext':{useStartup:()=>startup},'@/utils/archConstraints':{archDisplayName:x=>x},
+      '@/utils/api':{getModels:async()=>({models}),fetchTextEncoders:async()=>({text_encoders:[]}),
+        loadModel:async(...args)=>{requests.push(args);if(fail)throw {response:{data:{detail:'Select the recorded encoder'}}};return {success:true};}}};
+    for(const name of ['Card','Button','Select','MiniMaxH3ReferenceBankPanel','DiTRewiringSummary','ModelParameterStructure','DiTAcousticExportPanel'])
+      stubs['./'+name]={__esModule:true,default:name};
+    return load('components/common/ModelSelector.tsx',stubs).default;
+  });
+  const render=()=>descendants(h.render({embedded:true,h3LoadOptions:{},onSelectionChange(){}}));
+  const select=path=>render().find(n=>n.type==='Select'&&n.props.label==='Model').props.onChange({target:{value:path}});
+  const encoder=()=>render().find(n=>n.type==='input'&&n.props.id==='fixture-encoder');
+  const submit=()=>render().find(n=>n.type==='Button'&&['Load Model','Reload Model'].includes(n.props.children)).props.onClick();
+  try {
+    render();await clock.flush();await Promise.resolve();select('a');
+    encoder().props.onChange({target:{value:'  user-store/qwen-a  '}});await submit();
+    assert.equal(requests.at(-1)[4],'user-store/qwen-a');
+    select('b');assert.equal(encoder().props.value,'');encoder().props.onChange({target:{value:'qwen-b'}});
+    select('a');assert.equal(encoder().props.value,'  user-store/qwen-a  ');
+    fail=true;await submit();assert(render().some(n=>n.props?.role==='alert'));
+    assert.equal(encoder().props.value,'  user-store/qwen-a  ');assert.equal(encoder().props.disabled,false);
+    fail=false;select('sd');assert.equal(encoder(),undefined);await submit();assert.equal(requests.at(-1)[4],null);
+    select('b');assert.equal(encoder().props.value,'qwen-b');encoder().props.onChange({target:{value:''}});
+    await submit();assert.equal(requests.at(-1)[4],null);assert.equal(refreshes,4);
+  } finally {h.unmount();clock.restore();global.window=oldWindow;global.alert=oldAlert;console.error=oldConsole;}
+});

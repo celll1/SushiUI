@@ -369,10 +369,7 @@ def load_qwen3_text_encoder(qwen3_path: str,
         qwen3_config = transformers.Qwen3Config.from_pretrained(config_dir, local_files_only=True)
         model = transformers.Qwen3ForCausalLM(qwen3_config).model
 
-        if qwen3_path.endswith(".safetensors"):
-            state_dict = safetensors_load_file(qwen3_path, device="cpu")
-        else:
-            state_dict = torch.load(qwen3_path, map_location="cpu", weights_only=True)
+        state_dict = safetensors_load_file(qwen3_path, device="cpu")
 
         # Remove 'model.' prefix if present
         new_sd = {}
@@ -519,18 +516,19 @@ def load_anima_components(
     return a dict ready for the pipeline manager.
 
     ``companion_path``: where to look for the Qwen3 TE / Qwen-Image VAE when they
-    do not live beside ``dit_path``. A training resume passes the run's BASE
-    model here, because its checkpoint sits in the output directory, where the
-    only ``.safetensors`` files are other checkpoints — and the discovery's last
-    resort would hand one of those back as the text encoder.
+    do not live beside ``dit_path``. Training resumes use the base as a legacy
+    discovery hint; a saved exact TE identity takes precedence over that hint.
     """
+    from .te_source import resolve_declared, describe
+    selected_te = resolve_declared(dit_path, explicit=text_encoder_path,
+                                  models_root=models_root, companion_path=companion_path)
     discovered = discover_anima_components(
         companion_path or dit_path, models_root=models_root,
-        text_encoder_override=text_encoder_path,
+        text_encoder_override=selected_te or text_encoder_path,
         vae_override=vae_path,
     )
     discovered["dit"] = dit_path
-
+    te_reference = describe(discovered["text_encoder"]) if discovered.get("text_encoder") else None
     # The VAE this checkpoint was trained with, when it is not Anima's own. Read
     # BEFORE the DiT is built (design §8.2, §9.1); an unresolvable declaration
     # raises rather than falling back to the Qwen-Image VAE.
@@ -588,10 +586,14 @@ def load_anima_components(
                        else ANIMA_DIT_CONFIG["in_channels"])
     dit = load_anima_dit(discovered["dit"], device="cpu", dtype=dit_dtype,
                          state_dict=dit_only_sd, latent_channels=latent_channels)
-    text_encoder, qwen3_tokenizer = load_qwen3_text_encoder(
-        discovered["text_encoder"], config_dir=qwen3_config_dir,
-        device="cpu", dtype=te_dtype,
-    )
+    from core.models.common.component_identity import stable_artifact
+    from .te_source import confirm_loaded
+    with stable_artifact(discovered["text_encoder"]):
+        text_encoder, qwen3_tokenizer = load_qwen3_text_encoder(
+            discovered["text_encoder"], config_dir=qwen3_config_dir,
+            device="cpu", dtype=te_dtype,
+        )
+        confirm_loaded(discovered["text_encoder"], te_reference)
     t5_tokenizer = load_t5_tokenizer()
 
     vae_source = None
@@ -655,4 +657,5 @@ def load_anima_components(
         "declared_vae": declared_vae,
         "vae_identity": (None if declared_vae is None else declared_vae.facts()),
         "paths": discovered,
+        "text_encoder_reference": te_reference,
     }

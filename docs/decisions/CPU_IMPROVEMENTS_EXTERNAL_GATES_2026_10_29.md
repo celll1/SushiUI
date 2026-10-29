@@ -1,0 +1,14 @@
+# CPU改善 — 外部受入queue
+
+このGoalの実装ではrun185を止めず、GPU検証・本番公開を行わない。
+CPU証拠と実機証拠を混同せず、候補の実装後に必要な最小ケースを追記する。
+
+| 対象 | 後日の受入 | 現在 |
+|---|---|---|
+| UI全体 | 認証済みbrowserで検索/切替/取消/表示保持 | 待ち。型/buildだけでは代替しない |
+| portable TE | 実重みloadと生成、元TEの選択・hash一致 | 既存CPU実装を最新mainへ整合監査予定 |
+| trainer大変更 | 同じcheckpoint・named moments・RNG/cursorから最小派生run、全設定本番復旧 | 数値/loop所有権の大変更はCPUのみで完了扱いしない |
+| 公開 | 最新main整合、owner変更保持、承認された統合・再起動枠 | 本Goal中のmain統合/restartは未承認 |
+
+追加の数値最適化が必要になれば計画を更新してまとめる。
+新たな停止・再開・実dataset閲覧・重みdownloadを勝手に追加しない。

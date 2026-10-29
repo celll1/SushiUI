@@ -1,0 +1,57 @@
+# SushiUI CPU改善ロードマップ — 2026-10-29
+
+## 目的と運用境界
+
+main `30d6ef456`の静的調査17候補を段階的に実装する。
+run185のuniform学習・sampling shift1.0・CNN eps1e-10を含む元設定を維持。
+GPU利用、モデル実load、学習stop/start、server restart、本番DB/実dataset変更、
+実dataset画像の閲覧、生成例のcommit、未承認の削除・main統合は行わない。
+既存clean worktreeを再利用し`codex/cpu-improvements-roadmap`で作業する。
+
+ユーザーはGoal継続と区切りごとのcommit・文書整理を依頼した。
+実装・CPU受入まで進め、公開承認や実機が必要な範囲は具体的な検証queueへ残す。
+CPU成功を公開中backendやGPU品質の成功と扱わない。
+
+## 段階と成果物
+
+| 段階 | 候補 | 実装の区切りと受入 |
+|---|---|---|
+| M0 | 計画・保護 | read-only本番snapshot、probe台帳、計画・進捗表を先にcommit |
+| M1 | M01/D01/U01/U02/A01 | 疎なmetrics保持、辞書閲覧API接続、async応答/ロード状態、中央defaultの小さな独立commit。合成DB/モックUI/契約回帰 |
+| M2 | D02/D03/G01 | タグ絞り込み、preview競合、component一覧の増分cache。有界な合成負荷で旧新同値・時間・RAM・失敗/無効化を確認 |
+| M3 | G02/G03/G04/G05 | 既存portable TEを整合監査して再利用、共通transport、queue identity、cancel code。旧checkpoint/client互換とfake dispatchを検査 |
+| M4 | D04/T01/R01/R02 | 有界batch transaction、metrics DB書込み、純粋metadata/API/UIの責務分割・重複整理。sidecar故障/rollback・state/golden比較 |
+| M5 | V01/全体 | CPU gateと能力/公開revisionの明示、対応表・実装仕様・検証queueを整理し、全変更の回帰と最終commit |
+
+各候補は`planned → implementing → cpu_verified`または`prepared_external_gate`で追跡する。
+何もしなかった候補をverifiedにせず、非適用は根拠を記載する。
+大きい段階は候補単位に分けてcommitし、進捗表と監査へ実SHA・検証範囲を追記する。
+速度向上は同じ入力の反復測定が成立した範囲だけ報告する。
+
+## 共有処理と個別処理
+
+- metricsの系列選択・境界・DB保存は共通化するが、指標の測定頻度・resume識別・None/extra JSONの意味を維持する。
+- datasetのrevision、query、preview、caption transactionを既存serviceに集約。tag完全一致、自然文、aliasの正規化を一つの意味へ潰さない。
+- frontendはrequest世代・poll所有権・category表示・FormData部品を共有する。画像/音声/videoのpayload順序や意味は個別契約として残す。
+- portable TEは既存`dade19484`を基に監査し、別resolverを作らない。ローカルpathをcheckpointへ公開しない。
+- giant trainerは純粋な計画/再開判定/保存metadata境界から扱う。forward/backwardやoptimizer所有権の大変更は本GoalでGPU受入済みにしない。
+- 未参照判定はregistry/getattr/CLI/export/fixtureを照合し、互換aliasやnative拒否をdead codeとして消さない。
+
+## 各commitのgate
+
+1. 対象差分と既存consumer・defaults・API型・async/cancel/失敗処理を自己監査（Astraはsubagent禁止）。
+2. 合成入力の意味ある回帰。実DB・datasetを変更しない。既存不具合をfixture緩和で隠さない。
+3. backend変更はpy_compile＋実import、CUDA初期化triggerをstubして未初期化をassert。
+4. APIはOpenAPI先行。UI変更は既存depsでcontracts・型検査、機能まとまりごとに分離build。稼働.nextを触らない。
+5. docs/audit/機密情報を除いた進捗JSONを揃え、Co-Authored-By付きcommit。失敗履歴をignored証跡に保持。
+6. read-only本番config/再開identityの不変と進行を節目で確認。main owner変更をreset/stashしない。
+
+## 外部gate
+
+CPUで完了できるものは完了させる。認証済みbrowser、実重み生成、学習loopの
+大変更に対する実resume/GPU受入、main統合と稼働backendへの公開は別gate。
+追加承認がないままrun185を止めない。長い非actionableな待機や固定pollは作らない。
+
+詳細：進捗（非公開証跡）、
+[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)、
+[将来検証queue](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)。

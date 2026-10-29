@@ -185,6 +185,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/INT8_CONVROT_TRAINING_DESIGN.md](INT8_CONVROT_TRAINING_DESIGN.md) | INT8 ConvRot investigation and measurements. |
 | [docs/guides/FULL_PARAMETER_CHECKPOINT_EXPORT_DESIGN.md](FULL_PARAMETER_CHECKPOINT_EXPORT_DESIGN.md) | Architecture-neutral separation of exact training checkpoints and optional quantized inference exports. |
 | [docs/guides/LR_SCHEDULER_DESIGN.md](LR_SCHEDULER_DESIGN.md) | Learning-rate schedule controls and measured limits. |
+| [docs/plans/CPU_IMPROVEMENTS_ROADMAP_2026_10_29.md](../plans/CPU_IMPROVEMENTS_ROADMAP_2026_10_29.md) | CPU-only staged product improvements, commits, evidence and separate external gates. |
 | [docs/guides/TRAINING_MONITOR_EPOCHS.md](TRAINING_MONITOR_EPOCHS.md) | Dataset-local versus display epochs, confirmed resets, completed boundaries and coincident resume rendering. |
 | [docs/guides/TRAINING_MONITOR_LAYOUT.md](TRAINING_MONITOR_LAYOUT.md) | Metrics-first monitor tabs, saved architecture diagrams, source ownership and read-only verification. |
 | [docs/guides/TRAINING_LIVE_SAMPLE_SETTINGS.md](TRAINING_LIVE_SAMPLE_SETTINGS.md) | Training Monitor sample settings that apply to future images during a live run. |

@@ -1,5 +1,6 @@
 "use client";
 
+import { datasetCategoryClasses } from "./categoryPresentation";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Search, ChevronLeft, ChevronRight, X, CheckSquare, Square } from "lucide-react";
 import { DatasetGridItem, datasetItemMediaUrl, datasetItemPreviewUrl } from "@/utils/api";
@@ -34,23 +35,7 @@ interface TagSuggestion {
   category: string;
 }
 
-// Category colors (same as ItemDetailColumn)
-const getCategoryColor = (category: string): string => {
-  const normalized = category.toLowerCase().replace(/\s+/g, '');
-  const colors: Record<string, string> = {
-    character: "bg-blue-600 dark:bg-blue-700 hover:bg-blue-500",
-    artist: "bg-purple-600 dark:bg-purple-700 hover:bg-purple-500",
-    copyright: "bg-pink-600 dark:bg-pink-700 hover:bg-pink-500",
-    general: "bg-green-600 dark:bg-green-700 hover:bg-green-500",
-    meta: "bg-gray-600 dark:bg-gray-700 hover:bg-gray-500",
-    quality: "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
-    qualitytag: "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
-    rating: "bg-red-600 dark:bg-red-700 hover:bg-red-500",
-    ratingtag: "bg-red-600 dark:bg-red-700 hover:bg-red-500",
-    model: "bg-indigo-600 dark:bg-indigo-700 hover:bg-indigo-500",
-  };
-  return colors[normalized] || "bg-green-600 dark:bg-green-700 hover:bg-green-500";
-};
+
 
 export default function ItemGridColumn({
   items,
@@ -276,7 +261,7 @@ export default function ItemGridColumn({
           <div className="flex flex-wrap gap-1 mb-2">
             {tagFilterTags.map((tag, index) => {
               const category = tagCategories[tag] || "general";
-              const colorClass = getCategoryColor(category);
+              const colorClass = datasetCategoryClasses(category, "grid");
               return (
                 <div
                   key={index}

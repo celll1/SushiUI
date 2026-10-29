@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 from typing import Dict, List, Set, Optional
 from utils.taglist_cache import taglist_cache
+from utils.tag_identity import suggestion_tag_key as normalize_tag_for_matching
 
 
 # Person count tags (for exclusion from General group shuffle/dropout)
@@ -39,34 +40,6 @@ PERSON_COUNT_TAGS = {
 }
 
 
-def normalize_tag_for_matching(tag: str) -> str:
-    """
-    Normalize tag for matching purposes only (does not modify the original tag).
-
-    Handles various escape patterns:
-    - djibril_(makai_tenshi_djibril)  → djibril (makai tenshi djibril)
-    - djibril (makai tenshi djibril)  → djibril (makai tenshi djibril)
-    - djibril \\(makai tenshi djibril\\) → djibril (makai tenshi djibril)
-    - djibril_\\(makai_tenshi_djibril\\) → djibril (makai tenshi djibril)
-
-    Args:
-        tag: Tag string
-
-    Returns:
-        Normalized tag for matching (lowercase, standardized format)
-    """
-    normalized = tag.strip()
-
-    normalized = normalized.replace('\\\\', '')
-    normalized = normalized.replace('\\', '')
-
-    # Normalize underscores to spaces
-    normalized = normalized.replace('_', ' ')
-
-    # Lowercase for matching
-    normalized = normalized.lower()
-
-    return normalized
 
 
 def normalize_tag_for_output(tag: str) -> str:

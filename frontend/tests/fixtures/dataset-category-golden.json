@@ -1,0 +1,89 @@
+{
+  "baseline_commit": "b40f04447",
+  "cases": [
+    {
+      "category": "Character",
+      "grid": "bg-blue-600 dark:bg-blue-700 hover:bg-blue-500",
+      "detail": "bg-blue-600 dark:bg-blue-700 hover:bg-blue-500",
+      "summary": "bg-blue-600 dark:bg-blue-700"
+    },
+    {
+      "category": "artist",
+      "grid": "bg-purple-600 dark:bg-purple-700 hover:bg-purple-500",
+      "detail": "bg-purple-600 dark:bg-purple-700 hover:bg-purple-500",
+      "summary": "bg-purple-600 dark:bg-purple-700"
+    },
+    {
+      "category": "Copyright",
+      "grid": "bg-pink-600 dark:bg-pink-700 hover:bg-pink-500",
+      "detail": "bg-pink-600 dark:bg-pink-700 hover:bg-pink-500",
+      "summary": "bg-pink-600 dark:bg-pink-700"
+    },
+    {
+      "category": "General",
+      "grid": "bg-green-600 dark:bg-green-700 hover:bg-green-500",
+      "detail": "bg-green-600 dark:bg-green-700 hover:bg-green-500",
+      "summary": "bg-green-600 dark:bg-green-700"
+    },
+    {
+      "category": "Meta",
+      "grid": "bg-gray-600 dark:bg-gray-700 hover:bg-gray-500",
+      "detail": "bg-gray-600 dark:bg-gray-700 hover:bg-gray-500",
+      "summary": "bg-gray-600 dark:bg-gray-700"
+    },
+    {
+      "category": "Quality",
+      "grid": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "detail": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "summary": "bg-yellow-600 dark:bg-yellow-700"
+    },
+    {
+      "category": "Quality Tag",
+      "grid": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "detail": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "summary": "bg-yellow-600 dark:bg-yellow-700"
+    },
+    {
+      "category": "Rating",
+      "grid": "bg-red-600 dark:bg-red-700 hover:bg-red-500",
+      "detail": "bg-red-600 dark:bg-red-700 hover:bg-red-500",
+      "summary": "bg-red-600 dark:bg-red-700"
+    },
+    {
+      "category": " Rating\tTag ",
+      "grid": "bg-red-600 dark:bg-red-700 hover:bg-red-500",
+      "detail": "bg-red-600 dark:bg-red-700 hover:bg-red-500",
+      "summary": "bg-red-600 dark:bg-red-700"
+    },
+    {
+      "category": "Model",
+      "grid": "bg-indigo-600 dark:bg-indigo-700 hover:bg-indigo-500",
+      "detail": "bg-indigo-600 dark:bg-indigo-700 hover:bg-indigo-500",
+      "summary": "bg-indigo-600 dark:bg-indigo-700"
+    },
+    {
+      "category": "Unknown",
+      "grid": "bg-green-600 dark:bg-green-700 hover:bg-green-500",
+      "detail": "bg-orange-600 dark:bg-orange-700 hover:bg-orange-500",
+      "summary": "bg-orange-600 dark:bg-orange-700"
+    },
+    {
+      "category": "unlisted",
+      "grid": "bg-green-600 dark:bg-green-700 hover:bg-green-500",
+      "detail": "bg-orange-600 dark:bg-orange-700 hover:bg-orange-500",
+      "summary": "bg-orange-600 dark:bg-orange-700"
+    },
+    {
+      "category": " ＡＲＴＩＳＴ ",
+      "grid": "bg-green-600 dark:bg-green-700 hover:bg-green-500",
+      "detail": "bg-orange-600 dark:bg-orange-700 hover:bg-orange-500",
+      "summary": "bg-orange-600 dark:bg-orange-700"
+    },
+    {
+      "category": "QUALITY TAG",
+      "grid": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "detail": "bg-yellow-600 dark:bg-yellow-700 hover:bg-yellow-500",
+      "summary": "bg-yellow-600 dark:bg-yellow-700"
+    }
+  ]
+}

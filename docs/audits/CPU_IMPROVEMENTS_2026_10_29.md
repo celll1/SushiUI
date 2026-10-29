@@ -462,3 +462,40 @@ frontendはD04後に差分がなく、121contracts/型0/build0の証拠を再利
 sanitized証跡（非公開証跡）。
 run185 read-only step177552、元params/sample/再開identity不変。
 大きい数値loopの所有権変更やGPU受入、main公開は行っていない。
+
+## M4/R02 — 表示roleとtag identityの所有者（2026-10-30）
+
+datasetのgrid/detail/summaryは色とcategory aliasを共有し、roleを明示する。
+旧14入力×3roleのgoldenが一致し、grid Unknown緑、detail/summary Unknown橙、
+summaryのhoverなしを維持する。最初の旧関数比較で、同一という既存コメントと
+初期仮定がUnknownで異なることを確認し、計画を実装に合わせて訂正した。
+prototype名constructor/__proto__はObject由来の値でなく、roleごとの文字列fallbackを返す。
+tagger/suggestionの別paletteは意味と配色が異なるためこのdataset roleへ混ぜない。
+
+型/buildだけではCSS抽出を保証しない。既存Tailwind globはutilsを含まないため、
+色定義をcomponentの既存走査範囲内に置いた。最終分離buildは27selectorの存在と
+変更source/fixture10fileのbytes一致まで確認した。最初のcheckerは分離projectの
+frontend階層を省略して空directoryを見ていたため、実CSS存在をassertして修正した。
+
+CPU-only tag_identityはexact key/comma tokens、旧batch key、candidate-index keyを所有する。
+旧training/batch/migrationのimport名とfrontendのnormalizeTagForMatchingはaliasで維持する。
+exactはstrip/casefold、batchはlower/underscore/末尾trim、suggestionは先頭trim後に
+escape/underscore除去を行う。__Hero__の末尾空白等も旧結果のまま。
+自然文のNFKC/空白collapse/script boundary/曖昧alias拒否は既存concept_matchingに残す。
+
+18入力を各runtimeの旧関数から捕捉した。Python stripとJS trimはU+0085/U+FEFFの扱いが
+異なり、その差も旧goldenへ明示した。一律の新正規化やcacheの意味変更は行わない。
+exact comma-tokenのhot loopは旧inline処理をshared ownerへそのまま移し、
+各tagに追加のPython関数呼出しを加えない。8token×10万captionの純粋micro-referenceで
+旧0.1162秒、追加dispatch案0.1262秒、採用inline0.1196秒（各5回、非交互）だった。
+本番queryや学習速度の改善率には計上しない。
+
+全repo参照を確認し、未使用のcomputeEpochBoundariesFromPointsだけを削除した。
+CLI entrypointと互換alias、使用中のepoch_timeline/実chart境界は維持した。
+CPU511件＋6 subtests/30files、compile7/実import6でCUDAfalse/runtime0。
+Unicode/underscore/空白/escape、自然文alias衝突、旧plan digest/RNG、cursor/named stateも成功。
+frontend123件、型0/分離build0/CSS27。最初の契約testは新依存のmodule配線不足を検出し、
+実moduleを配線したうえでassertionを変えずに通過、最終配置でも再検証した。
+sanitized証跡（非公開証跡）。
+M4区切りrun185 read-only step178055、元params/sample/再開identity不変。
+17候補中16がCPU受入済み。V01の最終可視化/能力census/公開後gate整理は残る。

@@ -134,8 +134,10 @@ forward/backward所有権の大きい抽出はこのCPU-only枠で行わない�
 
 ## R02の共有policy・未参照処理整理（2026-10-30）
 
-同一だったdatasetのgrid/detail category色を共有し、summaryのhoverなし/Unknown橙、
-chipのUnknown緑という役割差は維持する。suggestion/taggerの別paletteは混同しない。
+datasetのgrid/detail/summary category色定義を共有し、summaryのhoverなし、gridのUnknown緑、
+detail/summaryのUnknown橙という実装上の役割差を維持する。
+初回旧関数比較でgrid/detailのUnknown差を確認し、同一という旧コメント/初期仮定を修正した。
+suggestion/taggerの別paletteは混同しない。
 カテゴリmapでprototype名がstyleとして返る場合は明示fallbackへ直す。
 
 タグ識別はexact casefold、旧batch lower/underscore/trim、候補検索escape除去/trim順の

@@ -63,3 +63,10 @@ GPU taggerの既存item単位保存は将来のまとめたGPU枠で確認する
 CPU read時間とHTTP JSON serialization/転送/描画を分け、取消でSessionが残らないことを確認する。
 合成workerのticker改善をGPU速度や全体throughputへ外挿しない。
 request Sessionを別threadへ渡す独自callerは追加せず、専用worker入口を再利用する。
+
+## R02の公開後受入
+
+dataset3画面のcategory alias/Unknown/hoverを認証済みbrowserで確認する。
+候補検索/既存index復元、自然文alias/完全一致filterが別の意味を保つことを確認する。
+epoch境界は使用中のserver timelineと重複marker描画で確認し、削除済みhelperを復活させない。
+この作業ブランチのCPU/CSS証拠を稼働bundleの反映済み表示として扱わない。

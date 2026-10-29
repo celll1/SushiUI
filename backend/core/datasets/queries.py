@@ -7,10 +7,9 @@ from collections.abc import Iterable
 
 from sqlalchemy import LargeBinary, cast, func, or_
 from sqlalchemy.orm import load_only
+from utils.tag_identity import exact_tag_key, parse_exact_tags
 
 
-def parse_exact_tags(content: str) -> set[str]:
-    return {part.strip().casefold() for part in (content or "").split(",") if part.strip()}
 
 
 def _escape_like(value: str) -> str:
@@ -29,7 +28,7 @@ def exact_tag_item_ids(
     """Match whole tokens, optionally stopping at a bounded keyset page."""
     from database.models import DatasetCaption, DatasetItem
 
-    wanted = {tag.strip().casefold() for tag in requested_tags if tag.strip()}
+    wanted = {exact_tag_key(tag) for tag in requested_tags if tag.strip()}
     if not wanted or (limit is not None and limit <= 0):
         return []
 

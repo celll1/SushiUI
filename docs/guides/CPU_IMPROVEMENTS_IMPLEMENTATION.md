@@ -147,3 +147,18 @@ run-owned routing/fallbackとepoch/marker構築はservice内にあり、各archi
 取消はCPU readの即時打切りを保証しない。workerのfinallyが解放を完了させる。
 samplerは変更しておらず、全履歴scanのCPU量やGILによる遅延は残る。
 trainer/plan/optimizer抽出は大きなGPU所有権変更になるため、このCPU-only範囲では行わない。
+
+## Display and identity policies（R02）
+
+| 所有者 | 共有/個別と理由 |
+|---|---|
+| viewer/categoryPresentation.ts | dataset3画面の色定義/alias共通。role指定でfallback/hover差を維持し、Tailwind既存走査内に置く |
+| utils/tag_identity.py | exact key/comma tokens、batch、candidateのCPU-only所有者。旧import名はalias。per-caption token loopはinlineのまま |
+| utils/tagIdentity.ts | browser候補indexの同じ意味を所有し、tagSuggestionsの既存exportを維持 |
+| concept_matching | 自然文のNFKC/script boundary/alias collision。exactや候補indexと意味が異なるので個別所有 |
+| taggerCategories/TagSuggestions palette | 他用途の配色/表現を維持。dataset chipのroleへ強制統合しない |
+
+Python stripとJS trimのUnicode集合は同一ではない。U+0085/U+FEFF差をgoldenで固定する。
+互換性の変更が必要なときは新規policy/移行として判断し、単なるrefactorで暗黙に変えない。
+色を追加/移動するときは型/buildに加えてCSS抽出対象と生成selectorも確認する。
+未参照epoch helperは削除済み。server epoch_timelineとchartの実境界を正とする。

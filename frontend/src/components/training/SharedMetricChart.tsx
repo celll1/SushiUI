@@ -415,22 +415,6 @@ function useAxisScale(o: {
   };
 }
 
-/** Compute epoch boundaries from per-point resume-aware data when the caller
- *  does not provide them. Returns the last step seen for each epoch. */
-export function computeEpochBoundariesFromPoints(
-  points: { step: number; epoch?: number | null }[],
-): EpochBoundary[] {
-  const lastStep = new Map<number, number>();
-  for (const p of points) {
-    if (p.epoch === undefined || p.epoch === null) continue;
-    const prev = lastStep.get(p.epoch);
-    if (prev === undefined || p.step > prev) lastStep.set(p.epoch, p.step);
-  }
-  return [...lastStep.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([epoch, step]) => ({ epoch, step }));
-}
-
 export default function SharedMetricChart({
   series,
   title,

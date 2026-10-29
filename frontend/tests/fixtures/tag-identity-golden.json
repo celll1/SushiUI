@@ -1,0 +1,166 @@
+{
+  "baseline_commit": "b40f04447",
+  "cases": [
+    {
+      "input": " Hero_Name ",
+      "batch": "hero name",
+      "suggestion": "hero name",
+      "exact_tokens": [
+        "hero_name"
+      ],
+      "frontend_suggestion": "hero name"
+    },
+    {
+      "input": "__Hero__",
+      "batch": "hero",
+      "suggestion": "  hero  ",
+      "exact_tokens": [
+        "__hero__"
+      ],
+      "frontend_suggestion": "  hero  "
+    },
+    {
+      "input": "Straße",
+      "batch": "straße",
+      "suggestion": "straße",
+      "exact_tokens": [
+        "strasse"
+      ],
+      "frontend_suggestion": "straße"
+    },
+    {
+      "input": "STRASSE",
+      "batch": "strasse",
+      "suggestion": "strasse",
+      "exact_tokens": [
+        "strasse"
+      ],
+      "frontend_suggestion": "strasse"
+    },
+    {
+      "input": "İI",
+      "batch": "i̇i",
+      "suggestion": "i̇i",
+      "exact_tokens": [
+        "i̇i"
+      ],
+      "frontend_suggestion": "i̇i"
+    },
+    {
+      "input": "ＡＢＣ",
+      "batch": "ａｂｃ",
+      "suggestion": "ａｂｃ",
+      "exact_tokens": [
+        "ａｂｃ"
+      ],
+      "frontend_suggestion": "ａｂｃ"
+    },
+    {
+      "input": "Café",
+      "batch": "café",
+      "suggestion": "café",
+      "exact_tokens": [
+        "café"
+      ],
+      "frontend_suggestion": "café"
+    },
+    {
+      "input": "Café",
+      "batch": "café",
+      "suggestion": "café",
+      "exact_tokens": [
+        "café"
+      ],
+      "frontend_suggestion": "café"
+    },
+    {
+      "input": " hero_\\\\(series\\\\) ",
+      "batch": "hero \\\\(series\\\\)",
+      "suggestion": "hero (series)",
+      "exact_tokens": [
+        "hero_\\\\(series\\\\)"
+      ],
+      "frontend_suggestion": "hero (series)"
+    },
+    {
+      "input": "a\\b",
+      "batch": "a\\b",
+      "suggestion": "ab",
+      "exact_tokens": [
+        "a\\b"
+      ],
+      "frontend_suggestion": "ab"
+    },
+    {
+      "input": "A  B",
+      "batch": "a  b",
+      "suggestion": "a  b",
+      "exact_tokens": [
+        "a  b"
+      ],
+      "frontend_suggestion": "a  b"
+    },
+    {
+      "input": "A B",
+      "batch": "a b",
+      "suggestion": "a b",
+      "exact_tokens": [
+        "a b"
+      ],
+      "frontend_suggestion": "a b"
+    },
+    {
+      "input": "ΟΣ",
+      "batch": "ος",
+      "suggestion": "ος",
+      "exact_tokens": [
+        "οσ"
+      ],
+      "frontend_suggestion": "ος"
+    },
+    {
+      "input": "日文_名前",
+      "batch": "日文 名前",
+      "suggestion": "日文 名前",
+      "exact_tokens": [
+        "日文_名前"
+      ],
+      "frontend_suggestion": "日文 名前"
+    },
+    {
+      "input": " A, B ",
+      "batch": "a, b",
+      "suggestion": "a, b",
+      "exact_tokens": [
+        "a",
+        "b"
+      ],
+      "frontend_suggestion": "a, b"
+    },
+    {
+      "input": "",
+      "batch": "",
+      "suggestion": "",
+      "exact_tokens": [],
+      "frontend_suggestion": ""
+    },
+    {
+      "input": "Hero",
+      "batch": "hero",
+      "suggestion": "hero",
+      "exact_tokens": [
+        "hero"
+      ],
+      "frontend_suggestion": "hero"
+    },
+    {
+      "input": "﻿Hero﻿",
+      "batch": "﻿hero﻿",
+      "suggestion": "﻿hero﻿",
+      "exact_tokens": [
+        "﻿hero﻿"
+      ],
+      "frontend_suggestion": "hero"
+    }
+  ]
+}

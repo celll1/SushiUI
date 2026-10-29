@@ -15,35 +15,7 @@ backend_dir = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_dir))
 
 
-def normalize_tag_for_matching(tag: str) -> str:
-    """
-    Normalize tag for matching (same logic as frontend normalizeTagForMatching).
-
-    Handles various escape patterns:
-    - character_name_(series) → character name (series)
-    - character name (series) → character name (series)
-    - character name \\(series\\) → character name (series)
-    - character_name_\\(series\\) → character name (series)
-
-    Args:
-        tag: Tag string in any format
-
-    Returns:
-        Normalized tag (lowercase, spaces, no escapes)
-    """
-    normalized = tag.strip()
-
-    # Remove excessive escaping: \\ → nothing
-    normalized = normalized.replace("\\\\", "")
-    normalized = normalized.replace("\\", "")
-
-    # Normalize underscores to spaces
-    normalized = normalized.replace("_", " ")
-
-    # Lowercase for matching
-    normalized = normalized.lower()
-
-    return normalized
+from utils.tag_identity import suggestion_tag_key as normalize_tag_for_matching
 
 
 def load_tag_dictionary_from_json() -> Dict[str, str]:

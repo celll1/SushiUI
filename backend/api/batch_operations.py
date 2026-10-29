@@ -8,6 +8,7 @@ import json
 
 from core.datasets.captions import CaptionRollbackError, CaptionWriteTransaction, update_caption
 from core.datasets.revisions import bump_dataset_revision
+from utils.tag_identity import legacy_batch_tag_key as normalize_tag_for_matching
 from core.datasets.tags import build_tag_data
 from utils.taglist_cache import taglist_cache
 from config.settings import settings
@@ -83,11 +84,6 @@ def _persist_tags(item, caption, tags: List[str], db, *, source: Optional[str] =
     )
 
 
-def normalize_tag_for_matching(tag: str) -> str:
-    """
-    Normalize tag for matching: lowercase, replace underscores with spaces
-    """
-    return tag.lower().replace('_', ' ').strip()
 
 
 async def batch_tagger_inference(

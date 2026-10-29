@@ -1722,3 +1722,31 @@ test('Dataset edit completion preserves partial cancellation instead of forcing 
   const source = fs.readFileSync(path.join(sourceRoot, 'components/dataset/batch/BatchOperationsPanel.tsx'), 'utf8');
   assert.equal((source.match(/setProgress\(batchCompletionProgress\(result.status, result.processed_count, targetCount\)\)/g) || []).length, 2);
 });
+
+test('Dataset category classes retain every prechange role and reject prototype names', () => {
+  const { datasetCategoryClasses } = load('components/dataset/viewer/categoryPresentation.ts');
+  const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tests/fixtures/dataset-category-golden.json'),'utf8'));
+  for (const row of fixture.cases) for (const role of ['grid','detail','summary']) {
+    assert.equal(datasetCategoryClasses(row.category,role),row[role]);
+  }
+  for (const category of ['constructor','__proto__']) for (const role of ['grid','detail','summary']) {
+    assert.equal(datasetCategoryClasses(category,role),datasetCategoryClasses('unlisted',role));
+  }
+  for (const [file,role] of [['ItemGridColumn.tsx','grid'],['ItemDetailColumn.tsx','detail'],['ActionsColumn.tsx','summary']]) {
+    const source=fs.readFileSync(path.join(sourceRoot,'components/dataset/viewer',file),'utf8');
+    assert.ok(source.includes('datasetCategoryClasses('));
+    assert.ok(source.includes(', "'+role+'")'));
+    assert.ok(!source.includes('const getCategoryColor'));
+  }
+});
+
+test('Candidate tag identity keeps prechange Unicode behavior and the public utility export', () => {
+  const { suggestionTagKey } = load('utils/tagIdentity.ts');
+  const utility = load('utils/tagSuggestions.ts');
+  const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tests/fixtures/tag-identity-golden.json'),'utf8'));
+  for (const row of fixture.cases) {
+    assert.equal(suggestionTagKey(row.input),row.frontend_suggestion);
+    assert.equal(utility.normalizeTagForMatching(row.input),row.frontend_suggestion);
+  }
+  assert.equal(fixture.cases.filter(row=>row.suggestion!==row.frontend_suggestion).length,2);
+});

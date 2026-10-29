@@ -1,5 +1,6 @@
 "use client";
 
+import { datasetCategoryClasses } from "./categoryPresentation";
 import { useState } from "react";
 import { addTagToCategory } from "@/utils/api";
 import { X } from "lucide-react";
@@ -26,24 +27,7 @@ interface ActionsColumnProps {
   taggerSettings?: any;
 }
 
-// Category colors (same as ItemDetailColumn)
-const getCategoryColor = (category: string): string => {
-  const normalized = category.toLowerCase().replace(/\s+/g, '');
-  const colors: Record<string, string> = {
-    character: "bg-blue-600 dark:bg-blue-700",
-    artist: "bg-purple-600 dark:bg-purple-700",
-    copyright: "bg-pink-600 dark:bg-pink-700",
-    general: "bg-green-600 dark:bg-green-700",
-    meta: "bg-gray-600 dark:bg-gray-700",
-    quality: "bg-yellow-600 dark:bg-yellow-700",
-    qualitytag: "bg-yellow-600 dark:bg-yellow-700",
-    rating: "bg-red-600 dark:bg-red-700",
-    ratingtag: "bg-red-600 dark:bg-red-700",
-    model: "bg-indigo-600 dark:bg-indigo-700",
-    unknown: "bg-orange-600 dark:bg-orange-700",
-  };
-  return colors[normalized] || "bg-orange-600 dark:bg-orange-700";
-};
+
 
 export default function ActionsColumn({
   datasetId,
@@ -146,7 +130,7 @@ export default function ActionsColumn({
               {allCategories.map(category => {
                 const normalized = category.toLowerCase();
                 const isVisible = visibleCategories.has(normalized);
-                const colorClass = getCategoryColor(category);
+                const colorClass = datasetCategoryClasses(category, "summary");
                 return (
                   <button
                     key={category}
@@ -178,7 +162,7 @@ export default function ActionsColumn({
           ) : sortedTags.length > 0 ? (
             <div className="space-y-1 max-h-96 overflow-y-auto">
               {sortedTags.map(([tag, stats]) => {
-                const colorClass = getCategoryColor(stats.category);
+                const colorClass = datasetCategoryClasses(stats.category, "summary");
                 const isUnknown = stats.category.toLowerCase() === "unknown";
                 return (
                   <div
@@ -239,7 +223,7 @@ export default function ActionsColumn({
                     key={category}
                     onClick={() => handleCategorize(category)}
                     disabled={isCategorizing}
-                    className={`px-3 py-2 rounded text-xs transition-colors ${getCategoryColor(category)} hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed`}
+                    className={`px-3 py-2 rounded text-xs transition-colors ${datasetCategoryClasses(category, "summary")} hover:opacity-80 disabled:opacity-50 disabled:cursor-not-allowed`}
                   >
                     {category}
                   </button>

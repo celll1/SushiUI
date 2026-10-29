@@ -170,3 +170,9 @@ def test_default_diff_reports_only_source_key_names_and_no_values_or_remote_priv
     assert result == {"missing_candidate_keys": ["missing"], "changed_candidate_keys": ["safe"],
                       "additional_published_key_count": 1}
     assert "private" not in json.dumps(result) and "credential" not in json.dumps(result)
+
+
+def test_deep_metadata_is_unavailable_instead_of_aborting_the_report():
+    raw = b'{"nested":' + b'[' * 2000 + b']' * 2000 + b'}'
+    status, value = ready.fetch_metadata("http://localhost", opener=Opener(raw))
+    assert status == {"state": "unavailable", "reason": "invalid_metadata"} and value is None

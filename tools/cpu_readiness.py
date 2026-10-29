@@ -112,7 +112,7 @@ def fetch_metadata(url, *, opener=None):
         return {"state": "unavailable", "reason": "http_error", "status": exc.code}, None
     except (URLError, OSError, TimeoutError):
         return {"state": "unavailable", "reason": "transport_error"}, None
-    except (ValueError, UnicodeError):
+    except (ValueError, UnicodeError, RecursionError):
         return {"state": "unavailable", "reason": "invalid_metadata"}, None
 
 

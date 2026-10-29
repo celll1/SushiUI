@@ -13,7 +13,7 @@ interface ModelComponentsContextValue {
   loading: boolean;
   switchingSlot: ComponentSlotId | null;
   error: string | null;
-  refresh: (expectedModelRevision?: number) => Promise<void>;
+  refresh: (expectedModelRevision?: number, forceRescan?: boolean) => Promise<void>;
   // projectionPath: MiniMax-H3 text encoders only (see switchCurrentModelComponent).
   switchComponent: (slot: ComponentSlotId, candidateId: string, projectionPath?: string | null) => Promise<void>;
   clearError: () => void;
@@ -42,8 +42,8 @@ export function ModelComponentsProvider({ children }: { children: React.ReactNod
     };
   }, []);
 
-  const refresh = useCallback((expectedModelRevision?: number) => {
-    const key = expectedModelRevision == null ? "current" : String(expectedModelRevision);
+  const refresh = useCallback((expectedModelRevision?: number, forceRescan?: boolean) => {
+    const key = JSON.stringify([expectedModelRevision ?? "current", forceRescan ?? null]);
     const existing = refreshInFlightRef.current;
     if (existing?.key === key) return existing.promise;
 
@@ -51,7 +51,7 @@ export function ModelComponentsProvider({ children }: { children: React.ReactNod
     setLoading(true);
     const promise = (async () => {
       try {
-        const next = await getCurrentModelComponents();
+        const next = await getCurrentModelComponents(forceRescan);
         if (!mountedRef.current || requestId !== requestIdRef.current) return;
         setSnapshot(next);
         // A successful fetch retires whatever the last failure said. Without

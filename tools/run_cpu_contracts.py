@@ -9,6 +9,8 @@ import sys
 
 TESTS = (
     "dataset_defaults_contract_test.py",
+    "component_discovery_cache_test.py",
+    "component_switching_test.py",
     "dataset_preview_cache_test.py",
     "dataset_preview_route_test.py",
     "dataset_query_semantics_test.py",
@@ -21,23 +23,37 @@ TESTS = (
 )
 
 
-def main():
-    root = Path(__file__).resolve().parents[1]
-    sys.path.insert(0, str(root / "backend"))
+def install_cpu_guard():
     import torch
-    import pytest
-
     if torch.cuda.is_initialized():
         raise RuntimeError("CPU contracts require a fresh process without CUDA initialization")
     torch.cuda.get_device_capability = lambda *a, **k: (8, 9)
     torch.cuda._lazy_init = lambda *a, **k: None
     torch._C._cuda_init = lambda *a, **k: None
+    torch.cuda.is_available = lambda: False
+    blocked = []
+    def runtime_tripwire(name):
+        def refused(*args, **kwargs):
+            blocked.append(name)
+            raise RuntimeError("CUDA runtime access is forbidden in CPU contracts")
+        return refused
+    for name in ("synchronize", "empty_cache", "ipc_collect", "set_device"):
+        setattr(torch.cuda, name, runtime_tripwire(name))
+    return torch, blocked
+
+
+def main():
+    root = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(root / "backend"))
+    torch, blocked = install_cpu_guard()
+    import pytest
+
     files = [str(root / "backend/tests" / name) for name in TESTS]
     result = int(pytest.main(["-q", *files, *sys.argv[1:]]))
     initialized = torch.cuda.is_initialized()
     print(json.dumps({"cpu_contracts": {"pytest_exit": result,
-        "cuda_initialized": initialized, "files": len(files)}}))
-    return result if not initialized else 1
+        "cuda_initialized": initialized, "blocked_runtime_calls": len(blocked), "files": len(files)}}))
+    return result if not initialized and not blocked else 1
 
 
 if __name__ == "__main__":

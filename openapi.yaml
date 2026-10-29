@@ -5683,6 +5683,15 @@ paths:
 
         '
       operationId: getCurrentModelComponents
+      parameters:
+      - in: query
+        name: force_rescan
+        required: false
+        schema:
+          type: boolean
+          default: false
+        example: true
+        description: Bypass the completed discovery snapshot; concurrent forced scans may share work. Switching independently rescans before loading.
       responses:
         '200':
           description: Effective component state
@@ -5690,6 +5699,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/CurrentComponentsResponse'
+        '409':
+          description: Model or component revision changed while candidates were being scanned; refresh and retry
+
   /models/current/components/candidates:
     get:
       tags:
@@ -5702,6 +5714,14 @@ paths:
         required: true
         schema:
           $ref: '#/components/schemas/ComponentSlotId'
+      - in: query
+        name: force_rescan
+        required: false
+        schema:
+          type: boolean
+          default: false
+        example: true
+        description: Bypass the completed discovery snapshot; concurrent forced scans may share work. Switching independently rescans before loading.
       responses:
         '200':
           description: Candidate list, including the current value even when it is no longer scanned
@@ -5729,6 +5749,9 @@ paths:
           description: Invalid slot
         '404':
           description: No model is loaded
+        '409':
+          description: Model or component revision changed while candidates were being scanned; refresh and retry
+
   /models/current/components/switch:
     post:
       tags:

@@ -19,6 +19,8 @@ import uuid
 from PIL import Image
 import io
 import asyncio
+import threading
+from api.component_discovery_cache import CatalogSnapshot, DiscoveryCache, directory_stamps
 from concurrent.futures import ThreadPoolExecutor
 import torch
 
@@ -59,6 +61,7 @@ from api.param_defaults import (
     OUTPAINT_AUDIO_DEFAULTS,
     TRAINING_DEFAULTS, TAGGER_TRAINING_DEFAULTS, TAGGER_DIAGNOSTIC_DEFAULTS, TAGGER_JOINT_REVIEW_DEFAULTS, TAGGER_TRAINING_START_DEFAULTS, VAE_TRAINING_DEFAULTS,
     DATASET_DEFAULTS, DATASET_BATCH_DEFAULTS, TAGGER_INFERENCE_DEFAULTS, METRICS_QUERY_DEFAULTS,
+    COMPONENT_DISCOVERY_DEFAULTS, COMPONENT_DISCOVERY_CACHE,
     LR_RETARGET_DEFAULTS,
     LR_PREVIEW_DEFAULTS,
     LR_TRIGGER_DEFAULTS,
@@ -218,6 +221,8 @@ executor = ThreadPoolExecutor(max_workers=1)
 # Cache for model list (to avoid re-scanning on every API call)
 _models_cache: Optional[Dict[str, Any]] = None
 _models_cache_timestamp: float = 0
+_models_cache_signature = None
+_models_cache_lock = threading.RLock()
 
 # Cache for TensorBoard EventAccumulators to avoid re-reading event files on every request
 # Key: (run_id, event_file_path), Value: (EventAccumulator, last_modified_time)
@@ -9647,7 +9652,7 @@ def _expand_qwen_image_21_tree(tree_path: str, name_prefix: str, source_dir: str
 
 
 @router.get("/models")
-def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = False):
+def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = COMPONENT_DISCOVERY_DEFAULTS["force_rescan"]):
     """
     Get list of available models from default and user-configured directories.
 
@@ -9660,11 +9665,13 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = False
         Dictionary with "models" key containing list of model info
     """
     import time
-    global _models_cache, _models_cache_timestamp
+    global _models_cache, _models_cache_timestamp, _models_cache_signature
 
-    # Return cached result if available and not forcing rescan
-    if not force_rescan and _models_cache is not None:
-        return _models_cache
+    roots, _ = _component_scan_settings(db)
+    signature = (db.get_bind().engine, directory_stamps(roots))
+    with _models_cache_lock:
+        if not force_rescan and _models_cache is not None and signature == _models_cache_signature:
+            return _models_cache
 
     print(f"[Models] Scanning model directories...")
     scan_start = time.time()
@@ -9673,11 +9680,7 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = False
 
     models = []
 
-    settings_record = db.query(UserSettings).first()
-    additional_model_dirs = settings_record.model_dirs if settings_record else []
-
-    # Combine default directory with user directories
-    all_dirs = [settings.models_dir] + additional_model_dirs
+    all_dirs = roots
 
     for models_dir in all_dirs:
         if not os.path.exists(models_dir):
@@ -9894,8 +9897,10 @@ def get_models(db: Session = Depends(get_gallery_db), force_rescan: bool = False
     print(f"[Models] Scan completed in {scan_duration:.2f}s")
 
     # Cache result
-    _models_cache = result
-    _models_cache_timestamp = time.time()
+    with _models_cache_lock:
+        _models_cache_signature = signature
+        _models_cache = result
+        _models_cache_timestamp = time.time()
 
     return result
 
@@ -10743,16 +10748,11 @@ class ComponentSwitchRequest(BaseModel):
     projection_path: Optional[str] = None
 
 
-def _build_component_catalog(db: Session):
-    """Scan every component directory and assemble the catalog.
-
-    Blocking throughout: four directory walks, a safetensors header read per
-    candidate, and a registry rescan whenever its schema has moved on. It runs
-    off the event loop (see the caller) because none of that yields.
-    """
+def _build_component_catalog(db: Session, *, force_rescan=False):
+    """Refresh header/config discovery without loading model weights."""
     from core.models.components.component_catalog import build_catalog
 
-    models_response = get_models(db)
+    models_response = get_models(db, force_rescan=force_rescan)
     vaes_response = list_vaes(db)
     text_encoders_response = list_text_encoders(db)
     vision_encoders_response = list_vision_encoders(db)
@@ -10781,43 +10781,91 @@ def _build_component_catalog(db: Session):
     )
 
 
-async def _current_component_catalog(db: Session):
-    # asyncio.gather over these looked concurrent but was not: none of the
-    # scans await, so they ran to completion one after another on the event
-    # loop, stalling every other request for the length of a full rescan.
-    return await asyncio.to_thread(_build_component_catalog, db)
+_component_discovery_cache = DiscoveryCache(**COMPONENT_DISCOVERY_CACHE)
+
+
+def _component_scan_settings(db):
+    record = db.query(UserSettings.model_dirs, UserSettings.training_dir).first()
+    roots = [settings.models_dir, *(record.model_dirs or [] if record else [])]
+    return roots, record.training_dir if record else None
+
+
+def _component_runtime_revision():
+    info = pipeline_manager.current_model_info or {}
+    return (getattr(pipeline_manager, "model_revision", 0),
+            getattr(pipeline_manager, "component_revision", 0),
+            getattr(pipeline_manager, "component_health", None), info.get("type"), info.get("source"))
+
+
+def _component_discovery_identity(db):
+    roots, training = _component_scan_settings(db)
+    if training:
+        roots.append(training)
+    return (db.get_bind().engine, directory_stamps(roots), training, settings.root_dir,
+            _component_runtime_revision())
+
+
+def _scan_components_owned(engine, *, force_rescan=False):
+    # The request's Session may close while a disconnected reader's scan runs.
+    with Session(bind=engine, autoflush=False) as scan_db:
+        return _build_component_catalog(scan_db, force_rescan=force_rescan)
+
+
+async def _current_component_catalog(db: Session, *, force_rescan=False, uncached=False):
+    key = _component_discovery_identity(db)
+    build = lambda: _scan_components_owned(key[0], force_rescan=force_rescan or uncached)
+    if uncached:
+        catalog = await asyncio.to_thread(build)
+    else:
+        catalog = await _component_discovery_cache.get(key, build, force=force_rescan)
+    if _component_discovery_identity(db) != key:
+        raise HTTPException(status_code=409, detail="Model or component discovery settings changed; refresh and retry")
+    return CatalogSnapshot(catalog, key[-1])
+
+
+async def _format_component_response(catalog):
+    from core.models.components.component_catalog import build_response
+    from core.models.components.component_switcher import current_operation
+    if _component_runtime_revision() != catalog.revision:
+        raise HTTPException(status_code=409, detail="Model changed before formatting components; refresh and retry")
+    response = await asyncio.to_thread(build_response, pipeline_manager, catalog, current_operation())
+    if _component_runtime_revision() != catalog.revision:
+        raise HTTPException(status_code=409, detail="Model changed while formatting components; refresh and retry")
+    return response
 
 
 @router.get("/models/current/components")
-async def get_current_model_components(db: Session = Depends(get_gallery_db)):
+async def get_current_model_components(
+    db: Session = Depends(get_gallery_db),
+    force_rescan: bool = COMPONENT_DISCOVERY_DEFAULTS["force_rescan"],
+):
     from core.models.components.component_catalog import build_response
     from core.models.components.component_switcher import current_operation
 
     if not pipeline_manager.current_model_info:
         return build_response(pipeline_manager, {}, current_operation())
-    catalog = await _current_component_catalog(db)
-    return build_response(pipeline_manager, catalog, current_operation())
+    catalog = await _current_component_catalog(db, force_rescan=force_rescan)
+    return await _format_component_response(catalog)
 
 
 @router.get("/models/current/components/candidates")
 async def list_current_model_component_candidates(
     slot: str,
     db: Session = Depends(get_gallery_db),
+    force_rescan: bool = COMPONENT_DISCOVERY_DEFAULTS["force_rescan"],
 ):
-    from core.models.components.component_catalog import SLOTS, build_response
+    from core.models.components.component_catalog import SLOTS, public_candidates
 
     if slot not in SLOTS:
         raise HTTPException(status_code=400, detail=f"Unknown component slot: {slot}")
     if not pipeline_manager.current_model_info:
         raise HTTPException(status_code=404, detail="No model is loaded")
-    catalog = await _current_component_catalog(db)
-    state = build_response(pipeline_manager, catalog)
-    slot_state = next(item for item in state["slots"] if item["slot"] == slot)
+    catalog = await _current_component_catalog(db, force_rescan=force_rescan)
     return {
-        "model_revision": state["model_revision"],
-        "component_revision": state["component_revision"],
+        "model_revision": int(getattr(pipeline_manager, "model_revision", 0)),
+        "component_revision": int(getattr(pipeline_manager, "component_revision", 0)),
         "slot": slot,
-        "candidates": slot_state["candidates"],
+        "candidates": public_candidates(catalog, slot),
     }
 
 
@@ -10836,7 +10884,7 @@ async def switch_current_model_component(
 
     if not pipeline_manager.current_model_info:
         raise HTTPException(status_code=404, detail="No model is loaded")
-    catalog = await _current_component_catalog(db)
+    catalog = await _current_component_catalog(db, uncached=True)
     candidate = find_candidate(catalog, request.slot, request.candidate_id)
     if candidate is None:
         raise HTTPException(status_code=404, detail="Component candidate was not found; refresh the list")
@@ -10860,11 +10908,11 @@ async def switch_current_model_component(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Component switch failed after releasing the old component: {exc}") from exc
 
-    refreshed_catalog = await _current_component_catalog(db)
+    refreshed_catalog = await _current_component_catalog(db, uncached=True)
     return {
         "success": True,
         "operation": operation,
-        "components": build_response(pipeline_manager, refreshed_catalog, current_operation()),
+        "components": await _format_component_response(refreshed_catalog),
     }
 
 @router.get("/samplers")

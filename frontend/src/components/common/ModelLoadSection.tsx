@@ -372,6 +372,11 @@ export default function ModelLoadSection({
           aria-labelledby={tabId("components")}
           className="space-y-2"
         >
+          <div className="flex justify-end">
+            <button type="button" disabled={componentsLoading || switchingSlot !== null}
+              onClick={() => void refreshComponents(modelInfo?.model_revision, true)}
+              className="text-xs text-cyan-400 disabled:opacity-50">Refresh components</button>
+          </div>
           {componentError && (
             <div role="alert" className="flex items-start justify-between gap-2 rounded border border-red-800 bg-red-950/40 p-2 text-xs text-red-300">
               <span>{componentError}</span>

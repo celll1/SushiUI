@@ -5265,13 +5265,13 @@ export const getCurrentModel = async () => {
   return response.data;
 };
 
-export const getCurrentModelComponents = async (): Promise<CurrentComponentsResponse> => {
-  const response = await api.get("/models/current/components");
+export const getCurrentModelComponents = async (forceRescan?: boolean): Promise<CurrentComponentsResponse> => {
+  const response = await api.get("/models/current/components", { params: { force_rescan: forceRescan } });
   return response.data;
 };
 
-export const getCurrentModelComponentCandidates = async (slot: ComponentSlotId) => {
-  const response = await api.get("/models/current/components/candidates", { params: { slot } });
+export const getCurrentModelComponentCandidates = async (slot: ComponentSlotId, forceRescan?: boolean) => {
+  const response = await api.get("/models/current/components/candidates", { params: { slot, force_rescan: forceRescan } });
   return response.data as {
     model_revision: number;
     component_revision: number;

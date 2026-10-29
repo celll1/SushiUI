@@ -314,6 +314,7 @@ def _candidate(
     load_strategy: str = "unsupported",
     variant: Optional[str] = None,
 ) -> Dict[str, Any]:
+    resolved_size = size_bytes if size_bytes is not None else _path_size(path)
     return {
         "candidate_id": _candidate_id(slot, identity),
         "slot": slot,
@@ -321,8 +322,8 @@ def _candidate(
         "display_name": name,
         "origin": origin,
         "path_display": _display(path, "") if path else None,
-        "container_size_bytes": size_bytes if size_bytes is not None else _path_size(path),
-        "estimated_component_size_bytes": size_bytes if size_bytes is not None else _path_size(path),
+        "container_size_bytes": resolved_size,
+        "estimated_component_size_bytes": resolved_size,
         "compatibility": compatibility,
         "compatibility_reason": compatibility_reason,
         "switchable": switchable,
@@ -593,6 +594,10 @@ def _gb_bytes(value: Any) -> Optional[int]:
         return None
 
 
+def public_candidates(catalog, slot):
+    return [_public_candidate(candidate) for candidate in catalog.get(slot, [])]
+
+
 def build_response(manager: Any, catalog: Dict[str, List[Dict[str, Any]]], operation: Any = None) -> Dict[str, Any]:
     info = getattr(manager, "current_model_info", None)
     arch = str((info or {}).get("type") or "").lower() or None
@@ -621,7 +626,7 @@ def build_response(manager: Any, catalog: Dict[str, List[Dict[str, Any]]], opera
             "runtime_override": _runtime_override(manager, arch, slot) if info else None,
             "switchable": switchable,
             "reason": reason,
-            "candidates": [_public_candidate(c) for c in slot_candidates],
+            "candidates": public_candidates(catalog, slot),
         })
     return {
         "loaded": info is not None,

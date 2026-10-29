@@ -102,7 +102,7 @@ tagger単独/一括のthreshold・model versionなどをTAGGER_INFERENCE_DEFAULT
 batchのoperation ID・除外list・merge/replace/backfill設定をDATASET_BATCH_DEFAULTSへ集めた。
 辞書paginationとmetrics targetもparam_defaultsへ移した。値は従来と同じ。
 Pydanticが除外listをrequest別に複製すること、明示false/0/{}/nullを保持することを確認した。
-TaggerLoadModel/Requestは中央値を共用するが、通常generation/trainingの既定値とは統合しない。
+TaggerLoadModel/Requestは中央定義を共用するが、通常generation/trainingの既定値とは統合しない。
 
 仕様に残っていたtaggerの古いmodel_name/multipart threshold0.35を、実装の
 JSON image_base64/0.45とload設定へ合わせた。request/response/schema/exampleを更新。
@@ -111,7 +111,7 @@ BatchSelectionのexcluded_idsがrequiredと記載された差異も修正した�
 reader内500に到達する前に422で拒否する。OpenAPIにもminimum/422を記載した。
 Annotatedを使い、直接呼ぶ既存CPU検証にも通常のint defaultを維持する。
 
-backend70件＋6 subtests成功。中央値/公開schema/文書schema、HTTP admission、
+backend70件＋6 subtests成功。中央定義/公開schema/文書schema、HTTP admission、
 batch scope/sidecar rollback、metrics/epoch/params roundtripを確認した。
 全変更backendのcompile・実import成功、CUDA未初期化、OpenAPI parse成功。
 既存Starlette TestClientとhttpxの組合せはapp引数で失敗するため、依存更新せず
@@ -192,3 +192,61 @@ AGENTS所定のCUDA import stubを設定する。fresh processと終了時の実
 以後このGoalのまとまったbackend検証はこの入口を用い、manifestを追加していく。
 任意のGPU testまでCPUに変換する道具ではなく、掲載した契約suiteのimport guardである。
 途中失敗のログ/traceはignored local証跡に保持する。
+
+## M2/G01 — component discoveryの共有と安全な再走査
+
+`DiscoveryCache`は1秒・4keyのmetadata snapshotを複製して返す。
+同一loop/keyのscanを一つに集約し、reader取消はshieldで共有jobへ伝播させない。
+force refreshは完成済みcacheを無効化し、古い通常scanの完了が新しいcacheを上書きしない。
+同時のforced reader同士は合流する。失敗はcacheしない。
+pending keyは実行中だけ保持し、完了後のmetadataはLRUで4keyまでに戻す。
+
+keyはDB engine、設定root、root stat、loaded model/component revision・health・source。
+scanは要求元Sessionを使わず、同じengineに自分のSessionを開き、成功/失敗ともcloseする。
+これにより取消や接続断で要求元Sessionが先に閉じてもscanの所有権を保つ。
+既存のbase-model cacheもengine/root signatureで区別し、check/storeを短いlockで保護する。
+通常のwarm base-model cacheを毎回forceする追加負荷は避ける。
+
+GET components/candidatesへ`force_rescan`（中央default false）を追加。
+UIのRefresh componentsは明示true、通常取得は省略してbackendを継承する。
+root直下の追加/削除・root設定変更はsignatureで反映する。
+TE/VAE等のnested変更は1秒のsnapshot期限またはforceで再照合する。
+base-model一覧の既存cacheはnestedの同一path置換を自動検出するものではなく、
+この場合の完全な再分類は明示forceが必要である。
+**切替は共有snapshotを使わず、前後とも独立して再走査する。**
+
+live residency/生成override/operationはcacheしない。表示時に再取得し、重いサイズ算出を
+event loop外へ移した。scan時revisionをdictの非公開属性で保持し、format前後も検査する。
+途中にmodel/componentが変われば409で返し、古い候補を新しいprofileの応答として出さない。
+candidate一覧だけの取得は、全slotのlive情報/サイズを再計算しない。
+未知サイズのcandidateも同じpathを二度stat/walkしない。
+既存のadapter受入・expected revision・unload/復元の規約は変更しない。
+
+CPU149件＋6 subtests成功。既存component切替29件を含む。
+copied payload、TTL/強制refresh、逆順完了、取消、Session寿命、失敗/再試行、root/DB切替、
+scan/format中のrevision変更、runtime residency、private field除去を確認した。
+compileと実routes import成功。CUDA未初期化、runtime tripwire呼出0。
+CPU入口はCUDA availabilityをfalseにし、synchronize/cache release/set_deviceも拒否する。
+最初のtripwire実装は同一関数を複数のTorch entryに割り当ててDynamo登録と衝突したため、
+entry別の関数へ分離した。source/依存設定を緩めず、失敗履歴を保持した。
+
+frontend111件、型0 diagnostics、分離build exit0。
+省略/false/trueのtransport、forced refreshと旧応答の逆順を確認した。
+UI source reviewはbuttonの操作先、disabled/loading、error、取消後破棄、型を確認した。
+認証済みbrowser/実weight分類/切替のGPU受入は未実施。
+
+1000個の合成file tree計測（非公開証跡）は、実listing/
+catalog builderに合成分類器を組み合わせ、同じ最終builderのsnapshot有無を比較した。
+base-model cacheはwarm。6要求の3round medianは以下のとおり。
+
+| 要求 | 毎回scanする参照 | snapshot共有 |
+|---|---:|---:|
+| 順次6回 | 0.881秒 | 0.216秒 |
+| 同時6回 | 0.898秒 | 0.213秒 |
+
+全roundでdirectory listing18→3、合成header読取4500→750、metadata JSON digest一致。
+同時6応答を保持したPython tracemalloc peakは約8.65→5.67MB。
+native SQLite/OS/PyTorch割当や本番HTTP全体/公式重み分類の速度ではない。
+metadata snapshotとHTTPのlive formatは異なる責務であり、全moduleをcacheしたものではない。
+
+M2区切りのread-only確認はrun185 step174471、元params/sampleと再開identity不変。

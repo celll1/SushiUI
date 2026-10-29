@@ -1464,3 +1464,33 @@ test('Hub status refresh cannot publish an old run response or update after unmo
   assert(tasks[1].signal.aborted);tasks[1].resolve({hf_upload:{state:'late'}});await Promise.resolve();
   assert.deepEqual(updates,[]);
 });
+
+
+test('component discovery transport preserves omitted, false and forced refresh policies', async () => {
+  const calls=[],client={interceptors:{request:{use(){}},response:{use(){}}},
+    async get(url,options){calls.push({url,options});return {data:{}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
+  for(const force of [undefined,false,true]) {
+    await api.getCurrentModelComponents(force);await api.getCurrentModelComponentCandidates('vae',force);
+    assert.equal(calls.at(-2).options.params.force_rescan,force);
+    assert.equal(calls.at(-1).options.params.force_rescan,force);
+    assert.equal(calls.at(-1).options.params.slot,'vae');
+  }
+});
+
+test('forced component refresh supersedes ordinary in-flight reads without duplicating matching requests', async () => {
+  const {hookHarness,deferred}=require('./test-hook-harness.cjs');
+  const calls=[],jsx=(type,props)=>({type,props});
+  const h=hookHarness(react=>{
+    react.createContext=()=>({Provider:'provider'});react.useMemo=fn=>fn();
+    return load('contexts/ModelComponentsContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/api':{
+      getCurrentModelComponents(force){const task=deferred();calls.push({force,...task});return task.promise;},
+    }}).ModelComponentsProvider;
+  });
+  const view=()=>h.render({children:null}).props.value;
+  const first=view().refresh(4);const forced=view().refresh(4,true);
+  assert.equal(forced,view().refresh(4,true));assert.equal(calls.length,2);
+  calls[1].resolve({model_revision:4,component_revision:8});await forced;
+  calls[0].resolve({model_revision:4,component_revision:7});await first;
+  assert.equal(view().snapshot.component_revision,8);h.unmount();
+});

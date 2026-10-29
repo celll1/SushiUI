@@ -46,3 +46,18 @@ repo venvで`tools/run_cpu_contracts.py`を実行する。pytest collection前�
 import triggerをstubし、fresh process/終了時の未初期化を検査する。
 掲載suiteを追加する際はmodel/GPU操作がないことをsource reviewする。
 GPU testや実重み品質の証拠には使わない。
+
+## Component discovery
+
+`api/component_discovery_cache.py`はarchitecture非依存のmetadataだけを所有する。
+model object/Session/residencyはcacheしない。Task共有はloop別、完成snapshotは4key/1秒、
+返却はdeepcopy。caller取消で他callerのscanを止めず、失敗をcacheしない。
+routesはengineからscan専用Sessionを開き、model/settings/revisionのcontextを保持する。
+`CatalogSnapshot.revision`はHTTPへ出さない内部属性で、off-thread format前後も検査する。
+candidate公開fieldの選択はcomponent_catalogの共有関数が一箇所で行う。
+
+Refresh componentsはforce_rescan=true。通常呼出しはAPI defaultを継承する。
+live component切替のadmissionにはcacheを使わず、独立scanと既存expected revision gateを使う。
+header/identity/TE内容hashの既存storeは置換しない。hash cacheを追加した機能ではない。
+base-model nested置換の再分類には明示forceが必要で、全filesystem変更の即時watchではない。
+新規architectureのswitch adapter対応を増やした証拠ではない。

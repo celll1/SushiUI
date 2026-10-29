@@ -12,3 +12,10 @@ CPU証拠と実機証拠を混同せず、候補の実装後に必要な最小�
 
 追加の数値最適化が必要になれば計画を更新してまとめる。
 新たな停止・再開・実dataset閲覧・重みdownloadを勝手に追加しない。
+
+## G01の公開後受入
+
+認証済みbrowserでComponentsを開き、通常取得・Refresh components・途中のmodel変更・
+候補削除時の409/404と再取得を確認する。稼働backendへまだ反映していない。
+切替GPU枠は既存adapterの安全規約を維持し、実TE/VAEのresident表示と切替前後の
+source/revisionを確認する。CPU metadataの速度を実weight load速度として扱わない。

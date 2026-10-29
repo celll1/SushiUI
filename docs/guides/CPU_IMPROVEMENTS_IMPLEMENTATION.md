@@ -162,3 +162,10 @@ Python stripとJS trimのUnicode集合は同一ではない。U+0085/U+FEFF差�
 互換性の変更が必要なときは新規policy/移行として判断し、単なるrefactorで暗黙に変えない。
 色を追加/移動するときは型/buildに加えてCSS抽出対象と生成selectorも確認する。
 未参照epoch helperは削除済み。server epoch_timelineとchartの実境界を正とする。
+
+## Readiness evidence（V01）
+
+tools/cpu_readiness.pyがCPU宣言と任意の公開metadata GETを所有する。
+live tensor/Session/model objectを参照せず、backend/frontendのruntimeを変更しない。
+checkout、公開API契約、実装の採用、CPU/GPU/browserを別軸にし、
+hash一致から公開完了へ自動昇格させない。[操作・状態仕様](CPU_READINESS.md)を参照。

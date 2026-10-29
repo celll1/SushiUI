@@ -565,3 +565,5 @@ MOSS generation timing: [measurement contract and grouped GPU checklist](MOSS_IM
 - [Concept production resume](../audits/CONCEPT_PRIORITY_PRODUCTION_RESUME_2026_10_28.md): changed-dataset audit, saved sample shift1.0, real history/optimizer continuation and wall performance.
 
 - [CPU改善の実装仕様と保守境界](CPU_IMPROVEMENTS_IMPLEMENTATION.md) — 共通所有権・CPU受入と公開境界。
+
+- [CPU readinessと公開metadata](CPU_READINESS.md) — read-only census、状態の意味、guarded CPU gate。

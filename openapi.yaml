@@ -20671,9 +20671,11 @@ components:
 
             `ARCH_DISPLAY_NAMES` in
 
-            `backend/core/models/common/int8_runtime_quantize.py` (the module
+            `backend/core/models/common/quantization_catalog.py` (re-exported by
 
-            that owns the table). A client labels an architecture filter from
+            `int8_runtime_quantize.py`). Display names include generation-only MiniMax Music 3
+
+            and do not declare training or quantization support. A client labels an architecture filter from
 
             here; an id with no entry falls back to the id itself.
 

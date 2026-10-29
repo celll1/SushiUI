@@ -9,6 +9,8 @@ import sys
 
 TESTS = (
     "dataset_defaults_contract_test.py",
+    "cpu_readiness_test.py",
+    "training_capability_test.py",
     "component_discovery_cache_test.py",
     "component_identity_test.py",
     "generation_cancel_code_test.py",

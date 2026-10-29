@@ -30,6 +30,7 @@ ARCH_DISPLAY_NAMES: Dict[str, str] = {
     "ltx2": "LTX-2.3",
     "acestep": "ACE-Step",
     "minimax_h3": "MiniMax H3",
+    "minimax_music3": "MiniMax Music 3",
     "yue2": "YuE2",
     "sensenova": "SenseNova U1.5",
     "sensenova_sdxl_chimera": "SenseNova SDXL Chimera",

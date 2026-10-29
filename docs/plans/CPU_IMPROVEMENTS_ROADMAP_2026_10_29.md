@@ -80,3 +80,18 @@ training previewはrun identity、upscale/専用Iris downstreamは固有のmodel
 loop/chainでidentityを引き継ぎ、retryで別モデルへ自動で向け直さない。
 合成managerのthread barrier、ContextVar並行HTTP、旧client、Unicode header、mock queue/chain/
 取消/再送と全transportの入力・出力契約をCPU検証する。実GPU/公開後browserは外部gate。
+
+
+## T01のmetrics永続化契約
+
+BaseTrainerとVAEの同じTrainingMetrics格納処理をCPU-only serviceへ切り出す。
+run/resume/stepの組を有界chunkで先読みし、buffer内の同一keyも一行へmergeする。
+Noneは既存値を消さず、extra JSONはkey単位で合流し、既存epochを上書きしない。
+Baseの新規loss/recon/lrのNone→0とVAEのnullable policy、timestamp更新の差は明示して残す。
+catalog/run-owned sessionの選択とcommit/close、WS通知はcallerの所有権とする。
+
+通常の非同期flush間隔は維持する。force flushとcleanupの最終同期書込みは、
+古い非同期書込みが完了してから行い、同stepの新しい値を後から巻き戻さない。
+DB失敗は学習を止めず、失敗を成功通知しない。合成SQLiteの旧新全scalar比較、
+SQL回数/時間/RAM、resume別同step、None/extra、failure/rollback/closeと順序をCPUで検証する。
+学習のdata order、RNG、forward/backward、optimizerには触れない。

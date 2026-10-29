@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Iterable
 
-from sqlalchemy import func
+from sqlalchemy import LargeBinary, cast, func, or_
 from sqlalchemy.orm import load_only
 
 
@@ -22,12 +23,14 @@ def exact_tag_item_ids(
     requested_tags: Iterable[str],
     *,
     search: str | None = None,
+    after_id: int | None = None,
+    limit: int | None = None,
 ) -> list[int]:
-    """Return ordered item IDs whose tags caption contains every exact token."""
+    """Match whole tokens, optionally stopping at a bounded keyset page."""
     from database.models import DatasetCaption, DatasetItem
 
     wanted = {tag.strip().casefold() for tag in requested_tags if tag.strip()}
-    if not wanted:
+    if not wanted or (limit is not None and limit <= 0):
         return []
 
     query = (
@@ -38,21 +41,34 @@ def exact_tag_item_ids(
             DatasetCaption.caption_type == "tags",
         )
     )
+    if after_id is not None:
+        query = query.filter(DatasetItem.id > after_id)
     if search:
         query = query.filter(DatasetItem.base_name.like(f"%{search}%"))
+    # Unicode casefold can produce ASCII, e.g. Straße -> strasse.
+    non_ascii = func.length(cast(DatasetCaption.content, LargeBinary)) > func.length(DatasetCaption.content)
     for tag in wanted:
         if tag.isascii():
             query = query.filter(
-                func.lower(DatasetCaption.content).like(
+                or_(func.lower(DatasetCaption.content).like(
                     f"%{_escape_like(tag)}%", escape="\\"
-                )
+                ), non_ascii)
             )
 
-    matched: set[int] = set()
-    for item_id, content in query.order_by(DatasetItem.id).yield_per(2000):
-        if wanted <= parse_exact_tags(content):
-            matched.add(item_id)
-    return sorted(matched)
+    matched: list[int] = []
+    statement = query.order_by(DatasetItem.id).statement.execution_options(yield_per=2000)
+    rows = db.execute(statement)
+    try:
+        for item_id, content in rows:
+            if matched and matched[-1] == item_id:
+                continue
+            if wanted <= parse_exact_tags(content):
+                matched.append(item_id)
+                if limit is not None and len(matched) >= limit:
+                    break
+    finally:
+        rows.close()
+    return matched
 
 
 def dataset_item_page(
@@ -125,14 +141,15 @@ def dataset_item_cursor_page(
     if tags:
         requested = [tag.strip() for tag in tags.split(",") if tag.strip()]
         if requested:
-            exact_ids = exact_tag_item_ids(db, dataset_id, requested, search=search)
+            exact_ids = exact_tag_item_ids(db, dataset_id, requested, search=search,
+                after_id=None if include_total else after_id,
+                limit=None if include_total else page_size + 1)
 
     total = None
     if exact_ids is not None:
         total = len(exact_ids) if include_total else None
-        if after_id is not None:
-            exact_ids = [item_id for item_id in exact_ids if item_id > after_id]
-        candidate_ids = exact_ids[:page_size + 1]
+        start = bisect_right(exact_ids, after_id) if include_total and after_id is not None else 0
+        candidate_ids = exact_ids[start:start + page_size + 1]
         query = db.query(DatasetItem).filter(DatasetItem.id.in_(candidate_ids))
     else:
         if include_total:

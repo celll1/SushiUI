@@ -119,3 +119,33 @@ batch scope/sidecar rollback、metrics/epoch/params roundtripを確認した。
 frontendは直前109件・型/build成功から変更なし。実tagger/GPUは実行していない。
 
 M1区切りのread-only確認ではrun185がstep 173229まで進行。params/sample全一致とlast_resumed_at不変、owner package hash不変を確認した。
+
+## M2/D02 — タグ絞り込みのkeyset走査
+
+初案のglobal revision cacheよりも、総件数を要求しないcursor取得を有界化する方法を採用した。
+次pageはafter_id以降を読み、異なるitemのpage_size+1件が揃えば停止しcursorをcloseする。
+総件数を求める場合/旧offset pageは全件照合を保つ。総件数付きcursorの切出しはbisectを利用。
+永続index/schema変更、revision cache、未確定transactionのcache共有を加えないため、
+caption更新・rollback後に古い結果を流用しない。
+
+共通`exact_tag_item_ids`をbatch/offset/cursorが利用する。caption間でtagを合成しない。
+ASCII LIKEは予備選択だけとし、非ASCIIを含むcaptionもPython casefoldへ渡す。
+従来SQL lowerが落としたStraße/STRASSE、K/k、ﬀ/ffを修正した。
+comma完全一致、underscore/percentのliteral、scope/search、重複captionを維持する。
+
+CPU37件成功。Unicode、distinct page、全件数、変更とrollback、既存batch/revision/defaultを確認。
+compileと実routes consumer import成功、CUDA未初期化。API signature/JSONは変更なし。
+10万item/10万captionの合成比較（非公開証跡）はwarm3回median:
+
+| cursor | 旧全ID走査 | 新keyset | Python peak（旧→新） |
+|---|---:|---:|---:|
+| 初回 | 184.86ms | 72.62ms | 9.37→0.48MB |
+| 50000 | 211.63ms | 5.15ms | 9.37→0.49MB |
+| 99950 | 210.61ms | 1.37ms | 9.37→0.09MB |
+
+ID/total/cursor/has_more一致。実SELECTは旧新とも2回。
+実SQLのEXPLAINでは途中pageはdataset_id/rowidとcaption item_idのindexを使用する。
+初回はcaption_type indexとtemp ORDER BYが残り、Pythonの早期停止だけでは
+SQLite内部の全処理を有界化しない。このため全pageで同じ速度改善とは主張しない。
+native SQLite割当はtracemallocに含まれず、RAM全体や本番UIの計測でもない。
+run185継続中の合成CPU比較であり、実datasetの読み直し/変更やGPU操作はしていない。

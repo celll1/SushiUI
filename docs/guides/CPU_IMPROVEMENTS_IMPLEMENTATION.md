@@ -21,3 +21,11 @@ endpoint側の取消可能性を確認する。POSTをreadと同じ感覚で自�
 
 frontend変更はmock lifecycle、type、isolated buildを個別に確認する。
 認証済みbrowser/実IndexedDBは[外部受入queue](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)に残す。
+
+## Dataset query
+
+`backend/core/datasets/queries.py`のexact tag照合を共通所有者とする。
+cursorだけafter_id/limitを渡し、full count/offset/batchの全件性を保つ。
+DB captionを毎回参照する方式で、未確定変更やrollbackをglobal cacheへ漏らさない。
+SQL LIKEは予備選択であり、Unicode casefoldとcomma tokenの最終判定を代替しない。
+query resultは早期停止/例外でもcloseする。初回SQLite sortとfull countの改善は別課題。

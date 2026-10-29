@@ -55,3 +55,9 @@ CPUで完了できるものは完了させる。認証済みbrowser、実重み�
 詳細：進捗（非公開証跡）、
 [監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)、
 [将来検証queue](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)。
+
+## 測定後の選択
+
+- D02はcache追加よりも、既存cursorの走査停止を先に採用した。
+  未確定transaction/rollbackの無効化責務を増やさず、10万件で効果を確認した。
+  初回sort/full countは残るため、全queryを高速化完了とは扱わない。

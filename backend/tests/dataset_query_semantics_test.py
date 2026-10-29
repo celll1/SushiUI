@@ -211,3 +211,56 @@ def test_natural_language_preview_applies_the_training_caption_dropout(tmp_path)
     result = asyncio.run(get_random_caption(dataset.id, None, db))
 
     assert result["caption"] == ""
+
+
+def test_tag_filter_unicode_casefold_survives_ascii_sql_prefilter(tmp_path):
+    db = _session(tmp_path)
+    dataset = Dataset(name="unicode",path="unicode")
+    db.add(dataset);db.flush()
+    expected = _item(db,dataset.id,"match","Straße, K, ﬀ, solo")
+    _item(db,dataset.id,"partial","strassengirl, k, ff")
+    db.commit()
+    assert exact_tag_item_ids(db,dataset.id,["STRASSE","k","ff"])==[expected.id]
+    assert exact_tag_item_ids(db,dataset.id,["straße","K","ﬀ"])==[expected.id]
+
+
+def test_filtered_cursor_reads_only_the_next_distinct_matches(tmp_path,monkeypatch):
+    import core.datasets.queries as queries
+    db = _session(tmp_path)
+    dataset=Dataset(name="bounded",path="bounded");db.add(dataset);db.flush()
+    ids=[]
+    for i in range(100):
+        item=_item(db,dataset.id,f"item_{i}","cat, solo")
+        ids.append(item.id)
+        db.add(DatasetCaption(item_id=item.id,caption_type="tags",content="cat, solo"))
+    db.commit()
+    parsed=[]; original=queries.parse_exact_tags
+    monkeypatch.setattr(queries,"parse_exact_tags",lambda value:(parsed.append(value),original(value))[1])
+    rows,total,cursor,more=dataset_item_cursor_page(db,dataset.id,after_id=ids[49],
+        page_size=3,search=None,tags="cat,solo",include_total=False)
+    assert [row.id for row in rows]==ids[50:53]
+    assert total is None and cursor==ids[52] and more is True
+    assert len(parsed)==4
+    assert exact_tag_item_ids(db,dataset.id,["cat"],after_id=ids[-1],limit=4)==[]
+
+
+def test_cursor_total_and_updates_do_not_reuse_stale_matches(tmp_path):
+    db = _session(tmp_path)
+    dataset=Dataset(name="fresh",path="fresh");db.add(dataset);db.flush()
+    first=_item(db,dataset.id,"first","cat")
+    second=_item(db,dataset.id,"second","cat")
+    split=_item(db,dataset.id,"split","cat")
+    db.add(DatasetCaption(item_id=split.id,caption_type="tags",content="solo"))
+    db.commit()
+    assert exact_tag_item_ids(db,dataset.id,["cat","solo"])==[]
+    def page():
+        return dataset_item_cursor_page(db,dataset.id,after_id=first.id,
+            page_size=1,search=None,tags="cat",include_total=True)
+    rows,total,cursor,more=page()
+    assert [row.id for row in rows]==[second.id] and total==3 and more is True
+    db.query(DatasetCaption).filter_by(item_id=second.id).update({"content":"dog"})
+    db.flush()
+    rows,total,cursor,more=page()
+    assert [row.id for row in rows]==[split.id] and total==2 and more is False
+    db.rollback()
+    assert page()[1]==3

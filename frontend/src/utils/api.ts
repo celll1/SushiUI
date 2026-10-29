@@ -1,3 +1,4 @@
+import { generationRequestConfig, noteGenerationCancellation, type GenerationRequestOptions } from "./generationIdentity";
 import { resolveImageAttention, appendImageOptimizationFlags, appendImagePartitions,
   appendImageCompileSelection, appendImageFlattenSelection, appendImageComponentSelection } from "./imageGenerationTransport";
 import { appendMossImageOptions } from "./mossImageOptions";
@@ -330,7 +331,8 @@ function isProxySynthesized500(error: any): boolean {
   );
 }
 
-async function postGenerationRequest<T = any>(url: string, data: any, config: any = {}) {
+async function postGenerationRequest<T = any>(url: string, data: any, config: any = {}, requestOptions?: GenerationRequestOptions) {
+  config = generationRequestConfig(config, requestOptions);
   if (typeof window === "undefined" || !wsClient.isConnected()) {
     return api.post<T>(url, data, { ...config, timeout: GENERATION_NO_CHANNEL_TIMEOUT_MS });
   }
@@ -1972,6 +1974,7 @@ type ImageGenerationDefaults<T> = Partial<Omit<T, "moss_image_options">>
   & { moss_image_options?: MossImageOptions } & Record<string, unknown>;
 
 export interface GenerationDefaultsResponse {
+  request_identity?: {expected_model: null};
   style_transfer?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_style_transfer" | "enable_preprocessor" | "style_adain_strength" | "style_combine_mode" | "style_late_release" | "style_rope_offset" | "style_guidance_scale">;
   reference_guide?: Pick<ControlNetConfig, "model_path" | "strength" | "start_step" | "end_step" | "is_lllite" | "is_reference_guide" | "enable_preprocessor">;
   img2txt: Partial<Omit<Img2TxtParams, "image">> & Record<string, unknown>;
@@ -2889,7 +2892,7 @@ export interface Img2TxtResponse {
   warnings: Array<string | { message?: string }>;
 }
 
-export const generateImg2Txt = async (params: Img2TxtParams): Promise<Img2TxtResponse> => {
+export const generateImg2Txt = async (params: Img2TxtParams, requestOptions?: GenerationRequestOptions): Promise<Img2TxtResponse> => {
   const formData = new FormData();
   formData.append("images", params.image, params.image.name || "image");
   formData.append("task", params.task);
@@ -2908,7 +2911,7 @@ export const generateImg2Txt = async (params: Img2TxtParams): Promise<Img2TxtRes
   formData.append("loras", JSON.stringify(params.loras || []));
   return (await postGenerationRequest("/generate/img2txt", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  })).data;
+  }, requestOptions)).data;
 };
 
 export interface StudioRenderUpload {
@@ -2945,7 +2948,7 @@ export const cancelStudioRenderJob = async (jobId: string) => {
   return response.data;
 };
 
-export const generateTxt2Img = async (params: GenerationParams) => {
+export const generateTxt2Img = async (params: GenerationParams, requestOptions?: GenerationRequestOptions) => {
   // Only load ControlNet images if they exist (avoid unnecessary localStorage access)
   const controlnets = (params.controlnets && params.controlnets.length > 0)
     ? await loadControlNetImages(params.controlnets, "txt2img_controlnet_collapsed")
@@ -3086,7 +3089,7 @@ export const generateTxt2Img = async (params: GenerationParams) => {
 
   const response = await postGenerationRequest("/generate/txt2img", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -3278,7 +3281,7 @@ export const generateInpaintTrainingPreview = async (
 export const generateImg2Img = async (
   params: Img2ImgParams,
   image?: File | string | null,
-  latentId?: string | null,
+  latentId?: string | null, requestOptions?: GenerationRequestOptions,
 ) => {
   // Only load ControlNet images if they exist (avoid unnecessary localStorage access)
   const controlnets = (params.controlnets && params.controlnets.length > 0)
@@ -3444,7 +3447,7 @@ export const generateImg2Img = async (
 
   const response = await postGenerationRequest("/generate/img2img", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -3794,7 +3797,7 @@ export const cancelMiniMaxH3ReferenceBank = async (): Promise<MiniMaxH3Reference
 // txt2vid: JSON POST /generate/txt2vid. Response is the standard
 // GenerationResponse ({ success, image, actual_seed, warnings }); image.filename
 // is an .mp4 file under /outputs/.
-export const generateTxt2Vid = async (params: Txt2VidParams) => {
+export const generateTxt2Vid = async (params: Txt2VidParams, requestOptions?: GenerationRequestOptions) => {
   const body = {
     prompt: params.prompt,
     negative_prompt: params.negative_prompt || "",
@@ -3853,7 +3856,7 @@ export const generateTxt2Vid = async (params: Txt2VidParams) => {
     ...chainProvenanceBody(params),
   };
 
-  const response = await postGenerationRequest("/generate/txt2vid", body);
+  const response = await postGenerationRequest("/generate/txt2vid", body, undefined, requestOptions);
   return response.data;
 };
 
@@ -3864,7 +3867,7 @@ export const generateTxt2Vid = async (params: Txt2VidParams) => {
 // (MiniMax-H3). Sending neither is a 400 that points at /generate/txt2vid.
 export const generateImg2Vid = async (
   params: Img2VidParams,
-  image: File | string | null,
+  image: File | string | null, requestOptions?: GenerationRequestOptions,
 ) => {
   const formData = new FormData();
 
@@ -3976,7 +3979,7 @@ export const generateImg2Vid = async (
 
   const response = await postGenerationRequest("/generate/img2vid", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -3990,7 +3993,7 @@ export const generateImg2Vid = async (
 // arranged them and are never sorted or regrouped here.
 export const generateRef2Vid = async (
   params: Ref2VidParams,
-  references: MiniMaxH3References,
+  references: MiniMaxH3References, requestOptions?: GenerationRequestOptions,
 ) => {
   const formData = new FormData();
 
@@ -4084,7 +4087,7 @@ export const generateRef2Vid = async (
 
   const response = await postGenerationRequest("/generate/ref2vid", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -4092,7 +4095,7 @@ export const generateRef2Vid = async (
 // txt2aud: JSON POST /generate/txt2aud. Response is the standard
 // GenerationResponse ({ success, image, actual_seed, warnings }); image.filename
 // is a .flac file under /outputs/.
-export const generateTxt2Aud = async (params: Txt2AudParams) => {
+export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: GenerationRequestOptions) => {
   const body = {
     prompt: params.prompt,
     lyrics: params.lyrics || "",
@@ -4130,14 +4133,14 @@ export const generateTxt2Aud = async (params: Txt2AudParams) => {
     block_swap_ring_size: params.block_swap_ring_size,
   };
 
-  const response = await postGenerationRequest("/generate/txt2aud", body);
+  const response = await postGenerationRequest("/generate/txt2aud", body, undefined, requestOptions);
   return response.data;
 };
 
 // aud2aud (cover): multipart POST /generate/aud2aud with an uploaded
 // `reference_audio` clip. Every AUD2AUD field is appended explicitly
 // (CLAUDE.md param-threading), mirroring generateImg2Vid's FormData construction.
-export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: File | string) => {
+export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: File | string, requestOptions?: GenerationRequestOptions) => {
   const formData = new FormData();
 
   if (typeof referenceAudio === "string") {
@@ -4191,11 +4194,11 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
 
   const response = await postGenerationRequest("/generate/aud2aud", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
-export const generateInpaint = async (params: InpaintParams, image: File | string, mask: File | string) => {
+export const generateInpaint = async (params: InpaintParams, image: File | string, mask: File | string, requestOptions?: GenerationRequestOptions) => {
   // Only load ControlNet images if they exist (avoid unnecessary localStorage access)
   const controlnets = (params.controlnets && params.controlnets.length > 0)
     ? await loadControlNetImages(params.controlnets, "inpaint_controlnet_collapsed")
@@ -4384,7 +4387,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
 
   const response = await postGenerationRequest("/generate/inpaint", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -4392,7 +4395,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
 // upload (the backend builds its own canvas + mask from `image` + the
 // placement fields), plus the placement fields themselves. See
 // core/inference/outpaint_utils.py + PipelineManager.generate_outpaint.
-export const generateOutpaint = async (params: OutpaintParams, image: File | string) => {
+export const generateOutpaint = async (params: OutpaintParams, image: File | string, requestOptions?: GenerationRequestOptions) => {
   // Only load ControlNet images if they exist (avoid unnecessary localStorage access)
   const controlnets = (params.controlnets && params.controlnets.length > 0)
     ? await loadControlNetImages(params.controlnets, "outpaint_controlnet_collapsed")
@@ -4603,7 +4606,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
 
   const response = await postGenerationRequest("/generate/outpaint", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -4616,7 +4619,7 @@ export const generateOutpaintVideo = async (
   params: OutpaintVideoParams,
   video: File | string,
   bridgeVideo?: File | string | null,
-  referenceImages?: File[]
+  referenceImages?: File[], requestOptions?: GenerationRequestOptions
 ) => {
   const formData = new FormData();
 
@@ -4752,7 +4755,7 @@ export const generateOutpaintVideo = async (
 
   const response = await postGenerationRequest("/generate/outpaint/video", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -4783,7 +4786,7 @@ export const generateInpaintVideo = async (
   params: InpaintVideoParams,
   video: File | string,
   spatialMaskParts?: Array<{ id: string; file: File }>,
-  references?: MiniMaxH3References,
+  references?: MiniMaxH3References, requestOptions?: GenerationRequestOptions,
 ) => {
   const formData = new FormData();
 
@@ -4923,7 +4926,7 @@ export const generateInpaintVideo = async (
 
   const response = await postGenerationRequest("/generate/inpaint/video", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -4932,7 +4935,7 @@ export const generateInpaintVideo = async (
 // generateAud2Aud's FormData sender (CLAUDE.md param-threading) plus the
 // placement fields; every OutpaintAudioParams field is appended explicitly,
 // matching the Form parameter names of routes.py's generate_outpaint_audio 1:1.
-export const generateOutpaintAudio = async (params: OutpaintAudioParams, referenceAudio: File | string) => {
+export const generateOutpaintAudio = async (params: OutpaintAudioParams, referenceAudio: File | string, requestOptions?: GenerationRequestOptions) => {
   const formData = new FormData();
 
   if (typeof referenceAudio === "string") {
@@ -4992,7 +4995,7 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
 
   const response = await postGenerationRequest("/generate/outpaint/audio", formData, {
     headers: { "Content-Type": "multipart/form-data" },
-  });
+  }, requestOptions);
   return response.data;
 };
 
@@ -6036,6 +6039,7 @@ export const unloadTIPOModel = async () => {
 };
 
 export const cancelGeneration = async () => {
+  noteGenerationCancellation();
   const response = await api.post("/cancel");
   return response.data;
 };

@@ -117,6 +117,13 @@ def start_generation(generation_type: str) -> int:
         from fastapi import HTTPException
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
+    from api.generation_identity import validate_expected_model
+    try:
+        validate_expected_model(pipeline_manager)
+    except BaseException:
+        model_state_coordinator.end_generation()
+        raise
+
     global _next_id
     with _lock:
         now = _now()

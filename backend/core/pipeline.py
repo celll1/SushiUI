@@ -361,67 +361,33 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         hybrid: Optional[Dict[str, Any]] = None,
         **kwargs
     ):
-        """Load a model, holding the lifecycle gate for the duration.
+        """Load exclusively; a busy lifecycle gate refuses concurrent mutation.
 
-        Concurrent loads no longer queue behind each other: the gate refuses
-        the second one with ModelStateBusyError (409) rather than serializing
-        it, so a manual /models/load arriving during the boot auto-load is
-        rejected and retried by the caller instead of silently applying after
-        it. ``_load_model_lock`` is still taken inside the gate, as the
-        in-process mutual exclusion the component switcher also relies on.
-
-        ``force_reload`` bypasses the same-model early return below. It exists
-        because that early return made "reload the model" -- the documented (and
-        only) way to undo an in-place runtime INT8 conversion, a VAE/TE override,
-        or any other per-session mutation of the loaded components -- a silent
-        no-op when the user re-selected the SAME checkpoint.
-
-        ``text_encoder_file``/``clip_projection_file`` choose MiniMax-H3's
-        load-time text encoder and its trained projection.
-        ``text_encoder_file`` also chooses MiniMax Music 3's load-time
-        language-model + RVQ-depth-decoder source (``clip_projection_file``
-        has no meaning there and is refused); see
-        ``core.models.minimax_music3.loader``. Naming an encoder other than
-        the loaded one reloads on its own, for both architectures: the model
-        id does not change with the encoder, so depending on the caller to
-        send ``force_reload`` would make an ignored request look like a
-        successful one.
-
-        ``hybrid`` is MiniMax-H3's base+overlay DiT request -- a mapping of
-        ``HYBRID_REQUEST_KEYS`` (``overlay_file`` and the recipe). It IS part of
-        the model id (see ``_load_model_locked``), so a different overlay or a
-        different block range reloads without ``force_reload``. There is no API
-        surface for it yet; C5 owns that."""
+        force_reload resets same-checkpoint runtime mutations. Explicit external
+        encoders and H3 hybrid recipes also participate in reload selection.
+        Commit revision/health before releasing the gate so queued admission
+        cannot observe new components with old counters.
+        """
         from core.model_state_coordinator import model_state_coordinator
-        previous_info = self.current_model_info
-        mutation_started = False
-        try:
-            with model_state_coordinator.mutation("model load"):
-                mutation_started = True
+        with model_state_coordinator.mutation("model load"):
+            previous_info = self.current_model_info
+            try:
                 with self._load_model_lock:
                     result = self._load_model_locked(
                         source_type, source, pipeline_type, force_reload=force_reload,
                         text_encoder_file=text_encoder_file,
                         clip_projection_file=clip_projection_file,
                         hybrid=hybrid, **kwargs)
-        except Exception:
-            if mutation_started:
-                # Degraded means "the live components are not trustworthy", so
-                # decide it from what the failure actually left behind, not from
-                # whether a model was loaded beforehand. The H3 DiT-only path
-                # builds the replacement before it swaps and keeps the current
-                # model on failure (_reload_minimax_h3_dit_only); calling that
-                # degraded would disable generation on a model that is fine.
+                    if self.current_model_info is not None and self.current_model_info is not previous_info:
+                        self.model_revision += 1
+                        self.component_revision += 1
+                        self.component_health = "ready"
+            except Exception:
                 if self.current_model_info is None:
                     self.component_health = "unloaded"
                 elif self.current_model_info is not previous_info:
                     self.component_health = "degraded"
-            raise
-
-        if self.current_model_info is not None and self.current_model_info is not previous_info:
-            self.model_revision += 1
-            self.component_revision += 1
-            self.component_health = "ready"
+                raise
 
         # Auto-discover a per-model `loras/` sibling directory (e.g.
             # <MODEL_ROOT>/minimax_h3/loras next to diffusion_models/text_encoders/vae)

@@ -33,3 +33,13 @@ run185をこのGoalで停止したり既存checkpointを書き換えたりしな
 将来の一括GPU枠で画像/動画/音声の代表1経路ずつを途中cancelし、generation_cancelled、
 queue再始動、既存解放規約を確認する。通信断は別のstall表示になることを確認する。
 このGoalではrun185停止やGPU中断試験を行わない。
+
+## G04の公開後受入
+
+認証済みbrowserで待機中にmodel reload/TE/VAE切替を行い、古いitemが理由付きで拒否され、
+明示的に再queueしたitemだけが新identityを使うことを確認する。backend再起動も同様。
+file取得/shared refresh待ちの取消、loop/chain継承、別panelへの移動を確認する。
+旧clientのheader省略、学習preview固定run、upscale/専用Iris downstreamは従来契約を保つ。
+将来の承認済みGPU枠では代表画像/動画/音声の正常経路とload/switch競合をまとめて確認する。
+CPUの13route/mock成功を全公式weightの品質受入として扱わない。
+このGoalでrun185停止・backend公開・main統合を行わない。

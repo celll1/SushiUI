@@ -307,3 +307,18 @@ all `Form(...)`) calls `PipelineManager.load_model`, which:
 After a restart (`POST /api/v1/system/restart-backend`), the backend may
 auto-load a previously active model; see `docs/guides/API_TESTING.md` for
 the poll-then-recheck sequence needed to avoid racing that auto-load.
+
+## Queued model admission
+
+The queue records model/component revisions and a backend-instance identity from
+GET /models/current when adding ordinary generation work. Dispatch joins the shared
+current-model refresh and requires a fresh response before sending. The optional
+URI-encoded JSON X-SushiUI-Expected-Model header closes the preflight/POST race:
+generation_identity binds it to the HTTP task and start_generation checks it after
+acquiring the existing lifecycle lease. Mismatch returns 409 generation_identity_mismatch
+before GPU work and releases the lease. Malformed values return 400; oversized headers return 422.
+
+Explicit request options keep the header out of sampling params and PNG metadata.
+Legacy callers can omit it. Training-preview, upscale and dedicated Iris downstream
+retain their separate resource contracts. Ownership and CPU/GPU boundaries are recorded
+in [the implementation spec](CPU_IMPROVEMENTS_IMPLEMENTATION.md).

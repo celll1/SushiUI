@@ -40,6 +40,7 @@ export interface ModelInfo extends Partial<LoadedModelInfo> {
   text_encoder_variant?: string;
   source?: string;
   is_v_prediction?: boolean;
+  generation_identity?: import("@/utils/generationIdentity").GenerationModelIdentity | null;
   model_revision?: number;
   component_revision?: number;
   // Latent channels of the LOADED model: the architecture's own count unless the
@@ -173,7 +174,8 @@ function modelIdentity(info: ModelInfo | null): string {
   if (!info) return "";
   return JSON.stringify([info.type ?? null, info.source ?? null, info.variant ?? null,
                          info.is_video === true, info.is_audio === true,
-                         info.model_revision ?? null, info.component_revision ?? null]);
+                         info.model_revision ?? null, info.component_revision ?? null,
+                         info.generation_identity?.server_id ?? null]);
 }
 
 export function StartupProvider({ children }: StartupProviderProps) {

@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useState, useCallback, ReactNode, useEffect, useRef } from "react";
+import { useStartup } from "@/contexts/StartupContext";
+import { captureQueueIdentity, cloneQueueConfig, type GenerationModelIdentity, type GenerationRequestOptions } from "@/utils/generationIdentity";
 import { resolveSparseAttention } from "@/utils/attentionSettings";
 import { GenerationParams, IrisDownstreamParams, Img2ImgParams, Img2TxtParams, InpaintParams, InpaintVideoParams, OutpaintParams, OutpaintVideoParams, OutpaintAudioParams, UpscaleParams, Txt2VidParams, Img2VidParams, Ref2VidParams, MiniMaxH3References, Txt2AudParams, Aud2AudParams } from "@/utils/api";
 // Type-only (videoChain.ts imports QueueItem from here the same way), so this
@@ -149,6 +151,8 @@ export interface QueueItem {
   // Identity captured with the request. Img2txt refuses to silently run a
   // queued instruction against a different checkpoint after a model swap.
   modelIdentity?: { type: string; source: string };
+  generationIdentity?: GenerationModelIdentity;
+  dispatchOptions?: GenerationRequestOptions;
   // Refreshed at dispatch; architecture-specific processors decide whether to keep weights.
   hasNextQueuedItem?: boolean;
   inputImage?: string; // For img2img, inpaint, and outpaint
@@ -301,6 +305,9 @@ interface GenerationQueueContextType {
 const GenerationQueueContext = createContext<GenerationQueueContextType | undefined>(undefined);
 
 export function GenerationQueueProvider({ children }: { children: ReactNode }) {
+  const { modelInfo } = useStartup();
+  const modelInfoRef = useRef(modelInfo);
+  modelInfoRef.current = modelInfo;
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [currentItem, setCurrentItem] = useState<QueueItem | null>(null);
   const [generateForever, setGenerateForever] = useState<boolean>(false);
@@ -381,16 +388,24 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addToQueue = useCallback((item: Omit<QueueItem, "id" | "status" | "addedAt">) => {
+    const frozen = cloneQueueConfig(item);
     const newItem: QueueItem = {
-      ...item,
-      params: { ...item.params, sparse_attention: resolveSparseAttention(
-        "sparse_attention" in item.params ? item.params.sparse_attention : undefined) },
+      ...frozen,
+      params: { ...frozen.params, sparse_attention: resolveSparseAttention(
+        "sparse_attention" in frozen.params ? frozen.params.sparse_attention : undefined) },
       id: `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
       status: "pending",
       addedAt: Date.now(),
     };
+    try {
+      newItem.generationIdentity = captureQueueIdentity(frozen, modelInfoRef.current);
+    } catch (error) {
+      newItem.status = "failed";
+      newItem.error = error instanceof Error ? error.message : "Could not freeze the queued model.";
+      publishFailure({panel: newItem.panel ?? typeToPanel(newItem.type), itemId: newItem.id, cancelled: false});
+    }
     setQueue((prev) => [...prev, newItem]);
-  }, []);
+  }, [publishFailure]);
 
   const removeFromQueue = useCallback((id: string) => {
     setQueue((prev) => prev.filter((item) => item.id !== id));

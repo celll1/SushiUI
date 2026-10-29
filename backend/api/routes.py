@@ -20,6 +20,7 @@ from PIL import Image
 import io
 import asyncio
 import threading
+from api.generation_identity import generation_identity_dependency, capture_model_identity
 from api.component_discovery_cache import CatalogSnapshot, DiscoveryCache, directory_stamps
 from concurrent.futures import ThreadPoolExecutor
 import torch
@@ -1170,7 +1171,7 @@ def _estimate_gen_peak_gb(width: int, height: int, batch_size: int, pipeline_kin
 
 
 # Routes
-@router.post("/generate/img2txt", tags=["generation"])
+@router.post("/generate/img2txt", tags=["generation"], dependencies=[Depends(generation_identity_dependency)])
 async def generate_img2txt(
     images: List[UploadFile] = File(...),
     task: Literal["caption", "caption_tags", "tags", "custom"] = Form(
@@ -1337,7 +1338,7 @@ async def generate_img2txt(
         ) from exc
 
 
-@router.post("/generate/txt2img")
+@router.post("/generate/txt2img", dependencies=[Depends(generation_identity_dependency)])
 async def generate_txt2img(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -2377,7 +2378,7 @@ async def generate_txt2img_training_preview(request: TrainingPreviewRequest):
     return await _run_training_preview(request, mode="txt2img", extra_params={})
 
 
-@router.post("/generate/img2img")
+@router.post("/generate/img2img", dependencies=[Depends(generation_identity_dependency)])
 async def generate_img2img(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -3255,7 +3256,7 @@ def _normalize_media_qgm(mode):
         raise ValidationError("Invalid quantized_gemm_mode value", detail=str(exc))
 
 
-@router.post("/generate/txt2vid")
+@router.post("/generate/txt2vid", dependencies=[Depends(generation_identity_dependency)])
 async def generate_txt2vid(
     request: Txt2VidRequest,
     db: Session = Depends(get_gallery_db)
@@ -3577,7 +3578,7 @@ async def generate_txt2vid(
         )
 
 
-@router.post("/generate/txt2aud")
+@router.post("/generate/txt2aud", dependencies=[Depends(generation_identity_dependency)])
 async def generate_txt2aud(
     request: Txt2AudRequest,
     raw_request: Request,
@@ -3821,7 +3822,7 @@ async def generate_txt2aud(
         )
 
 
-@router.post("/generate/aud2aud")
+@router.post("/generate/aud2aud", dependencies=[Depends(generation_identity_dependency)])
 async def generate_aud2aud(
     prompt: str = Form(AUD2AUD_DEFAULTS["prompt"]),
     lyrics: Optional[str] = Form(AUD2AUD_DEFAULTS["lyrics"]),
@@ -4179,7 +4180,7 @@ async def generate_aud2aud(
         )
 
 
-@router.post("/generate/outpaint/audio")
+@router.post("/generate/outpaint/audio", dependencies=[Depends(generation_identity_dependency)])
 async def generate_outpaint_audio(
     prompt: str = Form(OUTPAINT_AUDIO_DEFAULTS["prompt"]),
     lyrics: Optional[str] = Form(OUTPAINT_AUDIO_DEFAULTS["lyrics"]),
@@ -4636,7 +4637,7 @@ async def generate_outpaint_audio(
         )
 
 
-@router.post("/generate/img2vid")
+@router.post("/generate/img2vid", dependencies=[Depends(generation_identity_dependency)])
 async def generate_img2vid(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(IMG2VID_DEFAULTS["negative_prompt"]),
@@ -5296,7 +5297,7 @@ async def generate_img2vid(
         )
 
 
-@router.post("/generate/ref2vid")
+@router.post("/generate/ref2vid", dependencies=[Depends(generation_identity_dependency)])
 async def generate_ref2vid(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(REF2VID_DEFAULTS["negative_prompt"]),
@@ -5811,7 +5812,7 @@ async def generate_ref2vid(
         )
 
 
-@router.post("/generate/outpaint/video")
+@router.post("/generate/outpaint/video", dependencies=[Depends(generation_identity_dependency)])
 async def generate_outpaint_video(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(OUTPAINT_VIDEO_DEFAULTS["negative_prompt"]),
@@ -6578,7 +6579,7 @@ async def generate_outpaint_video(
         )
 
 
-@router.post("/generate/inpaint/video")
+@router.post("/generate/inpaint/video", dependencies=[Depends(generation_identity_dependency)])
 async def generate_inpaint_video(
     prompt: str = Form(...),
     negative_prompt: Optional[str] = Form(INPAINT_VIDEO_DEFAULTS["negative_prompt"]),
@@ -7900,7 +7901,7 @@ async def list_upscaler_models(db: Session = Depends(get_gallery_db)):
     return {"models": upscaler_models}
 
 
-@router.post("/generate/inpaint")
+@router.post("/generate/inpaint", dependencies=[Depends(generation_identity_dependency)])
 async def generate_inpaint(
     prompt: str = Form(...),
     negative_prompt: str = Form(""),
@@ -8561,7 +8562,7 @@ async def generate_inpaint(
             pipeline_manager.inpaint_pipeline = lora_manager.unload_loras(pipeline_manager.inpaint_pipeline)
 
 
-@router.post("/generate/outpaint")
+@router.post("/generate/outpaint", dependencies=[Depends(generation_identity_dependency)])
 async def generate_outpaint(
     prompt: str = Form(...),
     negative_prompt: str = Form(OUTPAINT_DEFAULTS["negative_prompt"]),
@@ -10707,6 +10708,7 @@ async def upload_model(file: UploadFile = File(...)):
 async def get_current_model():
     """Get currently loaded model info"""
     if pipeline_manager.current_model_info:
+        initial_identity = capture_model_identity(pipeline_manager)
         info = dict(pipeline_manager.current_model_info)
         info.pop("loaded_video_constraints",None)
         _arch = info.get("type")
@@ -10735,6 +10737,10 @@ async def get_current_model():
                     info["latent_channels"] = _wiring.latent_channels
             except Exception:
                 pass
+        final_identity = capture_model_identity(pipeline_manager)
+        info["generation_identity"] = final_identity if (
+            initial_identity == final_identity and final_identity is not None and
+            all(info.get(key) == final_identity[key] for key in ("type", "source"))) else None
         info["model_revision"] = int(getattr(pipeline_manager, "model_revision", 0))
         info["component_revision"] = int(getattr(pipeline_manager, "component_revision", 0))
         return {

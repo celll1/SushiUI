@@ -1188,6 +1188,8 @@ paths:
 
         (`backend/api/param_defaults.py` `GENERATION_DEFAULTS`, split per mode).
 
+        `request_identity.expected_model` is the centralized null default for the optional queued-model header.
+
         `controlnet_item`, `reference_guide` and `style_transfer` contain initial UI entry defaults.
 
         Style entry defaults also include style_late_release, signed-integer style_rope_offset and style_guidance_scale; zero
@@ -1747,6 +1749,8 @@ paths:
                 $ref: '#/components/schemas/VaeTrainingDefaults'
   /generate/img2txt:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate text from an image with SenseNova or SenseNova SDXL Chimera
@@ -1803,6 +1807,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/txt2img:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate image from text prompt
@@ -1884,6 +1890,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/txt2vid:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate video from text prompt (LTX-2.3, MiniMax-H3)
@@ -1989,6 +1997,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/img2vid:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate video from still-image keyframes (LTX-2.3 or MiniMax-H3)
@@ -2096,6 +2106,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/ref2vid:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate video from omni-references (MiniMax-H3 ref2va only)
@@ -2191,6 +2203,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/txt2aud:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate music/audio from a text caption (ACE-Step 1.5, MiniMax Music 3, or YuE2)
@@ -2272,6 +2286,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/aud2aud:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate a cover or repaint (audio-to-audio) from a reference clip (ACE-Step 1.5 or MiniMax Music 3)
@@ -2361,6 +2377,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/outpaint/audio:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Audio temporal outpaint (extend) from a placed input clip (ACE-Step 1.5, MiniMax Music 3)
@@ -2453,6 +2471,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/img2img:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Generate image from image and prompt
@@ -2522,6 +2542,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/inpaint:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Inpaint image with mask
@@ -2595,6 +2617,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/inpaint/video:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Video temporal inpaint (regenerate a time range of a clip, MiniMax-H3)
@@ -2943,6 +2967,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/outpaint:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Outpaint (spatially extend) an image onto a larger canvas
@@ -3021,6 +3047,8 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
   /generate/outpaint/video:
     post:
+      parameters:
+      - $ref: '#/components/parameters/ExpectedGenerationModel'
       tags:
       - generation
       summary: Video temporal outpaint (place a clip at an offset in a longer timeline, LTX-2.3 / MiniMax-H3)
@@ -15812,6 +15840,24 @@ paths:
         '403':
           description: Artifact escapes output directory
 components:
+  parameters:
+    ExpectedGenerationModel:
+      name: X-SushiUI-Expected-Model
+      in: header
+      required: false
+      description: >-
+        Optional encodeURIComponent(JSON.stringify(model_info.generation_identity)) from GET /models/current.
+        The server checks this frozen identity inside generation lifecycle admission. A changed checkpoint,
+        TE/VAE component revision or backend instance returns 409 generation_identity_mismatch before GPU work.
+        Malformed identity values return 400 generation_identity_invalid; a header over 8192 characters returns 422.
+        Omission preserves legacy client behavior.
+        Training preview, upscale and dedicated Iris downstream use their separate resource contracts.
+      schema:
+        type: string
+        nullable: true
+        default: null
+        maxLength: 8192
+      example: '%7B%22schema_version%22%3A1%2C%22server_id%22%3A%22aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa%22%2C%22type%22%3A%22anima%22%2C%22source%22%3A%22model.safetensors%22%2C%22model_revision%22%3A1%2C%22component_revision%22%3A1%7D'
   securitySchemes:
     bearerAuth:
       type: http
@@ -29855,6 +29901,11 @@ components:
       type: object
       additionalProperties: true
       properties:
+        generation_identity:
+          allOf:
+          - $ref: '#/components/schemas/GenerationModelIdentity'
+          nullable: true
+          description: Null while the loaded profile is mutating/degraded; refresh before queueing.
         loaded_video_constraints:
           $ref: '#/components/schemas/LoadedVideoConstraints'
         generation_available:
@@ -30275,6 +30326,32 @@ components:
         temporal_scale:
           type: integer
           minimum: 1
+    GenerationModelIdentity:
+      type: object
+      additionalProperties: false
+      required: [schema_version, server_id, type, source, model_revision, component_revision]
+      description: Process and lifecycle identity, not a content hash or a token for training-preview resources.
+      properties:
+        schema_version:
+          type: integer
+          enum: [1]
+        server_id:
+          type: string
+          pattern: '^[0-9a-f]{32}$'
+        type:
+          type: string
+          minLength: 1
+          maxLength: 64
+        source:
+          type: string
+          minLength: 1
+          maxLength: 4096
+        model_revision:
+          type: integer
+          minimum: 0
+        component_revision:
+          type: integer
+          minimum: 0
     CurrentModelResponse:
       type: object
       required:
@@ -31370,7 +31447,8 @@ components:
             code here that it recorded in `warnings[]`, so a client can branch on the reason without parsing `error`/`detail`.
             Null for any failure that is not a tagged refusal -- an unexpected exception still produces a well-formed response
             with `code: null`. A deliberate generation cancellation carries `generation_cancelled` (existing HTTP
-            status is retained); clients must use this code before any legacy message fallback.'
+            status is retained); clients must use this code before any legacy message fallback. Queued identity refusals use
+            `generation_identity_mismatch` (409) or `generation_identity_invalid` (400).'
           example: lora_incompatible
         status_code:
           type: integer

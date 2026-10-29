@@ -90,3 +90,20 @@ class継承以外のsampling変更を伴わない。HTTP statusは元契約を�
 frontendのgenerationErrorsはcodeが第一、旧版用は有限の完全一致文だけを維持する。
 stall/ネットワーク障害をcancelで隠さず、任意error全体のJSON stringifyをしない。
 img2txtのHTTPExceptionも、生成contextがあるときは既存detail/status/headerを保持して追加する。
+
+## Queue model identity（G04）
+
+| 所有者 | 共通/個別と理由 | 契約 |
+|---|---|---|
+| api/generation_identity.py | architecture非依存。process/revision/要求contextだけを扱う | 厳密schema、任意header、task別set/reset、mutating snapshot拒否 |
+| generation_status.start_generation | 全通常生成の共通admission | generation lease取得後に照合し、失敗時はleaseを戻す |
+| pipeline.load_model / component_switcher | model所有者の個別mutation | componentとrevision/healthを同じgate内で確定。noop/失敗を成功revisionにしない |
+| generationIdentity.ts | frontendの純粋identity/複製・request options | mutable設定だけ複製、File/Blob借用。取消世代はPOST前の停止意図用 |
+| QueueProvider / root Processor | queue登録/実行の共通所有者 | 設定/identity固定、理由付き拒否、shared fresh確認、panel間の取消/継承 |
+| API helper13種 | 個別file/JSON transport | 最後の任意requestOptionsを共通POSTへ渡し、payload順を維持 |
+
+Header defaultはGENERATION_TRANSPORT_DEFAULTSだけにあり、schema/generation-defaultsの
+request_identityへ公開する。旧clientの省略は許可するが、新queueは保証のないbackendへ暗黙続行しない。
+401/通信失敗で古いprofileしか得られなければ再queueを案内する。
+training-preview/upscale/Iris downstreamへ通常model tokenを流さない。
+これはcontent hashではなく、旧checkpointを書き換えるものでもない。

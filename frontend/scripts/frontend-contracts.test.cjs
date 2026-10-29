@@ -1577,3 +1577,138 @@ test('generation cancel detection uses codes and rejects incidental cancel text 
   assert(!cancelled({response:{data:{detail:{reason:'cancelled'}}}}));
   for(const value of [null,undefined,'cancelled',1])assert(!cancelled(value));
 });
+
+
+function queuedIdentityInfo(overrides={}) {
+  const generation_identity={schema_version:1,server_id:'a'.repeat(32),type:'anima',source:'fixture/モデル.safetensors',model_revision:3,component_revision:7,...overrides};
+  return {type:generation_identity.type,source:generation_identity.source,generation_identity};
+}
+
+test('queue identities freeze lifecycle selection and distinguish component changes, restarts and exemptions', () => {
+  const helper=load('utils/generationIdentity.ts'),info=queuedIdentityInfo();
+  const expected=helper.captureQueueIdentity({type:'txt2img'},info),item={type:'txt2img',generationIdentity:expected};
+  assert(Object.isFrozen(expected));assert.notEqual(expected,info.generation_identity);
+  helper.assertQueuedModelIdentity(item,info);
+  for(const change of [{source:'other'},{type:'sdxl'},{component_revision:8},{model_revision:4},{server_id:'b'.repeat(32)}])
+    assert.throws(()=>helper.assertQueuedModelIdentity(item,queuedIdentityInfo(change)),/changed/);
+  assert.throws(()=>helper.captureQueueIdentity({type:'img2txt',modelIdentity:{type:'anima',source:'old'}},info),/changed/);
+  assert.throws(()=>helper.captureQueueIdentity({type:'txt2img'},{type:'anima',source:'legacy'}),/matching backend/);
+  assert.throws(()=>helper.assertQueuedModelIdentity({type:'txt2img'},info),/no frozen/);
+  for(const resource of [{type:'upscale'},{type:'iris_downstream'},{type:'txt2img',useTrainingModel:true,trainingRunId:185}]) {
+    assert.equal(helper.captureQueueIdentity(resource,null),undefined);helper.assertQueuedModelIdentity(resource,null);
+  }
+  assert(helper.usesInferenceModel({type:'outpaint',useTrainingModel:true,trainingRunId:185}));
+  assert(helper.usesInferenceModel({type:'txt2img',useTrainingModel:true}));
+  const asset=new Blob(['immutable']),original={nested:[{strength:1}],asset},copy=helper.cloneQueueConfig(original);
+  original.nested[0].strength=2;assert.equal(copy.nested[0].strength,1);assert.equal(copy.asset,asset);
+  const safe=helper.cloneQueueConfig(JSON.parse('{"__proto__":{"polluted":true}}'));
+  assert.equal(Object.getPrototypeOf(safe),Object.prototype);assert(Object.hasOwn(safe,'__proto__'));assert.equal({}.polluted,undefined);
+});
+
+test('the real queue provider preserves nested settings and identity across loop updates and model changes', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs'),helper=load('utils/generationIdentity.ts');
+  let info=queuedIdentityInfo();const jsx=(type,props)=>({type,props});
+  const h=hookHarness(react=>{
+    react.createContext=()=>({Provider:'provider'});
+    return load('contexts/GenerationQueueContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},
+      '@/contexts/StartupContext':{useStartup:()=>({modelInfo:info})},'@/utils/generationIdentity':helper,
+      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},'@/utils/websocket':{wsClient:{connect(){},subscribe(){},unsubscribe(){}}}}).GenerationQueueProvider;
+  });
+  const value=()=>h.render({children:null}).props.value;
+  try {
+    const original={type:'txt2img',params:{prompt:'fixture',loras:[{strength:1}],vae_path:'fixture/vae'},prompt:'fixture',loopGroupId:'g',loopStepIndex:0};
+    value().addToQueue(original);original.params.loras[0].strength=9;
+    assert.equal(value().queue[0].params.loras[0].strength,1);
+    assert.equal(value().queue[0].generationIdentity.component_revision,7);
+    value().updateQueueItemByLoop('g',0,{params:{prompt:'updated'}});
+    assert.equal(value().queue[0].generationIdentity.component_revision,7);
+    info=queuedIdentityInfo({component_revision:8});value().addToQueue({type:'img2img',params:{prompt:'second'},prompt:'second'});
+    assert.deepEqual(value().queue.map(item=>item.generationIdentity.component_revision),[7,8]);
+    info={type:'anima',source:'legacy'};
+    assert.doesNotThrow(()=>value().addToQueue({type:'txt2img',params:{prompt:'refused'},prompt:'refused'}));
+    assert.equal(value().queue.at(-1).status,'failed');
+    assert.match(value().queue.at(-1).error,/matching backend/);
+    assert.equal(value().lastFailure.cancelled,false);
+  } finally {h.unmount();}
+});
+
+test('all 13 transports carry identity only in the ASCII header and preserve omitted options', async () => {
+  const helper=load('utils/generationIdentity.ts'),sent=[],oldLog=console.log;console.log=()=>{};
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body,config){sent.push({url,body,config});return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},'./generationIdentity':helper,
+    './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit',resolveGlobalAttentionMethod:x=>x??'normal'},'./trainingCapabilities':{}});
+  const blob=new Blob(['fixture']),params={prompt:'fixture',image:blob,hint_tags:[]},identity=queuedIdentityInfo().generation_identity;
+  const calls={generateImg2Txt:[params],generateTxt2Img:[params],generateImg2Img:[params,blob,undefined],generateInpaint:[params,blob,blob],generateOutpaint:[params,blob],
+    generateTxt2Vid:[params],generateImg2Vid:[params,blob],generateRef2Vid:[params,{images:[],videos:[],audios:[]}],generateOutpaintVideo:[params,blob,undefined,[]],
+    generateInpaintVideo:[params,blob,undefined,undefined],generateTxt2Aud:[params],generateAud2Aud:[params,blob],generateOutpaintAudio:[params,blob]};
+  try {
+    for(const [name,args]of Object.entries(calls)) {
+      await api[name](...args);assert.equal(sent.at(-1).config.headers?.['X-SushiUI-Expected-Model'],undefined,name);
+      await api[name](...args,{expectedModel:identity,cancelVersion:helper.generationCancellationVersion()});
+      const request=sent.at(-1),header=request.config.headers['X-SushiUI-Expected-Model'];
+      assert(/^[\x00-\x7f]*$/.test(header));assert.deepEqual(JSON.parse(decodeURIComponent(header)),identity,name);
+      const body=request.body instanceof FormData?Object.fromEntries(request.body):request.body;
+      for(const key of ['expectedModel','generation_identity','requestOptions'])assert(!Object.hasOwn(body,key));
+    }
+    assert.equal(new Set(sent.map(item=>item.url)).size,13);
+  } finally {console.log=oldLog;}
+});
+
+test('cancel while fetching an input file prevents the later generation POST', async () => {
+  const {deferred}=require('./test-hook-harness.cjs'),helper=load('utils/generationIdentity.ts'),fetching=deferred(),sent=[];
+  const oldFetch=global.fetch,oldLog=console.log;console.log=()=>{};global.fetch=()=>fetching.promise;
+  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url){sent.push(url);return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},'./generationIdentity':helper,
+    './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit'},'./trainingCapabilities':{}});
+  try {
+    const pending=api.generateImg2Img({prompt:'fixture'},'fixture://input',undefined,{expectedModel:queuedIdentityInfo().generation_identity,cancelVersion:helper.generationCancellationVersion()});
+    await api.cancelGeneration();fetching.resolve({blob:async()=>new Blob(['input'])});
+    await assert.rejects(pending,error=>error.code==='generation_cancelled');assert.deepEqual(sent,['/cancel']);
+  } finally {global.fetch=oldFetch;console.log=oldLog;}
+});
+
+test('root dispatch rechecks identity, handles cancel/removal during preflight and passes frozen options', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const oldConsole=console.error;console.error=()=>{};
+  async function scenario(mode) {
+    const helper=load('utils/generationIdentity.ts'),clock=fakeTimeouts(),fresh=deferred(),seen=[],failures=[],completed=[];
+    const info=queuedIdentityInfo(),item={id:'fixture',type:'txt2img',panel:'txt2img',params:{prompt:'fixture'},status:'pending',generationIdentity:helper.captureQueueIdentity({type:'txt2img'},info)};
+    let claimed=false;
+    const queue={queue:[item],currentItem:null,startNextInQueue:()=>claimed?null:(claimed=true,{...item,status:'generating'}),
+      failCurrentItem:message=>failures.push(message),publishFailure:failure=>failures.push(failure),completeCurrentItem:()=>completed.push(true),
+      publishCompletedResult(){},appendResult(){},getLoopGroupItems:()=>[]};
+    const h=hookHarness(react=>load('components/generation/GenerationQueueProcessor.tsx',{react,
+      '@/contexts/GenerationQueueContext':{useGenerationQueue:()=>queue,typeToPanel:type=>type},
+      '@/contexts/StartupContext':{useStartup:()=>({modelLoaded:true,modelInfo:info,archCapabilities:{},resolveModality:()=>fresh.promise.then(modelInfo=>({fresh:mode!=='stale',modelInfo}))})},
+      '@/utils/generationIdentity':helper,'@/utils/generationErrors':load('utils/generationErrors.ts'),
+      '@/utils/loopGenerationInheritance':{validateFrozenIrisLoopGeometry(){}},'@/utils/videoChain':{},'@/utils/outpaintQueueParams':{},
+      '../common/MiniMaxH3ReferenceSelector':{EMPTY_MINIMAX_H3_REFERENCES:{}},'@/utils/api':{
+        generateTxt2Img:async(params,options)=>{seen.push({params,options});return {image:{filename:'synthetic.png'}};},
+        isLatentOnlyResult:()=>false,getResultFilename:()=> 'synthetic.png',getImageResultFiles:()=>[],getResultSeed:()=>1,getResultAncestralSeed:()=>-1,isGenerationStalledError:()=>false,
+      }}).default);
+    try {
+      h.render();h.render();assert.equal(seen.length,0);
+      if(mode==='cancel')helper.noteGenerationCancellation();
+      if(mode==='removed'){queue.queue=[];h.render();}
+      fresh.resolve(mode==='mismatch'?queuedIdentityInfo({component_revision:8}):info);
+      for(let i=0;i<14;i++)await Promise.resolve();
+      if(mode==='success') {
+        assert.equal(seen.length,1);assert.deepEqual(seen[0].options.expectedModel,item.generationIdentity);
+        assert.equal(completed.length,1);assert.equal(failures.length,0);
+      } else {
+        assert.equal(seen.length,0);assert.equal(completed.length,0);
+        assert(failures.some(value=>typeof value==='object'&&value.cancelled===['cancel','removed'].includes(mode)));
+      }
+    } finally {h.unmount();clock.restore();}
+  }
+  try {for(const mode of ['mismatch','stale','cancel','removed','success'])await scenario(mode);}
+  finally {console.error=oldConsole;}
+});
+
+
+test('startup change detection distinguishes a restarted backend with the same checkpoint and counters', () => {
+  const {modelIdentity}=load('contexts/StartupContext.tsx',{react:{createContext:()=>({})},
+    '@/utils/api':{},'@/utils/videoCodecGeometry':{}},'modelIdentity').helpers;
+  assert.notEqual(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo({server_id:'b'.repeat(32)})));
+  assert.equal(modelIdentity(queuedIdentityInfo()),modelIdentity(queuedIdentityInfo()));
+});

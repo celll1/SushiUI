@@ -10,6 +10,8 @@
 // state. Panels render `progressSnapshot` and `completedResults` instead.
 
 import { useCallback, useEffect, useRef } from "react";
+import { assertQueuedModelIdentity, assertGenerationRequestCurrent, requestOptionsForItem,
+  generationCancellationVersion, usesInferenceModel, cancelledBeforeDispatch } from "@/utils/generationIdentity";
 import { isGenerationCancelled } from "@/utils/generationErrors";
 import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loopGenerationInheritance";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
@@ -138,7 +140,7 @@ export default function GenerationQueueProcessor() {
     pauseChain,
     setChainStoppedMessage,
   } = useGenerationQueue();
-  const { modelLoaded, modelInfo, archCapabilities } = useStartup();
+  const { modelLoaded, modelInfo, archCapabilities, resolveModality } = useStartup();
 
   // advanceVideoChain wants the whole queue; a ref keeps it current inside a
   // callback that started before the last patch landed.
@@ -330,7 +332,7 @@ export default function GenerationQueueProcessor() {
         throw new Error("No input video available for video outpaint generation");
       }
       const result = await generateOutpaintVideo(
-        item.params as OutpaintVideoParams, clip, item.bridgeVideo, item.referenceImages);
+        item.params as OutpaintVideoParams, clip, item.bridgeVideo, item.referenceImages, requestOptionsForItem(item));
       const url = `/outputs/${getResultFilename(result)}`;
       const playback = `/outputs/${getResultPlaybackFilename(result)}`;
       const playbackUrl = playback !== url ? playback : undefined;
@@ -361,7 +363,7 @@ export default function GenerationQueueProcessor() {
       if (!referenceAudio) {
         throw new Error("No reference audio available for audio outpaint generation");
       }
-      const result = await generateOutpaintAudio(item.params as OutpaintAudioParams, referenceAudio);
+      const result = await generateOutpaintAudio(item.params as OutpaintAudioParams, referenceAudio, requestOptionsForItem(item));
       const url = `/outputs/${result.image.filename}`;
       const info = { duration: result.image?.duration, sample_rate: result.image?.sample_rate };
       publishCompletedResult({
@@ -387,7 +389,7 @@ export default function GenerationQueueProcessor() {
   const runOutpaintImage = useCallback(async (item: QueueItem) => {
     try {
       const itemParams = outpaintQueueParams(item.params as OutpaintParams, item.hasNextQueuedItem, modelInfo?.type);
-      const result = await generateOutpaint(itemParams, item.inputImage!);
+      const result = await generateOutpaint(itemParams, item.inputImage!, requestOptionsForItem(item));
       if (!result.success) {
         throw new Error("Outpaint generation did not succeed");
       }
@@ -425,7 +427,7 @@ export default function GenerationQueueProcessor() {
       const clip = item.inputVideo;
       if (!clip) throw new Error("No input video available for video inpaint generation");
       const result = await generateInpaintVideo(
-        item.params as InpaintVideoParams, clip, item.spatialMaskFiles, item.references);
+        item.params as InpaintVideoParams, clip, item.spatialMaskFiles, item.references, requestOptionsForItem(item));
       const url = `/outputs/${getResultFilename(result)}`;
       const playback = `/outputs/${getResultPlaybackFilename(result)}`;
       const playbackUrl = playback !== url ? playback : undefined;
@@ -608,7 +610,7 @@ export default function GenerationQueueProcessor() {
           },
         };
       } else {
-        result = await generateInpaint(apiParams, item.inputImage!, item.maskImage!);
+        result = await generateInpaint(apiParams, item.inputImage!, item.maskImage!, requestOptionsForItem(item));
         // skip_gallery=true (a "cheap" intermediate loop step) answers with a
         // top-level filename and no nested `image` object.
         imageUrl = result.success ? `/outputs/${getResultFilename(result)}` : "";
@@ -745,8 +747,8 @@ export default function GenerationQueueProcessor() {
   const runTxt2Vid = useCallback((item: QueueItem) => runVideoItem(
     item,
     () => item.type === "ref2vid"
-      ? generateRef2Vid(item.params as Ref2VidParams, item.references ?? EMPTY_MINIMAX_H3_REFERENCES)
-      : generateTxt2Vid(item.params as Txt2VidParams),
+      ? generateRef2Vid(item.params as Ref2VidParams, item.references ?? EMPTY_MINIMAX_H3_REFERENCES, requestOptionsForItem(item))
+      : generateTxt2Vid(item.params as Txt2VidParams, requestOptionsForItem(item)),
     (error, cancelled) => {
       if (!!item.loopGroupId && item.chainTargetFrames != null) return failChainSegment(item, cancelled);
       if (cancelled) return;
@@ -763,7 +765,7 @@ export default function GenerationQueueProcessor() {
       if (!keyframe) throw new Error("No keyframe image available for img2vid generation");
       // The uploaded audio track rides on the ITEM (it is a File); the sender
       // reads it off the params object, so it is merged in here at dispatch.
-      return generateImg2Vid({ ...(item.params as Img2VidParams), input_audio: item.inputAudio ?? null }, keyframe);
+      return generateImg2Vid({ ...(item.params as Img2VidParams), input_audio: item.inputAudio ?? null }, keyframe, requestOptionsForItem(item));
     },
     (error, cancelled) => {
       if (!!item.loopGroupId && item.chainTargetFrames != null) return failChainSegment(item, cancelled);
@@ -781,7 +783,7 @@ export default function GenerationQueueProcessor() {
       if (!clip) {
         throw new Error("No input video available for this chain segment (the previous segment has not finished yet)");
       }
-      return generateOutpaintVideo(item.params as OutpaintVideoParams, clip, undefined, item.referenceImages);
+      return generateOutpaintVideo(item.params as OutpaintVideoParams, clip, undefined, item.referenceImages, requestOptionsForItem(item));
     },
     (error, cancelled) => {
       if (item.loopGroupId) cancelLoopGroup(item.loopGroupId);
@@ -806,9 +808,9 @@ export default function GenerationQueueProcessor() {
       let result: any;
       if (item.type === "aud2aud") {
         if (!item.inputAudio) throw new Error("No reference audio available for aud2aud generation");
-        result = await generateAud2Aud(item.params as Aud2AudParams, item.inputAudio);
+        result = await generateAud2Aud(item.params as Aud2AudParams, item.inputAudio, requestOptionsForItem(item));
       } else {
-        result = await generateTxt2Aud(item.params as Txt2AudParams);
+        result = await generateTxt2Aud(item.params as Txt2AudParams, requestOptionsForItem(item));
       }
       const url = `/outputs/${result.image.filename}`;
       const info = { duration: result.image.duration, sample_rate: result.image.sample_rate };
@@ -852,7 +854,7 @@ export default function GenerationQueueProcessor() {
         throw new Error("The loaded model changed after this img2txt request was queued. Requeue it for the current model.");
       }
 
-      const result = await generateImg2Txt(item.params as Img2TxtParams);
+      const result = await generateImg2Txt(item.params as Img2TxtParams, requestOptionsForItem(item));
       publishCompletedResult({
         panel: "img2txt",
         kind: "text",
@@ -904,7 +906,7 @@ export default function GenerationQueueProcessor() {
           imageUrl = trainingPreviewUrl(preview);
           result = synthesizedPreviewResult(preview, imageUrl, params);
         } else {
-          result = await generateTxt2Img(params as GenerationParams);
+          result = await generateTxt2Img(params as GenerationParams, requestOptionsForItem(item));
           // loop_decode="none" (decodeMode "final-only" with loop steps to
           // follow) answers with { latent_id, actual_seed } and no image.
           imageUrl = isLatentOnlyResult(result) ? undefined : `/outputs/${getResultFilename(result)}`;
@@ -932,7 +934,7 @@ export default function GenerationQueueProcessor() {
           imageUrl = trainingPreviewUrl(preview);
           result = synthesizedPreviewResult(preview, imageUrl, params);
         } else {
-          result = await generateImg2Img(params, inputImage, item.inputLatentId);
+          result = await generateImg2Img(params, inputImage, item.inputLatentId, requestOptionsForItem(item));
           imageUrl = isLatentOnlyResult(result) ? undefined : `/outputs/${getResultFilename(result)}`;
         }
       }
@@ -1051,15 +1053,24 @@ export default function GenerationQueueProcessor() {
     // requires currentItem === null, could never re-enter -- stalling the whole
     // app rather than one panel.
     try {
-      await dispatch(nextItem);
+      const dispatchOptions = {expectedModel: nextItem.generationIdentity, cancelVersion: generationCancellationVersion()};
+      if (usesInferenceModel(nextItem)) {
+        const current = await resolveModality();
+        if (!current.fresh) throw new Error("Could not confirm the current model. Retry when the backend is reachable.");
+        assertQueuedModelIdentity(nextItem, current.modelInfo);
+      }
+      assertGenerationRequestCurrent(dispatchOptions);
+      if (!queueRef.current.some(item => item.id === nextItem.id)) throw cancelledBeforeDispatch();
+      await dispatch({...nextItem, dispatchOptions});
     } catch (error) {
-      console.error("[Queue] Dispatch threw outside its own handler:", error);
-      failCurrentItem();
+      console.error("[Queue] Dispatch refused or threw outside its own handler:", error);
+      publishFailure({panel: typeToPanel(nextItem.type), itemId: nextItem.id, cancelled: isGenerationCancelled(error)});
+      failCurrentItem(errorDetail(error));
       scheduleNext();
     } finally {
       busyRef.current = false;
     }
-  }, [modelLoaded, startNextInQueue, dispatch, failCurrentItem, scheduleNext]);
+  }, [modelLoaded, startNextInQueue, dispatch, failCurrentItem, publishFailure, resolveModality, scheduleNext]);
 
   processRef.current = process;
 

@@ -154,3 +154,16 @@ local content and require explicit selection when unavailable. This has CPU,
 frontend-build and real-file hash evidence, not production publication or GPU
 generation acceptance. The common index is reusable; other training handlers have
 not all migrated to this reference contract.
+
+
+### CPU改善作業ブランチの共通queue admission
+
+通常画像/動画/音声/画像理解の13生成routeは、任意のqueued-model identity headerと
+既存lifecycle gateを共用する。model/component revisionとbackend起動identityを比較する
+architecture非依存の仕組みで、各モデルの生成能力・optimizer/学習対応を変更するものではない。
+training-preview/upscale/専用Iris downstreamは既存の資源契約を維持する。
+CPU279＋6 subtests、frontend120/型/分離buildが成功した。main/稼働backendへ未反映で、
+公式weight/GPU/browser受入とは区別する。
+[仕様](CPU_IMPROVEMENTS_IMPLEMENTATION.md)／
+[監査](../audits/CPU_IMPROVEMENTS_2026_10_29.md)／
+[公開後gate](../decisions/CPU_IMPROVEMENTS_EXTERNAL_GATES_2026_10_29.md)。

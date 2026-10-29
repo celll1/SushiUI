@@ -44,6 +44,7 @@ from api.param_defaults import (
     TRAINING_SAMPLE_DEFAULTS_BY_ARCH,
     TXT2AUD_DEFAULTS,
     TXT2IMG_DEFAULTS,
+    GENERATION_TRANSPORT_DEFAULTS,
     TXT2VID_DEFAULTS,
     UPSCALE_DEFAULTS,
     VAE_TRAINING_DEFAULTS,
@@ -57,6 +58,7 @@ router = APIRouter()
 async def get_generation_defaults():
     """Return canonical defaults and per-architecture generation overlays."""
     return {
+        "request_identity": GENERATION_TRANSPORT_DEFAULTS,
         "video_arch_overlays": VIDEO_GEN_ARCH_OVERLAYS,
         "outpaint_video_arch_overlays": OUTPAINT_VIDEO_ARCH_OVERLAYS,
         "inpaint_video_arch_overlays": INPAINT_VIDEO_ARCH_OVERLAYS,

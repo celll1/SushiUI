@@ -324,3 +324,41 @@ frontend114件、型検査0、分離build exit0。
 稼働backendへは未公開。GPU上での中断・allocator解放は今回の実証範囲に含めない。
 
 節目のread-only確認: run185 step175227、元設定/sample/再開identity不変。
+
+## M3/G04 — queueのmodel/component同一性と生成開始gate
+
+queue登録時にarchitecture/source・model/component revision・backend起動identityを固定する。
+nested params/loop設定/参照のmutable containerを複製し、immutableなFile/Blob本体は借用する。
+TE/VAE overrideは元paramsの値を保持する。model/TE/VAE内容を再hash/loadしない。
+未対応backendや切替中snapshotは理由付きのfailed行へ残し、event handlerへ例外を漏らさない。
+
+dispatch前の確認はStartupContextの既存single-flight fetchへ合流する。fresh=falseを拒否し、
+cached profileだけでPOSTを開始しない。確認中の取消/削除、入力file取得中の取消もPOST前に照合。
+loop/chainのitem更新は固定identityを変更せず、異なるmodelへ自動retargetしない。
+同じpathのreloadは別revision、同じcounterのbackend再起動は別boot identityとして扱う。
+
+通常13routeはX-SushiUI-Expected-Model（URI-encoded JSON、任意header）を共有する。
+payload/PNG metadataへ混ぜず、13のAPI helperと14のqueue call siteへ明示request optionsを渡す。
+省略defaultは中央定義null、既存clientは従来どおり省略可能。
+training previewは固定run、upscale/専用Iris downstreamは既存の資源契約を維持する。
+
+共通start_generationが既存generation leaseを取得した後に比較し、不一致は409/code付きで拒否。
+拒否ではbucket/idを作らずleaseを戻し、比較後は既存gateがload/component switchを止める。
+Header dependencyはContextVarをHTTP task別にset/resetする。load時のrevision/health確定も
+mutation gate内へ移し、新componentと旧counterの混在を防ぐ。未変更load/失敗の規約は維持する。
+GET/currentのenrichment途中に状態が変われば利用可能なidentityを返さない。
+
+CPU279件＋6 subtests、compile8file/実import6module、CUDAfalse/runtime tripwire0。
+thread barrier、並行HTTP、Unicode、bad header、旧client、metadata公開、拒否後解放を確認した。
+frontend120件、型0、分離build exit0。最終build copyと現source6fileのbytesも一致した。
+実provider/dispatcherの登録拒否・nested保持・model/component/restart差・fresh失敗・取消/削除・
+成功options、13transportのheader-only配線、以前の32payload goldenを検査した。
+新しいruntime回帰で見つかった改行escape混入を修正し、失敗履歴を保持した。
+
+追加負荷は通常queue itemごとのshared current-model HTTP readと小さなidentity比較である。
+GPU生成速度の改善として計上しない。既存single backend processのlifecycleが対象であり、
+filesystemの同path書換、counterを通さない外部tensor改変、distributed multi-workerまで
+保証するtokenではない。request単位overrideは従来のparams/admissionへ従う。
+sanitized証跡（非公開証跡）。
+
+M3区切りread-only確認: run185 step175983、元params/sample・再開identity不変。

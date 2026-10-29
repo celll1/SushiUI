@@ -7,6 +7,8 @@ Frontend fetches these via /schema/* endpoints, eliminating manual sync.
 
 from typing import Any, Dict, Optional
 
+GENERATION_TRANSPORT_DEFAULTS = {"expected_model": None}
+
 COMPONENT_DISCOVERY_DEFAULTS = {"force_rescan": False}
 # Process-local metadata reuse; live residency is never cached.
 COMPONENT_DISCOVERY_CACHE = {"ttl_seconds": 1.0, "max_entries": 4}

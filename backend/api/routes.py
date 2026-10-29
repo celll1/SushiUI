@@ -3,7 +3,7 @@ from fastapi import APIRouter, BackgroundTasks, HTTPException, Depends, UploadFi
 from fastapi.responses import Response, StreamingResponse, FileResponse
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
-from typing import List, Optional, Dict, Any, Callable, Sequence, Tuple, Literal, get_args
+from typing import Annotated, List, Optional, Dict, Any, Callable, Sequence, Tuple, Literal, get_args
 from pydantic import BaseModel, Field, conint, field_validator, model_validator
 from datetime import datetime
 from pathlib import Path
@@ -58,7 +58,7 @@ from api.param_defaults import (
     TXT2AUD_DEFAULTS, AUD2AUD_DEFAULTS, YUE2_REQUEST_DEFAULT,
     OUTPAINT_AUDIO_DEFAULTS,
     TRAINING_DEFAULTS, TAGGER_TRAINING_DEFAULTS, TAGGER_DIAGNOSTIC_DEFAULTS, TAGGER_JOINT_REVIEW_DEFAULTS, TAGGER_TRAINING_START_DEFAULTS, VAE_TRAINING_DEFAULTS,
-    DATASET_DEFAULTS,
+    DATASET_DEFAULTS, DATASET_BATCH_DEFAULTS, TAGGER_INFERENCE_DEFAULTS, METRICS_QUERY_DEFAULTS,
     LR_RETARGET_DEFAULTS,
     LR_PREVIEW_DEFAULTS,
     LR_TRIGGER_DEFAULTS,
@@ -12494,20 +12494,20 @@ async def get_port_info():
 
 class TaggerRequest(BaseModel):
     image_base64: str
-    gen_threshold: float = 0.45
-    char_threshold: float = 0.45
-    model_version: str = "cl_tagger_1_02"
-    auto_unload: bool = True
+    gen_threshold: float = TAGGER_INFERENCE_DEFAULTS["gen_threshold"]
+    char_threshold: float = TAGGER_INFERENCE_DEFAULTS["char_threshold"]
+    model_version: str = TAGGER_INFERENCE_DEFAULTS["model_version"]
+    auto_unload: bool = TAGGER_INFERENCE_DEFAULTS["auto_unload"]
     # Individual category thresholds (optional, overrides gen_threshold/char_threshold)
-    thresholds: Optional[Dict[str, float]] = None
+    thresholds: Optional[Dict[str, float]] = TAGGER_INFERENCE_DEFAULTS["thresholds"]
 
 class TaggerLoadModelRequest(BaseModel):
-    model_path: Optional[str] = None
-    tag_mapping_path: Optional[str] = None
-    use_gpu: bool = True
-    use_huggingface: bool = True
-    repo_id: str = "cella110n/cl_tagger"
-    model_version: str = "cl_tagger_1_02"
+    model_path: Optional[str] = TAGGER_INFERENCE_DEFAULTS["model_path"]
+    tag_mapping_path: Optional[str] = TAGGER_INFERENCE_DEFAULTS["tag_mapping_path"]
+    use_gpu: bool = TAGGER_INFERENCE_DEFAULTS["use_gpu"]
+    use_huggingface: bool = TAGGER_INFERENCE_DEFAULTS["use_huggingface"]
+    repo_id: str = TAGGER_INFERENCE_DEFAULTS["repo_id"]
+    model_version: str = TAGGER_INFERENCE_DEFAULTS["model_version"]
 
 @router.post("/tagger/load-model")
 async def load_tagger_model(request: TaggerLoadModelRequest):
@@ -14230,10 +14230,10 @@ async def delete_dataset(dataset_id: int, db: Session = Depends(get_datasets_db)
 
 @router.get("/tag-dictionary")
 async def search_tag_dictionary(
-    search: Optional[str] = None,
-    category: Optional[str] = None,
-    page: int = 1,
-    page_size: int = 100,
+    search: Optional[str] = DATASET_DEFAULTS["dictionary_search"],
+    category: Optional[str] = DATASET_DEFAULTS["dictionary_category"],
+    page: Annotated[int, Query(ge=1)] = DATASET_DEFAULTS["dictionary_page"],
+    page_size: Annotated[int, Query(ge=1)] = DATASET_DEFAULTS["dictionary_page_size"],
     db: Session = Depends(get_datasets_db)
 ):
     """Search tag dictionary"""
@@ -19281,7 +19281,7 @@ def get_debug_latent_image(
 async def get_training_metrics(
     run_id: int,
     since_step: Optional[int] = None,
-    max_points: int = 1000,
+    max_points: int = METRICS_QUERY_DEFAULTS["max_points"],
     db: Session = Depends(get_training_db)
 ):
     """
@@ -19574,7 +19574,7 @@ def get_training_concept_exposure(
 @router.get("/training/runs/{run_id}/metrics_db")
 async def get_training_metrics_db(
     run_id: int,
-    max_points: int = 1000,
+    max_points: Annotated[int, Query(ge=1)] = METRICS_QUERY_DEFAULTS["max_points"],
     db: Session = Depends(get_training_db)
 ):
     """Sample each metric independently, retaining sparse probes and resume edges.
@@ -21455,7 +21455,7 @@ async def batch_replace_tag_endpoint(
 @router.post("/datasets/{dataset_id}/backfill-tag-data", response_model=BatchOperationResponse)
 async def backfill_tag_data_endpoint(
     dataset_id: int,
-    operation_id: Optional[str] = None,
+    operation_id: Optional[str] = DATASET_BATCH_DEFAULTS["operation_id"],
     db: Session = Depends(get_datasets_db)
 ):
     """
@@ -21494,7 +21494,7 @@ async def backfill_tag_data_endpoint(
 
 
 @router.post("/datasets/{dataset_id}/batch-cancel")
-async def batch_cancel_endpoint(dataset_id: int, operation_id: Optional[str] = None):
+async def batch_cancel_endpoint(dataset_id: int, operation_id: Optional[str] = DATASET_BATCH_DEFAULTS["operation_id"]):
     """Cancel one operation, or active operations in this dataset for old clients."""
     cancelled = batch_jobs.cancel(dataset_id, operation_id)
     return {

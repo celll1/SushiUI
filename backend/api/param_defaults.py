@@ -2569,6 +2569,32 @@ VIDEO_CHAIN_PROVENANCE_DEFAULTS: Dict[str, Any] = {
 # ---------------------------------------------------------------------------
 # Dataset caption mutation
 # ---------------------------------------------------------------------------
+TAGGER_INFERENCE_DEFAULTS = {
+    "gen_threshold": 0.45,
+    "char_threshold": 0.45,
+    "thresholds": None,
+    "model_version": "cl_tagger_1_02",
+    "auto_unload": True,
+    "model_path": None,
+    "tag_mapping_path": None,
+    "use_gpu": True,
+    "use_huggingface": True,
+    "repo_id": "cella110n/cl_tagger",
+}
+
+DATASET_BATCH_DEFAULTS = {
+    "operation_id": None,
+    "search": None,
+    "tags": None,
+    "excluded_ids": [],
+    "remove_below_threshold": True,
+    "merge_with_existing": True,
+    "normalize_match": True,
+    "backfill_batch_size": 1000,
+}
+
+METRICS_QUERY_DEFAULTS = {"max_points": 1000}
+
 DATASET_DEFAULTS: Dict[str, Any] = {
     "caption_type": "tags",
     "persist_sidecar": False,
@@ -2579,6 +2605,10 @@ DATASET_DEFAULTS: Dict[str, Any] = {
     "include_total": False,
     "include_tag_statistics": True,
     "batch_selection": None,
+    "dictionary_search": None,
+    "dictionary_category": None,
+    "dictionary_page": 1,
+    "dictionary_page_size": 100,
 }
 
 

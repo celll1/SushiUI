@@ -6750,16 +6750,30 @@ paths:
       description: Load image tagging model
       operationId: loadTaggerModel
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                model_name:
-                  type: string
+              $ref: '#/components/schemas/TaggerLoadModelRequest'
+            example: {use_gpu: true, use_huggingface: true, model_version: cl_tagger_1_02}
       responses:
         '200':
           description: Model loaded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                  loaded:
+                    type: boolean
+                  model_path:
+                    type: string
+                    nullable: true
+                  tag_mapping_path:
+                    type: string
+                    nullable: true
   /tagger/predict:
     post:
       tags:
@@ -6770,18 +6784,10 @@ paths:
       requestBody:
         required: true
         content:
-          multipart/form-data:
+          application/json:
             schema:
-              type: object
-              required:
-              - image
-              properties:
-                image:
-                  type: string
-                  format: binary
-                threshold:
-                  type: number
-                  default: 0.35
+              $ref: '#/components/schemas/TaggerRequest'
+            example: {image_base64: "<base64 image>", gen_threshold: 0.45, char_threshold: 0.45, auto_unload: true}
       responses:
         '200':
           description: Predicted tags
@@ -6790,10 +6796,11 @@ paths:
               schema:
                 type: object
                 properties:
-                  tags:
+                  status:
+                    type: string
+                  predictions:
                     type: object
-                    additionalProperties:
-                      type: number
+                    additionalProperties: true
   /tagger/status:
     get:
       tags:
@@ -9988,6 +9995,7 @@ paths:
         required: false
         schema:
           type: integer
+          minimum: 1
           default: 1000
         description: Per-series sampling target. Sparse series retain every finite point up to this target; dense series retain bucket extrema plus each resume session's first and last point, which can exceed the target. No values are averaged or interpolated.
       responses:
@@ -10026,6 +10034,9 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Query values must be positive integers
+
   /training/runs/{run_id}/samples:
     get:
       tags:
@@ -14779,11 +14790,13 @@ paths:
         in: query
         schema:
           type: integer
+          minimum: 1
           default: 1
       - name: page_size
         in: query
         schema:
           type: integer
+          minimum: 1
           default: 100
       responses:
         '200':
@@ -14804,6 +14817,9 @@ paths:
                     type: integer
                   page_size:
                     type: integer
+        '422':
+          description: Query values must be positive integers
+
   /tag-dictionary/stats:
     get:
       tags:
@@ -33229,7 +33245,6 @@ components:
       type: object
       required:
       - mode
-      - excluded_ids
       properties:
         mode:
           type: string
@@ -33244,8 +33259,57 @@ components:
           description: Comma-separated exact tags; every tag must be present
         excluded_ids:
           type: array
+          default: []
           items:
             type: integer
+    TaggerRequest:
+      type: object
+      required:
+      - image_base64
+      properties:
+        image_base64:
+          type: string
+        gen_threshold:
+          type: number
+          default: 0.45
+        char_threshold:
+          type: number
+          default: 0.45
+        model_version:
+          type: string
+          default: cl_tagger_1_02
+        auto_unload:
+          type: boolean
+          default: true
+        thresholds:
+          type: object
+          nullable: true
+          default: null
+          additionalProperties:
+            type: number
+    TaggerLoadModelRequest:
+      type: object
+      properties:
+        model_path:
+          type: string
+          nullable: true
+          default: null
+        tag_mapping_path:
+          type: string
+          nullable: true
+          default: null
+        use_gpu:
+          type: boolean
+          default: true
+        use_huggingface:
+          type: boolean
+          default: true
+        repo_id:
+          type: string
+          default: cella110n/cl_tagger
+        model_version:
+          type: string
+          default: cl_tagger_1_02
     BatchTaggerRequest:
       type: object
       required:
@@ -33255,6 +33319,8 @@ components:
         operation_id:
           type: string
           maxLength: 128
+          nullable: true
+          default: null
           description: Client-generated operation identity used for targeted cancellation
         item_ids:
           type: array
@@ -33295,6 +33361,8 @@ components:
         operation_id:
           type: string
           maxLength: 128
+          nullable: true
+          default: null
           description: Client-generated operation identity used for targeted cancellation
         item_ids:
           type: array
@@ -33319,6 +33387,8 @@ components:
         operation_id:
           type: string
           maxLength: 128
+          nullable: true
+          default: null
           description: Client-generated operation identity used for targeted cancellation
         item_ids:
           type: array

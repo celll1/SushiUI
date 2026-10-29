@@ -95,3 +95,27 @@ frontend109件、型0 diagnostics、分離build exit0。
 fake timerと逆順Promiseで重複0・identity切替・最新callback・read失敗後の継続・
 timer/blur回収・Hub run切替を確認。status3transportのsignal/URLを確認した。
 認証済みbrowserでの操作は未実施。本番run/server/GPU操作なし。
+
+## M1/A01 — dataset/batch/taggerのdefault・仕様整理
+
+tagger単独/一括のthreshold・model versionなどをTAGGER_INFERENCE_DEFAULTSへ、
+batchのoperation ID・除外list・merge/replace/backfill設定をDATASET_BATCH_DEFAULTSへ集めた。
+辞書paginationとmetrics targetもparam_defaultsへ移した。値は従来と同じ。
+Pydanticが除外listをrequest別に複製すること、明示false/0/{}/nullを保持することを確認した。
+TaggerLoadModel/Requestは中央値を共用するが、通常generation/trainingの既定値とは統合しない。
+
+仕様に残っていたtaggerの古いmodel_name/multipart threshold0.35を、実装の
+JSON image_base64/0.45とload設定へ合わせた。request/response/schema/exampleを更新。
+BatchSelectionのexcluded_idsがrequiredと記載された差異も修正した。
+辞書page/page_sizeとmetrics_db max_pointsはge1とし、0/負数による不正queryや
+reader内500に到達する前に422で拒否する。OpenAPIにもminimum/422を記載した。
+Annotatedを使い、直接呼ぶ既存CPU検証にも通常のint defaultを維持する。
+
+backend70件＋6 subtests成功。中央値/公開schema/文書schema、HTTP admission、
+batch scope/sidecar rollback、metrics/epoch/params roundtripを確認した。
+全変更backendのcompile・実import成功、CUDA未初期化、OpenAPI parse成功。
+既存Starlette TestClientとhttpxの組合せはapp引数で失敗するため、依存更新せず
+既存のAsyncClient/ASGITransport方式で通信契約を検証した。
+frontendは直前109件・型/build成功から変更なし。実tagger/GPUは実行していない。
+
+M1区切りのread-only確認ではrun185がstep 173229まで進行。params/sample全一致とlast_resumed_at不変、owner package hash不変を確認した。

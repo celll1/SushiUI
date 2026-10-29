@@ -11,43 +11,43 @@ from core.datasets.revisions import bump_dataset_revision
 from core.datasets.tags import build_tag_data
 from utils.taglist_cache import taglist_cache
 from config.settings import settings
-from api.param_defaults import DATASET_DEFAULTS
+from api.param_defaults import DATASET_DEFAULTS, DATASET_BATCH_DEFAULTS, TAGGER_INFERENCE_DEFAULTS
 
 
 class BatchSelection(BaseModel):
     mode: Literal["query"]
-    search: Optional[str] = None
-    tags: Optional[str] = None
-    excluded_ids: List[int] = Field(default_factory=list)
+    search: Optional[str] = DATASET_BATCH_DEFAULTS["search"]
+    tags: Optional[str] = DATASET_BATCH_DEFAULTS["tags"]
+    excluded_ids: List[int] = Field(default=DATASET_BATCH_DEFAULTS["excluded_ids"])
 
 class BatchTaggerRequest(BaseModel):
     item_ids: List[int]
     selection: Optional[BatchSelection] = DATASET_DEFAULTS["batch_selection"]
-    operation_id: Optional[str] = Field(default=None, max_length=128)
-    gen_threshold: float = 0.45
-    char_threshold: float = 0.45
-    thresholds: Optional[Dict[str, float]] = None
-    model_version: str = "cl_tagger_1_02"
-    remove_below_threshold: bool = True
-    merge_with_existing: bool = True
+    operation_id: Optional[str] = Field(default=DATASET_BATCH_DEFAULTS["operation_id"], max_length=128)
+    gen_threshold: float = TAGGER_INFERENCE_DEFAULTS["gen_threshold"]
+    char_threshold: float = TAGGER_INFERENCE_DEFAULTS["char_threshold"]
+    thresholds: Optional[Dict[str, float]] = TAGGER_INFERENCE_DEFAULTS["thresholds"]
+    model_version: str = TAGGER_INFERENCE_DEFAULTS["model_version"]
+    remove_below_threshold: bool = DATASET_BATCH_DEFAULTS["remove_below_threshold"]
+    merge_with_existing: bool = DATASET_BATCH_DEFAULTS["merge_with_existing"]
 
 class BatchReorderTagsRequest(BaseModel):
     item_ids: List[int]
     selection: Optional[BatchSelection] = DATASET_DEFAULTS["batch_selection"]
     category_order: List[str]
-    operation_id: Optional[str] = Field(default=None, max_length=128)
+    operation_id: Optional[str] = Field(default=DATASET_BATCH_DEFAULTS["operation_id"], max_length=128)
 
 class BatchReplaceTagRequest(BaseModel):
     item_ids: List[int]
     selection: Optional[BatchSelection] = DATASET_DEFAULTS["batch_selection"]
     from_tag: str
     to_tag: str
-    normalize_match: bool = True  # Use normalized matching (whitespace, underscores)
-    operation_id: Optional[str] = Field(default=None, max_length=128)
+    normalize_match: bool = DATASET_BATCH_DEFAULTS["normalize_match"]  # Use normalized matching (whitespace, underscores)
+    operation_id: Optional[str] = Field(default=DATASET_BATCH_DEFAULTS["operation_id"], max_length=128)
 
 class BatchBackfillTagDataRequest(BaseModel):
     dataset_id: int
-    batch_size: int = 1000  # Number of captions to process per commit
+    batch_size: int = DATASET_BATCH_DEFAULTS["backfill_batch_size"]
 
 class BatchOperationResponse(BaseModel):
     status: str
@@ -56,7 +56,7 @@ class BatchOperationResponse(BaseModel):
     skipped_count: int
     failed_count: int
     message: str
-    operation_id: Optional[str] = None
+    operation_id: Optional[str] = DATASET_BATCH_DEFAULTS["operation_id"]
 
 def _tag_data(tags: List[str], existing_json: Optional[str] = None) -> List[Dict[str, str]]:
     taglist_cache.initialize(settings.root_dir)

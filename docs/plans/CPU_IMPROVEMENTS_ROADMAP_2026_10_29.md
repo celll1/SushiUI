@@ -149,3 +149,22 @@ collision規約は既存所有者に残し、単一のnormalizeへ潰さない�
 全repo参照/CLI/registry/exportを確認して、未使用のcomputeEpochBoundariesFromPointsだけを削除する。
 使用中のepoch_timeline/API境界、拒否コードや互換aliasは削除しない。
 表示の旧golden、normalize/自然文alias衝突、静的参照、CPU全体/型/分離buildを確認する。
+
+## V01の最終gateと公開可視性（2026-10-30）
+
+再利用できるCPU readiness CLIを追加する。明示的なCUDA guard後にregistry・能力宣言・
+canonical defaultsとOpenAPIを検査し、source revision/dirtyとCPU未初期化の結果を記録する。
+任意の明示originへGETだけでOpenAPIと5defaultsを照会できるようにし、通信失敗/未確認/
+不一致/観測済みを分ける。credential/response本文/ローカル配置pathはreportへ出さない。
+redirectを追わず、timeoutとresponse bytesを制限する。通常実行は通信しない。
+
+公開OpenAPI/default一致は実装revisionの証明ではない。実装の公開、frontend反映、worker採用、
+GPU品質、browser受入は別々に未確認と表示する。作業ブランチを再起動待ちのmainと混同しない。
+新しいruntime APIや稼働設定・server lifecycleは変更しない。
+
+registry/能力/default/OpenAPIの既存回帰と新CLIの誤判定・privacy・失敗回帰をCPU入口へ加える。
+全17候補をcommit/source/test/制約/将来gateへ対応させ、古いreceiptは歴史として保持する。
+progressのGPU counterを予定した検証job数として明示し、初期D03のCUDA import incidentは
+消さずに最終監査へ含める。未実施のGPU/browser/publicationを成功へ読み替えない。
+完成時は最新CPU gate・frontend source一致・本番read-only不変・clean branch・docs link/finite/
+inventoryを確認し、最終docsをコミットする。mainへの統合はこのGoalでは行わない。

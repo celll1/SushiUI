@@ -73,11 +73,33 @@ checkpointing、固定batch条件で、合成latentの大きな4枚batchを検�
 runtime tripwire0を確認した。traceback解放を無効にすると新規2回帰が失敗し、
 旧上限処理でも新規cap回帰が失敗するnegative controlを確認した。
 
-本番はstep203212から元の全設定で再開し、100step以上の実更新を別途検証する。
-本番の再開結果と台帳容量は、実際の確認後に追記する。
+本番はstep203212から元の全設定で再開し、100step以上の実更新を別途検証した。
+本番の復旧実測と台帳容量は末尾に記録する。
 機械可読の設定snapshot・hash・stack・全worker log・測定値はignored local証跡へ保持する。
 
 周辺の拡張テストでは、MOSSのdevice引数に未対応のtelemetry fixture、
 fused処理の古いAST前提、OpenAPI説明文の不一致による失敗があり、
 そのsuite全体の合格は主張しない。OpenAPI説明文の不一致は修正前HEADでも
 再現した。今回API parameter、default、frontend sourceは変更していない。
+
+
+## 元全設定の本番復旧
+
+修正commit d1d97ae3bをmainへ記録した後、step203212からAPIで一度だけ再開した。
+元の全dataset38/42/39/19、params/sample/YAMLと固定batch4を維持した。
+942 named optimizer状態復元・fresh0、CNN194 FP32 tensors・epsilon1e-10を
+本番logで確認し、step203213の最初の有限更新からstep203331まで進行した。
+resume sessionのDBには118件の有限lossを確認した。
+記録されたpartition処理の最大は7.20秒で、
+本番実更新中のdriver採取値は最大39790MiB（38.86GiB）だった。
+共有領域は最大約2.08GiBで、末尾10採取は一定だった。
+検証した期間で分単位の停滞は再発していない。将来の全bucketや他GPU負荷まで
+無条件に保証するものではない。
+
+常駐backendは再起動していない。新しいworkerはmain配下から起動した。
+ownerの既存frontend/.package_hashを保持し、pushは行わない。
+
+今回の派生checkpoint/optimizer/DBは37.54GiBでcleanup_proposedとした。
+前回GPU受入の派生出力39.88GiBも同状態で保持している。
+本番出力・証跡・他chatのworktreeは削除対象に含めない。
+削除にはownerの承認とfresh dry runが必要であり、ここでは削除していない。

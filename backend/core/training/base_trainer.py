@@ -38,6 +38,7 @@ from datetime import datetime
 import numpy as np
 import gc
 import math
+import traceback
 from abc import ABC, abstractmethod
 
 from core.attention import (
@@ -102,6 +103,20 @@ from api.param_defaults import TRAINING_DEFAULTS as _TRAINING_DEFAULTS
 from api.param_defaults import validate_reconstruction_loss_weight
 
 DEFAULT_MAX_OPTIMIZER_SAVES_TO_KEEP = _TRAINING_DEFAULTS["max_optimizer_saves_to_keep"]
+
+
+def _clear_cuda_oom_tracebacks(error: BaseException) -> None:
+    """Release failed forward/backward frames before allocating a retry graph."""
+    pending, seen = [error], set()
+    while pending:
+        current = pending.pop()
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        if current.__traceback__ is not None:
+            traceback.clear_frames(current.__traceback__)
+            current.__traceback__ = None
+        pending.extend(exc for exc in (current.__cause__, current.__context__) if exc is not None)
 
 
 def _resolve_activation_dispatch_settings(
@@ -11957,12 +11972,17 @@ class BaseTrainer(ABC):
                 # updates, neither skipping nor retrying is sound.
                 self._refuse_partial_fused_step(e)
                 self._actdispatch_oom = True  # tell dispatch_end to flag this bucket
+                if _disp_info is not None and self.activation_dispatcher is not None:
+                    self.activation_dispatcher.mark_overflow(
+                        _disp_info[0], _disp_info[1], _disp_info[2],
+                        lt=_disp_info[8] if len(_disp_info) > 8 else 1)
                 # REACTIVE recovery. With the memory-fraction cap an over-budget
                 # allocation RAISES here instead of silently spilling to shared host
                 # memory (WDDM) -- so we get here fast (no thrashing, stop signals
                 # still responsive) and retry THIS batch micro-batched to shrink the
                 # per-forward footprint. The two-stage helper handles on-the-fly
                 # encoder graphs, so we no longer have to skip those batches.
+                _clear_cuda_oom_tracebacks(e)
                 self._oom_recovery_cleanup()
                 self._concept_sample_loss_chunks = []
                 if getattr(self, "_adaptive_timestep", None) is not None:
@@ -11997,6 +12017,7 @@ class BaseTrainer(ABC):
                                 raise FatalCudaError(str(e_off)) from e_off
                             self._refuse_partial_fused_step(e_off)
                             e = e_off
+                            _clear_cuda_oom_tracebacks(e)
                             self._oom_recovery_cleanup()
                             self._concept_sample_loss_chunks = []
                             if getattr(self, "_adaptive_timestep", None) is not None:
@@ -12060,6 +12081,7 @@ class BaseTrainer(ABC):
                             raise FatalCudaError(str(e2)) from e2
                         self._refuse_partial_fused_step(e2)
                         e = e2
+                        _clear_cuda_oom_tracebacks(e)
                         self._oom_recovery_cleanup()
                 # Even micro-batch=1 OOMs -> the bucket can't fit a single sample.
                 self._batch_was_unfittable = True
@@ -12215,23 +12237,32 @@ class BaseTrainer(ABC):
             headroom_gb -= pending_gradient_bytes(self) / GB
 
         disp = self._activation_dispatcher_for_family(family, total_gb, workload)
-        if not getattr(self, "_actdispatch_allocator_capped", False):
-            # Cap the caching allocator near the FULL dedicated VRAM (not a startup
-            # snapshot) so an over-budget allocation RAISES OutOfMemoryError instead
-            # of silently spilling to shared host memory (WDDM). A high, fixed cap
-            # never chokes normal use; the proactive headroom check above (which
-            # adapts to co-located VRAM use) is what actually prevents spills.
+        # Driver/context allocations and other clients also consume dedicated VRAM.
+        allocator_budget_gb = min(total_gb - 1.0,
+                                  free_gb + reserved_gb - self.activation_dispatch_margin_gb)
+        frac = min(0.985, allocator_budget_gb / total_gb)
+        if frac <= 0:
+            raise RuntimeError("No dedicated CUDA memory remains for the activation allocator cap")
+        if (not getattr(self, "_actdispatch_allocator_capped", False)
+                or getattr(self, "_actdispatch_cap_fraction", None) != frac):
             try:
-                frac = max(0.80, min(0.985, (total_gb - 1.0) / total_gb))
-                torch.cuda.set_per_process_memory_fraction(frac, device)
-                print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
-                      f"resident~{resident_gb:.1f}GB, headroom~{headroom_gb:.1f}GB, "
-                      f"margin={self.activation_dispatch_margin_gb}GB, "
-                      f"alloc_cap={frac:.3f}={frac*total_gb:.1f}GB -> OOM-not-spill)")
+                # PyTorch rejects an unindexed torch.device("cuda") here.
+                torch.cuda.set_per_process_memory_fraction(frac, device.index)
+                if reserved_gb > frac * total_gb:
+                    torch.cuda.empty_cache()
+                if not getattr(self, "_actdispatch_allocator_capped", False):
+                    print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
+                          f"resident~{resident_gb:.1f}GB, headroom~{headroom_gb:.1f}GB, "
+                          f"margin={self.activation_dispatch_margin_gb}GB, "
+                          f"alloc_cap={frac:.3f}={frac*total_gb:.1f}GB -> OOM-not-spill)")
             except Exception as _e:
-                print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
-                      f"headroom~{headroom_gb:.1f}GB; alloc cap failed: {_e})")
+                self._actdispatch_allocator_capped = False
+                raise RuntimeError(
+                    "Cannot enable activation dispatch without a CUDA allocator cap; "
+                    "refusing to risk shared-memory spill"
+                ) from _e
             self._actdispatch_allocator_capped = True
+            self._actdispatch_cap_fraction = frac
 
         self._actdispatch_oom = False  # set by the reactive handler if this step OOMs
         mode = disp.decide(lh, lw, bs, headroom_gb, lt=lt)

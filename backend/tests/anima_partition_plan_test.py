@@ -54,6 +54,30 @@ def test_threshold_uses_replacement_codec_grid_and_not_batch_size():
         training_plan(trainer(), torch.zeros(1, 64, 50, 80))
 
 
+def test_activation_scope_separates_shared_and_sequential_inputs(monkeypatch):
+    from core.models.anima import partition_training as runtime
+    from core.training.partition.core import PartitionBox, PartitionRegion, PartitionPlan
+    model=torch.nn.Module();model.blocks=[]
+    owner=SimpleNamespace(transformer=model,config=dict(dit_partition_training_enabled=True,
+        dit_partition_mode='fixed',dit_partition_fixed_count=2))
+    full=PartitionBox(0,0,126,72)
+    cores=[PartitionBox(0,0,63,72),PartitionBox(63,0,126,72)]
+    one=PartitionPlan(126,72,tuple(PartitionRegion(core,full) for core in cores),'test')
+    two=PartitionPlan(126,72,(PartitionRegion(cores[0],PartitionBox(0,0,124,72)),
+        PartitionRegion(cores[1],full)),'test')
+    clean=torch.zeros(4,16,252,144)
+    monkeypatch.setattr(runtime,'training_plan',lambda *a:one)
+    shared=runtime.activation_workload(owner,clean)
+    assert shared==runtime.activation_workload(owner,clean)
+    monkeypatch.setattr(runtime,'training_plan',lambda *a:two)
+    sequential=runtime.activation_workload(owner,clean)
+    assert (shared.height,shared.width,shared.batch)==(sequential.height,sequential.width,sequential.batch)
+    assert shared.scope!=sequential.scope
+    monkeypatch.setattr(runtime,'training_plan',lambda *a:one)
+    model.dropout=torch.nn.Dropout(.1)
+    assert runtime.activation_workload(owner,clean).scope==sequential.scope
+
+
 def test_checkpoint_prefix_keeps_offload_and_restores_after_exception():
     model = SimpleNamespace(blocks=[SimpleNamespace(gradient_checkpoint_mode="async_cpu_offload")
                                    for _ in range(4)])

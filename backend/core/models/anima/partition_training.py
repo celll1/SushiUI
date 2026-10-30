@@ -124,6 +124,10 @@ def activation_workload(trainer, clean):
         regions=count)
     if count > 1:
         plan = training_plan(trainer, clean)
+        from core.training.partition import group_partition_inputs, can_share_partition_inputs
+        groups = group_partition_inputs(plan.regions, share=can_share_partition_inputs(model, trainer.config))
+        # Later forwards retain parameter gradients after the first input group.
+        signature['input_groups'] = len(groups)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
         height, width = 2*largest.height, 2*largest.width

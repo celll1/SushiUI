@@ -35,8 +35,8 @@ def telemetry(monkeypatch,free=8.,peak=5.):
         ('max_memory_allocated',peak*gb),('reset_peak_memory_stats',None)]:
         monkeypatch.setattr(torch.cuda,name,read(name,value))
     def cap(fraction,device):
-        assert torch.device(device)==torch.device('cuda:2')
-        assert fraction==pytest.approx(23/24)
+        assert device==2
+        assert fraction==pytest.approx(min(23,free+2)/24)
         events.append('cap')
     monkeypatch.setattr(torch.cuda,'set_per_process_memory_fraction',cap)
     @contextmanager
@@ -50,6 +50,56 @@ def telemetry(monkeypatch,free=8.,peak=5.):
         result=SimpleNamespace(budget=budget);engines.append(result);return result
     monkeypatch.setattr('core.memory_management.AsyncActivationOffloader',engine)
     return events,contexts,engines
+
+
+def test_unindexed_cuda_sets_default_device_cap(monkeypatch):
+    telemetry(monkeypatch)
+    current=owner();current.device='cuda'
+    # All telemetry accepts the implicit device; the cap API accepts None.
+    gb=1024**3
+    for name,value in [('memory_allocated',2*gb),('memory_reserved',3*gb),
+        ('mem_get_info',(8*gb,24*gb)),('get_device_properties',SimpleNamespace(total_memory=24*gb)),
+        ('reset_peak_memory_stats',None)]:
+        monkeypatch.setattr(torch.cuda,name,lambda *a,_value=value:_value)
+    calls=[]
+    monkeypatch.setattr(torch.cuda,'set_per_process_memory_fraction',lambda fraction,device:calls.append((fraction,device)))
+    cm,info=BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
+    cm.__exit__(None,None,None)
+    assert calls==[(pytest.approx(10/24),None)]
+    assert current._actdispatch_allocator_capped
+    assert not torch.cuda.is_initialized()
+
+
+def test_failed_allocator_cap_refuses_forward_and_can_retry(monkeypatch):
+    events,contexts,_=telemetry(monkeypatch)
+    current=owner()
+    def fail(*args):raise RuntimeError('driver refused cap')
+    monkeypatch.setattr(torch.cuda,'set_per_process_memory_fraction',fail)
+    with pytest.raises(RuntimeError,match='without a CUDA allocator cap') as error:
+        BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
+    assert str(error.value.__cause__)=='driver refused cap'
+    assert not getattr(current,'_actdispatch_allocator_capped',False)
+    assert contexts==[]
+    telemetry(monkeypatch)
+    cm,info=BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
+    cm.__exit__(None,None,None)
+    assert current._actdispatch_allocator_capped
+    assert not torch.cuda.is_initialized()
+
+
+def test_allocator_cap_tracks_other_clients_and_releases_excess_cache(monkeypatch):
+    telemetry(monkeypatch)
+    current=owner();calls=[];released=[]
+    monkeypatch.setattr(torch.cuda,'set_per_process_memory_fraction',lambda fraction,device:calls.append((fraction,device)))
+    monkeypatch.setattr(torch.cuda,'empty_cache',lambda:released.append(True))
+    cm,info=BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
+    cm.__exit__(None,None,None)
+    monkeypatch.setattr(torch.cuda,'mem_get_info',lambda device:(.5*1024**3,24*1024**3))
+    cm,info=BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
+    cm.__exit__(None,None,None)
+    assert calls==[(pytest.approx(10/24),2),(pytest.approx(2.5/24),2)]
+    assert released==[True]
+    assert not torch.cuda.is_initialized()
 
 
 @pytest.mark.parametrize('free,mode,micro',[(8.,'fast',None),(5.5,'offload',None),(2.5,'escalate',2)])

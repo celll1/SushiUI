@@ -68,3 +68,7 @@ step202031の有限lossを確認した。subset-onlyの復旧ではない。
 派生weight/DB/mediaの測定容量は39.88 GiB。再開・受入に必要な依存がなくなったため
 cleanup_proposedへ登録した。ignored local evidenceは別に保持し、production出力・
 canonical weight・他chatのworktreeは削除対象にしない。削除はowner承認とfresh dry run後に行う。
+
+その後の長時間稼働でVRAM飽和と異常遅延が発生した。上記の有限更新は復旧時点の
+確認であり、長時間の性能・メモリ受入ではない。追加調査と修正は
+[run185のVRAM回帰監査](RUN185_VRAM_REGRESSION_2026_10_31.md)に記録する。

@@ -61,6 +61,8 @@ import weakref
 
 import torch
 
+from core.inference.cancellation import raise_if_cancelled
+
 
 def _is_lora_target(module) -> bool:
     """True for a module a generation-time ACE-Step LoRA may wrap.
@@ -1287,6 +1289,7 @@ class AceStepMixin:
         try:
             with torch.inference_mode():
                 outputs = dit.generate_audio(
+                    cancel_callback=raise_if_cancelled,
                     text_hidden_states=text_hidden_states,
                     text_attention_mask=text_attention_mask,
                     lyric_hidden_states=lyric_hidden_states,
@@ -1348,6 +1351,7 @@ class AceStepMixin:
             self._acestep_empty_cache()
 
         sample_rate = int(comps.get("sample_rate", 48000))
+        raise_if_cancelled()
         return waveform[0].detach().cpu(), sample_rate, seed
 
     # ------------------------------------------------------------------
@@ -1635,6 +1639,7 @@ class AceStepMixin:
         try:
             with torch.inference_mode():
                 outputs = dit.generate_audio(
+                    cancel_callback=raise_if_cancelled,
                     text_hidden_states=text_hidden_states,
                     text_attention_mask=text_attention_mask,
                     lyric_hidden_states=lyric_hidden_states,
@@ -1709,6 +1714,7 @@ class AceStepMixin:
             )
 
         sample_rate = int(comps.get("sample_rate", 48000))
+        raise_if_cancelled()
         return waveform_out.detach().cpu(), sample_rate, seed
 
     # ------------------------------------------------------------------
@@ -1997,6 +2003,7 @@ class AceStepMixin:
         try:
             with torch.inference_mode():
                 outputs = dit.generate_audio(
+                    cancel_callback=raise_if_cancelled,
                     text_hidden_states=text_hidden_states,
                     text_attention_mask=text_attention_mask,
                     lyric_hidden_states=lyric_hidden_states,
@@ -2072,4 +2079,5 @@ class AceStepMixin:
         )
 
         sample_rate = int(comps.get("sample_rate", 48000))
+        raise_if_cancelled()
         return waveform_out.detach().cpu(), sample_rate, seed

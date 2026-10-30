@@ -134,3 +134,12 @@ epoch境界は使用中のserver timelineと重複marker描画で確認し、削
 失敗/復旧: subset更新だけを本番復旧としない。設定差/新規moment/実更新未確認なら完了にしない。追加停止/再開を自動で繰り返さない。
 
 画像をagentが開く検証は、実datasetならDB/APIのrating:generalとexact pathを先に証明する。実生成例・生ログ・保護checkpointはcommitへ含めない。
+
+
+## 2026-10-30 — 承認されたGPU停止枠
+
+上記の停止・統合未承認という記述は当時のGoalの境界である。
+後続のowner承認でrun185を正常停止し、G1/G2/T1の実重み・実worker検証を実施した。
+結果・実機で見つかったACE-Step取消修正・採用境界は
+[実重みGPU検証](../audits/CPU_GPU_ACCEPTANCE_2026_10_30.md)を参照する。
+browser受入と稼働server/bundleの公開確認をGPU成功だけで完了へ変更しない。

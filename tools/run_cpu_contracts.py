@@ -14,6 +14,7 @@ TESTS = (
     "component_discovery_cache_test.py",
     "component_identity_test.py",
     "generation_cancel_code_test.py",
+    "acestep_cancellation_test.py",
     "generation_identity_test.py",
     "refusal_error_code_cheap_test.py",
     "anima_te_reference_test.py",

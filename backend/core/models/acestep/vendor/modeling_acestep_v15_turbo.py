@@ -1943,8 +1943,11 @@ class AceStepConditionGenerationModel(AceStepPreTrainedModel):
         use_adg: bool = False,
         cfg_interval_start: float = 0.0,
         cfg_interval_end: float = 1.0,
+        cancel_callback: Optional[Callable[[], None]] = None,
         **kwargs,
     ):
+        if cancel_callback is not None:
+            cancel_callback()
         from ..residual_unet import generation_metadata
         alignment = getattr(self.decoder, "_audio_latent_alignment", None)
         target_sampler = None
@@ -2152,6 +2155,8 @@ class AceStepConditionGenerationModel(AceStepPreTrainedModel):
         cover_steps = int(num_steps * audio_cover_strength)
         _switched_to_non_cover = False
         for step_idx in range(num_steps):
+            if cancel_callback is not None:
+                cancel_callback()
             current_timestep = t_schedule[step_idx].item()
             t_curr_tensor = current_timestep * torch.ones((bsz,), device=device, dtype=dtype)
             
@@ -2271,6 +2276,8 @@ class AceStepConditionGenerationModel(AceStepPreTrainedModel):
                     xt, clean_src_latents, repaint_mask, t_after_step, noise,
                 )
         
+        if cancel_callback is not None:
+            cancel_callback()
         x_gen = xt
         if repaint_mask is not None and clean_src_latents is not None and repaint_crossfade_frames > 0:
             x_gen = _repaint_boundary_blend(

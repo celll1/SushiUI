@@ -49,3 +49,22 @@ driver全体使用量とPyTorch allocatorは別に記録し、driver採取前の
 認証済みbrowserの操作受入は別gate。Git統合は稼働backendのmodule更新や
 frontend公開を証明しない。元全設定・全datasetでのrun185本番復旧と有限更新は、
 派生runと区別した復旧receiptで確認する。
+
+
+## main統合と本番復旧
+
+GPUと最終33-file CPU suite（576件＋6 subtests）の合格後、329ad685eをmainへ
+fast-forward統合した。ownerの既存frontend/.package_hash変更はbyte単位で保持した。
+main上の変更Python64filesのpy_compileと主要8moduleの実importも成功した
+（CUDA未初期化）。このGit統合で常駐backendを再起動したとは主張しない。
+生成用の既存ロード状態を維持し、新しい学習workerはmain配下のsourceから起動した。
+
+run185は元の全dataset38/42/39/19、全params/sample/YAMLを保持したまま、
+保全したstep202000からAPIで再開した。942 named状態復元・fresh0、CNN194 FP32
+tensorsのepsilon1e-10を新しい本番logで確認した。元のuniform timestepとsample
+shift1を含む設定本体はsnapshotと完全一致し、step202001の有限更新と
+step202031の有限lossを確認した。subset-onlyの復旧ではない。
+
+派生weight/DB/mediaの測定容量は39.88 GiB。再開・受入に必要な依存がなくなったため
+cleanup_proposedへ登録した。ignored local evidenceは別に保持し、production出力・
+canonical weight・他chatのworktreeは削除対象にしない。削除はowner承認とfresh dry run後に行う。

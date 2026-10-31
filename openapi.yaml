@@ -14296,6 +14296,69 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /datasets/{dataset_id}/source-item:
+    get:
+      tags: [datasets]
+      summary: Resolve a saved training source to its current indexed item
+      operationId: resolveDatasetSourceItem
+      parameters:
+      - {name: dataset_id, in: path, required: true, schema: {type: integer}}
+      - {name: dataset_unique_id, in: query, required: true, schema: {type: string}}
+      - {name: image_path, in: query, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Exact indexed source, with server-derived media and sidecar paths
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetSourceItem'
+        '404': {description: Source is no longer indexed}
+        '409': {description: Dataset identity changed or source is ambiguous}
+  /datasets/{dataset_id}/items/{item_id}/annotations:
+    parameters:
+    - {name: dataset_id, in: path, required: true, schema: {type: integer}}
+    - {name: item_id, in: path, required: true, schema: {type: integer}}
+    get:
+      tags: [datasets]
+      summary: Open the current JSON and TXT annotation editor
+      operationId: getDatasetAnnotations
+      responses:
+        '200':
+          description: Current source files, editable contents and combined revision token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetAnnotations'
+        '404': {description: Indexed source or media is missing}
+        '409': {description: Tag field cannot be identified without guessing}
+    put:
+      tags: [datasets]
+      summary: Save annotations and synchronously update JSON, TXT and indexed captions
+      description: |
+        Accepts a required revision of both sidecars and indexed captions. Changes
+        made since opening the editor produce 409. Updates the identified tag field
+        in both files and the DB, retaining other JSON metadata; changed indexed
+        JSON caption fields are synchronized too. File or DB failure compensates
+        both sidecars and rolls back the DB. This does not rewrite debug history
+        or replace captions already loaded by an active training worker.
+      operationId: saveDatasetAnnotations
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatasetAnnotationSaveRequest'
+      responses:
+        '200':
+          description: JSON, TXT and DB committed; refreshed editor contents
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetAnnotations'
+        '404': {description: Indexed source or media is missing}
+        '409': {description: Revision conflict, ambiguous tag source or unsafe sidecar path}
+        '422': {description: Invalid JSON, missing tag field or invalid indexed caption value}
+        '500': {description: Save or compensation failed; success is not reported}
   /datasets/{dataset_id}/items/{item_id}/captions:
     patch:
       tags:
@@ -15922,6 +15985,40 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    DatasetSourceItem:
+      type: object
+      required: [dataset_id, item_id, media_path, json_path, txt_path]
+      properties:
+        dataset_id: {type: integer}
+        item_id: {type: integer}
+        media_path: {type: string}
+        json_path: {type: string}
+        txt_path: {type: string}
+    DatasetAnnotations:
+      allOf:
+      - $ref: '#/components/schemas/DatasetSourceItem'
+      - type: object
+        required: [revision, tag_field, tags, json, txt]
+        properties:
+          revision: {type: string, description: Opaque token covering file bytes and indexed caption identities/content}
+          tag_field: {type: string, description: Indexed JSON field synchronized with the conventional TXT tag sidecar}
+          tags: {type: string}
+          json: {$ref: '#/components/schemas/DatasetAnnotationFile'}
+          txt: {$ref: '#/components/schemas/DatasetAnnotationFile'}
+    DatasetAnnotationFile:
+      type: object
+      required: [exists, content]
+      properties:
+        exists: {type: boolean}
+        content: {type: string, description: UTF-8 contents; a missing file is initialized from indexed tags for editing}
+    DatasetAnnotationSaveRequest:
+      type: object
+      additionalProperties: false
+      required: [revision, format, content]
+      properties:
+        revision: {type: string, minLength: 1}
+        format: {type: string, enum: [json, txt]}
+        content: {type: string, maxLength: 1048576}
     DebugLatentDatasetProvenance:
       type: object
       additionalProperties: false
@@ -15950,6 +16047,9 @@ components:
               dataset_unique_id:
                 type: string
                 nullable: true
+              image_path:
+                type: string
+                description: Exact source path captured with this sample; absent in older saves. Editor access requires resolving it against the matching current dataset index.
               source_kind:
                 type: string
                 enum: [dataset, danbooru, unknown]

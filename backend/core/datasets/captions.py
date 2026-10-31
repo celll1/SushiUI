@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -18,6 +19,8 @@ from .sidecars import (
     restore_sidecars,
     write_indexed_caption,
 )
+
+CAPTION_WRITE_LOCK = threading.RLock()
 
 
 class CaptionSelectionError(ValueError):
@@ -114,8 +117,13 @@ class CaptionWriteTransaction:
         self._dirty = False
 
     def __enter__(self):
-        self._autoflush = self.db.no_autoflush
-        self._autoflush.__enter__()
+        CAPTION_WRITE_LOCK.acquire()
+        try:
+            self._autoflush = self.db.no_autoflush
+            self._autoflush.__enter__()
+        except BaseException:
+            CAPTION_WRITE_LOCK.release()
+            raise
         return self
 
     def __exit__(self, exc_type, exc, traceback):
@@ -123,7 +131,10 @@ class CaptionWriteTransaction:
             if self._dirty:
                 self.rollback()
         finally:
-            self._autoflush.__exit__(exc_type, exc, traceback)
+            try:
+                self._autoflush.__exit__(exc_type, exc, traceback)
+            finally:
+                CAPTION_WRITE_LOCK.release()
 
     def dataset(self, dataset_id):
         if dataset_id not in self._datasets:

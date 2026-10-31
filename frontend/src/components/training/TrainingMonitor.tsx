@@ -27,6 +27,8 @@ import MossDecoderAdapterRebindControls from "./MossDecoderAdapterRebindControls
 import TrainingMonitorTabs, { type MonitorTab } from "./TrainingMonitorTabs";
 import TrainingArchitecturePanel from "./TrainingArchitecturePanel";
 import DebugDatasetSource from "./DebugDatasetSource";
+import DebugSourceFiles, { type AnnotationEditorTarget } from "./DebugSourceFiles";
+import DatasetAnnotationEditor from "./DatasetAnnotationEditor";
 
 import { useSerialPolling } from "@/hooks/useSerialPolling";
 
@@ -150,6 +152,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
   const { epochContext } = useTrainingMetrics();
   const monitorPrefix = useId();
   const [monitorTab, setMonitorTab] = useState<MonitorTab>("metrics");
+  const [annotationTarget, setAnnotationTarget] = useState<AnnotationEditorTarget | null>(null);
   const [structureVisited, setStructureVisited] = useState(false);
   const monitorScrollRef = useRef<HTMLDivElement>(null);
   const selectMonitorTab = (tab: MonitorTab) => {
@@ -1809,6 +1812,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                           <div><span className="text-gray-400">Step:</span> {debugVisualization.step}</div>
                           <div><span className="text-gray-400">Timestep:</span> {debugVisualization.timestep}</div>
                           <DebugDatasetSource provenance={debugVisualization.dataset_provenance} />
+                          <DebugSourceFiles provenance={debugVisualization.dataset_provenance} onEdit={setAnnotationTarget} />
                           {debugVisualization.display_resolution && (
                             <div>
                               <span className="text-gray-400">
@@ -2033,6 +2037,8 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
       </div>
 
       {/* Fullscreen Image Modal */}
+      {annotationTarget && <DatasetAnnotationEditor key={`${annotationTarget.dataset_id}/${annotationTarget.item_id}/${annotationTarget.format}`}
+        target={annotationTarget} onClose={() => setAnnotationTarget(null)} />}
       {viewerImage && viewerIndex !== null && (
         <ImageViewer
           imageUrl={viewerImage.path}

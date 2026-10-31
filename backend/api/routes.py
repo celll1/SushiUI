@@ -14728,6 +14728,51 @@ async def get_dataset_item(
 
     return result
 
+class DatasetAnnotationSaveRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+    revision: str = Field(min_length=1)
+    format: Literal["json", "txt"]
+    content: str = Field(max_length=1048576)
+
+
+def _annotation_response(operation):
+    from core.datasets.annotation_editor import AnnotationConflict
+    from core.datasets.captions import CaptionSelectionError, CaptionRollbackError
+    from core.datasets.sidecars import SidecarFormatError
+    try:
+        return JSONResponse(content=operation(), headers={"Cache-Control": "no-store"})
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (AnnotationConflict, CaptionSelectionError, SidecarFormatError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except (ValueError, UnicodeError) as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (OSError, CaptionRollbackError) as exc:
+        raise HTTPException(status_code=500, detail=f"Annotation save/read failed: {exc}") from exc
+
+
+@router.get("/datasets/{dataset_id}/source-item")
+def resolve_dataset_source_item(dataset_id: int, dataset_unique_id: str, image_path: str,
+                                db: Session = Depends(get_datasets_db)):
+    from core.datasets.annotation_editor import source_item
+    return _annotation_response(lambda: source_item(db, dataset_id, dataset_unique_id, image_path))
+
+
+@router.get("/datasets/{dataset_id}/items/{item_id}/annotations")
+def get_dataset_annotations(dataset_id: int, item_id: int, db: Session = Depends(get_datasets_db)):
+    from core.datasets.annotation_editor import get_annotations
+    return _annotation_response(lambda: get_annotations(db, dataset_id, item_id))
+
+
+@router.put("/datasets/{dataset_id}/items/{item_id}/annotations")
+def save_dataset_annotations(dataset_id: int, item_id: int, request: DatasetAnnotationSaveRequest,
+                             db: Session = Depends(get_datasets_db)):
+    from core.datasets.annotation_editor import save_annotations
+    taglist_cache.initialize(settings.root_dir, enable_gelbooru=True)
+    return _annotation_response(lambda: save_annotations(db, dataset_id, item_id,
+        **request.model_dump(), resolve_categories=taglist_cache.get_categories_batch))
+
+
 @router.get("/serve-image")
 async def serve_image(path: str):
     """Serve image file from filesystem"""

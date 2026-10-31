@@ -9024,6 +9024,7 @@ export interface DebugLatentDatasetProvenance {
     dataset_id: number | null;
     dataset_name: string | null;
     dataset_unique_id: string | null;
+    image_path?: string;
     source_kind: "dataset" | "danbooru" | "unknown";
   }>;
 }
@@ -9167,6 +9168,36 @@ export const deleteTrainingPreset = async (id: number): Promise<void> => {
   await api.delete(`/training/presets/${id}`);
 };
 
+
+export interface DatasetSourceItem {
+  dataset_id: number;
+  item_id: number;
+  media_path: string;
+  json_path: string;
+  txt_path: string;
+}
+
+export interface DatasetAnnotations extends DatasetSourceItem {
+  revision: string;
+  tag_field: string;
+  tags: string;
+  json: { exists: boolean; content: string };
+  txt: { exists: boolean; content: string };
+}
+
+export const resolveDatasetSourceItem = async (
+  datasetId: number, datasetUniqueId: string, imagePath: string, signal?: AbortSignal,
+): Promise<DatasetSourceItem> => (await api.get(`/datasets/${datasetId}/source-item`, {
+  params: { dataset_unique_id: datasetUniqueId, image_path: imagePath }, signal,
+})).data;
+
+export const getDatasetAnnotations = async (
+  datasetId: number, itemId: number, signal?: AbortSignal,
+): Promise<DatasetAnnotations> => (await api.get(`/datasets/${datasetId}/items/${itemId}/annotations`, { signal })).data;
+
+export const saveDatasetAnnotations = async (
+  datasetId: number, itemId: number, data: { revision: string; format: "json" | "txt"; content: string },
+): Promise<DatasetAnnotations> => (await api.put(`/datasets/${datasetId}/items/${itemId}/annotations`, data)).data;
 
 export interface CaptionUpdateRequest {
   caption_type: string;

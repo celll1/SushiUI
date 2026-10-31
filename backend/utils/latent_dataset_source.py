@@ -21,10 +21,14 @@ def _sample(item, dataset):
     name = _text(getattr(dataset, "dataset_name", None)) or _text(getattr(dataset, "name", None))
     unique_id = _text(getattr(dataset, "unique_id", None))
     online = bool(item.get("_danbooru"))
-    return {"dataset_id": None if online else dataset_id,
+    result = {"dataset_id": None if online else dataset_id,
             "dataset_name": None if online else name,
             "dataset_unique_id": None if online else unique_id,
             "source_kind": "danbooru" if online else "dataset" if dataset_id or unique_id else "unknown"}
+    path = item.get("image_path")
+    if not online and isinstance(path, str) and path.strip():
+        result["image_path"] = path
+    return result
 
 
 def capture_debug_sources(directory, batch, log_prefix="[Trainer]"):
@@ -85,8 +89,11 @@ def read_debug_sources(latent_file):
             if any(sample.get(key) is not None and not isinstance(sample[key], str)
                    for key in ("dataset_name", "dataset_unique_id")):
                 return None
+            if "image_path" in sample and not isinstance(sample["image_path"], str):
+                return None
         return {"sample_index": index, "samples": [
-            {key: sample.get(key) for key in ("dataset_id", "dataset_name", "dataset_unique_id", "source_kind")}
+            {**{key: sample.get(key) for key in ("dataset_id", "dataset_name", "dataset_unique_id", "source_kind")},
+             **({"image_path": sample["image_path"]} if "image_path" in sample else {})}
             for sample in samples]}
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None

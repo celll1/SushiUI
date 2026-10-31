@@ -118,3 +118,45 @@ CPU sidecar/media tests (30), frontend contracts (131), TypeScript checking and
 the isolated production build pass. Changed Python files compile and import
 with CUDA uninitialized. Verification uses synthetic tensors; browser and live
 worker capture acceptance remain separate from these checks.
+
+## Source links and annotation editing (2026-11-01)
+
+New debug provenance also records each sample's exact `image_path`. The shown
+sample resolves through `GET /datasets/{dataset_id}/source-item` using its
+dataset unique ID and saved path. A missing/replaced dataset or ambiguous item
+cannot silently select another source. Older dumps without paths remain
+explicitly unavailable. The media link uses the indexed media endpoint; JSON
+and TXT buttons open the frontend editor for the current indexed source.
+
+`GET/PUT /datasets/{dataset_id}/items/{item_id}/annotations` expose the two
+conventional sibling sidecars. Missing files are initialized from indexed tags
+for editing, then created only on Save. The JSON editor preserves other fields;
+TXT saves update the identified JSON tag field. JSON edits also update existing
+indexed caption fields that actually changed. Newly added arbitrary JSON
+metadata is retained in the file. Duplicate JSON keys, non-finite values,
+ambiguous tag captions, removal of indexed fields and unsafe paths are refused.
+Files are limited to 1 MiB each.
+
+Saving updates JSON, TXT, DB tags/categories/statistics and dataset revision
+before reporting success. A revision token covers exact sidecar bytes, dataset
+identity, source path and indexed captions, preventing stale editor overwrites.
+Caption transactions share a process lock; the editor reserves SQLite's writer
+before its revision check. Existing sidecar snapshots compensate file or DB
+failures. This is an exception-safe operation, not a power-loss-safe multi-file
+filesystem transaction. Outside tools do not participate in these locks.
+
+The editor keeps a draft on save failure, requires discard before close/reload,
+and prevents closing or duplicate submission while saving. Pending reads abort
+on unmount/source changes and late responses cannot replace another source.
+Opening or editing the source does not rewrite debug history or captions already
+loaded by a running worker. Backend activation and a new worker are still
+required to begin recording source paths. No training/server lifecycle command
+is part of this feature.
+
+Verification: 82 CPU tests pass across annotation editing, provenance, caption
+transactions and media contracts; final endpoint/transaction checks pass 40
+tests, with an additional exact-path preservation check. Frontend contracts pass
+137 tests; TypeScript reports zero diagnostics and the isolated production build
+exits 0. Six changed Python files compile and four modules import with CUDA
+uninitialized. Tests use synthetic data; browser and live-worker acceptance are
+not claimed.

@@ -34,6 +34,16 @@ def test_mixed_batch_keeps_order_and_save_time_names(tmp_path):
     assert source["samples"][1]["dataset_unique_id"] == "set-b"
 
 
+def test_exact_media_path_follows_each_sample_and_older_metadata_still_loads(tmp_path):
+    samples = batch() + batch(42, 'Other', 'set-b')
+    samples[0][0]['image_path'] = 'D:/synthetic/日本語.webp'
+    samples[1][0]['image_path'] = ' D:/synthetic/other.webp '
+    path = save(tmp_path, samples)
+    assert [row['image_path'] for row in read_debug_sources(path)['samples']] == [item['image_path'] for item, _ in samples]
+    legacy = save(tmp_path, batch(), 'latents_t0.2000.pt')
+    assert 'image_path' not in read_debug_sources(legacy)['samples'][0]
+
+
 def test_resume_never_assigns_new_batch_to_older_files_in_same_step(tmp_path):
     old = save(tmp_path, batch(), "latents_t0.2000.pt")
     new = save(tmp_path, batch(42, "Other", "set-b"), "latents_t0.3000.pt")

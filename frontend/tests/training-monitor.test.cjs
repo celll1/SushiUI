@@ -137,6 +137,112 @@ function panelHarness(loader) {
     unmount(){effects.forEach(e=>e?.cleanup?.());}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
+
+function annotationHarness(component, api) {
+  const slots=[],effects=[];let cursor=0,queued=[];
+  const react={
+    useState(initial){const i=cursor++;if(!(i in slots))slots[i]=initial;return [slots[i],v=>{slots[i]=typeof v==='function'?v(slots[i]):v;}];},
+    useRef(initial){const i=cursor++;if(!(i in slots))slots[i]={current:initial};return slots[i];},
+    useCallback(fn){cursor++;return fn;},
+    useEffect(effect,deps){const i=cursor++;if(!effects[i]||deps.some((v,k)=>!Object.is(v,effects[i].deps[k])))queued.push(()=>{effects[i]?.cleanup?.();effects[i]={deps,cleanup:effect()};});},
+  };
+  const Component=load(`components/training/${component}.tsx`,{'react':react,'react/jsx-runtime':{jsx,jsxs:jsx},
+    '@/utils/api':api,'@/utils/annotationErrors':load('utils/annotationErrors.ts')}).default;
+  return {render(props){cursor=0;queued=[];const tree=Component(props);queued.forEach(f=>f());return tree;},unmount(){effects.forEach(e=>e?.cleanup?.());}};
+}
+function editorGlobals(t) {
+  const original={window:global.window,document:global.document},listeners=new Map();
+  global.window={confirm:()=>true,addEventListener:(name,fn)=>listeners.set(name,fn),removeEventListener:(name,fn)=>{if(listeners.get(name)===fn)listeners.delete(name);}};
+  global.document={activeElement:{focus(){}}};
+  t.after(()=>{global.window=original.window;global.document=original.document;});
+  return listeners;
+}
+const annotationTarget={dataset_id:38,item_id:123,media_path:'D:/fixture/sample.webp',json_path:'D:/fixture/sample.json',txt_path:'D:/fixture/sample.txt',format:'txt'};
+const annotationSnapshot={...annotationTarget,revision:'first',tag_field:'tags',tags:'old',json:{exists:true,content:'{"tags":"old"}'},txt:{exists:true,content:'old'}};
+const uiText=node=>Array.isArray(node)?node.map(uiText).join(''):typeof node==='string'?node:node?.props?uiText(node.props.children):'';
+
+test('debug source links resolve exact sample identity and discard late responses',async()=>{
+  const pending=[],edits=[];
+  const h=annotationHarness('DebugSourceFiles',{resolveDatasetSourceItem:(id,uid,path,signal)=>new Promise(resolve=>pending.push({id,uid,path,signal,resolve})),datasetItemMediaUrl:(d,i)=>`/media/${d}/${i}`});
+  const props=path=>({provenance:{sample_index:0,samples:[{dataset_id:38,dataset_unique_id:'uid',image_path:path}]},onEdit:target=>edits.push(target)});
+  h.render({onEdit(){}});assert.equal(pending.length,0);
+  h.render(props('old.webp'));h.render(props('new.webp'));
+  assert.equal(pending[0].signal.aborted,true);
+  pending[0].resolve({...annotationTarget,media_path:'WRONG'});await tick();
+  assert.equal(walk(h.render(props('new.webp')),n=>n.type==='a').length,0);
+  pending[1].resolve(annotationTarget);await tick();const tree=h.render(props('new.webp'));
+  const link=walk(tree,n=>n.type==='a')[0];assert.equal(link.props.href,'/media/38/123');assert.equal(link.props.target,'_blank');
+  for(const button of walk(tree,n=>n.type==='button'))button.props.onClick();
+  assert.deepEqual(edits.map(x=>[x.item_id,x.format]),[[123,'json'],[123,'txt']]);
+  assert.deepEqual([pending[1].id,pending[1].uid,pending[1].path],[38,'uid','new.webp']);
+  h.unmount();assert.equal(pending[1].signal.aborted,true);
+});
+
+test('annotation save preserves revision, blocks duplicate saves/close and confirms only after commit',async t=>{
+  const listeners=editorGlobals(t),writes=[];let finish,closed=0;
+  const h=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:async()=>annotationSnapshot,
+    saveDatasetAnnotations:(d,i,payload)=>{writes.push({d,i,payload});return new Promise(resolve=>finish=resolve);}});
+  const props={target:annotationTarget,onClose:()=>closed++};
+  h.render(props);await tick();let tree=h.render(props);
+  walk(tree,n=>n.type==='textarea')[0].props.onChange({target:{value:'corrected'}});tree=h.render(props);
+  let warned=0;listeners.get('beforeunload')({preventDefault(){warned++;}});assert.equal(warned,1);
+  global.window.confirm=()=>false;walk(tree,n=>n.type==='button'&&uiText(n)==='Close')[0].props.onClick();assert.equal(closed,0);
+  const save=walk(tree,n=>n.type==='button'&&uiText(n)==='Save JSON + TXT + DB')[0];save.props.onClick();save.props.onClick();
+  assert.equal(writes.length,1);assert.deepEqual(writes[0],{d:38,i:123,payload:{revision:'first',format:'txt',content:'corrected'}});
+  tree=h.render(props);assert.doesNotMatch(uiText(tree),/Saved JSON/);
+  walk(tree,n=>n.props?.role==='dialog')[0].props.onKeyDown({key:'Escape',stopPropagation(){},preventDefault(){}});assert.equal(closed,0);
+  assert.equal(walk(tree,n=>n.type==='button'&&uiText(n)==='Close')[0].props.disabled,true);
+  finish({...annotationSnapshot,revision:'second',txt:{exists:true,content:'corrected'}});await tick();tree=h.render(props);
+  assert.match(uiText(tree),/Saved JSON, TXT and DB/);assert.equal(walk(tree,n=>n.type==='button'&&uiText(n)==='Save JSON + TXT + DB')[0].props.disabled,true);
+  global.window.confirm=()=>true;walk(tree,n=>n.type==='button'&&uiText(n)==='Close')[0].props.onClick();assert.equal(closed,1);h.unmount();
+});
+
+test('annotation conflict keeps draft and requires explicit discard before reload',async t=>{
+  editorGlobals(t);let reads=0;
+  const h=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:async()=>({...annotationSnapshot,revision:String(++reads)}),
+    saveDatasetAnnotations:async()=>{throw {response:{data:{detail:'Annotations changed; reload'}}};}});
+  const props={target:annotationTarget,onClose(){}};
+  h.render(props);await tick();let tree=h.render(props);
+  walk(tree,n=>n.type==='textarea')[0].props.onChange({target:{value:'my draft'}});tree=h.render(props);
+  walk(tree,n=>n.type==='button'&&uiText(n)==='Save JSON + TXT + DB')[0].props.onClick();await tick();tree=h.render(props);
+  assert.equal(walk(tree,n=>n.type==='textarea')[0].props.value,'my draft');assert.match(uiText(tree),/Annotations changed; reload/);assert.doesNotMatch(uiText(tree),/Saved JSON/);
+  global.window.confirm=()=>false;walk(tree,n=>n.type==='button'&&uiText(n)==='Reload')[0].props.onClick();h.render(props);assert.equal(reads,1);
+  global.window.confirm=()=>true;walk(tree,n=>n.type==='button'&&uiText(n)==='Reload')[0].props.onClick();h.render(props);await tick();tree=h.render(props);
+  assert.equal(reads,2);assert.equal(walk(tree,n=>n.type==='textarea')[0].props.value,'old');h.unmount();
+});
+
+test('annotation editor rejects malformed JSON and refuses a moved indexed source',async t=>{
+  editorGlobals(t);let writes=0;
+  const target={...annotationTarget,format:'json'},props={target,onClose(){}};
+  const h=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:async()=>annotationSnapshot,saveDatasetAnnotations:async()=>{writes++;}});
+  h.render(props);await tick();let tree=h.render(props);
+  walk(tree,n=>n.type==='textarea')[0].props.onChange({target:{value:'{'}});tree=h.render(props);
+  walk(tree,n=>n.type==='button'&&uiText(n)==='Save JSON + TXT + DB')[0].props.onClick();await tick();tree=h.render(props);
+  assert.equal(writes,0);assert.match(uiText(tree),/Invalid JSON/);h.unmount();
+  const moved=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:async()=>({...annotationSnapshot,media_path:'different.webp'})});
+  moved.render(props);await tick();tree=moved.render(props);assert.equal(walk(tree,n=>n.type==='textarea').length,0);assert.match(uiText(tree),/indexed source changed/);moved.unmount();
+});
+
+test('annotation editor aborts reads on unmount and handles structured errors as text',async t=>{
+  editorGlobals(t);let request;
+  const h=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:(d,i,signal)=>new Promise(resolve=>request={signal,resolve})});
+  h.render({target:annotationTarget,onClose(){}});h.unmount();assert.equal(request.signal.aborted,true);request.resolve(annotationSnapshot);await tick();
+  const {annotationError}=load('utils/annotationErrors.ts');
+  assert.equal(annotationError({response:{data:{detail:[{msg:'bad'}]}}},'fallback'),'fallback');
+  assert.equal(annotationError(new Error('offline'),'fallback'),'offline');
+});
+
+test('missing annotation files can be created without changing the initialized draft',async t=>{
+  editorGlobals(t);let payload;
+  const initial={...annotationSnapshot,json:{exists:false,content:'{"tags":"old"}'},txt:{exists:false,content:'old'}};
+  const h=annotationHarness('DatasetAnnotationEditor',{getDatasetAnnotations:async()=>initial,
+    saveDatasetAnnotations:async(d,i,data)=>{payload=data;return annotationSnapshot;}});
+  const props={target:annotationTarget,onClose(){}};
+  h.render(props);await tick();const tree=h.render(props);
+  const button=walk(tree,n=>n.type==='button'&&uiText(n)==='Save JSON + TXT + DB')[0];
+  assert.equal(button.props.disabled,false);button.props.onClick();await tick();
+  assert.deepEqual(payload,{revision:'first',format:'txt',content:'old'});h.unmount();
+});
 test('changing runs aborts old structure reads and rejects late results', async () => {
   const pending=[];const h=panelHarness((run,architecture,signal)=>new Promise(resolve=>pending.push({run,signal,resolve})));
   h.render({id:1});h.render({id:2});assert.equal(pending[0].signal.aborted,true);

@@ -1709,57 +1709,11 @@ def _vramdiag(tag: str):
 
 
 
-# A sharded save writes members named "<stem>-00001-of-000NN.safetensors";
-# these belong to their "<stem>.safetensors.index.json" and are never a
-# checkpoint entry on their own.
-_SHARD_MEMBER_RE = re.compile(r"-\d{5}-of-\d{5}\.safetensors$")
-_INDEX_SUFFIX = ".safetensors.index.json"
-_SAFETENSORS_SUFFIX = ".safetensors"
-
-
-def _is_shard_member(name: str) -> bool:
-    """True for a sharded weight member file (not a standalone checkpoint)."""
-    return bool(_SHARD_MEMBER_RE.search(name))
-
-
-def _is_provisional_shard(name: str) -> bool:
-    """True for a shard still under its writing-time name.
-
-    ``ShardedSafetensorsWriter`` writes ``<stem>-partNNNNN.tmp.safetensors`` and
-    only renames them to ``-NNNNN-of-NNNNN`` once the shard COUNT is known, in
-    ``close()``. A save killed between the first flush and that rename leaves
-    them behind (``abort()`` cleans them only when an exception unwinds), and
-    the name matches ``*_step_*.safetensors`` while ``_is_shard_member`` does
-    not recognise it -- so without this a fraction of one interrupted save reads
-    as the newest complete checkpoint.
-    """
-    return name.endswith(".tmp.safetensors")
-
-
-def _checkpoint_step_from_name(name: str) -> Optional[int]:
-    """Parse the training step from a checkpoint entry filename.
-
-    Tolerates both the single-file form (``..._step_500.safetensors``), the
-    shard-index form (``..._step_500.safetensors.index.json``) and the training
-    state form (``..._step_500_state.json``). Returns ``None`` when no valid
-    step is present (never raises, never ``int()``s a shard-member suffix).
-    """
-    base = name
-    if base.endswith(_INDEX_SUFFIX):
-        base = base[: -len(_INDEX_SUFFIX)]
-    elif base.endswith(_SAFETENSORS_SUFFIX):
-        base = base[: -len(_SAFETENSORS_SUFFIX)]
-    elif base.endswith("_state.json"):
-        base = base[: -len("_state.json")]
-    elif base.endswith(".json"):
-        base = base[: -len(".json")]
-    m = re.search(r"_step_(\d+)", base)
-    if not m:
-        return None
-    try:
-        return int(m.group(1))
-    except ValueError:
-        return None
+from utils.checkpoint_entries import (
+    _INDEX_SUFFIX, _SAFETENSORS_SUFFIX, _is_shard_member, _is_provisional_shard,
+    _checkpoint_step_from_name, _list_checkpoint_entries, EMA_RUN_NAME_SUFFIX,
+    EMA_ENTRY_MARKER, QUARANTINE_RUN_NAME_SUFFIX, QUARANTINE_ENTRY_MARKER,
+)
 
 
 def _checkpoint_aux_base(entry_path: Path) -> str:
@@ -1783,27 +1737,6 @@ def _require_loaded_resume_weights(loaded_path: Optional[str], selected_path: Pa
         )
 
 
-# Marker inserted into the run_name for weight-EMA checkpoint saves
-# (base_trainer._save_ema_checkpoint temporarily sets self.run_name to
-# f"{run_name}{EMA_RUN_NAME_SUFFIX}" before calling the normal
-# save_checkpoint()). Every EMA checkpoint entry therefore contains the
-# literal substring "_ema_step_" (suffix + the "_step_" checkpoint-naming
-# separator), which _list_checkpoint_entries() callers exclude so EMA
-# checkpoints are never mistaken for live-weight checkpoints by resume
-# detection or counted against the live-checkpoint rotation limit.
-EMA_RUN_NAME_SUFFIX = "_ema"
-EMA_ENTRY_MARKER = "_ema_step_"
-
-# Same trick, for weights salvaged from a half-applied fused optimizer step
-# (see _save_quarantined_partial_step_checkpoint). Every quarantined entry
-# contains "_quarantined_partial_step_step_", which every _list_checkpoint_entries()
-# caller excludes -- resume can never silently pick a quarantined save up as
-# the live checkpoint. Loading one requires naming its exact filename via
-# resume_from_checkpoint, which IS the explicit override: nothing scans for it.
-QUARANTINE_RUN_NAME_SUFFIX = "_quarantined_partial_step"
-QUARANTINE_ENTRY_MARKER = "_quarantined_partial_step_step_"
-
-
 # Stages of one periodic save, in write order (see _save_checkpoint_bundle).
 CHECKPOINT_BUNDLE_STAGES = ("weights", "state", "optimizer", "ema")
 
@@ -1817,57 +1750,6 @@ def _checkpoint_bundle_stage_of(name: str) -> str:
     if name.endswith("_state.json"):
         return "state"
     return "weights"
-
-
-def _list_checkpoint_entries(
-    output_dir: Path,
-    exclude_substr: Optional[Union[str, Sequence[str]]] = None,
-) -> List[Path]:
-    """Return the checkpoint *entry* files under ``output_dir``.
-
-    An entry is a single-file ``*.safetensors`` save, a sharded index, or a
-    production-loadable Chimera or Ming artifact directory.
-    Shard MEMBER files
-    (``-NNNNN-of-NNNNN.safetensors``) are excluded — they belong to their index.
-    ``exclude_substr`` drops entries whose name contains it (e.g.
-    ``vision_encoder``); a string or a sequence of strings may be passed.
-    """
-    if exclude_substr is None:
-        excludes: Tuple[str, ...] = ()
-    elif isinstance(exclude_substr, str):
-        excludes = (exclude_substr,)
-    else:
-        excludes = tuple(exclude_substr)
-
-    def _is_excluded(name: str) -> bool:
-        return any(sub in name for sub in excludes)
-
-    entries: List[Path] = []
-    for p in output_dir.glob("*_step_*"):
-        if not p.is_dir():
-            continue
-        if not (p / "chimera.json").is_file():
-            try:
-                manifest = json.loads((p / "manifest.json").read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if not isinstance(manifest, dict) or manifest.get("model_type") != "ming_image_01":
-                continue
-        if _is_excluded(p.name):
-            continue
-        entries.append(p)
-    for p in output_dir.glob("*_step_*.safetensors.index.json"):
-        if _is_excluded(p.name):
-            continue
-        entries.append(p)
-    for p in output_dir.glob("*_step_*.safetensors"):
-        if (_is_shard_member(p.name) or _is_provisional_shard(p.name)
-                or p.name.endswith((".repa.safetensors", "_relora_base.safetensors"))):
-            continue
-        if _is_excluded(p.name):
-            continue
-        entries.append(p)
-    return entries
 
 
 def _interrupted_save_steps(output_dir: Path) -> Dict[int, int]:

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { addHybridDiTRewiring, inspectDiTRewiring, previewDiTRewiring, temporalRewiringGrid } from "@/utils/api";
-import type { DiTRewiringModelInfo, DiTRewiringPlan, DiTRewiringSpec, TrainingRunCreateRequest } from "@/utils/api";
+import type { DiTRewiringModelInfo, DiTRewiringPlan, DiTRewiringSpec, TrainingRunCreateRequest, RewiringTrainingResume } from "@/utils/api";
 import DiTRewiringGraph from "../common/DiTRewiringGraph";
 import MingGlobalSummary from "../common/MingGlobalSummary";
 import DiTParameterSummary from "../common/DiTParameterSummary";
@@ -13,6 +13,7 @@ import DepthConversionPanel from "./DepthConversionPanel";
 
 interface Props {
   modelPath: string; resolution: number;
+  trainingResume?: RewiringTrainingResume;
   mode: "inherit" | "configure" | undefined; spec: DiTRewiringSpec | null | undefined;
   transition?: boolean;
   onTransition?: (enabled: boolean) => void;
@@ -30,7 +31,7 @@ const message = (error: unknown): string => {
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, inheritOnly = false }: Props) {
+export default function DiTRewiringEditor({ modelPath, trainingResume, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, inheritOnly = false }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -49,36 +50,39 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
     setHybridEditing(editing);
     if (editing) onValidated?.(null);
   }, [onValidated]);
-  useEffect(() => { hybridEditingRef.current = false; setHybridEditing(false); }, [modelPath, mode]);
+  useEffect(() => { hybridEditingRef.current = false; setHybridEditing(false); }, [modelPath, trainingResume, mode]);
   useEffect(() => { setPixels({ height: resolution, width: resolution }); }, [resolution]);
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
     onValidated?.(null);
     onInspected?.(null);
     onInspectionStatus?.("loading");
     setInfo(null); setPlan(null); setValidatedSpec(null); setSelected(""); setSelectedStream(""); setFrames(null); setError(null); setPending(true);
-    inspectDiTRewiring(modelPath).then(value => {
+    inspectDiTRewiring(modelPath, controller.signal, trainingResume).then(value => {
       if (!cancelled) { setInfo(value); onInspected?.(value); onInspectionStatus?.("ready"); setFrames(value.temporal_geometry?.preview_frames ?? null); }
     }).catch(err => { if (!cancelled) { setError(message(err)); onInspectionStatus?.("error", message(err)); } })
       .finally(() => { if (!cancelled) setPending(false); });
-    return () => { cancelled = true; };
-  }, [modelPath, onValidated, onInspected, onInspectionStatus, inspectionRevision]);
+    return () => { cancelled = true; controller.abort(); };
+  }, [modelPath, trainingResume, onValidated, onInspected, onInspectionStatus, inspectionRevision]);
   const configuring = mode === "configure" && !inheritOnly;
   const current = configuring ? (transition ? spec ?? null : spec ?? info?.default_spec ?? null) : (spec ?? info?.topology ?? null);
+  const inspectedModelPath = info?.resolved_model_path ?? modelPath;
   const conversion = useRef(0);
-  const conversionSource = useRef({ current, modelPath, mode });
-  conversionSource.current = { current, modelPath, mode };
+  const conversionSource = useRef({ current, modelPath, trainingResume, mode });
+  conversionSource.current = { current, modelPath, trainingResume, mode };
   useEffect(() => {
     conversion.current++; setConversionError(null);
     hybridEditingRef.current = false; setHybridEditing(false);
-  }, [modelPath, mode, current]);
+  }, [modelPath, trainingResume, mode, current]);
   useEffect(() => () => { conversion.current++; }, []);
   const addHybrid = async () => {
     if (!current || !info?.hybrid_default_spec) return;
     const original = current;
     const stamp = ++conversion.current;
     const isCurrent = () => stamp === conversion.current && conversionSource.current.current === original
-      && conversionSource.current.modelPath === modelPath && conversionSource.current.mode === mode;
+      && conversionSource.current.modelPath === modelPath && conversionSource.current.mode === mode
+      && conversionSource.current.trainingResume === trainingResume;
     setPending(true); setConversionError(null); onHybridEditingChange(true);
     try {
       const value = await addHybridDiTRewiring(original, info.hybrid_default_spec.stream_widths);
@@ -220,6 +224,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
   };
   return <section className="space-y-3 rounded border border-gray-700 p-3 text-xs">
     <h4 className="font-medium text-gray-200">{transition && !current ? "Flat ssDiT (selected token policy)" : `${current?.method === "hybrid_unet_ssdit" ? "Hybrid" : "Residual"} U-Net topology`}</h4>
+    {info?.resolved_model_path && <p className="break-all text-gray-400">Inspected source: {info.resolved_model_path}</p>}
     {onTransition && <label className="block"><input type="checkbox" checked={transition === true}
       onChange={event => onTransition(event.target.checked)} /> Convert checkpoint structure on resume (full parameter)</label>}
     {transition && <p className="text-amber-300">Keeps native DiT width and compatible named optimizer moments. Removing learned branches can change the output; resume requires a saved optimizer boundary.</p>}
@@ -343,7 +348,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
       then select that checkpoint as the Control base. Using the checkpoint topology clears the current draft.
     </p>}
     {!inheritOnly && onInitialized && info && !info.topology && !current?.token_lift && !current?.parent_grid &&
-      <HybridInitializationPanel key={modelPath} modelPath={modelPath} architecture={info.architecture}
+      <HybridInitializationPanel key={inspectedModelPath} modelPath={inspectedModelPath} architecture={info.architecture}
         spec={!pending && !error && !hybridEditing && validatedSpec?.method === "hybrid_unet_ssdit" ? validatedSpec : null}
         onUse={onInitialized} />}
     {info?.topology?.method === "hybrid_unet_ssdit" && <p className="my-2 text-gray-400">
@@ -373,7 +378,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
       {plan && <div className="flex flex-wrap gap-3">{Array.from(gridSummary.entries()).map(([key, grid]) =>
         <span key={key}>{grid.stream} / {grid.height}×{grid.width}: {grid.tokens} tokens × {grid.count} blocks</span>)}</div>}
       {configuring && current.method === "hybrid_unet_ssdit" && <HybridDiTModuleEditor
-        key={`${modelPath}:${mode}`} spec={current} onEditingChange={onHybridEditingChange}
+        key={`${inspectedModelPath}:${mode}`} spec={current} onEditingChange={onHybridEditingChange}
         onApply={value => onChange("configure", value)} />}
       {region && editable && <div className="flex flex-wrap items-center gap-3">
         <select aria-label="Region" className="rounded bg-gray-800 p-1" value={region.id} onChange={e => setSelected(e.target.value)}>
@@ -428,7 +433,7 @@ export default function DiTRewiringEditor({ modelPath, resolution, mode, spec, t
         : "Drag skip endpoints or edit the interval and per-axis shrink factors. Pooling and residual update addition preserve parameter count. RMS pooling preserves local feature magnitude; quality may still degrade without calibration."}</p>
     </>}
     {info && !current && <p className="text-gray-400">{configuring ? "No model preset is available. Create a region and edit its interval and shrink factors." : "The checkpoint uses the native DiT sequence."}</p>}
-    {info && <DepthConversionPanel modelPath={modelPath} architecture={info.architecture} onUse={onInitialized} />}
+    {info && <DepthConversionPanel modelPath={inspectedModelPath} architecture={info.architecture} onUse={onInitialized} />}
     {pending && <p className="text-gray-400">Validating topology…{plan && " The graph shows the last validated configuration."}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
     {error && !info && <button type="button" disabled={pending}

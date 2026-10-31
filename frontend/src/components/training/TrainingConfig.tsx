@@ -103,7 +103,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const rescanBeforeTraining = params.rescan_before_training ?? schemaTrainingDefaults?.rescan_before_training;
   const [rewiringArchitectures, setRewiringArchitectures] = useState<string[]>([]);
   const [coarseScaleDefault, setCoarseScaleDefault] = useState<number | null>(null);
-  const [validatedRewiring, setValidatedRewiring] = useState<{ modelPath: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
+  const [validatedRewiring, setValidatedRewiring] = useState<{ sourceKey: string; method: string; input: DiTRewiringSpec | null | undefined } | null>(null);
   const [rewiringInspection, setRewiringInspection] = useState<{ modelPath: string; method: string; info: DiTRewiringModelInfo } | null>(null);
   const [irisBlockCountRequest, setIrisBlockCountRequest] = useState<{ modelPath: string; method: string; pending: boolean; error?: string } | null>(null);
   const [irisBlockCountRevision, setIrisBlockCountRevision] = useState(0);
@@ -966,6 +966,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const capabilitiesReady = !!archCapabilities && !!baseModelArch;
   const rewiringModelPath = params.resume_from_checkpoint && /^(?:[A-Za-z]:[\\/]|[\\/])/.test(params.resume_from_checkpoint)
     ? params.resume_from_checkpoint : baseModelPath;
+  const rewiringResume = useMemo(() => editRunId && trainingMethod === "full_finetune"
+    ? { run_id: editRunId, checkpoint: params.resume_from_checkpoint ?? null } : undefined,
+    [editRunId, trainingMethod, params.resume_from_checkpoint]);
+  const rewiringSourceKey = JSON.stringify([rewiringModelPath, rewiringResume]);
   useEffect(() => {
     if (params.dit_structure_transition && (trainingMethod !== 'full_finetune'
       || (baseModelArch && rewiringArchitectures.length > 0 && !rewiringArchitectures.includes(baseModelArch)))) {
@@ -988,8 +992,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     && ["lora", "full_finetune", "controlnet"].includes(trainingMethod)
     ? rewiringInspection.info.iris_partition_global : null;
   const onRewiringValidated = useCallback((value: DiTRewiringSpec | null) => {
-    setValidatedRewiring(value ? { modelPath: rewiringModelPath, method: trainingMethod, input: params.dit_rewiring_spec } : null);
-  }, [rewiringModelPath, trainingMethod, params.dit_rewiring_spec]);
+    setValidatedRewiring(value ? { sourceKey: rewiringSourceKey, method: trainingMethod, input: params.dit_rewiring_spec } : null);
+  }, [rewiringSourceKey, trainingMethod, params.dit_rewiring_spec]);
   const rewiringMethodSupported = supportsHybridTraining(baseModelArch, trainingMethod)
     || (baseModelArch === "iris_3b" && trainingMethod === "controlnet");
   useEffect(() => {
@@ -1016,7 +1020,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   }, [baseModelArch, rewiringMethodSupported, blockSwapUnsupported, baseModelPath,
       trainingMethod, onRewiringInspected, irisBlockCountRevision]);
   const hybridValidationNeeded = params.dit_rewiring_spec?.method === "hybrid_unet_ssdit";
-  const rewiringValidationStale = validatedRewiring?.modelPath !== rewiringModelPath
+  const rewiringValidationStale = validatedRewiring?.sourceKey !== rewiringSourceKey
     || validatedRewiring?.method !== trainingMethod || validatedRewiring?.input !== params.dit_rewiring_spec;
   const hybridSaveBlocked = hybridValidationNeeded && (!(rewiringMethodSupported || supportsHybridTraining(baseModelArch, trainingMethod)) || rewiringValidationStale);
   const controlTopologySaveBlocked = baseModelArch === "iris_3b" && trainingMethod === "controlnet"
@@ -7397,7 +7401,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             )}
 
             {rewiringArchitectures.includes(getModelArchitecture(baseModelPath) ?? "") && showsTrainingRewiring(baseModelArch, trainingMethod) && (
-              <DiTRewiringEditor modelPath={rewiringModelPath} resolution={Math.max(...baseResolutions)}
+              <DiTRewiringEditor key={rewiringSourceKey} modelPath={rewiringModelPath} resolution={Math.max(...baseResolutions)}
+                trainingResume={rewiringResume}
                 mode={params.dit_rewiring_mode} spec={params.dit_rewiring_spec}
                 transition={params.dit_structure_transition}
                 tokenPolicy={params.vae_swap_token_policy}

@@ -10211,6 +10211,7 @@ export interface IrisGlobalSummaryInfo {
   };
 }
 export interface DiTRewiringModelInfo {
+  resolved_model_path?: string;
   iris_partition_global?: IrisGlobalSummaryInfo | null;
   initialization?: HybridInitializationRecord | null;
   hybrid_default_spec?: HybridDiTRewiringSpec | null;
@@ -10234,8 +10235,11 @@ export const getDiTRewiringSchema = async (): Promise<{
   };
   initializer_architectures: string[];
 }> => (await api.get("/schema/dit-rewiring")).data;
-export const inspectDiTRewiring = async (modelPath: string, signal?: AbortSignal): Promise<DiTRewiringModelInfo> =>
-  (await api.post("/models/rewiring/inspect", { model_path: modelPath }, { signal })).data;
+export interface RewiringTrainingResume { run_id: number; checkpoint: string | null }
+export const inspectDiTRewiring = async (modelPath: string, signal?: AbortSignal,
+  trainingResume?: RewiringTrainingResume): Promise<DiTRewiringModelInfo> =>
+  (await api.post("/models/rewiring/inspect", { model_path: modelPath,
+    ...(trainingResume ? { training_resume: trainingResume } : {}) }, { signal })).data;
 export const previewDiTRewiring = async (spec: DiTRewiringSpec, tokenHeight: number, tokenWidth: number, signal?: AbortSignal):
   Promise<{ spec: DiTRewiringSpec; spec_sha256: string; plan: DiTRewiringPlan }> =>
   (await api.post("/models/rewiring/validate", { spec, token_height: tokenHeight, token_width: tokenWidth }, { signal })).data;

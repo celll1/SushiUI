@@ -4365,6 +4365,10 @@ paths:
         weights or tokenizer payload. Its acoustic NAR preview does not enable NAR training; Phase-A remains AR-only. Flux2
         exposes double/single streams. Flux2 and Z-Image file inspection requires a native constructor config declaration.
         Inspection and presets do not imply runtime support; consult /schema/dit-rewiring runtime_architectures.
+        With training_resume, Full training inspection resolves latest or a relative checkpoint under the existing run's
+        output directory using the training checkpoint scanner. No checkpoint falls back to model_path only for latest;
+        an explicit missing checkpoint is refused. Other training methods inspect model_path because their resume artifact
+        does not replace the base model. This operation does not change the run, YAML or optimizer state.
       requestBody:
         required: true
         content:
@@ -4379,6 +4383,21 @@ paths:
                   type: string
                   minLength: 1
                   example: models/qwen-image-21
+                training_resume:
+                  type: object
+                  nullable: true
+                  default: null
+                  additionalProperties: false
+                  required: [run_id, checkpoint]
+                  properties:
+                    run_id:
+                      type: integer
+                      minimum: 1
+                    checkpoint:
+                      type: string
+                      nullable: true
+                      description: Current resume selection; latest, a relative filename, an absolute path, or null to inspect the base.
+                  example: {run_id: 185, checkpoint: latest}
       responses:
         '200':
           description: Native layout, checkpoint topology and resolved default preset
@@ -4397,6 +4416,9 @@ paths:
                 - latent_scale_factor
                 - pixel_alignment
                 properties:
+                  resolved_model_path:
+                    type: string
+                    description: Actual inspected source when training_resume was supplied; read-only and never written into the run config.
                   architecture:
                     type: string
                   streams:
@@ -4489,8 +4511,10 @@ paths:
                     $ref: '#/components/schemas/DiTRewiringTemporalGeometry'
                   iris_partition_global:
                     $ref: '#/components/schemas/IrisGlobalSummaryInfo'
+        '404':
+          description: The training_resume run does not exist
         '422':
-          description: Unsupported model or incompatible artifact topology
+          description: Unsupported model, incompatible artifact topology, or explicit resume checkpoint missing
   /schema/depth-conversion:
     get:
       tags:

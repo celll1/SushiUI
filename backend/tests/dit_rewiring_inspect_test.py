@@ -5,6 +5,8 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from contextlib import ExitStack, nullcontext
+from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
@@ -17,6 +19,77 @@ with patch.object(torch.cuda,"get_device_capability",return_value=(8,9)), \
     from core.models.qwen_image_21.residual_unet import default_topology
     from core.rewiring.inspect import inspect_model
 from core.rewiring.spec import checkpoint_metadata
+
+
+class ResumeInspectionContracts(unittest.TestCase):
+    def test_checkpoint_scanner_does_not_import_training_or_torch(self):
+        import subprocess
+        script = "import sys; sys.path.insert(0, sys.argv[1]); import utils.checkpoint_entries; " \
+                 "assert 'torch' not in sys.modules; assert 'core.training.base_trainer' not in sys.modules"
+        result = subprocess.run([sys.executable, "-c", script, str(Path(__file__).resolve().parents[1])],
+            capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def setUp(self):
+        self.stack = ExitStack()
+        self.addCleanup(self.stack.close)
+        self.stack.enter_context(patch.object(torch.cuda, "get_device_capability", return_value=(8, 9)))
+        self.stack.enter_context(patch.object(torch.cuda, "_lazy_init"))
+        self.stack.enter_context(patch.object(torch._C, "_cuda_init"))
+        self.root = Path(self.stack.enter_context(tempfile.TemporaryDirectory()))
+        self.run = SimpleNamespace(training_method="full_finetune", output_dir=str(self.root))
+        self.stack.enter_context(patch("database.TrainingSessionLocal", return_value=nullcontext(
+            SimpleNamespace(get=lambda _, run_id: self.run if run_id == 185 else None))))
+        self.inspect = self.stack.enter_context(patch("core.rewiring.inspect.inspect_model",
+            side_effect=lambda path: {"inspected": str(path)}))
+
+    def request(self, checkpoint, run_id=185):
+        import httpx
+        from fastapi import FastAPI
+        app = FastAPI(); app.include_router(router, prefix="/api/v1")
+        async def send():
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                return await client.post("/api/v1/models/rewiring/inspect", json={"model_path": "native-base",
+                    "training_resume": {"run_id": run_id, "checkpoint": checkpoint}})
+        return asyncio.run(send())
+
+    def test_latest_uses_training_entries_and_excludes_ema_quarantine_and_shards(self):
+        names = ["run_step_218000.safetensors", "run_step_218514.safetensors.index.json",
+            "run_step_999999-00001-of-00002.safetensors", "run_ema_step_999999.safetensors",
+            "run_quarantined_partial_step_step_999999.safetensors", "run_vision_encoder_step_999999.safetensors"]
+        for name in names: (self.root / name).touch()
+        result = self.request("latest")
+        self.assertEqual(result.status_code, 200, result.text)
+        expected = str(self.root / names[1])
+        self.assertEqual(result.json(), {"inspected": expected, "resolved_model_path": expected})
+        self.assertFalse(torch.cuda.is_initialized())
+
+    def test_relative_absolute_and_disabled_resume(self):
+        path = self.root / "run_step_218514.safetensors"; path.touch()
+        for selection in (path.name, str(path)):
+            with self.subTest(selection=selection):
+                reply = self.request(selection)
+                self.assertEqual(reply.status_code, 200, reply.text)
+                self.assertEqual(reply.json()["resolved_model_path"], str(path))
+        self.assertEqual(self.request(None).json()["resolved_model_path"], "native-base")
+
+    def test_absent_latest_can_use_base_but_explicit_missing_never_does(self):
+        self.assertEqual(self.request("latest").json()["resolved_model_path"], "native-base")
+        self.inspect.reset_mock()
+        self.assertEqual(self.request("missing.safetensors").status_code, 422)
+        self.inspect.assert_not_called()
+        self.assertEqual(self.request("latest", run_id=999).status_code, 404)
+        self.assertEqual(self.request("latest", run_id="185").status_code, 422)
+
+    def test_adapter_resume_keeps_the_base_source_and_partial_step_is_refused(self):
+        path = self.root / "run_step_218514.safetensors"; path.touch()
+        self.run.training_method = "lora"
+        self.assertEqual(self.request("latest").json()["resolved_model_path"], "native-base")
+        self.run.training_method = "full_finetune"
+        partial = self.root / "run_quarantined_partial_step_step_218515.safetensors"; partial.touch()
+        self.inspect.reset_mock()
+        self.assertEqual(self.request(partial.name).status_code, 422)
+        self.inspect.assert_not_called()
 
 
 class InspectionContracts(unittest.TestCase):

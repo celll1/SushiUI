@@ -1079,6 +1079,75 @@ test('native preservation toggles immutably and invalidates the validated traini
   assert.equal(next.preserve_output, 'gated_teacher_v1');
 });
 
+test('training topology inspection follows resume context and ignores cancelled source responses', async () => {
+  const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
+  const clock=fakeTimeouts(),requests=[],validated=[],inspected=[];
+  const jsx=(type,props)=>({type,props});
+  const spec={schema_version:2,method:'hybrid_unet_ssdit',architecture:'anima',
+    base_config_sha256:'base',block_layout_sha256:'blocks',streams:[{name:'main',block_count:28}],regions:[]};
+  const info={architecture:'anima',base_config_sha256:'base',block_layout_sha256:'blocks',
+    topology:spec,topology_sha256:'matching',pixel_alignment:16,latent_scale_factor:16,
+    resolved_model_path:'output/run_step_218514.safetensors'};
+  const stubs={'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'fragment'},'@/utils/api':{
+    inspectDiTRewiring:(path,signal,resume)=>{const pending=deferred();requests.push({path,signal,resume,pending});return pending.promise;},
+    previewDiTRewiring:async current=>({spec:current,spec_sha256:'matching',plan:{blocks:[],levels:[]}}),
+  }};
+  for(const name of ['../common/DiTRewiringGraph','../common/MingGlobalSummary','../common/DiTParameterSummary',
+    './HybridDiTModuleEditor','./HybridInitializationPanel','./VaeSwapTokenPolicySelector','./DepthConversionPanel'])stubs[name]={default:name};
+  const h=hookHarness(react=>load('components/training/DiTRewiringEditor.tsx',{...stubs,react}).default);
+  const props={modelPath:'native-base',resolution:1024,mode:'inherit',spec,
+    trainingResume:{run_id:185,checkpoint:'latest'},onChange:()=>assert.fail('Inspection must preserve the configured topology'),
+    onValidated:value=>validated.push(value),onInspected:value=>inspected.push(value)};
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  try {
+    h.render(props);assert.deepEqual(requests[0].resume,{run_id:185,checkpoint:'latest'});
+    const next={...props,trainingResume:{run_id:185,checkpoint:'run_step_218514.safetensors'}};
+    h.render(next);assert.equal(requests[0].signal.aborted,true);
+    requests[0].pending.resolve({...info,topology:null});requests[1].pending.resolve(info);
+    for(let i=0;i<6;i++)await Promise.resolve();
+    let view=h.render(next);await clock.flush();
+    for(let i=0;i<6;i++)await Promise.resolve();
+    assert.equal(inspected.filter(Boolean).length,1);assert.equal(inspected.at(-1),info);
+    assert.equal(validated.at(-1),spec);
+    view=h.render(next);
+    const depth=walk(view).find(node=>node.type==='./DepthConversionPanel');
+    assert.equal(depth.props.modelPath,info.resolved_model_path);
+    const different={...next,trainingResume:{run_id:185,checkpoint:'other.safetensors'}};
+    h.render(different);assert.equal(validated.at(-1),null);
+    requests[2].pending.resolve({...info,topology_sha256:'different'});
+    for(let i=0;i<6;i++)await Promise.resolve();
+    h.render(different);await clock.flush();
+    for(let i=0;i<6;i++)await Promise.resolve();
+    view=h.render(different);assert.equal(validated.at(-1),null);
+    const text=JSON.stringify(view);
+    assert.match(text,/inherited topology assertion differs/);
+  } finally {h.unmount();clock.restore();}
+});
+
+test('dataset edits preserve topology validation while a resume-source edit invalidates it', () => {
+  const filename=path.join(sourceRoot,'components/training/TrainingConfig.tsx');
+  const source=ts.createSourceFile(filename,fs.readFileSync(filename,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  const expressions=new Map();
+  function visit(node){if(ts.isVariableDeclaration(node)&&node.initializer)expressions.set(node.name.getText(source),node.initializer.getText(source));ts.forEachChild(node,visit);}
+  visit(source);
+  const vm=require('node:vm'),spec={method:'hybrid_unet_ssdit'};
+  const context={editRunId:185,trainingMethod:'full_finetune',params:{resume_from_checkpoint:'latest',dit_rewiring_spec:spec},
+    rewiringModelPath:'native-base',useMemo:fn=>fn(),rewiringMethodSupported:true,supportsHybridTraining:()=>true,baseModelArch:'anima'};
+  const run=name=>vm.runInNewContext(expressions.get(name),context);
+  context.rewiringResume=run('rewiringResume');context.rewiringSourceKey=run('rewiringSourceKey');
+  context.validatedRewiring={sourceKey:context.rewiringSourceKey,method:'full_finetune',input:spec};
+  context.hybridValidationNeeded=run('hybridValidationNeeded');
+  for(const dataset_configs of [[{dataset_id:38}],[{dataset_id:38},{dataset_id:5001}]]) {
+    context.params={...context.params,dataset_configs};context.rewiringValidationStale=run('rewiringValidationStale');
+    assert.equal(run('hybridSaveBlocked'),false);
+  }
+  context.params={...context.params,resume_from_checkpoint:'older.safetensors'};
+  context.rewiringResume=run('rewiringResume');context.rewiringSourceKey=run('rewiringSourceKey');
+  context.rewiringValidationStale=run('rewiringValidationStale');assert.equal(run('hybridSaveBlocked'),true);
+  context.editRunId=null;assert.equal(run('rewiringResume'),undefined);
+  context.editRunId=185;context.trainingMethod='lora';assert.equal(run('rewiringResume'),undefined);
+});
+
 test('native preservation respects inheritance, pending edits and incompatible latent grids', () => {
   const spec = { schema_version: 1, architecture: 'moss_image', method: 'residual_unet_ssdit',
     streams: [{ name: 'main', block_count: 4 }], regions: [], preserve_output: 'gated_teacher_v1' };

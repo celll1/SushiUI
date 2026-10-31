@@ -8,6 +8,7 @@ from safetensors import SafetensorError
 
 from api.param_defaults import DIT_REWIRING_PRESETS, DIT_REWIRING_REGION_DEFAULTS, DIT_HYBRID_DEFAULTS, DIT_HYBRID_INITIALIZATION_DEFAULTS as INIT_DEFAULTS
 from api.param_defaults import DIT_HYBRID_INITIALIZATION_PHASE_DEFAULTS as PHASE_DEFAULTS
+from api.param_defaults import DIT_REWIRING_INSPECT_DEFAULTS
 from database import get_datasets_db
 from core.rewiring.capability import RUNTIME_ARCHITECTURES
 from core.rewiring.spec import digest, preview_plan, validate_spec
@@ -182,15 +183,51 @@ def validate_rewiring(request: RewiringPreviewRequest):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+class RewiringTrainingResume(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    run_id: int = Field(gt=0)
+    checkpoint: str | None
+
+
 class RewiringInspectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     model_path: str = Field(min_length=1)
+    training_resume: RewiringTrainingResume | None = DIT_REWIRING_INSPECT_DEFAULTS["training_resume"]
+
+
+def _training_inspection_path(model_path, checkpoint, run):
+    from pathlib import Path
+    if run.training_method != "full_finetune" or not checkpoint:
+        return model_path
+    from utils.checkpoint_entries import (
+        _list_checkpoint_entries, _checkpoint_step_from_name, EMA_ENTRY_MARKER, QUARANTINE_ENTRY_MARKER)
+    if checkpoint.lower() == "latest":
+        paths = _list_checkpoint_entries(Path(run.output_dir),
+            exclude_substr=("vision_encoder", EMA_ENTRY_MARKER, QUARANTINE_ENTRY_MARKER))
+        return str(max(paths, key=lambda path: _checkpoint_step_from_name(path.name) or 0)) if paths else model_path
+    path = Path(run.output_dir) / checkpoint
+    if not path.exists():
+        path = Path(checkpoint)
+    if not path.exists():
+        raise ValueError(f"Resume checkpoint does not exist: {checkpoint}")
+    if QUARANTINE_ENTRY_MARKER in path.name:
+        raise ValueError("Cannot inspect a quarantined partial-step checkpoint for resume")
+    return str(path)
 
 
 @router.post("/models/rewiring/inspect")
 def inspect_rewiring(request: RewiringInspectRequest):
     from core.rewiring.inspect import inspect_model
     try:
+        if request.training_resume is not None:
+            from database import TrainingSessionLocal
+            from database.models import TrainingRun
+            with TrainingSessionLocal() as db:
+                run = db.get(TrainingRun, request.training_resume.run_id)
+                if run is None:
+                    raise HTTPException(status_code=404, detail="Training run not found")
+                path = _training_inspection_path(request.model_path, request.training_resume.checkpoint, run)
+            return dict(inspect_model(path), resolved_model_path=path)
         return inspect_model(request.model_path)
     except (ValueError, OSError, SafetensorError) as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc

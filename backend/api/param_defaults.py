@@ -15,6 +15,8 @@ COMPONENT_DISCOVERY_CACHE = {"ttl_seconds": 1.0, "max_entries": 4}
 
 CHECKPOINT_DOWNLOAD_DEFAULTS = {"variant": "training"}
 
+DIT_REWIRING_INSPECT_DEFAULTS = {"training_resume": None}
+
 MOSS_MATERIALIZATION_DEFAULTS = {"checkpoint": None, "cpu_threads": 1}
 
 MOSS_NATIVE_IO_DEFAULTS = {"output_prediction": "velocity", "checkpoint": None, "calibration_manifest": None, "ridge": None, "cpu_threads": 1, "optimizer_state": "fresh"}

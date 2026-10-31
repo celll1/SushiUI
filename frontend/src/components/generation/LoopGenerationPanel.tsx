@@ -144,17 +144,18 @@ export default function LoopGenerationPanel({
   const widthStep = dimensionMultiples?.width ?? 8;
   const heightStep = dimensionMultiples?.height ?? 8;
   const roundDimension = (value: number, axis: "width" | "height") => roundLoopDimension(value, axis === "width" ? widthStep : heightStep);
+  let nextBase = { width: mainWidth, height: mainHeight };
+  const stepBases = config.steps.map(step => {
+    const base = nextBase;
+    if (step.enabled) nextBase = {
+      width: roundDimension(step.sizeMode === "scale" ? base.width * (step.scale || 1) : step.width || mainWidth, "width"),
+      height: roundDimension(step.sizeMode === "scale" ? base.height * (step.scale || 1) : step.height || mainHeight, "height"),
+    };
+    return base;
+  });
 
   const addStep = () => {
-    // Calculate initial size based on previous step's output
-    let initialWidth = mainWidth;
-    let initialHeight = mainHeight;
-
-    if (config.steps.length > 0) {
-      const lastStep = config.steps[config.steps.length - 1];
-      initialWidth = lastStep.width || mainWidth;
-      initialHeight = lastStep.height || mainHeight;
-    }
+    const { width: initialWidth, height: initialHeight } = nextBase;
 
     const sendSizeMode = (typeof window !== 'undefined'
       ? localStorage.getItem('send_size_mode')
@@ -247,17 +248,8 @@ export default function LoopGenerationPanel({
     const newScale = parseFloat(e.target.value);
     if (!Number.isFinite(newScale) || newScale <= 0) return;
 
-    // Calculate base size for this step (output of previous step)
     const currentIndex = config.steps.findIndex(s => s.id === id);
-    let baseWidth = mainWidth;
-    let baseHeight = mainHeight;
-
-    if (currentIndex > 0) {
-      // Use previous step's output size as base
-      const prevStep = config.steps[currentIndex - 1];
-      baseWidth = prevStep.width || mainWidth;
-      baseHeight = prevStep.height || mainHeight;
-    }
+    const { width: baseWidth, height: baseHeight } = stepBases[currentIndex];
 
     const scaledWidth = roundDimension(baseWidth * newScale, "width");
     const scaledHeight = roundDimension(baseHeight * newScale, "height");
@@ -269,17 +261,8 @@ export default function LoopGenerationPanel({
     if (!step) return;
 
     if (newMode === "scale") {
-      // Calculate base size for this step (output of previous step)
       const currentIndex = config.steps.findIndex(s => s.id === id);
-      let baseWidth = mainWidth;
-      let baseHeight = mainHeight;
-
-      if (currentIndex > 0) {
-        // Use previous step's output size as base
-        const prevStep = config.steps[currentIndex - 1];
-        baseWidth = prevStep.width || mainWidth;
-        baseHeight = prevStep.height || mainHeight;
-      }
+      const { width: baseWidth, height: baseHeight } = stepBases[currentIndex];
 
       // Switch to scale mode - calculate scale based on current dimensions or use default
       const currentScale = step.scale || 1.0;
@@ -346,6 +329,12 @@ export default function LoopGenerationPanel({
         <div className="text-xs text-gray-400 text-center py-4">
           No loop steps configured. Click &quot;Add Step&quot; to create one.
         </div>
+      )}
+
+      {config.enabled && dimensionMultiples && (
+        <p className="text-xs text-gray-400">
+          Loop sizes snap to the nearest model-compatible size (width: multiples of {widthStep}, height: multiples of {heightStep}).
+        </p>
       )}
 
       {config.enabled && config.steps.map((step, index) => (
@@ -437,7 +426,7 @@ export default function LoopGenerationPanel({
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <Slider
                         label="Width"
-                        value={step.width || mainWidth}
+                        value={dimensionMultiples ? roundDimension(step.width || mainWidth, "width") : step.width || mainWidth}
                         onChange={(e) => updateStepWithAspectRatio(step.id, "width", e)}
                         min={Math.ceil(64 / widthStep) * widthStep}
                         max={Math.max(widthStep, Math.floor(2048 / widthStep) * widthStep)}
@@ -445,7 +434,7 @@ export default function LoopGenerationPanel({
                       />
                       <Slider
                         label="Height"
-                        value={step.height || mainHeight}
+                        value={dimensionMultiples ? roundDimension(step.height || mainHeight, "height") : step.height || mainHeight}
                         onChange={(e) => updateStepWithAspectRatio(step.id, "height", e)}
                         min={Math.ceil(64 / heightStep) * heightStep}
                         max={Math.max(heightStep, Math.floor(2048 / heightStep) * heightStep)}
@@ -466,16 +455,7 @@ export default function LoopGenerationPanel({
                   <div>
                     <Slider
                       label={`Scale (${(() => {
-                        const currentIndex = config.steps.findIndex(s => s.id === step.id);
-                        let baseWidth = mainWidth;
-                        let baseHeight = mainHeight;
-
-                        if (currentIndex > 0) {
-                          // Use previous step's output size as base
-                          const prevStep = config.steps[currentIndex - 1];
-                          baseWidth = prevStep.width || mainWidth;
-                          baseHeight = prevStep.height || mainHeight;
-                        }
+                        const { width: baseWidth, height: baseHeight } = stepBases[index];
 
                         const scale = step.scale || 1.0;
                         const outputWidth = roundDimension(baseWidth * scale, "width");
@@ -489,19 +469,7 @@ export default function LoopGenerationPanel({
                       step={0.25}
                     />
                     <p className="text-xs text-gray-500 mt-1">
-                      Base: {(() => {
-                        // Calculate input size for this step (output of previous step)
-                        const currentIndex = config.steps.findIndex(s => s.id === step.id);
-                        if (currentIndex === 0) {
-                          // First step uses main generation output
-                          return `${mainWidth}x${mainHeight}`;
-                        }
-                        // Previous step's output size
-                        const prevStep = config.steps[currentIndex - 1];
-                        const prevWidth = prevStep.width || mainWidth;
-                        const prevHeight = prevStep.height || mainHeight;
-                        return `${prevWidth}x${prevHeight}`;
-                      })()}
+                      Base: {stepBases[index].width}x{stepBases[index].height}
                     </p>
                   </div>
                 )}

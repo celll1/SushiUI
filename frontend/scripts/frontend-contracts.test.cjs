@@ -6,6 +6,85 @@ const Module = require('node:module');
 const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
+
+function loopModel(regions = [{id:'middle', parent:null, down_factor:[2,2]}], extra = {}) {
+  return {type:'anima', dit_rewiring_token_stride:16,
+    dit_rewiring_spec:{regions, ...extra}};
+}
+
+test('loop geometry aligns Anima absolute and scaled dimensions to the nearest valid grid', () => {
+  const {loopDimensionMultiples,roundLoopDimension}=load('utils/loopGenerationInheritance.ts');
+  const multiples=loopDimensionMultiples(loopModel(),true);
+  assert.deepEqual(multiples,{width:32,height:32});
+  assert.equal(roundLoopDimension(1200,multiples.width),1216);
+  assert.equal(roundLoopDimension(1600,multiples.height),1600);
+  assert.equal(roundLoopDimension(1199,multiples.width),1184);
+  assert.equal(roundLoopDimension(960*1.25,multiples.width),1216);
+  assert.equal(roundLoopDimension(1,multiples.width),32);
+  for(const value of [0,-1,NaN,Infinity])assert.throws(()=>roundLoopDimension(value,32));
+  assert.deepEqual(loopDimensionMultiples({type:'anima',dit_rewiring_token_stride:16}),{width:16,height:16});
+});
+
+test('loop geometry combines nested and sibling axes without reducing phase grids', () => {
+  const {loopDimensionMultiples}=load('utils/loopGenerationInheritance.ts');
+  const regions=[{id:'outer',parent:null,down_factor:[2,1]},
+    {id:'inner',parent:'outer',down_factor:[4,2]},
+    {id:'sibling',parent:null,down_factor:[1,4]}];
+  assert.deepEqual(loopDimensionMultiples(loopModel(regions),true),{width:64,height:128});
+  const phase=[{id:'phase',parent:null,down_factor:[2,2]}];
+  assert.deepEqual(loopDimensionMultiples(loopModel(phase,{phase_regions:['phase']}),true),{width:32,height:32});
+  for(const parent_grid of [{source_stride:16,target_stride:32},{source_stride:16,target_stride:8}]) {
+    const model=loopModel(undefined,{parent_grid});model.dit_rewiring_token_stride=parent_grid.target_stride;
+    assert.deepEqual(loopDimensionMultiples(model,true),{width:32,height:32});
+  }
+  assert.deepEqual(loopDimensionMultiples(loopModel(undefined,{token_lift:'anima_parent_2x2_v1'}),true),{width:16,height:16});
+});
+
+test('loop geometry preserves declared Iris constraints and rejects missing or changed frozen geometry', () => {
+  const {loopDimensionMultiples,validateFrozenLoopGeometry}=load('utils/loopGenerationInheritance.ts');
+  const iris={type:'iris_3b',generation_dimension_multiples:{width:64,height:32}};
+  assert.deepEqual(loopDimensionMultiples(iris,true),{width:64,height:32});
+  assert.deepEqual(loopDimensionMultiples({type:'sensenova',token_pixel_width:32},true),{width:32,height:32});
+  assert.equal(loopDimensionMultiples({type:'sdxl'},true),undefined);
+  assert.equal(loopDimensionMultiples({type:'iris_3b'}),undefined);
+  assert.throws(()=>loopDimensionMultiples({type:'iris_3b'},true),/unavailable/);
+  assert.throws(()=>loopDimensionMultiples({...loopModel(),dit_rewiring_token_stride:0},true),/unavailable/);
+  assert.throws(()=>loopDimensionMultiples(loopModel([{id:'child',parent:'missing',down_factor:[2,2]}]),true),/unavailable/);
+  validateFrozenLoopGeometry({width:32,height:32},loopModel());
+  validateFrozenLoopGeometry(iris.generation_dimension_multiples,iris);
+  validateFrozenLoopGeometry(undefined,null);
+  assert.throws(()=>validateFrozenLoopGeometry({width:32,height:32},loopModel([])),/changed/);
+  assert.throws(()=>validateFrozenLoopGeometry({width:32,height:32},null),/changed/);
+});
+
+test('loop editor displays aligned presets and compounds scale across enabled steps', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs');
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
+  const previousStorage=global.localStorage;global.localStorage={getItem:()=>null};
+  let config={enabled:true,decodeMode:'every',steps:[
+    {id:'first',enabled:true,sizeMode:'absolute',width:1200,height:1600,linkAspectRatio:false,controlnets:[]},
+    {id:'disabled',enabled:false,sizeMode:'absolute',width:999,height:999,controlnets:[]},
+    {id:'scaled',enabled:true,sizeMode:'scale',scale:1.25,width:999,height:999,controlnets:[]}]};
+  const harness=hookHarness(react=>load('components/generation/LoopGenerationPanel.tsx',{
+    react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/loopGenerationInheritance':load('utils/loopGenerationInheritance.ts'),
+    '@/utils/loopControlNetFlags':load('utils/loopControlNetFlags.ts'),...Object.fromEntries(['Button','Slider','Select','Input','ControlNetSelector'].map(name=>[`../common/${name}`,{default:name}]))
+  }).default);
+  const render=()=>walk(harness.render({arch:'anima',dimensionMultiples:{width:32,height:32},
+    config,onChange:value=>{config=value;},mode:'img2img',mainWidth:960,mainHeight:1280}));
+  try {
+    let nodes=render();nodes.find(n=>n.type==='button'&&n.props.children?.[1]===1).props.onClick();
+    nodes=render();const width=nodes.find(n=>n.type==='Slider'&&n.props.label==='Width');
+    assert.equal(width.props.value,1216);assert.equal(width.props.step,32);
+    width.props.onChange({target:{value:'1200'}});assert.equal(config.steps[0].width,1216);
+    nodes=render();nodes.find(n=>n.type==='button'&&n.props.children?.[1]===3).props.onClick();
+    nodes=render();const scale=nodes.find(n=>n.type==='Slider'&&n.props.label?.startsWith('Scale'));
+    assert.equal(scale.props.label,'Scale (1536x2016)');
+    scale.props.onChange({target:{value:'1.5'}});
+    assert.equal(config.steps[2].width,1824);assert.equal(config.steps[2].height,2400);
+  } finally {harness.unmount();global.localStorage=previousStorage;}
+});
+
 test('Hub checkpoint settings survive saved presets and request pass-through', () => {
   const params = load('components/training/trainingParams.ts');
   const values = {hf_upload_enabled:true,hf_upload_account:'org',hf_upload_repo_name:'',hf_upload_keep_last:1,
@@ -1673,6 +1752,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
   async function scenario(mode) {
     const helper=load('utils/generationIdentity.ts'),clock=fakeTimeouts(),fresh=deferred(),seen=[],failures=[],completed=[];
     const info=queuedIdentityInfo(),item={id:'fixture',type:'txt2img',panel:'txt2img',params:{prompt:'fixture'},status:'pending',generationIdentity:helper.captureQueueIdentity({type:'txt2img'},info)};
+    if(mode==='geometry')item.loopStepConfig={dimensionMultiples:{width:32,height:32}};
     let claimed=false;
     const queue={queue:[item],currentItem:null,startNextInQueue:()=>claimed?null:(claimed=true,{...item,status:'generating'}),
       failCurrentItem:message=>failures.push(message),publishFailure:failure=>failures.push(failure),completeCurrentItem:()=>completed.push(true),
@@ -1681,7 +1761,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
       '@/contexts/GenerationQueueContext':{useGenerationQueue:()=>queue,typeToPanel:type=>type},
       '@/contexts/StartupContext':{useStartup:()=>({modelLoaded:true,modelInfo:info,archCapabilities:{},resolveModality:()=>fresh.promise.then(modelInfo=>({fresh:mode!=='stale',modelInfo}))})},
       '@/utils/generationIdentity':helper,'@/utils/generationErrors':load('utils/generationErrors.ts'),
-      '@/utils/loopGenerationInheritance':{validateFrozenIrisLoopGeometry(){}},'@/utils/videoChain':{},'@/utils/outpaintQueueParams':{},
+      '@/utils/loopGenerationInheritance':load('utils/loopGenerationInheritance.ts'),'@/utils/videoChain':{},'@/utils/outpaintQueueParams':{},
       '../common/MiniMaxH3ReferenceSelector':{EMPTY_MINIMAX_H3_REFERENCES:{}},'@/utils/api':{
         generateTxt2Img:async(params,options)=>{seen.push({params,options});return {image:{filename:'synthetic.png'}};},
         isLatentOnlyResult:()=>false,getResultFilename:()=> 'synthetic.png',getImageResultFiles:()=>[],getResultSeed:()=>1,getResultAncestralSeed:()=>-1,isGenerationStalledError:()=>false,
@@ -1701,7 +1781,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
       }
     } finally {h.unmount();clock.restore();}
   }
-  try {for(const mode of ['mismatch','stale','cancel','removed','success'])await scenario(mode);}
+  try {for(const mode of ['mismatch','stale','cancel','removed','geometry','success'])await scenario(mode);}
   finally {console.error=oldConsole;}
 });
 

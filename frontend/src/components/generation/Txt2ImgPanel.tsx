@@ -79,7 +79,7 @@ import {
   segmentChainFirstFrames,
   chainSegmentProvenance,
 } from "@/utils/videoChain";
-import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, irisLoopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
+import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
@@ -2452,8 +2452,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         stepHeight = step.height || mainParams.height;
       }
 
-      const dimensionMultiples = irisLoopDimensionMultiples(currentModelInfo?.model_info?.type,
-        currentModelInfo?.model_info?.generation_dimension_multiples);
+      const dimensionMultiples = loopDimensionMultiples(currentModelInfo?.model_info, true);
       if (dimensionMultiples != null) {
         stepWidth = roundLoopDimension(stepWidth, dimensionMultiples.width);
         stepHeight = roundLoopDimension(stepHeight, dimensionMultiples.height);
@@ -4777,7 +4776,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
         <IrisPixelLoopNotice arch={currentModelInfo?.model_info?.type} />
         <LoopGenerationPanel
           arch={currentModelInfo?.model_info?.type}
-          dimensionMultiples={currentModelInfo?.model_info?.type === "iris_3b" ? currentModelInfo.model_info.generation_dimension_multiples : undefined}
+          dimensionMultiples={loopDimensionMultiples(currentModelInfo?.model_info)}
           config={loopGenerationConfig}
           onChange={setLoopGenerationConfig}
           mode="txt2img"

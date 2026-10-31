@@ -67,7 +67,7 @@ import {
   MASK_POLARITY,
   MASK_WHITE_LUMINANCE_THRESHOLD,
 } from "@/utils/maskConventions";
-import { migrateLoopGenerationConfig, computeLoopDecodeDirective, irisLoopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
+import { migrateLoopGenerationConfig, computeLoopDecodeDirective, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import { getSamplers, getScheduleTypes, InpaintVideoParams, LoRAConfig, ControlNetConfig, MiniMaxH3References, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, inpaintVideoDefaultsForArch, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoCanvasExceedsEnvelope, largestValidVideoFrameCount, isValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import MiniMaxH3ReferenceSelector, { EMPTY_MINIMAX_H3_REFERENCES, countMiniMaxH3References } from "../common/MiniMaxH3ReferenceSelector";
 import VideoInpaintTimeline from "./VideoInpaintTimeline";
@@ -3557,8 +3557,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         stepHeight = step.height || mainParams.height;
       }
 
-      const dimensionMultiples = irisLoopDimensionMultiples(currentModelInfo?.model_info?.type,
-        currentModelInfo?.model_info?.generation_dimension_multiples);
+      const dimensionMultiples = loopDimensionMultiples(currentModelInfo?.model_info, true);
       if (dimensionMultiples != null) {
         stepWidth = roundLoopDimension(stepWidth, dimensionMultiples.width);
         stepHeight = roundLoopDimension(stepHeight, dimensionMultiples.height);
@@ -6328,7 +6327,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
             inpaint_vid item, matching the video branches of the other panels. */}
         {!isVideo && (
         <LoopGenerationPanel
-          dimensionMultiples={currentModelInfo?.model_info?.type === "iris_3b" ? currentModelInfo.model_info.generation_dimension_multiples : undefined}
+          dimensionMultiples={loopDimensionMultiples(currentModelInfo?.model_info)}
           config={loopGenerationConfig}
           onChange={setLoopGenerationConfig}
           mode="inpaint"

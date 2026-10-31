@@ -13,7 +13,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { assertQueuedModelIdentity, assertGenerationRequestCurrent, requestOptionsForItem,
   generationCancellationVersion, usesInferenceModel, cancelledBeforeDispatch } from "@/utils/generationIdentity";
 import { isGenerationCancelled } from "@/utils/generationErrors";
-import { roundLoopDimension, validateFrozenIrisLoopGeometry } from "@/utils/loopGenerationInheritance";
+import { roundLoopDimension, validateFrozenLoopGeometry } from "@/utils/loopGenerationInheritance";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
@@ -581,7 +581,7 @@ export default function GenerationQueueProcessor() {
     }
 
     try {
-      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
+      validateFrozenLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string;
 
@@ -892,7 +892,7 @@ export default function GenerationQueueProcessor() {
     // capture an already-queued item.
     const runId = item.trainingRunId;
     try {
-      validateFrozenIrisLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
+      validateFrozenLoopGeometry(item.loopStepConfig?.dimensionMultiples, modelInfo);
       let result: any;
       let imageUrl: string | undefined;
 

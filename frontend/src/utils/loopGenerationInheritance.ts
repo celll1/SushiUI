@@ -16,6 +16,7 @@
  */
 
 import type { LoopGenerationConfig, LoopGenerationStep } from "@/components/generation/LoopGenerationPanel";
+import type { ModelInfo } from "@/utils/api";
 
 /**
  * Genre -> list of stepParams keys it governs.
@@ -246,11 +247,52 @@ export function prepareIrisLoopConditions<T extends {
 
 export type LoopDimensionMultiples = { width: number; height: number };
 
-export function irisLoopDimensionMultiples(arch: string | undefined, dimensions: LoopDimensionMultiples | undefined): LoopDimensionMultiples | undefined {
-  if (arch !== "iris_3b") return undefined;
-  if (!dimensions || ![dimensions.width, dimensions.height].every(value => Number.isInteger(value) && value > 0))
-    throw new Error("Iris loop geometry is unavailable. Reload the model before queueing the loop.");
-  return { ...dimensions };
+type LoopGeometryModel = Partial<Pick<ModelInfo, "type" | "generation_dimension_multiples"
+  | "dit_rewiring_token_stride" | "dit_rewiring_spec" | "token_pixel_width" | "latent_pixel_stride">>;
+
+export function loopDimensionMultiples(model: LoopGeometryModel | null | undefined,
+  strict = false): LoopDimensionMultiples | undefined {
+  if (!model) return undefined;
+  const integer = (value: number) => {
+    if (!Number.isSafeInteger(value) || value < 1) throw new Error("Invalid model grid");
+    return value;
+  };
+  const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
+  const lcm = (a: number, b: number) => integer(a / gcd(a, b) * b);
+  try {
+    const declared = model.generation_dimension_multiples;
+    if (declared) return { width: integer(declared.width), height: integer(declared.height) };
+    if (model.type === "iris_3b") throw new Error("Missing Iris geometry");
+    const spec = model.dit_rewiring_spec;
+    const stride = model.dit_rewiring_token_stride ?? model.token_pixel_width ?? model.latent_pixel_stride;
+    if (stride == null && !spec) return undefined;
+    integer(stride!);
+    let height = 1, width = 1;
+    const factors = new Map<string, [number, number]>();
+    for (const region of spec?.regions ?? []) {
+      const parent = region.parent == null ? [1, 1] : factors.get(region.parent);
+      if (!parent || factors.has(region.id)) throw new Error("Invalid model topology");
+      const h = integer(parent[0] * integer(region.down_factor[0]));
+      const w = integer(parent[1] * integer(region.down_factor[1]));
+      height = lcm(height, h);
+      width = lcm(width, w);
+      // Phase regions validate divisibility but retain their parent's grid.
+      factors.set(region.id, spec?.phase_regions?.includes(region.id) ? [parent[0], parent[1]] : [h, w]);
+    }
+    const parent = spec?.parent_grid;
+    if (parent) {
+      const source = integer(parent.source_stride), target = integer(parent.target_stride);
+      height = integer(source * height / gcd(target, source * height));
+      if ((parent.dimensions ?? 2) === 2) width = integer(source * width / gcd(target, source * width));
+    } else if (spec?.token_lift) {
+      height /= gcd(height, 2);
+      width /= gcd(width, 2);
+    }
+    return { width: integer(stride! * width), height: integer(stride! * height) };
+  } catch {
+    if (strict) throw new Error("Loop model geometry is unavailable. Reload the model before queueing the loop.");
+    return undefined;
+  }
 }
 
 export function roundLoopDimension(value: number, multiple?: number): number {
@@ -263,10 +305,10 @@ export function roundLoopDimension(value: number, multiple?: number): number {
 }
 
 
-export function validateFrozenIrisLoopGeometry(dimensions: LoopDimensionMultiples | undefined,
-  model: { type?: string; generation_dimension_multiples?: LoopDimensionMultiples } | null | undefined): void {
+export function validateFrozenLoopGeometry(dimensions: LoopDimensionMultiples | undefined,
+  model: LoopGeometryModel | null | undefined): void {
   if (dimensions == null) return;
-  const loaded = model?.generation_dimension_multiples;
-  if (model?.type !== "iris_3b" || loaded?.width !== dimensions.width || loaded?.height !== dimensions.height)
-    throw new Error("Iris loop geometry changed after queueing. Requeue the loop for the loaded model.");
+  const loaded = loopDimensionMultiples(model, true);
+  if (loaded?.width !== dimensions.width || loaded?.height !== dimensions.height)
+    throw new Error("Loop model geometry changed after queueing. Requeue the loop for the loaded model.");
 }

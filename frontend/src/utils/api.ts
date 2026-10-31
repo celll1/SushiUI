@@ -9018,7 +9018,18 @@ export interface DebugLatentsResponse {
   debug_latents: DebugLatent[];
 }
 
+export interface DebugLatentDatasetProvenance {
+  sample_index: number;
+  samples: Array<{
+    dataset_id: number | null;
+    dataset_name: string | null;
+    dataset_unique_id: string | null;
+    source_kind: "dataset" | "danbooru" | "unknown";
+  }>;
+}
+
 export interface DebugLatentVisualization {
+  dataset_provenance?: DebugLatentDatasetProvenance | null;
   native_frame_count?: number;
   frame_roles?: string[];
   frame_weights?: number[];

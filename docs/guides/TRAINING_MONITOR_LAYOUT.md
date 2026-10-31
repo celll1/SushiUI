@@ -93,3 +93,28 @@ quality were outside this frontend change.
 ## Dataset resets and epoch lines (2026-10-28)
 
 The [epoch presentation specification](TRAINING_MONITOR_EPOCHS.md) separates current-dataset counters from confirmed reset segments and keeps coincident epoch/resume markers visible. This follow-up adds optional metrics metadata; the original verification above remains historical.
+
+## Debug dataset identity (2026-11-01)
+
+The debug information card identifies the displayed sample by dataset name and
+ID, and lists dataset counts for the effective batch. Names are captured when
+the worker prepares its datasets; later renames do not rewrite saved history.
+Online Danbooru samples are labeled separately.
+
+The common trainer records ordered dataset identities after shape filtering and
+publishes a small `.source.json` beside each changed debug `.pt`. Its file size
+and modification time bind it to that save, including repeated steps after
+resume. This adds no tensor operations. Metadata failures are logged without
+interrupting training. Only selected visualization requests read the sidecar;
+the debug list polling path is unchanged.
+
+Both visualization response modes expose optional `dataset_provenance`.
+Missing, invalid or obsolete metadata displays **Not recorded in this save**;
+captions never establish dataset identity. Existing dumps are not backfilled.
+The backend must load the updated API, and new captures require a worker started
+with this code. Updating files does not modify an already running worker.
+
+CPU sidecar/media tests (30), frontend contracts (131), TypeScript checking and
+the isolated production build pass. Changed Python files compile and import
+with CUDA uninitialized. Verification uses synthetic tensors; browser and live
+worker capture acceptance remain separate from these checks.

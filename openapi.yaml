@@ -9742,6 +9742,10 @@ paths:
 
         only required fields through the individual WebP image endpoint.
 
+        dataset_provenance identifies the displayed sample and the datasets in batch
+        order using save-time names and IDs. It is null for older saves or when
+        the metadata does not match the current latent file; provenance is never inferred from captions.
+
         '
       parameters:
       - name: run_id
@@ -9782,6 +9786,10 @@ paths:
                 type: object
                 additionalProperties: true
                 properties:
+                  dataset_provenance:
+                    allOf:
+                    - $ref: '#/components/schemas/DebugLatentDatasetProvenance'
+                    nullable: true
                   uncond_prediction_status:
                     type: string
                     enum:
@@ -15914,6 +15922,41 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    DebugLatentDatasetProvenance:
+      type: object
+      additionalProperties: false
+      required: [sample_index, samples]
+      properties:
+        sample_index:
+          type: integer
+          minimum: 0
+          description: Zero-based batch index rendered by the debug visualization; currently 0.
+        samples:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required: [dataset_id, dataset_name, dataset_unique_id, source_kind]
+            properties:
+              dataset_id:
+                type: integer
+                nullable: true
+                minimum: 1
+              dataset_name:
+                type: string
+                nullable: true
+                description: Display name captured when the training dataset was prepared.
+              dataset_unique_id:
+                type: string
+                nullable: true
+              source_kind:
+                type: string
+                enum: [dataset, danbooru, unknown]
+      example:
+        sample_index: 0
+        samples:
+        - {dataset_id: 38, dataset_name: Character set, dataset_unique_id: dataset-example, source_kind: dataset}
     MossDecoderAdapterRebindRequest:
       type: object
       additionalProperties: false

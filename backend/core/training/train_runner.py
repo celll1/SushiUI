@@ -3367,8 +3367,9 @@ def main():
             This wrapper converts the old dataset_items format (list of dicts) to
             the new Dataset object format expected by BaseTrainer.train().
             """
-            def __init__(self, unique_id: str, items: List[Dict], dataset_config: Dict, output_dir: Path, initial_epoch: int = 0, dataset_root: Path = None):
+            def __init__(self, unique_id: str, items: List[Dict], dataset_config: Dict, output_dir: Path, initial_epoch: int = 0, dataset_root: Path = None, dataset_name: str = None):
                 self.unique_id = unique_id
+                self.dataset_name = dataset_name
                 self.items = items
                 self.dataset_config = dataset_config
                 self.dataset_root = dataset_root
@@ -3461,12 +3462,13 @@ def main():
             if dataset and dataset.unique_id in items_by_dataset:
                 items_by_dataset[dataset.unique_id]["config"] = ds_config
                 items_by_dataset[dataset.unique_id]["root"] = Path(dataset.path)
+                items_by_dataset[dataset.unique_id]["name"] = dataset.name
 
         # Create Dataset wrapper objects with initial_epoch for skip-reload optimization
         training_output_dir = Path(run.output_dir)
         training_datasets = [
             TrainRunnerDataset(unique_id, data["items"], data["config"], output_dir=training_output_dir,
-                               initial_epoch=start_epoch, dataset_root=data["root"])
+                               initial_epoch=start_epoch, dataset_root=data["root"], dataset_name=data["name"])
             for unique_id, data in items_by_dataset.items()
             if data["config"] is not None
         ]

@@ -19100,6 +19100,8 @@ async def visualize_debug_latent(
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    from utils.latent_dataset_source import read_debug_sources
+    dataset_provenance = read_debug_sources(latent_file)
     try:
         data = torch.load(latent_file, map_location='cpu')
     except Exception as e:
@@ -19181,6 +19183,11 @@ async def visualize_debug_latent(
 
     if "caption" in data:
         result["caption"] = data["caption"]
+
+    # A resumed worker can overwrite this step while the request loads it.
+    result["dataset_provenance"] = (
+        dataset_provenance if dataset_provenance == read_debug_sources(latent_file) else None
+    )
 
     # SDXL micro-conditioning / crop info (for crop-augmentation verification):
     # original_size, crop_top_left (= crop point), target_size, and the raw time_ids.

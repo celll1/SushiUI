@@ -50,6 +50,7 @@ from core.attention import (
 from core.training import training_control_rpc as control_rpc
 from core.training.debug_decode_residency import DebugDecodeRestorationError
 from core.training.sample_occurrence import text_buffer_key, occurrence_batches, source_identity
+from utils.latent_dataset_source import capture_debug_sources, publish_debug_sources
 from core.training.encoder_reuse import (
     reuse_vae_posterior, reuse_caption_encoding, reuse_caption_batch, log_reuse,
     stage_vae_input, prepared_input_key_allowed,
@@ -21081,6 +21082,8 @@ class BaseTrainer(ABC):
                                     save_step = next_debug_step
                                 debug_save_path = debug_dir / f"step_{save_step:06d}"
 
+                        debug_sources = capture_debug_sources(debug_save_path, batch, self.log_prefix)
+
                         # Detach latents to create fresh computation graph for this MNT iteration
                         # This is necessary because backward() frees the graph
                         mnt_latents = latents.detach()
@@ -21451,6 +21454,8 @@ class BaseTrainer(ABC):
                                 cfg_drop_mask=mnt_cfg_drop_mask,
                                 sensenova_task_loss_weight=_sensenova_task_loss_weight,
                             )
+                            if not cuda_error_skip:
+                                publish_debug_sources(debug_sources, self.log_prefix)
                         except PartialOptimizerStepError:
                             # Half-applied step: the safety net below would swallow
                             # it as a recoverable OOM (it is raised FROM one) and

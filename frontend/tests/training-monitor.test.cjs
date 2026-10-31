@@ -23,6 +23,33 @@ const spec = {architecture:'anima',method:'residual_delta_unet',regions:[],strea
 const info = {architecture:'anima',topology:null,latent_scale_factor:16};
 const helper = (api={}) => load('utils/trainingMonitorArchitecture.ts', {'./api':api});
 
+test('debug dataset display identifies the shown sample and mixed batch counts', () => {
+  const Source=load('components/training/DebugDatasetSource.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx}}).default;
+  const text=node=>Array.isArray(node)?node.map(text).join(''):typeof node==='string'||typeof node==='number'?String(node):node?.props?text(node.props.children):'';
+  const first={dataset_id:38,dataset_name:'データセット A',dataset_unique_id:'set-a',source_kind:'dataset'};
+  const second={dataset_id:42,dataset_name:'データセット A',dataset_unique_id:'set-b',source_kind:'dataset'};
+  const provenance={sample_index:1,samples:[first,second,first]};
+  const output=text(Source({provenance}));
+  assert.match(output,/Dataset \(shown sample\): データセット A \(#42\)/);
+  assert.match(output,/データセット A \(#38\) × 2/);
+  assert.match(output,/データセット A \(#42\) × 1/);
+  const single=text(Source({provenance:{sample_index:0,samples:[first]}}));
+  assert.match(single,/#38/);assert.doesNotMatch(single,/Batch datasets/);
+});
+
+test('debug dataset display handles older saves, online sources and missing names', () => {
+  const Source=load('components/training/DebugDatasetSource.tsx',{'react/jsx-runtime':{jsx,jsxs:jsx}}).default;
+  const text=node=>Array.isArray(node)?node.map(text).join(''):typeof node==='string'?node:node?.props?text(node.props.children):'';
+  for(const provenance of [undefined,null])assert.match(text(Source({provenance})),/Not recorded in this save/);
+  const render=sample=>text(Source({provenance:{sample_index:0,samples:[sample]}}));
+  assert.match(render({source_kind:'danbooru'}),/Danbooru \(online\)/);
+  assert.match(render({source_kind:'unknown'}),/Unknown dataset/);
+  assert.match(render({source_kind:'dataset',dataset_id:19}),/Dataset #19/);
+  assert.match(render({source_kind:'dataset',dataset_unique_id:'set-c'}),/set-c/);
+  const label='<b>dataset</b>';
+  assert.match(render({source_kind:'dataset',dataset_name:label}),/<b>dataset<\/b>/);
+});
+
 test('monitor inspects latest full checkpoint numerically, never a LoRA adapter', () => {
   const h=helper();
   assert.equal(h.runInspectionPath(run,{resume_from_checkpoint:'latest'}),'run_step_000010.safetensors');

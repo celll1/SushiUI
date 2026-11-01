@@ -12,9 +12,9 @@ private gallery caseの中央に小さい人物が描かれる現象を、同じ
 操作対照であり、「評価回数を2増やせば解決する」という結果ではない。
 
 初期latentは全面Gaussian noiseで、途中の中央貼り付けや最終decodeによる縮小は
-観測されない。今回の直接要因は、強いCFGを使った初回の粗い積分が、その後の
-小さい構図へ軌道を分岐させることにある。Euler式の実装ミスや全seedに共通する
-原因を確定した、という主張ではない。
+観測されない。確定したのは、この条件で初回区間の分割が構図を変える因果関係である。
+大きい人物構図でも背景の余計な人物が残るため、画像全体の問題を解決した証拠ではない。
+Euler式の実装ミスや全seedに共通する根本原因を確定した、という主張でもない。
 
 ## 再現条件と観測
 
@@ -90,9 +90,43 @@ shift3では大きい上半身とカード状の背景が出る。保存したpo
 元checkpointの比較とbitwise一致する。ただしDiTの重みとtopologyを同時に替える
 対照なので、U-net構造だけの寄与や学習データの原因を分離した証拠ではない。
 
-今回の中央縮小については、まず既存のshift3・36stepで改善する実例が得られた。
-一様108stepへの増加も改善したが、全seedでの再現率・最適step数・連続時間の解や
-一般的なCFG上限は未測定。初期区間分割を自動適用する実装変更は行っていない。
+shift3・36step、一様108step、初回区間分割は、人物を大きくする対照としては成立した。
+一方で背景の重複も生じており、正常画質への解決策として推奨しない。全seedでの
+再現率・最適step数・連続時間の解や一般的なCFG上限は未測定。
+初期区間分割を自動適用する実装変更は行っていない。
+
+## 背景のちびキャラとshiftの追加検証
+
+所有者から、高shiftで背景にちびキャラが頻発するとの指摘を受けた。余白だけを
+減らす結果からshift3を対処として勧めた解釈を撤回し、背景重複を別の失敗として扱う。
+
+新しい元画像11753を、同じcheckpoint・768×1344・36step・CFG7.5・seed1654876082・
+同じpositive/negativeで追跡した。shift3の出力は所有者の画像と全pixel一致する。
+初期noiseとpositive/negativeのTE出力は、全ての対照でbitwise一致する。
+
+| 追加の対照 | 観測 |
+|---|---|
+| shift1、36評価 | 背景のちびキャラは見られない。強い赤紫の色偏りが残る |
+| shift3、36評価 | 背景に複数のちびキャラ。元画像11753と全pixel一致 |
+| shift3、最後の6区間だけ3分割した48評価 | 背景のちびキャラが残る |
+
+この例では、他の入力を固定したshift1→3が背景重複を生む因果的な変更である。
+全seedでの発生率は測定していないが、所有者の指摘と同じ方向の実再現が得られた。
+
+shift3の予測x0では、12〜18stepに外周の頭部様の塊が形成され、遅くとも30step
+（sigma約0.42）には背景の顔が明瞭に見える。最後の6区間の分割はsigma0.375以下を
+細かくする対照であり、そこでの追加評価では重複を除去できなかった。
+最終decode後の貼り付けで突然出現する現象ではなく、denoise途中の予測に既に含まれる。
+shiftのどの範囲が背景重複を決めるかは、この追加対照だけでは分離していない。
+
+両shiftのx_t37枚と予測x0の36枚を同じ実VAEでdecodeした。全stepのEuler式・
+予測x0の再計算誤差は0、追加3生成の最終latentは全て有限。これはshiftを上げる
+推奨や「stepを増やせば正常になる」という保証を支える結果ではない。
+
+追加証跡は`local/anima-background-trace-20261101/receipt.json`と`analysis.json`、
+画像・latentは`outputs/anima-background-trace-20261101/`に保持した。
+`shift-comparison.png`が条件対照、`background-x0-crops.png`が同じ外周領域のstep比較。
+`latest-shift1/`と`latest-shift3/`には全stepのx_t/x0と数値tensorがある。
 
 ## 証跡と実行境界
 
@@ -103,9 +137,11 @@ ignored evidenceは`local/anima-step-trace-20261101/`、画像とlatentは
 `xt-sheet.png`と`x0-sheet.png`が元36の全step、`trajectory-selected.png`が抜粋、
 `phase-comparison-labeled.png`が初期/末期の区間分割対照である。
 
-実重みの独立processで共有のproduction loader/pipeline/sampler/VAEを実行した。
+初回21生成は、実重みの独立processで共有のproduction loader/pipeline/sampler/VAEを実行した。
 常駐backendの再起動・モデル切替・学習開始/停止・設定保存・gallery追加は行わず、
 終了後のserver/model/component identity、学習非稼働、gallery最終11748を照合した。
 ownerの`frontend/.package_hash`も変更していない。backend/frontendのsource変更はなく、
 frontend検証は追加実行していない。7本のlocal probe scriptはcompile成功し、
 GPU実行でproduction moduleの実importと実重みの動作を確認した。
+追加3生成も独立processで実行し、server/model/component identityと学習非稼働を確認した。
+追加2本のlocal scriptはcompile成功。常駐backendと所有者の保存設定は変更していない。

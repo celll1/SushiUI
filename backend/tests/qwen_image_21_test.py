@@ -1850,7 +1850,7 @@ def test_qwen_live_preview_routes_to_64_channel_projection():
     )
     kwargs = preview_arch_kwargs(manager, SimpleNamespace())
     assert kwargs["is_qwen_image_21"] is True
-    assert kwargs["preview_predicted_x0"] is True
+    assert kwargs["preview_predicted_x0"] is False
 
     preview = TAESDManager().decode_latent(
         torch.zeros(1, 8 * 6, 64),

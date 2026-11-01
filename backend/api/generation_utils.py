@@ -11,6 +11,7 @@ from io import BytesIO
 import math
 import os
 from api.param_defaults import CONTROLNET_ITEM_DEFAULTS as _CONTROL_DEFAULTS
+from api.param_defaults import GENERATION_DEFAULTS as _GENERATION_DEFAULTS
 
 
 
@@ -203,14 +204,6 @@ def process_controlnet_configs(
     return controlnet_images, style_transfer, style_transfers, style_combine_mode
 
 
-# Flow-matching DiTs: x_t is mostly noise mid-denoising, while pred_x0 shows the
-# model's current clean-image estimate from the very first step.
-_PRED_X0_PREVIEW_ARCHS = frozenset({
-    "anima", "zimage", "flux2", "lens", "ideogram4", "minit2i", "krea2",
-    "qwen_image_21", "ming_image_01", "iris_3b", "moss_image", "sensenova",
-})
-
-
 def _preview_vae_kind(info: dict) -> Optional[str]:
     """Preview-decoder kind for a checkpoint whose VAE is not its architecture's
     own, or None to leave the architecture's own routing alone.
@@ -239,7 +232,7 @@ def _preview_vae_kind(info: dict) -> Optional[str]:
 def preview_arch_kwargs(
     pipeline_manager,
     pipeline,
-    preview_predicted_x0: bool = False,
+    preview_predicted_x0: bool = _GENERATION_DEFAULTS["preview_predicted_x0"],
 ) -> dict:
     """Architecture flags `create_progress_callback_factory` needs to decode a
     live preview, for whichever model is currently loaded.
@@ -251,7 +244,7 @@ def preview_arch_kwargs(
     Args:
         pipeline: the route's own pipeline (txt2img/img2img/inpaint) -- SDXL is
             detected from its class name, so it must be the one about to run.
-        preview_predicted_x0: explicit API override; always wins when true.
+        preview_predicted_x0: the requested checkbox value, independent of architecture.
     """
     info = pipeline_manager.current_model_info or {}
     model_type = info.get("type")
@@ -308,7 +301,7 @@ def preview_arch_kwargs(
         ),
         "is_krea2": model_type == "krea2",
         "is_qwen_image_21": model_type == "qwen_image_21",
-        "preview_predicted_x0": preview_predicted_x0 or model_type in _PRED_X0_PREVIEW_ARCHS,
+        "preview_predicted_x0": preview_predicted_x0,
     }
 
 
@@ -332,7 +325,7 @@ def create_progress_callback_factory(
     steps: Optional[int] = None,
     image_width: Optional[int] = None,
     image_height: Optional[int] = None,
-    preview_predicted_x0: bool = False,
+    preview_predicted_x0: bool = _GENERATION_DEFAULTS["preview_predicted_x0"],
     preview_enabled: bool = True,
     preview_interval: int = 1,
     preview_decoder: str = "matrix",

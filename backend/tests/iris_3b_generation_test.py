@@ -109,7 +109,7 @@ def test_iris_defaults_and_explicit_seed_are_resolved():
 
 
 def test_public_preview_uses_clean_rgb_without_vae():
-    preview = preview_arch_kwargs(SimpleNamespace(current_model_info={"type":"iris_3b"}), None)
+    preview = preview_arch_kwargs(SimpleNamespace(current_model_info={"type":"iris_3b"}), None, preview_predicted_x0=True)
     assert preview['is_minit2i'] and preview['preview_predicted_x0']
     assert preview['minit2i_vae_type']=='none'
 

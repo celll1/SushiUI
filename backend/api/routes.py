@@ -683,7 +683,7 @@ class GenerationParams(BaseModel):
     use_tipo: bool = False  # Enable TIPO prompt upsampling
     tipo_config: Optional[Dict] = None  # TIPO configuration (model, lengths, etc.)
     # Preview mode
-    preview_predicted_x0: bool = False  # Show predicted x0 instead of current latent in preview
+    preview_predicted_x0: bool = GENERATION_DEFAULTS["preview_predicted_x0"]
 
     @field_validator("anima_partition", mode="before")
     @classmethod
@@ -1428,7 +1428,7 @@ async def generate_txt2img(
     spectrum_max_cache: int = Form(GENERATION_DEFAULTS["spectrum_max_cache"]),
     use_tipo: bool = Form(False),
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
-    preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
+    preview_predicted_x0: bool = Form(GENERATION_DEFAULTS["preview_predicted_x0"]),
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     enable_block_swap: bool = Form(False),
     blocks_to_swap: int = Form(20),
@@ -2474,7 +2474,7 @@ async def generate_img2img(
     block_swap_ring_size: int = Form(GENERATION_DEFAULTS["block_swap_ring_size"]),
     use_tipo: bool = Form(False),
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
-    preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
+    preview_predicted_x0: bool = Form(GENERATION_DEFAULTS["preview_predicted_x0"]),
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)
@@ -8019,7 +8019,7 @@ async def generate_inpaint(
     block_swap_ring_size: int = Form(GENERATION_DEFAULTS["block_swap_ring_size"]),
     use_tipo: bool = Form(False),
     tipo_config: str = Form("{}"),  # JSON string of TIPO config
-    preview_predicted_x0: bool = Form(False),  # Show predicted x0 in preview instead of current latent
+    preview_predicted_x0: bool = Form(GENERATION_DEFAULTS["preview_predicted_x0"]),
     preview_decoder: str = Form("matrix"),  # Live-preview decoder for FLUX.2-VAE models: "matrix" | "taef2"
     vision_encoder_path: Optional[str] = Form(GENERATION_DEFAULTS["vision_encoder_path"], description="SD/SDXL: SigLIP2 weights. Iris: compatible local Qwen3-VL directory supplying Vision weights only, retaining the loaded decoder and tokenizer. Iris selection applies to one request and is restored on success, failure or cancellation."),
     vae_path: Optional[str] = Form(GENERATION_DEFAULTS["vae_path"]),  # Per-generation VAE override (dir or standalone VAE)

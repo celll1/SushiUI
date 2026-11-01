@@ -23286,8 +23286,10 @@ components:
           type: boolean
           default: false
           description: Show the predicted x0 (denoised estimate) instead of the current noisy latent in the live preview.
-            Ming defaults to native scheduler predicted clean, displays the first generated Layer frame, and uses bounded
-            native RGBA VAE decoding with a checkerboard JPEG display; final RGBA outputs are unchanged.
+            False previews the current latent; true selects the predicted clean estimate when supplied by the sampler.
+            This choice is respected for all architectures, including Anima. Preview decoding does not feed back into sampling.
+            Ming displays the first generated Layer frame and uses bounded native RGBA VAE decoding with a checkerboard
+            JPEG display in either mode; final RGBA outputs are unchanged.
         preview_decoder:
           type: string
           enum:

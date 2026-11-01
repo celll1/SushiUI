@@ -116,7 +116,7 @@ def test_primary_frame_refuses_incompatible_layout(shape,profile):
 def test_public_factory_uses_native_predicted_clean_and_respects_interval_without_transport(monkeypatch):
     from ming_image_01_pipeline_test import manager,params
     owner,components=manager('generation_edit')
-    kwargs=preview_arch_kwargs(owner,None)
+    kwargs=preview_arch_kwargs(owner,None,preview_predicted_x0=True)
     assert kwargs['preview_predicted_x0'] and callable(kwargs['native_preview_decoder'])
     class WS:
         def __init__(self):self.messages=[]

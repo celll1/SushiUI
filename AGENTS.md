@@ -128,6 +128,15 @@ RGBA image layers, not video; the training registry has 19 handlers.
   Future deletion requires owner authorization and a fresh dry run; preserve
   active artifacts, unmerged worktrees, shared caches and source code. See
   `docs/guides/PROBE_ARTIFACT_LIFECYCLE.md` for the procedure.
+- **Keep recognizable character/work generations out of Git.** Never commit
+  generated media depicting recognizable third-party characters or identifiable
+  existing works, even when generated from text alone or rated general. This
+  includes thumbnails, crops, comparison grids, screenshots, embedded/base64
+  data and decodable latent/tensor equivalents. Keep them in ignored probe
+  output directories; track methods, hashes and aggregate measurements instead.
+  If identification is uncertain, keep the media local. Inspect staged content,
+  not just paths or ignore rules. See `docs/README.md` for the publication rule;
+  it does not restrict the owner's generation or training workflows.
 - **Agent inspection of real dataset images is rating:general only.** Verify
   current DB/API metadata and the exact source path before opening an image for
   an agent-operated acceptance probe or visual inspection. Reject absent or

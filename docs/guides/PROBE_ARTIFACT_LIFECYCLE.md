@@ -10,12 +10,21 @@ The JSON, CSV, lock file and local reports are ignored by `local/*`; never
 force-add them to Git. Only the maintenance tool and shared procedure are
 version-controlled.
 
-The ledger covers probe checkpoints, optimizer/resume state, converted or
-downloaded model copies, temporary reference clones and isolated build output.
+The ledger covers generated samples, debug previews, comparison sheets, latent
+traces, probe checkpoints, optimizer/resume state, converted or downloaded model
+copies, temporary reference clones and isolated build output.
 Register separate artifact roots when their retention needs differ; avoid
 registering an entire worktree or shared cache as disposable output. Shared
 caches and unmerged worktrees remain protected unless the owner separately
 authorizes a specific action.
+
+Generated samples must respect the [documentation publication rules](../README.md#content-rules).
+Recognizable third-party characters or identifiable existing works remain in
+ignored output directories, including their screenshots, crops, grids, embedded
+data and decodable latent/tensor equivalents. Registering an artifact does not
+authorize committing it. Track methods, hashes and aggregate measurements;
+inspect staged content before committing a report. This publication rule also
+applies to text-only generations without a teacher image.
 
 ## Required updates
 

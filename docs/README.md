@@ -56,6 +56,15 @@ roadmap, abandoned alternatives, and chronological work log local.
   Numerical plots without teacher pixels may be tracked. Before committing an
   audit, inspect staged content as well as file paths; ignore rules do not
   remove existing Git objects or local recovery snapshots.
+- Never commit generated media depicting recognizable third-party characters
+  or identifiable existing works, including text-only generations without a
+  teacher image. A general rating does not exempt the output. The rule also
+  covers thumbnails, crops, comparison grids, screenshots, video frames,
+  embedded/base64 data and decodable latent/tensor equivalents. Keep these in
+  ignored local output directories and publish methods, hashes and aggregate
+  measurements instead. If identification is uncertain, keep the media local.
+  Numerical plots must contain no such generated imagery. This is a repository
+  publication boundary, not a filter on the owner's generation or training.
 - Vendored or adapted code must have a verifiable upstream repository, version
   or commit when available, upstream license, modification status, and any
   required notice or license copy recorded in `docs/legal/`.
@@ -74,6 +83,9 @@ Before committing a documentation change:
 4. Check quoted or adapted material against the provenance ledger.
 5. Update `docs/guides/DOC_MAP.md` when a tracked document is added, removed,
    renamed, or changes purpose materially.
+6. Inspect staged media and embedded payloads for teacher reproductions and
+   identifiable character/work generations, including screenshots, grids and
+   reconstructable arrays. Checking extensions or `.gitignore` alone is insufficient.
 
 Measured MOSS optimization and the shared inference sparse implementation are
 indexed in [the performance acceptance](audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)

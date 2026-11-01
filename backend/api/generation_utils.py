@@ -358,6 +358,12 @@ def create_progress_callback_factory(
     Returns:
         プログレスコールバック関数
     """
+    partition_metadata = {}
+
+    def set_anima_partition(value):
+        from copy import deepcopy
+        partition_metadata["anima_partition_actual"] = deepcopy(value)
+
     def should_generate_preview(step: int, total_steps: int) -> bool:
         return preview_enabled and (
             step == -1
@@ -375,7 +381,8 @@ def create_progress_callback_factory(
                 total_steps,
                 phase_label,
                 preview_image=None,
-                cfg_metrics=None
+                cfg_metrics=None,
+                **partition_metadata,
             )
             try:
                 from api.generation_status import update_progress
@@ -454,7 +461,8 @@ def create_progress_callback_factory(
             display_total,
             status_text,
             preview_image=preview_image,
-            cfg_metrics=send_metrics
+            cfg_metrics=send_metrics,
+            **partition_metadata,
         )
 
         # Additive: mirror the same step info into the in-memory polling
@@ -477,6 +485,7 @@ def create_progress_callback_factory(
         and should_generate_preview(step, total_steps)
     )
     progress_callback.wants_cfg_metrics = should_generate_preview
+    progress_callback.set_anima_partition = set_anima_partition
 
     return progress_callback
 

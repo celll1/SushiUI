@@ -55,6 +55,7 @@ import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
 import ImageViewer from "../common/ImageViewer";
+import PartitionImage from "../common/PartitionImage";
 import PostEditControls from "../common/PostEditControls";
 import VideoAccelerationControls from "../common/VideoAccelerationControls";
 import { PostEditState, NEUTRAL_POST_EDIT, buildFilterString } from "@/utils/postEdit";
@@ -5007,7 +5008,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               )}
 
               <div
-                className="w-full aspect-square max-h-[500px] lg:max-h-none bg-gray-800 rounded-lg flex items-center justify-center cursor-pointer"
+                className="relative w-full aspect-square max-h-[500px] lg:max-h-none bg-gray-800 rounded-lg flex items-center justify-center cursor-pointer"
                 onDoubleClick={() => {
                   if (!isGenerating && !isVideo && !isAudio && generatedImage) {
                     setPreviewViewerImage(generatedImage);
@@ -5077,8 +5078,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     )}
                   </div>
                 ) : generatedImage ? (
-                  <div className="max-w-full max-h-full flex flex-col items-center gap-2">
-                    <img
+                  <div className="relative max-w-full max-h-full flex flex-col items-center gap-2">
+                    <PartitionImage
+                      partition={generatedImageParams}
                       src={effectiveGeneratedImage ?? generatedImage}
                       alt="Generated"
                       className="max-w-full max-h-full rounded-lg"
@@ -5104,7 +5106,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                     )}
                   </div>
                 ) : previewImage ? (
-                  <img
+                  <PartitionImage
+                    partition={queueItemBelongsToPanel(currentItem, "outpaint") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.animaPartitionActual : null}
                     src={`data:image/jpeg;base64,${previewImage}`}
                     alt="Preview"
                     className="max-w-full max-h-full rounded-lg opacity-80"
@@ -5250,6 +5253,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       {previewViewerImage && (
         <ImageViewer
           imageUrl={previewViewerImage}
+          partition={generatedImageParams}
           onClose={() => setPreviewViewerImage(null)}
           postEdit={postEdit}
           onPostEditChange={setPostEdit}

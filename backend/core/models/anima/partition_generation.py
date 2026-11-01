@@ -5,6 +5,12 @@ from core.models.components.local_refiner import MODULE_NAME
 from core.training.partition import PartitionBox
 
 
+def report_partition(callback, options):
+    setter = getattr(callback, "set_anima_partition", None)
+    if setter is not None:
+        setter((options or {}).get("anima_partition_actual"))
+
+
 def normalize_partition_config(value):
     from api.param_defaults import GENERATION_DEFAULTS
     from core.inference.qwen_image_21_partition import normalize_partition_config as normalize

@@ -5,6 +5,8 @@ import json
 import queue
 import threading
 
+_UNSET = object()
+
 class ConnectionManager:
     def __init__(self):
         self.active_connections: List[WebSocket] = []
@@ -36,7 +38,7 @@ class ConnectionManager:
         }
         await self.broadcast(json.dumps(data))
 
-    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None):
+    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None, anima_partition_actual=_UNSET):
         """Send progress synchronously from callback thread - uses queue
 
         ``sub_progress`` (0..1) is the fraction of the step CURRENTLY running,
@@ -56,6 +58,8 @@ class ConnectionManager:
             data["cfg_metrics"] = cfg_metrics
         if sub_progress is not None:
             data["sub_progress"] = float(sub_progress)
+        if anima_partition_actual is not _UNSET:
+            data["anima_partition_actual"] = anima_partition_actual
         self.message_queue.put(data)
         self._notify_sender()
 

@@ -33,6 +33,7 @@ import ImageEditor from "../common/ImageEditor";
 import TIPODialog, { TIPOSettings } from "../common/TIPODialog";
 import FloatingGallery from "../common/FloatingGallery";
 import ImageViewer from "../common/ImageViewer";
+import PartitionImage from "../common/PartitionImage";
 import PostEditControls from "../common/PostEditControls";
 import VideoAccelerationControls from "../common/VideoAccelerationControls";
 import { PostEditState, NEUTRAL_POST_EDIT, buildFilterString } from "@/utils/postEdit";
@@ -6607,7 +6608,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 </div>
               )}
               <div
-                className="w-full aspect-square max-h-[500px] lg:max-h-none bg-gray-800 rounded-lg flex items-center justify-center cursor-pointer"
+                className="relative w-full aspect-square max-h-[500px] lg:max-h-none bg-gray-800 rounded-lg flex items-center justify-center cursor-pointer"
                 onDoubleClick={() => {
                   if (!isGenerating && !isVideo && generatedImage) {
                     setPreviewViewerImage(generatedImage);
@@ -6651,7 +6652,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 ) : isVideo ? (
                   <p className="text-gray-500">No video generated yet</p>
                 ) : generatedImage ? (
-                  <img
+                  <PartitionImage
+                    partition={generatedImageParams}
                     src={effectiveGeneratedImage ?? generatedImage}
                     alt="Generated"
                     className="max-w-full max-h-full rounded-lg"
@@ -6671,7 +6673,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                     }}
                   />
                 ) : previewImage ? (
-                  <img
+                  <PartitionImage
+                    partition={queueItemBelongsToPanel(currentItem, "inpaint") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.animaPartitionActual : null}
                     src={`data:image/jpeg;base64,${previewImage}`}
                     alt="Preview"
                     className="max-w-full max-h-full rounded-lg opacity-80"
@@ -6882,6 +6885,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       {previewViewerImage && (
         <ImageViewer
           imageUrl={previewViewerImage}
+          partition={generatedImageParams}
           onClose={() => setPreviewViewerImage(null)}
           postEdit={postEdit}
           onPostEditChange={setPostEdit}

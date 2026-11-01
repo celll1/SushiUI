@@ -619,7 +619,7 @@ def sample_txt2img(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
-    from .partition_generation import generation_model
+    from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
         reference=style_cfg is not None or bool(style_refs))
@@ -854,6 +854,7 @@ def sample_txt2img(
             try:
                 # 0-indexed step. 4th/5th args are cfg_metrics / pred_original_sample,
                 # which the progress_callback factory uses when preview_predicted_x0=True.
+                report_partition(step_callback, spectrum_params)
                 step_callback(i, num_inference_steps, latents, cfg_metrics, pred_x0)
             except Exception as e:
                 print(f"[Anima] step_callback raised: {e}")
@@ -915,7 +916,7 @@ def sample_img2img(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
-    from .partition_generation import generation_model
+    from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
         reference=style_cfg is not None or bool(style_refs))
@@ -1094,6 +1095,7 @@ def sample_img2img(
 
         if step_callback is not None:
             try:
+                report_partition(step_callback, spectrum_params)
                 step_callback(callback_step, callback_total, latents, cfg_metrics, pred_x0)
             except Exception as e:
                 print(f"[Anima] step_callback raised: {e}")
@@ -1158,7 +1160,7 @@ def sample_inpaint(
         reference=style_cfg is not None or bool(style_refs))
     cond_transformer = nag_transformer if nag_transformer is not None else transformer
     uncond_transformer = negpip_uncond_transformer if negpip_uncond_transformer is not None else transformer
-    from .partition_generation import generation_model
+    from .partition_generation import generation_model, report_partition
     partition_options = dict(cancelled=raise_if_cancelled,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
         reference=style_cfg is not None or bool(style_refs))
@@ -1357,6 +1359,7 @@ def sample_inpaint(
 
         if step_callback is not None:
             try:
+                report_partition(step_callback, spectrum_params)
                 step_callback(callback_step, callback_total, latents, cfg_metrics, preview_pred_x0)
             except Exception as e:
                 print(f"[Anima] step_callback raised: {e}")

@@ -7100,6 +7100,11 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         else:
             params.pop("qwen_image_21_partition_actual", None)
 
+        if "anima_partition_actual" in work:
+            params["anima_partition_actual"] = work["anima_partition_actual"]
+        else:
+            params.pop("anima_partition_actual", None)
+
         # BDR Variant B (feather): when boundary relaxation is active AND the
         # paste mode is "feather", erode/feather a thin strip at the rect's
         # generate-adjacent edges so the model's bridged seam rendering survives

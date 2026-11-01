@@ -7,6 +7,83 @@ const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
 
+function partitionFixture() {
+  return {patch_height:8,patch_width:16,regions:[
+    {core:{top:0,left:0,bottom:8,right:8}}, {core:{top:0,left:8,bottom:8,right:16}}]};
+}
+
+test('executed partition geometry validates coverage and draws internal cores without duplicate halo lines', () => {
+  const {animaPartitionLayout,partitionLines,containedImageRect,partitionResultParameters}=load('utils/partitionOverlay.ts');
+  const actual=partitionFixture(),parameters={anima_partition_actual:actual};
+  assert.deepEqual(animaPartitionLayout(JSON.stringify(parameters)),actual);
+  assert.deepEqual(partitionLines(actual),[[8,0,8,8]]);
+  assert.deepEqual(containedImageRect(500,500,400,200),{left:0,top:125,width:500,height:250});
+  assert.deepEqual(containedImageRect(800,400,200,400),{left:300,top:0,width:200,height:400});
+  for(const value of [null,{},'{bad', {mode:'auto',max_target_tokens:64}, {...actual,patch_height:NaN},
+    {...actual,regions:[actual.regions[0],actual.regions[0]]}, {...actual,regions:[actual.regions[0]]}])
+    assert.equal(animaPartitionLayout(value),null);
+  assert.deepEqual(partitionResultParameters({image:{parameters:JSON.stringify(parameters)}}),parameters);
+  assert.deepEqual(partitionResultParameters({image:{parameters:{}}}),{anima_partition_actual:null});
+  const tJunction={patch_height:8,patch_width:16,regions:[actual.regions[0],
+    {core:{top:0,left:8,bottom:4,right:16}}, {core:{top:4,left:8,bottom:8,right:16}}]};
+  assert.deepEqual(partitionLines(animaPartitionLayout(tJunction)),[[8,0,8,8],[8,4,16,4]]);
+});
+
+test('partition toggles synchronize preview and enlarged views and follow contained image geometry', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs');
+  const previous={window:global.window,localStorage:global.localStorage,ResizeObserver:global.ResizeObserver};
+  global.window=new EventTarget();const storage=new Map();
+  global.localStorage={getItem:key=>storage.get(key)??null,setItem:(key,value)=>storage.set(key,value)};
+  global.ResizeObserver=class {observe(){} disconnect(){}};
+  const jsx=(type,props)=>({type,props});
+  const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}
+    if(node&&typeof node==='object'){result.push(node);walk(node.props?.children,result);}return result;};
+  const create=()=>hookHarness(react=>load('components/common/PartitionImage.tsx',{react,
+    'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/partitionOverlay':load('utils/partitionOverlay.ts')}).default);
+  const pane=create(),viewer=create();let loaded=0;
+  const props={src:'fixture://rectangle',partition:partitionFixture(),onLoad:()=>loaded++};
+  const render=h=>walk(h.render(props));
+  const mount=h=>{const nodes=render(h),img=nodes.find(n=>n.type==='img');
+    img.props.ref.current={naturalWidth:400,naturalHeight:200,
+      getBoundingClientRect:()=>({left:10,top:20,width:500,height:500}),
+      parentElement:{getBoundingClientRect:()=>({left:10,top:20}),clientLeft:0,clientTop:0,scrollLeft:0,scrollTop:0}};
+    img.props.onLoad({});};
+  try {
+    mount(pane);mount(viewer);assert.equal(loaded,2);
+    let nodes=render(pane);assert.equal(nodes.find(n=>n.type==='svg').props.style.top,125);
+    assert.equal(nodes.find(n=>n.type==='svg').props.style.height,250);
+    const button=nodes.find(n=>n.type==='button');assert.equal(button.props['aria-pressed'],true);
+    assert.equal(button.props['data-image-viewer-interactive'],'true');
+    button.props.onClick({stopPropagation(){}});
+    for(const h of [pane,viewer]){nodes=render(h);assert(!nodes.some(n=>n.type==='svg'));
+      assert.equal(nodes.find(n=>n.type==='button').props['aria-pressed'],false);}
+    props.partition=null;assert(!render(pane).some(n=>n.type==='button'));
+  } finally {pane.unmount();viewer.unmount();Object.assign(global,previous);}
+});
+
+test('queue progress clears partition geometry between loop items and on explicit full-canvas fallback', () => {
+  const {hookHarness}=require('./test-hook-harness.cjs'),helper=load('utils/generationIdentity.ts');
+  let progress;const jsx=(type,props)=>({type,props});
+  const h=hookHarness(react=>{
+    react.createContext=()=>({Provider:'provider'});
+    return load('contexts/GenerationQueueContext.tsx',{react,'react/jsx-runtime':{jsx,jsxs:jsx},
+      '@/contexts/StartupContext':{useStartup:()=>({modelInfo:queuedIdentityInfo()})},'@/utils/generationIdentity':helper,
+      '@/utils/attentionSettings':{resolveSparseAttention:x=>x??''},
+      '@/utils/websocket':{wsClient:{connect(){},subscribe(callback){progress=callback;},unsubscribe(){}}}}).GenerationQueueProvider;
+  });
+  const value=()=>h.render({children:null}).props.value,oldLog=console.log;console.log=()=>{};
+  try {
+    for(const step of [0,1])value().addToQueue({type:'txt2img',panel:'txt2img',params:{prompt:'fixture'},loopGroupId:'g',loopStepIndex:step});
+    value().startNextInQueue();value();
+    const send=geometry=>{progress(1,2,'step','preview',undefined,undefined,geometry);return value().progressSnapshot;};
+    assert.deepEqual(send(partitionFixture()).animaPartitionActual,partitionFixture());
+    assert.deepEqual(send(undefined).animaPartitionActual,partitionFixture());
+    assert.equal(send(null).animaPartitionActual,null);
+    send(partitionFixture());value().completeCurrentItem();value().startNextInQueue();value();
+    assert.equal(send(undefined).animaPartitionActual,undefined);
+  } finally {h.unmount();console.log=oldLog;}
+});
+
 function loopModel(regions = [{id:'middle', parent:null, down_factor:[2,2]}], extra = {}) {
   return {type:'anima', dit_rewiring_token_stride:16,
     dit_rewiring_spec:{regions, ...extra}};
@@ -1819,20 +1896,21 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
   const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
   const oldConsole=console.error;console.error=()=>{};
   async function scenario(mode) {
-    const helper=load('utils/generationIdentity.ts'),clock=fakeTimeouts(),fresh=deferred(),seen=[],failures=[],completed=[];
+    const helper=load('utils/generationIdentity.ts'),clock=fakeTimeouts(),fresh=deferred(),seen=[],failures=[],completed=[],results=[];
     const info=queuedIdentityInfo(),item={id:'fixture',type:'txt2img',panel:'txt2img',params:{prompt:'fixture'},status:'pending',generationIdentity:helper.captureQueueIdentity({type:'txt2img'},info)};
     if(mode==='geometry')item.loopStepConfig={dimensionMultiples:{width:32,height:32}};
     let claimed=false;
     const queue={queue:[item],currentItem:null,startNextInQueue:()=>claimed?null:(claimed=true,{...item,status:'generating'}),
       failCurrentItem:message=>failures.push(message),publishFailure:failure=>failures.push(failure),completeCurrentItem:()=>completed.push(true),
-      publishCompletedResult(){},appendResult(){},getLoopGroupItems:()=>[]};
+      publishCompletedResult(result){results.push(result);},appendResult(){},getLoopGroupItems:()=>[]};
     const h=hookHarness(react=>load('components/generation/GenerationQueueProcessor.tsx',{react,
       '@/contexts/GenerationQueueContext':{useGenerationQueue:()=>queue,typeToPanel:type=>type},
       '@/contexts/StartupContext':{useStartup:()=>({modelLoaded:true,modelInfo:info,archCapabilities:{},resolveModality:()=>fresh.promise.then(modelInfo=>({fresh:mode!=='stale',modelInfo}))})},
       '@/utils/generationIdentity':helper,'@/utils/generationErrors':load('utils/generationErrors.ts'),
       '@/utils/loopGenerationInheritance':load('utils/loopGenerationInheritance.ts'),'@/utils/videoChain':{},'@/utils/outpaintQueueParams':{},
+      '@/utils/partitionOverlay':load('utils/partitionOverlay.ts'),
       '../common/MiniMaxH3ReferenceSelector':{EMPTY_MINIMAX_H3_REFERENCES:{}},'@/utils/api':{
-        generateTxt2Img:async(params,options)=>{seen.push({params,options});return {image:{filename:'synthetic.png'}};},
+        generateTxt2Img:async(params,options)=>{seen.push({params,options});return {image:{filename:'synthetic.png',parameters:JSON.stringify({anima_partition_actual:partitionFixture()})}};},
         isLatentOnlyResult:()=>false,getResultFilename:()=> 'synthetic.png',getImageResultFiles:()=>[],getResultSeed:()=>1,getResultAncestralSeed:()=>-1,isGenerationStalledError:()=>false,
       }}).default);
     try {
@@ -1844,6 +1922,7 @@ test('root dispatch rechecks identity, handles cancel/removal during preflight a
       if(mode==='success') {
         assert.equal(seen.length,1);assert.deepEqual(seen[0].options.expectedModel,item.generationIdentity);
         assert.equal(completed.length,1);assert.equal(failures.length,0);
+        assert.deepEqual(results[0].params.anima_partition_actual,partitionFixture());
       } else {
         assert.equal(seen.length,0);assert.equal(completed.length,0);
         assert(failures.some(value=>typeof value==='object'&&value.cancelled===['cancel','removed'].includes(mode)));

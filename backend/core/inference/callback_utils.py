@@ -39,4 +39,7 @@ def compose_sampler_callbacks(
             setattr(combined, capability, predicate)
         elif progress_callback is None:
             setattr(combined, capability, lambda _step, _total: False)
+    setter = getattr(progress_callback, "set_anima_partition", None)
+    if setter is not None:
+        combined.set_anima_partition = setter
     return combined

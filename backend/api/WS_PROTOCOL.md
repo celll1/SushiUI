@@ -139,6 +139,7 @@ synchronous `send_progress_sync` path is actually exercised.
 | `progress` | float | `(step / total_steps) * 100`; `0` if `total_steps` is falsy |
 | `message` | string | human-readable status text, e.g. `"Step 3/28"` |
 | `preview_image` | string (optional) | base64-encoded JPEG (quality 75) of a TAESD-decoded latent preview; only present when a preview was generated for this step |
+| `anima_partition_actual` | object or null (optional) | Actual Anima partition geometry, independent of preview/CFG-metric cadence. `patch_height`, `patch_width` and `regions[].core.{top,left,bottom,right}` use patch coordinates. Null clears the previous layout (full-canvas fallback). Absence preserves the layout for the same queue item. Boundaries are display overlays, never part of image pixels or downloads. Completed images retain this object in `parameters`. |
 | `cfg_metrics` | object (optional) | passthrough of whatever `cfg_metrics` dict the sampling loop supplied for this step (shape defined by the caller, e.g. `custom_sampling.py`, not fixed by the WS layer); only present alongside a preview |
 | `sub_progress` | float (optional) | 0..1, the fraction completed of the step *currently running* (`step` still counts completed steps, `progress` is still `step / total_steps`). Emitted from block-level forward hooks (`backend/core/inference/substep_progress.py`) on architectures whose single denoise step takes minutes — MiniMax-H3 only today — and throttled to at most ~8 ticks per step. Absent on every other path |
 

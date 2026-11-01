@@ -21,6 +21,8 @@ info:
 
     WebSocket progress protocol (`/api/v1/ws/progress`) is documented separately in backend/api/WS_PROTOCOL.md.
 
+    Anima progress optionally includes anima_partition_actual (actual core regions in patch coordinates, or null for an unsplit canvas).
+
     '
   version: 1.0.0
   contact:
@@ -22222,7 +22224,9 @@ components:
             encode JSON. Token ceiling and halo use the active target codec's spatial patch grid (2 latent cells per token).
             Off preserves full-frame execution. Each CFG side assembles tile predictions and hidden context before applying
             the optional local refiner with exact receptive-field halos. Full-frame attention equivalence is not implied.
-            Prediction caches, guidance wrappers, reference style and rewired backbones are refused.
+            Auto replans from each loop step canvas. Installed LoRA branches remain active. ControlNet, Reference Guide,
+            prediction caches, guidance wrappers and reference style are refused. Supported rewired topologies account
+            for their alignment and token lifts; other forward wrappers are refused.
           default:
             version: 1
             mode: 'off'

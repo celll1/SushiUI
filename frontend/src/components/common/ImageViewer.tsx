@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Download, SlidersHorizontal } from "lucide-react";
 import { PostEditState, isNeutral, applyPostEdit, buildFilterString, editedFilename } from "@/utils/postEdit";
 import PostEditControls from "./PostEditControls";
+import PartitionImage from "./PartitionImage";
 import { usePostEditPreview } from "@/hooks/usePostEditPreview";
 
 const VIEWER_OPEN_EVENT = "sushiui:image-viewer-open";
@@ -35,6 +36,7 @@ interface ImageViewerProps {
   // A small already-cached image keeps the overlay responsive while the
   // original decodes. Training samples supply this; other callers may omit it.
   previewUrl?: string;
+  partition?: unknown;
   // Defaults to "image" so every existing caller (which omits this prop) keeps
   // today's <img>-only behavior unchanged.
   kind?: "image" | "video" | "audio";
@@ -67,7 +69,7 @@ const isTextEntry = (target: EventTarget | null) =>
   target instanceof HTMLTextAreaElement ||
   (target instanceof HTMLInputElement && target.type !== "range");
 
-export default function ImageViewer({ imageUrl, previewUrl, kind = "image", posterUrl, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
+export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "image", posterUrl, onClose, onNavigate, hasPrev, hasNext, postEdit, onPostEditChange, showDownload = true }: ImageViewerProps) {
   // Post-edit strip is collapsed by default so it never obscures the image;
   // this is purely internal UI state (not one of the optional postEdit props).
   const [postEditExpanded, setPostEditExpanded] = useState(false);
@@ -250,7 +252,8 @@ export default function ImageViewer({ imageUrl, previewUrl, kind = "image", post
             onError={() => setMediaFailed(true)}
           />
         ) : (
-          <img
+          <PartitionImage
+            partition={partition}
             src={effectiveImageUrl ?? imageUrl}
             alt="Full size preview"
             decoding="async"

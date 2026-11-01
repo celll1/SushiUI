@@ -1,5 +1,41 @@
 # Anima partition training and residual U-Net
 
+## Generation auto mode and preview boundaries
+
+`anima_partition.mode=auto` is inherited by loop generation and resolved from
+each step's actual latent canvas. At or below `max_target_tokens` the native
+full-canvas forward is used; above it, halo-expanded, topology-aligned inputs
+must fit the ceiling. Token lifts and parent grids adjust that accounting.
+This is a token limit, not an automatic free-VRAM budget. An impossible halo
+or a plan requiring more than 64 regions fails explicitly.
+
+Installed LoRA branches remain on the same native model during every region
+forward. ControlNet and Reference Guide are not wired into Anima generation;
+partition preflight refuses their decoded inputs. Style Transfer, NAG/negative
+token wrappers and prediction caches are also refused with partition mode
+enabled, including auto mode below its threshold.
+
+Image previews and the full-size viewer offer a shared **Partition lines**
+toggle. Lines describe actual core boundaries, not the halo or the
+settings editor's estimated plan. Live Anima callbacks send the executed
+`anima_partition_actual` geometry independently of preview/CFG-metric cadence;
+null clears full-canvas fallback, and queue ownership prevents reuse across
+loop items. Completed results and gallery images use stored image parameters.
+Malformed or missing execution metadata produces no lines. The overlay follows
+the contained image through resizing/letterboxing and is never baked into saved
+images or downloads. The preference is local to the browser.
+
+Verification uses synthetic CPU Anima/LoRA forwards, callback transport,
+frontend geometry/state tests and an isolated frontend build. A temporary
+synthetic browser fixture exercised the actual preview/viewer components,
+letterboxing, shared toggling and full-canvas clearing; it is not shipped.
+These checks do not establish real-weight generation quality or peak VRAM.
+
+2026-11-01 acceptance: 23 focused CPU tests, 140 frontend contract tests,
+9 Python files compiled and 7 modules imported with CUDA uninitialized.
+Frontend type-check (zero diagnostics) and isolated production build passed;
+normal Next image/hook lint warnings remain visible.
+
 ## Scope
 
 Implement complete-coverage image partition training, a trainable full-canvas

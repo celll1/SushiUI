@@ -321,6 +321,8 @@ class AnimaMixin:
         from core.models.anima.partition_generation import generation_model, normalize_partition_config
         if normalize_partition_config(params.get("anima_partition"))["mode"] == "off":
             return
+        if params.get("controlnet_images"):
+            raise ValidationError("Anima partition generation does not support ControlNet or Reference Guide")
         nag_text = params.get("nag_negative_prompt") or params.get("negative_prompt")
         wrapped = self._anima_negpip_active(params) or (params.get("nag_enable") and nag_text
             and abs(float(params.get("nag_scale", GENERATION_DEFAULTS["nag_scale"]))-1.) > 1e-5)

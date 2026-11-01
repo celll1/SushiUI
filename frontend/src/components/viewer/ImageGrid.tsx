@@ -28,6 +28,7 @@ import { queueStudioTransfer } from "../studio/studioTransfer";
 import { useStartup } from "@/contexts/StartupContext";
 import { mossImageOptionsFromMetadata } from "@/utils/mossImageOptions";
 import ImageViewer from "../common/ImageViewer";
+import PartitionImage from "../common/PartitionImage";
 
 export default function ImageGrid() {
   const router = useRouter();
@@ -2479,7 +2480,7 @@ export default function ImageGrid() {
               })()}
 
               <div
-                className="w-full h-full flex items-center justify-center overflow-hidden"
+                className="relative w-full h-full flex items-center justify-center overflow-hidden"
                 onTouchStart={handleDetailImageTouchStart}
                 onTouchMove={handleDetailImageTouchMove}
                 onTouchEnd={handleDetailImageTouchEnd}
@@ -2522,7 +2523,8 @@ export default function ImageGrid() {
                   // once flatten > 0, usePostEditPreview's own (original-sourced,
                   // 1024px-capped) result takes over so the pixel pass keeps reading
                   // full quality (see selectedImageSrc/selectedPreviewSrc above).
-                  <img
+                  <PartitionImage
+                    partition={selectedImage.parameters}
                     src={postEdit.flatten > 0 ? (effectiveSelectedSrc ?? selectedImageSrc) : (selectedPreviewSrc ?? selectedImageSrc)}
                     alt="Generated"
                     className="max-w-full max-h-full object-contain cursor-pointer"
@@ -2553,6 +2555,7 @@ export default function ImageGrid() {
           {showFullSizeImage && (
             <ImageViewer
               imageUrl={selectedImageSrc ?? `/outputs/${selectedImage.filename}`}
+              partition={selectedImage.parameters}
               onClose={() => setShowFullSizeImage(false)}
               postEdit={postEdit}
               onPostEditChange={setPostEdit}

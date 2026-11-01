@@ -65,9 +65,13 @@ def test_public_sampling_runs_partition_for_each_cfg_side(route, refiner):
     cond = dict(prompt_embeds=torch.randn(1, 3, 12), t5_input_ids=None, t5_attn_mask=None, source_mask=None)
     uncond = dict(cond, prompt_embeds=torch.zeros(1, 3, 12))
     options = dict(anima_partition=settings())
+    reported = []
+    def callback(*args):
+        pass
+    callback.set_anima_partition = lambda value: reported.append(value)
     kwargs = dict(transformer=model, scheduler=AnimaFlowMatchScheduler(), cond_embeds=cond,
         uncond_embeds=uncond, num_inference_steps=2, guidance_scale=3., spectrum_params=options,
-        generator=torch.Generator().manual_seed(7), device="cpu", dtype=torch.float32)
+        generator=torch.Generator().manual_seed(7), device="cpu", dtype=torch.float32, step_callback=callback)
     if route == "txt2img":
         kwargs.update(height=224, width=352)
     else:
@@ -79,6 +83,7 @@ def test_public_sampling_runs_partition_for_each_cfg_side(route, refiner):
     assert len(calls) == 8
     assert options["anima_partition_actual"]["regions"]
     assert all(shape[-1] in (10, 12) for shape, _ in calls)
+    assert len(reported) == 2 and all(value == options["anima_partition_actual"] for value in reported)
 
 
 def test_off_identity_fallback_refusals_and_cancel():
@@ -151,9 +156,95 @@ def test_backend_preflight_refuses_incompatible_paths_before_gpu_staging():
     mixin.anima_components = dict(transformer=tiny())
     mixin._anima_partition_preflight({})
     for extra in (dict(spectrum_enable=True), dict(style_transfer=True),
+                  dict(controlnet_images=[{"is_reference_guide": True}]),
+                  dict(controlnet_images=[{"is_reference_guide": False}]),
                   dict(nag_enable=True, nag_scale=3., negative_prompt="negative"),
                   dict(prompt="(negative: -1)")):
         with pytest.raises(ValidationError):
             mixin._anima_partition_preflight(dict(anima_partition=settings(), **extra))
     source = (Path(__file__).resolve().parents[1]/"core/pipeline_backends/anima.py").read_text(encoding="utf-8")
     assert source.count("self._anima_partition_preflight(params)") == 3
+
+
+def test_auto_replans_for_loop_canvas_and_preserves_installed_lora():
+    from core.adapters.composite import CompositeAdapterLayer
+    from core.adapters.layers import LoRALinearLayer
+    model = tiny().eval()
+    base = model.final_layer.linear
+    branch = LoRALinearLayer(base, rank=2, alpha=2, lora_name="synthetic")
+    torch.nn.init.normal_(branch.lora_up.weight, std=.1)
+    composite = CompositeAdapterLayer.attach(model.final_layer, "linear")
+    composite.add_branch("synthetic", branch, strength=1.)
+    options = dict(anima_partition=dict(mode="auto", max_target_tokens=64, halo_tokens=0))
+    executor = generation_model(model, options)
+    time, text = torch.tensor([.4]), torch.randn(1, 3, 12)
+    for height, width, split in [(16, 16, False), (16, 32, True), (16, 16, False)]:
+        x = torch.randn(1, 4, 1, height, width)
+        baseline = executor(x, time, text, padding_mask=x.new_zeros(1, 1, height, width))
+        assert ("anima_partition_actual" in options) == split
+        if split:
+            actual = options["anima_partition_actual"]
+            assert actual["patch_height"] == 8 and actual["patch_width"] == 16
+            assert actual["largest_input_tokens"] <= 64 and len(actual["regions"]) == 2
+        branch.scale = 0.
+        without = executor(x, time, text, padding_mask=x.new_zeros(1, 1, height, width))
+        branch.scale = 1.
+        assert not torch.equal(baseline, without)
+        assert torch.isfinite(baseline).all()
+        assert model.final_layer.linear is composite
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_outpaint_persists_executed_geometry_and_clears_old_geometry(split):
+    import inspect
+    from PIL import Image
+    from api.param_defaults import OUTPAINT_DEFAULTS
+    from core.pipeline import DiffusionPipelineManager
+    actual = dict(patch_height=2, patch_width=2, regions=[dict(core=dict(top=0, left=0, bottom=2, right=1)),
+        dict(core=dict(top=0, left=1, bottom=2, right=2))])
+    class Harness:
+        is_moss_image_model = is_ming_image_01_model = False
+        def _validate_ming_partition_arch(self, params):
+            pass
+        def generate_inpaint(self, work, canvas, mask, **kwargs):
+            if split:
+                work["anima_partition_actual"] = actual
+            else:
+                work.pop("anima_partition_actual", None)
+            return canvas, 7, 9
+    params = dict(OUTPAINT_DEFAULTS, canvas_width=32, canvas_height=32,
+        place_x=8, place_y=8, place_width=16, place_height=16, mask_blur=0,
+        outpaint_preserve_mode="exact", outpaint_seam_fix=False, anima_partition_actual={"stale": True})
+    image, seed, ancestral_seed = inspect.unwrap(DiffusionPipelineManager.generate_outpaint)(
+        Harness(), params, Image.new("RGB", (16, 16)))
+    assert image.size == (32, 32) and (seed, ancestral_seed) == (7, 9)
+    assert params.get("anima_partition_actual") == (actual if split else None)
+    assert "_outpaint_noise_init" not in params
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_outpaint_persists_executed_geometry_and_clears_old_geometry(split):
+    import inspect
+    from PIL import Image
+    from api.param_defaults import OUTPAINT_DEFAULTS
+    from core.pipeline import DiffusionPipelineManager
+    actual = dict(patch_height=2, patch_width=2, regions=[dict(core=dict(top=0, left=0, bottom=2, right=1)),
+        dict(core=dict(top=0, left=1, bottom=2, right=2))])
+    class Harness:
+        is_moss_image_model = is_ming_image_01_model = False
+        def _validate_ming_partition_arch(self, params):
+            pass
+        def generate_inpaint(self, work, canvas, mask, **kwargs):
+            if split:
+                work["anima_partition_actual"] = actual
+            else:
+                work.pop("anima_partition_actual", None)
+            return canvas, 7, 9
+    params = dict(OUTPAINT_DEFAULTS, canvas_width=32, canvas_height=32,
+        place_x=8, place_y=8, place_width=16, place_height=16, mask_blur=0,
+        outpaint_preserve_mode="exact", outpaint_seam_fix=False, anima_partition_actual={"stale": True})
+    image, seed, ancestral_seed = inspect.unwrap(DiffusionPipelineManager.generate_outpaint)(
+        Harness(), params, Image.new("RGB", (16, 16)))
+    assert image.size == (32, 32) and (seed, ancestral_seed) == (7, 9)
+    assert params.get("anima_partition_actual") == (actual if split else None)
+    assert "_outpaint_noise_init" not in params

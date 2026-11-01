@@ -86,3 +86,24 @@ def test_step_only_callback_declines_preview_diagnostics():
     assert calls == [(1, {"latents": "latents"})]
     assert not callback_requests(callback, "wants_predicted_x0", 1, 4)
     assert not callback_requests(callback, "wants_cfg_metrics", 1, 4)
+
+
+def test_partition_metadata_is_copied_forwarded_and_explicitly_cleared_without_previews():
+    from api.websocket import ConnectionManager
+    from core.models.anima.partition_generation import report_partition
+    manager = ConnectionManager()
+    progress = create_progress_callback_factory(None, manager, is_sdxl=False,
+        is_anima=True, preview_enabled=False)
+    callback = compose_sampler_callbacks(progress, lambda *args: None)
+    actual = dict(patch_width=16, patch_height=8, regions=[dict(core=dict(left=0, right=8, top=0, bottom=8))])
+    report_partition(callback, dict(anima_partition_actual=actual))
+    actual["patch_width"] = 100
+    callback(0, 2, None)
+    message = manager.message_queue.get_nowait()
+    assert message["anima_partition_actual"]["patch_width"] == 16
+    assert "preview_image" not in message and "cfg_metrics" not in message
+    report_partition(callback, {})
+    callback(1, 2, None)
+    assert manager.message_queue.get_nowait()["anima_partition_actual"] is None
+    manager.send_progress_sync(0, 2)
+    assert "anima_partition_actual" not in manager.message_queue.get_nowait()

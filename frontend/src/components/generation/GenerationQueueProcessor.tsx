@@ -14,6 +14,7 @@ import { assertQueuedModelIdentity, assertGenerationRequestCurrent, requestOptio
   generationCancellationVersion, usesInferenceModel, cancelledBeforeDispatch } from "@/utils/generationIdentity";
 import { isGenerationCancelled } from "@/utils/generationErrors";
 import { roundLoopDimension, validateFrozenLoopGeometry } from "@/utils/loopGenerationInheritance";
+import { partitionResultParameters } from "@/utils/partitionOverlay";
 import { QueueItem, typeToPanel, useGenerationQueue } from "@/contexts/GenerationQueueContext";
 import { useStartup } from "@/contexts/StartupContext";
 import { advanceVideoChain } from "@/utils/videoChain";
@@ -403,7 +404,7 @@ export default function GenerationQueueProcessor() {
         url,
         seed,
         ancestralSeed,
-        params: { ...itemParams, seed, ancestral_seed: ancestralSeed ?? -1 },
+        params: { ...itemParams, ...partitionResultParameters(result), seed, ancestral_seed: ancestralSeed ?? -1 },
         warnings: resultWarnings(result),
       });
       appendImageResults(result, url);
@@ -641,6 +642,7 @@ export default function GenerationQueueProcessor() {
             ancestral_seed: ancestralSeed ?? -1,
             width: result.image?.width ?? p.width,
             height: result.image?.height ?? p.height,
+            ...partitionResultParameters(result),
           },
           ephemeral: isLatentOnlyResult(result) || !result.image,
         });
@@ -958,6 +960,7 @@ export default function GenerationQueueProcessor() {
             ancestral_seed: ancestralSeed ?? -1,
             width: result.image?.width ?? params.width,
             height: result.image?.height ?? params.height,
+            ...partitionResultParameters(result),
           },
         });
         appendImageResults(result, imageUrl);

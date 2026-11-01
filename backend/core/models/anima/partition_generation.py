@@ -3,6 +3,7 @@ import torch
 
 from core.models.components.local_refiner import MODULE_NAME
 from core.training.partition import PartitionBox
+from core.inference.partition_conditioning import CanvasGeometry, SpatialCondition
 
 
 def report_partition(callback, options):
@@ -24,7 +25,7 @@ class AnimaPartitionExecutor:
     def __init__(self, model, settings, *, options=None, cancelled=None):
         from .anima_pipeline_ops import _unwrap_transformer
         topology = getattr(model, '_residual_unet_spec', None)
-        if (model is not _unwrap_transformer(model) or topology is not None and not (topology.get('token_lift') or topology.get('parent_grid') or topology.get('preserve_output'))
+        if (model is not _unwrap_transformer(model) or topology is not None and topology.get('method') not in {'residual_delta_unet', 'hybrid_unet_ssdit'}
                 or hasattr(model, "_orig_mod") or model.patch_spatial != 2 or model.patch_temporal != 1):
             raise ValueError("Anima partition generation requires the native forward")
         options = {} if options is None else options
@@ -64,22 +65,21 @@ class AnimaPartitionExecutor:
             return self.model(x, timesteps, context, padding_mask=padding_mask, **kwargs)
         if (ah, aw) != (1, 1) and (getattr(self.model, '_residual_unet_spec', None) or {}).get('token_lift'):
             raise ValueError('Anima lifted partition generation requires one parent-aligned U-Net level')
-        if getattr(self.model, "_style_ctx", None):
-            raise ValueError("Anima partition generation does not support reference-style")
         refiner = getattr(self.model, MODULE_NAME, None)
         output, hidden = torch.empty_like(x), None
         noise = kwargs.pop("alignment_noise", None)
         if any(key.startswith("partition_") or key == "return_refiner_inputs" for key in kwargs):
             raise ValueError("Nested Anima partition generation is unsupported")
+        canvas = CanvasGeometry(h, w)
+        source = SpatialCondition(x, canvas)
         for core, box in zip(plan.cores, plan.inputs, strict=True):
             if self.cancelled is not None:
                 self.cancelled()
-            crop = (..., slice(box.top*2, box.bottom*2), slice(box.left*2, box.right*2))
-            value = self.model(x[crop], timesteps, context,
-                padding_mask=None if padding_mask is None else padding_mask[crop],
+            value = self.model(source.crop(box), timesteps, context,
+                padding_mask=None if padding_mask is None else SpatialCondition(padding_mask, canvas).crop(box),
                 partition_box=PartitionBox(box.top, box.left, box.bottom, box.right),
                 partition_full_latents=x, partition_full_noise=noise,
-                alignment_noise=None if noise is None else noise[crop],
+                alignment_noise=None if noise is None else SpatialCondition(noise, canvas).crop(box),
                 return_refiner_inputs=refiner is not None, **kwargs)
             if refiner is not None:
                 value, features = value
@@ -108,6 +108,37 @@ def generation_model(model, options, *, cancelled=None, wrapped=False, reference
         if options is not None:
             options.pop("anima_partition_actual", None)
         return model
-    if wrapped or reference:
-        raise ValueError("Anima partition generation does not support guidance wrappers or reference-style")
+    if wrapped:
+        raise ValueError("Anima partition generation does not support guidance wrappers")
     return AnimaPartitionExecutor(model, settings, options=options, cancelled=cancelled)
+
+
+def bounded_style_shape(model, options, shape, count):
+    settings = normalize_partition_config((options or {}).get("anima_partition"))
+    if settings["mode"] == "off":
+        return shape
+    from math import lcm
+    from core.models.components.latent_adapter import model_grid_alignment
+    from core.inference.partition_conditioning import bounded_reference_shape
+    ah, aw = model_grid_alignment(model, model.patch_spatial)
+    multiple = 2*lcm(ah, aw)
+    topology = getattr(model, "_residual_unet_spec", None) or {}
+    parent = topology.get("parent_grid")
+    lift = parent["target_stride"]/parent["source_stride"] if parent else 2 if topology.get("token_lift") else 1
+    return bounded_reference_shape(shape, settings["max_target_tokens"]//count,
+        patch=2/lift, multiple=multiple)
+
+
+def bounded_style_inputs(model, options, config, clean, noise, references):
+    if config is None and not references:
+        return config, clean, noise, references
+    from core.inference.partition_conditioning import resize_reference
+    count = len(references) if references else 1
+    def bound(c, n):
+        shape = bounded_style_shape(model, options, c.shape[-2:], count)
+        return resize_reference(c, shape), resize_reference(n, shape)
+    if references:
+        references = [(cfg, *bound(c, n)) for cfg, c, n in references]
+    elif clean is not None:
+        clean, noise = bound(clean, noise)
+    return config, clean, noise, references

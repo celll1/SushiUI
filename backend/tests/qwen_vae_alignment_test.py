@@ -181,7 +181,7 @@ def test_gaussian_training_uses_same_noise_for_guidance_and_partition_global(par
     assert m.vae_latent_bridge.output.projection.weight.grad.abs().sum()>0
 
 
-def test_gaussian_pipeline_cfg_style_and_guide_keep_their_noise(monkeypatch):
+def test_gaussian_pipeline_cfg_style_and_guide_keep_their_noise(monkeypatch,partition=False):
     from PIL import Image
     from diffusers import AutoencoderKL,FlowMatchEulerDiscreteScheduler
     from core.models.qwen_image_21.vendor.pipeline import QwenImage21Pipeline
@@ -206,21 +206,41 @@ def test_gaussian_pipeline_cfg_style_and_guide_keep_their_noise(monkeypatch):
     monkeypatch.setattr(pipe,"prepare_latents",lambda *args:(initial.clone(),None))
     auxiliary=[]
     def aux(*args):
-        noise=torch.full_like(initial,float(len(auxiliary)+1))
+        count=(args[3]//pipe.vae_scale_factor)*(args[4]//pipe.vae_scale_factor)
+        noise=initial.new_full((1,count,initial.shape[-1]),float(len(auxiliary)+1))
         auxiliary.append(noise)
         return torch.zeros_like(noise),noise
     monkeypatch.setattr(pipe,"_prepare_auxiliary_latent",aux)
     image=Image.new("RGBA",(16,16),(80,140,40,255))
+    extra={}
+    if partition:
+        from core.inference.qwen_image_21_partition import PartitionExecutor,resolve_partition_plan
+        plan=resolve_partition_plan(dict(mode="manual",halo_tokens=0,
+            layout=dict(axis="x",ratio=.5,first=None,second=None)),8,8)
+        extra["partition_executor"]=PartitionExecutor(m,plan,use_cache=False,reference_token_budget=16)
     result=pipe(prompt_embeds=features,negative_prompt="",true_cfg_scale=2.,width=256,height=256,
         num_inference_steps=3,output_type="latent",use_kv_cache=False,
-        reference_guides=[{"image":image,"strength":.5}],style_transfers=[{"image":image,"ref_k_strength":.7}])
-    assert torch.isfinite(result.images).all() and len(seen)==9
+        reference_guides=[{"image":image,"strength":.5}],style_transfers=[{"image":image,"ref_k_strength":.7}],**extra)
+    assert torch.isfinite(result.images).all() and len(seen)==(15 if partition else 9)
     expected=initial
     for step in range(3):
-        assert torch.equal(seen[3*step],auxiliary[1])
-        torch.testing.assert_close(seen[3*step+1],expected)
-        torch.testing.assert_close(seen[3*step+2],expected)
+        stride=5 if partition else 3
+        assert torch.equal(seen[stride*step],auxiliary[1])
+        if partition:
+            assert auxiliary[1].shape[1]<=16
+            for branch in range(2):
+                for index,box in enumerate(extra["partition_executor"].plan.inputs):
+                    cropped=expected.reshape(1,8,8,-1)[:,box.top:box.bottom,box.left:box.right].reshape(1,box.tokens,-1)
+                    torch.testing.assert_close(seen[stride*step+1+branch*2+index],cropped)
+        else:
+            torch.testing.assert_close(seen[3*step+1],expected)
+            torch.testing.assert_close(seen[3*step+2],expected)
         expected=.5*expected+.5*auxiliary[0]
+    if partition:extra["partition_executor"].close()
+
+
+def test_partition_gaussian_pipeline_style_guide_and_cfg(monkeypatch):
+    test_gaussian_pipeline_cfg_style_and_guide_keep_their_noise(monkeypatch,partition=True)
 
 
 def test_gaussian_artifact_preserves_frozen_coefficients_in_bf16(tmp_path):

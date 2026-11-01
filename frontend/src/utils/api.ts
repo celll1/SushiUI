@@ -479,6 +479,8 @@ export interface PortableTextEncoderReference {
 }
 
 export interface ModelInfo {
+  partition_pixel_stride?: number;
+  partition_conditioning?: { supported: boolean; controlnet: boolean; reference_guide: boolean; style_transfer: boolean };
   text_encoder_reference?: PortableTextEncoderReference | null;
   text_encoder_file?: string | null;
   generation_dimension_multiples?: { width: number; height: number };
@@ -803,6 +805,7 @@ export interface GenerationParams {
   moss_image_options?: Partial<MossImageOptions>;
   ming_image_01_partition?: QwenPartitionConfig | null;
   anima_partition?: QwenPartitionConfig | null;
+  sd_partition?: QwenPartitionConfig | null;
   qwen_image_21_partition?: QwenPartitionConfig | null;
   sampler?: string;
   schedule_type?: string;

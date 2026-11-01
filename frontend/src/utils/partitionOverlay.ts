@@ -19,10 +19,27 @@ function object(value: unknown): Record<string, unknown> | null {
     ? value as Record<string, unknown> : null;
 }
 
+export function imagePartitionMode(parameters: unknown, architecture?: string, defaults?: unknown): string {
+  const key = architecture === "sd15" || architecture === "sdxl" ? "sd_partition"
+    : architecture === "anima" ? "anima_partition" : architecture === "qwen_image_21" ? "qwen_image_21_partition"
+    : architecture === "ming_image_01" ? "ming_image_01_partition" : undefined;
+  if (!key) return "off";
+  return String(object(object(parameters)?.[key] ?? object(defaults)?.[key])?.mode ?? "off");
+}
+
+export function unavailablePartitionConditions(entries: Array<{is_style_transfer?: boolean; is_reference_guide?: boolean; is_lllite?: boolean}>,
+  capabilities: {controlnet: boolean; reference_guide: boolean; style_transfer: boolean}) {
+  return [...new Set(entries.map<keyof typeof capabilities | 'lllite'>(entry => entry.is_style_transfer ? "style_transfer" : entry.is_reference_guide ? "reference_guide" : entry.is_lllite ? 'lllite' : "controlnet")
+    .filter(key => key === 'lllite' || !capabilities[key]))];
+}
+
 /** Accept executed metadata only; the auto configuration is not a layout. */
 export function animaPartitionLayout(value: unknown): AnimaPartitionLayout | null {
   let data = object(value);
-  if (data && "anima_partition_actual" in data) data = object(data.anima_partition_actual);
+  if (data) {
+    const key = ["partition_actual", "anima_partition_actual", "sd_partition_actual", "qwen_image_21_partition_actual", "ming_image_01_partition_actual"].find(key => key in data!);
+    if (key) data = object(data[key]);
+  }
   if (!data) return null;
   const height = data.patch_height as number;
   const width = data.patch_width as number;
@@ -45,7 +62,9 @@ export function animaPartitionLayout(value: unknown): AnimaPartitionLayout | nul
 export function partitionResultParameters(result: { image?: { parameters?: unknown } }): Record<string, unknown> {
   const parameters = object(result.image?.parameters);
   // Clear inherited execution metadata when this result used the full canvas.
-  return { anima_partition_actual: parameters?.anima_partition_actual ?? null };
+  const keys = ["anima_partition_actual", "sd_partition_actual", "qwen_image_21_partition_actual", "ming_image_01_partition_actual"];
+  const metadata = Object.fromEntries(keys.map(key => [key, parameters?.[key] ?? null]));
+  return { ...metadata, partition_actual: parameters?.partition_actual ?? keys.map(key => parameters?.[key]).find(value => value != null) ?? null };
 }
 
 export function partitionLines(layout: AnimaPartitionLayout): Array<[number, number, number, number]> {

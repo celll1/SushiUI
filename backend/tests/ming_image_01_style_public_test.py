@@ -27,13 +27,15 @@ def decode(entries):
 
 
 @pytest.mark.parametrize('task',['txt2img','img2img','inpaint','outpaint'])
-def test_design_public_style_and_guide_all_image_paths_preserve_native_rgba(task):
+@pytest.mark.parametrize('partition',[False,True])
+def test_design_public_style_and_guide_all_image_paths_preserve_native_rgba(task,partition):
     torch.manual_seed(67);value,components=manager('generation_edit')
     entries=[transport(),{**transport(190),'style_combine_mode':'common_concept'}]
     entries[0]['style_combine_mode']='common_concept'
     guide={**transport(90),'model_path':'__reference_guide__','is_style_transfer':False,
            'is_reference_guide':True,'strength':.2,'start_step':0,'end_step':1000}
     inputs=decode([*entries,guide]);traces=[];request=params(width=64,height=64,steps=2,cfg_scale=2.,**inputs)
+    if partition:request['ming_image_01_partition']=dict(mode='auto',max_target_tokens=8,halo_tokens=0)
     image=Image.new('RGBA',(64,64),(60,80,100,140));mask=Image.new('L',(64,64),0);mask.paste(255,(32,0,64,64))
     def run(request,trace):
         callback=lambda i,t,x:trace.append(x.clone())
@@ -56,10 +58,12 @@ def test_design_public_style_and_guide_all_image_paths_preserve_native_rgba(task
 
 
 @pytest.mark.parametrize('combine',['stack','common_concept'])
-def test_layer_public_multi_style_keeps_auxiliary_and_ordered_output_roles(combine):
+@pytest.mark.parametrize('partition',[False,True])
+def test_layer_public_multi_style_keeps_auxiliary_and_ordered_output_roles(combine,partition):
     value,components=manager('layer_decompose')
     entries=[{**transport(),'style_combine_mode':combine},transport(200)]
     request=params(width=64,height=64,steps=2,cfg_scale=2.,ming_image_01_layers=2,**decode(entries))
+    if partition:request['ming_image_01_partition']=dict(mode='auto',max_target_tokens=32,halo_tokens=0)
     traces=[];result,_,_=value.generate_img2img(request,Image.new('RGBA',(64,64),(70,90,40,150)),step_callback=lambda i,t,x:traces.append(x.clone()))
     assert result.groups[0].roles==['auxiliary_canvas','layer_1','layer_2']
     assert all(image.mode=='RGBA' for image in result.groups[0].values)
@@ -67,7 +71,7 @@ def test_layer_public_multi_style_keeps_auxiliary_and_ordered_output_roles(combi
     cpu_only(components)
 
 
-@pytest.mark.parametrize('fault',['missing','bad_image','controlnet','ambiguous','combine','partition','attention','guidance','offset','release','nan'])
+@pytest.mark.parametrize('fault',['missing','bad_image','controlnet','ambiguous','combine','attention','guidance','offset','release','nan'])
 def test_public_style_faults_refuse_before_residency_and_next_request_recovers(monkeypatch,fault):
     value,components=manager('generation_edit');inputs=decode([transport()])
     if fault=='missing':inputs['style_transfers']=[];inputs['style_transfer']=None
@@ -75,7 +79,6 @@ def test_public_style_faults_refuse_before_residency_and_next_request_recovers(m
     elif fault=='controlnet':inputs['controlnets']=[{'model_path':'actual-controlnet'}]
     elif fault=='ambiguous':inputs['controlnets'][0]['is_reference_guide']=True
     elif fault=='combine':inputs['style_combine_mode']='bad'
-    elif fault=='partition':inputs['ming_image_01_partition']={'mode':'auto','max_target_tokens':8,'halo_tokens':0}
     elif fault=='attention':inputs['attention_type']='flash'
     elif fault=='guidance':inputs['style_transfers'][0]['style_guidance_scale']=1
     elif fault=='offset':inputs['style_transfers'][0]['rope_offset']=2
@@ -116,5 +119,5 @@ def test_defaults_routes_spec_and_frontend_static_contract():
     assert 'value={cn.style_blocks ?? ""}' in selector
     assert 'disabled={disabled || !generationDefaults?.style_transfer}' in selector
     assert 'const mossNativeConditioning = modelInfo?.type === "moss_image"' in selector
-    assert 'disabled={disabled || mingNativeConditioning || !generationDefaults?.style_transfer}' in selector
+    assert 'unavailablePartitionConditions' in selector and 'Unavailable with current partitions:' in selector
     assert 'style_transfer?: Pick<ControlNetConfig' in (root/'frontend/src/utils/api.ts').read_text(encoding='utf-8')

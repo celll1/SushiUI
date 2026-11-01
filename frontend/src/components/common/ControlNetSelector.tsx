@@ -25,6 +25,7 @@ import RangeSlider from "./RangeSlider";
 import { saveTempImage, loadTempImage, deleteTempImageRef } from "@/utils/tempImageStorage";
 import { useStartup } from "@/contexts/StartupContext";
 import { createControlNetItem } from "@/utils/controlNetDefaults";
+import { imagePartitionMode, unavailablePartitionConditions } from "@/utils/partitionOverlay";
 
 export type { ControlNetConfig } from "@/utils/api";
 
@@ -32,6 +33,7 @@ interface ControlNetSelectorProps {
   value: ControlNetConfig[];
   onChange: (controlnets: ControlNetConfig[]) => void;
   disabled?: boolean;
+  partitionParams?: unknown;
   inputImagePreview?: string | null;  // For img2img/inpaint: input image to copy
   hideImageInput?: boolean;  // Hide image input UI (for loop generation)
   imageInputOverride?: React.ReactNode;  // Custom content to show above image input
@@ -164,12 +166,18 @@ function ControlNetLayerWeights({ controlnetPath, weights, onChange, disabled, l
   );
 }
 
-export default function ControlNetSelector({ value, onChange, disabled, storageKey, inputImagePreview, hideImageInput, imageInputOverride }: ControlNetSelectorPropsWithStorage) {
+export default function ControlNetSelector({ value, onChange, disabled, partitionParams, storageKey, inputImagePreview, hideImageInput, imageInputOverride }: ControlNetSelectorPropsWithStorage) {
   const { isBackendReady, modelLoaded, modelInfo, generationDefaults } = useStartup();
   const qwenImage21NativeConditioning = modelInfo?.type === "qwen_image_21";
   const irisNativeConditioning = modelInfo?.type === "iris_3b";
   const mossNativeConditioning = modelInfo?.type === "moss_image";
   const mingNativeConditioning = modelInfo?.type === "ming_image_01";
+  const animaNativeConditioning = modelInfo?.type === "anima";
+  const partition = imagePartitionMode(partitionParams, modelInfo?.type, generationDefaults?.txt2img) !== "off";
+  const partitionCapabilities = modelInfo?.partition_conditioning;
+  const unavailable = partition && partitionCapabilities ? unavailablePartitionConditions(value, partitionCapabilities) : [];
+  const featureUnavailable = (feature: "controlnet" | "reference_guide" | "style_transfer") =>
+    partition && partitionCapabilities !== undefined && !partitionCapabilities[feature];
   const conditionalStyleOnly = mingNativeConditioning || irisNativeConditioning;
   const [availableControlNets, setAvailableControlNets] = useState<Array<{ path: string; name: string }>>([]);
   const [editingImageIndex, setEditingImageIndex] = useState<number | null>(null);
@@ -677,7 +685,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
         }
       >
       <div className="space-y-4">
-        {availableControlNets.length === 0 && !mingNativeConditioning && (
+        {availableControlNets.length === 0 && !mingNativeConditioning && !animaNativeConditioning && !qwenImage21NativeConditioning && (
           <div className="text-sm text-gray-400 p-2">
             No ControlNet models found in the controlnet directory.
           </div>
@@ -921,7 +929,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
 
                 <Slider
                   label={cn.is_style_transfer ? "Style Strength" : "Strength"}
-                  min={cn.is_reference_guide && !mingNativeConditioning && !mossNativeConditioning ? -2 : 0}
+                  min={cn.is_reference_guide && !mingNativeConditioning && !mossNativeConditioning && !animaNativeConditioning && !qwenImage21NativeConditioning && !irisNativeConditioning ? -2 : 0}
                   max={2}
                   step={0.05}
                   value={cn.strength}
@@ -1038,7 +1046,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
                       )}
                       <p className="text-xs text-gray-400 mt-1">
                         {conditionalStyleOnly ? `${irisNativeConditioning ? "Iris" : "Ming"} uses conditional-branch style injection; independent Style Guidance is unavailable.` : "Adds an extra guidance pass that strengthens style independently of the CFG scale (0 = off, classic behavior)."}
-                        Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content.
+                        {!conditionalStyleOnly && " Useful when CFG is low or the style looks weak. Higher values increase style strength; very high values may erode content."}
                       </p>
                     </div>
                   </>
@@ -1272,7 +1280,10 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
         {mingNativeConditioning && <p className="text-xs text-amber-300">
           Ming Reference Guide blends native RGBA target latents. Style Transfer
           captures target K/V with normal attention; Layer frame zero is excluded
-          from direct style statistics. Partition mode cannot use either option.
+          from direct style statistics. Reference Guide applies once to the assembled target after each step.
+        </p>}
+        {animaNativeConditioning && <p className="text-xs text-amber-300">
+          Anima Reference Guide applies once after each assembled step. Learned ControlNet weights are unavailable for this architecture.
         </p>}
         {irisNativeConditioning && <p className="text-xs text-amber-300">
           Iris transfers style from RGB references in its main attention blocks.
@@ -1280,11 +1291,15 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           Reference Guide blends ordered RGB trajectories after each step without extra model passes and disables Spectrum/FBCache. Independent Style Guidance and nonzero reference RoPE offsets are unavailable.
         </p>}
         {/* Add ControlNet / Reference Guide Buttons */}
+        {unavailable.length > 0 && <p role="alert" className="text-xs text-red-400">
+          Unavailable with current partitions: {unavailable.map(key => ({controlnet: "ControlNet", reference_guide: "Reference Guide", style_transfer: "Style Transfer", lllite: "ControlNet-LLLite"}[key])).join(", ")}.
+          Remove these entries or turn partitions off.
+        </p>}
         <div className="flex gap-2">
-          {!qwenImage21NativeConditioning && !mingNativeConditioning && (
+          {!qwenImage21NativeConditioning && !mingNativeConditioning && !animaNativeConditioning && (
             <Button
               onClick={addControlNet}
-              disabled={disabled || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}
+              disabled={disabled || featureUnavailable("controlnet") || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}
               variant="secondary"
               className="flex-1"
             >
@@ -1293,7 +1308,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           )}
           <Button
             onClick={addReferenceGuide}
-            disabled={disabled || !generationDefaults?.reference_guide}
+            disabled={disabled || featureUnavailable("reference_guide") || !generationDefaults?.reference_guide}
             variant="secondary"
             className="flex-1"
           >
@@ -1301,7 +1316,7 @@ export default function ControlNetSelector({ value, onChange, disabled, storageK
           </Button>
           <Button
             onClick={addStyleTransfer}
-            disabled={disabled || !generationDefaults?.style_transfer}
+            disabled={disabled || featureUnavailable("style_transfer") || !generationDefaults?.style_transfer}
             variant="secondary"
             className="flex-1"
           >

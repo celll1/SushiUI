@@ -135,7 +135,7 @@ def test_decorator_removes_hooks_after_failure_and_native_noop():
 @pytest.mark.parametrize("mode",["txt2img","img2img","inpaint"])
 @pytest.mark.parametrize("gaussian",[False,True])
 @pytest.mark.parametrize("sampler",["EulerDiscreteScheduler","EulerAncestralDiscreteScheduler"])
-def test_public_sampling_loops_use_external_channels_and_native_codec_grid(arch,mode,gaussian,sampler,feature="base"):
+def test_public_sampling_loops_use_external_channels_and_native_codec_grid(arch,mode,gaussian,sampler,feature="base",partition=False):
     import numpy as np
     from PIL import Image
     import diffusers
@@ -172,18 +172,36 @@ def test_public_sampling_loops_use_external_channels_and_native_codec_grid(arch,
     if mode=="inpaint":
         kwargs["mask_image"]=Image.new("L",(192,128),255)
         if gaussian:kwargs["mask_image"].paste(0,(0,0,96,128))
-    if feature in ("style","multi_style"):
+    if partition:
+        kwargs["sd_partition"]=dict(mode="manual",halo_tokens=0,max_target_tokens=128,
+            layout=dict(axis="x",ratio=.5,first=None,second=None))
+    if feature in ("style","multi_style","style_control","multi_style_control"):
+        if partition:
+            from core.inference.attention_processors import set_attention_processor
+            set_attention_processor(model)
         from core.inference.reference_style import StyleTransferConfig
         refs=[(StyleTransferConfig(block_range=(0,100)),torch.randn(1,new,8,12),
-            torch.randn(1,new,8,12)) for _ in range(2 if feature=="multi_style" else 1)]
-        if feature=="style":
+            torch.randn(1,new,8,12)) for _ in range(2 if feature.startswith("multi_style") else 1)]
+        if feature in ("style","style_control"):
             kwargs.update(style_cfg=refs[0][0],style_ref_x0=refs[0][1],style_eps_ref=refs[0][2])
         else:kwargs["style_refs"]=refs
     elif feature=="nag":
         kwargs.update(nag_enable=True,nag_negative_prompt_embeds=torch.randn_like(kwargs["prompt_embeds"]))
     elif feature=="guide":
         kwargs["ref_guide_configs"]=[dict(image=Image.new("RGB",(192,128),"blue"),strength=.3)]
-    elif feature=="outpaint":
+    if feature in ("control","style_control","multi_style_control"):
+        from diffusers import ControlNetModel
+        pipeline.controlnet=ControlNetModel.from_unet(model,conditioning_embedding_out_channels=(4,4,4,4))
+        kwargs.update(controlnet_images=[Image.new("RGB",(192,128),"blue")],controlnet_conditioning_scale=[.5],
+            control_guidance_start=[0.],control_guidance_end=[1.])
+        control_modes=[]
+        def observe_control(module,args,values):
+            assert args[0].shape[0]==1
+            context=getattr(next(iter(model.attn_processors.values())),"_style_ctx",None)
+            control_modes.append(None if context is None else context.mode)
+        if feature.endswith("_control"):
+            pipeline.controlnet.register_forward_pre_hook(observe_control,with_kwargs=True)
+    if feature=="outpaint":
         kwargs.update(outpaint_noise_init=True,num_inference_steps=4,outpaint_resample_count=2,
             outpaint_jump_length=1,outpaint_reference_strength=.5)
     function={"txt2img":sampling.custom_sampling_loop,"img2img":sampling.custom_img2img_sampling_loop,
@@ -198,6 +216,8 @@ def test_public_sampling_loops_use_external_channels_and_native_codec_grid(arch,
     assert observed and all(shape==(1,new,8,12) for shape in observed)
     assert not model._forward_pre_hooks and not model._forward_hooks
     assert not hasattr(model,"_sushi_sd_noise_session")
+    if feature.endswith("_control"):
+        assert "inject" in control_modes and None in control_modes
 
 
     assert not torch.cuda.is_initialized()
@@ -211,6 +231,15 @@ def test_public_sampling_loops_use_external_channels_and_native_codec_grid(arch,
         function(**kwargs)
     assert not model._forward_pre_hooks and not model._forward_hooks
     assert not hasattr(model,"_sushi_sd_noise_session")
+
+
+@pytest.mark.parametrize("arch",["sd15","sdxl"])
+@pytest.mark.parametrize("mode",["txt2img","img2img","inpaint"])
+@pytest.mark.parametrize("gaussian",[False,True])
+@pytest.mark.parametrize("feature",["base","style","multi_style","guide","control","style_control","multi_style_control"])
+def test_partition_public_sampling_codec_conditions_and_cancellation(arch,mode,gaussian,feature):
+    test_public_sampling_loops_use_external_channels_and_native_codec_grid(
+        arch,mode,gaussian,"EulerDiscreteScheduler",feature=feature,partition=True)
 
 
 @pytest.mark.parametrize("arch",["sd15","sdxl"])

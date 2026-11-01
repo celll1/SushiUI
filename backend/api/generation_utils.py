@@ -358,10 +358,15 @@ def create_progress_callback_factory(
     Returns:
         プログレスコールバック関数
     """
-    partition_metadata = {}
+    partition_metadata = {"partition_actual": None, "anima_partition_actual": None}
+
+    def set_partition(value):
+        from copy import deepcopy
+        partition_metadata["partition_actual"] = deepcopy(value)
 
     def set_anima_partition(value):
         from copy import deepcopy
+        set_partition(value)
         partition_metadata["anima_partition_actual"] = deepcopy(value)
 
     def should_generate_preview(step: int, total_steps: int) -> bool:
@@ -486,6 +491,7 @@ def create_progress_callback_factory(
     )
     progress_callback.wants_cfg_metrics = should_generate_preview
     progress_callback.set_anima_partition = set_anima_partition
+    progress_callback.set_partition = set_partition
 
     return progress_callback
 

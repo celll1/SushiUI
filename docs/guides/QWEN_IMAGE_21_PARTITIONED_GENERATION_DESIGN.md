@@ -341,6 +341,13 @@ attention, and a learned summary does not restore it. Global adapter training
 quality and benefits for new layouts require measured generated samples.
 
 
+## Conditioning composition
+
+Reference Guide and whole-reference Style Transfer compose with partitioned
+generation. The shared [conditioning guide](PARTITION_CONDITIONING.md) describes
+accepted-step blending, reference-bank budgets, cache behavior and executed
+preview overlays across SD, Anima, Qwen and Ming.
+
 ## Distribution and halo guidance
 
 New LoRA and full-FT checkpoints with a global adapter record

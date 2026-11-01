@@ -319,10 +319,18 @@ class AnimaMixin:
         from api.param_defaults import GENERATION_DEFAULTS
         from api.error_handlers import ValidationError
         from core.models.anima.partition_generation import generation_model, normalize_partition_config
+        from core.inference.partition_conditioning import normalize_reference_guides
+        conditions = params.get("controlnet_images") or []
+        if any(not isinstance(entry, dict) or not entry.get("is_reference_guide") for entry in conditions):
+            raise ValidationError("Anima generation has no compatible learned ControlNet module; use Reference Guide")
+        try:
+            normalize_reference_guides(conditions)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if conditions and any(params.get(key) for key in ("spectrum_enable", "fbcache_enable")):
+            raise ValidationError("Anima Reference Guide does not support prediction caches")
         if normalize_partition_config(params.get("anima_partition"))["mode"] == "off":
             return
-        if params.get("controlnet_images"):
-            raise ValidationError("Anima partition generation does not support ControlNet or Reference Guide")
         nag_text = params.get("nag_negative_prompt") or params.get("negative_prompt")
         wrapped = self._anima_negpip_active(params) or (params.get("nag_enable") and nag_text
             and abs(float(params.get("nag_scale", GENERATION_DEFAULTS["nag_scale"]))-1.) > 1e-5)
@@ -332,6 +340,22 @@ class AnimaMixin:
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
 
+    def _anima_prepare_reference_guides(self, params, width, height, device, seed, keep_vae):
+        entries = params.get("controlnet_images") or []
+        if not entries:
+            return []
+        from core.models.anima.reference_guide import prepare_guides
+        from core.inference.cancellation import raise_if_cancelled
+        from core.keep_hot import discard_resident
+        self._anima_move("vae", device)
+        try:
+            return prepare_guides(self.anima_components["vae"], entries, width=width, height=height,
+                device=device, dtype=torch.bfloat16, seed=seed, cancelled=raise_if_cancelled)
+        finally:
+            if not keep_vae:
+                self._anima_move("vae", "cpu")
+                discard_resident(self, "vae")
+
     def _anima_rewiring_metadata(self, params, transformer, height, width):
         from api.error_handlers import ValidationError
         from core.inference.fbcache import fbcache_active
@@ -340,8 +364,6 @@ class AnimaMixin:
         if topology is None:
             params.pop("dit_rewiring_actual", None)
             return
-        if params.get("style_transfer") or params.get("style_transfers"):
-            raise ValidationError("Residual U-Net generation does not support style injection")
         if fbcache_active(params):
             raise ValidationError("Anima residual U-Net generation does not support FBCache")
         from core.models.anima.vae_alignment import generation_token_stride
@@ -857,6 +879,13 @@ class AnimaMixin:
         style_combine_mode)``.
         """
         style_list = params.get("style_transfers")
+        if style_list or params.get("style_transfer"):
+            from core.models.anima.partition_generation import bounded_style_shape
+            from core.models.anima.vae_alignment import latent_geometry
+            model = self.anima_components["transformer"]
+            scale, _ = latent_geometry(model)
+            h, w = bounded_style_shape(model, params, (height//scale, width//scale), len(style_list) if style_list else 1)
+            height, width = h*scale, w*scale
         if style_list and len(style_list) > 1:
             seed = params.get("seed", -1)
             combine_mode = str(params.get("style_combine_mode", "stack") or "stack")
@@ -977,6 +1006,7 @@ class AnimaMixin:
             )
 
             # Stage 2: denoising
+            reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
             if is_resident(self, "transformer", _kh_model_key):
                 transformer = self.anima_components["transformer"]
                 self._anima_offloader = None
@@ -1046,6 +1076,7 @@ class AnimaMixin:
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
+                    reference_guides=reference_guides,
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )
@@ -1252,6 +1283,7 @@ class AnimaMixin:
             )
 
             # Denoise
+            reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
             if is_resident(self, "transformer", _kh_model_key):
                 transformer = self.anima_components["transformer"]
                 self._anima_offloader = None
@@ -1319,6 +1351,7 @@ class AnimaMixin:
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
+                    reference_guides=reference_guides,
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )
@@ -1534,6 +1567,7 @@ class AnimaMixin:
             )
 
             # Denoise
+            reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
             if is_resident(self, "transformer", _kh_model_key):
                 transformer = self.anima_components["transformer"]
                 self._anima_offloader = None
@@ -1601,6 +1635,7 @@ class AnimaMixin:
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
+                    reference_guides=reference_guides,
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )

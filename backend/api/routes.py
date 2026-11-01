@@ -601,6 +601,7 @@ class GenerationParams(BaseModel):
     moss_image_options: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["moss_image_options"]
     ming_image_01_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["ming_image_01_partition"]
     anima_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["anima_partition"]
+    sd_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["sd_partition"]
     qwen_image_21_partition: Optional[Dict[str, Any]] = GENERATION_DEFAULTS["qwen_image_21_partition"]
     sampler: str = "euler"
     schedule_type: str = "uniform"
@@ -691,6 +692,12 @@ class GenerationParams(BaseModel):
         from core.models.anima.partition_generation import normalize_partition_config
         return normalize_partition_config(value)
 
+    @field_validator("sd_partition", mode="before")
+    @classmethod
+    def _sd_partition_config(cls, value):
+        from core.inference.sd_partition import normalize_partition_config
+        return normalize_partition_config(value)
+
     @field_validator("moss_image_options", mode="before")
     @classmethod
     def validate_moss_image_options(cls,value):
@@ -714,6 +721,17 @@ class Txt2ImgRequest(GenerationParams):
 
 class Img2ImgRequest(GenerationParams):
     denoising_strength: float = 0.75
+
+
+def _parse_sd_partition(value, *, arch=None):
+    from core.inference.sd_partition import normalize_partition_config
+    try:
+        config = normalize_partition_config(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if arch is not None and config["mode"] != "off" and arch not in {"sd15", "sdxl"}:
+        raise HTTPException(status_code=400, detail="SD partition generation requires SD1.5 or SDXL")
+    return config
 
 
 def _parse_anima_partition(value, *, arch=None):
@@ -1365,6 +1383,7 @@ async def generate_txt2img(
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
+    sd_partition: str = Form(json.dumps(GENERATION_DEFAULTS["sd_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     sampler: Optional[str] = Form(None),
     schedule_type: str = Form("uniform"),
@@ -1608,6 +1627,7 @@ async def generate_txt2img(
             "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
+            "sd_partition": _parse_sd_partition(sd_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
             "sampler": sampler,
             "schedule_type": schedule_type,
@@ -1745,6 +1765,7 @@ async def generate_txt2img(
         _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
+        _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
@@ -2402,6 +2423,7 @@ async def generate_img2img(
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
+    sd_partition: str = Form(json.dumps(GENERATION_DEFAULTS["sd_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     img2img_fix_steps: bool = Form(GENERATION_DEFAULTS["img2img_fix_steps"]),
@@ -2671,6 +2693,7 @@ async def generate_img2img(
             "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
+            "sd_partition": _parse_sd_partition(sd_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
             "denoising_strength": denoising_strength,
             "img2img_fix_steps": img2img_fix_steps,
@@ -2786,6 +2809,7 @@ async def generate_img2img(
         _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
+        _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
@@ -7925,6 +7949,7 @@ async def generate_inpaint(
     moss_image_options: str = Form(json.dumps(GENERATION_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(GENERATION_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(GENERATION_DEFAULTS["anima_partition"])),
+    sd_partition: str = Form(json.dumps(GENERATION_DEFAULTS["sd_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(GENERATION_DEFAULTS["qwen_image_21_partition"])),
     denoising_strength: float = Form(0.75),
     resize_mode: str = Form(INPAINT_DEFAULTS["resize_mode"]),
@@ -8229,6 +8254,7 @@ async def generate_inpaint(
             "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
+            "sd_partition": _parse_sd_partition(sd_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
             "denoising_strength": denoising_strength,
             "resize_mode": resize_mode,
@@ -8373,6 +8399,7 @@ async def generate_inpaint(
         _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
+        _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
@@ -8582,6 +8609,7 @@ async def generate_outpaint(
     moss_image_options: str = Form(json.dumps(OUTPAINT_DEFAULTS["moss_image_options"])),
     ming_image_01_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["ming_image_01_partition"])),
     anima_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["anima_partition"])),
+    sd_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["sd_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["qwen_image_21_partition"])),
     # KNOWN GAP: this signature has no `cfg_norm`/`timestep_shift`/
     # `img_cfg_scale` Form() params, but openapi.yaml's OutpaintRequest
@@ -8948,6 +8976,7 @@ async def generate_outpaint(
             "moss_image_options": _parse_moss_image_options(moss_image_options),
             "ming_image_01_partition": _parse_ming_partition(ming_image_01_partition),
             "anima_partition": _parse_anima_partition(anima_partition),
+            "sd_partition": _parse_sd_partition(sd_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
             "denoising_strength": denoising_strength,
             "img2img_fix_steps": img2img_fix_steps,
@@ -9137,6 +9166,7 @@ async def generate_outpaint(
         _parse_moss_image_options(params.get("moss_image_options"), arch=_current_arch)
         _parse_ming_partition(params.get("ming_image_01_partition"), arch=_current_arch)
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
+        _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
@@ -10745,6 +10775,13 @@ async def get_current_model():
             all(info.get(key) == final_identity[key] for key in ("type", "source"))) else None
         info["model_revision"] = int(getattr(pipeline_manager, "model_revision", 0))
         info["component_revision"] = int(getattr(pipeline_manager, "component_revision", 0))
+        from core.inference.partition_conditioning import partition_capabilities
+        info["partition_conditioning"] = partition_capabilities(info.get("type"))
+        if info.get("type") in {"sd15", "sdxl"}:
+            from core.inference.custom_sampling import latent_scale_factor
+            stride = latent_scale_factor(getattr(pipeline_manager, "txt2img_pipeline", None))
+            if type(stride) is int and stride > 0:
+                info["partition_pixel_stride"] = stride
         return {
             "loaded": True,
             "model_info": info

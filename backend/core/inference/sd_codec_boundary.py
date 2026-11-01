@@ -248,6 +248,7 @@ def aligned_sampling(function):
     @wraps(function)
     def run(*args,**kwargs):
         pipeline=args[0] if args else kwargs["pipeline"]
-        with sampling_boundary(pipeline.unet,pipeline.scheduler):
+        from core.inference.reference_style import style_bank_scope
+        with style_bank_scope(pipeline.unet), sampling_boundary(pipeline.unet,pipeline.scheduler):
             return function(*args,**kwargs)
     return run

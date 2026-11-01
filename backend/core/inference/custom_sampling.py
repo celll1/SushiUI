@@ -9,6 +9,7 @@ Based on diffusers' pipeline implementation but with added flexibility.
 """
 
 from core.inference.cancellation import GenerationCancelled
+from core.inference.sd_partition import generation_unet, ControlNetConditioning
 
 import os
 import torch
@@ -349,6 +350,19 @@ def build_style_transfer_all(params, pipeline, width, height, device, dtype, see
     style_combine_mode)``.
     """
     style_list = params.get("style_transfers")
+    if style_list or params.get("style_transfer"):
+        from core.inference.sd_partition import normalize_partition_config
+        partition = normalize_partition_config(params.get("sd_partition"))
+        if partition["mode"] != "off":
+            from math import lcm
+            from core.models.components.latent_adapter import model_grid_alignment
+            from core.inference.partition_conditioning import bounded_reference_shape
+            scale = latent_scale_factor(pipeline)
+            ah, aw = model_grid_alignment(pipeline.unet, 1)
+            count = len(style_list) if style_list else 1
+            h, w = bounded_reference_shape((height//scale, width//scale), partition["max_target_tokens"]//count,
+                multiple=lcm(2**(len(pipeline.unet.config.block_out_channels)-1), ah, aw))
+            height, width = h*scale, w*scale
     if style_list and len(style_list) > 1:
         from core.inference.reference_style import style_config_from_dict
 
@@ -1942,6 +1956,8 @@ def custom_sampling_loop(
     style_combine_mode: str = "stack",  # "stack" | "common_concept" -- multi-reference combine mode (core.inference.reference_style.inject_kv_multi)
     keep_denoiser_resident: bool = False,
     keep_vae_resident: bool = False,
+    sd_partition=None,
+    partition_record=None,
 ) -> Image.Image:
     """Custom sampling loop with prompt editing and ControlNet support
 
@@ -1998,7 +2014,10 @@ def custom_sampling_loop(
     if ancestral_generator is not None:
         print(f"[CustomSampling] Using ancestral generator for stochastic sampler")
 
-    unet = pipeline.unet
+    partition_driver = generation_unet(pipeline.unet, sd_partition, record=partition_record,
+        progress_callback=progress_callback, pixel_stride=latent_scale_factor(pipeline),
+        scheduler=pipeline.scheduler, reference_count=len(style_refs) if style_refs else 1)
+    unet = partition_driver or pipeline.unet
     scheduler = pipeline.scheduler
 
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
@@ -2158,14 +2177,8 @@ def custom_sampling_loop(
                       f"warmup={spectrum_warmup_steps}, window={spectrum_window_size}, "
                       f"flex={spectrum_flex_window}, tail={spectrum_tail})")
 
-    # Style transfer runs its own separate capture/cond/uncond forwards, which are
-    # incompatible with NAG's batch-3 layout, ControlNet's batch-2 residuals, and
-    # Spectrum's per-step record/forecast (style never calls spectrum.record()).
-    # Yield to the established feature (disable style) with a warning rather than
-    # crash / silently misbehave.
-    # TODO: ControlNet(structure)+style(appearance) is a desirable combo; supporting
-    # it needs per-pass batch-1 residual recompute -- future enhancement.
-    if style_active and (nag_active or has_controlnet or spectrum is not None):
+    # Deferred partition ControlNet residuals support split CFG; full-frame residuals do not.
+    if style_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -2176,7 +2189,7 @@ def custom_sampling_loop(
 
     # Multi-reference style transfer has the exact same batch-layout incompatibility
     # (separate per-ref capture forwards + a 2-Pass CFG cond/uncond split).
-    if style_refs_active and (nag_active or has_controlnet or spectrum is not None):
+    if style_refs_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Multi-ref style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -2454,7 +2467,11 @@ def custom_sampling_loop(
         down_block_res_samples = None
         mid_block_res_sample = None
 
-        if has_controlnet:
+        if has_controlnet and partition_driver is not None:
+            down_block_res_samples = partition_driver.conditioning(controlnet, control_image_tensors,
+                controlnet_conditioning_scale, control_guidance_start, control_guidance_end,
+                index=i, total=num_inference_steps, shape=latent_model_input.shape[-2:])
+        elif has_controlnet:
             current_fraction = i / num_inference_steps
 
             active_scales = []
@@ -3064,6 +3081,8 @@ def custom_img2img_sampling_loop(
                                  # pixels are never read/encoded) -- see pipeline.py's generate_img2img.
     keep_denoiser_resident: bool = False,
     keep_vae_resident: bool = False,
+    sd_partition=None,
+    partition_record=None,
 ) -> Image.Image:
     """Custom img2img sampling loop with prompt editing and ControlNet support
 
@@ -3116,7 +3135,10 @@ def custom_img2img_sampling_loop(
     if ancestral_generator is not None:
         print(f"[CustomSampling] Using ancestral generator for stochastic sampler")
 
-    unet = pipeline.unet
+    partition_driver = generation_unet(pipeline.unet, sd_partition, record=partition_record,
+        progress_callback=progress_callback, pixel_stride=latent_scale_factor(pipeline),
+        scheduler=pipeline.scheduler, reference_count=len(style_refs) if style_refs else 1)
+    unet = partition_driver or pipeline.unet
     scheduler = pipeline.scheduler
 
     # Training-free reference-style transfer (StyleAligned/VSP-style KV injection).
@@ -3340,9 +3362,8 @@ def custom_img2img_sampling_loop(
 
     # Style transfer yields to NAG / ControlNet / Spectrum -- see the txt2img loop for
     # the full rationale (incompatible batch layouts / stale spectrum state).
-    # TODO: ControlNet(structure)+style(appearance) is a desirable combo; supporting
-    # it needs per-pass batch-1 residual recompute -- future enhancement.
-    if style_active and (nag_active or has_controlnet or spectrum is not None):
+    # Partitions compute ControlNet residuals separately for each CFG branch.
+    if style_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -3353,7 +3374,7 @@ def custom_img2img_sampling_loop(
 
     # Multi-reference style transfer has the exact same batch-layout incompatibility
     # (separate per-ref capture forwards + a 2-Pass CFG cond/uncond split).
-    if style_refs_active and (nag_active or has_controlnet or spectrum is not None):
+    if style_refs_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Multi-ref style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -3570,7 +3591,11 @@ def custom_img2img_sampling_loop(
         down_block_res_samples = None
         mid_block_res_sample = None
 
-        if has_controlnet:
+        if has_controlnet and partition_driver is not None:
+            down_block_res_samples = partition_driver.conditioning(controlnet, control_image_tensors,
+                controlnet_conditioning_scale, control_guidance_start, control_guidance_end,
+                index=t_start+i, total=num_inference_steps, shape=latent_model_input.shape[-2:])
+        elif has_controlnet:
             current_fraction = (t_start + i) / num_inference_steps
 
             active_scales = []
@@ -4381,6 +4406,8 @@ def custom_inpaint_sampling_loop(
                                         # gate.
     keep_denoiser_resident: bool = False,
     keep_vae_resident: bool = False,
+    sd_partition=None,
+    partition_record=None,
 ) -> Image.Image:
     """Custom inpaint sampling loop with prompt editing and ControlNet support"""
     # CRITICAL FIX: Use U-Net's device instead of pipeline.device
@@ -4410,7 +4437,10 @@ def custom_inpaint_sampling_loop(
     if ancestral_generator is not None:
         print(f"[CustomSampling] Using ancestral generator for stochastic sampler")
 
-    unet = pipeline.unet
+    partition_driver = generation_unet(pipeline.unet, sd_partition, record=partition_record,
+        progress_callback=progress_callback, pixel_stride=latent_scale_factor(pipeline),
+        scheduler=pipeline.scheduler, reference_count=len(style_refs) if style_refs else 1)
+    unet = partition_driver or pipeline.unet
     vae = pipeline.vae
     scheduler = pipeline.scheduler
 
@@ -4572,6 +4602,8 @@ def custom_inpaint_sampling_loop(
         uncond/cond -- and, for the 2-pass CFG branches below, this same
         already-masked pair is reused for BOTH the uncond and cond U-Net
         calls, so masking once here covers both)."""
+        if isinstance(down_samples, ControlNetConditioning):
+            return down_samples.with_gate(_ocn_gate_base), None
         if down_samples is not None:
             down_samples = [
                 r * _ocn_gate_for_shape(r.shape[-2], r.shape[-1], r.device, r.dtype)
@@ -5039,9 +5071,8 @@ def custom_inpaint_sampling_loop(
 
     # Style transfer yields to NAG / ControlNet / Spectrum -- see the txt2img loop for
     # the full rationale (incompatible batch layouts / stale spectrum state).
-    # TODO: ControlNet(structure)+style(appearance) is a desirable combo; supporting
-    # it needs per-pass batch-1 residual recompute -- future enhancement.
-    if style_active and (nag_active or has_controlnet or spectrum is not None):
+    # Partitions compute ControlNet residuals separately for each CFG branch.
+    if style_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -5052,7 +5083,7 @@ def custom_inpaint_sampling_loop(
 
     # Multi-reference style transfer has the exact same batch-layout incompatibility
     # (separate per-ref capture forwards + a 2-Pass CFG cond/uncond split).
-    if style_refs_active and (nag_active or has_controlnet or spectrum is not None):
+    if style_refs_active and (nag_active or (has_controlnet and partition_driver is None) or spectrum is not None):
         print("[CustomSampling] Multi-ref style transfer disabled: not compatible with NAG / "
               "ControlNet / Spectrum in this version")
         _add_generation_warning(
@@ -5529,7 +5560,13 @@ def custom_inpaint_sampling_loop(
         down_block_res_samples = None
         mid_block_res_sample = None
 
-        if has_controlnet:
+        if has_controlnet and partition_driver is not None:
+            down_block_res_samples = partition_driver.conditioning(controlnet, control_image_tensors,
+                controlnet_conditioning_scale, control_guidance_start, control_guidance_end,
+                index=t_start+i, total=num_inference_steps, shape=latent_model_input.shape[-2:])
+            if _ocn_gate_active:
+                down_block_res_samples, mid_block_res_sample = _ocn_mask_residuals(down_block_res_samples, mid_block_res_sample)
+        elif has_controlnet:
             current_fraction = (t_start + i) / num_inference_steps
             active_scales = []
             for idx, (start, end, scale) in enumerate(zip(control_guidance_start, control_guidance_end, controlnet_conditioning_scale)):

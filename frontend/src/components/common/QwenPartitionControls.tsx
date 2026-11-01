@@ -8,11 +8,11 @@ import { area, partitionPreview, replaceNode, strips } from "@/utils/qwenPartiti
 const colors = ["#60a5fa", "#fbbf24", "#34d399", "#f472b6", "#a78bfa", "#fb923c"];
 type Props = { value?: QwenPartitionConfig | null; onChange: (v: QwenPartitionConfig) => void;
   width?: number; height?: number; background?: string | null;
-  architecture?: "qwen_image_21" | "ming_image_01" | "anima"; targetFrames?: number; pixelStride?: number };
+  architecture?: "qwen_image_21" | "ming_image_01" | "anima" | "sd"; targetFrames?: number; pixelStride?: number };
 
 export default function QwenPartitionControls({ value, onChange, width, height, background, architecture = "qwen_image_21", targetFrames = 1, pixelStride = 16 }: Props) {
-  const { generationDefaults } = useStartup();
-  const key = architecture === "anima" ? "anima_partition" : architecture === "ming_image_01" ? "ming_image_01_partition" : "qwen_image_21_partition";
+  const { generationDefaults, modelInfo } = useStartup();
+  const key = architecture === "sd" ? "sd_partition" : architecture === "anima" ? "anima_partition" : architecture === "ming_image_01" ? "ming_image_01_partition" : "qwen_image_21_partition";
   const defaults = generationDefaults?.txt2img?.[key];
   const config = value ?? defaults;
   const [selected, setSelected] = useState("");
@@ -20,7 +20,7 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
   const [history, setHistory] = useState<Array<QwenPartitionSplit | null>>([]);
   const svg = useRef<SVGSVGElement>(null);
   if (!config) return null;
-  const multiple = architecture === "anima" ? 1 : 2;
+  const multiple = architecture === "anima" || architecture === "sd" ? 1 : 2;
   const w = Math.max(multiple, Math.floor((width ?? pixelStride * multiple) / (pixelStride * multiple)) * multiple);
   const h = Math.max(multiple, Math.floor((height ?? pixelStride * multiple) / (pixelStride * multiple)) * multiple);
   const change = (patch: Partial<QwenPartitionConfig>) => onChange({ ...config, ...patch });
@@ -45,7 +45,7 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
     change({ layout: replaceNode(config.layout, drag, node => node && ({ ...node, ratio: (cut - start) / (end - start) })) });
   };
   return <details className="rounded border border-gray-700 p-3 my-2">
-    <summary className="cursor-pointer text-sm">{architecture === "anima" ? "Anima" : architecture === "ming_image_01" ? "Ming" : "Qwen"} partition generation · {config.mode}</summary>
+    <summary className="cursor-pointer text-sm">{architecture === "sd" ? "SD" : architecture === "anima" ? "Anima" : architecture === "ming_image_01" ? "Ming" : "Qwen"} partition generation · {config.mode}</summary>
     <div className="flex flex-wrap gap-3 my-3 text-sm">
       <label>Mode <select value={config.mode} onChange={e => change({ mode: e.target.value as QwenPartitionConfig["mode"] })}
         className="bg-gray-900 border rounded p-1 ml-2"><option value="off">Off</option><option value="auto">Auto</option><option value="manual">Manual</option></select></label>
@@ -58,7 +58,7 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
     </div>
     {config.mode === "off" ? <p className="text-xs text-gray-400">Full-frame path. Global adapters are unused.</p> : <>
       <p className="text-xs text-gray-400">{w * pixelStride} × {h * pixelStride} px · {w} × {h} {architecture !== "qwen_image_21" ? "patch grid" : "latent"} · {preview?.regions.length ?? "?"} regions
-        {preview && ` · largest input ${Math.max(...preview.regions.map(r => area(r.input) * targetFrames))} tokens`}. Reference Guide and Style Transfer are unavailable {architecture === "ming_image_01" ? "while partition mode is enabled" : "with multiple regions"}.</p>
+        {preview && ` · largest input ${Math.max(...preview.regions.map(r => area(r.input) * targetFrames))} tokens`}. Guides update the assembled canvas once per step. Style uses the whole reference at a resolution bounded by the token ceiling, shared across regions.</p>
       {architecture === "ming_image_01" && <p className="text-xs text-gray-400">All {targetFrames} target frames, including the Layer auxiliary canvas, count toward the ceiling. References and captions stay complete; their attention is recomputed per region. Global summaries are used when saved in the base or LoRA.</p>}
       {config.mode === "manual" && <div className="flex flex-wrap gap-2 my-2 text-xs">
         {[2, 3, 6].map(n => <button key={n} type="button" onClick={() => layout(strips(n, "x"))}> {n} columns </button>)}
@@ -84,7 +84,7 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
           <rect x={r.core.left} y={r.core.top} width={r.core.right - r.core.left} height={r.core.bottom - r.core.top}
             fill={colors[i % colors.length]} fillOpacity={selected === r.path ? 0.2 : 0.08}
             stroke={colors[i % colors.length]} strokeWidth={0.4} strokeDasharray="2 1"
-            onClick={() => setSelected(r.path)}><title>Region {i + 1}: ({r.core.left * 16}, {r.core.top * 16})–({r.core.right * 16}, {r.core.bottom * 16}) px; core {area(r.core) * targetFrames}, input {area(r.input) * targetFrames} target tokens</title></rect>
+            onClick={() => setSelected(r.path)}><title>Region {i + 1}: ({r.core.left * pixelStride}, {r.core.top * pixelStride})–({r.core.right * pixelStride}, {r.core.bottom * pixelStride}) px; core {area(r.core) * targetFrames}, input {area(r.input) * targetFrames} target tokens</title></rect>
           <text x={(r.core.left + r.core.right) / 2} y={(r.core.top + r.core.bottom) / 2} fontSize={Math.min(w, h) / 18}
             fill={colors[i % colors.length]} textAnchor="middle" pointerEvents="none">{i + 1}</text>
         </g>)}
@@ -94,6 +94,11 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
           onPointerDown={e => { remember(); setDrag(d.path); svg.current?.setPointerCapture(e.pointerId); e.preventDefault(); }} />)}
       </svg>}
       <p className="text-xs text-gray-400">Select a region to split; drag its boundaries. Snaps to {pixelStride * multiple} px. Halo supplies shared border context; zero halo can split subjects even with a global adapter. Global adapters follow their LoRA strength and step range. Without an adapter, regions share no learned global summary.</p>
+      {modelInfo?.partition_conditioning && <p className="text-xs text-gray-400 mt-2">
+        With partitions: {([['controlnet', 'ControlNet'], ['reference_guide', 'Reference Guide'], ['style_transfer', 'Style Transfer']] as const)
+          .map(([key, label]) => `${label}: ${modelInfo.partition_conditioning![key] ? 'available' : 'unavailable'}`).join(' · ')}
+      </p>}
+      {architecture === "sd" && <p className="text-xs text-amber-300 mt-1">Partition ControlNet uses residual ControlNet models. LLLite hooks and other adapter formats are unavailable.</p>}
     </>}
   </details>;
 }

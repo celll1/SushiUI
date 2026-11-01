@@ -109,6 +109,7 @@ export interface LoopGenerationConfig {
 }
 
 interface LoopGenerationPanelProps {
+  partitionParams?: unknown;
   arch?: string;
   dimensionMultiples?: {width: number; height: number};
   config: LoopGenerationConfig;
@@ -121,6 +122,7 @@ interface LoopGenerationPanelProps {
 }
 
 export default function LoopGenerationPanel({
+  partitionParams,
   arch,
   dimensionMultiples,
   config,
@@ -844,6 +846,7 @@ export default function LoopGenerationPanel({
                   <h4 className="text-xs font-semibold text-gray-300 mb-2">ControlNet for Loop Step</h4>
                   <div className="space-y-2">
                     <ControlNetSelector
+                      partitionParams={partitionParams}
                       value={loopConditionSelectorEntries(step.controlnets)}
                       onChange={(controlnets) => {
                         updateStep(step.id, {

@@ -643,6 +643,10 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
         "version": 1, "mode": "off", "max_target_tokens": 4096,
         "layout": None, "halo_tokens": 16,
     },
+    "sd_partition": {
+        "version": 1, "mode": "off", "max_target_tokens": 4096,
+        "layout": None, "halo_tokens": 16,
+    },
     "moss_image_options": MOSS_IMAGE_OPTIONS,
     "ming_image_01_partition": MING_IMAGE_01_GENERATION_DEFAULTS["ming_image_01_partition"],
     "qwen_image_21_kv_cache": QWEN_IMAGE_21_GENERATION_DEFAULTS["qwen_image_21_kv_cache"],

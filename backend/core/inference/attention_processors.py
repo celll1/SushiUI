@@ -389,6 +389,9 @@ def set_style_context(unet, ctx) -> None:
     clear) onto every self-attention processor that has already been assigned a
     ``block_idx`` by ``ensure_style_block_indices``. No-op (nothing to stamp)
     if that hasn't been called yet."""
+    setter = getattr(unet, "set_partition_style_context", None)
+    if setter is not None:
+        setter(ctx)
     for name, proc in unet.attn_processors.items():
         if hasattr(proc, "block_idx") and proc.block_idx is not None:
             proc._style_ctx = ctx

@@ -1380,7 +1380,7 @@ class Anima(nn.Module):
             if ((partition_box is not None and not return_refiner_inputs)
                     or not supports_outer_grid(topology)):
                 raise ValueError("Anima local refiner requires full-grid native execution")
-            for name in ("_fbcache", "_style_ctx", "_tread_config", "_blockskip_config", "_block_skip_config"):
+            for name in ("_fbcache", "_tread_config", "_blockskip_config", "_block_skip_config"):
                 if getattr(self, name, None):
                     raise ValueError(f"Anima local refiner does not support {name}")
         if return_refiner_inputs and torch.is_grad_enabled():

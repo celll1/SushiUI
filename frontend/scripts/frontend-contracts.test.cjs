@@ -12,6 +12,20 @@ function partitionFixture() {
     {core:{top:0,left:0,bottom:8,right:8}}, {core:{top:0,left:8,bottom:8,right:16}}]};
 }
 
+test('partition composition follows served architecture capabilities and serialized loop settings', () => {
+  const {imagePartitionMode,unavailablePartitionConditions}=load('utils/partitionOverlay.ts');
+  const cfg={mode:'auto',max_target_tokens:512,halo_tokens:0};
+  for(const [arch,key] of [['sd15','sd_partition'],['sdxl','sd_partition'],['anima','anima_partition'],
+    ['qwen_image_21','qwen_image_21_partition'],['ming_image_01','ming_image_01_partition']]) {
+    assert.equal(imagePartitionMode({},arch,{[key]:cfg}),'auto');
+    assert.equal(imagePartitionMode({[key]:JSON.stringify({...cfg,mode:'off'})},arch,{[key]:cfg}),'off');
+  }
+  const entries=[{}, {is_reference_guide:true}, {is_style_transfer:true},{}];
+  assert.deepEqual(unavailablePartitionConditions(entries,{controlnet:false,reference_guide:true,style_transfer:true}),['controlnet']);
+  assert.deepEqual(unavailablePartitionConditions(entries,{controlnet:true,reference_guide:true,style_transfer:true}),[]);
+  assert.deepEqual(unavailablePartitionConditions([{is_lllite:true}],{controlnet:true,reference_guide:true,style_transfer:true}),['lllite']);
+});
+
 test('executed partition geometry validates coverage and draws internal cores without duplicate halo lines', () => {
   const {animaPartitionLayout,partitionLines,containedImageRect,partitionResultParameters}=load('utils/partitionOverlay.ts');
   const actual=partitionFixture(),parameters={anima_partition_actual:actual};
@@ -22,8 +36,13 @@ test('executed partition geometry validates coverage and draws internal cores wi
   for(const value of [null,{},'{bad', {mode:'auto',max_target_tokens:64}, {...actual,patch_height:NaN},
     {...actual,regions:[actual.regions[0],actual.regions[0]]}, {...actual,regions:[actual.regions[0]]}])
     assert.equal(animaPartitionLayout(value),null);
-  assert.deepEqual(partitionResultParameters({image:{parameters:JSON.stringify(parameters)}}),parameters);
-  assert.deepEqual(partitionResultParameters({image:{parameters:{}}}),{anima_partition_actual:null});
+  const empty={anima_partition_actual:null,sd_partition_actual:null,qwen_image_21_partition_actual:null,ming_image_01_partition_actual:null,partition_actual:null};
+  assert.deepEqual(partitionResultParameters({image:{parameters:JSON.stringify(parameters)}}),{...empty,...parameters,partition_actual:actual});
+  assert.deepEqual(partitionResultParameters({image:{parameters:{}}}),empty);
+  for(const key of ['sd_partition_actual','qwen_image_21_partition_actual','ming_image_01_partition_actual']) {
+    const result=partitionResultParameters({image:{parameters:{[key]:actual}}});
+    assert.deepEqual(animaPartitionLayout(result),actual);
+  }
   const tJunction={patch_height:8,patch_width:16,regions:[actual.regions[0],
     {core:{top:0,left:8,bottom:4,right:16}}, {core:{top:4,left:8,bottom:8,right:16}}]};
   assert.deepEqual(partitionLines(animaPartitionLayout(tJunction)),[[8,0,8,8],[8,4,16,4]]);
@@ -76,11 +95,11 @@ test('queue progress clears partition geometry between loop items and on explici
     for(const step of [0,1])value().addToQueue({type:'txt2img',panel:'txt2img',params:{prompt:'fixture'},loopGroupId:'g',loopStepIndex:step});
     value().startNextInQueue();value();
     const send=geometry=>{progress(1,2,'step','preview',undefined,undefined,geometry);return value().progressSnapshot;};
-    assert.deepEqual(send(partitionFixture()).animaPartitionActual,partitionFixture());
-    assert.deepEqual(send(undefined).animaPartitionActual,partitionFixture());
-    assert.equal(send(null).animaPartitionActual,null);
+    assert.deepEqual(send(partitionFixture()).partitionActual,partitionFixture());
+    assert.deepEqual(send(undefined).partitionActual,partitionFixture());
+    assert.equal(send(null).partitionActual,null);
     send(partitionFixture());value().completeCurrentItem();value().startNextInQueue();value();
-    assert.equal(send(undefined).animaPartitionActual,undefined);
+    assert.equal(send(undefined).partitionActual,undefined);
   } finally {h.unmount();console.log=oldLog;}
 });
 

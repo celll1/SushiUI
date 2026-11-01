@@ -48,6 +48,7 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import SDPartitionControls from "../common/SDPartitionControls";
 import { imageDefaultsArchKey } from "@/utils/archConstraints";
 import MingOutputGroups from "../common/MingOutputGroups";
 import OutpaintCommitControls from "../common/OutpaintCommitControls";
@@ -210,6 +211,7 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
+  sd_partition: undefined,
   qwen_image_21_partition: undefined,
   negative_prompt: "",
   steps: 20,
@@ -3254,6 +3256,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
       )}
       <AnimaPartitionControls value={params.anima_partition} width={params.canvas_width} height={params.canvas_height}
         onChange={anima_partition => setParams(previous => ({ ...previous, anima_partition }))} />
+      <SDPartitionControls value={params.sd_partition} width={params.canvas_width} height={params.canvas_height}
+        onChange={sd_partition => setParams(previous => ({ ...previous, sd_partition }))} />
       <MingPartitionControls value={params.ming_image_01_partition} layers={params.ming_image_01_layers}
         width={params.canvas_width} height={params.canvas_height}
         onChange={ming_image_01_partition => setParams(previous => ({ ...previous, ming_image_01_partition }))} />
@@ -4879,6 +4883,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
         {!isVideo && !isAudio && visibility.controlnet && (
           <ControlNetSelector
+            partitionParams={params}
             value={params.controlnets || []}
             onChange={(controlnets: ControlNetConfig[]) => setParams({ ...params, controlnets })}
             disabled={isGenerating}
@@ -5107,7 +5112,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                   </div>
                 ) : previewImage ? (
                   <PartitionImage
-                    partition={queueItemBelongsToPanel(currentItem, "outpaint") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.animaPartitionActual : null}
+                    partition={queueItemBelongsToPanel(currentItem, "outpaint") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.partitionActual : null}
                     src={`data:image/jpeg;base64,${previewImage}`}
                     alt="Preview"
                     className="max-w-full max-h-full rounded-lg opacity-80"

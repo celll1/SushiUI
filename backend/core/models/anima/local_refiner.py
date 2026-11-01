@@ -210,8 +210,8 @@ def validate_buckets(trainer, bucket_manager):
 def validate_inference(model, options, *, wrapped=False, reference=False):
     if getattr(model, MODULE_NAME, None) is None:
         return
-    if wrapped or reference:
-        raise ValueError("Anima local refiner does not support guidance wrappers or reference-style")
+    if wrapped:
+        raise ValueError("Anima local refiner does not support guidance wrappers")
     from core.adapters import is_adapter_covered
     if hasattr(model, "_orig_mod") or any(is_adapter_covered(m) or type(m).__name__ in ("Int8Linear", "Fp8Linear")
                                           for m in model.modules()):

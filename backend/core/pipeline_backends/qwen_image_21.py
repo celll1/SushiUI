@@ -216,15 +216,12 @@ class QwenImage21Mixin:
             item for item in (params.get("style_transfers") or [])
             if item.get("image") is not None
         ]
-        from core.inference.qwen_image_21_partition import resolve_partition_plan
+        from core.inference.qwen_image_21_partition import resolve_partition_plan, normalize_partition_config
         try:
             plan = resolve_partition_plan(params.get("qwen_image_21_partition"), height // vae_scale_factor, width // vae_scale_factor)
         except ValueError as exc:
             from api.error_handlers import ValidationError
             raise ValidationError(str(exc)) from exc
-        if plan is not None and (reference_guides or style_transfers):
-            from api.error_handlers import ValidationError
-            raise ValidationError("Qwen partitioned generation currently excludes Reference Guide and Style Transfer")
 
         def callback(_pipe, index, timestep, callback_kwargs):
             if self.cancel_requested:
@@ -246,8 +243,8 @@ class QwenImage21Mixin:
             if topology is not None:
                 from api.error_handlers import ValidationError
                 from core.rewiring.spec import digest, preview_plan
-                if images or reference_guides or style_transfers:
-                    raise ValidationError("U-Net generation currently requires txt2img without references or styles")
+                if images:
+                    raise ValidationError("U-Net generation currently requires txt2img without reference-image prefixes")
                 if plan is not None and topology["method"] != "hybrid_unet_ssdit":
                     raise ValidationError("Residual U-Net generation currently requires full-frame txt2img")
                 try:
@@ -278,7 +275,8 @@ class QwenImage21Mixin:
                                 if file.apply_to_unet and file.qwen_global_payload is not None)
                 executor = PartitionExecutor(
                     model, plan, payloads, step_sources=files,
-                    use_cache=topology is None and bool(params.get("qwen_image_21_kv_cache", True)),
+                    use_cache=topology is None and not style_transfers and bool(params.get("qwen_image_21_kv_cache", True)),
+                    reference_token_budget=normalize_partition_config(params.get("qwen_image_21_partition"))["max_target_tokens"],
                     cancelled=lambda: self.cancel_requested or pipe.interrupt,
                 )
                 plan = executor.plan
@@ -294,7 +292,7 @@ class QwenImage21Mixin:
                         "qwen_partition_no_global_adapter",
                     )
                 params["qwen_image_21_partition_actual"] = {
-                    **plan.metadata(), "global_adapters": [
+                    **plan.metadata(), "patch_height": plan.height, "patch_width": plan.width, "global_adapters": [
                         {"name": "full model" if source is None else source.name,
                          "strength": 1.0 if source is None else source.strength,
                          "step_range": None if source is None else source.step_range}
@@ -315,6 +313,8 @@ class QwenImage21Mixin:
                             f"Qwen LoRA '{file.name}': full-frame generation ignores its global adapter.",
                             "qwen_partition_global_adapter_ignored",
                         )
+            from core.inference.partition_conditioning import report_partition
+            report_partition(progress_callback, params.get("qwen_image_21_partition_actual"))
             result = pipe(
                 prompt=params.get("prompt", ""), image=images,
                 negative_prompt=negative_prompt, true_cfg_scale=cfg_scale,

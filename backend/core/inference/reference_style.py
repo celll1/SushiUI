@@ -36,8 +36,46 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Literal, Optional, Tuple
+from contextlib import contextmanager
+from contextvars import ContextVar
+from functools import wraps
+from weakref import WeakSet
 
 import torch
+
+_STYLE_BANKS = ContextVar("sushi_style_banks", default=None)
+
+
+@contextmanager
+def style_bank_scope(model):
+    banks = WeakSet()
+    token = _STYLE_BANKS.set(banks)
+    try:
+        yield
+    finally:
+        for context in banks:
+            context.store.clear()
+            for store, _config in context.refs or ():
+                store.clear()
+        for module in model.modules():
+            if getattr(module, "_style_ctx", None) in banks:
+                module._style_ctx = None
+        for processor in getattr(model, "attn_processors", {}).values():
+            if getattr(processor, "_style_ctx", None) in banks:
+                processor._style_ctx = None
+        _STYLE_BANKS.reset(token)
+
+
+def owned_style_banks(function):
+    @wraps(function)
+    def run(*args, **kwargs):
+        import inspect
+        values = inspect.signature(function).bind(*args, **kwargs).arguments
+        owner = values.get("transformer", values.get("self"))
+        model = getattr(owner, "transformer", owner)
+        with style_bank_scope(model):
+            return function(*args, **kwargs)
+    return run
 
 
 
@@ -326,7 +364,14 @@ def make_ref_value(
     (``value_mode="ref_raw"``), then mixing that base with the raw reference
     Value by ``ref_value_mix`` (default 1.0 == use raw reference Value
     entirely, matching the reference node's default behavior)."""
+    if value_mode not in {"target_adain", "ref_raw"}:
+        raise ValueError(f"Unknown value_mode: {value_mode!r}")
+    if ref_value_mix == 1.0:
+        return ref_v_raw
     if value_mode == "target_adain":
+        if target_v_img.shape[1] != ref_v_raw.shape[1]:
+            # A global bank has no positional correspondence with a target tile.
+            target_v_img = adain(ref_v_raw, target_v_img)
         base = target_v_img * (1.0 - value_adain_strength) + adain(target_v_img, ref_v_raw) * value_adain_strength
     elif value_mode == "ref_raw":
         base = ref_v_raw
@@ -557,7 +602,7 @@ class StyleContext:
     placeholder, e.g. the first ref's config) since ``StyleContext`` is a
     single dataclass-like carrier for both paths."""
 
-    __slots__ = ("mode", "config", "store", "img_start", "img_end", "progress", "refs", "combine_mode")
+    __slots__ = ("mode", "config", "store", "img_start", "img_end", "progress", "refs", "combine_mode", "__weakref__")
 
     def __init__(
         self, mode: str, config: StyleTransferConfig, store: Optional[Dict[int, Any]] = None,
@@ -581,6 +626,9 @@ class StyleContext:
         # collect_block_refs()/inject_kv_multi().
         self.refs: Optional[List[Tuple[Dict[int, Any], StyleTransferConfig]]] = refs
         self.combine_mode: str = combine_mode
+        banks = _STYLE_BANKS.get()
+        if banks is not None:
+            banks.add(self)
 
     def active_for_block(self, block_idx: int) -> bool:
         if self.refs is None:

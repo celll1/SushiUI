@@ -25,7 +25,7 @@ export interface CFGMetrics {
 /** `subProgress` (0..1) is the fraction of the *in-progress* step that is done.
  *  Optional: only architectures whose steps are long enough to sub-report it
  *  (currently minimax_h3 video) send it. */
-type ProgressCallback = (step: number, totalSteps: number, message: string, previewImage?: string, cfgMetrics?: CFGMetrics, subProgress?: number, animaPartitionActual?: unknown) => void;
+type ProgressCallback = (step: number, totalSteps: number, message: string, previewImage?: string, cfgMetrics?: CFGMetrics, subProgress?: number, partitionActual?: unknown) => void;
 
 interface TrainingMetrics {
   run_id: number;
@@ -164,7 +164,8 @@ class ProgressClient {
           }
 
           this.callbacks.forEach((callback) => {
-            callback(data.step, data.total_steps, data.message, data.preview_image, data.cfg_metrics, data.sub_progress, data.anima_partition_actual);
+            callback(data.step, data.total_steps, data.message, data.preview_image, data.cfg_metrics, data.sub_progress,
+              data.partition_actual !== undefined ? data.partition_actual : data.anima_partition_actual);
           });
         } else if (data.type === "training_metrics") {
           // Training metrics: loss, recon_loss, learning_rate

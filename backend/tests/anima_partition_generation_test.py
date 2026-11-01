@@ -89,7 +89,7 @@ def test_public_sampling_runs_partition_for_each_cfg_side(route, refiner):
 def test_off_identity_fallback_refusals_and_cancel():
     model = equip(tiny()).eval()
     assert generation_model(model, {}) is model
-    for extra in (dict(wrapped=True), dict(reference=True)):
+    for extra in (dict(wrapped=True),):
         with pytest.raises(ValueError):
             generation_model(model, dict(anima_partition=settings()), **extra)
     with pytest.raises(ValueError, match="caches"):
@@ -155,7 +155,7 @@ def test_backend_preflight_refuses_incompatible_paths_before_gpu_staging():
     mixin = AnimaMixin()
     mixin.anima_components = dict(transformer=tiny())
     mixin._anima_partition_preflight({})
-    for extra in (dict(spectrum_enable=True), dict(style_transfer=True),
+    for extra in (dict(spectrum_enable=True),
                   dict(controlnet_images=[{"is_reference_guide": True}]),
                   dict(controlnet_images=[{"is_reference_guide": False}]),
                   dict(nag_enable=True, nag_scale=3., negative_prompt="negative"),

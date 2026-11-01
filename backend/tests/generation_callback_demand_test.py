@@ -95,12 +95,16 @@ def test_partition_metadata_is_copied_forwarded_and_explicitly_cleared_without_p
     progress = create_progress_callback_factory(None, manager, is_sdxl=False,
         is_anima=True, preview_enabled=False)
     callback = compose_sampler_callbacks(progress, lambda *args: None)
+    callback(0, 2, None)
+    initial = manager.message_queue.get_nowait()
+    assert initial["partition_actual"] is None and initial["anima_partition_actual"] is None
     actual = dict(patch_width=16, patch_height=8, regions=[dict(core=dict(left=0, right=8, top=0, bottom=8))])
     report_partition(callback, dict(anima_partition_actual=actual))
     actual["patch_width"] = 100
     callback(0, 2, None)
     message = manager.message_queue.get_nowait()
     assert message["anima_partition_actual"]["patch_width"] == 16
+    assert message["partition_actual"]["patch_width"] == 16
     assert "preview_image" not in message and "cfg_metrics" not in message
     report_partition(callback, {})
     callback(1, 2, None)

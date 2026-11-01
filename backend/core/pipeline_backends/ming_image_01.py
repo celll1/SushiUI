@@ -142,8 +142,6 @@ class MingImage01Mixin:
         self.current_attention_type = resolved["attention_type"]
         if resolved["negative_prompt"]:
             raise ValidationError("Ming native CFG uses zero conditioning; negative prompts are unsupported")
-        if plan is not None and (guides or styles):
-            raise ValidationError("Ming partitioned generation currently excludes Reference Guide and Style Transfer")
         pending = [key for key in ("text_encoder_quantization", "enable_block_swap",
                                   "keep_models_hot", "loop_decode", "vae_tile_threshold", "vae_tile_mode",
                                   "vae_tile_global_norm")
@@ -195,6 +193,9 @@ class MingImage01Mixin:
                 components.vae.disable_tiling()
             residency = MingPhaseResidency(components, device=self.device, cpu_text_encoding=resolved["cpu_text_encoding"])
 
+            from core.inference.partition_conditioning import report_partition
+            report_partition(progress_callback, params.get("ming_image_01_partition_actual"))
+
             @contextmanager
             def phase(name):
                 with generation_timer.phase("text_encode" if name == "conditioner" else "denoise"), residency(name):
@@ -222,6 +223,7 @@ class MingImage01Mixin:
                     requested_layers=layers, negative_prompt=resolved["negative_prompt"], output_type="pil",
                     cancelled=lambda: self.cancel_requested, step_callback=callback, phase_context=phase,
                     reference_guides=guides,partition_plan=plan,
+                    partition_reference_tokens=resolved["ming_image_01_partition"]["max_target_tokens"],
                     style_transfers=styles,style_combine_mode=combine_mode,
                     preview_callback=preview if progress_callback is not None else None,
                     color_flatten_strength=resolved["color_flatten_strength"])

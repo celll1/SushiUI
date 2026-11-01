@@ -185,8 +185,10 @@ def resolve_partition_plan(value, height, width, *, defaults=None, grid_multiple
 class PartitionExecutor:
     """No transformer hooks or module-tree changes; release CUDA copies in close()."""
 
-    def __init__(self, model, plan, payloads=(), *, step_sources=(), use_cache=True, cancelled=lambda: False):
+    def __init__(self, model, plan, payloads=(), *, step_sources=(), use_cache=True, cancelled=lambda: False, reference_token_budget=None):
         self.model = model
+        self.reference_token_budget = (GENERATION_DEFAULTS["qwen_image_21_partition"]["max_target_tokens"]
+            if reference_token_budget is None else reference_token_budget)
         self.payloads = list(payloads)
         topology = getattr(model, "_residual_unet_spec", None)
         from core.models.components.latent_adapter import model_grid_alignment
@@ -280,9 +282,12 @@ class PartitionExecutor:
         if self.cache_inputs.get(branch) != conditioning:
             self.caches.pop(branch, None)
             self.cache_inputs[branch] = conditioning
+        cache_allowed = self.use_cache and getattr(self.model, "_style_ctx", None) is None
+        if not cache_allowed:
+            self.caches.pop(branch, None)
         cache = self.caches.get(branch)
         filled = cache is not None
-        if self.use_cache and cache is None:
+        if cache_allowed and cache is None:
             from core.models.qwen_image_21.vendor.transformer import QwenImage21KVCache
             cache = QwenImage21KVCache(len(self.model.transformer_blocks))
             self.caches[branch] = cache

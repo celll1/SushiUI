@@ -12,7 +12,9 @@ from typing import Optional, Tuple, Dict, Any, Callable, List
 
 import math
 from .generation_optimization import optimized_sampler, cfg_pair, predict_pair
+from core.inference.reference_style import owned_style_banks
 from .sampling_precision import sampling_autocast
+from .reference_guide import apply_guides
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -329,16 +331,16 @@ def encode_prompts_batched(text_encoder, qwen3_tokenizer, t5_tokenizer,
 # --------- VAE helpers ---------
 
 @torch.no_grad()
-def vae_encode_image(vae, image: Image.Image, device: str, dtype: torch.dtype) -> torch.Tensor:
+def vae_encode_image(vae, image: Image.Image, device: str, dtype: torch.dtype, generator=None) -> torch.Tensor:
     """Encode normalized image latents with one frame in the declared codec space."""
     arr = np.array(image.convert("RGB"), dtype=np.float32) / 127.5 - 1.0
     t = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device, dtype=dtype)
     from core.models.components.latent_adapter import NormalizedImageVAE
     if isinstance(vae,NormalizedImageVAE):
-        return vae.encode(t).latent_dist.sample().unsqueeze(2)
+        return vae.encode(t).latent_dist.sample(**({} if generator is None else {"generator": generator})).unsqueeze(2)
     t = t.unsqueeze(2)  # [1, 3, 1, H, W]
     posterior = vae.encode(t).latent_dist
-    latents = posterior.sample()
+    latents = posterior.sample(**({} if generator is None else {"generator": generator}))
 
     from core.models.components.vae_registry import normalize
     return normalize(latents, vae)
@@ -494,6 +496,7 @@ def _anima_style_capture(
     self-attention Q/K/V) using the TARGET's own positive prompt embeds, and
     return the populated capture ``StyleContext``."""
     from core.inference.reference_style import StyleContext
+    from core.inference.partition_conditioning import resize_reference
 
     ref_t = (1.0 - sigma_now_f) * style_ref_x0 + sigma_now_f * style_eps_ref
     capture_ctx = StyleContext(mode="capture", config=style_cfg, progress=progress)
@@ -512,7 +515,7 @@ def _anima_style_capture(
             x=ref_t.to(dtype),
             timesteps=timestep_batch,
             context=cond_embeds["prompt_embeds"],
-            padding_mask=padding_mask,
+            padding_mask=None if padding_mask is None else resize_reference(padding_mask, style_ref_x0.shape[-2:]),
             target_input_ids=cond_embeds["t5_input_ids"],
             target_attention_mask=cond_embeds["t5_attn_mask"],
             source_attention_mask=cond_embeds["source_mask"],
@@ -552,6 +555,7 @@ def _anima_style_capture_multi(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@owned_style_banks
 def sample_txt2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -575,6 +579,7 @@ def sample_txt2img(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    reference_guides=None,
 ) -> torch.Tensor:
     """Run the Rectified-Flow Euler denoising loop and return latents
     of shape [1, 16, 1, H/8, W/8].
@@ -613,6 +618,9 @@ def sample_txt2img(
     negative prompt's signed per-token weights) so NegPip scales the negative
     context V too. None (default) => uncond uses the raw ``transformer``.
     """
+    from .partition_generation import bounded_style_inputs
+    style_cfg, style_ref_x0, style_eps_ref, style_refs = bounded_style_inputs(
+        _unwrap_transformer(transformer), spectrum_params, style_cfg, style_ref_x0, style_eps_ref, style_refs)
     from .local_refiner import validate_inference
     validate_inference(_unwrap_transformer(transformer), spectrum_params,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -849,6 +857,8 @@ def sample_txt2img(
             pred_x0 = latents - sigma_now * v
 
         latents = scheduler.step(v, i, latents)
+        latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
+            alignment_kwargs, cancelled=raise_if_cancelled)
 
         if step_callback is not None:
             try:
@@ -869,6 +879,7 @@ def sample_txt2img(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@owned_style_banks
 def sample_img2img(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -892,6 +903,7 @@ def sample_img2img(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    reference_guides=None,
 ) -> torch.Tensor:
     """img2img: start from `init_latents` partially noised. Returns final latents.
 
@@ -910,6 +922,9 @@ def sample_img2img(
     ``sample_txt2img``'s docstring; only consulted when ``style_refs`` has 2+
     entries.
     """
+    from .partition_generation import bounded_style_inputs
+    style_cfg, style_ref_x0, style_eps_ref, style_refs = bounded_style_inputs(
+        _unwrap_transformer(transformer), spectrum_params, style_cfg, style_ref_x0, style_eps_ref, style_refs)
     from .local_refiner import validate_inference
     validate_inference(_unwrap_transformer(transformer), spectrum_params,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1092,6 +1107,8 @@ def sample_img2img(
             pred_x0 = latents - sigma_now * v
 
         latents = scheduler.step(v, i, latents)
+        latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
+            alignment_kwargs, start_step=start_step, cancelled=raise_if_cancelled)
 
         if step_callback is not None:
             try:
@@ -1111,6 +1128,7 @@ def sample_img2img(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@owned_style_banks
 def sample_inpaint(
     transformer,
     scheduler: AnimaFlowMatchScheduler,
@@ -1135,6 +1153,7 @@ def sample_inpaint(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    reference_guides=None,
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1154,6 +1173,9 @@ def sample_inpaint(
     ``sample_txt2img``'s docstring; only consulted when ``style_refs`` has 2+
     entries.
     """
+    from .partition_generation import bounded_style_inputs
+    style_cfg, style_ref_x0, style_eps_ref, style_refs = bounded_style_inputs(
+        _unwrap_transformer(transformer), spectrum_params, style_cfg, style_ref_x0, style_eps_ref, style_refs)
     from .local_refiner import validate_inference
     validate_inference(_unwrap_transformer(transformer), spectrum_params,
         wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1342,6 +1364,10 @@ def sample_inpaint(
             pred_x0 = latents - sigma_now * v
 
         latents = scheduler.step(v, i, latents)
+        latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
+            alignment_kwargs, start_step=start_step, cancelled=raise_if_cancelled)
+        if reference_guides and "alignment_noise" in alignment_kwargs:
+            alignment_kwargs["alignment_noise"] = mask_latents*alignment_kwargs["alignment_noise"] + (1-mask_latents)*noise
 
         # Re-blend unmasked region with a noised version of the original
         if i + 1 < num_inference_steps:

@@ -5,6 +5,7 @@ import math
 import numpy as np
 from PIL import Image
 import torch
+from core.inference.partition_conditioning import apply_flow_guides, FlowGuide
 
 from api.param_defaults import REFERENCE_GUIDE_DEFAULTS
 from .training_data import encode_frames
@@ -81,25 +82,28 @@ def blend_guides(latents, guides, *, index, total, sigma, profile):
     if not latents.is_floating_point():
         raise ValueError("Ming Reference Guide requires floating latents")
     progress = index/max(total-1,1)*1000
-    result = latents
+    selected = []
     for guide in guides:
         config = guide.config
         if not config.start<=progress<=config.end or config.strength == 0:
             continue
-        if guide.clean.shape != guide.noise.shape or guide.clean.device != result.device:
+        if guide.clean.shape != guide.noise.shape or guide.clean.device != latents.device:
             raise ValueError("Ming Reference Guide latent ownership/shape mismatch")
         if profile=="generation_edit":
-            if result.shape!=guide.clean.shape:
+            if latents.shape!=guide.clean.shape:
                 raise ValueError("Ming Design guide must match the target latent grid")
-            reference = (1-sigma)*guide.clean+sigma*guide.noise
-            result = (1-config.strength)*result+config.strength*reference
+            clean, noise = guide.clean, guide.noise
         else:
-            if result.ndim!=5 or result.shape[2]<2 or result.shape[:2]+result.shape[3:]!=guide.clean.shape:
+            if latents.ndim!=5 or latents.shape[2]<2 or latents.shape[:2]+latents.shape[3:]!=guide.clean.shape:
                 raise ValueError("Ming Layer guide must match each independent target layer")
-            reference = ((1-sigma)*guide.clean+sigma*guide.noise).unsqueeze(2)
-            layers = (1-config.strength)*result[:,:,1:]+config.strength*reference
-            result = torch.cat((result[:,:,:1],layers),dim=2)
-    return result.to(dtype=latents.dtype)
+            clean = guide.clean.unsqueeze(2).expand_as(latents[:,:,1:])
+            noise = guide.noise.unsqueeze(2).expand_as(latents[:,:,1:])
+        selected.append(FlowGuide(clean, noise, config.strength, config.start/1000, config.end/1000))
+    if not selected:
+        return latents
+    target = latents if profile=="generation_edit" else latents[:,:,1:]
+    result, _, _ = apply_flow_guides(target, selected, progress=progress/1000, sigma=sigma)
+    return result if profile=="generation_edit" else torch.cat((latents[:,:,:1],result),dim=2)
 
 
 def blend_guide_noise(noise, guides, *, index, total, profile):

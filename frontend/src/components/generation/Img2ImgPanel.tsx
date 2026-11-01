@@ -56,6 +56,7 @@ import { maybeUpsampleMingPrompt } from "@/utils/mingPromptUpsample";
 import QwenPartitionControls from "../common/QwenPartitionControls";
 import MingPartitionControls from "../common/MingPartitionControls";
 import AnimaPartitionControls from "../common/AnimaPartitionControls";
+import SDPartitionControls from "../common/SDPartitionControls";
 import MossImageCacheControls from "../common/MossImageCacheControls";
 import MossImageControls, { useMossImageBlockSwap } from "../common/MossImageControls";
 import MingLayerControls from "../common/MingLayerControls";
@@ -139,6 +140,7 @@ const DEFAULT_PARAMS: Img2ImgParams = {
   moss_image_options: undefined,
   ming_image_01_partition: undefined,
   anima_partition: undefined,
+  sd_partition: undefined,
   qwen_image_21_partition: undefined,
   negative_prompt: "",
   steps: 20,
@@ -3000,6 +3002,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         moss_image_options: mainParams.moss_image_options,
         ming_image_01_partition: mainParams.ming_image_01_partition,
         anima_partition: mainParams.anima_partition,
+        sd_partition: mainParams.sd_partition,
         qwen_image_21_partition: mainParams.qwen_image_21_partition,
         anima_cfg_batch: mainParams.anima_cfg_batch,
         anima_fuse_pointwise: mainParams.anima_fuse_pointwise,
@@ -4284,6 +4287,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
       )}
       <AnimaPartitionControls value={params.anima_partition} width={params.width} height={params.height}
         onChange={anima_partition => setParams(previous => ({ ...previous, anima_partition }))} />
+      <SDPartitionControls value={params.sd_partition} width={params.width} height={params.height}
+        onChange={sd_partition => setParams(previous => ({ ...previous, sd_partition }))} />
       <MingPartitionControls value={params.ming_image_01_partition} layers={params.ming_image_01_layers}
         background={inputImagePreview}
         width={params.width} height={params.height}
@@ -5849,6 +5854,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
 
         {visibility.controlnet && (
           <ControlNetSelector
+            partitionParams={params}
             value={params.controlnets || []}
             onChange={(controlnets) => {
               console.log("[Img2Img] ControlNet onChange called with:", controlnets);
@@ -5863,6 +5869,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         {/* Loop Generation */}
         <IrisPixelLoopNotice arch={currentModelInfo?.model_info?.type} />
         <LoopGenerationPanel
+          partitionParams={params}
           arch={currentModelInfo?.model_info?.type}
           dimensionMultiples={loopDimensionMultiples(currentModelInfo?.model_info)}
           config={loopGenerationConfig}
@@ -6224,7 +6231,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                   />
                 ) : previewImage ? (
                   <PartitionImage
-                    partition={queueItemBelongsToPanel(currentItem, "img2img") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.animaPartitionActual : null}
+                    partition={queueItemBelongsToPanel(currentItem, "img2img") && progressSnapshot?.itemId === currentItem.id ? progressSnapshot.partitionActual : null}
                     src={`data:image/jpeg;base64,${previewImage}`}
                     alt="Preview"
                     className="max-w-full max-h-full rounded-lg opacity-80"

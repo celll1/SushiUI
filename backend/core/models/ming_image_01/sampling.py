@@ -87,7 +87,7 @@ class MingSampler:
     def run(self, *, task: str, conditioning: MingConditioning, width: int, height: int,
             steps: int, cfg: float, seed: int, requested_layers: int,
             reference_pixels=None, negative_prompt: str = "", output_type: str = "pil",
-            cancelled: Callable[[], bool] | None = None, step_callback=None, reference_guides=None, partition_plan=None, styles=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None) -> list[MingResultGroup]:
+            cancelled: Callable[[], bool] | None = None, step_callback=None, reference_guides=None, partition_plan=None, styles=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None) -> list[MingResultGroup]:
         from api.param_defaults import GENERATION_DEFAULTS
         if color_flatten_strength is None:
             color_flatten_strength = GENERATION_DEFAULTS["color_flatten_strength"]
@@ -164,17 +164,18 @@ class MingSampler:
         handle = self.components.transformer.register_forward_pre_hook(check_cancel)
         executor = style_executor = None
         try:
-            if styles:
-                if partition_plan is not None:
-                    raise ValueError("Ming partition generation excludes style transfer")
-                from .style_generation import MingStyleExecutor
-                style_executor = MingStyleExecutor(self.components.transformer,self.pipe.scheduler,styles,
-                    batch=batch,total=sampling.steps,combine_mode=style_combine_mode,cancelled=cancelled or (lambda:False))
-                self.pipe.transformer.style_executor = style_executor
             if partition_plan is not None:
                 from .partition_generation import MingPartitionExecutor
                 executor = MingPartitionExecutor(self.components.transformer,partition_plan,cancelled=cancelled or (lambda:False))
                 self.pipe.transformer.partition_executor = executor
+            if styles:
+                from .style_generation import MingStyleExecutor
+                from api.param_defaults import GENERATION_DEFAULTS
+                style_executor = MingStyleExecutor(self.components.transformer,self.pipe.scheduler,styles,
+                    batch=batch,total=sampling.steps,combine_mode=style_combine_mode,cancelled=cancelled or (lambda:False),
+                    partition_executor=executor,reference_token_budget=(GENERATION_DEFAULTS["ming_image_01_partition"]["max_target_tokens"]
+                        if partition_reference_tokens is None else partition_reference_tokens))
+                self.pipe.transformer.style_executor = style_executor
             from .generation_preview import scheduler_preview
             from core.inference.callback_utils import callback_requests
             requested=lambda index:callback_requests(preview_callback,"wants_predicted_x0",index,sampling.steps)

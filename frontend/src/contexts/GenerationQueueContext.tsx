@@ -82,7 +82,7 @@ export interface GenerationProgressSnapshot {
   previewImage?: string;
   cfgMetrics?: CFGMetrics;
   subProgress?: number;
-  animaPartitionActual?: unknown;
+  partitionActual?: unknown;
 }
 
 interface GenerationResultBase {
@@ -348,7 +348,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
       previewImage?: string,
       cfgMetrics?: CFGMetrics,
       subProgress?: number,
-      animaPartitionActual?: unknown,
+      partitionActual?: unknown,
     ) => {
       const item = currentItemRef.current;
       if (!item) return;
@@ -360,8 +360,8 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
         previewImage: previewImage || (previous?.itemId === item.id ? previous.previewImage : undefined),
         cfgMetrics,
         subProgress,
-        animaPartitionActual: animaPartitionActual !== undefined ? animaPartitionActual
-          : previous?.itemId === item.id ? previous.animaPartitionActual : undefined,
+        partitionActual: partitionActual !== undefined ? partitionActual
+          : previous?.itemId === item.id ? previous.partitionActual : undefined,
       }));
     };
 

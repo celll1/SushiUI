@@ -3,6 +3,10 @@ from core.attention.sparse import sparse_generation
 from typing import Dict, Any, Optional, List, Callable, Union
 from PIL import Image
 import torch
+from core.inference.sd_partition import (
+    validate_pipeline_request as validate_sd_partition_request,
+    normalize_partition_config as sd_partition_config,
+)
 import json
 import os
 import sys
@@ -2854,7 +2858,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             weights["nag_neg"] = _wv(nag_negative_prompt, nag_negative_prompt_embeds)
         return weights
 
-    def _apply_controlnets(self, pipeline, controlnet_images, width, height, is_sdxl):
+    def _apply_controlnets(self, pipeline, controlnet_images, width, height, is_sdxl, *, partitioned=False):
         """Apply ControlNets to the pipeline"""
         from core.extensions.controlnet_manager import controlnet_manager
 
@@ -2869,6 +2873,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             for cn_config in controlnet_images:
                 model_path = cn_config["model_path"]
                 is_lllite = controlnet_manager.is_lllite_model(model_path)
+                if partitioned and is_lllite:
+                    raise ValueError("SD partitions require residual ControlNet; LLLite conditioning hooks are unsupported")
 
                 controlnet = controlnet_manager.load_controlnet(
                     model_path,
@@ -2878,6 +2884,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 )
 
                 if controlnet is None:
+                    if partitioned:
+                        raise ValueError(f"Could not load the requested partition ControlNet: {model_path}")
                     print(f"Warning: Could not load ControlNet {cn_config['model_path']}")
                     continue
 
@@ -3000,6 +3008,9 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             print(f"Error applying ControlNets: {e}")
             import traceback
             traceback.print_exc()
+            if partitioned:
+                from api.error_handlers import ValidationError
+                raise ValidationError(str(e)) from e
             return pipeline
 
     def _encode_prompt_chunked(self, prompt: str, negative_prompt: str = "", pipeline=None, skip_emphasis: bool = False):
@@ -4425,6 +4436,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         # per-architecture handlers dispatched just below).
         self._validate_qwen_partition_arch(params)
         self._validate_ming_partition_arch(params)
+        validate_sd_partition_request(self, params)
         self._vae_tiling = bool(params.get("vae_tiling", False))
         self._vae_tile_threshold = int(params.get("vae_tile_threshold", 0) or 0)
         self._vae_tile_mode = str(params.get("vae_tile_mode", "blend") or "blend")
@@ -4766,7 +4778,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 controlnet_images,
                 params.get("width", settings.default_width),
                 params.get("height", settings.default_height),
-                is_sdxl
+                is_sdxl, partitioned=sd_partition_config(params.get("sd_partition"))["mode"] != "off"
             )
 
         gen_params = {
@@ -4971,6 +4983,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             _t_denoise = time.perf_counter()
             image = custom_sampling_loop(
                 pipeline=pipeline_to_use,
+                sd_partition=params.get("sd_partition"),
+                partition_record=params,
                 style_cfg=style_cfg,
                 style_ref_x0=style_ref_x0,
                 style_eps_ref=style_eps_ref,
@@ -5140,6 +5154,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         """
         self._validate_qwen_partition_arch(params)
         self._validate_ming_partition_arch(params)
+        validate_sd_partition_request(self, params)
         self._vae_tiling = bool(params.get("vae_tiling", False))
         self._vae_tile_threshold = int(params.get("vae_tile_threshold", 0) or 0)
         self._vae_tile_mode = str(params.get("vae_tile_mode", "blend") or "blend")
@@ -5439,7 +5454,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 controlnet_images,
                 target_width or settings.default_width,
                 target_height or settings.default_height,
-                is_sdxl
+                is_sdxl, partitioned=sd_partition_config(params.get("sd_partition"))["mode"] != "off"
             )
 
         # NegPip auto-activation (same as txt2img): clean embeds + signed V weights
@@ -5743,6 +5758,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             _t_denoise = time.perf_counter()
             image = custom_img2img_sampling_loop(
                 pipeline=pipeline_to_use,
+                sd_partition=params.get("sd_partition"),
+                partition_record=params,
                 style_cfg=style_cfg,
                 style_ref_x0=style_ref_x0,
                 style_eps_ref=style_eps_ref,
@@ -5916,6 +5933,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         """
         self._validate_qwen_partition_arch(params)
         self._validate_ming_partition_arch(params)
+        validate_sd_partition_request(self, params)
         self._vae_tiling = bool(params.get("vae_tiling", False))
         self._vae_tile_threshold = int(params.get("vae_tile_threshold", 0) or 0)
         self._vae_tile_mode = str(params.get("vae_tile_mode", "blend") or "blend")
@@ -6175,7 +6193,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 controlnet_images,
                 target_width,
                 target_height,
-                is_sdxl
+                is_sdxl, partitioned=sd_partition_config(params.get("sd_partition"))["mode"] != "off"
             )
 
         # NegPip auto-activation (same as txt2img): clean embeds + signed V weights
@@ -6442,6 +6460,8 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             _t_denoise = time.perf_counter()
             image = custom_inpaint_sampling_loop(
             pipeline=pipeline_to_use,
+            sd_partition=params.get("sd_partition"),
+            partition_record=params,
             style_cfg=style_cfg,
             style_ref_x0=style_ref_x0,
             style_eps_ref=style_eps_ref,
@@ -6706,6 +6726,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             as generate_inpaint's return contract.
         """
         self._validate_ming_partition_arch(params)
+        validate_sd_partition_request(self, params)
         if self.is_moss_image_model:
             return self._generate_outpaint_moss_image(params, input_image, progress_callback, step_callback)
         if self.is_ming_image_01_model:
@@ -7104,6 +7125,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             params["anima_partition_actual"] = work["anima_partition_actual"]
         else:
             params.pop("anima_partition_actual", None)
+        if "sd_partition_actual" in work:
+            params["sd_partition_actual"] = work["sd_partition_actual"]
+        else:
+            params.pop("sd_partition_actual", None)
 
         # BDR Variant B (feather): when boundary relaxation is active AND the
         # paste mode is "feather", erode/feather a thin strip at the rect's

@@ -52,7 +52,7 @@ class MingPartitionExecutor:
 
     @torch.no_grad()
     def predict(self,hidden_states,timestep,encoder_hidden_states,*,ref_hidden_states=None,
-                encoder_hidden_states_2=None,return_dict=False,alignment_noise=None):
+                encoder_hidden_states_2=None,return_dict=False,alignment_noise=None,style_context=None):
         if self.closed:raise RuntimeError("Ming generation partition executor is closed")
         from .sampling import MingGenerationCancelled
         def check():
@@ -78,11 +78,16 @@ class MingPartitionExecutor:
                 base=self.base_global.to(device=grid.device)(global_grid,native_box)
                 residual=base if residual is None else base+residual
             tile_noise=None if noise is None else noise[...,box.top*2:box.bottom*2,box.left*2:box.right*2]
-            prediction=forward_with_noise(self.model,tile_noise,list(grid[...,box.top*2:box.bottom*2,box.left*2:box.right*2].unbind()),
-                timestep,encoder_hidden_states,ref_x=ref_hidden_states,cap_feats_2=encoder_hidden_states_2,
-                estimate=None if estimate is None else estimate[...,box.top*2:box.bottom*2,box.left*2:box.right*2],
-                target_spatial_position_ids=adapter.position_ids(self.plan.height,self.plan.width,native_box,device=grid.device),
-                target_input_residual=residual,return_dict=False)[0]
+            tile=list(grid[...,box.top*2:box.bottom*2,box.left*2:box.right*2].unbind())
+            from contextlib import nullcontext
+            from .style_transfer import style_scope
+            scope=nullcontext() if style_context is None else style_scope(self.model,style_context,tile)
+            with scope:
+                prediction=forward_with_noise(self.model,tile_noise,tile,
+                    timestep,encoder_hidden_states,ref_x=ref_hidden_states,cap_feats_2=encoder_hidden_states_2,
+                    estimate=None if estimate is None else estimate[...,box.top*2:box.bottom*2,box.left*2:box.right*2],
+                    target_spatial_position_ids=adapter.position_ids(self.plan.height,self.plan.width,native_box,device=grid.device),
+                    target_input_residual=residual,return_dict=False)[0]
             value=torch.stack(prediction)
             expected=(*grid.shape[:-2],box.height*2,box.width*2)
             if tuple(value.shape)!=expected:raise ValueError("Ming partition prediction has unexpected native geometry")

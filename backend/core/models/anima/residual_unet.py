@@ -68,7 +68,7 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
     spec = validate_topology_identity(spec, model)
     if hidden.ndim != 5 or hidden.shape[1] != 1:
         raise ValueError("Anima rewiring requires a single 2D image frame")
-    for name in ("_style_ctx", "_fbcache", "_tread_config", "_blockskip_config",
+    for name in ("_fbcache", "_tread_config", "_blockskip_config",
                  "_block_skip_config", "_repa_tap_depth"):
         if getattr(model, name, None) is not None:
             raise ValueError(f"Anima rewiring is incompatible with {name}")

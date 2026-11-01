@@ -19,7 +19,7 @@ export function appendImageOptimizationFlags(form: FormData, params: GenerationP
 
 export function appendImagePartitions(form: FormData, params: GenerationParams): void {
   if (params.ming_image_01_layers !== undefined) form.append("ming_image_01_layers", String(params.ming_image_01_layers));
-  for (const key of ["ming_image_01_partition", "anima_partition", "qwen_image_21_partition"] as const) {
+  for (const key of ["ming_image_01_partition", "anima_partition", "sd_partition", "qwen_image_21_partition"] as const) {
     if (params[key]) form.append(key, JSON.stringify(params[key]));
   }
 }

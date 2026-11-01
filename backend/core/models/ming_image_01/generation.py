@@ -16,7 +16,7 @@ class MingGenerator:
 
     def run(self, *, prompts, references, task, width, height, resolution,
             steps, cfg, seed, requested_layers, negative_prompt="", output_type="pil",
-            cancelled=None, step_callback=None, phase_context=None, reference_guides=None, partition_plan=None, style_transfers=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None):
+            cancelled=None, step_callback=None, phase_context=None, reference_guides=None, partition_plan=None, style_transfers=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None):
         """Residency contexts belong to the caller; every exit releases their resources."""
         def check_cancel():
             if cancelled is not None and cancelled():
@@ -29,8 +29,6 @@ class MingGenerator:
         guides = normalize_guides(reference_guides)
         from .style_generation import normalize_styles, prepare_styles
         styles = normalize_styles(style_transfers)
-        if styles and partition_plan is not None:
-            raise ValueError("Ming partition generation excludes style transfer")
         prepared = prepare_inputs(self.components.processor, prompts, references=references,
                                   width=width, height=height, resolution=resolution)
         reference_pixels = prepared.generation_references()
@@ -55,11 +53,25 @@ class MingGenerator:
             check_cancel()
             prepared_guides = prepare_guides(self.components.vae, guides, width=width, height=height,
                 batch=len(prompts), seed=seed, check_cancel=check_cancel)
-            prepared_styles = prepare_styles(self.components.vae,styles,width=width,height=height,
+            style_height, style_width = height, width
+            if styles and partition_plan is not None:
+                from math import lcm
+                from api.param_defaults import GENERATION_DEFAULTS
+                from core.inference.partition_conditioning import bounded_reference_shape
+                from .residual_unet import spatial_alignment
+                budget = (GENERATION_DEFAULTS["ming_image_01_partition"]["max_target_tokens"]
+                    if partition_reference_tokens is None else partition_reference_tokens)
+                scale = int(getattr(self.components.vae, "spatial_scale_factor", 8))
+                ah, aw = spatial_alignment(transformer)
+                frames = requested_layers+1 if self.sampler.profile.inference_profile == "layer_decompose" else 1
+                h, w = bounded_reference_shape((height//scale, width//scale), budget//len(styles),
+                    patch=2, multiple=2*lcm(ah, aw), frames=frames)
+                style_height, style_width = h*scale, w*scale
+            prepared_styles = prepare_styles(self.components.vae,styles,width=style_width,height=style_height,
                 batch=len(prompts),seed=seed,check_cancel=check_cancel)
             return self.sampler.run(task=task, conditioning=condition, width=width, height=height,
                 steps=steps, cfg=cfg, seed=seed, requested_layers=requested_layers,
                 reference_pixels=reference_pixels, negative_prompt=negative_prompt, output_type=output_type,
                 cancelled=cancelled, step_callback=step_callback, reference_guides=prepared_guides,partition_plan=partition_plan,
                 styles=prepared_styles,style_combine_mode=style_combine_mode,preview_callback=preview_callback,
-                color_flatten_strength=color_flatten_strength)
+                color_flatten_strength=color_flatten_strength,partition_reference_tokens=partition_reference_tokens)

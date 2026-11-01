@@ -18,6 +18,7 @@ from typing import Any, Callable
 
 import numpy as np
 import torch
+from core.inference.reference_style import owned_style_banks
 from PIL import Image as PILImage
 from transformers import Qwen3VLForConditionalGeneration, Qwen3VLProcessor
 
@@ -532,6 +533,7 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
 
     @torch.no_grad()
     @replace_example_docstring(EXAMPLE_DOC_STRING)
+    @owned_style_banks
     def __call__(
         self,
         prompt: str | list[str] = None,
@@ -630,8 +632,6 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
             [`~pipelines.qwenimage.QwenImagePipelineOutput`] if `return_dict` is True, otherwise a `tuple` whose first
             element is a list with the generated images.
         """
-        if partition_executor is not None and (reference_guides or style_transfers):
-            raise ValueError("Partition generation excludes Reference Guide and Style Transfer")
         if image is not None:
             # The text encoder reads each condition image as vision context, so the pixels have to be there. Normalize
             # to PIL up front, and everything downstream — the aspect ratio below, the resize, the VAE — sees one type.
@@ -751,26 +751,31 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
         seed_source = generator[0] if isinstance(generator, list) else generator
         base_seed = int(seed_source.initial_seed()) if seed_source is not None else 0
 
+        from core.inference.partition_conditioning import FlowGuide, apply_flow_guides, normalize_reference_guides
         prepared_guides = []
-        for index, guide in enumerate(reference_guides or []):
-            if guide.get("image") is None:
+        for index, guide in enumerate(normalize_reference_guides(reference_guides, require_flag=False)):
+            if guide.strength == 0:
                 continue
             clean, noise = self._prepare_auxiliary_latent(
-                guide["image"], batch_size * num_images_per_prompt,
+                guide.image, batch_size * num_images_per_prompt,
                 num_channels_latents, height, width, prompt_embeds.dtype,
                 device, generator, base_seed + 17011 + index,
             )
-            prepared_guides.append({
-                "clean": clean,
-                "noise": noise,
-                "strength": float(guide.get("strength", 0.4)),
-                "start": float(guide.get("start_step", 0)) / 1000.0,
-                "end": float(guide.get("end_step", 1000)) / 1000.0,
-            })
+            prepared_guides.append(FlowGuide(clean, noise, guide.strength, guide.start/1000, guide.end/1000))
 
         prepared_styles = []
         if style_transfers:
             from core.inference.reference_style import style_config_from_dict
+            from core.inference.partition_conditioning import bounded_reference_shape
+            style_shape = (height // self.vae_scale_factor, width // self.vae_scale_factor)
+            if partition_executor is not None:
+                from core.models.components.latent_adapter import model_grid_alignment
+                from math import lcm
+                ah, aw = model_grid_alignment(self.transformer, 1)
+                prefix_tokens = 0 if input_images_latents is None else input_images_latents.shape[1]
+                budget = partition_executor.reference_token_budget
+                style_shape = bounded_reference_shape(style_shape,
+                    budget//len(style_transfers)-prefix_tokens, multiple=lcm(2, ah, aw))
 
             for index, style in enumerate(style_transfers):
                 if style.get("image") is None:
@@ -778,10 +783,10 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                 config = style_config_from_dict(style)
                 clean, noise = self._prepare_auxiliary_latent(
                     style["image"], batch_size * num_images_per_prompt,
-                    num_channels_latents, height, width, prompt_embeds.dtype,
+                    num_channels_latents, style_shape[0]*self.vae_scale_factor, style_shape[1]*self.vae_scale_factor, prompt_embeds.dtype,
                     device, generator, base_seed + 29023 + index,
                 )
-                prepared_styles.append((config, clean, noise))
+                prepared_styles.append((config, clean, noise, style_shape))
 
         img_shapes = [
             [
@@ -859,7 +864,7 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
 
                     sigma_now = float(t.detach().float().cpu()) / float(
                         self.scheduler.config.num_train_timesteps)
-                    for style_config, style_clean, style_noise in prepared_styles:
+                    for style_config, style_clean, style_noise, style_shape in prepared_styles:
                         if not style_config.is_step_active(i, num_inference_steps):
                             continue
                         style_at_t = (
@@ -882,8 +887,9 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                                 timestep=timestep / 1000,
                                 encoder_hidden_states=prompt_embeds,
                                 encoder_hidden_states_mask=prompt_embeds_mask,
-                                img_shapes=img_shapes,
-                                img_mask=image_pad_mask,
+                                img_shapes=[[*shapes[:-1], (1, *style_shape)] for shapes in img_shapes],
+                                img_mask=torch.cat([image_pad_mask[:, :-latents.shape[1]//4],
+                                    image_pad_mask.new_ones(image_pad_mask.shape[0], style_clean.shape[1]//4)], dim=1),
                                 attention_kwargs=self.attention_kwargs,
                                 return_dict=False,
                             )
@@ -984,26 +990,9 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
 
                 if prepared_guides:
                     progress = i / max(num_inference_steps - 1, 1)
-                    next_sigma = (
-                        float(timesteps[i + 1].detach().float().cpu())
-                        / float(self.scheduler.config.num_train_timesteps)
-                        if i + 1 < len(timesteps) else 0.0
-                    )
-                    for guide in prepared_guides:
-                        weight = guide["strength"]
-                        if guide["start"] <= progress <= guide["end"] and weight > 0:
-                            reference_at_t = (
-                                (1.0 - next_sigma) * guide["clean"]
-                                + next_sigma * guide["noise"]
-                            )
-                            latents = (1.0 - weight) * latents + weight * reference_at_t
-                            if alignment_noise is not None:
-                                alignment_noise = (1.0-weight)*alignment_noise + weight*guide["noise"]
-                            if pred_original_sample is not None:
-                                pred_original_sample = (
-                                    (1.0 - weight) * pred_original_sample
-                                    + weight * guide["clean"]
-                                )
+                    latents, pred_original_sample, alignment_noise = apply_flow_guides(latents, prepared_guides,
+                        progress=progress, sigma=self.scheduler.sigmas[i+1],
+                        predicted_x0=pred_original_sample, alignment_noise=alignment_noise)
 
                 if callback_on_step_end is not None:
                     callback_kwargs = {}

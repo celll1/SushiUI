@@ -474,6 +474,7 @@ export default function GenerationQueueProcessor() {
       ming_image_01_layers: p.ming_image_01_layers,
       ming_image_01_partition: p.ming_image_01_partition,
       anima_partition: p.anima_partition,
+      sd_partition: p.sd_partition,
       qwen_image_21_partition: p.qwen_image_21_partition,
       anima_cfg_batch: p.anima_cfg_batch,
       anima_fuse_pointwise: p.anima_fuse_pointwise,

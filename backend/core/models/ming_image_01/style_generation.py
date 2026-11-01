@@ -65,7 +65,7 @@ def prepare_styles(vae, entries, *, width, height, batch, seed, check_cancel):
 
 
 class MingStyleExecutor:
-    def __init__(self, model, scheduler, styles, *, batch, total, combine_mode, cancelled):
+    def __init__(self, model, scheduler, styles, *, batch, total, combine_mode, cancelled, partition_executor=None, reference_token_budget=None):
         if combine_mode not in {"stack", "common_concept"}:
             raise ValueError("Ming style combine mode must be stack or common_concept")
         if type(batch) is not int or batch < 1 or type(total) is not int or total < 1:
@@ -73,6 +73,8 @@ class MingStyleExecutor:
         self.model,self.scheduler,self.styles = model,scheduler,tuple(styles)
         self.batch,self.total,self.combine_mode,self.cancelled = batch,total,combine_mode,cancelled
         self.index,self.closed = 0,False
+        self.partition_executor = partition_executor
+        self.reference_token_budget = reference_token_budget
 
     def check_cancel(self):
         if self.cancelled():
@@ -94,9 +96,18 @@ class MingStyleExecutor:
         active = [style for style in self.styles if style.config.is_step_active(self.index,self.total)
                   and (style.config.ref_k_strength != 0 or style.config.adain_strength > 0)]
         stores = []
+        def target(noise, *, x, context=None, **values):
+            if self.partition_executor is not None:
+                return self.partition_executor.predict(x,values["t"],values["cap_feats"],
+                    ref_hidden_states=values["ref_x"],encoder_hidden_states_2=values["cap_feats_2"],
+                    alignment_noise=noise,style_context=context)[0]
+            from contextlib import nullcontext
+            scope=nullcontext() if context is None else style_scope(self.model,context,x)
+            with scope:
+                return forward_with_noise(self.model,noise,x=x,**values)[0]
         try:
             if not active:
-                outputs = forward_with_noise(self.model,noise,x=hidden_states,**kwargs)[0]
+                outputs = target(noise,x=hidden_states,**kwargs)
             else:
                 positive = hidden_states[:self.batch]
                 conditional = dict(t=timestep[:self.batch],cap_feats=encoder_hidden_states[:self.batch],
@@ -107,7 +118,8 @@ class MingStyleExecutor:
                     raise ValueError("Ming style requires a finite native scheduler sigma within [0, 1]")
                 for style in active:
                     self.check_cancel()
-                    if style.clean.shape != style.noise.shape or style.clean.shape[:2] != (self.batch,positive[0].shape[0]) or style.clean.shape[-2:] != positive[0].shape[-2:]:
+                    if (style.clean.shape != style.noise.shape or style.clean.shape[:2] != (self.batch,positive[0].shape[0])
+                            or self.partition_executor is None and style.clean.shape[-2:] != positive[0].shape[-2:]):
                         raise ValueError("Ming prepared style disagrees with target latent geometry")
                     if style.clean.device != positive[0].device or style.noise.device != positive[0].device:
                         raise ValueError("Ming style latents must share the target execution device")
@@ -115,24 +127,39 @@ class MingStyleExecutor:
                         raise ValueError("Ming style latents must be finite")
                     noisy = ((1-sigma)*style.clean+sigma*style.noise).to(positive[0])
                     frames = positive[0].shape[1]
+                    reference_noise = style.noise
+                    if self.partition_executor is not None:
+                        from core.inference.partition_conditioning import bounded_reference_shape, resize_reference
+                        from .residual_unet import spatial_alignment
+                        from math import lcm
+                        ah, aw = spatial_alignment(self.model)
+                        shape=bounded_reference_shape(noisy.shape[-2:],self.reference_token_budget//len(self.styles),
+                            patch=2,multiple=2*lcm(ah,aw),frames=frames)
+                        noisy,reference_noise=resize_reference(noisy,shape),resize_reference(reference_noise,shape)
                     reference = list(noisy.unsqueeze(2).expand(-1,-1,frames,-1,-1).unbind())
                     ctx = StyleContext("capture",style.config,progress=style.config.step_progress(self.index,self.total))
                     stores.append((ctx.store,style.config))
+                    capture_args = dict(conditional)
+                    if self.partition_executor is not None:
+                        from .partition import MingPartitionAdapter
+                        from core.training.partition import PartitionBox
+                        h, w = noisy.shape[-2]//2, noisy.shape[-1]//2
+                        capture_args["target_spatial_position_ids"] = MingPartitionAdapter().position_ids(h,w,
+                            PartitionBox(0,0,h,w),device=noisy.device)
                     with style_scope(self.model,ctx,reference):
-                        style_noise = style.noise.unsqueeze(2).expand(-1,-1,frames,-1,-1)
-                        forward_with_noise(self.model,style_noise,x=reference,**conditional)
+                        style_noise = reference_noise.unsqueeze(2).expand(-1,-1,frames,-1,-1)
+                        forward_with_noise(self.model,style_noise,x=reference,**capture_args)
                 self.check_cancel()
                 cfg = stores[0][1]
                 ctx = StyleContext("inject",cfg,refs=stores,combine_mode=self.combine_mode,
                                    progress=cfg.step_progress(self.index,self.total))
-                with style_scope(self.model,ctx,positive):
-                    outputs = forward_with_noise(self.model,None if noise is None else noise[:self.batch],x=positive,**conditional)[0]
+                outputs = target(None if noise is None else noise[:self.batch],x=positive,context=ctx,**conditional)
                 if count == 2*self.batch:
                     self.check_cancel()
                     unconditional = dict(t=timestep[self.batch:],cap_feats=encoder_hidden_states[self.batch:],
                         cap_feats_2=encoder_hidden_states_2[self.batch:],
                         ref_x=None if ref_hidden_states is None else ref_hidden_states[self.batch:],return_dict=False)
-                    outputs += forward_with_noise(self.model,None if noise is None else noise[self.batch:],x=hidden_states[self.batch:],**unconditional)[0]
+                    outputs += target(None if noise is None else noise[self.batch:],x=hidden_states[self.batch:],**unconditional)
             self.check_cancel()
             self.index += 1
             if return_dict:

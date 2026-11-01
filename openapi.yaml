@@ -23,6 +23,8 @@ info:
 
     Anima progress optionally includes anima_partition_actual (actual core regions in patch coordinates, or null for an unsplit canvas).
 
+    partition_actual carries the same executed geometry for all supported image partition backends.
+
     '
   version: 1.0.0
   contact:
@@ -22216,6 +22218,29 @@ components:
           description: Requested ordered RGBA layers for Ming Layer. The native output also includes one auxiliary canvas,
             making N+1 frames. Ignored by Design and other architectures; requires a Layer profile and reference image for
             decomposition.
+        sd_partition:
+          allOf:
+          - $ref: '#/components/schemas/QwenImage21Partition'
+          nullable: true
+          description: SD1.5/SDXL partitioned generation. Each model evaluation assembles core predictions from aligned
+            latent inputs with halos. Spatial ControlNet conditions use the same canvas coordinates; control residuals
+            are evaluated and released per region. Reference Guide applies once after the accepted sampler step.
+            LLLite hooks and non-residual adapter formats are unsupported; a failed ControlNet load fails the request.
+            Auto replans for every loop canvas. Token counts use the active VAE latent grid. Full-canvas equivalence
+            is not implied. Style preserves the whole reference field, subsampling its capture grid to share
+            max_target_tokens across reference banks. Prediction caches, NAG and compiled forwards are not supported in partition mode.
+          default:
+            version: 1
+            mode: 'off'
+            max_target_tokens: 4096
+            layout: null
+            halo_tokens: 16
+          example:
+            version: 1
+            mode: auto
+            max_target_tokens: 4096
+            layout: null
+            halo_tokens: 16
         anima_partition:
           allOf:
           - $ref: '#/components/schemas/QwenImage21Partition'
@@ -22224,8 +22249,9 @@ components:
             encode JSON. Token ceiling and halo use the active target codec's spatial patch grid (2 latent cells per token).
             Off preserves full-frame execution. Each CFG side assembles tile predictions and hidden context before applying
             the optional local refiner with exact receptive-field halos. Full-frame attention equivalence is not implied.
-            Auto replans from each loop step canvas. Installed LoRA branches remain active. ControlNet, Reference Guide,
-            prediction caches, guidance wrappers and reference style are refused. Supported rewired topologies account
+            Auto replans from each loop step canvas. Installed LoRA branches and post-step Reference Guide remain active.
+            Style preserves whole-reference K/V, sharing max_target_tokens across reference capture grids.
+            Learned ControlNet, prediction caches and guidance wrappers are refused. Supported rewired topologies account
             for their alignment and token lifts; other forward wrappers are refused.
           default:
             version: 1
@@ -30217,6 +30243,23 @@ components:
           $ref: '#/components/schemas/DiTRewiringVideoGeometry'
         dit_rewiring_temporal_geometry:
           $ref: '#/components/schemas/DiTRewiringTemporalGeometry'
+        partition_pixel_stride:
+          type: integer
+          minimum: 1
+          description: Active SD VAE pixel stride used by the partition editor. Derived from the loaded pipeline.
+        partition_conditioning:
+          type: object
+          description: Native architecture support for generation partitions and their conditioning compositions.
+          required: [supported, controlnet, reference_guide, style_transfer]
+          properties:
+            supported:
+              type: boolean
+            controlnet:
+              type: boolean
+            reference_guide:
+              type: boolean
+            style_transfer:
+              type: boolean
         dit_rewiring_token_stride:
           type: integer
           minimum: 1

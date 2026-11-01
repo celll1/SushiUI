@@ -38,7 +38,7 @@ class ConnectionManager:
         }
         await self.broadcast(json.dumps(data))
 
-    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None, anima_partition_actual=_UNSET):
+    def send_progress_sync(self, step: int, total_steps: int, message: str = "", preview_image: str = None, cfg_metrics: dict = None, sub_progress: float = None, anima_partition_actual=_UNSET, partition_actual=_UNSET):
         """Send progress synchronously from callback thread - uses queue
 
         ``sub_progress`` (0..1) is the fraction of the step CURRENTLY running,
@@ -60,6 +60,8 @@ class ConnectionManager:
             data["sub_progress"] = float(sub_progress)
         if anima_partition_actual is not _UNSET:
             data["anima_partition_actual"] = anima_partition_actual
+        if partition_actual is not _UNSET:
+            data["partition_actual"] = partition_actual
         self.message_queue.put(data)
         self._notify_sender()
 

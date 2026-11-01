@@ -61,6 +61,10 @@ RGBA image layers, not video; the training registry has 19 handlers.
   backend restarts itself via `POST /api/v1/system/restart-backend`. If the
   backend does not appear to be running, ask the repo owner to start it —
   do not run `python main.py`, `npm run dev`, or similar yourself.
+  **Backend restarts through this API need no additional owner confirmation.**
+  Check training activity first; if a run is active, wait for its normal
+  completion and verify that outcome before restarting. Do not stop a run just
+  to restart the backend without separate authorization.
 - **Always use the repo's virtualenv Python**, resolved relative to the repo
   root: `venv/Scripts/python.exe` on Windows, `venv/bin/python` on POSIX.
   Never invoke a bare `python`/`python3` or a system interpreter.

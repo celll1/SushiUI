@@ -86,6 +86,12 @@ def test_private_ascii_name_boundaries_allow_adjacent_japanese_particles():
     assert publication.scan_file('docs/audits/example.md', text, terms)
 
 
+def test_private_identifiers_are_detected_next_to_japanese_text():
+    for text in ['確認したitem 987654のみ', '生成gallery#987654を参照', '参照/datasets/12/items/34を照合']:
+        assert publication.scan_file('docs/audits/example.md', text.encode())
+    assert publication.scan_file('docs/audits/example.md', b'subitem 123 is a synthetic field') == []
+
+
 def test_large_numeric_payload_needs_private_evidence_review():
     data = json.dumps({'values': [0.1] * 4097}).encode()
     assert publication.scan_file('docs/reference/example.json', data)

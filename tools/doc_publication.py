@@ -25,7 +25,7 @@ PRIVATE_FIELDS = {'prompt', 'positive_prompt', 'negative_prompt', 'caption', 'ca
                   'image_path', 'item_id', 'image_id', 'gallery_id', 'sample_id'}
 WINDOWS_PATH = re.compile(r'(?i)(?<![A-Za-z0-9_])[a-z]:[\\/]')
 IMAGE_ENCODING = re.compile(rb'data:[^,\s]+;base64,[A-Za-z0-9+/=_-]{48,}|(?:iVBORw0KGgo|/9j/)[A-Za-z0-9+/=]{64,}')
-INDIVIDUAL_ID = re.compile(r'(?i)\bgallery\s*#?\s*\d+|\bitem\s*#?\s*\d+|/datasets/\d+/items/\d+')
+INDIVIDUAL_ID = re.compile(r'\bgallery\s*#?\s*\d+|\bitem\s*#?\s*\d+|/datasets/\d+/items/\d+', re.I | re.ASCII)
 GALLERY_IDENTIFIER = re.compile(r'\bgallery\s*#?\s*\d+|/datasets/\d+/items/\d+', re.I | re.ASCII)
 API_FIXTURE_SHA256 = 'cc790128dd367862b982b0ab9f023079c30ffd5fc6cac63ba49b756b7412b594'
 

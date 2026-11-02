@@ -14,7 +14,7 @@ Ownerの説明では、character-Aという名前だけで衣装は決まらず�
 **比較上の形状指標**である。全衣装・全variantに必須という意味ではない。
 
 生成promptと閲覧画像はownerが許可したgeneral/sensitiveに制限した。
-実datasetの参照画像は現APIでgeneralとexact source pathを照合したprivate itemのみ。
+実datasetの参照画像は現APIでgeneralとexact source pathを照合した1件のみ。個別IDは非公開証跡に保持する。
 このportraitも一つのvariantの参考であり、全生成の正解画像とは扱っていない。
 生成media、比較grid、latents、詳細prompt、source pathとrating証跡はignored出力に保持し、Gitには追加しない。
 

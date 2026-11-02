@@ -51,7 +51,7 @@ candidate.
 
 - Publication guard: current documents and actual staged content must report
   zero findings with the ignored audit lexicon. The lexicon itself is private.
-- Thirteen guard tests cover unreviewed media, modified plot bytes, embedded
+- Fourteen guard tests cover unreviewed media, modified plot bytes, embedded
   image data, HTML/SVG and Markdown embeds, per-item JSON, identifiers, paths,
   private names adjacent to Japanese text and large numeric payloads.
 - Five existing reference-contract tests pass, including regenerated training
@@ -66,6 +66,13 @@ candidate.
 
 No production training, serving-model switch, server restart or GPU execution
 is required for this correction. Owner changes remain outside the commit.
+
+An examples review later found individual identifiers in three documents
+immediately after Japanese text. The first checker used a Unicode word boundary
+for IDs and missed that spelling. The identifiers are now private, the matcher uses ASCII boundaries,
+and a regression test covers adjacent Japanese text. The isolated history
+candidate must be updated and checked again with this amended guard; its earlier
+zero-finding receipt alone does not establish acceptance of this follow-up.
 
 ## History boundary and limitations
 

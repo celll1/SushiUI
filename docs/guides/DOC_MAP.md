@@ -100,6 +100,7 @@ machine-local working material.
 
 | Document | Purpose |
 |---|---|
+| [docs/audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md) | Pixel-exact traces, DC/early-step controls, checkpoint comparisons and upstream text-padding contracts for Anima darkening. |
 | [docs/guides/MODEL_FACTS.md](MODEL_FACTS.md) | Per-architecture generation, training, and adapter facts. |
 | [docs/guides/CFG_UNCONDITIONAL_TRAINING.md](CFG_UNCONDITIONAL_TRAINING.md) | CFG and unconditional-training audit. |
 | [docs/guides/FBCACHE.md](FBCACHE.md) | FBCache acceptance rules and video safeguards. |

@@ -264,6 +264,26 @@ CADSのconditioning撹乱も色調校正そのものではなく、今回求め�
 
 ### 学習側
 
+**今回の対象は、既存checkpointから継続するFull FTで、通常updateのモデル評価数を
+増やさずに使える方法に限定する。** Animaは既にRectified Flowの形式であり、
+ここで新しいflowへの移行を行うという意味ではない。新しいnoise prior、reflow用の
+軌跡作成、教師モデルの常駐・追加forward、教師出力bankの作成は今回の候補から外す。
+以下の参考案のうち、応答保持の蒸留、入力撹乱、colored-noise pathは今回の実装対象にしない。
+
+| Full FTで比較する候補 | 通常updateへの追加費用 | 主な目的 |
+|---|---|---|
+| 高noise域の多尺度補助loss | 既存予測への平均・pool・二乗演算。追加モデル評価なし、実時間とpeak VRAMは要測定 | DC・粗い構造の予測誤差の校正 |
+| 実データのconcept replay | 同じ1updateのモデル評価数を保持。固定step予算では新規データに使える割合が減る | 長期間再提示されないconceptの忘却抑制 |
+| timestep別のloss配分・sample配分 | scalar重みまたはsampling変更。追加モデル評価なし | 高noise域の誤差・更新の偏りへの対処 |
+
+まず多尺度補助lossと実データreplayを別々に比較する。高noise域を一律に強調/抑制する
+weightは先に決めず、固定held-outで帯域別の誤差・biasを見て選ぶ。
+samplingとlossを同時変更すると実効weightが両方で変わるため、一変更ずつにする。
+今の学習経路の`min_snr_gamma`を設定するだけではこの比較にならない。
+教師なしの実データreplayと、後述する教師応答を使う蒸留は別方式である。
+モデル形状・標準noise・velocity教師を維持するため既存Full FTから開始できるが、
+lossやデータ順の変更は別の実験条件として記録し、既存momentsを黙ってresetしない。
+
 第一候補は、通常flow MSEを残した**高noise域の多尺度誤差への重み付け**。
 `e0 = predicted_clean - clean` として、
 `L = L_flow + lambda(sigma) * sum_b w_b * mean(P_b(e0)^2)` を比較する。
@@ -275,7 +295,8 @@ sigma=1で個々の画像を当てられない不可約誤差も残る。
 根拠があるが、主な実験はpixel空間・事前学習であり、Anima追加学習での改善率は未測定。
 partition学習では各tileを別画像としてDC集計せず、元のcanvasと面積重みの契約を守る。
 
-キャラクター保持には別途、**代表conceptのreplayと旧checkpoint応答の保持**を優先する。
+代表conceptの実データreplayは今回の対象に残す。前回候補の**旧checkpoint応答の保持**は、
+教師の計算・保存費用を伴うため今回の対象外とし、以下は参考設計として残す。
 旧側で良好だった条件について同一noise・sigma・captionでvelocityを比較し、
 高noise域の応答が一方的に変化しないようにする。教師の良否を先に選別し、
 旧モデルにもあるCFG暗化をそのまま教師へしない。教師はCFG 1の応答を基準とする。
@@ -284,13 +305,13 @@ partition学習では各tileを別画像としてDC集計せず、元のcanvas�
 高noise時だけlossを小さくする案は、この保持の代わりにはならない。
 AdamW8bitではloss倍率と実際のparameter更新倍率も単純には一致しない。
 
-次の研究候補は、**実測した低周波biasでずれた入力からの回復を学ぶ補助正則化**。
+今回対象外の研究候補は、**実測した低周波biasでずれた入力からの回復を学ぶ補助正則化**。
 [Input Perturbation](https://arxiv.org/html/2301.11706v1)はその考え方の先行例だが、
 DDPMの等方的な入力撹乱を扱う。Animaでband限定・高noise限定へ移す案は独自の未検証変更。
 入力だけを変更して元のvelocity教師を無条件に流用し、正しいflow MSEだと説明してはいけない。
 元のflow lossと目的を区別し、回復性と通常入力の忠実性を両方検証する。
 
-より根本的に大域情報が早く固定されることへ対処する長期案は、**生成と学習で整合した
+今回対象外の長期案は、大域情報が早く固定されることへ対処する**生成と学習で整合した
 colored-noise priorを持つRF**。例として`n = epsilon_white + eta * z_channel`、
 `z_channel`は各channelに独立な標準正規変数を空間全体へbroadcastする。
 `x_sigma = (1-sigma)*x_clean + sigma*n`なら、教師は`n-x_clean`、生成の始点も同じ`n`とする。
@@ -309,7 +330,7 @@ Min-SNR、timestep sampling、LR変更だけでは帯域を区別できず、上
 任意CFG・任意negativeの過大変位を消せるとはいえない。
 
 最初の対照は、同一checkpoint/configを保全した専用実験で、一変更ずつ比較する。
-生成はoff/現行制限/校正指標を使う制限、学習は元MSE/多尺度補助/応答保持を分離する。
+生成はoff/現行制限/校正指標を使う制限、学習は元MSE/多尺度補助/実データreplayを分離する。
 既知のclean/noiseを持つheld-out入力でsigma別・帯域別誤差を測り、caption/nullも分ける。
 個々のpairの誤差をそのままsolver誤差とせず、不可約なposterior分散と区別する。
 最終画像は明暗だけでなく、色指定・夜景・キャラクター特徴・余白・小人物を評価する。

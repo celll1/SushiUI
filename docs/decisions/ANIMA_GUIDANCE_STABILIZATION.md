@@ -377,7 +377,10 @@ TE cacheは変更しないが、guidance conditioningを新設する場合はcac
 明るい画像、shiftの大小、20/36以上のstep、低denoise img2img、LoRA/partition/Styleとの
 合成を検証し、背景小人物、輪郭・衣装・色指定、余白、過飽和も評価する。
 今回のpilotはtxt2img中心で、全architecture・全合成の受入ではない。
-学習側の提案は未実行であり、改善を実証したものではない。
+学習側は[2026-11-03の継続Full FT pilot](../audits/ANIMA_CONTINUAL_FULLFT_CALIBRATION_2026_11_03.md)で
+元MSE/多尺度補助/実データreplayを各64更新した。今回の多尺度設定は不採用、replayは
+旧側denoising誤差を下げたが新規側とのtradeoffがあり、生成の暗化・特徴回復の改善は確認できない。
+長期学習の効果や本番採用を認めた結果ではない。
 実装時にはoffの数値的互換性、CFG=1での非介入、batch独立性、zero norm、
 更新上限、sampler毎のstate更新回数も検証する。今回のUI作業はsource監査と設計であり、
 frontend実装・type-check・build・browser受入を行ったという意味ではない。

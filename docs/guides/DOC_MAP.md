@@ -101,6 +101,7 @@ machine-local working material.
 | Document | Purpose |
 |---|---|
 | [docs/decisions/ANIMA_GUIDANCE_STABILIZATION.md](../decisions/ANIMA_GUIDANCE_STABILIZATION.md) | Advanced CFG implementation review, 38 matched GPU comparisons and ranked generation/training proposals for initial Anima darkening. |
+| [docs/audits/ANIMA_CONTINUAL_FULLFT_CALIBRATION_2026_11_03.md](../audits/ANIMA_CONTINUAL_FULLFT_CALIBRATION_2026_11_03.md) | Three 64-update Full FT arms with preserved named moments: multiscale/replay errors, image limits, time/VRAM and no production adoption. |
 | [docs/audits/ANIMA_CFG_UPDATE_LIMIT_2026_11_02.md](../audits/ANIMA_CFG_UPDATE_LIMIT_2026_11_02.md) | Opt-in initial CFG update limit, API/UI/sample wiring, CPU/build and matched real-weight acceptance. |
 | [docs/audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md) | Unchanged original VAE, four-checkpoint traces and early-step/positive-negative branch swaps for character-feature changes. |
 | [docs/audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md) | Pixel-exact traces, DC/early-step controls, checkpoint comparisons and upstream text-padding contracts for Anima darkening. |

@@ -1,0 +1,250 @@
+# Anima guidance安定化とAdvanced CFGの見直し
+
+2026-11-02。調査・提案段階。公開API、生成処理、学習設定は変更していない。
+初期暗化の再現・上流padding調査は
+[先行監査](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md)を参照。
+
+## 問題を二つに分ける
+
+学習不足による予測誤差と、正しく学習した条件間の差をCFGが過剰に外挿する
+問題は異なる。後者は、通常の学習を長く続けるだけでは解消を保証できない。
+
+Animaのforward pathは `xt = (1-sigma)*x0 + sigma*epsilon`、教師velocityは
+`epsilon-x0`。学習分布上で定義できる条件に対する二乗損失の母集団最適解では、純粋なnoiseのsigma=1で
+`v_c = epsilon - E[x0|c]` となる。従ってCFGのclean推定は
+`mu_negative + g*(mu_positive-mu_negative)`。
+この期待値はlatent画像全体についてのもので、DC成分以外の構図の傾向も含む。
+真の条件付き平均が異なるなら、完全な学習でも高いgによる外挿は残る。
+これはこのpathと二乗損失からの導出であり、全モデルで暗化が起きるという主張ではない。
+
+今回のnegativeは空条件ではなく、ユーザーが指定した別のテキスト条件である。
+caption dropoutで学ぶnull枝の精度と、任意のnegative文の精度も同一視しない。
+
+## 既存Advanced CFGの実装監査
+
+| 項目 | 実処理・用途 | 今回の評価と見直し案 |
+|---|---|---|
+| Constant | 全時刻で同じCFG | 再現性の基準として残す |
+| Linear | noisy-start値からclean-end値まで全行程で補間 | 初期暗化は改善。ただし中盤まで弱いCFGとなり、構図・配色も変える |
+| Quadratic / Exponential | powerで後半寄りの補間 | 独立の安定化方式ではなくcurveの選択。短い初期warmupとは区別する |
+| Cosine | 始端・終端で緩やかな補間 | 全行程のcurve。適用される離散step上のCFG表示が必要 |
+| SNR-Based Adaptive | `g/(1+alpha*norm(v_pos-v_neg)/norm(v_neg))`を既存start/end範囲にclip | 拡散過程のSNRではない。「枝差によるCFG制限」と説明する。start/endがUIで隠れる一方、その値は制限範囲に使われる |
+| Dynamic Thresholding | 合成後のraw予測を絶対値quantileでclip。閾値には下限あり | Imagenのpixel x0 thresholdingでも、別CFGを参照するmimic法でもない。「予測値clip」として区別し、旧設定の数値的意味を変えない |
+| Mimic Scale | 上記clip閾値の下限 | 表示名を「最小clip閾値」へ。モデル・予測座標に依存する値であることを示す |
+| NAG | attention内部でnegative条件の寄与を補正 | 出力CFGの色調安定化とは別機能。追加分岐の費用と対応architectureを別表示する |
+
+実装箇所は `custom_sampling.py:729`、`:826`、
+`anima_pipeline_ops.py:416`、`Txt2ImgPanel.tsx:2726`。
+通常の標準偏差ベースCFG rescale helperは存在するが、AnimaのAdvanced CFG
+経路からは呼ばれていない。SNR alphaを同じ機能として扱ってはいけない。
+
+保存済みの最初の予測に既存処理を適用したCPU実測では、CFG 7は
+SNR alpha 0.1/0.5/1.0で6.854/6.327/5.771にしか下がらない。
+Threshold 99.5%、閾値下限7では258,048要素中1要素だけが変化した。
+これらは当該予測についての結果であり、全モデルで無効という意味ではない。
+
+またAnimaのschedule値取得には`value or default`があり、APIで明示した
+start=0が1として扱われる。新オプション追加前に、欠損値と数値0を区別する
+共通処理へ揃えるべきである。0〜1のCFGを認める場合は、branch確保も
+「最大値が1を超えるか」だけでは足りない。今回はproductionコードを変更していない。
+
+## 実機比較
+
+既存の失敗2seedと、同じランタンを昼・夜に置く新しい2条件で30枚を生成した。
+現在のhybrid checkpoint、768x1344、20 Euler step、CFG 7、shift 1を使用。
+各条件内のpositive/negative/seedを保持し、各候補とも40回のmodel評価を実行した。
+既存の失敗baselineは先行監査のpixel-exact再現を参照した。
+評価指標は保存RGBのRec.709平均輝度Y、範囲0–255。
+Yは暗さの指標であり、画質・忠実性・良否のスコアではない。
+
+| 方式 | 失敗A Y | 失敗B Y | 昼 Y | 夜 Y |
+|---|---:|---:|---:|---:|
+| Constant | 35.40 | 59.47 | 246.42 | 2.40 |
+| 既存Linear 1→7 | 198.90 | 212.59 | 191.38 | 29.78 |
+| 既存SNR alpha=1 | 46.35 | 70.46 | 247.06 | 4.02 |
+| 既存Threshold 99.5 / 下限7 | 35.47 | 59.60 | 246.60 | 2.41 |
+| 初期warmup | 193.03 | 189.01 | 193.54 | 25.85 |
+| 初期DCだけwarmup | 170.27 | 170.03 | 164.22 | 66.53 |
+| APG試作 | 189.86 | 197.98 | 195.39 | 25.11 |
+| CFG-Zero*試作 | 103.20 | 113.84 | 120.22 | 45.70 |
+| 更新幅を考慮した制限（追加比較） | 124.53 | 135.52 | 236.45 | 9.52 |
+
+初期warmupは、sigma 1→0.9でCFGの追加分`g-1`をsmoothstepで0→通常値へ戻す。
+DC版は同じrampを各channelの空間平均差にだけ適用する。
+APGはx0座標でmomentum=-0.75、norm cap=15、parallel係数0を使用した。
+これらはAnimaで最適化した値ではない。論文のdouble投影ではなくFP32で計算した。
+CFG-Zero*は最初のvelocityを0とし、以後はconditional/unconditionalの投影比で
+unconditional出力を補正した。比較では最初の2forwardも実行しており、速度最適化はしていない。
+
+視認ではwarmup/APGが失敗2例のキャラクターを回復させ、夜の対照も夜景として残した。
+ただし構図・衣装・配色が変わり、APG/Linearには淡色化も見られた。
+DCだけの制限は夜のランタンに不自然に大きな光の塊を作ったため、既定案から外す。
+CFG-Zero*では失敗Bに小さな人物・大きな追加モチーフが現れたため、第一候補にしない。
+
+さらに以前のshift 3、36 step、CFG 7.5の背景小キャラクター例を元設定で再生成し、
+保存画像とのpixel一致を確認した。この対照ではwarmup/APGの両方で小人物・顔の
+背景モチーフが増えた。一律に有効化する候補としては両方式とも未受入である。
+
+### 更新幅を考慮した制限の追加検証
+
+Eulerでpositive予測を超えて加える分は`(g-1)*(v_pos-v_neg)`であり、
+そのstepの追加変位RMSは
+`e = abs(sigma_next-sigma)*(g-1)*RMS(v_pos-v_neg)`。
+`e > b`の場合だけ`g_eff = 1+(g-1)*b/e`へ下げる。
+追加分を画像全体で同じ比率に縮め、DCだけと空間成分の不均衡を避ける。
+純粋なconditional更新や初期noiseは変更しない。
+
+試作はsigma>=0.9、b=0.025で、上記4条件とshift 3の計5枚を追加した。
+これは標準化されたAnima latent座標での診断値で、全modelへ移す既定値ではない。
+失敗Aの最初のCFGは2.947、Bは3.287となり、次のstepは6.946/6.078へ戻った。
+黒つぶれ画素率（Y<32）はAで80.25%→10.39%、Bで72.01%→15.41%。
+夜の対照は暗い背景を維持し、DC単独版の巨大な光塊は現れなかった。
+昼の高輝度と元の構図・配色は完全保存ではなく、生成結果の変更として扱う。
+
+shift 3の対照は、対象全stepで追加変位が上限以下だったため介入せず、
+最終画像が元画像とpixel-exactで一致した。既存の背景小キャラクターを解消したのではなく、
+今回の補正によって増やさなかったという結果である。
+最初の30枚、shift比較3枚、この追加5枚の計38枚で、学習更新は行っていない。
+
+この方式を現時点の第一実装候補とする。ただしEuler以外のsolverは、内部評価・
+履歴項・実際の積分係数を調べて別途対応する必要がある。単に全samplerへ
+Eulerのdtを渡す変更はしない。batchでは画像ごとに算出し、他画像の値に依存させない。
+普遍的な品質保証や既定化の受入を主張するものではない。
+
+## 生成側の候補と判断
+
+| 順位・方式 | 実装可否 | 計算・互換性 | 判断 |
+|---|---|---|---|
+| 更新幅を考慮した初期CFG制限 | 条件付きで有望 | 現在の2予測と実際のsolver更新幅を使う。追加model評価なし | 小さい更新では元の処理を保持し、大きな初期外挿だけを抑える候補 |
+| 短いwarmup / guidance interval | 実装可能 | 追加評価なし。CFG=1区間のnegative評価を省けば削減余地あり | 説明しやすい任意オプション。全行程のLinearと分ける。既定化は不可 |
+| APG | 条件付きで可能 | x0変換、momentum 1tensor、norm調整が必要。追加model評価なし | 色調・飽和補正の専門オプション。Animaでのnorm校正と構図対照が必要 |
+| DC固定除去 | 実装は容易 | reductionのみ | 夜景対照の副作用から、単独の既定対策として不採用 |
+| CFG-Zero* | 実験候補 | 最初のODE更新を省く。CFG=1 warmupとは異なる | 本比較では構図の変化が大きい。よく学習済みのモデルへの普遍的改善ともいえない |
+
+初期制限はstep番号やimg2imgの再開位置だけで判定しない。実際のnoise levelと
+更新幅を使い、shift、step数、低denoise開始時に不必要な介入を避ける。
+単に明るさを上げる処理、negative文の自動追記、初期noiseの色変更は行わない。
+
+既存研究として、[Guidance Interval](https://arxiv.org/html/2404.07724v1)は
+noise区間外でCFG=1に戻す方式で、EDM2/DiT/SDXLで評価している。
+完全なtoy denoiserでも初期外挿が分布から逸脱する例を示す。
+論文の最適区間やFID値をAnimaへそのまま移すことはできない。
+[APG](https://arxiv.org/html/2410.02416v2)は、denoised予測に対して平行成分の低減、
+norm制限、reverse momentumを行う。raw velocityに同じ投影をする実装とは異なる。
+[CFG-Zero*](https://arxiv.org/html/2503.18886v1)はflowの投影比補正と初期更新0を組み合わせるが、
+論文自身も学習が進んだモデルでzero-initの利点が失われる対照を報告する。
+
+## 学習側の改善案
+
+### 1. 高noise域の校正評価と低周波loss
+
+最初にheld-outでsigma別、caption/null別のvelocity誤差、x0のDC誤差、
+低周波誤差、CFG後の外挿量を測る。pixel lossやpreviewの暗さだけで学習不足を判定しない。
+run185はuniform [0,1]、caption dropout 0.1で、BF16丸めによりsigma=1も現れる。
+「初期時刻を全く学んでいない」という前提で設定を変える根拠はない。
+
+追加候補は、通常MSEに`lambda(sigma)*mean_channel(mean_spatial(pred_x0-x0)^2)`、
+必要なら小さいpool gridでの誤差を加える方式。VAE decodeや追加model forwardは不要。
+同じforwardのgradientで大域的な色・構図誤差の重みを上げられる。
+通常MSEもDC誤差を含むため、これは欠落項の修復ではなく重みの変更である。
+明るさの目標を固定値にしたり、positive/nullの平均を無条件に一致させたりしない。
+
+判定は **条件付きで有望、未実証**。高noiseでの予測誤差は減らせても、正しい条件間の
+平均差をg倍にする問題は残る。sigma=1で各サンプル固有の画像を復元できるという期待も置かない。
+
+### 2. 高noise域のsampling配分とnull枝の保全
+
+上の評価で誤差が集中する場合、既存の全域samplingを残したmixtureで高noise域の
+比率を増やす比較を行う。1updateのmodel評価数は維持できるが、他時刻に割ける
+更新は減る。最適化の利得と収束時間は未測定であり、学習速度向上は保証しない。
+empty captionのcoverage、datasetごとのnull混合比、品質・照明captionのcoverageも調べる。
+datasetごとにdrop率を変えるだけでは、null枝が学ぶ画像分布も変わり得る。
+
+### 3. Guidanceを考慮した学習・蒸留
+
+長期的には、安定したguided fieldを教師にし、guidance scaleを条件として学ぶ方式が
+外挿を生成時に繰り返さない方向となる。ただし、現在の学習の小さな設定変更とは別設計である。
+可変CFG・任意negative・LoRAの互換性、checkpointのguided/distilled宣言が必要。
+negativeを入力として学ばずに、現在の任意negative機能を維持したまま1forward化できるとはいえない。
+教師の不具合を蒸留しないよう、教師側の明暗・構図対照を先に受け入れる。
+
+[Model-guidance](https://arxiv.org/html/2502.12154v1)は、conditional/nullの
+stop-gradient差を教師へ加える学習で、scale conditioningも検討している。
+主な証拠はImageNet、DiT/SiT、batch 256、from-scratchである。
+単GPUのAnima追加学習で同じ品質・収束利得が得られる証拠はない。
+追加のteacher forwardやEMAの記憶量が必要となり、推論NFE削減と学習費用を分けて評価する。
+
+**現在の`guidance_loss`は上記論文そのものではない。** 実装は
+`u=stopgrad(model(null))`、`target_guided=u+g*(target-u)`をconditional予測の教師とする。
+差を強調する方向なので、今回のanti-overshoot修正として有効化してはいけない。
+blend率lambdaの下では教師平均は`u+[1+lambda*(g-1)]*(target-u)`となる。
+null教師を固定した局所的な説明では、推論CFGとの強調が重なる。
+実際の共有モデル学習の全ダイナミクスまでこの式で予測するものではない。
+
+### 4. Conditioning保全とデータの校正
+
+LLM adapterの低LR/凍結は追加学習によるconditioningの劣化を防ぐ比較候補。
+ただし公式Baseでも同じ暗化が起きたため、この凍結だけを根治策とは呼ばない。
+`cpu_prefetch`の最終conditioning長の不整合は、先行監査に記した別の修正対象である。
+新しい学習実験では先に条件を統一する。現在run185のswap経路は生成と同じ512長。
+照明・色調・品質captionに欠損や偏りがある場合は元データ/sidecarの意味に沿って改善し、
+画像を一律に明るくしたり、ユーザーのnegativeをシステムで書き換えたりしない。
+
+### 優先しない案
+
+velocityからx0へ予測対象を替えるだけでは、同じaffine変換にCFGが可換なので
+生成時の外挿は消えない。現行Animaのreconstruction MSEも、丸めを除けばvelocity誤差の
+`sigma^2`倍と等しく、新しい教師情報を与えるものではない。
+noise offsetやnoise分布変更も、現在の正規Gaussian初期化との新しい不一致を作り得る。
+今回の証拠から、architecture再設計やVAE交換を第一手にする理由はない。
+
+## UI/API整備の具体案
+
+1. 「時間変化」「出力補正」「attention guidance」を分ける。curve、warmup、intervalは
+   時間変化、APG等は出力補正、NAGはattention側として説明する。
+2. 各項目に目的・対応model・追加NFE・既知の副作用を短く表示する。
+   関連しないcontrolを有効にして無警告で無視する経路は作らない。
+3. sigma/shift/step数/denoiseに対応する実際のCFG曲線と、補正が作用したstepを表示する。
+   nominal CFG、実効CFG、追加更新RMS、DC比、clip率をdeveloper表示に用意する。
+4. `snr_based`と既存mimic名はAPI・metadataの互換キーを維持し、説明と表示名を修正する。
+   新方式の初期値は`param_defaults.py`に一元化し、既定はoff。
+5. txt2img/img2img/inpaint/outpaint/loop/training sample、画像から設定復元、YAML、
+   主設定継承、reset、cancelを同じ契約で揃える。OpenAPIを先に更新する。
+
+## 実装箇所と合成時の注意
+
+| 接続箇所 | 担当する変更 |
+|---|---|
+| `backend/core/inference/custom_sampling.py:729` | 共有curveと旧キーの数値契約 |
+| `backend/core/models/anima/anima_pipeline_ops.py:416` | 最終guidance補正。solver state/x0変換を明示的に渡す |
+| `backend/core/pipeline_backends/anima.py:383` | request設定、branch確保、未対応機能の拒否 |
+| `backend/core/models/anima/partition_generation.py:62` | partition時の全画面統計・更新幅の一貫性 |
+| `backend/core/training/ops/anima_ops.py:570` | 既存MSEと低周波aux lossの接続 |
+| `backend/core/training/guidance_loss.py:261` | 現行の強調教師と新しい校正目的の混同を防ぐ |
+| `backend/core/training/timestep_sampler.py:209` | 全域coverageを維持した高noise比較 |
+| `frontend/src/components/generation/Txt2ImgPanel.tsx:2726` | 共通controlと曲線・説明。各paneのコピーを増やさない |
+
+generation補正はLoRAやblock offloadのforward後に作用し、追加backboneは不要。
+ただしAPGのmomentumはrequest単位で、cancel/loopの新画像開始時に解放・resetする。
+style-guidanceは現状`_apply_advanced_cfg`を同じstepで再度呼ぶので、stateを二重更新しない
+最終combineへの整理が必要。multi-evaluation samplerでもsolverの評価位置を区別する。
+partitionごとのDC独立補正は境界ごとに異なる色を作る危険があるため、全画面集約後を基本にする。
+`torch.compile`対象外のtensor演算として設計し、`.item()`による同期を避ける。
+低周波lossはcheckpointingのforward replayでstateを更新しないpure演算とする。
+TE cacheは変更しないが、guidance conditioningを新設する場合はcache keyも拡張する。
+
+## 受入条件と保全
+
+失敗2例での輝度改善だけでは既定化しない。複数prompt/seed、意図した夜景・暗色衣装、
+明るい画像、shiftの大小、20/36以上のstep、低denoise img2img、LoRA/partition/Styleとの
+合成を検証し、背景小人物、輪郭・衣装・色指定、余白、過飽和も評価する。
+今回のpilotはtxt2img中心で、全architecture・全合成の受入ではない。
+学習側の提案は未実行であり、改善を実証したものではない。
+実装時にはoffの数値的互換性、CFG=1での非介入、batch独立性、zero norm、
+更新上限、sampler毎のstate更新回数も検証する。今回のUI作業はsource監査と設計であり、
+frontend実装・type-check・build・browser受入を行ったという意味ではない。
+
+学習比較は既存runを書き換えず、元config/checkpoint/named optimizer stateを保全した
+専用派生runで行う。loss/目標が変わる実験を同一条件のresumeと呼ばない。
+診断は独立processで実行し、常駐backendの再起動・model切替・gallery保存・学習停止/再開はない。
+生成mediaとdecodable tensorはignored出力に保持し、tracked文書には方法・集計だけを残す。

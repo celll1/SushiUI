@@ -100,6 +100,7 @@ machine-local working material.
 
 | Document | Purpose |
 |---|---|
+| [docs/decisions/ANIMA_GUIDANCE_STABILIZATION.md](../decisions/ANIMA_GUIDANCE_STABILIZATION.md) | Advanced CFG implementation review, 38 matched GPU comparisons and ranked generation/training proposals for initial Anima darkening. |
 | [docs/audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md) | Pixel-exact traces, DC/early-step controls, checkpoint comparisons and upstream text-padding contracts for Anima darkening. |
 | [docs/guides/MODEL_FACTS.md](MODEL_FACTS.md) | Per-architecture generation, training, and adapter facts. |
 | [docs/guides/CFG_UNCONDITIONAL_TRAINING.md](CFG_UNCONDITIONAL_TRAINING.md) | CFG and unconditional-training audit. |

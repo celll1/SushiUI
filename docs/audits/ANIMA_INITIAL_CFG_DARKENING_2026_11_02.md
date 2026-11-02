@@ -182,6 +182,96 @@ default needs broader acceptance on bright and dark controls. No negative
 prompt edits, automatic exposure correction, global CFG change or production
 sampling policy change was applied by this investigation.
 
+## Follow-up: nominal noise level versus early state calibration
+
+The follow-up question is whether an early update raises the effective SNR
+beyond the next timestep's training input, rather than merely whether early
+conditioning matters. Reanalysis uses the saved failing seed A tensors; it
+does not infer SNR from decoded brightness or latent mean divided by variance.
+
+For this rectified-flow path, the training input is
+`x_sigma = (1 - sigma) * x_clean + sigma * epsilon`. At the first evaluation,
+`x = epsilon` and `sigma = 1`, so the first Euler update is exactly
+`x_0.95 = 0.95 * epsilon + 0.05 * predicted_clean`. This algebra alone does
+not establish calibration: `predicted_clean` can contain excessive bias or
+depend on the initial noise. It is also not the unknown true clean sample.
+The distinction between forward conditional paths and the learned marginal
+flow is described in [Scaling Rectified Flow Transformers, section 2](https://arxiv.org/html/2403.03206v1).
+
+We fit each updated tensor's spatially centered component against the saved
+initial noise and separately fit Fourier coefficients above radial frequency
+0.25 cycles per latent pixel. These are initial-noise preservation diagnostics,
+not a unique separation of true signal, bias and independent noise.
+
+| Next sigma | Fitted initial-noise gain | Gain / sigma | High-frequency gain / sigma |
+|---|---:|---:|---:|
+| 0.95 | 0.950444 | 1.000468 | 1.000460 |
+| 0.90 | 0.900897 | 1.000997 | 1.000994 |
+| 0.85 | 0.851515 | 1.001782 | 1.001690 |
+| 0.80 | 0.802429 | 1.003037 | 1.002706 |
+
+At sigma 0.95, high-frequency power relative to the initial noise scaled by
+sigma is 1.000931. These diagnostics do not show a large premature loss of
+noise in this failure. Initial projections on the current/older/original
+character traces are also close to nominal, but do not identify true SNR.
+
+At the same initial state, reconstructing CFG 1 and CFG 7 from the two saved
+branch predictions gives the following squared-latent means. No extra model
+evaluation, prompt edit or trajectory change is used for this comparison.
+
+| First clean prediction | Total power | Channel spatial-mean power |
+|---|---:|---:|
+| Positive branch / CFG 1 | 0.281995 | 0.270732 |
+| CFG 7 | 1.990114 | 1.661309 |
+
+The extrapolated prediction therefore has 7.057 times the total power and
+6.136 times the channel spatial-mean power. The injected contribution to the
+next state has power `0.05^2 * 1.990114 = 0.004975`. Calling all of this useful
+signal would conceal the bias under investigation.
+
+A bounded reference control encodes three currently API-verified, general-rated
+real images with the unchanged native VAE and training normalization. Images
+are aspect-preserving center crops to the failing canvas, 768 x 1344. Current
+file SHA256 must match the API before opening; two other candidates without an
+API hash were excluded. Proof, paths and hashes remain local. Two references
+are from active dataset 19 and one from archival dataset 6; two are close
+transformed-form portraits and one is a pre-transformation portrait. This is
+not an independent, representative estimate of the training distribution.
+
+Their clean total powers are 0.468276–0.495394 and channel spatial-mean powers
+are 0.255865–0.318512. Actual forward noising at sigma 0.95 injects signal power
+0.001171–0.001238. The failing prediction injects 4.017–4.250 times that total
+power and 5.216–6.493 times that spatial-mean power. This establishes a mismatch
+against these reference crops, not a universal permitted-SNR threshold.
+
+The distinction matters even while almost all per-pixel power is noise. There
+are 16,128 latent pixels per channel, so averaging independent unit Gaussian
+noise over the channel leaves expected variance `sigma^2 / 16128`. At sigma
+0.95 this is only 0.00005596. The injected CFG 7 spatial-mean power is 74.22
+times that variance; the forward reference signal is 11.43–14.23 times it.
+These are bias/signal-to-noise power comparisons in the spatial-mean subspace,
+not proof that the full state has the SNR of a later timestep. Large coherent
+color offsets can therefore dominate that subspace while high-frequency noise
+remains close to its nominal amplitude. Full-image SNR alone would miss this.
+
+The supported interpretation is an excessive early coherent displacement in
+this failure, with no evidence here of large global noise depletion. A later
+conditional denoiser receives the shifted state; nominally high sigma does not
+guarantee that it will undo that displacement. The saved Euler path introduces
+no new stochastic noise. This is consistent with, but not proven by, the
+[guidance-interval study's high-noise distribution-skew examples](https://arxiv.org/html/2404.07724v1).
+That study is not an Anima SNR calibration experiment. Inferring a later
+effective timestep, proving conditional out-of-distribution status, or adopting
+noise reinjection requires more than these projections and three reference
+images. No sampler, training rule or production setting was changed.
+
+New scripts and numeric receipts are in `local/snr-calibration-20261102`;
+three reference latent tensors remain in the separately inventoried, ignored
+`outputs/snr-calibration-20261102`. The VAE-only process completed with unchanged
+serving identity and last-model bytes, training stopped and generation idle.
+The owner's existing frontend package-hash change was preserved. The new
+tensors are `cleanup_proposed`; nothing was deleted.
+
 ## Runtime and artifact boundary
 
 The owner training and generation endpoints were idle before each probe.

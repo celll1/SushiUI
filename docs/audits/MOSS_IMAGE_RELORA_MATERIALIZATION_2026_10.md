@@ -24,7 +24,7 @@ Resume identity includes the original packed component/tokenizer source fingerpr
 
 Verification: **286 CPU passes**, including **43 dedicated cases**, in 220.94 seconds. The strengthened parent numerical oracle also passes (overlapping case). Shared training-wrapper awareness adds 20 passes; three unrelated failures are reproduced against the unchanged HEAD composite and recorded below. Frontend helpers pass 28 tests and 11 TS/TSX syntax transpiles. Changed Python compiles and 15 production modules import with CUDA untouched; OpenAPI/default checks and the official `<PRIVATE_PATH>` header-only example preflight pass. No training was started against official weights.
 
-Assertions retain `3e-6` dense-weight and `1e-5` encoder/DiT no-grad reload tolerances; post-merge continuation uses `1e-6`. Zero/inactive/unloaded source results and source tensor restoration are exact. See the verification receipt（非公開証跡） and regenerated [405-default / 445-row option census](data/moss_training_options_2026-10.md).
+Assertions retain `3e-6` dense-weight and `1e-5` encoder/DiT no-grad reload tolerances; post-merge continuation uses `1e-6`. Zero/inactive/unloaded source results and source tensor restoration are exact. See the verification receipt（非公開証跡） and regenerated [405-default / 445-row option census](../reference/validation/moss_training_options_2026-10.md).
 
 Frontend static review covers the explicit opt-in for MOSS ReLoRA, request transport, generic required-value pinning including FP32 computation, edit restoration, cancellation/errors and unchanged restrictions for Qwen/Ming Full. Helper tests and syntax transpilation are separate from owner build/type-check.
 

@@ -18,7 +18,7 @@
 Accepted CPU regression: **363 unique cases**, including **29 new visual ReLoRA/public-scope cases**, all passed. The final 29-case rerun strengthens the proof to visual base-weight updates and exact unowned DiT/language bytes, including INT8 dtype retention. Frontend contracts: **236 passed**. Isolated type-check and production build both returned **0**. OpenAPI parsed successfully; the census retains **409 top-level defaults / 449 rows**, with four standalone VE fields pending/refused.
 
 
-See machine-readable evidence（非公開証跡） and the updated [complete training-option census](data/moss_training_options_2026-10.md).
+See machine-readable evidence（非公開証跡） and the updated [complete training-option census](../reference/validation/moss_training_options_2026-10.md).
 CPU tests use real tiny Qwen/DiT modules, actual merge cycles, original-source
 cumulative generation and strict continuation. HTTP cases cover POST/PUT plus
 YAML/preflight; worker constructor forwarding is source-reviewed. CUDA entry

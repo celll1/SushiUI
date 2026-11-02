@@ -11911,7 +11911,7 @@ class ResolveCategoriesRequest(BaseModel):
         ...,
         description="Tags to resolve. Any format is accepted (underscore or space "
                     "separated, escaped or plain parentheses).",
-        example=["1girl", "hatsune_miku_(vocaloid)", "masterpiece", "explicit"],
+        example=["1girl", "example_character", "masterpiece", "explicit"],
     )
 
 

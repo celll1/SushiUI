@@ -31,7 +31,7 @@ that CUDA is uninitialized. Tests use tiny native modules and mocked collection 
 condition processors; installed model weights and the live service are not exercised.
 
 See CPU receipts（非公開証跡） and the updated
-[training option table](data/moss_training_options_2026-10.md).
+[training option table](../reference/validation/moss_training_options_2026-10.md).
 No official-weight GPU, live online service or browser quality acceptance is claimed.
 Native Hybrid teacher initialization is now covered by [its audit](MOSS_IMAGE_HYBRID_INITIALIZATION_2026_10.md). External VE routing and remaining feature combinations
 continue toward the full MOSS integration goal.

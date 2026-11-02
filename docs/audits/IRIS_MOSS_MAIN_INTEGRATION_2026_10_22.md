@@ -41,7 +41,7 @@ to each native trainer; shared caption conditioning is MOSS-scoped.
 | Checkpoint / resume / export | Native/packed, learned decoder/Vision bundles and auxiliary manifests | Source-bound native/packed/codec/refiner/component artifacts; evaluation/training export variants | Iris bundle ZIP and MOSS evaluation download paths both retained |
 | Memory / precision | Checkpointing, selected CPU input offload, physical/region swap under explicit recipe gates | Checkpoint/offload/streaming/group ownership, ConvRot/FP8 under per-run gates | CPU transfer simulation is not physical DMA/VRAM proof |
 | VAE swap / local refiner | VAE swap inapplicable; common latent refiner refused | Paired target/native codec and optional common refiner | Iris refusals preserved; MOSS detailed matrix lists accepted subsets |
-| Option census | 412 top-level defaults, each assessed, including new foreign options | 412 top-level / 456 nested rows | [Iris census](../guides/IRIS_3B_TRAINING_OPTION_CENSUS.md), [MOSS census](data/moss_training_options_2026-10.md); static/shared-only states remain explicit |
+| Option census | 412 top-level defaults, each assessed, including new foreign options | 412 top-level / 456 nested rows | [Iris census](../guides/IRIS_3B_TRAINING_OPTION_CENSUS.md), [MOSS census](../reference/validation/moss_training_options_2026-10.md); static/shared-only states remain explicit |
 | Frontend / REST | Native notices, bounded swap counts, Control geometry, required defaults and save guards | Schema-driven controls, offline jobs, export/materialization/rebind busy guards | 568 contract tests pass; type-check and isolated production build pass; browser interactions not exercised |
 
 ## Integration verification

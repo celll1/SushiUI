@@ -44,4 +44,4 @@ Frontend static review covers existing request/preset types and restoration, sch
 
 No GPU was used. Real CUDA transfer/pinning/stream lifetime, physical arena use, hardware Block Swap interactions, peak VRAM, throughput, official-weight output quality and remaining option cross-products remain unaccepted. CPU simulated transport and physical CPU compilation are separate claims. Main was reviewed at `d575c48d`; latest shared rewiring remains `d7f753be`. Current main working changes concern Anima probes/docs, with no new shared rewiring diff.
 
-Machine receipt with source/log SHA256 and accepted-suite counts: moss_async_checkpoint_cpu_2026-10.json（非公開証跡）. The broader implementation census remains [the option table](data/moss_training_options_2026-10.md).
+Machine receipt with source/log SHA256 and accepted-suite counts: moss_async_checkpoint_cpu_2026-10.json（非公開証跡）. The broader implementation census remains [the option table](../reference/validation/moss_training_options_2026-10.md).

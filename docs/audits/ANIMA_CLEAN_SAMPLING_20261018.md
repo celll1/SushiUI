@@ -37,15 +37,8 @@ clean側の追加学習の効果、ND変更の効果、VAE自体の再構成誤�
 - full-canvas decode、tilingなし、PNG。縮小matrixと原寸matrix、
   固定160×160領域のnearest-neighbor2倍拡大を保存する。
 
-共通promptは次の通り。characterだけを置換する。
-
-```text
-<PRIVATE_PROMPT: fixed character/composition/lighting conditions>
-```
-
-```text
-<PRIVATE_NEGATIVE_PROMPT>
-```
+positive／negativeの完全な文面は非公開証跡に保管する。
+共通の構図・照明・除外条件を固定し、character条件だけを置換した。
 
 ## 刻みと実測
 

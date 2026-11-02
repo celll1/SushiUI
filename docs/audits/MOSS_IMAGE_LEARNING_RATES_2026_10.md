@@ -45,7 +45,7 @@ Explicit `-m py_compile` and real imports pass. **81 SSOT/API/OpenAPI defaults**
 
 Node/static UI review covers depth defaults before/after loading, explicit1 priority, presets for all methods, NumberInput's numeric contract, matching-block explanation and legacy-state boundary, plus unchanged cancellation/error/operation paths and TSX syntax. No owner semantic build/type-check was run. Other LR controls' older literal UI fallbacks remain a separate SSOT cleanup task; only depth-field fallback is changed here.
 
-The census is **406 defaults / 446 rows**. Twelve LR fields now have conditional numerical/integration acceptance, leaving **67 shared-unexhausted** and **8 pending/refused** rows. [The full option table](data/moss_training_options_2026-10.md) retains the bounded scope.
+The census is **406 defaults / 446 rows**. Twelve LR fields now have conditional numerical/integration acceptance, leaving **67 shared-unexhausted** and **8 pending/refused** rows. [The full option table](../reference/validation/moss_training_options_2026-10.md) retains the bounded scope.
 
 No GPU was used. Real CUDA/BF16 update rounding, official-weight quality/convergence, hardware streaming, remaining optimizer/depth/runtime-command combinations and owner UI acceptance remain pending. Main was reviewed at `d575c48d`; its uncommitted work is Anima probes/docs, with no new shared rewiring change.
 

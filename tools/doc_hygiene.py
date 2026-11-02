@@ -19,6 +19,7 @@ Checks
 6. Maintained Markdown is covered by the documentation map.
 7. Raw result JSON and credential-shaped values do not enter public docs.
 8. Every vendored package appears in the third-party provenance ledger.
+9. Individual evidence/media passes the documentation publication guard.
 """
 
 from __future__ import annotations
@@ -182,6 +183,15 @@ def check_links(files: list[str], report) -> None:
             report(path, f"links to `{target}`, which does not exist")
 
 
+def check_evidence_publication(files: list[str], report) -> None:
+    from doc_publication import public_document, scan_file
+    for path in files:
+        if public_document(path):
+            with open(os.path.join(REPO, path), 'rb') as handle:
+                for problem in scan_file(path, handle.read()):
+                    report(path, problem)
+
+
 def check_doc_map(files: list[str], report) -> None:
     index = read(DOC_MAP)
     covered_prefixes = ("docs/reference/architectures/", "docs/legal/licenses/")
@@ -217,6 +227,7 @@ def main() -> int:
     check_untracked_docs(report)
     check_private_paths(files, report)
     check_public_content(files, report)
+    check_evidence_publication(files, report)
     check_links(files, report)
     check_doc_map(files, report)
     check_vendor_ledger(files, report)

@@ -16,7 +16,7 @@ def test_inventory_covers_actual_defaults_and_request_fields():
                    and node.name == "TaggerTrainingRunCreateRequest")
     request_names = {node.target.id for node in request.body if isinstance(node, ast.AnnAssign)
                      and isinstance(node.target, ast.Name)}
-    document = json.loads((root / "docs/audits/FOVEATAG_OPTION_PARITY_2026-10-03.json").read_text())
+    document = json.loads((root / "docs/reference/validation/FOVEATAG_OPTION_PARITY_2026-10-03.json").read_text())
     entries = {entry["name"]: entry for entry in document["options"]}
     assert len(entries) == len(document["options"])
     assert set(entries) == default_names | request_names
@@ -30,7 +30,7 @@ def test_shared_request_defaults_reference_the_authoritative_table():
     routes = ast.parse((root / "backend/api/routes.py").read_text(encoding="utf-8"))
     request = next(node for node in routes.body if isinstance(node, ast.ClassDef)
                    and node.name == "TaggerTrainingRunCreateRequest")
-    document = json.loads((root / "docs/audits/FOVEATAG_OPTION_PARITY_2026-10-03.json").read_text())
+    document = json.loads((root / "docs/reference/validation/FOVEATAG_OPTION_PARITY_2026-10-03.json").read_text())
     names = {entry["name"] for entry in document["options"] if entry["in_defaults"]}
     for node in request.body:
         if not isinstance(node, ast.AnnAssign) or not isinstance(node.target, ast.Name):

@@ -10,7 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "docs/guides/TRAINING_SYSTEM_CENSUS.md"
-DATA = ROOT / "docs/audits/data/TRAINING_SYSTEM_CENSUS.json"
+DATA = ROOT / "docs/reference/validation/TRAINING_SYSTEM_CENSUS.json"
 
 
 def _source(path):
@@ -125,7 +125,7 @@ def render(data):
         "未記載 feature は UI 能力表では許可扱いです。default の静的参照はコメントや他モデルも含み、消費の証明には使えません。", "",
         f"- 学習 handler: {len(architectures)} / 中央 training defaults: {len(data['defaults'])}",
         f"- 能力 feature group: {len(data['feature_params'])} / group に含まれない defaults: {sum(not row['declared_feature_groups'] for row in data['defaults'].values())}",
-        "- 全 defaults・method 別拒否理由・必須値・advisory・hook の出典・静的候補・source SHA は [JSON](../audits/data/TRAINING_SYSTEM_CENSUS.json) を参照。",
+        "- 全 defaults・method 別拒否理由・必須値・advisory・hook の出典・静的候補・source SHA は [JSON](../reference/validation/TRAINING_SYSTEM_CENSUS.json) を参照。",
         "- 更新: repo venv Python で `tools/audit_training_system.py --write`、照合は `--check`。", "",
         "## Training methods and conditioning", "",
         "○ は method の拒否宣言なし、× は明示拒否です。全組合せの動作承認ではありません。", "",

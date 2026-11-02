@@ -41,7 +41,7 @@ Public generation batch persistence is accepted separately through the
 do not establish live REST or owner UI acceptance.
 
 The per-option implementation census remains
-[data/moss_training_options_2026-10.md](data/moss_training_options_2026-10.md).
+[data/moss_training_options_2026-10.md](../reference/validation/moss_training_options_2026-10.md).
 
 ## 2026-10-19 LMS follow-up
 

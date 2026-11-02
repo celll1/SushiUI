@@ -65,6 +65,17 @@ roadmap, abandoned alternatives, and chronological work log local.
   measurements instead. If identification is uncertain, keep the media local.
   Numerical plots must contain no such generated imagery. This is a repository
   publication boundary, not a filter on the owner's generation or training.
+- Verification documents contain no individual dataset/generated images,
+  screenshots or comparison grids, including otherwise neutral subjects.
+  Keep actual character/work/artist tag names, exact prompts/captions,
+  per-item tag lists, gallery/item IDs and source image paths in ignored evidence.
+  Use synthetic case labels in public methods and measurements. This publication
+  rule does not change the owner's runtime data, tags or generation workflows.
+- Keep raw benchmark manifests and receipts outside Git. Source-derived schema
+  and inventory contracts may live in `docs/reference/validation/` after content
+  review; moving private per-item data there does not make it publishable.
+  Numerical figures require source review and a pinned hash in
+  `tools/doc_publication.py`.
 - Vendored or adapted code must have a verifiable upstream repository, version
   or commit when available, upstream license, modification status, and any
   required notice or license copy recorded in `docs/legal/`.
@@ -86,6 +97,10 @@ Before committing a documentation change:
 6. Inspect staged media and embedded payloads for teacher reproductions and
    identifiable character/work generations, including screenshots, grids and
    reconstructable arrays. Checking extensions or `.gitignore` alone is insufficient.
+7. Run `venv/Scripts/python.exe tools/doc_publication.py`, then repeat with
+   `--staged` to inspect the actual index. A private audit lexicon can be supplied
+   with `--private-terms <IGNORED_LEXICON_JSON>`; never publish that lexicon.
+   Automated checks supplement review of prose and numerical-figure sources.
 
 Measured MOSS optimization and the shared inference sparse implementation are
 indexed in [the performance acceptance](audits/MOSS_IMAGE_GENERATION_PERFORMANCE_2026_10_23.md)

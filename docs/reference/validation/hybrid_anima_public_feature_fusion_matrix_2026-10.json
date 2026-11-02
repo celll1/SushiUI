@@ -1,0 +1,188 @@
+{
+  "purpose": "Minimal public test contract; private measurements are retained outside Git.",
+  "source_receipt_sha256": "d2f2c89ac37165fb1c729823172da1bec22e6e411498bd569f02aece8905d512",
+  "arms": {
+    "hybrid": {
+      "graph": {
+        "architecture": "anima",
+        "base_config_sha256": "66df3b3b1d455c2a30b737ec07883f9e572cc9375b4fcc44dfeaa9e671ac678c",
+        "block_layout_sha256": "8a865656538e5407107fad65c02b05295bdd77704552df0890d65bd224162f48",
+        "boundaries": [
+          {
+            "fusion": "full_rank",
+            "id": "downup_r0",
+            "kernel": 3,
+            "rank": 64,
+            "region": "r0"
+          },
+          {
+            "fusion": "full_rank",
+            "id": "downup_r1",
+            "kernel": 3,
+            "rank": 64,
+            "region": "r1"
+          }
+        ],
+        "method": "hybrid_unet_ssdit",
+        "module_layout_sha256": "b63e1ea4f181dd5521e1bd444bdd985e12488bf5a509b49b2139c84ced8ca920",
+        "refiners": [
+          {
+            "after_block": 0,
+            "id": "local_main_0",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 12,
+            "id": "local_main_12",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 16,
+            "id": "local_main_16",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 20,
+            "id": "local_main_20",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 24,
+            "id": "local_main_24",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 4,
+            "id": "local_main_4",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          },
+          {
+            "after_block": 8,
+            "id": "local_main_8",
+            "kernel": 3,
+            "rank": 64,
+            "stream": "main"
+          }
+        ],
+        "regions": [
+          {
+            "align_corners": false,
+            "delta_dtype": "float32",
+            "down": "avg_pool",
+            "down_factor": [
+              2,
+              2
+            ],
+            "end_block": 20,
+            "grid_policy": "require_divisible",
+            "id": "r0",
+            "merge": "identity_delta_add",
+            "parent": null,
+            "position_policy": "coarse_integer",
+            "start_block": 8,
+            "stream": "main",
+            "up": "bilinear"
+          },
+          {
+            "align_corners": false,
+            "delta_dtype": "float32",
+            "down": "avg_pool",
+            "down_factor": [
+              2,
+              2
+            ],
+            "end_block": 16,
+            "grid_policy": "require_divisible",
+            "id": "r1",
+            "merge": "identity_delta_add",
+            "parent": "r0",
+            "position_policy": "coarse_integer",
+            "start_block": 12,
+            "stream": "main",
+            "up": "bilinear"
+          }
+        ],
+        "schema_version": 2,
+        "skips": [
+          {
+            "destination_before": 27,
+            "id": "skip_main_0_27",
+            "rank": 256,
+            "source_after": 0,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 17,
+            "id": "skip_main_10_17",
+            "rank": 256,
+            "source_after": 10,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 15,
+            "id": "skip_main_12_15",
+            "rank": 256,
+            "source_after": 12,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 25,
+            "id": "skip_main_2_25",
+            "rank": 256,
+            "source_after": 2,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 23,
+            "id": "skip_main_4_23",
+            "rank": 256,
+            "source_after": 4,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 21,
+            "id": "skip_main_6_21",
+            "rank": 256,
+            "source_after": 6,
+            "storage": "gpu",
+            "stream": "main"
+          },
+          {
+            "destination_before": 19,
+            "id": "skip_main_8_19",
+            "rank": 256,
+            "source_after": 8,
+            "storage": "gpu",
+            "stream": "main"
+          }
+        ],
+        "stream_widths": {
+          "main": 2048
+        },
+        "streams": [
+          {
+            "block_count": 28,
+            "name": "main"
+          }
+        ]
+      }
+    }
+  }
+}

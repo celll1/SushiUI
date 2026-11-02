@@ -24,7 +24,7 @@ exports master factor precision; Full honors output dtype except native rotary
 and preservation constants. Full files retain strict configs and TE/VAE locator
 sidecars. Native and paired-swap Full artifacts can embed the codec as described in the latest acceptance sections below; text encoders remain external.
 
-The [generated census](data/moss_training_options_2026-10.md) covers404 top-level
+The [generated census](../reference/validation/moss_training_options_2026-10.md) covers404 top-level
 SSOT keys and444 rows including nested default values. JSON also lists candidate
 consumer source locations. AST string occurrence is explicitly not execution
 proof. Dynamic mapping members and dataset DB-only caption/augmentation controls

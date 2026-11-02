@@ -12,7 +12,7 @@
 
 [生成された対応表](../guides/TRAINING_SYSTEM_CENSUS.md) は全19 handler、4 method、
 24 feature group、414中央 training defaults を列挙する。
-[VAE/Tagger/Style/Captioner](data/TRAINING_SYSTEM_CENSUS.json) も別の学習面として収録した。
+[VAE/Tagger/Style/Captioner](../reference/validation/TRAINING_SYSTEM_CENSUS.json) も別の学習面として収録した。
 測定・検証 receipt（非公開証跡） に実source SHAと試験一覧を保存した。
 
 静的候補1,074ファイルの走査は全行の意味的読解や全値の動作承認ではない。

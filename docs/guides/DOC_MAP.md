@@ -11,6 +11,9 @@ machine-local working material.
 | [README.md](../../README.md) | Project overview and setup. |
 | [AGENTS.md](../../AGENTS.md) | Repository rules and task router for coding agents. |
 | [docs/README.md](../README.md) | Documentation taxonomy, privacy rules, and review checklist. |
+| [docs/audits/DOCUMENT_PUBLICATION_AUDIT_2026_11_03.md](../audits/DOCUMENT_PUBLICATION_AUDIT_2026_11_03.md) | Retrospective image/tag evidence audit, private retention, current-tree sanitation and history boundaries. |
+| [docs/reference/validation/README.md](../reference/validation/README.md) | Reviewed public schema, inventory, analytical and synthetic test contracts. |
+| [docs/reference/validation/moss_training_options_2026-10.md](../reference/validation/moss_training_options_2026-10.md) | Generated MOSS training option inventory derived from current source. |
 | [docs/guides/DOC_MAP.md](DOC_MAP.md) | This detailed index. |
 
 ## Architecture and development guides
@@ -390,7 +393,7 @@ and must not be referenced as current contracts.
 - [MOSS Full Qwen CPU acceptance](../audits/MOSS_IMAGE_FULL_TEXT_2026_10.md)
 - [MOSS packed ReLoRA materialization](../audits/MOSS_IMAGE_RELORA_MATERIALIZATION_2026_10.md)
 - [MOSS Qwen ReLoRA CPU acceptance](../audits/MOSS_IMAGE_RELORA_TEXT_2026_10.md)
-- [MOSS training option census](../audits/data/moss_training_options_2026-10.md)
+- [MOSS training option census](../reference/validation/moss_training_options_2026-10.md)
 - [MOSS CPU Control preprocessing](../audits/MOSS_IMAGE_CONTROL_PREPROCESSING_2026_10.md)
 - [MOSS TREAD and stochastic training depth](../audits/MOSS_IMAGE_TRAINING_DEPTH_2026_10.md)
 - [MOSS PNG/WebP training samples](../audits/MOSS_IMAGE_SAMPLE_FORMAT_2026_10.md)

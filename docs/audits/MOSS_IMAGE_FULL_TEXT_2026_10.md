@@ -24,6 +24,6 @@ A storage guard verifies that loading a sharded DiT does not fetch embedded TE t
 
 Verification accepts **42 dedicated CPU cases** (36.21 seconds) plus **213 legacy regression cases**, 255 distinct cases in total. Frontend helpers pass 28 cases and 11 TS/TSX syntax transpiles. The intermediate combined run had one new test-constructor failure, repaired through the existing Control config contract and covered by the final 42-case run; all legacy cases passed. Changed Python compiles and 11 production modules import with CUDA untouched; OpenAPI/default checks pass.
 
-See the verification receipt（非公開証跡） and the regenerated [405-default / 445-row census](data/moss_training_options_2026-10.md). Frontend review covers capability-driven Full TE availability, independent LR and flags, API types, edit restoration and existing cancellation/error paths. Helper tests and syntax transpiles are separate from owner build/type-check.
+See the verification receipt（非公開証跡） and the regenerated [405-default / 445-row census](../reference/validation/moss_training_options_2026-10.md). Frontend review covers capability-driven Full TE availability, independent LR and flags, API types, edit restoration and existing cancellation/error paths. Helper tests and syntax transpiles are separate from owner build/type-check.
 
 Official full-size GPU training, memory/throughput, optimizer/EMA/block-swap/REPA cross-products, convergence/quality and owner UI acceptance remain pending. This audit does not claim the overall MOSS integration is complete.

@@ -6290,7 +6290,7 @@ paths:
                   normalized: 1girl
                 - tag: example_character
                   category: Character
-                  normalized: example_character
+                  normalized: example character
                 - tag: masterpiece
                   category: Quality
                   normalized: masterpiece
@@ -20057,7 +20057,7 @@ components:
         normalized:
           type: string
           description: The tag normalized for matching (escapes removed, underscores to spaces, lowercased).
-          example: example_character
+          example: example character
     Fp8ScaledMmRequest:
       type: object
       required:
@@ -37472,8 +37472,8 @@ components:
           default: {}
           example:
             example_character:
-            - example_character
-            - example_character
+            - Example Character
+            - Character Example
         match_natural_language:
           type: boolean
           default: false

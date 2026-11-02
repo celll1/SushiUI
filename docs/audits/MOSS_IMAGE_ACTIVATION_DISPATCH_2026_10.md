@@ -34,7 +34,7 @@ CUDA driver calls are replaced with explicit synthetic telemetry, async staging 
 
 Final explicit `-m py_compile`, real imports and CUDA-uninitialized assertions pass. **69 SSOT/API/OpenAPI defaults** agree. **32 official packed-SFT dispatcher policy configurations** pass schema/header preflight; the earlier 128 checkpoint configurations remain in the same static harness. Official weights are not loaded for these checks. No backend/frontend server was started or restarted.
 
-The option census remains **406 defaults / 446 rows**. Seven dispatcher controls now carry conditional CPU policy/integration acceptance; **79 shared-unexhausted** and **8 pending/refused** rows remain. [The complete option table](data/moss_training_options_2026-10.md) distinguishes these from full hardware acceptance.
+The option census remains **406 defaults / 446 rows**. Seven dispatcher controls now carry conditional CPU policy/integration acceptance; **79 shared-unexhausted** and **8 pending/refused** rows remain. [The complete option table](../reference/validation/moss_training_options_2026-10.md) distinguishes these from full hardware acceptance.
 
 No GPU was used. Pending work includes physical CUDA headroom/peak calibration, copy/compute behavior, pinned-memory residency, VRAM/throughput/quality, hardware Block Swap and remaining optimizer/depth/curriculum combinations, plus owner frontend build/type-check. Adaptive memory policy may select different execution batches as headroom changes; these tests establish the recorded cases and tolerances, not universal bit-exact arithmetic across different devices or split plans.
 

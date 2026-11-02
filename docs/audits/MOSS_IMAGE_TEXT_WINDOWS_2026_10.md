@@ -68,7 +68,7 @@ official-weight GPU memory/performance and quality remain pending.
 
 Full/ReLoRA/Control text-encoder training ownership is still a separate pending
 port. Other unsupported MOSS options remain recorded in the implementation table
-and [default census](data/moss_training_options_2026-10.md).
+and [default census](../reference/validation/moss_training_options_2026-10.md).
 
 
 The later [joint Control/text acceptance](MOSS_IMAGE_CONTROL_TEXT_2026_10.md)

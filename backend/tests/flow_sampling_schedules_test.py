@@ -24,7 +24,7 @@ def reference(config, steps, mu=None):
 
 
 def test_bfl_mu_matches_pinned_upstream_goldens():
-    path = Path(__file__).resolve().parents[2] / 'docs/audits/data/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.json'
+    path = Path(__file__).resolve().parents[2] / 'docs/reference/validation/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.json'
     for row in json.loads(path.read_text(encoding='utf-8'))['flux_mu_cases']:
         assert compute_empirical_mu(row['tokens'], row['steps']) == row['official_mu']
 

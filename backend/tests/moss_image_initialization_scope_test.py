@@ -78,6 +78,6 @@ def test_training_census_is_reproducible_from_current_sources(tmp_path):
     result=subprocess.run([sys.executable,str(root/'tools/audit_moss_image_training_options.py'),'--output',str(generated)],
         cwd=root,text=True,capture_output=True)
     assert result.returncode==0,result.stderr
-    tracked=root/'docs/audits/data/moss_training_options_2026-10.json'
+    tracked=root/'docs/reference/validation/moss_training_options_2026-10.json'
     assert json.loads(generated.read_text(encoding='utf-8'))==json.loads(tracked.read_text(encoding='utf-8'))
     assert generated.with_suffix('.md').read_text(encoding='utf-8')==tracked.with_suffix('.md').read_text(encoding='utf-8')

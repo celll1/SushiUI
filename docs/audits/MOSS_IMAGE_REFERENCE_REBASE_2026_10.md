@@ -19,7 +19,7 @@
 
 
 See machine-readable evidence（非公開証跡） and
-[all training-option assessments](data/moss_training_options_2026-10.md).
+[all training-option assessments](../reference/validation/moss_training_options_2026-10.md).
 Tests exercise actual training/optimizer restoration and batch-ledger selection
 changes, check completed-prefix/no-replay obligations, reject retained/readded RGB
 or ordered-pairing changes, accept PNG metadata-only changes and validate actual

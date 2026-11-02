@@ -2120,7 +2120,7 @@ faster than no-U-Net/native for this compute probe. ItsB1→B4 peak11.79→12.34
 is dominated by fixed parameter/gradient/optimizer storage, with a smaller
 batch-dependent activation contribution. These are measured costs, not quality
 acceptance or end-to-end training speed guarantees. Raw samples and host RSS:
-`docs/audits/data/hybrid_anima_public_feature_fusion_matrix_2026-10.json`.
+`docs/reference/validation/hybrid_anima_public_feature_fusion_matrix_2026-10.json`.
 
 The candidate's Qwen VAE/fusion combination also saves and reloads through the
 ordinary Anima Full FT adapter and component loader:1006 tensors, bundled

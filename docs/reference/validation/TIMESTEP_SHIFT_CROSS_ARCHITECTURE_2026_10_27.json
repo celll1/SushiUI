@@ -1,0 +1,174 @@
+{
+  "purpose": "Minimal public test contract; private measurements are retained outside Git.",
+  "source_receipt_sha256": "06cc6e52c90ad36ac4edfae406229a7df7463cbbb806b1f4968880d68942bf75",
+  "flux_mu_cases": [
+    {
+      "tokens": 256,
+      "steps": 8,
+      "official_mu": 1.9356576230124463,
+      "generation_mu": 1.9356576230124463,
+      "training_preview_mu": 1.7348172716076922,
+      "same": false
+    },
+    {
+      "tokens": 256,
+      "steps": 40,
+      "official_mu": 1.6963813158437053,
+      "generation_mu": 1.6963813158437053,
+      "training_preview_mu": 0.9300983153906419,
+      "same": false
+    },
+    {
+      "tokens": 256,
+      "steps": 100,
+      "official_mu": 1.2477382399023158,
+      "generation_mu": 1.2477382399023158,
+      "training_preview_mu": 0.47195294945356414,
+      "same": false
+    },
+    {
+      "tokens": 1024,
+      "steps": 8,
+      "official_mu": 2.0021041861550484,
+      "generation_mu": 2.0021041861550484,
+      "training_preview_mu": 2.426503174946337,
+      "same": false
+    },
+    {
+      "tokens": 1024,
+      "steps": 40,
+      "official_mu": 1.7734200117958738,
+      "generation_mu": 1.7734200117958738,
+      "training_preview_mu": 1.6217842187292864,
+      "same": false
+    },
+    {
+      "tokens": 1024,
+      "steps": 100,
+      "official_mu": 1.3446371848724212,
+      "generation_mu": 1.3446371848724212,
+      "training_preview_mu": 1.1636388527922086,
+      "same": false
+    },
+    {
+      "tokens": 4096,
+      "steps": 8,
+      "official_mu": 2.2678904387254573,
+      "generation_mu": 2.2678904387254573,
+      "training_preview_mu": 3.119284367933518,
+      "same": false
+    },
+    {
+      "tokens": 4096,
+      "steps": 40,
+      "official_mu": 2.081574795604548,
+      "generation_mu": 2.081574795604548,
+      "training_preview_mu": 2.314565411716468,
+      "same": false
+    },
+    {
+      "tokens": 4096,
+      "steps": 100,
+      "official_mu": 1.7322329647528425,
+      "generation_mu": 1.7322329647528425,
+      "training_preview_mu": 1.85642004577939,
+      "same": false
+    },
+    {
+      "tokens": 4300,
+      "steps": 8,
+      "official_mu": 2.2855403070602103,
+      "generation_mu": 2.2855403070602103,
+      "training_preview_mu": 3.1435806455519497,
+      "same": false
+    },
+    {
+      "tokens": 4300,
+      "steps": 40,
+      "official_mu": 2.102038199216842,
+      "generation_mu": 2.102038199216842,
+      "training_preview_mu": 2.3388616893349,
+      "same": false
+    },
+    {
+      "tokens": 4300,
+      "steps": 100,
+      "official_mu": 1.7579717470105263,
+      "generation_mu": 1.7579717470105263,
+      "training_preview_mu": 1.880716323397822,
+      "same": false
+    },
+    {
+      "tokens": 4301,
+      "steps": 8,
+      "official_mu": 1.18469693,
+      "generation_mu": 1.18469693,
+      "training_preview_mu": 3.1436968840739192,
+      "same": false
+    },
+    {
+      "tokens": 4301,
+      "steps": 40,
+      "official_mu": 1.18469693,
+      "generation_mu": 1.18469693,
+      "training_preview_mu": 2.3389779278568694,
+      "same": false
+    },
+    {
+      "tokens": 4301,
+      "steps": 100,
+      "official_mu": 1.18469693,
+      "generation_mu": 1.18469693,
+      "training_preview_mu": 1.8808325619197914,
+      "same": false
+    },
+    {
+      "tokens": 5152,
+      "steps": 8,
+      "official_mu": 1.3287457,
+      "generation_mu": 1.3287457,
+      "training_preview_mu": 3.233946403324194,
+      "same": false
+    },
+    {
+      "tokens": 5152,
+      "steps": 40,
+      "official_mu": 1.3287457,
+      "generation_mu": 1.3287457,
+      "training_preview_mu": 2.4292274471071442,
+      "same": false
+    },
+    {
+      "tokens": 5152,
+      "steps": 100,
+      "official_mu": 1.3287457,
+      "generation_mu": 1.3287457,
+      "training_preview_mu": 1.9710820811700662,
+      "same": false
+    },
+    {
+      "tokens": 16384,
+      "steps": 8,
+      "official_mu": 3.22998634,
+      "generation_mu": 3.22998634,
+      "training_preview_mu": 3.8123400097265394,
+      "same": false
+    },
+    {
+      "tokens": 16384,
+      "steps": 40,
+      "official_mu": 3.22998634,
+      "generation_mu": 3.22998634,
+      "training_preview_mu": 3.0076210535094896,
+      "same": false
+    },
+    {
+      "tokens": 16384,
+      "steps": 100,
+      "official_mu": 3.22998634,
+      "generation_mu": 3.22998634,
+      "training_preview_mu": 2.5494756875724116,
+      "same": false
+    }
+  ]
+}

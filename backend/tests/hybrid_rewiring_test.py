@@ -90,7 +90,7 @@ def test_measured_candidate_matches_recorded_graph_without_mutating_source():
     import json
     from collections import Counter
     from core.rewiring.hybrid_spec import measured_hybrid_candidates
-    record = Path(__file__).resolve().parents[2] / "docs/audits/data/hybrid_anima_public_feature_fusion_matrix_2026-10.json"
+    record = Path(__file__).resolve().parents[2] / "docs/reference/validation/hybrid_anima_public_feature_fusion_matrix_2026-10.json"
     expected = json.loads(record.read_text())["arms"]["hybrid"]["graph"]
     base = legacy_topology(expected)
     base["regions"][0].update(start_block=4, end_block=24)

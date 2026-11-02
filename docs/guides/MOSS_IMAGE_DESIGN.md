@@ -187,7 +187,7 @@ Main's Anima pure-native codec IO migration is now committed as `5e8a055a` and r
 
 The detailed [public-training acceptance audit](../audits/MOSS_IMAGE_PUBLIC_TRAINING_2026_10.md)
 records recipes, measurements, tested boundaries and the Control feasibility decision.
-The reproducible [option census](../audits/data/moss_training_options_2026-10.md)
+The reproducible [option census](../reference/validation/moss_training_options_2026-10.md)
 covers **412 top-level defaults /456 rows including nested defaults**; its JSON
 includes source candidate locations. Shared but unexhausted controls are marked
 separately from numerical acceptance and unsupported mechanisms.

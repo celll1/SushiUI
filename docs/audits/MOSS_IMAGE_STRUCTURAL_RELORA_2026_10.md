@@ -27,4 +27,4 @@ Frontend static review covers the new generation constraint explanation, body ve
 
 Shared regression: **396 passed, 16 skipped, zero failed**, in 456.93 seconds. The 16 skips are existing capability exclusions in hybrid_adapter_training_test.py for architecture/algebra pairs absent from trainable_pairs; they are not counted as successes. Together with 91 dedicated cases and two separate Block Swap refusals, **489 distinct CPU cases passed**. Main remains clean at `20b3bf2c`; diff formatting passes.
 
-See the CPU receipt（非公開証跡） and [implementation table](data/moss_training_options_2026-10.md) for final verification and remaining boundaries.
+See the CPU receipt（非公開証跡） and [implementation table](../reference/validation/moss_training_options_2026-10.md) for final verification and remaining boundaries.

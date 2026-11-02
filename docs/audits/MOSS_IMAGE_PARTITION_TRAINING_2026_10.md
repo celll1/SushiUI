@@ -29,7 +29,7 @@ Frontend static review covers existing API types/defaults, field/preset/request 
 
 CPU validation passed 477 distinct backend cases (146 dedicated partition cases and 331 existing regressions); ten GPU-named regression cases were deliberately excluded. Node checks passed 33 cases and twelve TS/TSX syntax transpiles passed. Changed Python sources compiled and ten production modules imported with CUDA uninitialized; 24 SSOT defaults agree with the API and OpenAPI. Owner semantic build/type-check and live UI acceptance remain pending.
 
-Final results are recorded in the CPU receipt（非公開証跡）. The [implementation table](data/moss_training_options_2026-10.md) now classifies 19 partition controls/aliases as conditional native support; 23 controls remain pending/refused, and other shared cross-products remain unexhausted.
+Final results are recorded in the CPU receipt（非公開証跡）. The [implementation table](../reference/validation/moss_training_options_2026-10.md) now classifies 19 partition controls/aliases as conditional native support; 23 controls remain pending/refused, and other shared cross-products remain unexhausted.
 
 Follow-up: LoRA/Control partitions can now use frozen H2D-only block streaming with resident trainable leaves. Mutable Full/ReLoRA partition swap remains open. See [the frozen swap audit](MOSS_IMAGE_FROZEN_SWAP_2026_10.md); historical counts above are unchanged.
 

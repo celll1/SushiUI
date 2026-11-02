@@ -141,6 +141,13 @@ RGBA image layers, not video; the training registry has 19 handlers.
   If identification is uncertain, keep the media local. Inspect staged content,
   not just paths or ignore rules. See `docs/README.md` for the publication rule;
   it does not restrict the owner's generation or training workflows.
+- **Publish verification evidence without individual content.** Keep all
+  per-item dataset/generated images, screenshots/grids, actual character/work/
+  artist tags, exact prompts/captions, item/gallery IDs and image paths in ignored
+  evidence. Public reports use synthetic case labels and measurements. Raw
+  audit JSON stays private; reviewed source-derived contracts belong in
+  `docs/reference/validation/`. Run `tools/doc_publication.py` with the repo venv
+  on the working tree and with `--staged`; review prose and figure sources too.
 - **Agent inspection of real dataset images is rating:general only.** Verify
   current DB/API metadata and the exact source path before opening an image for
   an agent-operated acceptance probe or visual inspection. Reject absent or

@@ -19,7 +19,7 @@ concept_batch_order:
   caption_auto_discover: true
   caption_aliases:
     example_character:
-      - example_character
+      - Example Character
       - 例示キャラクター
 ```
 
@@ -103,7 +103,7 @@ global step・optimizer・既存concept履歴とseedを保持し、旧cursor/per
 新しい索引経路はcaptionの各開始文字から名前trieを検索し、全別名を毎caption走査しない。
 
 `script_aware` はダッシュ類を空白に、組版上のapostropheを通常のapostropheへ正規化する。
-`example_character`、`example_character`、全角英数字を対応する名前へ照合できる。
+`EXAMPLE_CHARACTER`、`Example–Character`、全角英数字を対応する名前へ照合できる。
 `ExampleCharacter` を `ExampleCharacterExtra` の一部分として照合しない。漢字・カタカナで始終する名前は隣接する
 ひらがなを許容し、`例示キャラクターが走る` にも対応する一方、`偽例示キャラクター` や `例示キャラクターオ` は拒否する。
 これは形態素解析ではない。ひらがなだけの名前、漢字が連続する文や特殊な綴りは明示別名と

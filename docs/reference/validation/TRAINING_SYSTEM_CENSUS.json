@@ -21,7 +21,7 @@
           "source": "backend/core/training/arch/acestep.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -56,7 +56,7 @@
           "source": "backend/core/training/arch/acestep.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -276,7 +276,7 @@
           "source": "backend/core/training/arch/anima.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -446,7 +446,13 @@
         "sample_cfg_schedule_min",
         "sample_cfg_schedule_max",
         "sample_cfg_schedule_power",
-        "anima_sample_timestep_shift"
+        "anima_sample_timestep_shift",
+        "sample_cfg_initial_update_enabled",
+        "sample_cfg_initial_update_max_rms",
+        "sample_cfg_initial_update_sigma_min",
+        "sample_cfg_rescale_snr_alpha",
+        "sample_dynamic_threshold_percentile",
+        "sample_dynamic_threshold_mimic_scale"
       ],
       "source": "backend/core/training/arch/anima.py"
     },
@@ -471,7 +477,7 @@
           "source": "backend/core/training/arch/flux2.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -506,7 +512,7 @@
           "source": "backend/core/training/arch/flux2.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -726,7 +732,7 @@
           "source": "backend/core/training/arch/ideogram4.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -973,7 +979,7 @@
           "source": "backend/core/training/arch/iris_3b.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1254,7 +1260,7 @@
           "source": "backend/core/training/arch/krea2.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1474,7 +1480,7 @@
           "source": "backend/core/training/arch/lens.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1659,7 +1665,7 @@
           "source": "backend/core/training/arch/ltx2.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -1694,7 +1700,7 @@
           "source": "backend/core/training/arch/ltx2.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -1879,7 +1885,7 @@
           "source": "backend/core/training/arch/ming_image_01.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -1914,7 +1920,7 @@
           "source": "backend/core/training/arch/ming_image_01.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2094,7 +2100,7 @@
           "source": "backend/core/training/arch/minimax_h3.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -2129,7 +2135,7 @@
           "source": "backend/core/training/arch/minimax_h3.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2349,7 +2355,7 @@
           "source": "backend/core/training/arch/minit2i.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -2882,7 +2888,7 @@
           "source": "backend/core/training/arch/qwen_image_21.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -2917,7 +2923,7 @@
           "source": "backend/core/training/arch/qwen_image_21.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3082,7 +3088,7 @@
       "handler": "SD15ArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 737,
+          "line": 740,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -3132,7 +3138,7 @@
           "source": "backend/core/training/arch/sd15.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3313,7 +3319,7 @@
       "handler": "SDXLArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 737,
+          "line": 740,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -3363,7 +3369,7 @@
           "source": "backend/core/training/arch/sdxl.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3594,7 +3600,7 @@
           "source": "backend/core/training/arch/sensenova.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -3903,7 +3909,7 @@
       "handler": "SenseNovaSDXLChimeraArchHandler",
       "hooks": {
         "depth_blocks": {
-          "line": 737,
+          "line": 740,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -3953,7 +3959,7 @@
           "source": "backend/core/training/arch/sensenova_sdxl_chimera.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -4145,12 +4151,12 @@
           "source": "backend/core/training/arch/yue2.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
         "resolve_wiring": {
-          "line": 638,
+          "line": 641,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -4180,7 +4186,7 @@
           "source": "backend/core/training/arch/yue2.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -4360,7 +4366,7 @@
           "source": "backend/core/training/arch/zimage.py"
         },
         "repa_tap": {
-          "line": 654,
+          "line": 657,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         },
@@ -4395,7 +4401,7 @@
           "source": "backend/core/training/arch/zimage.py"
         },
         "validate_runtime_latent": {
-          "line": 503,
+          "line": 506,
           "native_override": false,
           "source": "backend/core/training/arch/base_arch.py"
         }
@@ -5758,9 +5764,12 @@
         "batch_multiplier_min": 1,
         "batch_multiplier_mode": "fixed",
         "caption_aliases": {},
+        "caption_auto_discover": false,
+        "caption_match_mode": "word",
         "category": "character",
         "enabled": false,
         "exclude": [],
+        "exposure_priority": "off",
         "focus_batches": 8,
         "include": [],
         "local_swap_window": 2,
@@ -5784,6 +5793,7 @@
         "backend/core/training/base_trainer.py",
         "backend/core/training/concept_batch_order.py",
         "backend/core/training/concept_plan_cache.py",
+        "backend/core/training/concept_priority.py",
         "backend/core/training/concept_support.py",
         "backend/core/training/ops/yue2_ops.py",
         "backend/core/training/train_runner.py",
@@ -7234,17 +7244,20 @@
         "backend/core/training/concept_batch_order.py",
         "backend/core/training/concept_plan_cache.py",
         "backend/core/training/crop_planner.py",
+        "backend/core/training/epoch_timeline.py",
         "backend/core/training/probes/text_encode_vs_step.py",
         "backend/core/training/relora_trainer.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/captioner/CaptionerTrainingPanel.tsx",
         "frontend/src/components/training/DanbooruAugmentationSection.tsx",
+        "frontend/src/components/training/SharedMetricChart.tsx",
         "frontend/src/components/training/style/StyleTrainingPanel.tsx",
         "frontend/src/components/training/tagger/DanbooruMetricsPanel.tsx",
         "frontend/src/components/training/tagger/FoveaJointConfigEditor.tsx",
         "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx",
         "frontend/src/components/training/tagger/TaggerTrainingMonitor.tsx",
+        "frontend/src/components/training/TrainingChartMarkers.tsx",
         "frontend/src/components/training/TrainingConfig.tsx",
         "frontend/src/components/training/trainingConfigDefinitions.tsx",
         "frontend/src/components/training/trainingParams.ts",
@@ -9223,6 +9236,7 @@
         "backend/core/training/checkpoint_space.py",
         "backend/core/training/controlnet_trainer.py",
         "backend/core/training/debug_decode_residency.py",
+        "backend/core/training/epoch_timeline.py",
         "backend/core/training/full_parameter_trainer.py",
         "backend/core/training/grad_spike_log.py",
         "backend/core/training/iris_3b_control_trainer.py",
@@ -9263,6 +9277,7 @@
         "backend/core/training/optimizers/stochastic_rounding.py",
         "backend/core/training/optimizers/update_census.py",
         "backend/core/training/parameter_change_tracker.py",
+        "backend/core/training/preview_state.py",
         "backend/core/training/probes/distill_repa_latent_stem.py",
         "backend/core/training/probes/grad_timestep_cosine.py",
         "backend/core/training/probes/minimax_h3_activation_dispatch.py",
@@ -10565,6 +10580,7 @@
         "backend/api/routes.py",
         "backend/core/models/moss_image/reference_training.py",
         "backend/core/training/base_trainer.py",
+        "backend/core/training/concept_support.py",
         "backend/core/training/train_runner.py",
         "backend/core/training/training_config.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -10672,6 +10688,51 @@
         "frontend/src/utils/api.ts"
       ]
     },
+    "sample_cfg_initial_update_enabled": {
+      "declared_feature_groups": [],
+      "default": false,
+      "static_reference_candidates": [
+        "backend/api/arch_capabilities.py",
+        "backend/api/routes.py",
+        "backend/core/training/arch/base_arch.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "sample_cfg_initial_update_max_rms": {
+      "declared_feature_groups": [],
+      "default": 0.025,
+      "static_reference_candidates": [
+        "backend/api/arch_capabilities.py",
+        "backend/api/routes.py",
+        "backend/core/training/arch/base_arch.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
+    "sample_cfg_initial_update_sigma_min": {
+      "declared_feature_groups": [],
+      "default": 0.9,
+      "static_reference_candidates": [
+        "backend/api/arch_capabilities.py",
+        "backend/api/routes.py",
+        "backend/core/training/arch/base_arch.py",
+        "backend/core/training/base_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
+        "backend/core/training/train_runner.py",
+        "frontend/src/components/training/TrainingConfig.tsx",
+        "frontend/src/components/training/trainingParams.ts",
+        "frontend/src/utils/api.ts"
+      ]
+    },
     "sample_cfg_rescale_snr_alpha": {
       "declared_feature_groups": [],
       "default": 0.0,
@@ -10681,6 +10742,7 @@
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/controlnet_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/train_runner.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -10805,6 +10867,7 @@
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/controlnet_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/train_runner.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -10821,6 +10884,7 @@
         "backend/core/training/arch/base_arch.py",
         "backend/core/training/base_trainer.py",
         "backend/core/training/controlnet_trainer.py",
+        "backend/core/training/ops/anima_ops.py",
         "backend/core/training/ops/sd_sdxl_ops.py",
         "backend/core/training/train_runner.py",
         "frontend/src/components/training/TrainingConfig.tsx",
@@ -11238,6 +11302,7 @@
         "backend/core/models/anima/local_refiner.py",
         "backend/core/models/anima/native_io_conversion.py",
         "backend/core/models/anima/partition_training.py",
+        "backend/core/models/anima/reference_guide.py",
         "backend/core/models/common/convrot_export.py",
         "backend/core/models/components/latent_io.py",
         "backend/core/models/components/local_refiner.py",
@@ -13420,9 +13485,9 @@
   "schema_version": 1,
   "source_sha256": {
     "backend/api/__init__.py": "8e6fc12868172f4bd95ce23fb766a0bab62b7711a05169c5a22854ed66fb20a6",
-    "backend/api/arch_capabilities.py": "0b0718c88e7a9b4b9003cab045dd805ae8de18134949e02b4a5690fe158865b8",
-    "backend/api/param_defaults.py": "23070ef1ad1c1d5a606ad2dfdb7d654810df56247daf54fddcc6b8efa28ef804",
-    "backend/api/routes.py": "3862effbbf7a7fbed012145eac57c3b601271feaa4f4c2de646151cd3cb4e575",
+    "backend/api/arch_capabilities.py": "41ed1e76108c6c045fc22c58aebe57513e7411f3ca618ca7c4645273be0c9a85",
+    "backend/api/param_defaults.py": "4ba083111df57edb17b492e9a4156b9b4a4de83ebdad03a360843b2c28b880c3",
+    "backend/api/routes.py": "63e1445bfc4f3a656cd87a9ad6a78a01910eee4d74f6eef72194761d72cea8d7",
     "backend/core/adapters/__init__.py": "9282bb0532f8028d71b713f54c7f13d090675c3b11f5b881421b429e0497b557",
     "backend/core/adapters/base_identity.py": "b940bdc801173ae3ea027fc07fe9e03c05997dcd2ede05d981a51ca58e95780a",
     "backend/core/adapters/capability.py": "728b2232c895bf9c6f270b003e0d97460797247b6219434e957104db7a9b380c",
@@ -13465,35 +13530,39 @@
     "backend/core/models/acestep/vendor/dcw_correction.py": "96f7a3073919f0fc5d1ce5459e359fd03f107f623f43d5f9b0720a84c1f3db9b",
     "backend/core/models/acestep/vendor/dcw_loader.py": "34cb5c60ed7cb46439ddeea620d6cec6947f04f0530a129f5579348aa4900308",
     "backend/core/models/acestep/vendor/dcw_primitives.py": "b87aeecd1f6e5d5282f60dd3de71781d3acd671e632cf7ef8253be757e043b5e",
-    "backend/core/models/acestep/vendor/modeling_acestep_v15_turbo.py": "6dd061bb6ccb7fb3b3bc0d54c29391f1a57c05856126d4c442b298220c3464ca",
+    "backend/core/models/acestep/vendor/modeling_acestep_v15_turbo.py": "cef99d63c0a29aee26b3262518b8afb28a38d061b45b9c10f6a3c6ce1befe5df",
     "backend/core/models/anima/__init__.py": "7305a96a5e806f6a9fd5599660e60b8f543b6966218b7454f2a1b59581a9925e",
     "backend/core/models/anima/anima_attention.py": "86c29ae1d5db15ec6aedf259cee4d0c52bb5003efea77a56f4add90589589712",
-    "backend/core/models/anima/anima_loader.py": "a8d7413c2bbfbbc3618a55595fa5d3d3c00eff887d50c67b3ca3e57dd43280a6",
+    "backend/core/models/anima/anima_loader.py": "49cfdd6e10808fbc23e9ecacf3548829353d33a13c88342bbc4e8b32fb1cd479",
     "backend/core/models/anima/anima_lora.py": "5f1b9dd56667f891ab6ec2203aad04ea8150924e3d66d482621bf5dcf304e024",
-    "backend/core/models/anima/anima_models.py": "180ac64ea296983b07f63ce627cf768b587b4035c2d20afb34889a434d38f8ba",
-    "backend/core/models/anima/anima_pipeline_ops.py": "cf1c6d2a3fc1feded455a2ab9c87d5314792bce223d48c5414f7c807570d68c1",
+    "backend/core/models/anima/anima_models.py": "2fcaed48e4521800f66d58accf4d7708bacc74ae23ec95bfc4cd46781edaabac",
+    "backend/core/models/anima/anima_pipeline_ops.py": "153f97272f985d37c1124c1d44c6b44e520d2cfac0714e79a2b6a7db58e4112a",
     "backend/core/models/anima/anima_scheduler.py": "e1ea4de5da513619055a2352eef5cfee946e5c4d9b82cad678a6e67025e41e31",
     "backend/core/models/anima/checkpointing.py": "4575e3022022650b8534f4a47ba7ea4ad8af658a4d97e6c3a91c274bf449c05a",
     "backend/core/models/anima/clean_io_conversion.py": "d0664d8c7a71aa72d77042e3d6d6581293a3a6d38db8437b0a972dd2a1edbf1f",
     "backend/core/models/anima/config.py": "bae1395f25d635eabf100a136edaf42ef7075b8a246947292cec0aa4d3cd6a0a",
-    "backend/core/models/anima/discovery.py": "d32b453350f6cec6888769a233171433208c48b5b837bc88d105e94e7135fadf",
+    "backend/core/models/anima/discovery.py": "919a653aff98bd9471deb6a3ba5cdafce50768925ac7c73d6690a4f74ee6ee18",
     "backend/core/models/anima/fresh_clean_io.py": "9f02ea0e474a054c4ff73a617eaf3bf651f43a8bebc84efa7394c9c559e868c7",
     "backend/core/models/anima/generation_optimization.py": "ce11f6b76f7940d7fad8f2c6791bb2f03620fceda546ed1c6a2be4fab3431027",
-    "backend/core/models/anima/local_refiner.py": "b693b0ac168a69a4c20e65ffef63eb1b532363416e6608e7948a8c0761459748",
+    "backend/core/models/anima/local_refiner.py": "449f174eef185e3ff2f0fe1f0a87442fc776ba0c9a19bb782ddce6508e7934a6",
     "backend/core/models/anima/native_io_conversion.py": "4b7386e2f058bc2f784912e888bcdced410fcffb6a395bf380df1d6083b60782",
     "backend/core/models/anima/partition.py": "e97e36edb841cc64bc631ffc49a77bd9495da78749990ea3ab858a0e207a685c",
-    "backend/core/models/anima/partition_generation.py": "cd2189a7decdb0f5b9a5db1cca8705bba89c35554541f0f5b7f3671a142c14e8",
+    "backend/core/models/anima/partition_generation.py": "b8b4eb245f0d69ed1100a87e98e25284699043657954ccb36b03c3d579729637",
     "backend/core/models/anima/partition_global.py": "8c9fec683d2861aae5d617ae399eb73a895d7a4b3c2a5c92a5a9ac3dbb033278",
     "backend/core/models/anima/partition_timing.py": "45086b049676ba46c30c96e01b36bc2ca180fef11a1ee1b55b25fe9c226ee644",
-    "backend/core/models/anima/partition_training.py": "bdd8615fc9e07a45d0825c425f4e984a8a699732bbb50f6734d2692fc0c9603d",
+    "backend/core/models/anima/partition_training.py": "86157c3770634931ffc7ffee30d426e5e58728e82c2073accf06bd1c27dc274a",
     "backend/core/models/anima/passthrough_conversion.py": "c3e2024876b663e643d73ab108adc0f1b1e3e0e3b4c5a038806e656ce3d4434b",
-    "backend/core/models/anima/residual_unet.py": "0c9b5c36372cf02edeaa428105ebb997f567c5e741f995379d0a70149418bf7b",
+    "backend/core/models/anima/reference_guide.py": "9473b95453e9121043b7522a5daaecc581b050af9a7810c3620a899964b4e75e",
+    "backend/core/models/anima/residual_unet.py": "9aaebf590ab57240c48ce1da4b1c1a08846002f228f3b060f5e89b0594f3021c",
+    "backend/core/models/anima/sampling_precision.py": "de6666db150fe46c0649970f76a0b9e28b902407eee7c4e7db0a035c4f5c5e44",
     "backend/core/models/anima/target_channel_io.py": "16a486aa9b1dd0fbe277327eaf58f37e0f5d72bac52e09f5b192fcf8cd626c4e",
+    "backend/core/models/anima/te_source.py": "f4d118bfd14f4d31309cdef5008894a654c6c4e68610eed9117bd99f5dc6d69c",
     "backend/core/models/anima/token_lift.py": "8062c074f78ae7f83c97622d46a9402e8a153e8bd05f189a4d16e0685d361ef6",
     "backend/core/models/anima/training_debug.py": "e3316984451213d9110fe9fccdad1e4a220d9772d8bc56fa44f2f452232438ce",
     "backend/core/models/anima/vae_alignment.py": "d2280e72a76a0d0659ef8327526f3e7ba28bae75e6945c32084fa0204a55448c",
     "backend/core/models/batched_zimage_wrapper.py": "1d59501c5c0dd5b80bf67d05fbd97caccf77d6d316f65c89621dd4622d90669e",
     "backend/core/models/common/__init__.py": "1c629fdab4ff9fa666033c3cbb1c858eccf96b43462bfb273d13169379a3d032",
+    "backend/core/models/common/component_identity.py": "e964278e30f4eae55f13c67aa9daf18842306d63f3d8d7a4b311c803ed7e7c69",
     "backend/core/models/common/convrot_export.py": "92eff581c4734e3b9262443a202c650356cc76258bf544eb0294508fbbf80a30",
     "backend/core/models/common/convrot_gemm.py": "b27fbb29f157b1e2572a76a8dfdd7be464d3c8e75fd79ff6b1b7100d50fd0ae6",
     "backend/core/models/common/convrot_int8_linear.py": "5249b13bb528e73b0b86a38f66e21caaea1d5ad66475a4cfa9b7d97b96e69075",
@@ -13502,17 +13571,18 @@
     "backend/core/models/common/gguf_q8_0_linear.py": "17e41e2ac3f9981cddae3ac764b6045b4674d391c489b02382623a664b86c09a",
     "backend/core/models/common/int8_embedding.py": "869b7852457ecaf6168e794f75427d478c74da05ff81eaa61b662636eb92b2dc",
     "backend/core/models/common/int8_runtime_quantize.py": "60e7ffc242b84ce296ec29b48a1566f8aaa25eba647c1d72c182f16464b44301",
-    "backend/core/models/common/model_root.py": "d6ca2f003562abf72db7caac0b2af0f6e1f02f68134127942525a8b80e2ff49b",
+    "backend/core/models/common/model_root.py": "cdc31816883686a05311c5c20d8bddc9ab456bfd3ed2137966955c621935418f",
     "backend/core/models/common/module_identity.py": "25f71614e5244f3ba8ace1694a697a1f9f195d1e49413d40e09cb5315144e925",
     "backend/core/models/common/nvfp4_linear.py": "11fce119e0ffb480267f8697e7f219edd65df1fa9314ca766212db78fa78abd5",
     "backend/core/models/common/qkv_fusion.py": "ed1e8b968d1cceee4131dbb824aaffaca9b97314a55558ba9f4c8feafe2d9286",
-    "backend/core/models/common/quantization_catalog.py": "adc233aea6c6b40399ae80608785de92149da3f9b05f307fa76bd893be88d6df",
+    "backend/core/models/common/quantization_catalog.py": "958dc8579376062db507ddb28d85c8700c2d3fc8c6611b67c5c6a8fd3d212ab7",
     "backend/core/models/common/quantized_checkpoint_guard.py": "e7da68114dc9de25f232efc3f5bd2e932ded9f188fe1128102b78e0dcccfb923",
     "backend/core/models/common/quantized_export.py": "a749d02ecedac203c057cfdfa72885ceafb95a826479d22d1d82e84eff91977b",
     "backend/core/models/common/quantized_frozen_training.py": "7bdc231360f160ea2eee2b1f73350e605bd776fe1d10416edb1715eb799a5f17",
     "backend/core/models/common/single_file_format.py": "6ecc4ba0f355e430c6b2152435cdf360c6e1b4c4492ffd744f126c344f086e70",
     "backend/core/models/common/streaming_safetensors.py": "d05ff83a5e5b09670b71b460c3058c8e1574a32afee98193dc8659298618fef4",
-    "backend/core/models/common/te_store.py": "194b9586709569bbc29c96f0f88e5cd2501539381bdc46f565df0a68778b7d5f",
+    "backend/core/models/common/te_public_assets.py": "0741298fe046aee209595b9d49fc040a9630f7e78494b96feeb0a1d4d4f16010",
+    "backend/core/models/common/te_store.py": "6625f6fb149bd08b00159875e0530eccebdd4e03674d28a2edc5781798c8354c",
     "backend/core/models/common/unmapped_safetensors.py": "24ca968ded61be4927a0dd83163c097066abcd2d49931bbd4ad06dafa6f31ea9",
     "backend/core/models/common/vae_source.py": "3720464ee7cb809ffd7f986183eebfe7425bc9281cb2316c871d7e9617e89051",
     "backend/core/models/common/vae_store.py": "7ba883e6fe4507b3c41214cc3951077a7d435994d5135210d310e7044840c123",
@@ -13522,8 +13592,8 @@
     "backend/core/models/components/__init__.py": "cd0e7a9fa6a71613d8bf69b93aa561ef0719be65ac0ba5d079c9ff4d33142f95",
     "backend/core/models/components/audio_latent_adapter.py": "20c95002ef793a0e87a319ca9a6ec744080daf3d6d767499c17a9610b716b612",
     "backend/core/models/components/bridge_adapter.py": "17e8f4b14f63a5e0064822ac93e1f1be39eabb4e27557a7b50893cd54e8e9865",
-    "backend/core/models/components/component_catalog.py": "3cab70dc84f612ddcf8797ed6bca49fa66c40c928e2684f871e1a7d7805bc6d7",
-    "backend/core/models/components/component_switcher.py": "42d7978d1e6ca18ff998538cbd7915a00829baca4c4e1b6048103dd0132c44e4",
+    "backend/core/models/components/component_catalog.py": "f76ab3033744091d6e179e22b076830a86b869a296e8a6f093a290ccbdb0c7b8",
+    "backend/core/models/components/component_switcher.py": "eff7b17f9d24098cb7dbe198942762cb8d10bdc733ef33828b62553da60eb189",
     "backend/core/models/components/gaussian_alignment.py": "a8b6bb75ba8f8bcb57e960723efb07846b6dd1c4ccb28769952efe43b3228b82",
     "backend/core/models/components/global_summary_attention.py": "ff79a0017ee4eeff9ffbbda38c3011da610e65900f98653e509c5776d6164bec",
     "backend/core/models/components/grid_transport.py": "6498ba46a609a29be1e0427189e0e73b192c3f88b1bb9fc92910f24f5ead551d",
@@ -13551,6 +13621,7 @@
     "backend/core/models/components/wiring.py": "32bcb85e15befa11532b182e7a2e27011cfebcdcdecc5de4ba14b5cfe764df46",
     "backend/core/models/flux2/__init__.py": "ee4e71fc70859f2246d80ed1b031c4dabfff4aadac51419bb335e87521fe69c7",
     "backend/core/models/flux2/residual_unet.py": "9f66789bd2ef1424d2860d395ab952e06ca8dee086b6e944fe1310daf8f6805c",
+    "backend/core/models/flux2/sampling_schedule.py": "6b619c0f2573e78c23bf1ef1285624a1a44aab9211a59ed0c1563a3d837954dd",
     "backend/core/models/flux2/single_file.py": "e5cc2b9ec0edecb673cad6911d8a41c7d436ad1160d5e8c7ba0aaf3ab763a530",
     "backend/core/models/flux2/vae_alignment.py": "6c1aa2a57e3ffbb3d3922bd8a7dfd1ba384622ab22a0576c20c3de31c2f47269",
     "backend/core/models/flux2_block_swap_wrapper.py": "0c74bbff1bdcdb74ae26361408165ef80794b46fd9513bc7321d5bace1f452ba",
@@ -13620,7 +13691,7 @@
     "backend/core/models/iris_3b/relora_bundle.py": "ac405d720abb5435e63ce56ac4ce0e5b58b599460ee03c05e1e249833b9cda77",
     "backend/core/models/iris_3b/relora_ema.py": "3575407bbab85ace28760a4f21e4dc0cd17c6c1116c052c15a002cd1ff49589f",
     "backend/core/models/iris_3b/residual_unet.py": "727d5d91ce3c51242f728f7284cbb726af2288719e7e3e49d46d08eb19dc070f",
-    "backend/core/models/iris_3b/runtime.py": "5e8793be5ea8f0120d99b28881acb56f0076091f12a7f2f94a08596bdf6dfab2",
+    "backend/core/models/iris_3b/runtime.py": "c2c943e267fe3ae229f5f6eeecb53e33b66d58fc2cda84598320d4af7f5cd770",
     "backend/core/models/iris_3b/sampling_schedule.py": "077502106242a80f0d973ca4b194251c2bea9a82c45e035101261953737e09dd",
     "backend/core/models/iris_3b/spectrum.py": "e37646c2ae333e83569c30d7f5c5ca4174c66367a2e2cb89efc52e0dbd8773b1",
     "backend/core/models/iris_3b/standard_control.py": "6af48664f86d936bc3c8292053638646dddb773b1878b338390d5d896b5f3951",
@@ -13720,7 +13791,7 @@
     "backend/core/models/ming_image_01/dataset.py": "21f3db7d093f2a67dc04b6909a57bea4303040bf17984337d5c8e93b5ecfebec",
     "backend/core/models/ming_image_01/discovery.py": "0f13f03145afb79764f5ed5f67df3315e46f7afe8d2846cee9edcf699c549b87",
     "backend/core/models/ming_image_01/flow.py": "dc0c598f775b24ea65016d073d58c4b5e8ff47fe2d8515b2312ad676cb84d1dd",
-    "backend/core/models/ming_image_01/generation.py": "7088c4cdb90a6b0eb7f89323e49ced9a79ff285ed4866a5c7089293d7a38e12f",
+    "backend/core/models/ming_image_01/generation.py": "c4c788b283ddc377de4c23287387dc5965555e8199736f4b5e09ae4e80488cc8",
     "backend/core/models/ming_image_01/generation_adapters.py": "f2ece65b84dca7bfc01affd6036c564a8950499737b4357b441e17fe21511f15",
     "backend/core/models/ming_image_01/generation_preview.py": "f4639bf42a6a1cee212404d3d87da701a64997e3a03b8c5eb92ada22836f340a",
     "backend/core/models/ming_image_01/guidance.py": "310a8146c57ba1def97dc0c1b49fe7a518371a2e564a06a36ae90404685facb8",
@@ -13729,7 +13800,7 @@
     "backend/core/models/ming_image_01/lora.py": "8bdb900b3a9f21085644ebd9aabcd26da54504403bce70f8b778c9bc72755576",
     "backend/core/models/ming_image_01/model_definition.py": "a96419d80df87feb7d4ee03b9a3e6d29b07ec278887339766380f90f82942575",
     "backend/core/models/ming_image_01/partition.py": "5be08c2dc319fb4c2c9a838c73de0e006679ef5761c62e3369c7fb03fe8e6a29",
-    "backend/core/models/ming_image_01/partition_generation.py": "1b6d683d0abb8af7fd803133c8de86a5082f40285b8ef4ef4e1a33d64bd035f7",
+    "backend/core/models/ming_image_01/partition_generation.py": "20a92ec7ff5f8bdf87e64c6883bc65c4fa457b00c57fedec94752da040024b3a",
     "backend/core/models/ming_image_01/partition_global.py": "a401260fb2b61756954f5cc5de9cb18aaeab69653d6b1ee1dcf1ad336ab438b5",
     "backend/core/models/ming_image_01/partition_timing.py": "de09a78853f444dac7c125b0a429da2f9fe2aa64bbfc02b244aa5c211131db54",
     "backend/core/models/ming_image_01/partition_training.py": "0793147a7dcc0e528d765b0f4a0d06a9de89e9d6bf4fc6610b4a173a10d3fdaa",
@@ -13737,12 +13808,12 @@
     "backend/core/models/ming_image_01/postprocessing.py": "f6aecce9ed99dde3585eaaba5a4f259c3cc46a2cdc9fbed974fcf8acea5cece6",
     "backend/core/models/ming_image_01/prompting.py": "fdb2fd989faba20273815970ca52c69cdb7b1a4a8c5a0855b5a8e5422d8a6c9f",
     "backend/core/models/ming_image_01/quantization.py": "f7ee06f92ac0c15c11741408e86aa9c1ea35f4547c836b5af214a994673ccbbe",
-    "backend/core/models/ming_image_01/reference_guide.py": "37ac4db9b8a48e92ecc4d882babdfeb94f26c8cf4b1420be64e5e97456444aa1",
+    "backend/core/models/ming_image_01/reference_guide.py": "133d485b89695cedf59663ebd75b80e11da7d39b0048635ecd4694061e9e9a1d",
     "backend/core/models/ming_image_01/residency.py": "d4210aa1f58dc9c102a85d53cb6be4f6f76a273f83e1cf1686a6682a06676653",
     "backend/core/models/ming_image_01/residual_unet.py": "4e3c457dbea25990014e49d74618dfa6ec4f19b29b4577c75b4e6311784746e4",
     "backend/core/models/ming_image_01/results.py": "f6878644345a6c06056a270f94848e7e4e43514aef9f27f5d5cbb59ead69c556",
-    "backend/core/models/ming_image_01/sampling.py": "6860f35d3bfe07e80e4137f53e4aefba7b0713f63380714e7b4c6a602c7f810c",
-    "backend/core/models/ming_image_01/style_generation.py": "ffa8b108ea6972c6e71550a7604b04b0320d31d5ace85e287ea296074871d63f",
+    "backend/core/models/ming_image_01/sampling.py": "5ed7fa1b36220ae4d534ffde9b65120b3e51e9cabc3043234f10cb5105e2630a",
+    "backend/core/models/ming_image_01/style_generation.py": "bc53282b84e997ae1205f721dcb07e2c804d0b5957df982560ef5f612ef633ee",
     "backend/core/models/ming_image_01/style_transfer.py": "ee64786b955b947253770a3254b71d655fbe0ddde4589ca514e563b61a37896b",
     "backend/core/models/ming_image_01/training.py": "0a407a25d1466a207c4cf15d4b1cedab3d0404fc376e6a003ca6df295fbb570c",
     "backend/core/models/ming_image_01/training_buffer.py": "f5bd70143703bf1753c7d4757ce892a0a2799f21013021358be5f98608b1b6c4",
@@ -13927,7 +13998,7 @@
     "backend/core/models/moss_image/native_io_target.py": "6baecf1b6dc579af1d37959f866e184225dbb9d8e22a27f102ffd84fc92f1a89",
     "backend/core/models/moss_image/online_caption.py": "cd2938d267b878b7a321e39a90139587238ef0abae13407bbed2ceaa6cedefe8",
     "backend/core/models/moss_image/online_collection.py": "a73d6eaece9f28786558e8ae50fe2641bb53bd805ddf35c551ef9e874315aa71",
-    "backend/core/models/moss_image/online_concept.py": "48ea623329754b5c447c78ae1c324a825bfcaccf3d3ce608fcfd8995fec2beb9",
+    "backend/core/models/moss_image/online_concept.py": "ac11ef40287105769a8c8e9847283f65703f39480364b70474f29c927df11216",
     "backend/core/models/moss_image/online_crop.py": "002a19063e24bb57fb2fc5e44daa304543fbe2d57ffdfac8bacaed695bc83c84",
     "backend/core/models/moss_image/online_curriculum.py": "e85e60f606905b2a711ca0a1efeeb5d360329d5b015de8fabf78064e2c0d9542",
     "backend/core/models/moss_image/online_reference.py": "ac9afd28e58463cf036f0b43377a02bcf1ce8d430a75e69a6e38c4e28ea4b994",
@@ -14019,7 +14090,7 @@
     "backend/core/models/qwen_image_21/vae_alignment.py": "b317d37301dd08f47f0edd30b6bd272f11747e4ed4f1a6682240c7032d420fac",
     "backend/core/models/qwen_image_21/vendor/__init__.py": "8b4b15c9bfcb1d8928d75ebbfc15538faa88c0d3aa9b98a4dfaaeec27baf86bf",
     "backend/core/models/qwen_image_21/vendor/autoencoder.py": "cc74a377e1aba45ddd58a1df8bc62205df898343d76d492cabf25896d6e807a8",
-    "backend/core/models/qwen_image_21/vendor/pipeline.py": "2d6167939cc9410814a5ff2e5090826b3e4ce6b7e84e2b41c61c10d17d9cdc2e",
+    "backend/core/models/qwen_image_21/vendor/pipeline.py": "6a4a0d68106f4bd19c4f6b4e1c83c53e6bf494436d2491c56d25aa817a7e108b",
     "backend/core/models/qwen_image_21/vendor/transformer.py": "bb32354e379d51d486778abe4990cbebf1a7b503af90470eaf9cd890ce42e5dc",
     "backend/core/models/rope_improved.py": "4717423a09d8ebe062d2302e2e8f8958a72683df2869b044931108d443c79186",
     "backend/core/models/sdxl_custom_arch.py": "86fcb99ffbab0ebad119057fc399e2492fea4f848fe6187006dca7b69bf6f576",
@@ -14085,6 +14156,7 @@
     "backend/core/models/zimage_autoencoder.py": "3d1646955553ee55f8b4eddc60b98454000b44f7b0e68cbddb86b28cf52a7bbe",
     "backend/core/models/zimage_directory.py": "1b71ab0122053ef394f1cf7b2a38d38449a69e8ce57764ade083d6885e7aa240",
     "backend/core/models/zimage_residual_unet.py": "ea247b6df32366a4d4f3c13f4709fc39376d9e670b8e56bb200cb343918d6649",
+    "backend/core/models/zimage_sampling.py": "161e87a866c9ad379dbfc91833d95afed92ae43f156eb33dccc4cd48b464aa1e",
     "backend/core/models/zimage_scheduler.py": "35153ec6ff114f602d3a3584aa7049118c05944fc947c39b1e3d23b58158c5c8",
     "backend/core/models/zimage_transformer.py": "aaf0ebd91c2a36d119462e45e29bc577594c5277d5e81b08eb6af6f2adbb03bb",
     "backend/core/models/zimage_vae_alignment.py": "8f408f549fbf2452486194e0cb3d13622ee53e0e991e210de7afc11ca56d82de",
@@ -14221,7 +14293,7 @@
     "backend/core/training/activation_workload.py": "a09f34ead90b9e8af1af6d602e913724e2245fe61c18ecc5a2444af7e20a4765",
     "backend/core/training/adapters/__init__.py": "b99b00816e4cd27a4189acd34fe7fb5598018838447a4ed63169327b672291fe",
     "backend/core/training/adapters/acestep_adapter.py": "32e18867e8140ac195618230b182d6bf074714f24bd8406e56baddf5d67b99a1",
-    "backend/core/training/adapters/anima_adapter.py": "1dfe561875e13bcd4ef40fac32247180c9896a10e04c0b1f72f826b611b60c57",
+    "backend/core/training/adapters/anima_adapter.py": "f6aac418d8ffe10bc81faab9df1a0cd26abb4907eee4a95d1510df7da1ae5592",
     "backend/core/training/adapters/base_adapter.py": "4dfb2b4d952c634fda780669bc6f82546de9eb4b324d61a1ca42406f2392634c",
     "backend/core/training/adapters/base_controlnet_adapter.py": "07d881863e8cd90cc5804894a6d563a932457a35183b536bfa735d8ee697e957",
     "backend/core/training/adapters/controlnet_sd15_adapter.py": "240adbc93f172e359b56464330c43f1ee199422ce3314876955c801b7b306a66",
@@ -14249,8 +14321,8 @@
     "backend/core/training/adaptive_timestep.py": "1363360bb91ba31a9d3ae4de54c927a642fd61db9dee1aa7f107854d0765084e",
     "backend/core/training/arch/__init__.py": "278c1c7e7e7b13c57de8f4e676486beeb1f9e4f2d4ad11711d0ac4edab100032",
     "backend/core/training/arch/acestep.py": "e64a0ff7eb6fbabe10c8d13c4939ce655fcc1936c7bfe8dc70edbd428fc823fc",
-    "backend/core/training/arch/anima.py": "221faa5574666ba5dd59a832b91569ade9cbae0bb438f87b5df5a683a2f93f5a",
-    "backend/core/training/arch/base_arch.py": "03db507e3d291e10ad79b38c262860922e24832e853716dc6c7a06155a798c5a",
+    "backend/core/training/arch/anima.py": "5d59a06b58750eaed486c60a2119fb8b5a88a35968e539644783dc0ef35729f0",
+    "backend/core/training/arch/base_arch.py": "4d6300f1b04cf3d16456105782f7f0201167d7066a9d4f25957d850deb3780a6",
     "backend/core/training/arch/flux2.py": "75a468f4d8d9cdf9b59bd277ded96f1bce896fd3b705e4a78b6ab7a146df0fdc",
     "backend/core/training/arch/ideogram4.py": "3ad91cb72c367f89bca0f4868b9f5e93e4e14f0d1ab90691bf64f4c1c05f490d",
     "backend/core/training/arch/iris_3b.py": "ae0b89367f39741b786526ac167abf06d8015de2215e728e192409a7c5f06b9f",
@@ -14269,7 +14341,7 @@
     "backend/core/training/arch/yue2.py": "ea6035b58a8cd9b349fe7fd92a0b0f4c3af126a8352b26063b9ee53c0c3c8c71",
     "backend/core/training/arch/zimage.py": "9807e643611f68f7e806e0d3ec5adb583742c162bdae9bab4715154f2968c1d3",
     "backend/core/training/audio_loader.py": "ac3ca00819aecaba03b230a11f4fae2d5b0e42315b66f57d84fd61754e009c96",
-    "backend/core/training/base_trainer.py": "0f05234d71e2f9df882494c954e0e2d3753451111e35dad9f17a446a489424ab",
+    "backend/core/training/base_trainer.py": "b59adc9ca0780e509906688c4fb74f0c2ac0e5749719a48119e2a034593b6075",
     "backend/core/training/block_dropout.py": "b11678d363493a659f6b0803585196b1baf55fb31983fd86dd38e942dc4ff6c7",
     "backend/core/training/bucketing.py": "76f1e47629101caf81247b0f0bfe2d1a148de3014b5d9a8fe3e261db268bc682",
     "backend/core/training/caption_processor.py": "04e4c1741c473710fcfb029603295aeb8cff4badeb26e77e61560ed534ef852d",
@@ -14283,10 +14355,12 @@
     "backend/core/training/components/te_registry.py": "f3d15fd0d3653c3694b28a0e8f6a4610e2ff889b967bebe22fd13f5b82b43433",
     "backend/core/training/components/vae_registry.py": "619b7f60a4759c0043694c19e47059483eaa96426620fdcd109aaff9cdcbeffb",
     "backend/core/training/components/wiring.py": "09c78eb444eefb40191ee89d2a2a801ffab96f2e8f5d967a5f4d4f9ed8131321",
-    "backend/core/training/concept_batch_order.py": "389b018429dc53e7132e64050d09ab2456722f97c482e9824faf49d8b94739cf",
-    "backend/core/training/concept_exposure.py": "b0542396bda6bc86768f51c411075faf36ada08bd0dfe921cd824761de681c17",
-    "backend/core/training/concept_plan_cache.py": "e178be4152d8aa3ef212b6e18a0f4356551802976d567bf0c099a9f50334dabe",
-    "backend/core/training/concept_support.py": "f34a5acc159e16d206f7a4aacaa86e0618857a89394dd057462ee4812d594cce",
+    "backend/core/training/concept_batch_order.py": "fd51518cccf9947e405b7f2e8d171d4bb1e4f0a27ed90e1e1125d3098312586c",
+    "backend/core/training/concept_exposure.py": "cc8d2c3413208bbed24d3d8a4bec610ad91c15a19b59a4b22cf8c76355a2d6d0",
+    "backend/core/training/concept_matching.py": "a0c06ca4e539bc0beb463408d40a4e15a3ba0fb445e14d6b32bd6937fa195125",
+    "backend/core/training/concept_plan_cache.py": "9e1ad39f86a802913394cd275ad40f0f663fbce0f188c8fb895391e2cc2bc820",
+    "backend/core/training/concept_priority.py": "9ea7ca734830268a126e023644f89e99501966ec9d989b0614e60f8c646a032c",
+    "backend/core/training/concept_support.py": "ee5d62f3cb7b28891d5d3e63be95113428bb17d37655db3825bb09224c040b1e",
     "backend/core/training/concept_tail_packing.py": "7c1a7cd271f00cbfd764db5e294ff898f2307d2678f12a0b0e52913dcd990934",
     "backend/core/training/controlnet_condition_generator.py": "cda9d317402dd298e1c91106574fc4341d2bee65878d9b574d9645a824347bbc",
     "backend/core/training/controlnet_trainer.py": "6c23c826159f70862e32e7e7879d3ac8eb66614e8a5c89635d7c3052a6732762",
@@ -14300,6 +14374,7 @@
     "backend/core/training/diagnostics/convergence_stats.py": "159aed079b18efdb321caf62d20f2e71ab9513b22e777c8be90825385aeb9e8a",
     "backend/core/training/ema_stash.py": "37aa9ecf3f85a37b31cd53106e06e577c3e143324270a70e5326da0c32aeddbc",
     "backend/core/training/encoder_reuse.py": "a487d174b4f4ec63888ac480553beb4ba89e54823774c40129cdc0a93efea460",
+    "backend/core/training/epoch_timeline.py": "6b755d26c47351927836eef8cd5c3bea60301d4e1f5075d5cbca08f5d7f20ae0",
     "backend/core/training/execution_context.py": "5b917d3a88b0d2791b237b15630033827c211a8008ad4f20f843a8bb3d1c9f12",
     "backend/core/training/full_parameter_trainer.py": "479a59e07dd224e7825d009c317c0aa3441c6070e479dbdd91cf08e84536f899",
     "backend/core/training/grad_spike_log.py": "b3c68831995012e24ebcbbeaf2f6442e1f01d337fa52b0784326cff07498c601",
@@ -14328,10 +14403,10 @@
     "backend/core/training/occurrence_checkpoint.py": "07a72e475fc05b0bb03043a0b1cac2491893b5eea2a0c620a349a520db13c24b",
     "backend/core/training/ops/__init__.py": "158aee0127dfff3a78b510d8b6ad845f42870954de85e6058e24a53be5f982ec",
     "backend/core/training/ops/acestep_ops.py": "a7e97bcf28fcdd7bbadf12a71e854bba91632f27a5e03497ef7d1dcd4c4aeb26",
-    "backend/core/training/ops/anima_ops.py": "c5731b366a2dad2013269f6a3066852c613fc19ac05b5bd0536f3e26cc5b786d",
+    "backend/core/training/ops/anima_ops.py": "edc636940d5e1530442f8bec92b43d1fda52c283568d5693f53950cb6ac8cd9a",
     "backend/core/training/ops/crop_decode.py": "453321b1097b3965cc2a7762348823e4a4dd6de42ebf57be3f23c91f517015e2",
     "backend/core/training/ops/crop_decode_loss.py": "cd409a890233d9aa8ef3d42629fda6c1868ec5a93e493b470abeeb0b6ffecd6a",
-    "backend/core/training/ops/flux2_ops.py": "33e8fb5df2a26e6c5a1113910b51108ddacdbbaec0b845dd3cb95d14a99d502c",
+    "backend/core/training/ops/flux2_ops.py": "9ef9ddc181803dd399fb76aa0380fb26de71d5af6a66e23fd7506bd27fd09eb5",
     "backend/core/training/ops/ideogram4_ops.py": "1b8a5ff2d61b44355fb46275cf4f6a192cd70c3d2f3d533931637c0aded55897",
     "backend/core/training/ops/iris_3b_ops.py": "c808462e8bc994c28992d78458b71837ff7378b45f245bf74c5516fa4fb0e02b",
     "backend/core/training/ops/krea2_ops.py": "f46f35789b176dde85100c7484d588e72c7ca1e2d3cef2f6b1c847b44f43485f",
@@ -14348,7 +14423,7 @@
     "backend/core/training/ops/training_method.py": "798871f2476bcc232a20457cb78698a1c381bd332e9c6b1955055ead170cd15c",
     "backend/core/training/ops/x0_recovery.py": "2e1b9158c4c3e8a605eba00d0c5db6767405abc5c7d8b225f13ffa45744b0b61",
     "backend/core/training/ops/yue2_ops.py": "e839e35d23cb0aa6bdd624e3363fa85f40414823e27731cad2f034d8de95b2cb",
-    "backend/core/training/ops/zimage_ops.py": "636b1c5208eba51ce19ef1b7bed58ec8e62f2c8dc7e02c0340d3fefc7fb17963",
+    "backend/core/training/ops/zimage_ops.py": "053edbcaee396aba26fb87306b58399e302ad6f714e49c791067a96a640722ce",
     "backend/core/training/optimizer_factory.py": "18c0a51deae2eb2664011882e211c25cbaba0322458db720a84bdaf87759da8e",
     "backend/core/training/optimizer_residency.py": "4e73eb473551d0704139fdef0ca06499b5ef80a1f95eb129bc6dbea0b4f7993f",
     "backend/core/training/optimizers/__init__.py": "4f2250c9d11c7efd40e4e148eae28bef01173ad9e146e7c01a3441db68b6166a",
@@ -14379,6 +14454,7 @@
     "backend/core/training/periodic_intervals.py": "a64a361ee65c5b3a726e74f0a2af796fadc9a63f930d46dcfdcf5a7889a940bf",
     "backend/core/training/prefill_images.py": "ec60b2e1bcb8ec3edea54a74741c62ebb172c34bd5a52fcac259f1834f404e84",
     "backend/core/training/prefill_metrics.py": "a6739d67314f5c5d92f7273c9347b16395c9878570dceed8811fa9b5d717f3a4",
+    "backend/core/training/preview_state.py": "68254365083ef1ab47e761a67d306985c6768cd161614c1f1c5222ad271346c4",
     "backend/core/training/priority_training.py": "595e41f68c783ca61bb9ec610c3867fa370f769a2fada2ba70c02fca23062ef2",
     "backend/core/training/probes/activation_dispatch_cuda.py": "f008d51c041b9f2f08759482d683bf3c994679099ebeda2225eb70136ea8b33e",
     "backend/core/training/probes/distill_repa_latent_stem.py": "4aca2fc2d976d2071f37ba5638d48976061069215dbcaab1455b97579b3d3454",
@@ -14417,12 +14493,12 @@
     "backend/core/training/sensenova_phase_eviction.py": "ffd63e74f854b6b893efb48449b52cd1142108d4a44f5de60246c178fa243d74",
     "backend/core/training/sensenova_tasks.py": "796508bc2b4caa6b17935afbe3dfe11e3fd7e936ed97bf8e7c3bb508ddf95602",
     "backend/core/training/startup_timing.py": "5f141d80589162a69ae936f13c0f71edcd9f658af2e0c974f38128279f95d023",
-    "backend/core/training/tag_group_utils.py": "3a755a7b8c88ff4d3c6d0007f5c09acfc087c2ff972f601f19ac1f516923ac6b",
+    "backend/core/training/tag_group_utils.py": "e28dd0726a8e6b44ecb3772fd187661796cd6938ff3f1fc106b7d3289fd18fda",
     "backend/core/training/temp_pipeline.py": "364e8bf53cd7ce16ce69ce07da62f4d4238dba06a3cf6f22264de334632d3f4d",
     "backend/core/training/timestep_sampler.py": "2c7657a29778dbcbde46cf6a42bf87b0f24a215364f4d91ad8441d281593d87b",
     "backend/core/training/token_routing.py": "03f7b23cf186711e56f58d091a4ca3b1d96d2712d77452a6896e246b2ad489cf",
-    "backend/core/training/train_runner.py": "d9b5e80095219398305fe0421b1cc2313965c3720a6eecc9802eea6cf1dd0b9f",
-    "backend/core/training/training_config.py": "c6e1f76e72b57f6b8c82c8a63a959128c1be913fb9ee31166f4d277a83cb4994",
+    "backend/core/training/train_runner.py": "d82b796306702c3679b2e94322157a66f270660ecd3356385ba6c8b3700ed9b0",
+    "backend/core/training/training_config.py": "1083bcfdaf0ebf0e78662a7de55292c215f2a55753bd87fc8114a457123e76f2",
     "backend/core/training/training_control_rpc.py": "15f5aed295e8b2da3614548eae127113c97a754bbcc3dafb97e16a391b920d46",
     "backend/core/training/training_events.py": "748e7979dfc1c59067af7cd8e1fdcf2e93b333bd54cfad3df5a4a3ec130684c6",
     "backend/core/training/training_file_rpc.py": "4ea5b5625b4980fce0dfa4bf00280bb4c406b66dade8b1cb501fa31bbb923854",
@@ -14436,7 +14512,7 @@
     "backend/core/training/vae/vae_config.py": "6fd8c07de41ac11be79711c4ad8f2e6affa8a2ef8b2352abf59c6c5a35dbe85c",
     "backend/core/training/vae/vae_dataset.py": "131b4c09043e9f55f1b187ec2abdba5b67cb4cc633d0ee40572abd79e4536956",
     "backend/core/training/vae/vae_losses.py": "572bc3cc8b32de05b283f9d6bcdd32dceed7784aa1d3cde45d1f887dc496d4d3",
-    "backend/core/training/vae/vae_trainer.py": "2e49d024ebd689146349e9d97d02cd0c83b1092128e2bd0ead59f69db514f3c0",
+    "backend/core/training/vae/vae_trainer.py": "3f218778b53877134cbc3a2455b6bdc9416dd1faf57079b8548320e83020bd94",
     "backend/core/training/vae_encode_memory.py": "6c3872e9b5a6db97981f5d285380b4625d7bdf3b198fca88fe32cf31ff1d7af7",
     "backend/core/training/vae_swap.py": "aafd5f8820b6b6a607c7d9f0fe7c1e30f30de47e458a7acbc7d4085ff2fafe9e",
     "backend/core/training/video_augment.py": "f09762c05807e4a938634b2b4801bf644f134580f37eecb91ceba9f5adb894e9",
@@ -14444,14 +14520,18 @@
     "frontend/src/components/training/AdapterOptionsEditor.tsx": "d3cae4c45d3fe955030757562fa9f4c6a76bd5f3bcc6752b4129025f5d1a492b",
     "frontend/src/components/training/CheckpointList.tsx": "d62bbd70e6d9a0b0d445234d1ee859e76c0c9d8c9ce81c620ff18c1bf3484c2f",
     "frontend/src/components/training/ConceptExposurePanel.tsx": "222c1877c36d4995817c9de91c4f3b4b0199f1d024280649dc2d26d0a5c519f6",
+    "frontend/src/components/training/ConceptOrderEnhancements.tsx": "78a0a556b2478f960305ceba1470e5bbf35d419e3d19ae7671ee1f18bdf22a2a",
     "frontend/src/components/training/DanbooruAugmentationSection.tsx": "cc73b47faa3531c4d10c332b4bb979a90b6f0fa9fb48eb2f83f6aee25f30ac28",
     "frontend/src/components/training/DanbooruImageMetricsPanel.tsx": "4dc09751c455b2e20aacd8ef3d10e299e5068c93d9a9c9c53c11728277688bf4",
     "frontend/src/components/training/DanbooruSpeedStatus.tsx": "634b61cca6e0e5a4c76d5a845903985b7eb3be70f6c8f009c8ff7b8d52313cec",
+    "frontend/src/components/training/DatasetAnnotationEditor.tsx": "b229b7b64d1fb8fce8de63c9ce216fc002820b775e4a8ac819563fa7d8a02d17",
+    "frontend/src/components/training/DebugDatasetSource.tsx": "4b89b2db6001da5b97e4782e1f89ee587667c43ff81be135eee15b85478db660",
+    "frontend/src/components/training/DebugSourceFiles.tsx": "e4ad981336adb1b3eff2cb6e3a865ff6ad96dcf6b65223de149c2ddf124bcc29",
     "frontend/src/components/training/DepthConversionPanel.tsx": "c6e098dcd5b2df3b3232348f041dba3afcf6bb87512de949f2c9c56f4deedc92",
-    "frontend/src/components/training/DiTRewiringEditor.tsx": "5017d183ed65e0be4f4ed71eaf689dce6320b154a9e0dd49375c2aa075230e9a",
+    "frontend/src/components/training/DiTRewiringEditor.tsx": "8af8017c3b10c8885763aa66cb14fd29320913669f0da07604332dad514d7e30",
     "frontend/src/components/training/GpuSelect.tsx": "63a70ec50d28fca17ae28430e77edafe8a39b302f60cbe5373f1ce6eaf9c962e",
     "frontend/src/components/training/HubUploadOptions.tsx": "a390908f22202f0a7ce2fb22ff0fd692f92a76ce2ed2724ed714fd7c3e0f3e92",
-    "frontend/src/components/training/HubUploadStatus.tsx": "0df53f9d788744c14a5777a05421e3aa1d957204a7da6c33230cad86621d9942",
+    "frontend/src/components/training/HubUploadStatus.tsx": "0926df186b9d93a2a4a926a2fd49eeac9a93fe753d91048e030e827235a0160a",
     "frontend/src/components/training/HybridDiTModuleEditor.tsx": "984d83c23cd1a81f9577ef4016aa9ebcc8de5fa0a7e8e18bf633a2cebe32bf95",
     "frontend/src/components/training/HybridInitializationPanel.tsx": "c75df5b89e7463afae2d3ffd776561d05651de2e547f559d1bf470e927df31a8",
     "frontend/src/components/training/LiveSampleSettings.tsx": "a4c31f2589d8439a7e73fa9e62cb799b25297fc580e563909c95753ac43c4884",
@@ -14467,14 +14547,15 @@
     "frontend/src/components/training/MultiscaleEpsilonInput.tsx": "28b2ba880ee3f3eca7defc43284952e2edbe67b4879b7d9657df6367897ab887",
     "frontend/src/components/training/OrderedSampleReferences.tsx": "0f443b1795d9fc00e0e67c00cf4a28681a487143f913d0db96296398cbf10160",
     "frontend/src/components/training/ResizableChartRow.tsx": "9a8d4728eaf8d7b6f67e0fe390f386c03b06cbbdc96ca0843b91b46c6f3c79d5",
-    "frontend/src/components/training/SharedMetricChart.tsx": "cafdf403dbe7b706eb3eb32223b2f60cd4ffcac2a97af8720fb71a3e1e5d9e35",
+    "frontend/src/components/training/SharedMetricChart.tsx": "79a3270d22d38c851d86b9bd24356b20161c70defadc7dc76b1d9a6eee5b2108",
     "frontend/src/components/training/TimestepDistributionGraph.tsx": "7f5fd2faeca90d84eaa4f7d50967904ed27d11e5a66b98e5b112b96945d61bc8",
     "frontend/src/components/training/TrainingArchitecturePanel.tsx": "5cfc7293a56c61837016e728ea39aac2fada1b0acdc6b37ddba20e326dc6b640",
-    "frontend/src/components/training/TrainingConfig.tsx": "f6e6fe90b464b2455a8a87bbfd2917bb7fe6f495100f49dcd2502297116faaf5",
+    "frontend/src/components/training/TrainingChartMarkers.tsx": "f2104a4bf38772cf71fd7772627025548ec8b6e79670728def57a642ac1b1620",
+    "frontend/src/components/training/TrainingConfig.tsx": "f553099920ede1a79f0e1b0bcb9ae1fb4b53034d2ca49c93d133521c29d3e5da",
     "frontend/src/components/training/TrainingList.tsx": "82440673d2830274bb6c7ebb3c22b6606a6ffe735f8d45496bf6e62cd85a4b48",
     "frontend/src/components/training/TrainingMetricsChart.tsx": "b80aade8d41deb8827076f4b62880f4f838e978a464b60cdffcdd06426e3385b",
-    "frontend/src/components/training/TrainingMetricsContext.tsx": "20b940939c12099b34208a89caa64791d909cff4f2ba203401d989dc4ec3d6bb",
-    "frontend/src/components/training/TrainingMonitor.tsx": "2e7c1cdf2e68809af374461835dfbc9eafb93486b720fd0b84f51628cc65db56",
+    "frontend/src/components/training/TrainingMetricsContext.tsx": "f7bb77646d51f833b305639910f2fa96bbdf5bf4decf99babeffa47cbfeb9ba8",
+    "frontend/src/components/training/TrainingMonitor.tsx": "4ea3833e70fbbb8498a80af605a77efaa828bb5a62415ba94f1bb0568fddfd00",
     "frontend/src/components/training/TrainingMonitorTabs.tsx": "4b4d4590538b2771542bab81ba54f1c29fb02492e1fdb6511cf3c5442c6ac6fd",
     "frontend/src/components/training/TrainingObjective.tsx": "1b950a6f07182376086c5076c34500169af5f281f3f68f13fa590ac2b7453a7d",
     "frontend/src/components/training/VaeSwapSourceSelector.tsx": "88df6f46791b8c56cd43f01358032de3920a3acc82696315c2cbb59889f44418",
@@ -14496,10 +14577,10 @@
     "frontend/src/components/training/tagger/TaggerTrainingConfig.tsx": "7e3beee48c024d81b29256086b63da63fa7437c441019345c2b4b00699ce78b4",
     "frontend/src/components/training/tagger/TaggerTrainingMonitor.tsx": "d1fc76c6b4c059ffdd046fd7453cfbd463c4421fa2a27192332a914dc37b7b07",
     "frontend/src/components/training/trainingConfigDefinitions.tsx": "e438e482c0067079bcaad655f184f824f3a875e69c978675bc989c933a00cb98",
-    "frontend/src/components/training/trainingParams.ts": "15b8bc90453552007438be6395196353b3e9876008c5070abee9f561dfba2d49",
+    "frontend/src/components/training/trainingParams.ts": "921f53b4a4e6294c66fa0045089908049320d238e38b0fbba413d0493fc6646d",
     "frontend/src/components/training/trainingRequestError.ts": "cdcbad1bf18b7c1342ef64d2279d20227837bc1d1ee607b037c60ff593eec9c4",
     "frontend/src/components/training/vae/VaeTrainingConfig.tsx": "964609adf49b8be1ce07b8a25318d423009134786c0ac347c3f0382fa862c778",
-    "frontend/src/utils/api.ts": "c931e4a2a1cfa37df62c216a3a0a742798a7a5e313541bf22ab0aba911459cec"
+    "frontend/src/utils/api.ts": "1b9c22870ca0c4a1f32df8c6d0ef9b57b5b7aefa5b73fc3d03e9745edd98d2b4"
   },
   "standalone": {
     "captioner": {

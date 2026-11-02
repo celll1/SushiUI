@@ -133,7 +133,7 @@ CPU数値照合: FLUX mu21、sigma列12、Anima実loop18条件。
 CUDA不可を明示した再実行で専用36件をskipした。product sourceを修正した試験ではない。
 frontend/API変更なしのdocs-only調査のため、frontend build/browser再検証は実施していない。
 
-[機械可読結果](data/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.json)にsource SHA、
+[機械可読結果](../reference/validation/TIMESTEP_SHIFT_CROSS_ARCHITECTURE_2026_10_27.json)にsource SHA、
 取得upstream revision、sigma全列、run176実効設定とrun185継続証拠を保存した。
 ローカルのログ・既存画像・元設定は保持。新しい大容量probeは作っていない。
 

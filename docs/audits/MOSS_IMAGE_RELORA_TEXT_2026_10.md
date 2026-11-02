@@ -22,7 +22,7 @@ Numerical assertions use dense original-base-plus-cumulative and current merged-
 
 Verification: **265 CPU passes, 27 CUDA cases skipped**, including 34 dedicated text-ReLoRA cases; 28 frontend helper passes and 11 syntax transpiles. All changed Python compiled and nine production modules imported with CUDA untouched. OpenAPI parsed and all five ReLoRA defaults matched SSOT.
 
-See the machine-readable receipt（非公開証跡） for final verification counts. The [405-default / 445-row implementation census](data/moss_training_options_2026-10.md) is regenerated from current source; candidate consumer locations alone do not establish execution.
+See the machine-readable receipt（非公開証跡） for final verification counts. The [405-default / 445-row implementation census](../reference/validation/moss_training_options_2026-10.md) is regenerated from current source; candidate consumer locations alone do not establish execution.
 
 Frontend static review covers capability-based TE availability for ReLoRA, low-rank request fields, params/edit restoration, API types, and existing cancellation/error paths. Existing helper tests and syntax transpilation are separate from owner-run build/type-check, which remain pending.
 

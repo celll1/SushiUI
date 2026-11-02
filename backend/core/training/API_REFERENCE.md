@@ -1026,6 +1026,9 @@ Load tag groups from JSON files (called automatically in `__init__`).
 
 #### `get_tag_group`
 
+The following tag identifiers are synthetic examples. Expected categories assume
+a local dictionary declaring those example identifiers; they are not live lookup results.
+
 ```python
 def get_tag_group(self, tag: str) -> Optional[str]
 ```
@@ -1095,13 +1098,13 @@ Categorize tags by group.
 
 **Example**:
 ```python
-tags = ["example_character_a", "long hair", "masterpiece", "teacher-C"]
+tags = ["example_character_a", "long hair", "masterpiece", "example_work"]
 categorized = tag_manager.categorize_tags(tags)
 # {
 #     "Character": ["example_character_a"],
 #     "General": ["long hair"],
 #     "Quality": ["masterpiece"],
-#     "Copyright": ["teacher-C"]
+#     "Copyright": ["example_work"]
 # }
 ```
 
@@ -1134,15 +1137,15 @@ Shuffle tokens by tag groups.
 
 **Example**:
 ```python
-tokens = ["1girl", "example_character_a", "long hair", "red bow", "teacher-C"]
+tokens = ["1girl", "example_character_a", "long hair", "red bow", "example_work"]
 shuffled = tag_manager.shuffle_by_groups(
     tokens=tokens,
     groups_to_shuffle=["General"],
     keep_first_n=1,
     exclude_person_count=True
 )
-# Possible result: ["1girl", "example_character_a", "red bow", "long hair", "teacher-C"]
-# Note: "1girl" kept (keep_first_n=1), "example_character_a" and "teacher-C" not shuffled (not in General)
+# Possible result: ["1girl", "example_character_a", "red bow", "long hair", "example_work"]
+# Note: "1girl" kept (keep_first_n=1), "example_character_a" and "example_work" not shuffled (not in General)
 ```
 
 ### Helper Functions
@@ -1174,7 +1177,7 @@ normalized = normalize_tag_for_matching("example_character_a")
 # Returns: "example character a"
 
 normalized = normalize_tag_for_matching("example_character_b_\\(example_work\\)")
-# Returns: "example_character_b (example work)"
+# Returns: "example character b (example work)"
 ```
 
 #### `normalize_tag_for_output`
@@ -1198,7 +1201,7 @@ Normalize tag for output (standardize to escaped parentheses format).
 from core.training.tag_group_utils import normalize_tag_for_output
 
 output = normalize_tag_for_output("example_character_b_(example_work)")
-# Returns: "example_character_b \\(example work\\)"
+# Returns: "example character b \\(example work\\)"
 
 output = normalize_tag_for_output("long_hair")
 # Returns: "long hair"
@@ -1844,11 +1847,11 @@ from core.training.tag_group_utils import get_tag_group_manager
 tag_manager = get_tag_group_manager()
 
 # Categorize tags
-tags = ["example_character_a", "long hair", "masterpiece", "teacher-C"]
+tags = ["example_character_a", "long hair", "masterpiece", "example_work"]
 categorized = tag_manager.categorize_tags(tags)
 
 # Shuffle General tags while keeping first token and excluding person count
-tokens = ["1girl", "example_character_a", "long hair", "red bow", "teacher-C"]
+tokens = ["1girl", "example_character_a", "long hair", "red bow", "example_work"]
 shuffled = tag_manager.shuffle_by_groups(
     tokens=tokens,
     groups_to_shuffle=["General"],

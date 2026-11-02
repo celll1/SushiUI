@@ -193,3 +193,63 @@ backend/frontendの実装差分がないため、新たなfrontend build/UI受�
 13,516,929,024 bytes（12.59 GiB）。hardlink重複を含むlogical sizeは53,837,472,376 bytesで、
 実解放見込みと混同しない。証跡scriptと数値記録は別rootでretained。
 ファイルは削除しておらず、削除にはowner許可とfresh dry runが必要である。
+
+## 追試：Original由来の初期重みとの学習前比較
+
+Ownerの起点変更案を受け、追加学習なしでOriginal未改変、run185開始前のU-net/CNN
+initializer、現在のstep242174を同じ8 held-out入力で比較した。
+上記64更新の試験をやり直したものではなく、各起点の現在の応答を測る対照である。
+
+開始前initializerはignored監査出力に残っており、SHA256
+`037bbd9ca6f9f0f6d8fa24678b20643d474f3e6d0d96df4efc4a8409beb3720b`が
+[保存時の記録](RUN185_ORIGINAL_UNET_CNN_20261022.md)と一致した。
+現在のcheckpointとのU-net/CNN spec宣言も完全一致し、spec SHA256は
+`40da6b95a071df4038ef54db26f695d73e6f7f4f5b8081ddba0ef0400262dcdf`。
+このinitializerは構造変換後にOriginalの応答を近似する320更新のoffline校正を受けている。
+純粋な未改変Originalの同値cloneではなく、Original→initializerの差には変換と校正の両方が含まれる。
+
+全3sourceのファイルSHA256を実行前に照合し、現在のAPIでgeneral/pathを再確認した
+同じheld-out画像の既存VAE/TE cacheを共有した。FP32重み・BF16 compute、全画面forwardで、
+optimizerの作成・状態復元・更新、最終画像生成、checkpoint保存は一切ない。
+現在モデルのpartition-only global adapterは全画面評価では作用しない。
+currentの共通評価値は前回の学習前評価と全sigmaで数値完全一致した。
+
+| 高noise・caption条件 | Original未改変 | U-net/CNN initializer | 現在242174 |
+|---|---:|---:|---:|
+| 新規側 clean MSE | 0.188372 | 0.191417 | 0.187661 |
+| 旧character clean MSE | 0.141780 | 0.154610 | 0.150581 |
+| 新規側 DC MSE | 0.024827 | 0.022068 | 0.023103 |
+| 旧character DC MSE | 0.005443 | 0.008555 | 0.006025 |
+| 新規側 coarse MSE | 0.052234 | 0.053035 | 0.050316 |
+| 旧character coarse MSE | 0.019868 | 0.025364 | 0.024748 |
+
+caption条件の高noise clean MSEはinitializer比で現在が新規側1.96%、旧側2.61%小さい。
+低めのsigma（.75/.25平均）でも現在は13.95%/19.31%小さい。
+この小さい対照では「継続学習後に通常の高noise誤差が一律に悪化した」とはいえない。
+ただしOriginal比では現在の旧側clean MSEが約6.2%大きく、変換前のOriginalと
+同じ精度を維持しているともいえない。
+
+同じ固定noised入力に対し、空captionをnullとして`v_cfg=v_null+7*(v_caption-v_null)`も計算した。
+次はsigma1/.94921875/.8984375の3点平均であり、上表の4点平均と区別する。
+
+| CFG7後のclean予測・DC MSE | Original未改変 | U-net/CNN initializer | 現在242174 |
+|---|---:|---:|---:|
+| 新規側 | 0.846460 | 0.159060 | 0.552304 |
+| 旧character | 0.366145 | 0.246415 | 0.382605 |
+
+initializerから現在へ、CFG後のDC誤差は新規側3.47倍、旧側1.55倍に増えた。
+通常のconditional MSEの改善と、両枝の差を外挿したときの校正は同じではない。
+Original自身のCFG7誤差も大きいため、Originalから再開すればCFG暗化が解消するとする根拠もない。
+DC誤差は符号を失うため、この表だけで暗化方向を特定したとは主張しない。
+空null・固定noised入力の対照であり、ownerの非空negativeによる自由生成軌跡や画質の評価ではない。
+
+初期重みからの学習比較は、劣化の発生過程と対策の予防効果を調べる次の対照として有用である。
+実施する場合はinitializerから各候補を同じ新規optimizer・同じ入力列で開始し、
+step0から帯域別・枝別・CFG後の変化を追う。現在のrun185のmomentsを初期重みに移植せず、
+前回の継続64更新を新規optimizerの対照と混同しない。本追試ではその追加学習は実行していない。
+
+各source18回、計54回のmodel forward、optimizer更新0。load込みの評価時間は
+29.54/15.59/15.16秒、peak allocatedは8.76/9.40/9.41 GiBだった。
+source・serving identity・ownerファイルは保持し、本番runの状態・設定は変更していない。
+数値と再確認したrating/path証跡は`local/fullft-origin-20261103/`に保持し、
+生成mediaやdecodable tensorを新たに保存していない。

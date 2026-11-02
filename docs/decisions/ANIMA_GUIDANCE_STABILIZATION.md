@@ -220,6 +220,101 @@ velocityからx0へ予測対象を替えるだけでは、同じaffine変換にC
 noise offsetやnoise分布変更も、現在の正規Gaussian初期化との新しい不一致を作り得る。
 今回の証拠から、architecture再設計やVAE交換を第一手にする理由はない。
 
+## SNR検証後の優先順位の再評価
+
+同日の[追加測定](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md#follow-up-nominal-noise-level-versus-early-state-calibration)を踏まえた設計更新。
+以下の新候補は未実装・未受入であり、稼働runの設定変更や追加の対照学習は行っていない。
+
+失敗Aの初回更新では、初期noiseへの射影係数は予定0.95に対して0.950444、
+高周波powerも予定比1.000931で、大きなnoise消失は検出していない。
+一方、注入する予測のchannel別全画面平均powerはCFG 1の6.136倍。
+general実画像3枚を同じsigmaでforward noisingした対照に対しては5.216〜6.493倍だった。
+少数の近いportraitによる対照なので、学習分布全体の閾値や真のSNRを決めた値ではない。
+生成stateの予測成分にはbiasも含まれるため、これを全て正しいsignalとして扱わない。
+
+従って、生成側は過大なcoherent displacementの防止、学習側は予測の校正と
+悪い入力stateからの回復性、さらに長期案として帯域ごとのnoise pathを区別する。
+固定輝度への補正、latent平均のゼロ化、推定した単一SNRによるtimestep付け替えは採らない。
+
+### 生成側
+
+| 優先度 | 対策 | 費用・根拠・限界 |
+|---|---|---|
+| 1 | 既存の初期CFG追加変位制限を基準に、DC・小さいpool grid・全体の校正指標を加えて比較 | 追加model評価なし。現行実装は全体RMSによるstep単位の制限で、過去のbiasやpositive自身の誤差は直さない |
+| 2 | 同じmodel評価予算で初期区間へ評価点を再配分し、中盤の最大間隔も抑える | 初期だけ23stepへ細分した改善実績はあるが、20stepの固定予算でtailを削る対照は未実施。shiftの一律増加と同一視しない |
+| 3 | 短いguidance interval、APGを比較候補として残す | 追加model評価を増やさず試せるが、既存の実機対照で構図・小人物・夜景への副作用があるため既定化しない |
+
+優先度1の新しい試作案は、周波数帯ごとの量を**判定**に使い、CFG追加変位の
+ベクトル全体へ一つの係数を掛ける方式。DCだけを切って空間成分との比率を変える
+先行試作とは区別する。conditional更新を基準とし、意図した夜景や色指定を保持する制約を置く。
+これは独自の未検証案であり、band別の基準量・canvas依存性の校正が必要。
+初回の抑制量だけでなく、sigma区間内の蓄積も測る。step単位の上限だけでは分割数で
+総外挿量が変わり、過去のCFGで変わったstateがconditional予測へ戻る効果も捉えきれない。
+この蓄積指標も真のSNRの測定器とは呼ばない。
+
+[DCW](https://arxiv.org/html/2604.16044v1)は、更新後stateとclean予測の差をwavelet帯域別に
+加える、追加model評価不要の補正である。ただし理論は再構成の収縮と追加誤差によるSNR不足を
+仮定する。今回のCFG後bias増大を証明する論文ではなく、FLUX/Qwenの証拠も主に定性比較。
+補正式や係数をAnimaへ直接採用する根拠にはしない。
+
+通常のwhite noiseを毎step少量追加しても、大域平均では相殺されやすい。
+DCへ効く量の構造化noise追加は既存の学習pathから外れ得る。
+restart/SDEは軌跡を変える対照にはなるが、今回noise不足を検出していない以上、第一手にはしない。
+CADSのconditioning撹乱も色調校正そのものではなく、今回求めるキャラクター保持と別の対照を要する。
+
+### 学習側
+
+第一候補は、通常flow MSEを残した**高noise域の多尺度誤差への重み付け**。
+`e0 = predicted_clean - clean` として、
+`L = L_flow + lambda(sigma) * sum_b w_b * mean(P_b(e0)^2)` を比較する。
+`P_b`はchannel別の空間平均および線形の低解像度poolを表し、全体の誤差も残す。
+同じforwardを利用し、追加backbone評価やVAE decodeは不要。通常MSEにも含まれる成分への
+重み付けであり、出力を一律に暗く/明るくしたり平均ゼロへ寄せたりするlossではない。
+sigma=1で個々の画像を当てられない不可約誤差も残る。
+[simple diffusion](https://arxiv.org/html/2301.11093v2)に多尺度lossと解像度別noise scheduleの
+根拠があるが、主な実験はpixel空間・事前学習であり、Anima追加学習での改善率は未測定。
+partition学習では各tileを別画像としてDC集計せず、元のcanvasと面積重みの契約を守る。
+
+キャラクター保持には別途、**代表conceptのreplayと旧checkpoint応答の保持**を優先する。
+旧側で良好だった条件について同一noise・sigma・captionでvelocityを比較し、
+高noise域の応答が一方的に変化しないようにする。教師の良否を先に選別し、
+旧モデルにもあるCFG暗化をそのまま教師へしない。教師はCFG 1の応答を基準とする。
+事前計算した有限replay bankなら通常updateへのteacher forward追加は避けられるが、
+作成費用と保存容量は必要。bankは入力・caption・sigma・noise・教師版を固定して対応付ける。
+高noise時だけlossを小さくする案は、この保持の代わりにはならない。
+AdamW8bitではloss倍率と実際のparameter更新倍率も単純には一致しない。
+
+次の研究候補は、**実測した低周波biasでずれた入力からの回復を学ぶ補助正則化**。
+[Input Perturbation](https://arxiv.org/html/2301.11706v1)はその考え方の先行例だが、
+DDPMの等方的な入力撹乱を扱う。Animaでband限定・高noise限定へ移す案は独自の未検証変更。
+入力だけを変更して元のvelocity教師を無条件に流用し、正しいflow MSEだと説明してはいけない。
+元のflow lossと目的を区別し、回復性と通常入力の忠実性を両方検証する。
+
+より根本的に大域情報が早く固定されることへ対処する長期案は、**生成と学習で整合した
+colored-noise priorを持つRF**。例として`n = epsilon_white + eta * z_channel`、
+`z_channel`は各channelに独立な標準正規変数を空間全体へbroadcastする。
+`x_sigma = (1-sigma)*x_clean + sigma*n`なら、教師は`n-x_clean`、生成の始点も同じ`n`とする。
+`eta`をsigmaに依存しない定数にしたこの例は、線形pathとしての整合性を保てる。
+全画面平均のnoise varianceが`1/N + eta^2`となり、画素noiseを大幅に増やさずに
+大域色調の不確実性を残せる。ただしCFG外挿自体は消えず、画質への効果は未検証。
+これは既存noise-offsetをONにする提案ではなく、prior・教師・生成初期化・checkpoint宣言を
+一体で設計し直す別実験である。既存checkpointやLoRAへ無宣言で適用しない。
+[Adjusted Offset Noise](https://arxiv.org/html/2412.03134v1)もforward/reverse両側の整合性を扱うが、
+主な証拠は合成データとMLPであり、その式や結果をAnima RFの実証と読み替えない。
+
+Min-SNR、timestep sampling、LR変更だけでは帯域を区別できず、上記lossや保持の代替にしない。
+現在run185のAnima経路では保存された`min_snr_gamma`は有効化されていない。
+またnull枝の改善は、今回の非空negative文全ての校正を保証しない。
+完全な条件付き平均を学んでもCFGの平均外挿は残るため、通常の追加学習だけで
+任意CFG・任意negativeの過大変位を消せるとはいえない。
+
+最初の対照は、同一checkpoint/configを保全した専用実験で、一変更ずつ比較する。
+生成はoff/現行制限/校正指標を使う制限、学習は元MSE/多尺度補助/応答保持を分離する。
+既知のclean/noiseを持つheld-out入力でsigma別・帯域別誤差を測り、caption/nullも分ける。
+個々のpairの誤差をそのままsolver誤差とせず、不可約なposterior分散と区別する。
+最終画像は明暗だけでなく、色指定・夜景・キャラクター特徴・余白・小人物を評価する。
+新方式の採用や稼働runへの変更は、この設計再評価では行っていない。
+
 ## UI/API整備の具体案
 
 1. 「時間変化」「出力補正」「attention guidance」を分ける。curve、warmup、intervalは

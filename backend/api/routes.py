@@ -14906,6 +14906,7 @@ async def get_dataset_caption_types(
 
     # Query caption types with aggregated format info
     from sqlalchemy import func
+    from utils.caption_detector import is_metadata_field_name
 
     results = db.query(
         DatasetCaption.caption_type,
@@ -14930,22 +14931,34 @@ async def get_dataset_caption_types(
             caption_types_dict[caption_type] = {
                 "caption_type": caption_type,
                 "total_count": 0,
-                "field_category": field_category or "training",
-                "is_tags_format": is_tags_format or False,
+                "field_category": "metadata",
+                "is_tags_format": False,
                 "avg_match_rate": 0.0,
                 "_weighted_match_sum": 0.0,
+                "_training_count": 0,
+                "_tags_count": 0,
                 "source_field": source_field,
                 "subtypes": []
             }
 
         caption_types_dict[caption_type]["total_count"] += count
         caption_types_dict[caption_type]["_weighted_match_sum"] += (avg_match_rate or 0.0) * count
+        if ((field_category or "training") == "training"
+                and not is_metadata_field_name(caption_type)
+                and not is_metadata_field_name(source_field or caption_type)):
+            info = caption_types_dict[caption_type]
+            info["field_category"] = "training"
+            info["_training_count"] += count
+            if is_tags_format:
+                info["_tags_count"] += count
+            info["source_field"] = source_field
 
     for info in caption_types_dict.values():
         total_count = info["total_count"]
         info["avg_match_rate"] = (
             info.pop("_weighted_match_sum") / total_count if total_count else 0.0
         )
+        info["is_tags_format"] = info.pop("_tags_count") * 2 > info.pop("_training_count")
 
     caption_types_list = sorted(
         caption_types_dict.values(),
@@ -14966,7 +14979,7 @@ async def get_random_caption(
 
     Mirrors the training caption pipeline (core/training/train_runner.get_dataset_items):
       1. Resolve the caption types the SAME way: explicit param ->
-         dataset.caption_processing.caption_types -> auto (tags > natural_language).
+         dataset.caption_processing.caption_types -> auto (tags > natural_language > caption).
       2. Select ONE caption per item by that priority (so e.g. tweet-body / other
          fields never leak in when "tags" is the training target).
       3. Apply the dataset's caption processing (normalize / shuffle / dropout /
@@ -14975,6 +14988,7 @@ async def get_random_caption(
     """
     import random as _random
     from sqlalchemy import func
+    from core.datasets.caption_selection import is_training_caption, select_training_caption
     from core.training.caption_processor import (
         process_caption, process_caption_with_tag_data, get_default_caption_processing_config,
         apply_caption_dropout,
@@ -14995,10 +15009,18 @@ async def get_random_caption(
         selected_types = None  # auto-select per item
 
     # Pick a random item that actually has a usable caption of the selected types.
-    cap_q = db.query(DatasetCaption).join(DatasetItem).filter(DatasetItem.dataset_id == dataset_id)
+    cap_q = db.query(DatasetCaption).join(DatasetItem).filter(
+        DatasetItem.dataset_id == dataset_id,
+        func.coalesce(DatasetCaption.field_category, "training") == "training",
+        func.trim(DatasetCaption.content) != "",
+    )
     if selected_types:
         cap_q = cap_q.filter(DatasetCaption.caption_type.in_(selected_types))
-    random_row = cap_q.order_by(func.random()).first()
+    candidates = iter(cap_q.order_by(func.random()).yield_per(64))
+    try:
+        random_row = next((row for row in candidates if is_training_caption(row)), None)
+    finally:
+        candidates.close()
     if random_row is None:
         raise HTTPException(status_code=404, detail="No captions found in dataset")
 
@@ -15006,19 +15028,11 @@ async def get_random_caption(
 
     # Select the primary caption for this item by priority order (mirrors training,
     # which uses the first matching type per item — not a random caption row).
-    priority = selected_types if selected_types else ["tags", "natural_language"]
-    primary = None
-    for ct in priority:
-        primary = db.query(DatasetCaption).filter(
-            DatasetCaption.item_id == item.id,
-            DatasetCaption.caption_type == ct,
-        ).first()
-        if primary:
-            break
-    if primary is None and not selected_types:
-        primary = db.query(DatasetCaption).filter(DatasetCaption.item_id == item.id).first()
+    primary = select_training_caption(db.query(DatasetCaption).filter(
+        DatasetCaption.item_id == item.id,
+    ).order_by(DatasetCaption.id).all(), selected_types)
     if primary is None:
-        primary = random_row
+        raise HTTPException(status_code=404, detail="No usable training caption found")
 
     raw_caption = primary.content or ""
     is_tags_format = (

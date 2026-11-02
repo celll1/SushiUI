@@ -2430,6 +2430,7 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
                            run_id: int = None, output_dir=None,
                            skip_captions: bool = False) -> list:
     """Build the raw training snapshot from projected, streamed database rows."""
+    from core.datasets.caption_selection import select_training_caption
 
     # Surface the streaming phase so large first-epoch reads do not look stalled.
     _update_phase_progress(run_id, "initializing", 0.0,
@@ -2456,6 +2457,8 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
             DatasetCaption.content,
             DatasetCaption.tag_data,
             DatasetCaption.is_tags_format,
+            DatasetCaption.field_category,
+            DatasetCaption.source_field,
         ).outerjoin(DatasetCaption, DatasetCaption.item_id == DatasetItem.id).order_by(
             DatasetItem.id, DatasetCaption.id
         )
@@ -2483,7 +2486,7 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
                 )
                 _check_init_stop(output_dir)
 
-    def append_item(item_row, captions: list[tuple]) -> None:
+    def append_item(item_row, captions: list) -> None:
         nonlocal skipped_missing
         if not os.path.exists(item_row.image_path):
             skipped_missing += 1
@@ -2491,22 +2494,13 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
 
         primary_caption = None
         if not skip_captions:
-            preferred_types = caption_types or ["tags", "natural_language"]
-            for caption_type in preferred_types:
-                for caption in captions:
-                    if caption[0] == caption_type:
-                        primary_caption = caption
-                        break
-                if primary_caption:
-                    break
-            if not primary_caption and captions:
-                primary_caption = captions[0]
+            primary_caption = select_training_caption(captions, caption_types)
 
         item_dict = {
             "image_path": item_row.image_path,
-            "raw_caption": primary_caption[1] if primary_caption else "",
-            "tag_data": primary_caption[2] if primary_caption else None,
-            "is_tags_format": primary_caption[3] if primary_caption else True,
+            "raw_caption": primary_caption.content if primary_caption else "",
+            "tag_data": primary_caption.tag_data if primary_caption else None,
+            "is_tags_format": primary_caption.is_tags_format if primary_caption else True,
             "width": item_row.width,
             "height": item_row.height,
             "related_images": item_row.related_images,
@@ -2514,24 +2508,24 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
         if auxiliary_caption_types:
             wanted = set(auxiliary_caption_types)
             item_dict["_captions_by_type"] = {
-                caption[0]: {
-                    "content": caption[1],
-                    "tag_data": caption[2],
-                    "is_tags_format": caption[3],
+                caption.caption_type: {
+                    "content": caption.content,
+                    "tag_data": caption.tag_data,
+                    "is_tags_format": caption.is_tags_format,
                 }
                 for caption in captions
-                if caption[0] in wanted
+                if caption.caption_type in wanted
             }
         if item_row.item_type == "audio" and not skip_captions:
-            lyrics_caption = next((caption for caption in captions if caption[0] == "lyrics"), None)
-            item_dict["lyrics"] = lyrics_caption[1] if lyrics_caption else ""
+            lyrics_caption = next((caption for caption in captions if caption.caption_type == "lyrics"), None)
+            item_dict["lyrics"] = lyrics_caption.content if lyrics_caption else ""
         _apply_video_metadata(
             item_dict, item_row.item_type, item_row.exif_data, item_row.image_path
         )
         dataset_items.append(item_dict)
 
     current_row = None
-    current_captions: list[tuple] = []
+    current_captions: list = []
     processed = 0
     for row in rows:
         if current_row is not None and row.item_id != current_row.item_id:
@@ -2541,12 +2535,7 @@ def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = N
             current_captions = []
         current_row = row
         if not skip_captions and row.caption_id is not None:
-            current_captions.append((
-                row.caption_type,
-                row.content,
-                row.tag_data,
-                row.is_tags_format,
-            ))
+            current_captions.append(row)
     if current_row is not None:
         append_item(current_row, current_captions)
         processed += 1

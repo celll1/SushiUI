@@ -42,24 +42,33 @@ def classify_field(field_name: str, content: str, taglist: set) -> Tuple[str, bo
     return ('training', is_tags, match_rate)
 
 
+def is_metadata_field_name(field_name: str) -> bool:
+    """Identify metadata paths independently of a particular item's value."""
+    field_lower = field_name.lower()
+    metadata_namespaces = {
+        "image", "caption_provenance", "aesthetic", "split_merge", "manual_correction",
+        "_sushi_compact_caption",
+    }
+    if any(part in metadata_namespaces for part in field_lower.split(".")):
+        return True
+    metadata_patterns = (
+        'saved', 'author', 'timestamp', 'date', 'time',
+        'metrics', 'stats', 'count', 'id', 'url', 'link',
+        'created', 'updated', 'modified', 'published',
+        'retweet', 'like', 'impression', 'view', 'follow',
+        'user', 'username', 'userid', 'source', 'origin',
+        'filename', 'fname',
+    )
+    return any(pattern in field_lower for pattern in metadata_patterns)
+
+
 def is_metadata_field(field_name: str, content: str) -> bool:
     """
     Detect if field is metadata (not for training)
 
     Metadata includes: timestamps, author, metrics, IDs, URLs, etc.
     """
-    # Metadata field name patterns
-    metadata_patterns = [
-        'saved', 'author', 'timestamp', 'date', 'time',
-        'metrics', 'stats', 'count', 'id', 'url', 'link',
-        'created', 'updated', 'modified', 'published',
-        'retweet', 'like', 'impression', 'view', 'follow',
-        'user', 'username', 'userid', 'source', 'origin',
-        'filename', 'fname',  # image.filename etc. — a path, not a caption
-    ]
-
-    field_lower = field_name.lower()
-    if any(pattern in field_lower for pattern in metadata_patterns):
+    if is_metadata_field_name(field_name):
         return True
 
     # Content-based detection

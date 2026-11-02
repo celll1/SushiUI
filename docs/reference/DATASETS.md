@@ -32,6 +32,23 @@ configured caption types and is included in the dataset cache key. Missing or
 changed indexed files are handled by the dataset-drift checks rather than being
 silently treated as the original dataset.
 
+The caption-type selector aggregates every indexed row of a field. An empty
+metadata row does not hide the same field's populated training rows. Tool
+metadata paths such as `caption_provenance.*`, `aesthetic.*`, `image.*`,
+`split_merge.*`, and `manual_correction.*` are display-only, including older
+index rows that classified them as training text. Custom caption fields remain
+available outside metadata paths; there is no fixed caption-name allowlist.
+
+`core/datasets/caption_selection.py` owns primary selection for training and
+the random-caption preview. It ignores metadata and blank values. Automatic
+selection prefers `tags`, `natural_language`, `caption`, then the first other
+training field. Explicit types use their ordered priority; an item missing all
+selected types has an empty training caption rather than a substituted field.
+The preview samples only items with eligible content and returns 404 if none
+exists. Snapshot schema 3 invalidates older cached selection without modifying
+source sidecars or resetting optimizer state. Selection changes take effect on
+the next worker initialization; the running worker is not reloaded.
+
 For tag captions, `category_order` controls category placement;
 `shuffle_tag_groups` selects which categories shuffle internally, independently
 of that list's order. The protected `shuffle_keep_first_n` prefix stays fixed.

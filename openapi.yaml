@@ -14233,6 +14233,14 @@ paths:
       tags:
       - datasets
       summary: Get available caption types with format detection info
+      description: >-
+        Aggregate all indexed rows of each caption type. A field is trainable when
+        any group is classified as training; empty metadata rows do not hide a
+        populated caption field. Metadata paths (including caption_provenance,
+        aesthetic, image, split_merge and manual_correction) remain display-only,
+        including rows indexed by older versions. Format is determined by the
+        count-weighted majority of training rows, with ties treated as natural
+        language. total_count includes all indexed rows of the field.
       operationId: getDatasetCaptionTypes
       parameters:
       - name: dataset_id
@@ -14266,11 +14274,15 @@ paths:
       summary: Get a random processed caption from the dataset
       description: 'Mirrors the training caption pipeline: resolves caption types the same way
 
-        training does, selects one caption per item by priority, then applies the
+        training does, selects one nonempty training caption per item (tags,
+        natural_language, caption, then other training fields), then applies the
 
         dataset''s caption processing (normalize/shuffle/dropout/category order) so
 
-        the preview matches the string actually fed to training.
+        the preview matches the string actually fed to training. Metadata paths
+        are excluded even for older indexed rows. Explicitly selected fields do
+        not fall back to other types; the preview returns 404 if no eligible
+        caption exists in the dataset.
 
         '
       operationId: getDatasetRandomCaption
@@ -14295,7 +14307,7 @@ paths:
                 type: object
                 additionalProperties: true
         '404':
-          description: Dataset not found
+          description: Dataset not found or no eligible training caption exists
           content:
             application/json:
               schema:

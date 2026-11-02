@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-DATASET_SNAPSHOT_SCHEMA_VERSION = 2
+DATASET_SNAPSHOT_SCHEMA_VERSION = 3
 
 
 def bump_dataset_revision(dataset) -> int:

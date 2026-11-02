@@ -213,6 +213,101 @@ def test_natural_language_preview_applies_the_training_caption_dropout(tmp_path)
     assert result["caption"] == ""
 
 
+def test_caption_type_summary_keeps_populated_caption_despite_empty_metadata_row(tmp_path):
+    from api.routes import get_dataset_caption_types, get_random_caption
+    from core.training.train_runner import get_dataset_items_fast
+
+    db = _session(tmp_path)
+    dataset = Dataset(name="mixed", path=str(tmp_path), caption_processing={"caption_types": ["caption"]})
+    db.add(dataset)
+    db.flush()
+    for index in range(3):
+        path = tmp_path / f"item_{index}.png"
+        path.write_bytes(b"synthetic; never decoded")
+        item = DatasetItem(dataset_id=dataset.id, base_name=path.stem, image_path=str(path))
+        db.add(item)
+        db.flush()
+        db.add(DatasetCaption(item_id=item.id, caption_type="caption", source_field="caption",
+            content="" if index == 0 else "A blue ceramic teapot on a table.",
+            field_category="metadata" if index == 0 else "training", is_tags_format=False))
+        db.add(DatasetCaption(item_id=item.id, caption_type="caption_provenance.model",
+            source_field="caption_provenance.model", content="some-model", field_category="training"))
+        db.add(DatasetCaption(item_id=item.id, caption_type="image.format",
+            source_field="image.format", content="webp", field_category="training"))
+    db.commit()
+
+    result = asyncio.run(get_dataset_caption_types(dataset.id, db))
+    fields = {row["caption_type"]: row for row in result["caption_types"]}
+    assert fields["caption"]["field_category"] == "training"
+    assert fields["caption"]["total_count"] == 3
+    assert fields["caption"]["is_tags_format"] is False
+    assert fields["caption_provenance.model"]["field_category"] == "metadata"
+    assert fields["image.format"]["field_category"] == "metadata"
+    assert all(not any(key.startswith("_") for key in row) for row in fields.values())
+    snapshots = get_dataset_items_fast(db, dataset.id, caption_types=["caption"])
+    assert [row["raw_caption"] for row in snapshots] == ["", *["A blue ceramic teapot on a table."] * 2]
+    preview = asyncio.run(get_random_caption(dataset.id, None, db))
+    assert preview["caption_type"] == "caption"
+    assert preview["caption"] in ("", "A blue ceramic teapot on a table.")
+
+
+def test_caption_type_format_uses_training_count_majority_and_source_path(tmp_path):
+    from api.routes import get_dataset_caption_types
+
+    db = _session(tmp_path)
+    dataset = Dataset(name="formats", path="test")
+    db.add(dataset)
+    db.flush()
+    item = _item(db, dataset.id, "item", "unused")
+    for ctype, source, count, tags, category in [
+        ("custom", "custom", 1, False, "training"),
+        ("custom", "custom", 4, True, "training"),
+        ("custom", "custom", 6, False, "metadata"),
+        ("tie", "tie", 1, True, "training"),
+        ("tie", "tie", 1, False, "training"),
+        ("alias", "aesthetic.classification.medium", 1, True, "training"),
+    ]:
+        for _ in range(count):
+            db.add(DatasetCaption(item_id=item.id, caption_type=ctype, source_field=source,
+                content="blue, ceramic, teapot", is_tags_format=tags, field_category=category))
+    db.commit()
+    fields = {row["caption_type"]: row for row in asyncio.run(get_dataset_caption_types(dataset.id, db))["caption_types"]}
+    assert fields["custom"]["field_category"] == "training"
+    assert fields["custom"]["is_tags_format"] is True
+    assert fields["tie"]["is_tags_format"] is False
+    assert fields["alias"]["field_category"] == "metadata"
+    assert fields["alias"]["is_tags_format"] is False
+
+
+def test_caption_preview_excludes_old_metadata_and_missing_explicit_fields(tmp_path):
+    from api.routes import get_random_caption
+    from fastapi import HTTPException
+    import pytest
+
+    db = _session(tmp_path)
+    dataset = Dataset(name="preview", path="test")
+    db.add(dataset)
+    db.flush()
+    item = _item(db, dataset.id, "teapot", "blue, ceramic, teapot")
+    db.add_all([
+        DatasetCaption(item_id=item.id, caption_type="caption", source_field="caption",
+            content="A blue ceramic teapot.", is_tags_format=False),
+        DatasetCaption(item_id=item.id, caption_type="caption_provenance.model",
+            content="some-model", field_category="training"),
+    ])
+    db.commit()
+    assert asyncio.run(get_random_caption(dataset.id, "caption", db))["caption"] == "A blue ceramic teapot."
+    for selected in ("missing", "caption_provenance.model"):
+        with pytest.raises(HTTPException) as error:
+            asyncio.run(get_random_caption(dataset.id, selected, db))
+        assert error.value.status_code == 404
+    db.query(DatasetCaption).filter(DatasetCaption.caption_type != "caption_provenance.model").delete()
+    db.commit()
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(get_random_caption(dataset.id, None, db))
+    assert error.value.status_code == 404
+
+
 def test_tag_filter_unicode_casefold_survives_ascii_sql_prefilter(tmp_path):
     db = _session(tmp_path)
     dataset = Dataset(name="unicode",path="unicode")

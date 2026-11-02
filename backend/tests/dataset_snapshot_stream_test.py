@@ -106,3 +106,26 @@ def test_pixels_only_snapshot_does_not_load_caption_outputs(tmp_path):
     assert items[0]["tag_data"] is None
     assert "lyrics" not in items[0]
     assert "_captions_by_type" not in items[0]
+
+
+def test_snapshot_ignores_metadata_and_does_not_replace_missing_selected_caption(tmp_path):
+    db = _session(tmp_path)
+    dataset = Dataset(name="caption-only", path=str(tmp_path))
+    db.add(dataset)
+    db.flush()
+    path = tmp_path / "sample.png"
+    path.write_bytes(b"synthetic; never decoded")
+    item = DatasetItem(dataset_id=dataset.id, base_name="sample", image_path=str(path))
+    db.add(item)
+    db.flush()
+    db.add_all([
+        DatasetCaption(item_id=item.id, caption_type="caption_provenance.model", content="some-model"),
+        DatasetCaption(item_id=item.id, caption_type="tags", content=" \n "),
+        DatasetCaption(item_id=item.id, caption_type="caption", content="A blue teapot.", is_tags_format=False),
+    ])
+    db.commit()
+    assert get_dataset_items_fast(db, dataset.id)[0]["raw_caption"] == "A blue teapot."
+    assert get_dataset_items_fast(db, dataset.id, caption_types=["caption"])[0]["is_tags_format"] is False
+    for types in (["missing"], ["tags"], ["caption_provenance.model"]):
+        row = get_dataset_items_fast(db, dataset.id, caption_types=types)[0]
+        assert row["raw_caption"] == "" and row["tag_data"] is None

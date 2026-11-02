@@ -229,6 +229,64 @@ function load(relative, stubs = {}, expose = '') {
   return instance.exports;
 }
 
+test('training caption fields exclude metadata and retain unavailable selection until the owner changes it', async () => {
+  const {hookHarness}=require('./test-hook-harness.cjs'),changes=[],jsx=(type,props)=>({type,props});
+  const walk=(node,out=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;};
+  const fields=[
+    {caption_type:'caption',field_category:'training',total_count:35271,is_tags_format:false},
+    {caption_type:'tags',field_category:'training',total_count:35259,is_tags_format:true},
+    {caption_type:'caption_provenance.model',field_category:'metadata',total_count:15856,is_tags_format:false},
+  ];
+  const h=hookHarness(react=>load('components/datasets/CaptionProcessingSettings.tsx',{
+    react,'react/jsx-runtime':{jsx,jsxs:jsx},'../common/NumberInput':()=>null,'@/utils/api':{
+      listCaptionProcessingPresets:async()=>[],getDatasetCaptionTypes:async()=>({caption_types:fields}),
+    },
+  }).default);
+  const props={datasetId:45,config:{caption_types:['caption_provenance.model']},onChange:value=>changes.push(value)};
+  h.render(props);await new Promise(setImmediate);
+  let nodes=walk(h.render(props));
+  const radios=nodes.filter(n=>n.type==='input'&&n.props.type==='radio');
+  assert.equal(radios.length,3);
+  assert(radios.every(n=>n.props.name==='caption_type_45'&&!n.props.checked));
+  assert(nodes.some(n=>n.props.role==='alert'));
+  assert.deepEqual(changes,[]);
+  const captionLabel=nodes.find(n=>n.type==='label'&&walk(n).some(c=>c.type==='span'&&c.props.children==='caption'));
+  walk(captionLabel).find(n=>n.type==='input').props.onChange();
+  assert.deepEqual(changes[0].caption_types,['caption']);
+  nodes=walk(h.render({...props,config:changes[0]}));
+  assert(!nodes.some(n=>n.props.role==='alert'));
+  h.unmount();
+});
+
+test('training caption field requests ignore old datasets and support retry after errors', async () => {
+  const {hookHarness,deferred}=require('./test-hook-harness.cjs'),tasks=[],jsx=(type,props)=>({type,props});
+  const walk=(node,out=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;};
+  const h=hookHarness(react=>load('components/datasets/CaptionProcessingSettings.tsx',{
+    react,'react/jsx-runtime':{jsx,jsxs:jsx},'../common/NumberInput':()=>null,'@/utils/api':{
+      listCaptionProcessingPresets:async()=>[],
+      getDatasetCaptionTypes(id){const task=deferred();tasks.push({id,...task});return task.promise;},
+    },
+  }).default);
+  const config={caption_types:[]},props=id=>({datasetId:id,config,onChange:()=>assert.fail('unexpected config mutation')});
+  h.render(props(1));h.render(props(2));
+  tasks[1].resolve({caption_types:[{caption_type:'new_caption',field_category:'training'}]});
+  await new Promise(setImmediate);
+  tasks[0].resolve({caption_types:[{caption_type:'old_caption',field_category:'training'}]});
+  await new Promise(setImmediate);
+  let nodes=walk(h.render(props(2)));
+  assert(nodes.some(n=>n.props.children==='new_caption'));
+  assert(!nodes.some(n=>n.props.children==='old_caption'));
+  h.render(props(3));const oldError=console.error;console.error=()=>{};
+  try {tasks[2].reject(new Error('offline'));await new Promise(setImmediate);} finally {console.error=oldError;}
+  nodes=walk(h.render(props(3)));
+  assert(nodes.some(n=>n.props.role==='alert'));
+  nodes.find(n=>n.type==='button'&&n.props.children==='Retry').props.onClick();
+  h.render(props(3));assert.equal(tasks[3].id,3);h.unmount();
+  tasks[3].resolve({caption_types:[]});await new Promise(setImmediate);
+});
+
 // Exercise the component's handlers with persistent hook slots and parent commits.
 function numberInput(initial) {
   let props = { ...initial };

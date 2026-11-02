@@ -175,6 +175,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | Document | Purpose |
 |---|---|
 | [docs/reference/DATASETS.md](../reference/DATASETS.md) | Dataset formats and validation requirements. |
+| [docs/audits/CAPTION_FIELD_SELECTION_2026_11_02.md](../audits/CAPTION_FIELD_SELECTION_2026_11_02.md) | Mixed-row caption aggregation, metadata exclusion and shared training/preview selection verification. |
 | [docs/plans/DATASET_WORKSPACE_REFACTOR_PLAN_2026-09.md](../plans/DATASET_WORKSPACE_REFACTOR_PLAN_2026-09.md) | Dataset persistence, workspace, preview, and training-snapshot migration plan. |
 | [docs/guides/DYNAMIC_CROP_BUCKETING.md](DYNAMIC_CROP_BUCKETING.md) | Epoch-dynamic crop and bucket behavior. |
 | [docs/guides/SDXL_REGULARIZATION.md](SDXL_REGULARIZATION.md) | SD/SDXL regularization behavior. |

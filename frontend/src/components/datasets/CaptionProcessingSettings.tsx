@@ -31,6 +31,9 @@ export default function CaptionProcessingSettings({
   const [newPresetName, setNewPresetName] = useState("");
   const [newPresetDescription, setNewPresetDescription] = useState("");
   const [availableCaptionTypes, setAvailableCaptionTypes] = useState<CaptionTypeInfo[]>([]);
+  const [captionTypesLoading, setCaptionTypesLoading] = useState(Boolean(datasetId));
+  const [captionTypesError, setCaptionTypesError] = useState(false);
+  const [captionTypesReload, setCaptionTypesReload] = useState(0);
 
   useEffect(() => {
     setLocalConfig(config);
@@ -38,20 +41,31 @@ export default function CaptionProcessingSettings({
 
   useEffect(() => {
     loadPresets();
-    if (datasetId) {
-      loadCaptionTypes();
-    }
-  }, [datasetId]);
+  }, []);
 
-  const loadCaptionTypes = async () => {
-    if (!datasetId) return;
-    try {
-      const response = await getDatasetCaptionTypes(datasetId);
-      setAvailableCaptionTypes(response.caption_types);
-    } catch (error) {
-      console.error("Failed to load caption types:", error);
+  useEffect(() => {
+    let active = true;
+    setAvailableCaptionTypes([]);
+    setCaptionTypesError(false);
+    setCaptionTypesLoading(Boolean(datasetId));
+    if (datasetId) {
+      getDatasetCaptionTypes(datasetId).then(response => {
+        if (active) setAvailableCaptionTypes(response.caption_types);
+      }).catch(error => {
+        if (active) {
+          console.error("Failed to load caption types:", error);
+          setCaptionTypesError(true);
+        }
+      }).finally(() => {
+        if (active) setCaptionTypesLoading(false);
+      });
     }
-  };
+    return () => { active = false; };
+  }, [datasetId, captionTypesReload]);
+
+  const unavailableCaptionTypes = (localConfig.caption_types || []).filter(type =>
+    !availableCaptionTypes.some(ct => ct.caption_type === type && ct.field_category === "training")
+  );
 
   const loadPresets = async () => {
     try {
@@ -239,21 +253,35 @@ export default function CaptionProcessingSettings({
       )}
 
       {/* Caption Types Selection - Training Only (Radio: Single Selection) */}
-      {datasetId && availableCaptionTypes.some(ct => ct.field_category === 'training') && (
+      {datasetId && (
         <div className="space-y-3">
           <h3 className="text-sm font-semibold text-gray-200 border-b border-gray-700 pb-2">
             Caption Type for Training
           </h3>
+          {captionTypesLoading && <p className="text-xs text-gray-400">Loading caption fields…</p>}
+          {captionTypesError && (
+            <div role="alert" className="text-xs text-red-400">
+              Could not load caption fields.
+              <button type="button" onClick={() => setCaptionTypesReload(value => value + 1)} className="ml-2 underline">
+                Retry
+              </button>
+            </div>
+          )}
+          {!captionTypesLoading && !captionTypesError && unavailableCaptionTypes.length > 0 && (
+            <p role="alert" className="text-xs text-amber-400">
+              Selected fields are unavailable for training: {unavailableCaptionTypes.join(", ")}. Choose a training field or Auto-select.
+            </p>
+          )}
           <div className="space-y-2">
             <p className="text-xs text-gray-400">
-              Select which caption type to use during training. Only one type can be selected. If none selected, auto-selects in priority order: tags &gt; natural_language &gt; others.
+              Select which caption type to use during training. Only one type can be selected. Auto-select uses nonempty training fields in priority order: tags &gt; natural_language &gt; caption &gt; other training fields. Metadata is excluded. An item missing the selected field uses an empty caption.
             </p>
             <div className="space-y-1">
               {/* Auto-select option */}
               <label className="flex items-center gap-2 p-2 bg-gray-800 rounded hover:bg-gray-750 cursor-pointer">
                 <input
                   type="radio"
-                  name="caption_type"
+                  name={`caption_type_${datasetId}`}
                   checked={!localConfig.caption_types || (localConfig.caption_types as any[]).length === 0}
                   onChange={() => handleChange("caption_types", [])}
                   disabled={readOnly}
@@ -262,7 +290,7 @@ export default function CaptionProcessingSettings({
                 <div className="flex-1">
                   <span className="text-sm text-gray-200">Auto-select</span>
                   <span className="ml-2 text-xs text-gray-400">
-                    (Priority: tags &gt; natural language)
+                    (Priority: tags &gt; natural language &gt; caption)
                   </span>
                 </div>
               </label>
@@ -274,7 +302,7 @@ export default function CaptionProcessingSettings({
                 <label key={captionType.caption_type} className="flex items-center gap-2 p-2 bg-gray-800 rounded hover:bg-gray-750 cursor-pointer">
                   <input
                     type="radio"
-                    name="caption_type"
+                    name={`caption_type_${datasetId}`}
                     checked={(localConfig.caption_types as any[] || []).length === 1 && (localConfig.caption_types as any[])[0] === captionType.caption_type}
                     onChange={() => handleChange("caption_types", [captionType.caption_type])}
                     disabled={readOnly}

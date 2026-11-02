@@ -653,6 +653,9 @@ export default function ImageGrid() {
       txt2imgParams.width = image.width;
       txt2imgParams.height = image.height;
 
+      txt2imgParams.cfg_initial_update_enabled = image.cfg_initial_update_enabled === "True";
+      if (image.cfg_initial_update_max_rms && Number.isFinite(Number(image.cfg_initial_update_max_rms))) txt2imgParams.cfg_initial_update_max_rms = Number(image.cfg_initial_update_max_rms);
+      if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) txt2imgParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       if (image.cfg_schedule_type) {
         txt2imgParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -660,7 +663,7 @@ export default function ImageGrid() {
         txt2imgParams.cfg_schedule_min = parseFloat(image.cfg_schedule_min);
       }
       if (image.cfg_schedule_max) {
-        txt2imgParams.cfg_schedule_max = parseFloat(image.cfg_schedule_max);
+        txt2imgParams.cfg_schedule_max = Number.isFinite(Number(image.cfg_schedule_max)) ? Number(image.cfg_schedule_max) : undefined;
       }
       if (image.cfg_schedule_power) {
         txt2imgParams.cfg_schedule_power = parseFloat(image.cfg_schedule_power);
@@ -763,6 +766,9 @@ export default function ImageGrid() {
       img2imgParams.height = image.height;
       img2imgParams.denoising_strength = 0.75;
 
+      img2imgParams.cfg_initial_update_enabled = image.cfg_initial_update_enabled === "True";
+      if (image.cfg_initial_update_max_rms && Number.isFinite(Number(image.cfg_initial_update_max_rms))) img2imgParams.cfg_initial_update_max_rms = Number(image.cfg_initial_update_max_rms);
+      if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) img2imgParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       if (image.cfg_schedule_type) {
         img2imgParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -770,7 +776,7 @@ export default function ImageGrid() {
         img2imgParams.cfg_schedule_min = parseFloat(image.cfg_schedule_min);
       }
       if (image.cfg_schedule_max) {
-        img2imgParams.cfg_schedule_max = parseFloat(image.cfg_schedule_max);
+        img2imgParams.cfg_schedule_max = Number.isFinite(Number(image.cfg_schedule_max)) ? Number(image.cfg_schedule_max) : undefined;
       }
       if (image.cfg_schedule_power) {
         img2imgParams.cfg_schedule_power = parseFloat(image.cfg_schedule_power);
@@ -869,6 +875,9 @@ export default function ImageGrid() {
       inpaintParams.height = image.height;
       inpaintParams.denoising_strength = 0.75;
 
+      inpaintParams.cfg_initial_update_enabled = image.cfg_initial_update_enabled === "True";
+      if (image.cfg_initial_update_max_rms && Number.isFinite(Number(image.cfg_initial_update_max_rms))) inpaintParams.cfg_initial_update_max_rms = Number(image.cfg_initial_update_max_rms);
+      if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) inpaintParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       if (image.cfg_schedule_type) {
         inpaintParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -876,7 +885,7 @@ export default function ImageGrid() {
         inpaintParams.cfg_schedule_min = parseFloat(image.cfg_schedule_min);
       }
       if (image.cfg_schedule_max) {
-        inpaintParams.cfg_schedule_max = parseFloat(image.cfg_schedule_max);
+        inpaintParams.cfg_schedule_max = Number.isFinite(Number(image.cfg_schedule_max)) ? Number(image.cfg_schedule_max) : undefined;
       }
       if (image.cfg_schedule_power) {
         inpaintParams.cfg_schedule_power = parseFloat(image.cfg_schedule_power);
@@ -973,6 +982,9 @@ export default function ImageGrid() {
       outpaintParams.schedule_type = image.parameters?.schedule_type || "uniform";
       outpaintParams.seed = image.seed;
 
+      outpaintParams.cfg_initial_update_enabled = image.cfg_initial_update_enabled === "True";
+      if (image.cfg_initial_update_max_rms && Number.isFinite(Number(image.cfg_initial_update_max_rms))) outpaintParams.cfg_initial_update_max_rms = Number(image.cfg_initial_update_max_rms);
+      if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) outpaintParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       if (image.cfg_schedule_type) {
         outpaintParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -980,7 +992,7 @@ export default function ImageGrid() {
         outpaintParams.cfg_schedule_min = parseFloat(image.cfg_schedule_min);
       }
       if (image.cfg_schedule_max) {
-        outpaintParams.cfg_schedule_max = parseFloat(image.cfg_schedule_max);
+        outpaintParams.cfg_schedule_max = Number.isFinite(Number(image.cfg_schedule_max)) ? Number(image.cfg_schedule_max) : undefined;
       }
       if (image.cfg_schedule_power) {
         outpaintParams.cfg_schedule_power = parseFloat(image.cfg_schedule_power);
@@ -1463,15 +1475,18 @@ export default function ImageGrid() {
                   )}
                   {selectedImage.cfg_rescale_snr_alpha && parseFloat(selectedImage.cfg_rescale_snr_alpha) > 0 && (
                     <div>
-                      <span className="text-gray-400">SNR Alpha:</span> {selectedImage.cfg_rescale_snr_alpha}
+                      <span className="text-gray-400">Branch-ratio alpha (legacy SNR):</span> {selectedImage.cfg_rescale_snr_alpha}
                     </div>
                   )}
                   {selectedImage.dynamic_threshold_percentile && parseFloat(selectedImage.dynamic_threshold_percentile) > 0 && (
                     <div>
-                      <span className="text-gray-400">Dynamic Threshold:</span> {selectedImage.dynamic_threshold_percentile}% (mimic: {selectedImage.dynamic_threshold_mimic_scale || 7.0})
+                      <span className="text-gray-400">Raw prediction clip:</span> {selectedImage.dynamic_threshold_percentile}% (minimum magnitude: {selectedImage.dynamic_threshold_mimic_scale})
                     </div>
                   )}
                   {/* NAG parameters */}
+                  {selectedImage.cfg_initial_update_enabled === 'True' && <div>
+                    <span className="text-gray-400">Initial CFG update limit:</span> RMS {selectedImage.cfg_initial_update_max_rms}, sigma ≥ {selectedImage.cfg_initial_update_sigma_min}
+                  </div>}
                   {selectedImage.nag_enable === 'True' && (
                     <div>
                       <span className="text-gray-400">NAG:</span> scale: {selectedImage.nag_scale || 5.0}, tau: {selectedImage.nag_tau || 3.5}, alpha: {selectedImage.nag_alpha || 0.25}, sigma_end: {selectedImage.nag_sigma_end || 3.0}

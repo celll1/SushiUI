@@ -625,6 +625,9 @@ class GenerationParams(BaseModel):
     cfg_schedule_max: Optional[float] = None  # CFG at clean end (None = use cfg_scale)
     cfg_schedule_power: float = 2.0  # Power for quadratic schedule
     cfg_rescale_snr_alpha: float = 0.0  # SNR-based adaptive CFG (0.0 = disabled, 0.1-0.5 typical)
+    cfg_initial_update_enabled: bool = Field(default=GENERATION_DEFAULTS["cfg_initial_update_enabled"])
+    cfg_initial_update_max_rms: float = Field(default=GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False)
+    cfg_initial_update_sigma_min: float = Field(default=GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
     # Dynamic thresholding
     dynamic_threshold_percentile: float = 0.0  # 0.0 = disabled, 99.5 = typical
     dynamic_threshold_mimic_scale: float = 7.0  # Clamp value for static threshold
@@ -1403,6 +1406,9 @@ async def generate_txt2img(
     cfg_schedule_max: Optional[float] = Form(None),
     cfg_schedule_power: float = Form(2.0),
     cfg_rescale_snr_alpha: float = Form(0.0),
+    cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
+    cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
+    cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -1643,6 +1649,9 @@ async def generate_txt2img(
             "cfg_schedule_max": cfg_schedule_max,
             "cfg_schedule_power": cfg_schedule_power,
             "cfg_rescale_snr_alpha": cfg_rescale_snr_alpha,
+            "cfg_initial_update_enabled": cfg_initial_update_enabled,
+            "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
+            "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -1767,6 +1776,11 @@ async def generate_txt2img(
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
+        from core.inference.initial_cfg import validate_initial_cfg
+        try:
+            validate_initial_cfg(params, _current_arch)
+        except ValueError as exc:
+            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
         # Progress callback to send updates via WebSocket
@@ -2002,6 +2016,12 @@ class TrainingPreviewRequest(GenerationParams):
     specific training run when multiple are active, and an opt-in
     flag to persist the result to the regular gallery."""
     run_id: Optional[int] = None
+
+    @model_validator(mode="after")
+    def validate_initial_cfg_preview(self):
+        if self.cfg_initial_update_enabled:
+            raise ValueError("Initial CFG update limit supports loaded-model generation and Anima periodic samples; interactive in-training previews use a different sampler")
+        return self
     # When True, save the preview PNG into outputs/ + GeneratedImage row
     # so it shows up in the gallery like a normal generation.  The DB
     # row is tagged with ``model_name = "training-preview:<run>@step<N>"``
@@ -2446,6 +2466,9 @@ async def generate_img2img(
     cfg_schedule_max: Optional[float] = Form(None),
     cfg_schedule_power: float = Form(2.0),
     cfg_rescale_snr_alpha: float = Form(0.0),
+    cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
+    cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
+    cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -2717,6 +2740,9 @@ async def generate_img2img(
             "cfg_schedule_max": cfg_schedule_max,
             "cfg_schedule_power": cfg_schedule_power,
             "cfg_rescale_snr_alpha": cfg_rescale_snr_alpha,
+            "cfg_initial_update_enabled": cfg_initial_update_enabled,
+            "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
+            "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -2811,6 +2837,11 @@ async def generate_img2img(
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
+        from core.inference.initial_cfg import validate_initial_cfg
+        try:
+            validate_initial_cfg(params, _current_arch)
+        except ValueError as exc:
+            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
         # Progress callback to send updates via WebSocket
@@ -7994,6 +8025,9 @@ async def generate_inpaint(
     cfg_schedule_max: Optional[float] = Form(None),
     cfg_schedule_power: float = Form(2.0),
     cfg_rescale_snr_alpha: float = Form(0.0),
+    cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
+    cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
+    cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -8300,6 +8334,9 @@ async def generate_inpaint(
             "cfg_schedule_max": cfg_schedule_max,
             "cfg_schedule_power": cfg_schedule_power,
             "cfg_rescale_snr_alpha": cfg_rescale_snr_alpha,
+            "cfg_initial_update_enabled": cfg_initial_update_enabled,
+            "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
+            "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -8401,6 +8438,11 @@ async def generate_inpaint(
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
+        from core.inference.initial_cfg import validate_initial_cfg
+        try:
+            validate_initial_cfg(params, _current_arch)
+        except ValueError as exc:
+            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
         # Progress callback to send updates via WebSocket
@@ -8703,6 +8745,9 @@ async def generate_outpaint(
     cfg_schedule_max: Optional[float] = Form(OUTPAINT_DEFAULTS["cfg_schedule_max"]),
     cfg_schedule_power: float = Form(OUTPAINT_DEFAULTS["cfg_schedule_power"]),
     cfg_rescale_snr_alpha: float = Form(OUTPAINT_DEFAULTS["cfg_rescale_snr_alpha"]),
+    cfg_initial_update_enabled: bool = Form(OUTPAINT_DEFAULTS["cfg_initial_update_enabled"]),
+    cfg_initial_update_max_rms: float = Form(OUTPAINT_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
+    cfg_initial_update_sigma_min: float = Form(OUTPAINT_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(OUTPAINT_DEFAULTS["dynamic_threshold_percentile"]),
     dynamic_threshold_mimic_scale: float = Form(OUTPAINT_DEFAULTS["dynamic_threshold_mimic_scale"]),
     nag_enable: bool = Form(OUTPAINT_DEFAULTS["nag_enable"]),
@@ -9064,6 +9109,9 @@ async def generate_outpaint(
             "cfg_schedule_max": cfg_schedule_max,
             "cfg_schedule_power": cfg_schedule_power,
             "cfg_rescale_snr_alpha": cfg_rescale_snr_alpha,
+            "cfg_initial_update_enabled": cfg_initial_update_enabled,
+            "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
+            "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -9168,6 +9216,11 @@ async def generate_outpaint(
         _parse_anima_partition(params.get("anima_partition"), arch=_current_arch)
         _parse_sd_partition(params.get("sd_partition"), arch=_current_arch)
         _parse_qwen_partition(params.get("qwen_image_21_partition"), arch=_current_arch)
+        from core.inference.initial_cfg import validate_initial_cfg
+        try:
+            validate_initial_cfg(params, _current_arch)
+        except ValueError as exc:
+            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
 
         # Progress callback to send updates via WebSocket. Uses the CANVAS
@@ -16555,6 +16608,9 @@ class TrainingRunCreateRequest(BaseModel):
     sample_cfg_schedule_max: Optional[float] = TRAINING_DEFAULTS["sample_cfg_schedule_max"]
     sample_cfg_schedule_power: float = TRAINING_DEFAULTS["sample_cfg_schedule_power"]
     sample_cfg_rescale_snr_alpha: float = TRAINING_DEFAULTS["sample_cfg_rescale_snr_alpha"]
+    sample_cfg_initial_update_enabled: bool = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_enabled"])
+    sample_cfg_initial_update_max_rms: float = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False)
+    sample_cfg_initial_update_sigma_min: float = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
     sample_dynamic_threshold_percentile: float = TRAINING_DEFAULTS["sample_dynamic_threshold_percentile"]
     sample_dynamic_threshold_mimic_scale: float = TRAINING_DEFAULTS["sample_dynamic_threshold_mimic_scale"]
     sample_nag_enable: bool = TRAINING_DEFAULTS["sample_nag_enable"]
@@ -17443,6 +17499,9 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "sample_cfg_schedule_max": ("sample", "cfg_schedule_max"),
     "sample_cfg_schedule_power": ("sample", "cfg_schedule_power"),
     "sample_cfg_rescale_snr_alpha": ("sample", "cfg_rescale_snr_alpha"),
+    "sample_cfg_initial_update_enabled": ("sample", "cfg_initial_update_enabled"),
+    "sample_cfg_initial_update_max_rms": ("sample", "cfg_initial_update_max_rms"),
+    "sample_cfg_initial_update_sigma_min": ("sample", "cfg_initial_update_sigma_min"),
     "sample_dynamic_threshold_percentile": ("sample", "dynamic_threshold_percentile"),
     "sample_dynamic_threshold_mimic_scale": ("sample", "dynamic_threshold_mimic_scale"),
     "sample_nag_enable": ("sample", "nag_enable"),

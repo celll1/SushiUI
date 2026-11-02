@@ -51,6 +51,8 @@ def test_invalid_shifts_refused_at_api_and_scheduler(value):
 def test_every_sampler_uses_fixed_requested_grid(route, dtype, shift):
     observed = []
     class Denoiser:
+        def modules(self):
+            return ()
         in_channels = 4
         patch_spatial = 2
         def __call__(self, *, x, timesteps, **kwargs):

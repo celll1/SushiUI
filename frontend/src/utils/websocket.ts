@@ -16,6 +16,10 @@ export interface CFGMetrics {
   text_std: number;
   diff_std: number;
 
+  guidance_scale_requested?: number;
+  guidance_scale_effective?: number[];
+  cfg_extra_update_rms_before?: number[];
+  cfg_extra_update_rms_after?: number[];
   guidance_scale: number;
   timestep: number;
   step: number;

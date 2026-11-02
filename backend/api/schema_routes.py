@@ -1,6 +1,7 @@
 """Read-only API schemas backed by the canonical default and capability tables."""
 
 from fastapi import APIRouter
+from pydantic import BaseModel, Field
 
 from api.param_defaults import (
     AUDIO_GEN_ARCH_OVERLAYS,
@@ -52,6 +53,37 @@ from api.param_defaults import (
 )
 
 router = APIRouter()
+
+
+class GuidancePreviewRequest(BaseModel):
+    steps: int = Field(default=TXT2IMG_DEFAULTS["steps"], ge=1, le=1000)
+    cfg_scale: float = Field(default=TXT2IMG_DEFAULTS["cfg_scale"], ge=0, le=100, allow_inf_nan=False)
+    timestep_shift: float = Field(default=TXT2IMG_DEFAULTS["timestep_shift"], gt=0, le=100, allow_inf_nan=False)
+    cfg_schedule_type: str = TXT2IMG_DEFAULTS["cfg_schedule_type"]
+    cfg_schedule_min: float = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_min"], ge=0, le=100, allow_inf_nan=False)
+    cfg_schedule_max: float | None = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_max"], ge=0, le=100, allow_inf_nan=False)
+    cfg_schedule_power: float = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_power"], gt=0, le=100, allow_inf_nan=False)
+    cfg_initial_update_sigma_min: float = Field(default=TXT2IMG_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
+
+
+@router.post("/schema/guidance-preview")
+async def preview_guidance(request: GuidancePreviewRequest):
+    """Nominal Anima Euler grid; adaptive scales require actual branch predictions."""
+    import torch
+    from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
+    from core.inference.custom_sampling import calculate_dynamic_cfg
+    scheduler = AnimaFlowMatchScheduler()
+    scheduler.set_timesteps(request.steps, device=torch.device("cpu"), shift=request.timestep_shift)
+    sigmas = scheduler.sigmas.tolist()
+    points = []
+    for i, sigma in enumerate(sigmas[:-1]):
+        scale = calculate_dynamic_cfg(sigma=sigma, sigma_max=sigmas[0], cfg_base=request.cfg_scale,
+            cfg_schedule_type=request.cfg_schedule_type, cfg_schedule_min=request.cfg_schedule_min,
+            cfg_schedule_max=request.cfg_schedule_max, cfg_schedule_power=request.cfg_schedule_power)
+        points.append({"sigma": sigma, "dt": sigmas[i+1]-sigma, "cfg": scale,
+                       "limit_window": sigma >= request.cfg_initial_update_sigma_min})
+    return {"architecture": "anima", "sampler": "euler", "points": points,
+            "note": "Nominal CFG only; branch-ratio adaptation and the update limit depend on predictions."}
 
 
 @router.get("/schema/generation-defaults")

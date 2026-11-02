@@ -1,8 +1,30 @@
 # Anima guidance安定化とAdvanced CFGの見直し
 
-2026-11-02。調査・提案段階。公開API、生成処理、学習設定は変更していない。
+2026-11-02の調査・方式選定記録。生成側の採用案は実装し、
+[実装受入記録](../audits/ANIMA_CFG_UPDATE_LIMIT_2026_11_02.md)へ結果と制限を記録した。
+学習lossと稼働runの設定は変更していない。
 初期暗化の再現・上流padding調査は
 [先行監査](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md)を参照。
+
+## 生成側の実装計画（2026-11-02着手）
+
+採用対象は初期CFG追加更新制限とAdvanced CFGの操作・説明の整備。
+APG、DC単独補正、CFG-Zero*、学習loss変更は今回の実装へ含めない。
+
+1. Canonical defaults、OpenAPI、共通JSONモデルと4つのmultipart生成route、metadata、
+   capability契約を先に整備する。新機能は既定off、AnimaのEuler積分で提供する。
+2. FP32の共通tensor演算で、各画像の実際の追加変位RMSを制限する。
+   step幅・絶対sigma・編集maskを使用し、offと非介入時の数値結果を維持する。
+   Styleの独立guidanceを弱めず、partitionの全画面出力に対して一度だけ作用させる。
+3. 各生成paneとloopのAdvanced CFG controlを共通化し、目的・費用・非対応理由を
+   表示する。SNR/mimicの名称を正し、設定継承・reset・画像からの復元を揃える。
+   実際のAnima sigma grid上のCFG curveと、developer用の補正実測を表示する。
+4. 学習中の生成sampleにも同じ生成契約を渡す。学習の目的関数やrun設定を変更しない。
+5. CPUの数値・API/metadata/継承契約、変更Pythonのcompile/import、frontendの
+   type-check/build、実重みのoff再現・失敗seed・shift/明暗対照・編集/合成を検証する。
+   有効時に成立しないsampler/予測cacheの組み合わせは明示的に拒否する。
+6. ステージ本文を監査し、生成mediaを含めずmainへ記録する。完了の判断は
+   上記の実装と検証結果に基づく。自動受入と未確認のowner UI受入を区別する。
 
 ## 問題を二つに分ける
 

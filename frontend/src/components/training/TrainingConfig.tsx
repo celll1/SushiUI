@@ -1,5 +1,7 @@
 "use client";
 
+import { InitialCfgControls } from "../generation/AdvancedCfgControls";
+
 import { showsTrainingRewiring, supportsHybridTraining } from '@/utils/trainingRewiring';
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -2381,6 +2383,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         if (params.cfg_schedule_max !== undefined) updateParam("sample_cfg_schedule_max", params.cfg_schedule_max);
         if (params.cfg_schedule_power !== undefined) updateParam("sample_cfg_schedule_power", params.cfg_schedule_power);
         if (params.cfg_rescale_snr_alpha !== undefined) updateParam("sample_cfg_rescale_snr_alpha", params.cfg_rescale_snr_alpha);
+        if (params.cfg_initial_update_enabled !== undefined) updateParam("sample_cfg_initial_update_enabled", params.cfg_initial_update_enabled);
+        if (params.cfg_initial_update_max_rms !== undefined) updateParam("sample_cfg_initial_update_max_rms", params.cfg_initial_update_max_rms);
+        if (params.cfg_initial_update_sigma_min !== undefined) updateParam("sample_cfg_initial_update_sigma_min", params.cfg_initial_update_sigma_min);
         if (params.dynamic_threshold_percentile !== undefined) updateParam("sample_dynamic_threshold_percentile", params.dynamic_threshold_percentile);
         if (params.dynamic_threshold_mimic_scale !== undefined) updateParam("sample_dynamic_threshold_mimic_scale", params.dynamic_threshold_mimic_scale);
         if (params.nag_enable !== undefined) updateParam("sample_nag_enable", params.nag_enable);
@@ -10049,6 +10054,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           {sampleAdvancedCfgSupported && (
             <details className="border border-gray-700 rounded p-3">
               <summary className="text-sm text-gray-300 cursor-pointer">Advanced sampling guidance</summary>
+              {trainingSampleArch === "anima" && <InitialCfgControls arch="anima"
+                values={{sampler: "euler", cfg_initial_update_enabled: params.sample_cfg_initial_update_enabled,
+                  cfg_initial_update_max_rms: params.sample_cfg_initial_update_max_rms,
+                  cfg_initial_update_sigma_min: params.sample_cfg_initial_update_sigma_min}}
+                onChange={patch => {for (const [key,value] of Object.entries(patch)) updateParam(("sample_"+key) as keyof typeof params, value as any);}} />}
+              <p className="text-xs text-gray-400 mt-2">Sample generation only; training loss and weights are unaffected. Legacy SNR uses branch prediction ratios. Raw prediction clipping is not x0 rescaling.</p>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
                 <label className="text-xs text-gray-400">CFG schedule
                   <select value={sampleCfgScheduleType} onChange={(e) => updateParam("sample_cfg_schedule_type", e.target.value)} className="mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm">
@@ -10062,9 +10073,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                   ['sample_cfg_schedule_min', 'CFG start (noise)'],
                   ['sample_cfg_schedule_max', 'CFG end (clean; blank = scale)'],
                   ['sample_cfg_schedule_power', 'CFG power'],
-                  ['sample_cfg_rescale_snr_alpha', 'SNR alpha (SNR-based only)'],
+                  ['sample_cfg_rescale_snr_alpha', 'Branch-ratio alpha (legacy SNR)'],
                   ['sample_dynamic_threshold_percentile', 'Dynamic threshold %'],
-                  ['sample_dynamic_threshold_mimic_scale', trainingSampleArch === 'moss_image' ? 'Minimum velocity clamp' : 'Mimic scale'],
+                  ['sample_dynamic_threshold_mimic_scale', 'Minimum prediction clip magnitude'],
                 ] as const).filter(([key]) => trainingSampleParameterSupported(archCapabilities, trainingSampleArch, key)).map(([key, label]) => (
                   <label key={key} className="text-xs text-gray-400">{label}
                     <input type="number" step="any" value={params[key] ?? ''}

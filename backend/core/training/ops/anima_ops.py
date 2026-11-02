@@ -716,6 +716,12 @@ def generate_sample(
     cfg_schedule_min: float = _TRAINING_DEFAULTS["sample_cfg_schedule_min"],
     cfg_schedule_max=_TRAINING_DEFAULTS["sample_cfg_schedule_max"],
     cfg_schedule_power: float = _TRAINING_DEFAULTS["sample_cfg_schedule_power"],
+    cfg_initial_update_enabled: bool = _TRAINING_DEFAULTS["sample_cfg_initial_update_enabled"],
+    cfg_initial_update_max_rms: float = _TRAINING_DEFAULTS["sample_cfg_initial_update_max_rms"],
+    cfg_initial_update_sigma_min: float = _TRAINING_DEFAULTS["sample_cfg_initial_update_sigma_min"],
+    cfg_rescale_snr_alpha: float = _TRAINING_DEFAULTS["sample_cfg_rescale_snr_alpha"],
+    dynamic_threshold_percentile: float = _TRAINING_DEFAULTS["sample_dynamic_threshold_percentile"],
+    dynamic_threshold_mimic_scale: float = _TRAINING_DEFAULTS["sample_dynamic_threshold_mimic_scale"],
 ):
     """Generate a sample image during training (Anima).
 
@@ -774,7 +780,8 @@ def generate_sample(
                 float(cfg_schedule_max) if cfg_schedule_max is not None else cfg_peak,
             )
         uncond = None
-        if cfg_peak > 1.0:
+        from core.inference.initial_cfg import needs_cfg_branch
+        if needs_cfg_branch(guidance_scale, {"cfg_schedule_type": cfg_schedule_type, "cfg_schedule_min": cfg_schedule_min, "cfg_schedule_max": cfg_schedule_max}):
             uncond = _anima_encode_prompt(
                 trainer.text_encoder, trainer.tokenizer, trainer.t5_tokenizer,
                 negative_prompt, device=device, dtype=compute_dtype,
@@ -816,6 +823,12 @@ def generate_sample(
                     "cfg_schedule_min": cfg_schedule_min,
                     "cfg_schedule_max": cfg_schedule_max,
                     "cfg_schedule_power": cfg_schedule_power,
+                    "cfg_initial_update_enabled": cfg_initial_update_enabled,
+                    "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
+                    "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
+                    "cfg_rescale_snr_alpha": cfg_rescale_snr_alpha,
+                    "dynamic_threshold_percentile": dynamic_threshold_percentile,
+                    "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
                 },
                 spectrum_params={},
                 step_callback=_step_cb,

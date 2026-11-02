@@ -18,6 +18,8 @@ def test_low_precision_model_keeps_fp32_flow_state(monkeypatch, route, strength,
     seen = []
 
     class Denoiser:
+        def modules(self):
+            return ()
         in_channels = 4
         patch_spatial = 2
 

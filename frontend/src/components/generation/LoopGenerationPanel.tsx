@@ -1,5 +1,8 @@
 "use client";
 
+import AdvancedCfgControls from "./AdvancedCfgControls";
+import type { GenerationParams } from "@/utils/api";
+
 import { loopConditionSelectorEntries, restoreLoopConditionEntries } from "@/utils/loopControlNetFlags";
 import { useState, useEffect } from "react";
 import { roundLoopDimension } from "@/utils/loopGenerationInheritance";
@@ -47,6 +50,9 @@ export interface LoopGenerationStep {
   cfg_schedule_max?: number;
   cfg_schedule_power?: number;
   cfg_rescale_snr_alpha?: number;
+  cfg_initial_update_enabled?: boolean;
+  cfg_initial_update_max_rms?: number;
+  cfg_initial_update_sigma_min?: number;
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
 
@@ -109,6 +115,7 @@ export interface LoopGenerationConfig {
 }
 
 interface LoopGenerationPanelProps {
+  mainGuidance?: Partial<GenerationParams>;
   partitionParams?: unknown;
   arch?: string;
   dimensionMultiples?: {width: number; height: number};
@@ -122,6 +129,7 @@ interface LoopGenerationPanelProps {
 }
 
 export default function LoopGenerationPanel({
+  mainGuidance,
   partitionParams,
   arch,
   dimensionMultiples,
@@ -601,107 +609,12 @@ export default function LoopGenerationPanel({
                       </div>
                       )}
 
-                      {/* Advanced CFG Settings for Loop Step */}
-                      {!step.use_main_cfg_schedule && showAdvancedCFG && !step.nag_enable && (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                          {/* Dynamic CFG Scheduling */}
-                          <div className="space-y-3">
-                              <label className="block text-sm font-medium text-gray-300">
-                                Dynamic CFG Schedule
-                              </label>
-                              <select
-                                value={step.cfg_schedule_type || "constant"}
-                                onChange={(e) => updateStep(step.id, { cfg_schedule_type: e.target.value })}
-                                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                              >
-                                <option value="constant">Constant (no scheduling)</option>
-                                <option value="linear">Linear (noise → clean)</option>
-                                <option value="quadratic">Quadratic (noise → clean)</option>
-                                <option value="cosine">Cosine (noise → clean)</option>
-                                <option value="exponential">Exponential (noise → clean)</option>
-                                <option value="snr_based">SNR-Based Adaptive</option>
-                              </select>
-
-                              {step.cfg_schedule_type && step.cfg_schedule_type !== "constant" && step.cfg_schedule_type !== "snr_based" && (
-                                <>
-                                  <Slider
-                                    label="CFG Start (noise)"
-                                    value={step.cfg_schedule_min ?? 1.0}
-                                    onChange={(e) => updateStep(step.id, { cfg_schedule_min: parseFloat(e.target.value) })}
-                                    min={1}
-                                    max={15}
-                                    step={0.5}
-                                  />
-                                  <Slider
-                                    label="CFG End (clean)"
-                                    value={step.cfg_schedule_max ?? step.cfgScale ?? 7.0}
-                                    onChange={(e) => updateStep(step.id, { cfg_schedule_max: parseFloat(e.target.value) })}
-                                    min={1}
-                                    max={30}
-                                    step={0.5}
-                                  />
-                                  {(step.cfg_schedule_type === "quadratic" || step.cfg_schedule_type === "exponential") && (
-                                    <Slider
-                                      label="Power (curve steepness)"
-                                      value={step.cfg_schedule_power ?? 2.0}
-                                      onChange={(e) => updateStep(step.id, { cfg_schedule_power: parseFloat(e.target.value) })}
-                                      min={0.5}
-                                      max={4.0}
-                                      step={0.1}
-                                    />
-                                  )}
-                                </>
-                              )}
-                              {step.cfg_schedule_type === "snr_based" && (
-                                <Slider
-                                  label="SNR Alpha (0=off, 0.1-0.5 typical)"
-                                  value={step.cfg_rescale_snr_alpha ?? 0.0}
-                                  onChange={(e) => updateStep(step.id, { cfg_rescale_snr_alpha: parseFloat(e.target.value) })}
-                                  min={0}
-                                  max={1.0}
-                                  step={0.05}
-                                />
-                              )}
-                            </div>
-
-                            {/* Dynamic Thresholding */}
-                            <div className="space-y-3">
-                              <div className="flex items-center gap-2">
-                                <input
-                                  type="checkbox"
-                                  checked={(step.dynamic_threshold_percentile ?? 0) > 0}
-                                  onChange={(e) => updateStep(step.id, {
-                                    dynamic_threshold_percentile: e.target.checked ? 99.5 : 0
-                                  })}
-                                  className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500 focus:ring-2"
-                                />
-                                <label className="text-sm font-medium text-gray-300">
-                                  Dynamic Thresholding
-                                </label>
-                              </div>
-                              {(step.dynamic_threshold_percentile ?? 0) > 0 && (
-                                <>
-                                  <Slider
-                                    label="Threshold Percentile"
-                                    value={step.dynamic_threshold_percentile ?? 99.5}
-                                    onChange={(e) => updateStep(step.id, { dynamic_threshold_percentile: parseFloat(e.target.value) })}
-                                    min={90}
-                                    max={100}
-                                    step={0.5}
-                                  />
-                                  <Slider
-                                    label="Mimic Scale (static clamp)"
-                                    value={step.dynamic_threshold_mimic_scale ?? 7.0}
-                                    onChange={(e) => updateStep(step.id, { dynamic_threshold_mimic_scale: parseFloat(e.target.value) })}
-                                    min={1}
-                                    max={30}
-                                    step={0.5}
-                                  />
-                                </>
-                              )}
-                            </div>
-                        </div>
-                      )}
+                      {!step.use_main_cfg_schedule && showAdvancedCFG && <AdvancedCfgControls
+                        arch={arch} values={{...mainGuidance, ...Object.fromEntries(Object.entries(step).filter(([, v]) => v !== undefined)),
+                          steps: (step.use_main_sampling ?? step.useMainSettings) ? mainGuidance?.steps : step.steps ?? mainGuidance?.steps,
+                          cfg_scale: (step.use_main_sampling ?? step.useMainSettings) ? mainGuidance?.cfg_scale : step.cfgScale ?? mainGuidance?.cfg_scale,
+                          sampler: (step.use_main_sampling ?? step.useMainSettings) ? mainGuidance?.sampler : step.sampler ?? mainGuidance?.sampler}}
+                        onChange={patch => updateStep(step.id, patch)} />}
 
                       {/* NAG (Normalized Attention Guidance) */}
                       {!step.use_main_nag && showAdvancedCFG && (

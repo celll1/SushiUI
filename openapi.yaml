@@ -1185,6 +1185,42 @@ paths:
                 - minimax_h3
                 - sensenova
                 - zimage
+  /schema/guidance-preview:
+    post:
+      operationId: previewGuidance
+      summary: Preview the nominal Anima Euler CFG schedule
+      description: CPU-only grid using the actual scheduler. Adaptive CFG and the update limit require model predictions and are not forecast here.
+      tags: [Schema]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuidancePreviewRequest'
+      responses:
+        '200':
+          description: Nominal CFG and absolute sigma grid
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [architecture, sampler, points, note]
+                properties:
+                  architecture: {type: string, enum: [anima]}
+                  sampler: {type: string, enum: [euler]}
+                  note: {type: string}
+                  points:
+                    type: array
+                    items:
+                      type: object
+                      required: [sigma, dt, cfg, limit_window]
+                      properties:
+                        sigma: {type: number}
+                        dt: {type: number}
+                        cfg: {type: number}
+                        limit_window: {type: boolean}
+        '422':
+          description: Invalid preview parameters
   /schema/generation-defaults:
     get:
       summary: Get default parameter values for txt2img/img2img/inpaint generation
@@ -21925,6 +21961,17 @@ components:
           minimum: 0
           multipleOf: 2
           default: 16
+    GuidancePreviewRequest:
+      type: object
+      properties:
+        steps: {type: integer, minimum: 1, maximum: 1000, default: 20}
+        cfg_scale: {type: number, minimum: 0, maximum: 100, default: 7}
+        timestep_shift: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, default: 3}
+        cfg_schedule_type: {type: string, default: constant}
+        cfg_schedule_min: {type: number, minimum: 0, maximum: 100, default: 1}
+        cfg_schedule_max: {type: number, nullable: true, minimum: 0, maximum: 100, default: null}
+        cfg_schedule_power: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, default: 2}
+        cfg_initial_update_sigma_min: {type: number, minimum: 0, maximum: 1, default: 0.9}
     GenerationParams:
       type: object
       description: 'Fields shared by all three generation endpoints (txt2img/img2img/inpaint), which
@@ -22639,6 +22686,22 @@ components:
           type: number
           default: 2.0
           description: Curve power used by quadratic and exponential schedules.
+        cfg_initial_update_enabled:
+          type: boolean
+          default: false
+          description: Limit extra CFG Euler displacement at high noise. Opt-in; Anima Euler only, incompatible with Spectrum and interactive in-training previews. Periodic Anima samples are supported. No additional model evaluations.
+        cfg_initial_update_max_rms:
+          type: number
+          default: 0.025
+          minimum: 0
+          exclusiveMinimum: true
+          description: Maximum RMS extra guidance displacement per image and step, in normalized Anima latent units. Positive finite value.
+        cfg_initial_update_sigma_min:
+          type: number
+          default: 0.9
+          minimum: 0
+          maximum: 1
+          description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
         cfg_rescale_snr_alpha:
           type: number
           default: 0.0
@@ -29799,6 +29862,15 @@ components:
         cfg_schedule_power:
           type: string
           description: Exponent of the CFG schedule. Stringified number.
+        cfg_initial_update_enabled:
+          type: string
+          description: Limit extra CFG Euler displacement at high noise. Opt-in; Anima Euler only, incompatible with Spectrum and interactive in-training previews. Periodic Anima samples are supported. No additional model evaluations.
+        cfg_initial_update_max_rms:
+          type: string
+          description: Maximum RMS extra guidance displacement per image and step, in normalized Anima latent units. Positive finite value.
+        cfg_initial_update_sigma_min:
+          type: string
+          description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
         cfg_rescale_snr_alpha:
           type: string
           description: CFG rescale SNR alpha. Stringified number.
@@ -41707,6 +41779,22 @@ components:
           type: number
           default: 2.0
           description: Curve power used by quadratic and exponential CFG schedules.
+        sample_cfg_initial_update_enabled:
+          type: boolean
+          default: false
+          description: Limit extra CFG Euler displacement at high noise. Opt-in; Anima Euler only, incompatible with Spectrum and interactive in-training previews. Periodic Anima samples are supported. No additional model evaluations.
+        sample_cfg_initial_update_max_rms:
+          type: number
+          default: 0.025
+          minimum: 0
+          exclusiveMinimum: true
+          description: Maximum RMS extra guidance displacement per image and step, in normalized Anima latent units. Positive finite value.
+        sample_cfg_initial_update_sigma_min:
+          type: number
+          default: 0.9
+          minimum: 0
+          maximum: 1
+          description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
         sample_cfg_rescale_snr_alpha:
           type: number
           default: 0.0

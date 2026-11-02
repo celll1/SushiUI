@@ -413,6 +413,22 @@ def _prepare_padding_mask(batch: int, height: int, width: int,
     return torch.zeros(batch, 1, height, width, device=device, dtype=dtype)
 
 
+def _finish_initial_cfg(v, conditional, unconditional, scale, sigma, dt, settings, metrics, mask=None):
+    from core.inference.initial_cfg import limit_initial_cfg
+    settings = settings or {}
+    if not settings.get("cfg_initial_update_enabled", False):
+        return v, metrics
+    v, extra = limit_initial_cfg(v, conditional, unconditional, scale, sigma, dt,
+                                 settings, mask, collect_metrics=metrics is not None)
+    if extra is not None:
+        metrics.update(extra)
+    if settings.get("dynamic_threshold_percentile", 0) > 0:
+        from core.inference.custom_sampling import dynamic_thresholding
+        v = dynamic_thresholding(v, percentile=settings["dynamic_threshold_percentile"],
+                                 clamp_value=settings["dynamic_threshold_mimic_scale"])
+    return v, metrics
+
+
 def _apply_advanced_cfg(
     v_cond: torch.Tensor,
     v_uncond: Optional[torch.Tensor],
@@ -445,7 +461,7 @@ def _apply_advanced_cfg(
 
     cfg = advanced_cfg or {}
     schedule_type = cfg.get("cfg_schedule_type", "constant") or "constant"
-    schedule_min = float(cfg.get("cfg_schedule_min", 1.0) or 1.0)
+    schedule_min = float(cfg.get("cfg_schedule_min", 1.0))
     schedule_max = cfg.get("cfg_schedule_max")  # may be None
     schedule_power = float(cfg.get("cfg_schedule_power", 2.0) or 2.0)
     snr_alpha = float(cfg.get("cfg_rescale_snr_alpha", 0.0) or 0.0)
@@ -474,7 +490,7 @@ def _apply_advanced_cfg(
 
     v = v_uncond + cfg_now * (v_cond - v_uncond)
 
-    if dyn_percentile > 0.0:
+    if dyn_percentile > 0.0 and not cfg.get("cfg_initial_update_enabled", False):
         v = dynamic_thresholding(v, percentile=dyn_percentile, clamp_value=dyn_mimic)
 
     cfg_metrics = calculate_cfg_metrics(v_uncond, v_cond, cfg_now, developer_mode) \
@@ -639,7 +655,9 @@ def sample_txt2img(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    do_cfg = guidance_scale is not None and cfg_peak > 1.0 and uncond_embeds is not None
+    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
+    do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     from .vae_alignment import latent_geometry,generation_token_stride
     native_model=_unwrap_transformer(transformer)
     scale,latent_channels=latent_geometry(native_model)
@@ -769,46 +787,13 @@ def sample_txt2img(
                 else:
                     v_uncond = None
 
+            cfg_conditional = v_cond
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,
                 collect_cfg_metrics,
             )
 
-            # --- CFG-decoupled style guidance (Anima) ---
-            # Disabled by default (style_guidance_scale is None/<=0): this block is
-            # skipped entirely and `v`/`cfg_metrics` stay exactly the combine above --
-            # byte-identical to before this feature (zero extra forwards).
-            # Enabled (>0) AND this step actually injected style (the SAME
-            # is_step_active gate used for the capture/inject above, and CFG must be
-            # active -- v_uncond is not None): run a 4th forward -- the SAME
-            # cond_transformer call as v_cond above (identical latents/timestep/
-            # context/padding_mask/target ids/masks) but with the style context
-            # disarmed -- to get the cond prediction WITHOUT style (cond_ns).
-            #
-            # Anima's OWN combine (inside _apply_advanced_cfg) is:
-            #   v = v_uncond + cfg_now * (v_cond - v_uncond)
-            # Rewriting the cond term to cond' = cond_ns + (lambda/cfg_now)*(cond_s -
-            # cond_ns) makes that SAME combine reproduce the style-guidance target:
-            #   uncond + cfg_now*(cond' - uncond)
-            # = uncond + cfg_now*(cond_ns-uncond) + cfg_now*(lambda/cfg_now)*(cond_s-cond_ns)
-            # = uncond + cfg_now*(cond_ns - uncond) + lambda*(cond_s - cond_ns)
-            # -- prompt guidance stays at cfg_now, style strength is lambda, decoupled
-            # from cfg, exactly like the SDXL prototype.
-            #
-            # `cfg_now` (`_cfg_now` above) is the SAME per-step value
-            # _apply_advanced_cfg already derived from the TRUE styled (cond_s,
-            # v_uncond) pair above, so any CFG schedule / SNR-rescale sees the real
-            # styled output, unaffected by this rewrite (Anima has no cross-step
-            # "previous_snr" cache like SDXL -- it derives snr fresh from THIS
-            # step's preds every call, so reusing the already-derived cfg_now here
-            # -- instead of re-deriving it from the rewritten cond -- is what keeps
-            # the algebra exact for BOTH constant and dynamic CFG schedules). The
-            # second _apply_advanced_cfg call below is forced to
-            # cfg_schedule_type="constant" with cfg_base=cfg_now so it reproduces
-            # the IDENTICAL cfg_now (no re-derivation) while still re-applying
-            # dynamic thresholding and recomputing cfg_metrics against the
-            # corrected pred. Guarded on cfg_now > 1e-6 (else `v`/`cfg_metrics`
-            # above stay untouched, i.e. the plain styled-cond pass).
+            # Preserve lambda * (styled - unstyled) independently of prompt CFG.
             if (
                 style_active
                 and v_uncond is not None
@@ -838,6 +823,7 @@ def sample_txt2img(
                 )
                 lam = style_cfg.style_guidance_scale
                 if _cfg_now > 1e-6:
+                    cfg_conditional = cond_ns
                     cond_rewritten = cond_ns + (lam / _cfg_now) * (cond_s - cond_ns)
                     forced_advanced_cfg = dict(advanced_cfg or {})
                     forced_advanced_cfg["cfg_schedule_type"] = "constant"
@@ -845,6 +831,10 @@ def sample_txt2img(
                         cond_rewritten, v_uncond, _cfg_now, sigma_now_f, sigma_max_f, forced_advanced_cfg,
                         collect_cfg_metrics,
                     )
+
+            v, cfg_metrics = _finish_initial_cfg(
+                v, cfg_conditional, v_uncond, _cfg_now, sigma_now_f,
+                sigma_scalars[i + 1] - sigma_scalars[i], advanced_cfg, cfg_metrics)
 
             if spectrum is not None:
                 spectrum.record(sp_i, v)
@@ -943,7 +933,9 @@ def sample_img2img(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    do_cfg = guidance_scale is not None and cfg_peak > 1.0 and uncond_embeds is not None
+    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
+    do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     if init_latents.dim() == 4:
         init_latents = init_latents.unsqueeze(2)  # [1, 16, 1, H, W]
 
@@ -1056,6 +1048,7 @@ def sample_img2img(
                 else:
                     v_uncond = None
 
+            cfg_conditional = v_cond
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,
                 collect_cfg_metrics,
@@ -1086,6 +1079,7 @@ def sample_img2img(
                 )
                 lam = style_cfg.style_guidance_scale
                 if _cfg_now > 1e-6:
+                    cfg_conditional = cond_ns
                     cond_rewritten = cond_ns + (lam / _cfg_now) * (cond_s - cond_ns)
                     forced_advanced_cfg = dict(advanced_cfg or {})
                     forced_advanced_cfg["cfg_schedule_type"] = "constant"
@@ -1093,6 +1087,10 @@ def sample_img2img(
                         cond_rewritten, v_uncond, _cfg_now, sigma_now_f, sigma_max_f, forced_advanced_cfg,
                         collect_cfg_metrics,
                     )
+
+            v, cfg_metrics = _finish_initial_cfg(
+                v, cfg_conditional, v_uncond, _cfg_now, sigma_now_f,
+                sigma_scalars[i + 1] - sigma_scalars[i], advanced_cfg, cfg_metrics)
 
             if spectrum is not None:
                 spectrum.record(sp_i, v)
@@ -1194,7 +1192,9 @@ def sample_inpaint(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    do_cfg = guidance_scale is not None and cfg_peak > 1.0 and uncond_embeds is not None
+    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
+    do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     if init_latents.dim() == 4:
         init_latents = init_latents.unsqueeze(2)
     if mask_latents.dim() == 3:
@@ -1313,6 +1313,7 @@ def sample_inpaint(
                 else:
                     v_uncond = None
 
+            cfg_conditional = v_cond
             v, _cfg_now, cfg_metrics = _apply_advanced_cfg(
                 v_cond, v_uncond, guidance_scale, sigma_now_f, sigma_max_f, advanced_cfg,
                 collect_cfg_metrics,
@@ -1343,6 +1344,7 @@ def sample_inpaint(
                 )
                 lam = style_cfg.style_guidance_scale
                 if _cfg_now > 1e-6:
+                    cfg_conditional = cond_ns
                     cond_rewritten = cond_ns + (lam / _cfg_now) * (cond_s - cond_ns)
                     forced_advanced_cfg = dict(advanced_cfg or {})
                     forced_advanced_cfg["cfg_schedule_type"] = "constant"
@@ -1350,6 +1352,10 @@ def sample_inpaint(
                         cond_rewritten, v_uncond, _cfg_now, sigma_now_f, sigma_max_f, forced_advanced_cfg,
                         collect_cfg_metrics,
                     )
+
+            v, cfg_metrics = _finish_initial_cfg(
+                v, cfg_conditional, v_uncond, _cfg_now, sigma_now_f,
+                sigma_scalars[i + 1] - sigma_scalars[i], advanced_cfg, cfg_metrics, mask_latents)
 
             if spectrum is not None:
                 spectrum.record(sp_i, v)

@@ -26,6 +26,7 @@ from core.models.common.quantization_catalog import (
 # tweaking a sub-parameter without enabling the feature does not warn.
 # ---------------------------------------------------------------------------
 FEATURE_PARAMS: Dict[str, List[str]] = {
+    "cfg_initial_update": ["cfg_initial_update_enabled"],
     "use_torch_compile": ["use_torch_compile"],
     "cfg_schedule": [
         "cfg_schedule_type", "cfg_schedule_min", "cfg_schedule_max", "cfg_schedule_power",
@@ -159,6 +160,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
 
 # Human-readable label used in the warning message for each feature.
 FEATURE_LABELS: Dict[str, str] = {
+    "cfg_initial_update": "Initial CFG update limit",
     "use_torch_compile": "use_torch_compile",
     "cfg_schedule": "CFG schedule (cfg_schedule_*)",
     "advanced_cfg": "advanced CFG (dynamic_threshold_*/cfg_rescale_snr_alpha)",
@@ -466,7 +468,12 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
         "sample_cfg_schedule_type", "sample_cfg_schedule_min",
         "sample_cfg_schedule_max", "sample_cfg_schedule_power",
     ]
-TRAINING_SAMPLE_SUPPORTED_PARAMS["anima"].append("anima_sample_timestep_shift")
+TRAINING_SAMPLE_SUPPORTED_PARAMS["anima"].extend([
+    "anima_sample_timestep_shift", "sample_cfg_initial_update_enabled",
+    "sample_cfg_initial_update_max_rms", "sample_cfg_initial_update_sigma_min",
+    "sample_cfg_rescale_snr_alpha", "sample_dynamic_threshold_percentile",
+    "sample_dynamic_threshold_mimic_scale",
+])
 TRAINING_SAMPLE_SUPPORTED_PARAMS["iris_3b"] = [
     "sample_sampler", "sample_schedule_type", "sample_cfg_schedule_type", "sample_cfg_schedule_min",
     "sample_cfg_schedule_max", "sample_cfg_schedule_power", "sample_cfg_rescale_snr_alpha",
@@ -514,6 +521,9 @@ TRAINING_SAMPLE_KEY_PARAM: Dict[str, str] = {
     "cfg_schedule_min": "sample_cfg_schedule_min",
     "cfg_schedule_max": "sample_cfg_schedule_max",
     "cfg_schedule_power": "sample_cfg_schedule_power",
+    "cfg_initial_update_enabled": "sample_cfg_initial_update_enabled",
+    "cfg_initial_update_max_rms": "sample_cfg_initial_update_max_rms",
+    "cfg_initial_update_sigma_min": "sample_cfg_initial_update_sigma_min",
     "cfg_rescale_snr_alpha": "sample_cfg_rescale_snr_alpha",
     "dynamic_threshold_percentile": "sample_dynamic_threshold_percentile",
     "dynamic_threshold_mimic_scale": "sample_dynamic_threshold_mimic_scale",
@@ -2466,6 +2476,11 @@ _add("yue2", "block_swap",
      "YuE2 uses stage-aware offload; block swapping is not implemented")
 _add("yue2", "vae_tiling",
      "YuE2 uses vae_decode_mode and vae_tile_frames instead of image VAE tiling controls")
+
+
+for _initial_arch in ARCH_UNSUPPORTED:
+    if _initial_arch != "anima":
+        _add(_initial_arch, "cfg_initial_update", "Initial CFG update limit supports Anima Euler only")
 
 
 def check_arch_capabilities(params: Dict[str, Any], arch: str,

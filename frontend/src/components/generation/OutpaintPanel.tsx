@@ -1,5 +1,7 @@
 "use client";
 
+import AdvancedCfgControls from "./AdvancedCfgControls";
+
 import AnimaOptimizationControls from "../common/AnimaOptimizationControls";
 import FixedConditionKVControls from "../common/FixedConditionKVControls";
 
@@ -283,6 +285,9 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   cfg_schedule_max: undefined,
   cfg_schedule_power: 2.0,
   cfg_rescale_snr_alpha: 0.0,
+  cfg_initial_update_enabled: undefined,
+  cfg_initial_update_max_rms: undefined,
+  cfg_initial_update_sigma_min: undefined,
   dynamic_threshold_percentile: 0.0,
   dynamic_threshold_mimic_scale: 7.0,
   nag_enable: false,
@@ -700,6 +705,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
   const [developerMode, setDeveloperMode] = useState(false);
   const [showAdvancedCFG, setShowAdvancedCFG] = useState(false);
+  useEffect(() => { if (params.cfg_initial_update_enabled) setShowAdvancedCFG(true); }, [params.cfg_initial_update_enabled]);
   // Mobile bottom-fixed generate bar expand/collapse (mirrors
   // Txt2ImgPanel/Img2ImgPanel/InpaintPanel's isMobileControlsOpen).
   const [isMobileControlsOpen, setIsMobileControlsOpen] = useState(true);
@@ -2270,6 +2276,9 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
         ...(showAdvancedCFG ? {} : {
           cfg_schedule_type: "constant",
           cfg_rescale_snr_alpha: 0.0,
+          cfg_initial_update_enabled: false,
+          cfg_initial_update_max_rms: undefined,
+          cfg_initial_update_sigma_min: undefined,
           dynamic_threshold_percentile: 0.0,
         }),
       },
@@ -4022,89 +4031,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
             {showAdvancedCFG && (
               <div className="space-y-3">
-                <label className="block text-sm font-medium text-gray-300">Dynamic CFG Schedule</label>
-                <select
-                  value={params.cfg_schedule_type || "constant"}
-                  onChange={(e) => setParams({ ...params, cfg_schedule_type: e.target.value })}
-                  className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-md text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-                >
-                  <option value="constant">Constant (no scheduling)</option>
-                  <option value="linear">Linear (noise → clean)</option>
-                  <option value="quadratic">Quadratic (noise → clean)</option>
-                  <option value="cosine">Cosine (noise → clean)</option>
-                  <option value="exponential">Exponential (noise → clean)</option>
-                  <option value="snr_based">SNR-Based Adaptive</option>
-                </select>
-                {params.cfg_schedule_type && params.cfg_schedule_type !== "constant" && params.cfg_schedule_type !== "snr_based" && (
-                  <>
-                    <Slider
-                      label="CFG Start (noise)"
-                      min={1}
-                      max={15}
-                      step={0.5}
-                      value={params.cfg_schedule_min ?? 1.0}
-                      onChange={(e) => setParams({ ...params, cfg_schedule_min: parseFloat(e.target.value) })}
-                    />
-                    <Slider
-                      label="CFG End (clean)"
-                      min={1}
-                      max={30}
-                      step={0.5}
-                      value={params.cfg_schedule_max ?? params.cfg_scale ?? 7.0}
-                      onChange={(e) => setParams({ ...params, cfg_schedule_max: parseFloat(e.target.value) })}
-                    />
-                    {(params.cfg_schedule_type === "quadratic" || params.cfg_schedule_type === "exponential") && (
-                      <Slider
-                        label="Power (curve steepness)"
-                        min={0.5}
-                        max={4.0}
-                        step={0.1}
-                        value={params.cfg_schedule_power ?? 2.0}
-                        onChange={(e) => setParams({ ...params, cfg_schedule_power: parseFloat(e.target.value) })}
-                      />
-                    )}
-                  </>
-                )}
-                {params.cfg_schedule_type === "snr_based" && (
-                  <Slider
-                    label="SNR Alpha (0=off, 0.1-0.5 typical)"
-                    min={0}
-                    max={1.0}
-                    step={0.05}
-                    value={params.cfg_rescale_snr_alpha ?? 0.0}
-                    onChange={(e) => setParams({ ...params, cfg_rescale_snr_alpha: parseFloat(e.target.value) })}
-                  />
-                )}
-
-                <div className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={(params.dynamic_threshold_percentile ?? 0) > 0}
-                    onChange={(e) => setParams({ ...params, dynamic_threshold_percentile: e.target.checked ? 99.5 : 0.0 })}
-                    className="w-4 h-4 text-blue-600 bg-gray-700 border-gray-600 rounded focus:ring-blue-500 focus:ring-2"
-                  />
-                  <label className="text-sm font-medium text-gray-300">Dynamic Thresholding</label>
-                </div>
-                {(params.dynamic_threshold_percentile ?? 0) > 0 && (
-                  <>
-                    <Slider
-                      label="Threshold Percentile"
-                      min={90}
-                      max={100}
-                      step={0.5}
-                      value={params.dynamic_threshold_percentile ?? 99.5}
-                      onChange={(e) => setParams({ ...params, dynamic_threshold_percentile: parseFloat(e.target.value) })}
-                    />
-                    <Slider
-                      label="Mimic Scale (static clamp)"
-                      min={1}
-                      max={30}
-                      step={0.5}
-                      value={params.dynamic_threshold_mimic_scale ?? 7.0}
-                      onChange={(e) => setParams({ ...params, dynamic_threshold_mimic_scale: parseFloat(e.target.value) })}
-                    />
-                  </>
-                )}
+                <AdvancedCfgControls values={params} onChange={patch => setParams(prev => ({...prev, ...patch}))} />
 
                 <div className="flex items-center gap-2">
                   <input

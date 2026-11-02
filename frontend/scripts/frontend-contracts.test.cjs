@@ -7,6 +7,44 @@ const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
 
+test('initial CFG controls use served defaults and allow disabling incompatible saved settings', () => {
+  const changes=[],jsx=(type,props)=>({type,props});
+  const walk=(node,out=[])=>{if(Array.isArray(node))node.forEach(n=>walk(n,out));
+    else if(node&&typeof node==='object'){out.push(node);walk(node.props?.children,out);}return out;};
+  const defaults={cfg_initial_update_enabled:false,cfg_initial_update_max_rms:.031,cfg_initial_update_sigma_min:.82,sampler:'euler'};
+  const component=load('components/generation/AdvancedCfgControls.tsx',{
+    '@/contexts/StartupContext':{useStartup:()=>({generationDefaults:{txt2img:defaults},modelInfo:{type:'anima'}})},
+    '@/utils/api':{},'react/jsx-runtime':{jsx,jsxs:jsx},
+  }).InitialCfgControls;
+  let nodes=walk(component({values:{},onChange:p=>changes.push(p)}));
+  let box=nodes.find(n=>n.type==='input'&&n.props.type==='checkbox');
+  assert.equal(box.props.checked,false);assert.equal(box.props.disabled,false);
+  box.props.onChange({target:{checked:true}});
+  assert.deepEqual(changes[0],{cfg_initial_update_enabled:true,cfg_initial_update_max_rms:.031,cfg_initial_update_sigma_min:.82});
+  nodes=walk(component({values:{cfg_initial_update_enabled:true,sampler:'heun'},onChange:p=>changes.push(p)}));
+  box=nodes.find(n=>n.type==='input'&&n.props.type==='checkbox');
+  assert.equal(box.props.disabled,false);box.props.onChange({target:{checked:false}});
+  assert.equal(changes.at(-1).cfg_initial_update_enabled,false);
+});
+
+test('all four image transports preserve the initial CFG contract and omit unset defaults', async () => {
+  const sent=[],client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push({url,form});return {data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},
+    './websocket':{wsClient:{isConnected:()=>false}},'./attentionSettings':{
+      resolveGlobalAttentionType:v=>v??'normal',resolveSparseAttention:v=>v??'',resolveGlobalAttentionImpl:v=>v??'conduit',resolveGlobalAttentionMethod:v=>v??'normal'},'./trainingCapabilities':{}});
+  const image=new Blob(['fixture'],{type:'image/png'});
+  for(const enabled of [undefined,false,true]){
+    const p={prompt:'a lantern',cfg_initial_update_enabled:enabled,
+      cfg_initial_update_max_rms:enabled===undefined?undefined:.031,cfg_initial_update_sigma_min:enabled===undefined?undefined:0};
+    for(const [name,args] of [['generateTxt2Img',[p]],['generateImg2Img',[p,image]],['generateInpaint',[p,image,image]],['generateOutpaint',[p,image]]]){
+      await api[name](...args);
+      const form=sent.at(-1).form;
+      for(const key of ['cfg_initial_update_enabled','cfg_initial_update_max_rms','cfg_initial_update_sigma_min'])
+        assert.equal(form.get(key),p[key]===undefined?null:String(p[key]));
+    }
+  }
+});
+
 function partitionFixture() {
   return {patch_height:8,patch_width:16,regions:[
     {core:{top:0,left:0,bottom:8,right:8}}, {core:{top:0,left:8,bottom:8,right:16}}]};
@@ -163,6 +201,7 @@ test('loop editor displays aligned presets and compounds scale across enabled st
     {id:'disabled',enabled:false,sizeMode:'absolute',width:999,height:999,controlnets:[]},
     {id:'scaled',enabled:true,sizeMode:'scale',scale:1.25,width:999,height:999,controlnets:[]}]};
   const harness=hookHarness(react=>load('components/generation/LoopGenerationPanel.tsx',{
+    './AdvancedCfgControls':{default:()=>null},
     react,'react/jsx-runtime':{jsx,jsxs:jsx},'@/utils/loopGenerationInheritance':load('utils/loopGenerationInheritance.ts'),
     '@/utils/loopControlNetFlags':load('utils/loopControlNetFlags.ts'),...Object.fromEntries(['Button','Slider','Select','Input','ControlNetSelector'].map(name=>[`../common/${name}`,{default:name}]))
   }).default);

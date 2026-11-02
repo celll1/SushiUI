@@ -824,6 +824,9 @@ export interface GenerationParams {
   cfg_schedule_max?: number;
   cfg_schedule_power?: number;
   cfg_rescale_snr_alpha?: number;
+  cfg_initial_update_enabled?: boolean;
+  cfg_initial_update_max_rms?: number;
+  cfg_initial_update_sigma_min?: number;
   // Dynamic thresholding
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
@@ -1572,6 +1575,9 @@ export interface GeneratedImage {
   cfg_schedule_max?: string;
   cfg_schedule_power?: string;
   cfg_rescale_snr_alpha?: string;
+  cfg_initial_update_enabled?: string;
+  cfg_initial_update_max_rms?: string;
+  cfg_initial_update_sigma_min?: string;
   dynamic_threshold_percentile?: string;
   dynamic_threshold_mimic_scale?: string;
   // NAG parameters
@@ -2996,6 +3002,9 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
   formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
   formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
+  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
+  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
+  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
   formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
   formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
   formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
@@ -3353,6 +3362,9 @@ export const generateImg2Img = async (
   formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
   formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
   formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
+  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
+  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
+  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
   formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
   formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
   formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
@@ -4291,6 +4303,9 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
   formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
   formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
+  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
+  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
+  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
   formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
   formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
   formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
@@ -4518,6 +4533,9 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
   formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
   formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
+  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
+  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
+  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
   formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
   formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
   formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
@@ -7396,6 +7414,9 @@ export interface TrainingRunCreateRequest {
   sample_cfg_schedule_max?: number | null;
   sample_cfg_schedule_power?: number;
   sample_cfg_rescale_snr_alpha?: number;
+  sample_cfg_initial_update_enabled?: boolean;
+  sample_cfg_initial_update_max_rms?: number;
+  sample_cfg_initial_update_sigma_min?: number;
   sample_dynamic_threshold_percentile?: number;
   sample_dynamic_threshold_mimic_scale?: number;
   sample_nag_enable?: boolean;
@@ -10440,3 +10461,7 @@ export const startMossMaterialization = async (id: number, request: MossMaterial
   (await api.post(`/training/runs/${id}/materialize`, request)).data;
 export const cancelMossMaterialization = async (id: number, jobId: string): Promise<MossMaterializationStatus> =>
   (await api.post(`/training/runs/${id}/materialize/cancel`, { job_id: jobId })).data;
+
+export interface GuidancePreviewPoint {sigma: number; dt: number; cfg: number; limit_window: boolean}
+export const previewGuidance = async (params: Partial<GenerationParams>, signal?: AbortSignal): Promise<{points: GuidancePreviewPoint[]}> =>
+  (await api.post("/schema/guidance-preview", params, {signal})).data;

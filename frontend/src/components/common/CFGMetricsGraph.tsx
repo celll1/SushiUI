@@ -253,6 +253,12 @@ export default function CFGMetricsGraph({ metrics, className = "" }: CFGMetricsG
 
             <span className="text-gray-400">CFG:</span>
             <span className="text-white">{hoveredPoint.guidance_scale}</span>
+            {hoveredPoint.guidance_scale_effective && <>
+              <span className="text-gray-400">Effective CFG:</span>
+              <span className="text-white">{hoveredPoint.guidance_scale_effective.map(v => v.toFixed(2)).join(", ")}</span>
+              <span className="text-gray-400">Extra update RMS:</span>
+              <span className="text-white">{hoveredPoint.cfg_extra_update_rms_before?.map(v => v.toFixed(4)).join(", ")} → {hoveredPoint.cfg_extra_update_rms_after?.map(v => v.toFixed(4)).join(", ")}</span>
+            </>}
           </div>
         </div>
       )}

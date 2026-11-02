@@ -225,5 +225,11 @@ class AnimaArchHandler(ArchHandler):
             cfg_schedule_min=sample_ctx.cfg_schedule_min,
             cfg_schedule_max=sample_ctx.cfg_schedule_max,
             cfg_schedule_power=sample_ctx.cfg_schedule_power,
+            cfg_initial_update_enabled=sample_ctx.cfg_initial_update_enabled,
+            cfg_initial_update_max_rms=sample_ctx.cfg_initial_update_max_rms,
+            cfg_initial_update_sigma_min=sample_ctx.cfg_initial_update_sigma_min,
+            cfg_rescale_snr_alpha=sample_ctx.cfg_rescale_snr_alpha,
+            dynamic_threshold_percentile=sample_ctx.dynamic_threshold_percentile,
+            dynamic_threshold_mimic_scale=sample_ctx.dynamic_threshold_mimic_scale,
             step_progress_callback=sample_ctx.step_progress_callback,
         )

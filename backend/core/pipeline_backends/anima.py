@@ -387,7 +387,13 @@ class AnimaMixin:
         Missing keys fall back to no-op defaults (constant CFG, no rescale,
         no threshold).
         """
+        from core.inference.initial_cfg import validate_initial_cfg
+        validate_initial_cfg(params)
+        from api.param_defaults import GENERATION_DEFAULTS
         return {
+            "cfg_initial_update_enabled": params.get("cfg_initial_update_enabled", GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
+            "cfg_initial_update_max_rms": params.get("cfg_initial_update_max_rms", GENERATION_DEFAULTS["cfg_initial_update_max_rms"]),
+            "cfg_initial_update_sigma_min": params.get("cfg_initial_update_sigma_min", GENERATION_DEFAULTS["cfg_initial_update_sigma_min"]),
             "cfg_schedule_type": params.get("cfg_schedule_type", "constant"),
             "cfg_schedule_min": params.get("cfg_schedule_min", 1.0),
             "cfg_schedule_max": params.get("cfg_schedule_max"),
@@ -459,6 +465,8 @@ class AnimaMixin:
             params.get("cfg_schedule_min", 1.0),
             params.get("cfg_schedule_max"),
         )
+        from core.inference.initial_cfg import needs_cfg_branch
+        needs_branch = needs_cfg_branch(guidance_scale, params)
         nag_text = params.get("nag_negative_prompt", "") or negative_prompt or ""
         nag_enabled = bool(params.get("nag_enable", False)) \
             and abs(float(params.get("nag_scale", 1.0) or 1.0) - 1.0) > 1e-5 \
@@ -469,9 +477,9 @@ class AnimaMixin:
         cache_key = conditioning_cache_key(
             "anima", model_key, qwen3_tokenizer, enc_device, encoder_dtype,
             prompt,
-            negative_prompt if branch_scale > 1.0 else None,
+            negative_prompt if needs_branch else None,
             nag_text if nag_enabled else None,
-            branch_scale > 1.0,
+            needs_branch,
             nag_enabled,
             use_negpip,
             tokenizer_cache_key(t5_tokenizer),
@@ -498,7 +506,7 @@ class AnimaMixin:
             device=enc_device, dtype=compute_dtype, skip_emphasis=use_negpip,
         )
         uncond = None
-        if branch_scale > 1.0:
+        if needs_branch:
             uncond = encode_prompt(
                 text_encoder, qwen3_tokenizer, t5_tokenizer, negative_prompt,
                 device=enc_device, dtype=compute_dtype, skip_emphasis=use_negpip,

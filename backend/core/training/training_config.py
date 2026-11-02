@@ -116,6 +116,7 @@ def _sample_defaults_arch(base_model_path: str, arch: str) -> str:
 _GATED_SAMPLE_KEYS_LEADING = (
     "sampler", "schedule_type",
     "cfg_schedule_type", "cfg_schedule_min", "cfg_schedule_max",
+    'cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min',
     "cfg_schedule_power", "cfg_rescale_snr_alpha",
     "dynamic_threshold_percentile", "dynamic_threshold_mimic_scale",
     "nag_enable", "nag_scale", "nag_tau", "nag_alpha", "nag_sigma_end",

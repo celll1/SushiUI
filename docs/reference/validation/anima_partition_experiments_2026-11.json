@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-03",
+  "scope": "Native Anima Full FT partition execution with MLP radius projection, paired CFG penalty and input jitter",
+  "cpu": {
+    "tests": 164,
+    "failures": 0,
+    "errors": 0,
+    "subtests": 356
+  },
+  "frontend": {
+    "transport_tests": 14,
+    "checks": [
+      {
+        "name": "type-check",
+        "exit_code": 0
+      },
+      {
+        "name": "build",
+        "exit_code": 0
+      }
+    ],
+    "source_review": true,
+    "browser_acceptance": false
+  },
+  "cuda": {
+    "device": "NVIDIA RTX 6000 Ada Generation",
+    "inputs": "Synthetic latent, noise and conditioning tensors; no dataset images or generated media",
+    "checkpoint": "Existing owner composition with native Hybrid U-Net, multiscale CNN and learned global summaries",
+    "optimizer": "AdamW8bit with 942 named states restored and zero fresh states",
+    "weight_dtype": "float32",
+    "compute_dtype": "bfloat16",
+    "cases": [
+      {
+        "case": "synthetic-1",
+        "regions": 2,
+        "unique_input_groups": 1,
+        "pairs": 1,
+        "penalty_threshold": 0.025,
+        "forced_threshold_diagnostic": false,
+        "loss": 3.596717119216919,
+        "flow_loss": 3.596717119216919,
+        "cap_loss": 0.0,
+        "gradient_tensors": 942,
+        "projected_matrices": 32,
+        "max_relative_mlp_distance": 0.00018268903659190983,
+        "peak_allocated_gib": 21.761948585510254
+      },
+      {
+        "case": "synthetic-2",
+        "regions": 4,
+        "unique_input_groups": 1,
+        "pairs": 1,
+        "penalty_threshold": 0.025,
+        "forced_threshold_diagnostic": false,
+        "loss": 2.791256904602051,
+        "flow_loss": 2.791256904602051,
+        "cap_loss": 0.0,
+        "gradient_tensors": 942,
+        "projected_matrices": 32,
+        "max_relative_mlp_distance": 0.00035191161441616714,
+        "peak_allocated_gib": 21.823228359222412
+      },
+      {
+        "case": "synthetic-3",
+        "regions": 2,
+        "unique_input_groups": 2,
+        "pairs": 0,
+        "penalty_threshold": 0.025,
+        "forced_threshold_diagnostic": false,
+        "loss": 2.459177017211914,
+        "flow_loss": 2.459177017211914,
+        "cap_loss": 0.0,
+        "gradient_tensors": 942,
+        "projected_matrices": 32,
+        "max_relative_mlp_distance": 0.0005090845515951514,
+        "peak_allocated_gib": 31.489774703979492
+      },
+      {
+        "case": "synthetic-4",
+        "regions": 4,
+        "unique_input_groups": 2,
+        "pairs": 1,
+        "penalty_threshold": 0.00025,
+        "forced_threshold_diagnostic": true,
+        "loss": 2.480563163757324,
+        "flow_loss": 2.2194886207580566,
+        "cap_loss": 261.07464599609375,
+        "gradient_tensors": 942,
+        "projected_matrices": 32,
+        "max_relative_mlp_distance": 0.0006560568581335247,
+        "peak_allocated_gib": 33.47771692276001
+      }
+    ]
+  },
+  "boundaries": [
+    "Synthetic updates are a bounded execution smoke, not a quality comparison.",
+    "The forced threshold is a diagnostic, not the production setting.",
+    "Multi-process DDP and held-out generation quality remain unevaluated."
+  ],
+  "execution_performance_validation": {
+    "report": "docs/audits/ANIMA_ITERATION_SPEED_20261103.md",
+    "synthetic_first_admission_cases": 12,
+    "first_admission_ooms": 0,
+    "first_admission_retries": 0,
+    "direct_autograd_oracle": {
+      "parameter_gradients": 942,
+      "dtypes": [
+        "float32",
+        "bfloat16"
+      ],
+      "deterministic_backward": true,
+      "maximum_absolute_gradient_error": 0.0
+    },
+    "training_objective_and_data_preserved": true,
+    "cpu_anima_shared_tests_passed": 168,
+    "cpu_subtests_passed": 356,
+    "cpu_other_dispatch_tests_passed": 96,
+    "continuous_gpu_updates": 30,
+    "continuous_gpu_ooms": 0,
+    "continuous_allocator_retries": 0,
+    "production_acceptance": {
+      "status": "running",
+      "finite_metric_rows": 73,
+      "verified_optimizer_updates": 72,
+      "named_optimizer_states_restored": 942,
+      "fresh_optimizer_states": 0,
+      "full_data_count": 294572,
+      "oom_retries": 0,
+      "errors": 0,
+      "physical_input_sigma_recorded": true,
+      "objective_and_data_preserved": true
+    }
+  }
+}

@@ -1,7 +1,9 @@
 """Independent Anima Full FT experiments; no output teachers or inference changes."""
 from __future__ import annotations
 
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass
+from functools import wraps
 import hashlib
 import math
 from pathlib import Path
@@ -24,20 +26,24 @@ def normalize_name(name):
 
 
 @torch.no_grad()
-def project_candidate(candidate, reference, radius):
+def project_candidate(candidate, reference, radius, *, limit=None, limit_value=None):
     """Preserve an in-ball candidate exactly, without modifying optimizer moments."""
     if candidate.dtype != torch.float32 or reference.dtype != torch.float32:
         raise ValueError('MLP projection requires an FP32 candidate and reference')
     baseline = reference.to(device=candidate.device)
     delta = candidate - baseline
     distance = torch.linalg.vector_norm(delta)
-    if not torch.isfinite(distance):
+    distance_value = float(distance)
+    if not math.isfinite(distance_value):
         raise FloatingPointError('Non-finite Anima MLP update candidate')
-    limit = torch.linalg.vector_norm(baseline) * radius
-    if not torch.isfinite(limit) or limit <= 0:
+    if limit is None:
+        limit = torch.linalg.vector_norm(baseline) * radius
+        limit_value = float(limit)
+    if limit_value is None or not math.isfinite(limit_value) or limit_value <= 0:
         raise ValueError('Anima MLP reference matrix must have a positive finite norm')
-    scale = (limit / distance.clamp_min(torch.finfo(torch.float32).tiny)).clamp(max=1)
-    candidate.copy_(torch.where(distance > limit, baseline + scale * delta, candidate))
+    if distance_value > limit_value:
+        scale = (limit / distance.clamp_min(torch.finfo(torch.float32).tiny)).clamp(max=1)
+        candidate.copy_(baseline + scale * delta)
     return distance.detach(), limit.detach()
 
 
@@ -64,8 +70,8 @@ def jitter_inputs(clean, noise, timesteps, *, mode, strength, draws=None):
     sigma = timesteps.float()
     if draws is None or draws.shape != sigma.shape:
         raise ValueError('Input jitter requires one independent uniform draw per image')
-    if (not torch.isfinite(sigma).all() or not ((sigma >= 0) & (sigma <= 1)).all()
-            or not torch.isfinite(draws).all() or not ((draws >= 0) & (draws < 1)).all()):
+    if (not (torch.isfinite(sigma) & (sigma >= 0) & (sigma <= 1)).all()
+            or not (torch.isfinite(draws) & (draws >= 0) & (draws < 1)).all()):
         raise ValueError('Input jitter requires finite sigma in [0,1] and uniform draws in [0,1)')
     coefficient = sigma - draws.to(sigma.device).float() * strength * sigma * (1 - sigma)
     view = coefficient.reshape(-1, *([1] * (clean.ndim - 1)))
@@ -92,6 +98,14 @@ class Experiments:
         self.references = {}
         self.null_rate = (float(trainer.cfg_null_drop_rate() or 0)
                           if self.config['anima_cfg_penalty_enabled'] else None)
+        self.partition_contract = None
+        if self.config['anima_cfg_penalty_enabled']:
+            from core.models.anima.partition_training import config_value
+            if config_value(trainer.config, 'training_enabled'):
+                self.partition_contract = dict(loss='full_canvas_rms_replay_v1', plan={
+                    key: config_value(trainer.config, key) for key in
+                    ('mode', 'fixed_count', 'full_frame_max_tokens', 'halo_tokens',
+                     'split_ratio_min', 'split_ratio_max', 'seed')})
         model = trainer.transformer_original
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(model):
@@ -103,8 +117,12 @@ class Experiments:
         if self.config['anima_cfg_penalty_enabled']:
             if getattr(trainer, 'use_fused_backward', False) or getattr(trainer, 'fused_optimizer_groups', None):
                 raise ValueError('Anima CFG pairs do not support fused backward updates')
-            if any(isinstance(m, torch.nn.Dropout) and m.p > 0 for m in model.modules()):
-                raise ValueError('Anima CFG pairs require a deterministic full forward without dropout')
+            for module in model.modules():
+                stochastic = isinstance(module, (torch.nn.RReLU, torch.nn.modules.batchnorm._BatchNorm))
+                stochastic |= isinstance(module, torch.nn.modules.instancenorm._InstanceNorm) and module.track_running_stats
+                stochastic |= isinstance(module, torch.nn.modules.dropout._DropoutNd) and module.p > 0
+                if stochastic:
+                    raise ValueError('Anima CFG pairs require deterministic forwards without dropout or running statistics')
         if self.config['anima_mlp_constraint_enabled']:
             first, stop = (6, 22) if self.config['anima_mlp_constraint_scope'] == 'middle' else (0, 28)
             wanted = {f'blocks.{i}.mlp.layer{j}.weight' for i in range(first, stop) for j in (1, 2)}
@@ -129,6 +147,10 @@ class Experiments:
 
     def _install_projection(self, trainer):
         optimizer = trainer.optimizer
+        self._projection_metrics = {}
+        self._device_references = {}
+        self._reference_limits = {}
+        self._reference_cache_prepared = False
         if getattr(trainer, 'fused_optimizer_groups', None) is not None:
             raise ValueError('Anima MLP constraints do not support fused optimizer groups')
         owned = [p for group in optimizer.param_groups for p in group['params']]
@@ -140,7 +162,17 @@ class Experiments:
         def apply(p, group):
             if id(p) not in self.targets or p.grad is None or float(group['lr']) == 0:
                 return
-            project_candidate(p, self.references[id(p)], radius)
+            baseline = self._device_references.get(id(p), self.references[id(p)]).to(p.device)
+            key = (id(p), p.device)
+            if key not in self._reference_limits:
+                limit = torch.linalg.vector_norm(baseline) * radius
+                limit_value = float(limit)
+                if not math.isfinite(limit_value) or limit_value <= 0:
+                    raise ValueError('Anima MLP reference matrix must have a positive finite norm')
+                self._reference_limits[key] = (limit, limit_value)
+            limit, limit_value = self._reference_limits[key]
+            distance, limit = project_candidate(p, baseline, radius, limit=limit, limit_value=limit_value)
+            self._projection_metrics[id(p)] = (distance / limit).detach()
             name = self.targets[id(p)][0]
             self.projections[name] = self.projections.get(name, 0) + 1
 
@@ -166,20 +198,91 @@ class Experiments:
         else:
             raise ValueError('Anima MLP constraints currently support AdamW and bitsandbytes AdamW8bit only')
 
-    def draw(self, stream, count):
+    @torch.no_grad()
+    def prepare_reference_cache(self, trainer, device):
+        if getattr(self, '_reference_cache_prepared', False) or not self.targets:
+            return
+        self._reference_cache_prepared = True
+        device = next(iter(self.targets.values()))[1].device if device.index is None else device
+        if getattr(trainer, 'use_fused_backward', False) or any(p.device != device for _, p in self.targets.values()):
+            return
+        size = sum(value.numel() * value.element_size() for value in self.references.values())
+        free, _ = torch.cuda.mem_get_info(device)
+        reusable = torch.cuda.memory_reserved(device) - torch.cuda.memory_allocated(device)
+        margin = trainer.activation_dispatch_margin_gb * 1024**3
+        if free + reusable < size + margin:
+            print('[Anima experiments] MLP reference cache: CPU (insufficient device headroom)')
+            return
+        # Called before activation dispatch measures resident memory and headroom.
+        self._device_references = {key: value.to(device) for key, value in self.references.items()}
+        print(f'[Anima experiments] MLP reference cache: {size / 1024**3:.3f} GiB on {device}')
+
+    @torch.no_grad()
+    def log_projection_metrics(self, trainer):
+        pending = getattr(self, '_projection_metrics', {})
+        self._projection_metrics = {}
+        if not pending or not hasattr(trainer, 'log_extra_metric'):
+            return
+        values = list(pending.values())
+        ratios = torch.stack([value.to(values[0].device) for value in values])
+        mean, maximum, fraction = torch.stack((ratios.mean(), ratios.max(), (ratios > 1).float().mean())).tolist()
+        for name, value in (
+            ('anima_mlp_radius_ratio_mean', mean), ('anima_mlp_radius_ratio_max', maximum),
+            ('anima_mlp_projected_fraction', fraction), ('anima_mlp_updated_count', len(values)),
+            ('anima_mlp_radius_limit', 1.),
+        ):
+            trainer.log_extra_metric(name, value)
+
+    def peek_draw(self, stream, count):
+        cached = getattr(self, '_batch_draws', None)
+        if cached is not None and stream not in cached:
+            raise ValueError('Anima experiment stream is not enabled in this logical batch')
+        if cached is not None and stream in cached:
+            rows = getattr(self, '_draw_rows', None)
+            values = cached[stream] if rows is None else cached[stream][slice(*rows)]
+            if len(values) != count:
+                raise ValueError('Anima experiment draws disagree with the logical batch slice')
+            return values
         rank = torch.distributed.get_rank() if torch.distributed.is_initialized() else 0
         generator = torch.Generator(device='cpu')
         seed = self.config['anima_experiment_seed'] + (104729 if stream == 'pair' else 130363)
         seed += self.counters[stream] * 1000003 + rank * 32452843
         generator.manual_seed(seed % (2**63))
-        self.counters[stream] += 1
         return torch.rand(count, generator=generator)
 
+    def draw(self, stream, count):
+        result = self.peek_draw(stream, count)
+        if getattr(self, '_batch_draws', None) is None:
+            self.counters[stream] += 1
+        return result
+
+    @contextmanager
+    def batch_draw_scope(self, count):
+        if getattr(self, '_batch_draws', None) is not None:
+            raise RuntimeError('Anima experiment logical batch is already active')
+        before = dict(self.counters)
+        draws = {}
+        if self.config['anima_cfg_penalty_enabled']:
+            draws['pair'] = self.draw('pair', count)
+        if self.config['anima_input_jitter_mode'] != 'off' and self.config['anima_input_jitter_strength'] > 0:
+            draws['jitter'] = self.draw('jitter', count)
+        self._batch_draws, self._draw_rows = draws, None
+        try:
+            yield
+        except BaseException:
+            self.counters = before
+            raise
+        finally:
+            self._batch_draws, self._draw_rows = None, None
+
     def contract(self):
-        return {'version': 1, 'settings': self.config, 'reference_sha256': self.digest,
+        result = {'version': 1, 'settings': self.config, 'reference_sha256': self.digest,
                 'cfg_null_drop_rate': self.null_rate,
                 'world_size': torch.distributed.get_world_size() if torch.distributed.is_initialized() else 1,
                 'targets': sorted(name for name, p in self.targets.values())}
+        if getattr(self, 'partition_contract', None) is not None:
+            result['partition'] = self.partition_contract
+        return result
 
     def state(self):
         return {'contract': self.contract(), 'counters': dict(self.counters),
@@ -205,11 +308,30 @@ class Experiments:
             self.restore(None, trainer.model_path)
 
 
+def experiment_batch(function):
+    @wraps(function)
+    def execute(trainer, mnt_latents, *args, **kwargs):
+        runtime = getattr(trainer, '_anima_experiments', None)
+        if runtime is None:
+            return function(trainer, mnt_latents, *args, **kwargs)
+        with runtime.batch_draw_scope(len(mnt_latents)):
+            return function(trainer, mnt_latents, *args, **kwargs)
+    return execute
+
+
 def initialize(trainer):
     if not active(trainer.config):
         trainer._anima_experiments = None
         return
     trainer._anima_experiments = Experiments(trainer)
+    runtime = trainer._anima_experiments
+    config = runtime.config
+    print('[Anima experiments] '
+          f"MLP={len(runtime.targets)} matrices radius={config['anima_mlp_constraint_radius']}; "
+          f"CFG={config['anima_cfg_penalty_enabled']} q={config['anima_cfg_pair_probability']} "
+          f"weight={config['anima_cfg_penalty_weight']}; "
+          f"jitter={config['anima_input_jitter_mode']} strength={config['anima_input_jitter_strength']}; "
+          f"partition_replay={runtime.partition_contract is not None}")
 
 
 def dump(trainer):
@@ -227,39 +349,79 @@ def restore(trainer, state, source_checkpoint=None):
         runtime.restore(saved, source_checkpoint)
 
 
-def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dropped):
+@dataclass
+class PairConditioning:
+    indices: torch.Tensor
+    dropped: torch.Tensor
+    context: torch.Tensor
+    auxiliary: dict
+
+    def expand(self, value):
+        return torch.cat((value, value[self.indices])) if len(self.indices) else value
+
+    def selected_rows(self, batch):
+        count = len(self.indices)
+        def select(value):
+            return torch.cat((value[self.indices], value[batch:]))
+        return PairConditioning(torch.arange(count, device=self.indices.device), self.dropped[self.indices],
+            select(self.context), {key: select(value) for key, value in self.auxiliary.items()})
+
+
+def prepare_pairs(trainer, context, auxiliary, dropped):
     runtime = trainer._anima_experiments
-    config = runtime.config
-    batch = len(noisy)
-    q = config['anima_cfg_pair_probability']
-    selected = (runtime.draw('pair', batch) < q).nonzero().flatten().to(noisy.device)
+    batch, device = len(context), context.device
+    selected = (runtime.draw('pair', batch) < runtime.config['anima_cfg_pair_probability']).nonzero().flatten().to(device)
     from core.training import guidance_loss
-    blank, blank_aux = guidance_loss.null_rows(trainer, batch, noisy.device, context.dtype)
+    source = guidance_loss.null_encoding(trainer)
+    cached = getattr(runtime, '_null_device_cache', None)
+    if cached is None or cached[0] is not source or cached[1:3] != (device, context.dtype):
+        rows = guidance_loss.null_rows(trainer, 1, device, context.dtype)
+        cached = runtime._null_device_cache = (source, device, context.dtype, rows)
+    blank, blank_aux = cached[3]
+    blank = blank.expand(batch, *blank.shape[1:])
+    blank_aux = {key: value.expand(batch, *value.shape[1:]) for key, value in blank_aux.items()}
     def pad_pair(a, b, axis):
         length = max(a.shape[axis], b.shape[axis], 512)
         def pad(value):
             shape = list(value.shape);shape[axis] = length - value.shape[axis]
-            return torch.cat((value, value.new_zeros(shape)), dim=axis)
+            return torch.cat((value, value.new_zeros(shape)), dim=axis) if shape[axis] else value
         return pad(a), pad(b)
     context, blank = pad_pair(context, blank, 1)
     auxiliary = dict(auxiliary)
     for key in ('source_mask', 't5_input_ids', 't5_attn_mask'):
-        auxiliary[key], blank_aux[key] = pad_pair(auxiliary[key].to(noisy.device), blank_aux[key], 1)
-    mask = torch.zeros(batch, device=noisy.device, dtype=torch.bool) if dropped is None else dropped.to(noisy.device, torch.bool)
+        auxiliary[key], blank_aux[key] = pad_pair(auxiliary[key].to(device), blank_aux[key], 1)
+    mask = torch.zeros(batch, device=device, dtype=torch.bool) if dropped is None else dropped.to(device, torch.bool)
+    if mask.shape != (batch,):
+        raise ValueError('Anima CFG labels must have one value per original image')
     def conditions(a, b):
         view = mask.reshape(batch, *([1] * (a.ndim - 1)))
         primary, other = torch.where(view, b, a), torch.where(view, a, b)
         return torch.cat((primary, other[selected]), dim=0)
+    return PairConditioning(selected, mask, conditions(context, blank), {
+        key: conditions(auxiliary[key], blank_aux[key]) for key in auxiliary})
+
+
+def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dropped,
+                   *, pairing=None, partition_box=None, full_noisy=None, full_noise=None, full_inputs=None):
+    pairing = pairing if pairing is not None else prepare_pairs(trainer, context, auxiliary, dropped)
+    selected, mask, batch = pairing.indices, pairing.dropped, len(noisy)
+    expand = pairing.expand
+    partition = {}
+    if partition_box is not None:
+        if full_noisy is None or full_noise is None:
+            raise ValueError('Anima CFG partition pairs require the same full input and noise canvas')
+        expanded_noisy, expanded_noise = full_inputs if full_inputs is not None else (expand(full_noisy), expand(full_noise))
+        partition = dict(partition_box=partition_box, partition_full_latents=expanded_noisy,
+                         partition_full_noise=expanded_noise)
     from core.models.anima.vae_alignment import noise_kwargs
     precision = torch.autocast(device_type=trainer.device.type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     with precision:
         result = trainer.transformer(
-            **noise_kwargs(trainer.transformer_original, torch.cat((noise, noise[selected]))),
-            x=torch.cat((noisy, noisy[selected])), timesteps=torch.cat((sigma, sigma[selected])),
-            context=conditions(context, blank), padding_mask=torch.cat((padding, padding[selected])),
-            target_input_ids=conditions(auxiliary['t5_input_ids'], blank_aux['t5_input_ids']),
-            target_attention_mask=conditions(auxiliary['t5_attn_mask'], blank_aux['t5_attn_mask']),
-            source_attention_mask=conditions(auxiliary['source_mask'], blank_aux['source_mask']))
+            **{key: expand(value) for key, value in noise_kwargs(trainer.transformer_original, noise).items()}, **partition,
+            x=expand(noisy), timesteps=expand(sigma), context=pairing.context, padding_mask=expand(padding),
+            target_input_ids=pairing.auxiliary['t5_input_ids'],
+            target_attention_mask=pairing.auxiliary['t5_attn_mask'],
+            source_attention_mask=pairing.auxiliary['source_mask'])
     if result.ndim == 5:
         result = result.squeeze(2)
     primary, other = result[:batch], result[batch:]
@@ -269,22 +431,88 @@ def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dr
     return primary, (selected, conditional, unconditional)
 
 
-def paired_loss(trainer, prediction, target, pair):
+def paired_flow_losses(prediction, target, pair, null_rate, *, primary_losses=None, dropped=None):
+    indices, conditional, unconditional = pair
+    per_image = ((prediction.float() - target.float()).square().flatten(1).mean(1)
+                 if primary_losses is None else primary_losses)
+    selected_target = target[indices].float()
+    if dropped is None:
+        cond_loss = (conditional.float() - selected_target).square().flatten(1).mean(1)
+        null_loss = (unconditional.float() - selected_target).square().flatten(1).mean(1)
+    else:
+        mask = dropped.to(device=prediction.device, dtype=torch.bool)[indices]
+        view = mask.reshape(len(indices), *([1] * (prediction.ndim - 1)))
+        counterpart = torch.where(view, conditional, unconditional)
+        other_loss = (counterpart.float() - selected_target).square().flatten(1).mean(1)
+        cond_loss = torch.where(mask, other_loss, per_image[indices])
+        null_loss = torch.where(mask, per_image[indices], other_loss)
+    paired = (1 - null_rate) * cond_loss + null_rate * null_loss
+    return per_image.scatter(0, indices, paired)
+
+
+def log_pairs(trainer, count, cap, displacement):
+    if hasattr(trainer, 'log_extra_metric'):
+        config = trainer._anima_experiments.config
+        defer = getattr(trainer, 'defer_extra_metric', None)
+        emit = defer if callable(defer) else lambda name, value: trainer.log_extra_metric(name, float(value))
+        trainer.log_extra_metric('anima_cfg_pair_count', count)
+        emit('anima_cfg_cap_loss', cap.detach())
+        emit('anima_cfg_penalty_loss', cap.detach() * config['anima_cfg_penalty_weight'])
+        trainer.log_extra_metric('anima_cfg_rms_limit', config['anima_cfg_penalty_max_rms'])
+        if count:
+            emit('anima_cfg_extra_rms_mean', displacement.detach().mean())
+            emit('anima_cfg_extra_rms_max', displacement.detach().max())
+
+
+def paired_loss(trainer, prediction, target, pair, *, primary_losses=None, dropped=None):
     runtime = trainer._anima_experiments;config = runtime.config
     indices, conditional, unconditional = pair
-    per_image = (prediction.float() - target.float()).square().flatten(1).mean(1)
-    p_null = runtime.null_rate
-    selected_target = target[indices].float()
-    paired = ((1 - p_null) * (conditional.float() - selected_target).square().flatten(1).mean(1)
-              + p_null * (unconditional.float() - selected_target).square().flatten(1).mean(1))
-    flow = per_image.scatter(0, indices, paired).mean()
+    flow = paired_flow_losses(prediction, target, pair, runtime.null_rate,
+                              primary_losses=primary_losses, dropped=dropped).mean()
     cap, displacement = penalty(conditional, unconditional, probability=config['anima_cfg_pair_probability'],
         full_batch=len(target), scale=config['anima_cfg_reference_scale'], step=config['anima_cfg_reference_step'],
         maximum=config['anima_cfg_penalty_max_rms'])
-    if hasattr(trainer, 'log_extra_metric'):
-        trainer.log_extra_metric('anima_cfg_pair_count', len(indices))
-        trainer.log_extra_metric('anima_cfg_cap_loss', float(cap.detach()))
-        if len(indices):
-            trainer.log_extra_metric('anima_cfg_extra_rms_mean', float(displacement.detach().mean()))
-            trainer.log_extra_metric('anima_cfg_extra_rms_max', float(displacement.detach().max()))
+    log_pairs(trainer, len(indices), cap, displacement)
     return flow + config['anima_cfg_penalty_weight'] * cap
+
+
+class PartitionPenalty:
+    """Replay the gradient of one canvas RMS while releasing each region graph."""
+    def __init__(self, trainer, pairing, batch):
+        self.trainer, self.pairing, self.batch = trainer, pairing, batch
+        self.config = trainer._anima_experiments.config
+        self.mean_square = pairing.context.new_zeros(len(pairing.indices), dtype=torch.float32)
+        self.coverage = 0.
+
+    @torch.no_grad()
+    def observe(self, conditional, unconditional, fraction):
+        if len(conditional):
+            delta = conditional.float() - unconditional.float()
+            self.mean_square.add_(fraction * delta.square().flatten(1).mean(1))
+        self.coverage += fraction
+
+    @torch.no_grad()
+    def finalize(self):
+        if not math.isclose(self.coverage, 1., rel_tol=0, abs_tol=1e-6):
+            raise ValueError('Anima CFG penalty survey must cover each supervised core exactly once')
+        rms = self.mean_square.sqrt()
+        multiplier = abs(self.config['anima_cfg_reference_step']) * (self.config['anima_cfg_reference_scale'] - 1)
+        displacement = multiplier * rms
+        alpha = multiplier / self.config['anima_cfg_penalty_max_rms']
+        excess = (alpha * rms - 1).relu()
+        divisor = self.config['anima_cfg_pair_probability'] * self.batch
+        self.cap = excess.square().sum() / divisor
+        self.coefficient = alpha * excess / rms.clamp_min(torch.finfo(torch.float32).tiny) / divisor
+        finite, active = torch.stack((torch.isfinite(self.mean_square).all() & torch.isfinite(self.cap)
+                                     & torch.isfinite(self.coefficient).all(), (excess > 0).any())).tolist()
+        if not finite:
+            raise FloatingPointError('Non-finite Anima CFG full-canvas penalty')
+        self.active = active
+        log_pairs(self.trainer, len(rms), self.cap, displacement)
+
+    def region_loss(self, conditional, unconditional, fraction):
+        delta = conditional.float() - unconditional.float()
+        local = delta.square().flatten(1).mean(1) if len(delta) else delta.flatten(1).sum(1)
+        surrogate = fraction * (self.coefficient * local).sum()
+        # Match the measured value and its full-canvas derivative, not tilewise RMS.
+        return surrogate + (fraction * self.cap - surrogate.detach())

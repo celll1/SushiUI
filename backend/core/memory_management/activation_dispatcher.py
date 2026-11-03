@@ -337,6 +337,7 @@ class ActivationDispatcher:
         residual_frac: float = 0.85,
         threshold_bytes: int = 4 * 1024 * 1024,
         use_cross_bucket_fit: bool = True,
+        cold_extra_gb: float = 0.,
     ):
         """
         Args:
@@ -360,6 +361,7 @@ class ActivationDispatcher:
         self.residual_frac = residual_frac
         self.threshold_bytes = threshold_bytes
         self.use_cross_bucket_fit = bool(use_cross_bucket_fit)
+        self.cold_extra_gb = float(cold_extra_gb)
         # (lh, lw, lt, bs) -> measured base (non-offloaded) activation in GB. PRIMARY
         # predictor: exact per-bucket measurement (cannot run away globally).
         # `lt` (latent temporal extent, 1 for image archs) is part of the key because
@@ -450,7 +452,7 @@ class ActivationDispatcher:
         if cached is not None:
             return cached
         if not self.use_cross_bucket_fit:
-            return bs * self.seed_coef * self._volume(lh, lw, lt)
+            return self.cold_extra_gb + bs * self.seed_coef * self._volume(lh, lw, lt)
         a, b = self._fit_2term(self._samples, self.seed_coef)
         return bs * (a + b * self._volume(lh, lw, lt))
 
@@ -467,7 +469,8 @@ class ActivationDispatcher:
         if cached is not None:
             return cached
         if not self.use_cross_bucket_fit:
-            return self.base_act(lh, lw, bs, lt) * max(0.0, 1.0 - self.residual_frac)
+            reserve = self.cold_extra_gb if self._bucket(lh, lw, bs, lt) not in self._act_cache else 0.
+            return max(0., self.base_act(lh, lw, bs, lt) - reserve) * max(0.0, 1.0 - self.residual_frac)
         if len(self._offload_samples) < 2:
             return self.base_act(lh, lw, bs, lt) * max(0.0, 1.0 - self.residual_frac)
         # Seed slope 0: until the samples have volume spread, the fit degenerates to

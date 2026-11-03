@@ -40508,7 +40508,7 @@ components:
         anima_cfg_penalty_enabled:
           type: boolean
           default: false
-          description: Teacher-free paired caption/empty-caption training across all timesteps. Both branches receive gradients; weight zero retains paired flow-loss controls.
+          description: Teacher-free paired caption/empty-caption training across all timesteps. Both branches receive gradients; weight zero retains paired flow-loss controls. Supports Anima partition training with one image-level selection and core-weighted full-canvas RMS; a detached survey and gradient replay avoid retaining all partition graphs. Requires delayed ordinary optimizer updates.
         anima_cfg_penalty_weight:
           type: number
           minimum: 0
@@ -40543,7 +40543,7 @@ components:
           type: string
           enum: [off, mismatch, aligned]
           default: 'off'
-          description: 'off: ordinary flow. mismatch: mix at s but label sigma. aligned: mix and label at s. s=sigma-r*sigma*(1-sigma), r uniform in [0,a). Endpoints preserved; no ds/dsigma multiplier.'
+          description: 'off: ordinary flow. mismatch: mix at s but label sigma. aligned: mix and label at s. s=sigma-r*sigma*(1-sigma), r uniform in [0,a). Endpoints preserved; no ds/dsigma multiplier. Partition training draws once per full image and shares the same mixed canvas, noise and time label across all regions and CFG branches.'
         anima_input_jitter_strength:
           type: number
           minimum: 0

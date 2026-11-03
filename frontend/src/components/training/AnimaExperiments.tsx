@@ -61,7 +61,8 @@ export default function AnimaExperiments({ params, defaults, available, onChange
       </div>
       <p className="text-xs text-gray-500">All timesteps; no sigma filtering. Expected DiT work is roughly 1+q,
         before batching/swap effects. Both branches receive gradients. Frozen TE, full deterministic path and ordinary
-        delayed optimizer updates required; Block Swap/fused backward and auxiliary losses are unsupported.</p>
+        delayed optimizer updates required; Block Swap/fused backward and auxiliary losses are unsupported.
+        Partition training is supported: full-canvas RMS uses an extra survey forward and region gradient replay.</p>
       <label className="block text-xs text-gray-300">Input jitter comparison
         <select value={String(value("anima_input_jitter_mode") ?? "")} disabled={!defaults}
           onChange={event => update("anima_input_jitter_mode", event.target.value)} className="block w-full bg-gray-800 p-1">
@@ -72,7 +73,8 @@ export default function AnimaExperiments({ params, defaults, available, onChange
       </label>
       {numeric("anima_input_jitter_strength", "Jitter amplitude a (0 ≤ a &lt; 1; 0 preserves ordinary path)", 0, 1)}
       <p className="text-xs text-gray-500">s = sigma − r sigma (1−sigma), r uniform in [0,a). Endpoints are preserved.
-        B is an intentional mismatched objective, not standard flow matching. Lower training loss does not establish better generation.</p>
+        All partitions and CFG branches share each image’s jitter. B is an intentional mismatched objective,
+        not standard flow matching. Lower training loss does not establish better generation.</p>
     </section>
   );
 }

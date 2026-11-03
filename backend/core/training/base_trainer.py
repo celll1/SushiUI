@@ -102,6 +102,7 @@ from core.training.checkpoint_space import (
 from api.param_defaults import LR_RETARGET_DEFAULTS
 from api.param_defaults import TRAINING_DEFAULTS as _TRAINING_DEFAULTS
 from api.param_defaults import validate_reconstruction_loss_weight
+from .anima_experiments import experiment_batch
 
 DEFAULT_MAX_OPTIMIZER_SAVES_TO_KEEP = _TRAINING_DEFAULTS["max_optimizer_saves_to_keep"]
 
@@ -11656,6 +11657,7 @@ class BaseTrainer(ABC):
             denominator = text_denominator if text_denominator is not None else eff_bs
             l, p, r = self._execute_forward_backward(
                 mnt_latents=leaves["mnt_latents"],
+                anima_draw_rows=(lo, hi),
                 mnt_noise=(b["mnt_noise"][lo:hi] if b.get("mnt_noise") is not None else None),
                 guidance_draw=(
                     b["guidance_draw"][lo:hi]
@@ -11709,6 +11711,7 @@ class BaseTrainer(ABC):
             recon_acc / report_denominator,
         )
 
+    @experiment_batch
     def _forward_backward_with_oom_recovery(
         self,
         mnt_latents: torch.Tensor,
@@ -11830,6 +11833,11 @@ class BaseTrainer(ABC):
                     latent_h=int(lens_latent_shape[0]),
                     latent_w=int(lens_latent_shape[1]),
                 )
+        if getattr(self, 'is_anima', False):
+            self._anima_activation_conditioning_shape = dict(
+                embeddings=list(mnt_text_embeddings.shape[1:]),
+                aux={key:list(value.shape[1:]) for key,value in (mnt_attention_mask or {}).items()
+                     if isinstance(value, torch.Tensor)})
         if sensenova_text_batch is None:
             _disp_cm, _disp_info = self._activation_dispatch_begin(_dispatch_latents)
         else:
@@ -12075,7 +12083,9 @@ class BaseTrainer(ABC):
                 residual_frac=self.activation_dispatch_residual_frac,
                 threshold_bytes=self.activation_dispatch_threshold_mb * 1024 * 1024,
                 use_cross_bucket_fit=(family != "qwen_image_21" and not
-                                      (workload is not None and workload.sequential)),
+                                      (workload is not None and workload.sequential)
+                                      and getattr(workload, 'use_cross_bucket_fit', True)),
+                cold_extra_gb=getattr(workload, 'cold_extra_bytes', 0) / 1024**3,
             )
             dispatchers[key] = disp
         # Preserve the historical public/internal handle for callers which inspect
@@ -12098,6 +12108,9 @@ class BaseTrainer(ABC):
         device = torch.device(self.device)
         if not self.activation_dispatch_enable or device.type != "cuda" or not torch.cuda.is_available():
             return None, None
+        experiments = getattr(self, '_anima_experiments', None)
+        if experiments is not None:
+            experiments.prepare_reference_cache(self, device)
         workload = None
         hook = getattr(getattr(self, 'arch', None), 'activation_dispatch_workload', None)
         if sensenova_text_batch is None and callable(hook):
@@ -12129,9 +12142,32 @@ class BaseTrainer(ABC):
             headroom_gb -= pending_gradient_bytes(self) / GB
 
         disp = self._activation_dispatcher_for_family(family, total_gb, workload)
+        reserve_allocator = workload is not None and (
+            workload.sequential or not getattr(workload, 'use_cross_bucket_fit', True))
+        allocator_slack = (getattr(self, '_actdispatch_allocator_slack', {}).get(
+                               family, self.activation_dispatch_margin_gb)
+                           if reserve_allocator else 0.)
+        predicted = disp.base_act(lh, lw, bs, lt=lt)
+        # A tight fast path needs contiguous allocator capacity, not just live bytes.
+        if (reserve_allocator and predicted <= headroom_gb < predicted + allocator_slack
+                and reserved_gb > resident_gb):
+            torch.cuda.empty_cache()
+            free_gb = torch.cuda.mem_get_info(device)[0] / GB
+            reserved_gb = torch.cuda.memory_reserved(device) / GB
+            headroom_gb = free_gb + reserved_gb - resident_gb - self.activation_dispatch_margin_gb
         # Driver/context allocations and other clients also consume dedicated VRAM.
         allocator_budget_gb = min(total_gb - 1.0,
                                   free_gb + reserved_gb - self.activation_dispatch_margin_gb)
+        if reserved_gb > allocator_budget_gb:
+            torch.cuda.empty_cache()
+            free_gb = torch.cuda.mem_get_info(device)[0] / GB
+            reserved_gb = torch.cuda.memory_reserved(device) / GB
+            headroom_gb = free_gb + reserved_gb - resident_gb - self.activation_dispatch_margin_gb
+            if getattr(self, "is_ming_image_01", False):
+                headroom_gb -= pending_gradient_bytes(self) / GB
+            allocator_budget_gb = min(total_gb - 1.0,
+                                      free_gb + reserved_gb - self.activation_dispatch_margin_gb)
+        headroom_gb -= allocator_slack
         frac = min(0.985, allocator_budget_gb / total_gb)
         if frac <= 0:
             raise RuntimeError("No dedicated CUDA memory remains for the activation allocator cap")
@@ -12140,8 +12176,6 @@ class BaseTrainer(ABC):
             try:
                 # PyTorch rejects an unindexed torch.device("cuda") here.
                 torch.cuda.set_per_process_memory_fraction(frac, device.index)
-                if reserved_gb > frac * total_gb:
-                    torch.cuda.empty_cache()
                 if not getattr(self, "_actdispatch_allocator_capped", False):
                     print(f"{self.log_prefix} [ActDispatch] enabled (total~{total_gb:.1f}GB, "
                           f"resident~{resident_gb:.1f}GB, headroom~{headroom_gb:.1f}GB, "
@@ -12266,7 +12300,7 @@ class BaseTrainer(ABC):
                     step_threshold, lt, family,
                     workload.registry_key(family) if workload is not None else family,
                     family != 'qwen_image_21' and not (workload is not None and workload.sequential),
-                    _act_pred_gb]
+                    _act_pred_gb, reserved_gb if reserve_allocator else None]
 
     def _activation_dispatch_end(self, cm, info) -> None:
         """Exit the offload context and self-calibrate from the measured peak."""
@@ -12286,6 +12320,12 @@ class BaseTrainer(ABC):
             return
         try:
             peak_gb = torch.cuda.max_memory_allocated(self.device) / (1024 ** 3)
+            if len(info) > 13 and info[13] is not None:
+                peak_reserved = torch.cuda.max_memory_reserved(self.device) / (1024 ** 3)
+                slack = max(0., peak_reserved - max(peak_gb, info[13]))
+                reserves = getattr(self, '_actdispatch_allocator_slack', {})
+                reserves[family] = max(reserves.get(family, 0.), float(math.ceil(slack)))
+                self._actdispatch_allocator_slack = reserves
             if getattr(self, "_actdispatch_oom", False):
                 # This step raised OOM under the cap -> its true activation exceeds
                 # the headroom (the measured peak is only the capped lower bound).
@@ -12536,6 +12576,7 @@ class BaseTrainer(ABC):
         loss_scale: float = 1.0,
         mnt_noise: Optional[torch.Tensor] = None,
         guidance_draw: Optional[torch.Tensor] = None,
+        anima_draw_rows: Optional[Tuple[int, int]] = None,
     ) -> Tuple[float, float, float]:
         """
         Execute forward pass (train_step_xxx) and backward pass for a batch.
@@ -12550,6 +12591,9 @@ class BaseTrainer(ABC):
         The returned loss VALUE stays unscaled (per-chunk mean) for reporting.
         """
         self._active_mnt_noise = mnt_noise
+        experiments = getattr(self, '_anima_experiments', None)
+        if experiments is not None:
+            experiments._draw_rows = anima_draw_rows
         self._pending_concept_sample_loss = None
         self._guidance_draw = guidance_draw
         self._begin_repa_profile_call(mnt_repa_pixels)
@@ -16983,7 +17027,9 @@ class BaseTrainer(ABC):
         if self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']):
             self._caption_null_per_mnt = True
         if self._caption_null_per_mnt and not text_encoder_trainable:
-            self._cfg_null_blank_encoding=self._encode_cfg_null_on_gpu()
+            self._cfg_null_blank_encoding = (self._guidance_null_encoding
+                if self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled'])
+                else self._encode_cfg_null_on_gpu())
         if _cfg_null_rate:
             if (self.arch.cfg_null_stage == "caption" and multi_noise_timesteps > 1
                     and not self._caption_null_per_mnt
@@ -23440,6 +23486,9 @@ class BaseTrainer(ABC):
         Rows belong to a run/resume/step. Normal batches use the single metadata
         worker; force_flush waits for older writes before committing this buffer.
         """
+        experiments = getattr(self, '_anima_experiments', None)
+        if experiments is not None:
+            experiments.log_projection_metrics(self)
         self._feed_lr_trigger_signals(step, loss, grad_norm)
 
         # Buffer the metrics (merge if same step already exists in buffer)

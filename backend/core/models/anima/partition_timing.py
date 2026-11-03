@@ -10,6 +10,7 @@ from .partition_training import config_value
 class AnimaPartitionTiming:
     def __init__(self, trainer, clean):
         self.trainer, self.device = trainer, clean.device
+        self.batch_size = int(clean.shape[0])
         self.enabled = bool(config_value(trainer.config, "profile"))
         self.cuda_timing = self.enabled and self.device.type == "cuda"
         self.elapsed = {"forward": 0., "backward": 0.}
@@ -32,7 +33,7 @@ class AnimaPartitionTiming:
         if emit is None:
             return
         values = dict(wall_ms=(time.perf_counter()-self.start)*1000.,
-            count=len(plan.regions), largest_tokens=plan.largest_input_tokens,
+            count=len(plan.regions), batch_size=self.batch_size, largest_tokens=plan.largest_input_tokens,
             total_input_tokens=sum(r.input.tokens for r in plan.regions),
             checkpoint_blocks=checkpoint_blocks)
         if groups is not None:

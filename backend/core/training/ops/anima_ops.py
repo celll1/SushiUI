@@ -440,7 +440,6 @@ def train_step(
 
     # Flow-matching forward: x_t = (1 - sigma) * x_0 + sigma * noise
     sigma_view = timesteps.view(-1, *([1] * (latents.dim() - 1))).to(latents.dtype)
-    noisy_latents = (1.0 - sigma_view) * latents + sigma_view * noise
     if experiment is not None:
         from core.training.anima_experiments import jitter_inputs
         mode = experiment.config['anima_input_jitter_mode']
@@ -448,6 +447,8 @@ def train_step(
         draws = experiment.draw('jitter', batch_size) if mode != 'off' and strength > 0 else None
         noisy_latents, timesteps, sigma_view = jitter_inputs(
             latents, noise, timesteps, mode=mode, strength=strength, draws=draws)
+    else:
+        noisy_latents = (1.0 - sigma_view) * latents + sigma_view * noise
 
     # Anima DiT requires a singleton temporal dim: [B, C, H, W] -> [B, C, 1, H, W].
     noisy_latents_5d = noisy_latents.unsqueeze(2)
@@ -590,7 +591,8 @@ def train_step(
     mse_loss = loss_per_sample.mean()
     if pair_result is not None:
         from core.training.anima_experiments import paired_loss
-        mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result)
+        mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result,
+                               primary_losses=loss_per_sample, dropped=cfg_drop_mask)
     if guidance_plan is not None:
         guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)
         if guided_loss is not None:
@@ -681,6 +683,7 @@ def train_step(
                 'actual_velocity': target[0:1].detach().cpu(),
                 'predicted_latent': pred_x0[0:1].detach().cpu(),
                 'timestep': timestep_value,
+                'physical_input_sigma': float(sigma_view[0].flatten()[0]),
                 'loss': loss_per_sample[0].item(),
                 'loss_batch_mean': loss.item(),
                 'recon_loss': F.mse_loss(pred_x0[0:1].detach().float(), latents[0:1].float()).item(),

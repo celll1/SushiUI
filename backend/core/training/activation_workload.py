@@ -10,6 +10,8 @@ class ActivationWorkload:
     batch: int
     scope: str
     sequential: bool = False
+    cold_extra_bytes: int = 0
+    use_cross_bucket_fit: bool = True
 
     def __post_init__(self):
         if any(type(value) is not int or value < 1 for value in
@@ -17,6 +19,10 @@ class ActivationWorkload:
             raise ValueError('Activation workload dimensions must be positive integers')
         if not self.scope:
             raise ValueError('Activation workload requires an execution scope')
+        if type(self.cold_extra_bytes) is not int or self.cold_extra_bytes < 0:
+            raise ValueError('Activation cold-start reserve must be nonnegative bytes')
+        if type(self.use_cross_bucket_fit) is not bool:
+            raise ValueError('Activation cross-bucket fit flag must be boolean')
 
     def registry_key(self, family):
         return family, self.scope

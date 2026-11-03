@@ -389,6 +389,12 @@ cannot be renamed into resumable bundles. See
 The opt-in `anima_mlp_constraint_*`, `anima_cfg_penalty_*` and
 `anima_input_jitter_*` settings default off. They require an immutable starting
 checkpoint and persist their objective/reference identity across resume.
+CFG pairing and input jitter support native Anima partition training, including
+Hybrid U-Net/CNN and global summaries. Pair selection and input mixing are shared
+across all regions; the CFG cap uses full-canvas RMS. Shared inputs use one direct
+full-canvas objective; distinct inputs use a detached survey and region gradient
+replay before one delayed optimizer update. Admission uses the actual paired rows,
+and retries reuse the same private pair/jitter draws.
 See [Anima Full FT experiments](../../../docs/guides/ANIMA_FULLFT_EXPERIMENTS.md)
 for the formulas, paired-flow controls, supported optimizer paths and unverified
 quality/GPU gates. These are independent training comparisons, not inference CFG

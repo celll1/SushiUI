@@ -111,7 +111,14 @@ def activation_workload(trainer, clean):
     from core.training.activation_workload import ActivationWorkload
     model = getattr(trainer.transformer, 'module', trainer.transformer)
     count = region_count(trainer, clean)
+    paired = bool(trainer.config.get('anima_cfg_penalty_enabled', TRAINING_DEFAULTS['anima_cfg_penalty_enabled']))
+    experiment = getattr(trainer, '_anima_experiments', None)
+    pairs = (int((experiment.peek_draw('pair', len(clean)) < experiment.config['anima_cfg_pair_probability']).sum())
+             if paired and experiment is not None else len(clean) if paired else 0)
     height, width = clean.shape[-2:]
+    # Small full-frame buckets still allocate the complete trainable gradient set.
+    cold_extra_bytes = (sum(p.numel() * p.element_size() for p in model.parameters()
+                            if p.requires_grad and p.grad is None) if count == 1 else 0)
     signature = dict(architecture='anima', topology=getattr(model, '_residual_unet_spec', None),
         block_operators=getattr(model, '_block_operators', None),
         width=getattr(model, 'model_channels', None), dtype=str(clean.dtype),
@@ -121,19 +128,27 @@ def activation_workload(trainer, clean):
         checkpoint_count=trainer.config.get('dit_partition_gradient_checkpointing_blocks' if count > 1
                                              else 'dit_gradient_checkpointing_blocks'),
         checkpoint_policy=trainer.config.get('dit_gradient_checkpointing_policy'),
+        conditioning=getattr(trainer, '_anima_activation_conditioning_shape', None),
         regions=count)
+    if paired:
+        signature['cfg_pairs'] = pairs
     if count > 1:
         plan = training_plan(trainer, clean)
         from core.training.partition import group_partition_inputs, can_share_partition_inputs
         groups = group_partition_inputs(plan.regions, share=can_share_partition_inputs(model, trainer.config))
         # Later forwards retain parameter gradients after the first input group.
         signature['input_groups'] = len(groups)
+        signature['input_shapes'] = [[group.input.height, group.input.width] for group in groups]
+        if len(groups) > 1:
+            cold_extra_bytes = sum(p.numel() * p.element_size() for p in model.parameters()
+                                   if p.requires_grad and p.grad is None)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
         height, width = 2*largest.height, 2*largest.width
     digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
-    return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]),
-        'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1)
+    return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]) + pairs,
+        'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1,
+        cold_extra_bytes=cold_extra_bytes, use_cross_bucket_fit=False)
 
 
 def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
@@ -143,6 +158,13 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     if not math.isfinite(backward_scale) or backward_scale < 0:
         raise ValueError("Anima partition backward scale must be finite and nonnegative")
     validate_training_options(trainer.config)
+    experiment = getattr(trainer, '_anima_experiments', None)
+    if experiment is not None:
+        experiment.ensure_started(trainer)
+    paired = experiment is not None and experiment.config['anima_cfg_penalty_enabled']
+    if paired and (getattr(trainer, 'use_fused_backward', False)
+                   or getattr(trainer, 'fused_optimizer_groups', None) is not None):
+        raise ValueError('Anima CFG partition pairs require delayed ordinary optimizer updates')
     clean = clean.to(device=trainer.device, dtype=trainer.training_dtype, non_blocking=True)
     noise, sigma = noise.to(clean), sigma.to(clean)
     if noise.shape != clean.shape or sigma.shape != (clean.shape[0],):
@@ -157,7 +179,14 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     aux = {name: anima_aux[name].to(device=clean.device, non_blocking=True)
            for name in ("source_mask", "t5_input_ids", "t5_attn_mask")}
     sigma_view = sigma[:, None, None, None]
-    noisy, target = (1 - sigma_view) * clean + sigma_view * noise, noise - clean
+    target = noise - clean
+    if experiment is not None:
+        from core.training.anima_experiments import jitter_inputs
+        mode, strength = experiment.config['anima_input_jitter_mode'], experiment.config['anima_input_jitter_strength']
+        draws = experiment.draw('jitter', len(clean)) if mode != 'off' and strength > 0 else None
+        noisy, sigma, sigma_view = jitter_inputs(clean, noise, sigma, mode=mode, strength=strength, draws=draws)
+    else:
+        noisy = (1 - sigma_view) * clean + sigma_view * noise
     model = getattr(trainer.transformer, "module", trainer.transformer)
     from .vae_alignment import noise_kwargs
     from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
@@ -165,9 +194,36 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     prediction_kwargs = {'return_clean_prediction':True} if clean_head else {}
     if clean_head:
         target = clean
+    pairing = cap = survey_pairing = None
+    full_inputs = survey_inputs = None
+    survey_noisy = survey_noise = survey_sigma = None
+    penalty_weight = 0.
+    from core.training.partition import group_partition_inputs, can_share_partition_inputs
+    shared_input = len(group_partition_inputs(plan.regions, share=can_share_partition_inputs(model, trainer.config))) == 1
+    if paired:
+        from core.training.anima_experiments import prepare_pairs, paired_forward, paired_flow_losses, paired_loss, PartitionPenalty
+        pairing = prepare_pairs(trainer, prompt_embeds, aux, cfg_drop_mask)
+        cap = None if shared_input else PartitionPenalty(trainer, pairing, len(clean))
+        penalty_weight = experiment.config['anima_cfg_penalty_weight']
+        full_inputs = (pairing.expand(noisy.unsqueeze(2)), pairing.expand(noise.unsqueeze(2)))
+        if penalty_weight > 0 and len(pairing.indices) and not shared_input:
+            with torch.no_grad():
+                survey_pairing = pairing.selected_rows(len(clean))
+                survey_noisy, survey_noise, survey_sigma = noisy[pairing.indices], noise[pairing.indices], sigma[pairing.indices]
+                survey_inputs = (survey_pairing.expand(survey_noisy.unsqueeze(2)),
+                                 survey_pairing.expand(survey_noise.unsqueeze(2)))
+
+    def forward_pairs(group, *, survey=False):
+        canvas, exposure, labels, conditions, expanded = ((survey_noisy, survey_noise, survey_sigma, survey_pairing, survey_inputs)
+            if survey else (noisy, noise, sigma, pairing, full_inputs))
+        local = crop(canvas, group.input)
+        return paired_forward(trainer, local.unsqueeze(2), labels, prompt_embeds, aux,
+            crop(exposure, group.input), local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
+            cfg_drop_mask, pairing=conditions, partition_box=group.input,
+            full_noisy=canvas.unsqueeze(2), full_noise=exposure.unsqueeze(2), full_inputs=expanded)
     from .checkpointing import partition_scope
     crop = lambda value, box: value[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right]
-    shared_graph = any(value.grad_fn is not None for value in (clean, prompt_embeds, noise))
+    shared_graph = any(value.grad_fn is not None for value in (clean, prompt_embeds, noise, noisy))
     totals = clean.new_zeros(3, dtype=torch.float32)
     pred_items = clean.new_zeros(clean.shape[0], dtype=torch.float32)
     loss_items = torch.zeros_like(pred_items)
@@ -192,6 +248,19 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         groups.append(selected_group)
     with partition_scope(model, trainer.config):
         checkpoint_blocks = sum(block.gradient_checkpoint_mode != "none" for block in model.blocks) if model.training else 0
+        if cap is not None and penalty_weight > 0 and not shared_input:
+            for group in groups:
+                if len(pairing.indices):
+                    with torch.no_grad(), timing.measure('forward'):
+                        _, (_, conditional, unconditional) = forward_pairs(group, survey=True)
+                    for _, region in group.members:
+                        cap.observe(crop(conditional, region.core_in_input), crop(unconditional, region.core_in_input),
+                                    region.core.tokens / plan.full_tokens)
+                    del conditional, unconditional
+                else:
+                    cap.coverage += sum(region.core.tokens for _, region in group.members) / plan.full_tokens
+            cap.finalize()
+            del survey_inputs, survey_noisy, survey_noise, survey_sigma, survey_pairing
         # Guidance-target teacher over every region first, so the extrapolation
         # cap measures the whole image and the per-region mixtures add up to the
         # full-image objective.
@@ -233,27 +302,40 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             context = (torch.autocast(device_type=clean.device.type, dtype=trainer.training_dtype)
                        if trainer.mixed_precision else nullcontext())
             with timing.measure("forward"), context:
-                prediction = trainer.transformer(
-                    x=local.unsqueeze(2), timesteps=sigma, context=prompt_embeds,
-                    padding_mask=local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
-                    target_input_ids=aux["t5_input_ids"], target_attention_mask=aux["t5_attn_mask"],
-                    source_attention_mask=aux["source_mask"], partition_box=group.input,
-                    partition_full_latents=noisy.unsqueeze(2), partition_full_noise=noise.unsqueeze(2),
-                    **prediction_kwargs,
-                    **noise_kwargs(model, crop(noise, group.input)))
+                if pairing is not None:
+                    prediction, pair = forward_pairs(group)
+                    prediction = prediction.unsqueeze(2)
+                else:
+                    prediction = trainer.transformer(
+                        x=local.unsqueeze(2), timesteps=sigma, context=prompt_embeds,
+                        padding_mask=local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
+                        target_input_ids=aux["t5_input_ids"], target_attention_mask=aux["t5_attn_mask"],
+                        source_attention_mask=aux["source_mask"], partition_box=group.input,
+                        partition_full_latents=noisy.unsqueeze(2), partition_full_noise=noise.unsqueeze(2),
+                        **prediction_kwargs,
+                        **noise_kwargs(model, crop(noise, group.input)))
             if prediction.ndim != 5 or prediction.shape[2] != 1:
                 raise ValueError("Anima partition prediction must be a singleton image frame")
             local_prediction = prediction.squeeze(2)
             group_loss = None
             for _, region in group.members:
                 prediction = crop(local_prediction, region.core_in_input)
+                if pairing is not None and shared_input:
+                    prediction = prediction.detach()
                 expected = crop(target, region.core)
                 if prediction.shape != expected.shape:
                     raise ValueError("Anima partition prediction disagrees with its supervised core")
                 if stitched is not None:
                     box = region.core
                     stitched[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = prediction[:1].detach().float().cpu()
-                if uncond is None:
+                if pairing is not None:
+                    selected, conditional, unconditional = pair
+                    if shared_input:
+                        conditional, unconditional = conditional.detach(), unconditional.detach()
+                    core_pair = (selected, crop(conditional, region.core_in_input), crop(unconditional, region.core_in_input))
+                    per_item = paired_flow_losses(prediction, expected, core_pair, experiment.null_rate,
+                                                  dropped=pairing.dropped)
+                elif uncond is None:
                     per_item = (prediction.float() - expected.float()).square().mean((1, 2, 3))
                 else:
                     per_item, normal, guided = _guidance.objective(
@@ -268,6 +350,11 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 combined = (1 - weight) * per_item + weight * recon_items
                 fraction = region.core.tokens / plan.full_tokens
                 region_loss = combined.mean() * fraction
+                if cap is not None:
+                    if penalty_weight == 0:
+                        cap.observe(core_pair[1], core_pair[2], fraction)
+                    elif cap.active:
+                        region_loss = region_loss + penalty_weight * cap.region_loss(core_pair[1], core_pair[2], fraction)
                 aux_loss = None
                 if region is selected_region:
                     box = region.core_in_input
@@ -288,6 +375,10 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 pred_items += fraction * per_item.detach()
                 loss_items += fraction * combined.detach()
                 del prediction, expected, per_item, combined, recon_items, region_loss, aux_loss
+            if pairing is not None and shared_input:
+                # A shared input spans the entire canvas; differentiate its loss once.
+                group_loss = paired_loss(trainer, local_prediction, target, pair, dropped=pairing.dropped)
+                totals[0] = group_loss.detach()
             scaled = group_loss * backward_scale
             retain = shared_graph and index + 1 < len(groups)
             with timing.measure("backward"):
@@ -296,6 +387,10 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 else:
                     scaled.backward(retain_graph=retain)
             del local_prediction, group_loss, scaled
+            if pairing is not None:
+                del pair, core_pair, conditional, unconditional
+        if cap is not None and penalty_weight == 0:
+            cap.finalize()
     timing.finish(plan, checkpoint_blocks, groups=groups)
     if uncond is not None:
         normal, guided = guidance_totals.tolist()
@@ -306,7 +401,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         trainer._pending_concept_sample_loss = loss_items
     if stitched is not None:
         first_noisy = noisy[:1].detach().float().cpu()
-        recovered = stitched if clean_head else first_noisy - float(sigma[0]) * stitched
+        recovered = stitched if clean_head else first_noisy - float(sigma_view[0].flatten()[0]) * stitched
         if clean_head:
             stitched = velocity_from_clean(recovered,first_noisy,sigma[:1].float().cpu(),diagnostic=True)
         if capture:
@@ -326,6 +421,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 loss_batch_mean=float(totals[0]), recon_loss=float((recovered-first_clean).square().mean()),
                 recon_loss_batch_mean=float(debug_recon), batch_size=int(clean.shape[0]),
                 scheduler_type="FlowMatching", model_type="anima", partition_count=len(plan.regions),
+                physical_input_sigma=float(sigma_view[0].flatten()[0]),
                 prediction_target='sample' if clean_head else 'velocity',
                 partition_grid_size=[clean.shape[-1], clean.shape[-2]],
                 partition_regions=[dict(top=2*r.core.top, left=2*r.core.left,

@@ -85,6 +85,10 @@ def test_per_parameter_projection_runs_inside_fp32_before_stochastic_writeback(f
         attach_stochastic_rounding(opt);opt.update_step(opt.param_groups[0],p,0,0)
     assert seen==[torch.float32] and sum(rt.projections.values())==1
     assert p.dtype==torch.bfloat16 and (p.float()-1).norm() <= .11*math.sqrt(8)
+    metrics = {}
+    rt.log_projection_metrics(SimpleNamespace(log_extra_metric=metrics.__setitem__))
+    assert metrics['anima_mlp_radius_ratio_max'] == pytest.approx(10.)
+    assert metrics['anima_mlp_projected_fraction'] == 1.
 
 
 def test_native_fused_bnb_seam_projects_once_before_writeback_without_touching_state():
@@ -288,6 +292,123 @@ def test_reference_rotation_missing_target_and_unrelated_start_are_refused(tmp_p
     trainer.transformer_original.blocks[6].mlp.layer1.weight.requires_grad_(True)
     save_file({'different': torch.ones(1)}, Path(trainer.model_path))
     with pytest.raises(ValueError, match='reference or trainability'):Experiments(trainer)
+
+
+def test_projection_metrics_share_the_loss_step_and_do_not_leak_to_skipped_updates():
+    from core.training.base_trainer import BaseTrainer
+    parameters = [nn.Parameter(torch.ones(4)) for _ in range(4)]
+    optimizer = torch.optim.AdamW([
+        {'params': [p], 'lr': lr} for p, lr in zip(parameters, (.001, 1., 0., 1.))
+    ], weight_decay=0.)
+    rt = runtime({'anima_mlp_constraint_radius': .1})
+    rt.targets = {id(p): (str(i), p) for i, p in enumerate(parameters)}
+    rt.references = {id(p): p.detach().clone() for p in parameters}
+    trainer = SimpleNamespace(optimizer=optimizer, use_fused_backward=False,
+        _anima_experiments=rt, _extra_metrics={}, _metrics_buffer=[], _metrics_flush_interval=100,
+        current_epoch=0, resume_seq=2, _feed_lr_trigger_signals=lambda *args: None)
+    trainer.log_extra_metric = lambda name, value: BaseTrainer.log_extra_metric(trainer, name, value)
+    rt._install_projection(trainer)
+    BaseTrainer._log_metrics_to_db(trainer, 10, loss=.2)
+    for p in parameters[:3]:
+        p.grad = torch.ones_like(p)
+    optimizer.step()
+    BaseTrainer._log_metrics_to_db(trainer, 10, grad_norm=1.)
+    row = trainer._metrics_buffer[0]
+    assert row['step'] == 10 and row['loss'] == .2
+    assert row['extra']['anima_mlp_radius_ratio_mean'] == pytest.approx(5.005, rel=1e-5)
+    assert row['extra']['anima_mlp_radius_ratio_max'] == pytest.approx(10.)
+    assert row['extra']['anima_mlp_projected_fraction'] == .5
+    assert row['extra']['anima_mlp_updated_count'] == 2
+    assert row['extra']['anima_mlp_radius_limit'] == 1.
+    for group in optimizer.param_groups:
+        group['lr'] = 0.
+    optimizer.step()
+    BaseTrainer._log_metrics_to_db(trainer, 11, loss=.1)
+    assert trainer._metrics_buffer[1]['extra'] is None
+
+
+@pytest.mark.parametrize('count', [0, 2])
+def test_cfg_monitor_distinguishes_raw_weighted_and_absent_pair_rms(count):
+    from core.training.anima_experiments import log_pairs
+    metrics = {}
+    trainer = SimpleNamespace(_anima_experiments=runtime({'anima_cfg_penalty_weight': .003}),
+                              log_extra_metric=metrics.__setitem__)
+    log_pairs(trainer, count, torch.tensor(2. if count else 0.), torch.tensor([.01, .02])[:count])
+    assert metrics['anima_cfg_pair_count'] == count
+    assert metrics['anima_cfg_cap_loss'] == (2. if count else 0.)
+    assert metrics['anima_cfg_penalty_loss'] == pytest.approx(.006 if count else 0.)
+    assert metrics['anima_cfg_rms_limit'] == trainer._anima_experiments.config['anima_cfg_penalty_max_rms']
+    assert ('anima_cfg_extra_rms_max' in metrics) == bool(count)
+
+
+def test_cached_projection_uses_one_norm_read_and_does_not_copy_an_in_radius_candidate():
+    from collections import Counter
+    from torch.utils._python_dispatch import TorchDispatchMode
+    calls = Counter()
+    class Trace(TorchDispatchMode):
+        def __torch_dispatch__(self, func, types, args=(), kwargs=None):
+            calls[str(func)] += 1
+            return func(*args, **(kwargs or {}))
+    reference = torch.ones(32, 32)
+    candidate = reference + .001
+    before = candidate.clone()
+    limit = reference.norm() * .1
+    limit_value = float(limit)
+    with Trace():
+        project_candidate(candidate, reference, .1, limit=limit, limit_value=limit_value)
+    assert torch.equal(candidate, before)
+    assert calls['aten.linalg_vector_norm.default'] == 1
+    assert calls['aten._local_scalar_dense.default'] == 1
+    assert calls['aten.copy_.default'] == 0 and calls['aten.where.self'] == 0
+
+
+@pytest.mark.parametrize('headroom,expected', [(3 * 1024**3, True), (512 * 1024**2, False)])
+def test_reference_cache_is_bounded_once_before_dispatch_and_keeps_cpu_source(monkeypatch, headroom, expected):
+    rt = runtime()
+    device = torch.device('cuda:0')
+    transfers = []
+    class Reference:
+        def numel(self):return 32
+        def element_size(self):return 4
+        def to(self, destination):
+            transfers.append(destination)
+            return 'device-copy'
+    reference = Reference()
+    rt.targets = {1: ('matrix', SimpleNamespace(device=device))}
+    rt.references = {1: reference}
+    rt._device_references = {}
+    monkeypatch.setattr(torch.cuda, 'mem_get_info', lambda d: (headroom, 48 * 1024**3))
+    monkeypatch.setattr(torch.cuda, 'memory_reserved', lambda d: 0)
+    monkeypatch.setattr(torch.cuda, 'memory_allocated', lambda d: 0)
+    trainer = SimpleNamespace(activation_dispatch_margin_gb=1., use_fused_backward=False)
+    rt.prepare_reference_cache(trainer, device)
+    rt.prepare_reference_cache(trainer, device)
+    assert bool(rt._device_references) == expected
+    assert transfers == ([device] if expected else [])
+    assert rt.references[1] is reference
+
+
+def test_cfg_logging_defers_device_scalars_and_reuses_the_null_cache(monkeypatch):
+    from core.training import guidance_loss
+    from core.training.anima_experiments import log_pairs, prepare_pairs
+    logs, pending, calls = {}, {}, []
+    trainer = SimpleNamespace(_anima_experiments=runtime({'anima_cfg_penalty_enabled': True}),
+        log_extra_metric=logs.__setitem__, defer_extra_metric=pending.__setitem__,
+        _guidance_null_encoding=(torch.zeros(512, 3), {k: torch.ones(512, dtype=torch.long)
+            for k in ('source_mask', 't5_input_ids', 't5_attn_mask')}))
+    original = guidance_loss.null_rows
+    def counted(*args, **kwargs):
+        calls.append(args[1])
+        return original(*args, **kwargs)
+    monkeypatch.setattr(guidance_loss, 'null_rows', counted)
+    text = torch.ones(2, 512, 3)
+    aux = {k: torch.ones(2, 512, dtype=torch.long) for k in ('source_mask', 't5_input_ids', 't5_attn_mask')}
+    for _ in range(2):prepare_pairs(trainer, text, aux, None)
+    assert calls == [1] and trainer._anima_experiments.counters['pair'] == 2
+    log_pairs(trainer, 1, torch.tensor(2.), torch.tensor([.03]))
+    assert set(pending) == {'anima_cfg_cap_loss', 'anima_cfg_penalty_loss',
+                            'anima_cfg_extra_rms_mean', 'anima_cfg_extra_rms_max'}
+    assert 'anima_cfg_cap_loss' not in logs
 
 
 def test_training_state_entry_refuses_missing_experiment_resume_sidecar(tmp_path):

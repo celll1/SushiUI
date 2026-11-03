@@ -62,7 +62,6 @@ def validate(config, *, arch=None, full=None):
             raise ValueError('Anima MLP constraints do not support fused optimizer groups')
     if value['anima_cfg_penalty_enabled'] or value['anima_input_jitter_mode'] != 'off':
         for key in ('tread_enable', 'block_skip_enable', 'blockskip_enable',
-                    'dit_partition_training_enabled', 'qwen_partition_training_enabled',
                     'crop_decode_loss_enable', 'repa_enable'):
             if config.get(key):
                 raise ValueError(f'Anima paired/jitter experiments do not support {key}')

@@ -72,6 +72,49 @@ _ITEM_RATE = {"family": "other", "scale_group": "items_per_second", "range": _AU
 _TOKEN_RATE = {"family": "other", "scale_group": "tokens_per_second", "range": _AUTO_0, "sampling": "dense"}
 
 EXTRA_METRIC_DEFS = {
+    "anima_mlp_radius_ratio_mean": {
+        "label": "MLP candidate / radius (mean)", "color": "#a78bfa", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_mlp_radius_ratio", "range": _AUTO_0, "sampling": "dense",
+    },
+    "anima_mlp_radius_ratio_max": {
+        "label": "MLP candidate / radius (max)", "color": "#c084fc", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_mlp_radius_ratio", "range": _AUTO_0, "sampling": "dense",
+    },
+    "anima_mlp_radius_limit": {
+        "label": "MLP radius boundary (1)", "color": "#f87171", "dashed": True,
+        "family": "bounded_diagnostic", "scale_group": "anima_mlp_radius_ratio", "range": _AUTO_0, "sampling": "dense",
+    },
+    "anima_mlp_projected_fraction": {
+        "label": "MLP projected fraction", "color": "#fbbf24", "dashed": False, **_UNIT_DIAG,
+    },
+    "anima_mlp_updated_count": {
+        "label": "MLP updated matrices", "color": "#a78bfa", "dashed": True, **_COUNT,
+    },
+    "anima_cfg_cap_loss": {
+        "label": "CFG cap (unweighted)", "color": "#fb923c", "dashed": True,
+        **_LOSS, "scale_group": "anima_cfg_cap",
+    },
+    "anima_cfg_penalty_loss": {
+        "label": "CFG penalty (weighted)", "color": "#f472b6", "dashed": True, **_LOSS,
+    },
+    "anima_cfg_extra_rms_mean": {
+        "label": "CFG displacement RMS (mean)", "color": "#22d3ee", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_displacement", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_cfg_extra_rms_max": {
+        "label": "CFG displacement RMS (max)", "color": "#67e8f9", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_displacement", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_cfg_rms_limit": {
+        "label": "CFG displacement limit", "color": "#f87171", "dashed": True,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_displacement", "range": _AUTO_0, "sampling": "dense",
+    },
+    "anima_cfg_pair_count": {
+        "label": "CFG paired images", "color": "#fbbf24", "dashed": True, **_COUNT,
+    },
+    "anima_partition_batch_size": {
+        "label": "Anima input batch size", "color": "#a78bfa", "dashed": True, **_COUNT,
+    },
     "param_update_norm_controlnet": {
         "label": "Update (Control branch)", "color": "#a78bfa", "dashed": False,
         "family": "param_change", "scale_group": "param_update", "range": _AUTO_0, "sampling": "periodic",

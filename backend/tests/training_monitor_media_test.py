@@ -166,7 +166,8 @@ def test_uncond_debug_preview_supports_tensor_decode_and_ignores_stale_webp(tmp_
     assert "uncond_predicted_latent_image" not in debug_image_urls(1, 2, {}, latent_file)
 
 
-def test_uncond_debug_api_manifest_and_legacy_base64(tmp_path):
+@pytest.mark.parametrize("physical_input_sigma", [None, 0.0, 0.48])
+def test_uncond_debug_api_manifest_and_legacy_base64(tmp_path, physical_input_sigma):
     import asyncio
     from types import SimpleNamespace
     from api.routes import visualize_debug_latent
@@ -176,16 +177,25 @@ def test_uncond_debug_api_manifest_and_legacy_base64(tmp_path):
         def first(self): return SimpleNamespace(output_dir=str(tmp_path))
     debug_dir = tmp_path / "debug" / "step_000200"
     debug_dir.mkdir(parents=True)
-    torch.save({"timestep": 0.5, "loss": 0.1, "model_type": "qwen_image_21",
+    data = {"timestep": 0.5, "loss": 0.1, "model_type": "qwen_image_21",
                 "latents": torch.zeros(1, 4, 8, 8),
                 "uncond_predicted_latent": torch.ones(1, 4, 8, 8),
-                "uncond_prediction_status": "computed"}, debug_dir / "latents_t0.5000.pt")
+                "uncond_prediction_status": "computed"}
+    if physical_input_sigma is not None:
+        data["physical_input_sigma"] = physical_input_sigma
+    torch.save(data, debug_dir / "latents_t0.5000.pt")
     manifest = asyncio.run(visualize_debug_latent(1, 200, include_images=False, db=Db()))
     assert manifest["uncond_prediction_status"] == "computed"
     assert "/images/uncond_predicted_latent?" in manifest["image_urls"]["uncond_predicted_latent_image"]
     assert "uncond_predicted_latent_image" not in manifest
     legacy = asyncio.run(visualize_debug_latent(1, 200, include_images=True, db=Db()))
     assert legacy["uncond_predicted_latent_image"]
+    for response in (manifest, legacy):
+        assert response["timestep"] == 0.5
+        if physical_input_sigma is None:
+            assert "physical_input_sigma" not in response
+        else:
+            assert response["physical_input_sigma"] == physical_input_sigma
 
 
 def test_debug_preview_prefers_saved_decode_webp(tmp_path: Path):

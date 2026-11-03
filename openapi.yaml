@@ -9820,12 +9820,25 @@ paths:
             RGBA. Qwen/Ming guidance-loss debug files optionally include uncond_prediction_status (computed or not_selected),
             uncond_predicted_latent_image and its image_urls entry. Uncond uses an already-computed null-prompt prediction;
             no preview-only model forward.
+            Anima debug saves optionally include physical_input_sigma, the actual noise mixing coefficient used for the
+            input latent. timestep remains the model time label; mismatch jitter can make these values differ. Older saves
+            omit physical_input_sigma.
           content:
             application/json:
               schema:
                 type: object
                 additionalProperties: true
                 properties:
+                  timestep:
+                    type: number
+                    format: double
+                    description: Time label passed to the model, independent of any input-only jitter.
+                  physical_input_sigma:
+                    type: number
+                    format: double
+                    description: Actual noise mixing coefficient used to construct the input latent. Optional save metadata;
+                      omitted when not recorded. May differ from timestep for mismatch input jitter.
+                    example: 0.48
                   dataset_provenance:
                     allOf:
                     - $ref: '#/components/schemas/DebugLatentDatasetProvenance'
@@ -9848,6 +9861,7 @@ paths:
               example:
                 step: 200
                 timestep: 0.5
+                physical_input_sigma: 0.48
                 loss: 0.1
                 uncond_prediction_status: computed
                 image_urls:
@@ -10114,7 +10128,7 @@ paths:
         \ whole accumulated batch and\ncannot be split. `cfg_null_frac` reports the fraction drawn null, which\nis what distinguishes\
         \ a full split from one side of a batch that\nhappened to be homogeneous. These are ordinary selectable series in\
         \ the\nmonitor (the `cfg-loss-split` preset selects them in one click); the\nolder All/Null/Cond filter that implicitly\
-        \ dropped the pooled series was\nremoved.\n"
+        \ dropped the pooled series was\nremoved.\n\nAnima experiment metrics include `anima_cfg_cap_loss` (unweighted cap), `anima_cfg_penalty_loss` (weighted contribution), paired displacement RMS and its configured limit, and `anima_cfg_pair_count`. MLP projection metrics report candidate distance divided by the FP32 radius (mean/max), a radius boundary of 1, projected fraction and updated matrix count at the same optimizer step. MLP metrics describe candidates before stochastic rounding; absent historical measurements are not backfilled.\n"
       parameters:
       - name: run_id
         in: path

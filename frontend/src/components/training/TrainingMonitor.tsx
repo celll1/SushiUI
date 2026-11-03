@@ -1810,7 +1810,13 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                       <div className="space-y-3">
                         <div className="text-xs space-y-1 bg-gray-800 rounded p-2">
                           <div><span className="text-gray-400">Step:</span> {debugVisualization.step}</div>
-                          <div><span className="text-gray-400">Timestep:</span> {debugVisualization.timestep}</div>
+                          <div title="Time label passed to the model."><span className="text-gray-400">Timestep:</span> {debugVisualization.timestep}</div>
+                          {typeof debugVisualization.physical_input_sigma === "number"
+                            && Number.isFinite(debugVisualization.physical_input_sigma) && (
+                            <div title="Actual input noise mixing coefficient (physical_input_sigma); may differ from the model timestep with input jitter.">
+                              <span className="text-gray-400">Physical input sigma:</span> {debugVisualization.physical_input_sigma}
+                            </div>
+                          )}
                           <DebugDatasetSource provenance={debugVisualization.dataset_provenance} />
                           <DebugSourceFiles provenance={debugVisualization.dataset_provenance} onEdit={setAnnotationTarget} />
                           {debugVisualization.display_resolution && (

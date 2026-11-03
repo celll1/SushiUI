@@ -19375,7 +19375,8 @@ async def visualize_debug_latent(
     for _k in ("window_latent_frames", "clip_latent_frames", "audio_sigma",
                "audio_present", "latent_frames", "partition_count", "partition_grid_size",
                "partition_regions", "uncond_prediction_status", "native_frame_count", "frame_roles",
-               "frame_weights", "native_model_time", "timestep_convention", "velocity_sign"):
+               "frame_weights", "native_model_time", "timestep_convention", "velocity_sign",
+               "physical_input_sigma"):
         if _k in data:
             result[_k] = data[_k]
 

@@ -68,6 +68,34 @@ def test_legacy_metrics_stay_in_central_database(tmp_path):
     central.close()
 
 
+@pytest.mark.parametrize('v2', [False, True])
+def test_constraint_metrics_keep_zero_values_and_registered_chart_units(tmp_path, v2):
+    central, run = _central(tmp_path, v2=v2)
+    if v2:
+        initialize_run_detail_database(run)
+        target = open_run_detail_session(run)
+    else:
+        target = central
+    values = dict(anima_mlp_radius_ratio_max=1.2, anima_mlp_radius_limit=1.,
+                  anima_mlp_projected_fraction=0., anima_cfg_penalty_loss=0.,
+                  anima_cfg_cap_loss=0., anima_cfg_extra_rms_max=.02, anima_cfg_rms_limit=.025)
+    target.add(TrainingMetrics(run_id=run.id, step=2, loss=.1, extra_metrics=values))
+    target.commit()
+    payload = _metrics(central, run)
+    for name, value in values.items():
+        assert payload['extra_metrics'][name][0]['value'] == value
+        assert payload['extra_metrics'][name][0]['step'] == 2
+    defs = payload['extra_metric_defs']
+    assert defs['anima_mlp_radius_ratio_max']['scale_group'] == 'anima_mlp_radius_ratio'
+    assert defs['anima_cfg_penalty_loss']['scale_group'] == 'loss_scale'
+    assert defs['anima_cfg_cap_loss']['scale_group'] != 'loss_scale'
+    assert defs['anima_cfg_extra_rms_max']['scale_group'] == defs['anima_cfg_rms_limit']['scale_group']
+    assert 'anima_cfg_extra_rms_mean' not in payload['extra_metrics']
+    if v2:
+        target.close()
+    central.close()
+
+
 def test_v2_metrics_come_from_run_database(tmp_path):
     central, run = _central(tmp_path, v2=True)
     initialize_run_detail_database(run)

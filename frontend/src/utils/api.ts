@@ -9076,6 +9076,7 @@ export interface DebugLatentVisualization {
   velocity_sign?: string;
   step: number;
   timestep: number;
+  physical_input_sigma?: number;
   loss: number;
   display_resolution?: { width: number; height: number; space: "image" | "latent" } | null;
   partition_count?: number;

@@ -19,5 +19,5 @@ def test_public_create_edit_yaml_dispatch_controls(tmp_path,monkeypatch,method,t
 def test_cpu_tensor_fallback_never_queries_cuda(monkeypatch):
     def forbidden():raise AssertionError('CPU fallback queried CUDA')
     monkeypatch.setattr(torch.cuda,'is_available',forbidden)
-    assert BaseTrainer._activation_dispatch_begin(SimpleNamespace(activation_dispatch_enable=True),torch.zeros(1,128,4,4))==(None,None)
+    assert BaseTrainer._activation_dispatch_begin(SimpleNamespace(device='cpu',activation_dispatch_enable=True),torch.zeros(1,128,4,4))==(None,None)
     assert not torch.cuda.is_initialized()

@@ -38665,28 +38665,28 @@ components:
           type: number
           format: float
           default: 1.0
-          description: Safety headroom (GB) kept free when deciding offload, to avoid driver spill
+          description: Finite nonnegative safety headroom (GB) kept free when deciding offload, to avoid driver spill
           example: 1.0
           minimum: 0
         activation_dispatch_seed_coef:
           type: number
           format: float
           default: 2.4e-05
-          description: Initial GB per (batch_size * latent-pixel) used to predict unseen buckets, refined by online calibration
+          description: Finite nonnegative initial GB per workload cell used to predict unseen buckets, refined by online calibration. Iris uses RGB pixels rather than VAE latents.
           example: 2.4e-05
           minimum: 0
         activation_dispatch_residual_frac:
           type: number
           format: float
           default: 0.85
-          description: Fraction of activation that stays on GPU with offload under gradient checkpointing
+          description: Finite initial resident activation fraction in [0,1], superseded by measured offload calibration.
           example: 0.85
           minimum: 0
           maximum: 1
         activation_dispatch_threshold_mb:
           type: integer
           default: 4
-          description: Minimum saved-tensor size (MB) to offload to CPU
+          description: Nonnegative integer minimum saved-tensor size (MB) to offload to CPU. Zero includes every otherwise eligible tensor.
           example: 4
           minimum: 0
         activation_offload_transfer_mode:

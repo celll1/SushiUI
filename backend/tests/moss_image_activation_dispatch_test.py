@@ -21,13 +21,13 @@ def test_cpu_dispatch_never_queries_cuda(monkeypatch,device,enabled):
 
 def telemetry(monkeypatch,headroom):
     gb=1024**3
-    monkeypatch.setattr(torch.cuda,'memory_allocated',lambda:2*gb)
-    monkeypatch.setattr(torch.cuda,'memory_reserved',lambda:3*gb)
-    monkeypatch.setattr(torch.cuda,'mem_get_info',lambda:(headroom*gb,32*gb))
+    monkeypatch.setattr(torch.cuda,'memory_allocated',lambda *a:2*gb)
+    monkeypatch.setattr(torch.cuda,'memory_reserved',lambda *a:3*gb)
+    monkeypatch.setattr(torch.cuda,'mem_get_info',lambda *a:(headroom*gb,32*gb))
     monkeypatch.setattr(torch.cuda,'get_device_properties',lambda *a:SimpleNamespace(total_memory=32*gb))
     monkeypatch.setattr(torch.cuda,'set_per_process_memory_fraction',lambda *a:None)
-    monkeypatch.setattr(torch.cuda,'reset_peak_memory_stats',lambda:None)
-    monkeypatch.setattr(torch.cuda,'max_memory_allocated',lambda:3*gb)
+    monkeypatch.setattr(torch.cuda,'reset_peak_memory_stats',lambda *a:None)
+    monkeypatch.setattr(torch.cuda,'max_memory_allocated',lambda *a:3*gb)
 
 
 def transport(monkeypatch):

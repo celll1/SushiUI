@@ -40479,6 +40479,78 @@ components:
 
             '
           example: 0
+        anima_experiment_reference_path:
+          type: string
+          default: ''
+          description: 'Experimental Anima velocity Full FT only. Immutable starting checkpoint; required by active experiments and pinned by SHA256 on resume. Never an output teacher.'
+          example: /models/private-start.safetensors
+        anima_experiment_seed:
+          type: integer
+          minimum: 0
+          maximum: 9223372036854775807
+          default: 0
+          description: Independent checkpointed RNG streams for pair selection and input jitter.
+        anima_mlp_constraint_enabled:
+          type: boolean
+          default: false
+          description: Project selected inherited DiT MLP matrices onto a fixed relative Frobenius ball after each actual update. Experimental, never enabled automatically.
+        anima_mlp_constraint_scope:
+          type: string
+          enum: [middle, all]
+          default: middle
+          description: 'middle selects blocks 6 through 21 (32 matrices); all selects blocks 0 through 27 (56 matrices).'
+        anima_mlp_constraint_radius:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          default: 0.01
+          description: Relative radius against the immutable starting matrix norm. Comparison value, not a validated recommendation.
+        anima_cfg_penalty_enabled:
+          type: boolean
+          default: false
+          description: Teacher-free paired caption/empty-caption training across all timesteps. Both branches receive gradients; weight zero retains paired flow-loss controls.
+        anima_cfg_penalty_weight:
+          type: number
+          minimum: 0
+          default: 0
+          description: Weight of the soft excess CFG displacement penalty; does not guarantee an inference bound.
+        anima_cfg_pair_probability:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          default: 0.25
+          description: Independent Bernoulli inclusion probability per image, unrelated to sigma/content/predictions. Penalty is normalized by q times full batch size.
+        anima_cfg_reference_scale:
+          type: number
+          minimum: 1
+          exclusiveMinimum: true
+          default: 7
+          description: Fixed reference inference CFG for the training penalty, separate from training sample CFG.
+        anima_cfg_reference_step:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          default: 0.05
+          description: Absolute reference Euler sigma interval, not a difference between training timesteps.
+        anima_cfg_penalty_max_rms:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          default: 0.025
+          description: Fixed reference additional displacement RMS. Its suitability across all timesteps is unverified.
+        anima_input_jitter_mode:
+          type: string
+          enum: [off, mismatch, aligned]
+          default: 'off'
+          description: 'off: ordinary flow. mismatch: mix at s but label sigma. aligned: mix and label at s. s=sigma-r*sigma*(1-sigma), r uniform in [0,a). Endpoints preserved; no ds/dsigma multiplier.'
+        anima_input_jitter_strength:
+          type: number
+          minimum: 0
+          maximum: 1
+          exclusiveMaximum: true
+          default: 0
+          description: Input jitter amplitude a. Zero preserves ordinary numerics and consumes no jitter RNG. Experimental comparison value.
         anima_attn_mlp_lr_factor:
           type: number
           minimum: 0

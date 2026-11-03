@@ -18,6 +18,7 @@ import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
 import TrainingObjective from "./TrainingObjective";
+import AnimaExperiments from "./AnimaExperiments";
 import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
@@ -7232,6 +7233,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
             onChange={(patch) => setParams(prev => ({ ...prev, ...patch }))}
           />
         )}
+
+        <AnimaExperiments params={params} defaults={trainingDefaults}
+          available={getModelArchitecture(baseModelPath ?? "") === "anima" && trainingMethod === "full_finetune"}
+          onChange={(patch) => setParams(prev => ({ ...prev, ...patch }))} />
 
         {/* Block Swap Settings (VRAM Optimization) */}
         <div className="break-inside-avoid border border-gray-700 rounded p-4 space-y-3">

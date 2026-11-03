@@ -16029,6 +16029,26 @@ class TrainingRunCreateRequest(BaseModel):
     repa_latent_stem_path: str = TRAINING_DEFAULTS["repa_latent_stem_path"]
     repa_profile_steps: int = Field(default=TRAINING_DEFAULTS["repa_profile_steps"], ge=0)
     # Anima full-parameter LR multipliers (each applied on top of unet_lr).
+    anima_experiment_reference_path: str = TRAINING_DEFAULTS["anima_experiment_reference_path"]
+    anima_experiment_seed: int = Field(default=TRAINING_DEFAULTS["anima_experiment_seed"], ge=0, lt=2**63)
+    anima_mlp_constraint_enabled: bool = TRAINING_DEFAULTS["anima_mlp_constraint_enabled"]
+    anima_mlp_constraint_scope: Literal["middle", "all"] = TRAINING_DEFAULTS["anima_mlp_constraint_scope"]
+    anima_mlp_constraint_radius: float = Field(default=TRAINING_DEFAULTS["anima_mlp_constraint_radius"], gt=0, allow_inf_nan=False)
+    anima_cfg_penalty_enabled: bool = TRAINING_DEFAULTS["anima_cfg_penalty_enabled"]
+    anima_cfg_penalty_weight: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_weight"], ge=0, allow_inf_nan=False)
+    anima_cfg_pair_probability: float = Field(default=TRAINING_DEFAULTS["anima_cfg_pair_probability"], gt=0, le=1, allow_inf_nan=False)
+    anima_cfg_reference_scale: float = Field(default=TRAINING_DEFAULTS["anima_cfg_reference_scale"], gt=1, allow_inf_nan=False)
+    anima_cfg_reference_step: float = Field(default=TRAINING_DEFAULTS["anima_cfg_reference_step"], gt=0, allow_inf_nan=False)
+    anima_cfg_penalty_max_rms: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_max_rms"], gt=0, allow_inf_nan=False)
+    anima_input_jitter_mode: Literal["off", "mismatch", "aligned"] = TRAINING_DEFAULTS["anima_input_jitter_mode"]
+    anima_input_jitter_strength: float = Field(default=TRAINING_DEFAULTS["anima_input_jitter_strength"], ge=0, lt=1, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def _validate_anima_experiments(self):
+        from core.training.anima_experiment_config import validate
+        validate(self.model_dump(), full=self.training_method == 'full_finetune')
+        return self
+
     anima_attn_mlp_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_attn_mlp_lr_factor"], ge=0)
     anima_mod_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_mod_lr_factor"], ge=0)
     anima_llm_adapter_lr_factor: float = Field(default=TRAINING_DEFAULTS["anima_llm_adapter_lr_factor"], ge=0)

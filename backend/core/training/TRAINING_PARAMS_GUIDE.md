@@ -384,6 +384,16 @@ provenance and can resume after the seed is removed. Raw converted artifacts
 cannot be renamed into resumable bundles. See
 [CPU acceptance](../../../docs/audits/MOSS_IMAGE_CONTROL_INITIALIZATION_2026_10.md).
 
+## Anima Full FT experiments
+
+The opt-in `anima_mlp_constraint_*`, `anima_cfg_penalty_*` and
+`anima_input_jitter_*` settings default off. They require an immutable starting
+checkpoint and persist their objective/reference identity across resume.
+See [Anima Full FT experiments](../../../docs/guides/ANIMA_FULLFT_EXPERIMENTS.md)
+for the formulas, paired-flow controls, supported optimizer paths and unverified
+quality/GPU gates. These are independent training comparisons, not inference CFG
+options or automatically recommended run settings.
+
 ## Anima training previews
 
 `anima_sample_timestep_shift` controls only step0, periodic and on-demand sampling.

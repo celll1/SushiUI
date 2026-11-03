@@ -3504,6 +3504,19 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Applied on top of unet_lr in AnimaFullParameterAdapter. Defaults of
     # 1.0 collapse to a single effective LR; users wanting sd-scripts-style
     # finer control (lower modulation LR etc.) can dial these.
+    "anima_experiment_reference_path": "",
+    "anima_experiment_seed": 0,
+    "anima_mlp_constraint_enabled": False,
+    "anima_mlp_constraint_scope": "middle",
+    "anima_mlp_constraint_radius": 0.01,
+    "anima_cfg_penalty_enabled": False,
+    "anima_cfg_penalty_weight": 0.0,
+    "anima_cfg_pair_probability": 0.25,
+    "anima_cfg_reference_scale": 7.0,
+    "anima_cfg_reference_step": 0.05,
+    "anima_cfg_penalty_max_rms": 0.025,
+    "anima_input_jitter_mode": "off",
+    "anima_input_jitter_strength": 0.0,
     "anima_attn_mlp_lr_factor": 1.0,
     "anima_mod_lr_factor": 1.0,
     "anima_llm_adapter_lr_factor": 1.0,

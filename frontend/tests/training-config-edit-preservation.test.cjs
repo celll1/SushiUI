@@ -73,6 +73,22 @@ test('explicit empty sample prompts do not turn into default prompts', () => {
   assert.deepEqual(restored({}).sample_prompts, [{ prompt: 'default' }]);
 });
 
+test('independent Anima experiments survive edit, preset and request transport with false and zero controls', () => {
+  const incoming = {
+    anima_experiment_reference_path: '/synthetic/start.safetensors', anima_experiment_seed: 77,
+    anima_mlp_constraint_enabled: false, anima_mlp_constraint_scope: 'middle', anima_mlp_constraint_radius: .005,
+    anima_cfg_penalty_enabled: true, anima_cfg_penalty_weight: 0, anima_cfg_pair_probability: .5,
+    anima_cfg_reference_scale: 7, anima_cfg_reference_step: .05, anima_cfg_penalty_max_rms: .025,
+    anima_input_jitter_mode: 'aligned', anima_input_jitter_strength: 0,
+  };
+  const state = restored(incoming);
+  for (const [key, value] of Object.entries(incoming)) {
+    assert.deepEqual(state[key], value, key);
+    assert.deepEqual(plumbing.passThroughParams(state)[key], value, key);
+    assert.deepEqual(plumbing.presetConfigToParams(incoming)[key], value, key);
+  }
+});
+
 test('restore marks bundle default ownership before delayed schema effects', () => {
   const context = { PARAM_KEYS: plumbing.PARAM_KEYS, incoming: { base_model_path: 'saved-model' } };
   for (const name of new Set(restore.getText(form).match(/\bset[A-Z]\w*/g))) context[name] = () => {};

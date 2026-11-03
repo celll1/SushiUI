@@ -624,6 +624,9 @@ def _build_train_section(
     # cpu_prefetch mode: how many batches ahead the CPU worker may pre-encode
     train["text_encoding_prefetch_depth"] = p.get("text_encoding_prefetch_depth", 4)
 
+    from core.training.anima_experiment_config import KEYS as anima_experiment_keys
+    for key in anima_experiment_keys:
+        train[key] = p.get(key, _TD[key])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)
@@ -1121,6 +1124,8 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        from core.training.anima_experiment_config import validate as validate_anima_experiments
+        validate_anima_experiments(p, arch=arch, full=False)
         if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
@@ -1269,6 +1274,8 @@ class TrainingConfigGenerator:
         p = _prepare_params(p, legacy_kwargs)
         p['training_method']='full_finetune'
         arch = _detect_arch(base_model_path)
+        from core.training.anima_experiment_config import validate as validate_anima_experiments
+        validate_anima_experiments(p, arch=arch, full=True)
         if arch=='moss_image':p=dict(p,base_model_path=base_model_path)
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)
@@ -1371,6 +1378,8 @@ class TrainingConfigGenerator:
         """
         p = _prepare_params(p, legacy_kwargs)
         arch = _detect_arch(base_model_path)
+        from core.training.anima_experiment_config import validate as validate_anima_experiments
+        validate_anima_experiments(p, arch=arch, full=False)
         if arch=='moss_image':p=dict(p,base_model_path=base_model_path,training_method='controlnet')
         p = resolve_training_sample_defaults(
             p, p.get("_explicit_fields"), _sample_defaults_arch(base_model_path, arch)

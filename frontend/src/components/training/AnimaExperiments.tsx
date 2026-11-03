@@ -1,0 +1,78 @@
+import type { TrainingRunCreateRequest } from "@/utils/api";
+
+type Props = {
+  params: Partial<TrainingRunCreateRequest>;
+  defaults: Record<string, unknown> | null;
+  available: boolean;
+  onChange: (patch: Partial<TrainingRunCreateRequest>) => void;
+};
+
+export default function AnimaExperiments({ params, defaults, available, onChange }: Props) {
+  const value = (key: keyof TrainingRunCreateRequest) => params[key] ?? defaults?.[key];
+  const armed = Boolean(value("anima_mlp_constraint_enabled") || value("anima_cfg_penalty_enabled")
+    || value("anima_input_jitter_mode") && value("anima_input_jitter_mode") !== "off");
+  if (!available && !armed) return null;
+  const update = (key: keyof TrainingRunCreateRequest, next: unknown) => onChange({ [key]: next });
+  const numeric = (key: keyof TrainingRunCreateRequest, label: string, min: number, max?: number) => (
+    <label className="block text-xs text-gray-300">{label}
+      <input type="number" step={key === "anima_experiment_seed" ? 1 : "any"} min={min} max={max} disabled={!available || !defaults}
+        value={value(key) as number ?? ""}
+        onChange={event => { if (Number.isFinite(event.target.valueAsNumber)) update(key, event.target.valueAsNumber); }}
+        className="mt-1 w-full rounded border border-gray-600 bg-gray-800 p-1" />
+    </label>
+  );
+  const toggle = (key: "anima_mlp_constraint_enabled" | "anima_cfg_penalty_enabled", label: string) => (
+    <label className="flex gap-2 text-sm text-gray-200">
+      <input type="checkbox" checked={Boolean(value(key))}
+        disabled={!defaults || !available && !value(key)} onChange={event => update(key, event.target.checked)} />{label}
+    </label>
+  );
+  return (
+    <section className="break-inside-avoid space-y-3 rounded border border-amber-800 p-4">
+      <h3 className="text-sm font-medium text-amber-200">Experimental Anima Full FT</h3>
+      <p className="text-xs text-gray-400">Independent comparisons, off by default. Values are experimental,
+        not quality recommendations. Existing runs are not changed. Use a dedicated output directory.</p>
+      {!available && <p className="text-xs text-amber-300">Requires Anima velocity Full FT. Disable restored options before using another method.</p>}
+      <label className="block text-xs text-gray-300">Immutable starting checkpoint (outside this run output)
+        <input value={String(value("anima_experiment_reference_path") ?? "")} disabled={!available}
+          onChange={event => update("anima_experiment_reference_path", event.target.value)}
+          className="mt-1 w-full rounded border border-gray-600 bg-gray-800 p-1" />
+      </label>
+      {numeric("anima_experiment_seed", "Independent experiment RNG seed", 0, Number.MAX_SAFE_INTEGER)}
+      {toggle("anima_mlp_constraint_enabled", "Constrain MLP weight distance from the starting checkpoint")}
+      <div className="grid grid-cols-2 gap-2">
+        <label className="text-xs text-gray-300">MLP matrices
+          <select value={String(value("anima_mlp_constraint_scope") ?? "")} disabled={!available || !defaults}
+            onChange={event => update("anima_mlp_constraint_scope", event.target.value)} className="block w-full bg-gray-800 p-1">
+            <option value="middle">Blocks 6–21 (32 matrices)</option><option value="all">All 28 blocks (56 matrices)</option>
+          </select>
+        </label>
+        {numeric("anima_mlp_constraint_radius", "Relative Frobenius radius", 0)}
+      </div>
+      <p className="text-xs text-gray-500">No extra model evaluations. FP32 CPU reference: 2 GiB for middle MLP,
+        3.5 GiB for all. Transfer and projection cost remain. Adam moments are retained.</p>
+      {toggle("anima_cfg_penalty_enabled", "Pair caption and empty caption for CFG displacement penalty")}
+      <div className="grid grid-cols-2 gap-2">
+        {numeric("anima_cfg_penalty_weight", "Penalty weight (0 keeps paired flow control)", 0)}
+        {numeric("anima_cfg_pair_probability", "Random pair probability q", 0, 1)}
+        {numeric("anima_cfg_reference_scale", "Reference inference CFG", 1)}
+        {numeric("anima_cfg_reference_step", "Reference absolute Euler interval", 0)}
+        {numeric("anima_cfg_penalty_max_rms", "Reference additional displacement RMS", 0)}
+      </div>
+      <p className="text-xs text-gray-500">All timesteps; no sigma filtering. Expected DiT work is roughly 1+q,
+        before batching/swap effects. Both branches receive gradients. Frozen TE, full deterministic path and ordinary
+        delayed optimizer updates required; Block Swap/fused backward and auxiliary losses are unsupported.</p>
+      <label className="block text-xs text-gray-300">Input jitter comparison
+        <select value={String(value("anima_input_jitter_mode") ?? "")} disabled={!defaults}
+          onChange={event => update("anima_input_jitter_mode", event.target.value)} className="block w-full bg-gray-800 p-1">
+          <option value="off">A Ordinary input and time</option>
+          <option value="mismatch" disabled={!available}>B Cleaner input, original time label</option>
+          <option value="aligned" disabled={!available}>C Cleaner input and matching time label</option>
+        </select>
+      </label>
+      {numeric("anima_input_jitter_strength", "Jitter amplitude a (0 ≤ a &lt; 1; 0 preserves ordinary path)", 0, 1)}
+      <p className="text-xs text-gray-500">s = sigma − r sigma (1−sigma), r uniform in [0,a). Endpoints are preserved.
+        B is an intentional mismatched objective, not standard flow matching. Lower training loss does not establish better generation.</p>
+    </section>
+  );
+}

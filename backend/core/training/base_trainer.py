@@ -5483,7 +5483,9 @@ class BaseTrainer(ABC):
         # Use full run_name with zero-padded step (consistent with model checkpoint naming)
         state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_state.json"
 
+        from core.training.anima_experiments import dump as dump_anima_experiments
         state = {
+            "anima_experiments": dump_anima_experiments(self),
             "global_step": step,
             "epoch": epoch,
             "batch_idx": batch_idx,
@@ -5655,6 +5657,8 @@ class BaseTrainer(ABC):
                     print(f"{self.log_prefix} Using legacy training state file: {state_file.name}")
 
         if not state_file.exists():
+            if getattr(self, '_anima_experiments', None) is not None:
+                raise ValueError('Anima experiment resume requires its saved training state')
             if getattr(self, "is_iris_3b", False):
                 from core.models.iris_3b.reference_resume import validate as validate_reference_resume
                 validate_reference_resume(self, None)
@@ -5674,6 +5678,9 @@ class BaseTrainer(ABC):
 
         with open(state_file, 'r') as f:
             state = json.load(f)
+        from core.training.anima_experiments import restore as restore_anima_experiments
+        restore_anima_experiments(self, state, state_file.with_name(
+            state_file.name.replace('_state.json', '.safetensors')))
         from core.training.local_refiner import guard_resume_state
         guard_resume_state(self, state)
         from core.rewiring.transition import guard_resume
@@ -9130,6 +9137,8 @@ class BaseTrainer(ABC):
         # Last, because the Block Swap setup above installs step_param and can
         # replace self.optimizer: stochastic rounding has to wrap whatever
         # actually ends up performing the update.
+        from core.training.anima_experiments import initialize as initialize_anima_experiments
+        initialize_anima_experiments(self)
         self._attach_stochastic_rounding(optimizer_type)
         if getattr(self,'is_moss_image',False):
             from core.models.moss_image.schedule_free import initialize
@@ -16913,9 +16922,14 @@ class BaseTrainer(ABC):
         # Resolve (and refuse) the aligned CFG null rate before the first batch,
         # not at the first draw inside the loop.
         _cfg_null_rate = self.cfg_null_drop_rate()
+        if self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']):
+            from core.training.anima_experiment_config import validate as validate_anima_experiments
+            validate_anima_experiments(self.config, arch='anima', full=True)
         self._cfg_null_blank_encoding = None
         self._qwen_guidance_blank_encoding = None
         self._guidance_null_encoding = None
+        if self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']):
+            self._guidance_null_encoding = self._encode_cfg_null_on_gpu()
         from core.training import guidance_loss as _guidance
         _guidance_weight = _guidance.weight(self.config)
         _guidance_active = _guidance.active(self.config)
@@ -16966,6 +16980,8 @@ class BaseTrainer(ABC):
         self._caption_null_per_mnt=bool(_cfg_null_rate and getattr(self.arch,'caption_null_per_mnt',False)
             and (_sigma_caption_null or multi_noise_timesteps>1
                  and self.config.get('cfg_uncond_drop_per_mnt',_TRAINING_DEFAULTS['cfg_uncond_drop_per_mnt'])))
+        if self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']):
+            self._caption_null_per_mnt = True
         if self._caption_null_per_mnt and not text_encoder_trainable:
             self._cfg_null_blank_encoding=self._encode_cfg_null_on_gpu()
         if _cfg_null_rate:
@@ -20427,6 +20443,7 @@ class BaseTrainer(ABC):
 
                         caption_is_cfg_null = (
                             self.arch.cfg_null_stage == "caption"
+                            and not (self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']))
                             and not self._caption_null_per_mnt
                             and cfg_drop_mask is not None
                             and bool(cfg_drop_mask[item_index])
@@ -21271,7 +21288,8 @@ class BaseTrainer(ABC):
                                     mnt_attention_mask = attention_mask.detach() if attention_mask is not None else None
                                 mnt_pooled_embeddings = pooled_embeddings.detach() if pooled_embeddings is not None else None
 
-                        if self._caption_null_per_mnt and not text_encoder_trainable:
+                        if (self._caption_null_per_mnt and not text_encoder_trainable
+                                and not (self.is_anima and self.config.get('anima_cfg_penalty_enabled', _TRAINING_DEFAULTS['anima_cfg_penalty_enabled']))):
                             mnt_text_embeddings,mnt_attention_mask=self.arch.apply_caption_null_per_mnt(
                                 self,mnt_text_embeddings,mnt_attention_mask,mnt_cfg_drop_mask)
 

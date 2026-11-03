@@ -424,6 +424,9 @@ def train_step(
     t5_attn_mask = anima_aux["t5_attn_mask"].to(device=trainer.device, non_blocking=True)
 
     batch_size = latents.shape[0]
+    experiment = getattr(trainer, '_anima_experiments', None)
+    if experiment is not None:
+        experiment.ensure_started(trainer)
     if timesteps is None:
         if trainer.timestep_sampler is not None:
             timesteps = trainer.timestep_sampler.sample(batch_size, trainer.device)
@@ -438,6 +441,13 @@ def train_step(
     # Flow-matching forward: x_t = (1 - sigma) * x_0 + sigma * noise
     sigma_view = timesteps.view(-1, *([1] * (latents.dim() - 1))).to(latents.dtype)
     noisy_latents = (1.0 - sigma_view) * latents + sigma_view * noise
+    if experiment is not None:
+        from core.training.anima_experiments import jitter_inputs
+        mode = experiment.config['anima_input_jitter_mode']
+        strength = experiment.config['anima_input_jitter_strength']
+        draws = experiment.draw('jitter', batch_size) if mode != 'off' and strength > 0 else None
+        noisy_latents, timesteps, sigma_view = jitter_inputs(
+            latents, noise, timesteps, mode=mode, strength=strength, draws=draws)
 
     # Anima DiT requires a singleton temporal dim: [B, C, H, W] -> [B, C, 1, H, W].
     noisy_latents_5d = noisy_latents.unsqueeze(2)
@@ -523,9 +533,15 @@ def train_step(
             "on_residual": _on_residual,
         }
 
+    pair_result = None
     # Clean heads regress native samples directly; generation still returns velocity.
     try:
-        if trainer.mixed_precision:
+        if experiment is not None and experiment.config['anima_cfg_penalty_enabled']:
+            from core.training.anima_experiments import paired_forward
+            model_pred, pair_result = paired_forward(trainer, noisy_latents_5d, timesteps,
+                prompt_embeds, dict(source_mask=source_mask, t5_input_ids=t5_input_ids,
+                                    t5_attn_mask=t5_attn_mask), noise, padding_mask, cfg_drop_mask)
+        elif trainer.mixed_precision:
             with torch.autocast(device_type=trainer.device.type, dtype=trainer.training_dtype):
                 model_pred = trainer.transformer(
                     **alignment_kwargs,
@@ -572,6 +588,9 @@ def train_step(
     loss_per_element = F.mse_loss(model_pred.float(), prediction_target.float(), reduction="none")
     loss_per_sample = loss_per_element.mean([1, 2, 3])
     mse_loss = loss_per_sample.mean()
+    if pair_result is not None:
+        from core.training.anima_experiments import paired_loss
+        mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result)
     if guidance_plan is not None:
         guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)
         if guided_loss is not None:

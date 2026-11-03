@@ -1865,6 +1865,9 @@ def _preflight_cfg_null_caption_conflict(
         caption_configs.append(
             (dataset.name or dataset.path, dataset.caption_processing))
     train_config[DATASET_CAPTION_CONFIGS_KEY] = caption_configs
+    if train_config.get('anima_cfg_penalty_enabled', TRAINING_DEFAULTS['anima_cfg_penalty_enabled']):
+        from core.training.anima_experiment_config import validate as validate_anima_experiments
+        validate_anima_experiments(train_config, arch=_detect_arch(base_model_path))
     try:
         resolve_and_check(train_config, arch=_detect_arch(base_model_path),
                           dataset_caption_configs=caption_configs)

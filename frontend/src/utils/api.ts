@@ -7820,6 +7820,19 @@ export interface TrainingRunCreateRequest {
   // Anima-specific
   anima_lora_scope?: string;
   train_llm_adapter?: boolean;
+  anima_experiment_reference_path?: string;
+  anima_experiment_seed?: number;
+  anima_mlp_constraint_enabled?: boolean;
+  anima_mlp_constraint_scope?: "middle" | "all";
+  anima_mlp_constraint_radius?: number;
+  anima_cfg_penalty_enabled?: boolean;
+  anima_cfg_penalty_weight?: number;
+  anima_cfg_pair_probability?: number;
+  anima_cfg_reference_scale?: number;
+  anima_cfg_reference_step?: number;
+  anima_cfg_penalty_max_rms?: number;
+  anima_input_jitter_mode?: "off" | "mismatch" | "aligned";
+  anima_input_jitter_strength?: number;
   anima_attn_mlp_lr_factor?: number;
   anima_mod_lr_factor?: number;
   anima_llm_adapter_lr_factor?: number;

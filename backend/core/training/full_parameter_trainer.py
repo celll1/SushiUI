@@ -85,6 +85,10 @@ class FullParameterTrainer(BaseTrainer):
         # text encoder, minutes of work and a documented RAM cliff, to reach a
         # message that was knowable from the checkpoint header alone).
         detected_arch = self._refuse_unsupported_full_finetune(kwargs.get("model_path"))
+        from .anima_experiment_config import validate as validate_anima_experiments
+        validate_anima_experiments(dict(kwargs.get('train_config') or {},
+            train_text_encoder=train_text_encoder, train_image_encoder=train_image_encoder),
+            arch=detected_arch, full=True)
         if detected_arch == "minimax_h3":
             from core.models.minimax_h3.full_training_contract import preflight_full_training
             preflight_full_training(dict(kwargs.get("train_config") or {},

@@ -239,10 +239,12 @@ def test_api_admits_partition_with_all_experiments_and_budgets_actual_pair_rows(
     clean, *_ = inputs()
     workload = activation_workload(trainer, clean)
     assert workload.batch == 5
+    assert workload.sample_rows == (2, 1, 2)
     assert trainer._anima_experiments.counters == {'pair': 0, 'jitter': 0}
     trainer._anima_experiments.draws['pair'] = torch.ones(3)
     no_pairs = activation_workload(trainer, clean)
     assert no_pairs.batch == 3 and no_pairs.scope != workload.scope
+    assert no_pairs.sample_rows == (1, 1, 1)
     trainer.config['anima_cfg_penalty_enabled'] = False
     assert activation_workload(trainer, clean).batch == 3
 

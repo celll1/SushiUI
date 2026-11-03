@@ -113,8 +113,10 @@ def activation_workload(trainer, clean):
     count = region_count(trainer, clean)
     paired = bool(trainer.config.get('anima_cfg_penalty_enabled', TRAINING_DEFAULTS['anima_cfg_penalty_enabled']))
     experiment = getattr(trainer, '_anima_experiments', None)
-    pairs = (int((experiment.peek_draw('pair', len(clean)) < experiment.config['anima_cfg_pair_probability']).sum())
-             if paired and experiment is not None else len(clean) if paired else 0)
+    selected = ((experiment.peek_draw('pair', len(clean)) < experiment.config['anima_cfg_pair_probability']).tolist()
+                if paired and experiment is not None else [paired] * len(clean))
+    sample_rows = tuple(1 + int(value) for value in selected)
+    pairs = sum(sample_rows) - len(clean)
     height, width = clean.shape[-2:]
     # Small full-frame buckets still allocate the complete trainable gradient set.
     cold_extra_bytes = (sum(p.numel() * p.element_size() for p in model.parameters()
@@ -148,7 +150,8 @@ def activation_workload(trainer, clean):
     digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
     return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]) + pairs,
         'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1,
-        cold_extra_bytes=cold_extra_bytes, use_cross_bucket_fit=False, reserve_allocator_slack=True)
+        cold_extra_bytes=cold_extra_bytes, use_cross_bucket_fit=False, reserve_allocator_slack=True,
+        sample_rows=sample_rows)
 
 
 def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,

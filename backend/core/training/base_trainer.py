@@ -11909,6 +11909,7 @@ class BaseTrainer(ABC):
                             # (info[6]/info[7] already track the swapped-in context.)
                             self._actdispatch_oom = False
                             _disp_info[3] = "offload"
+                            _disp_info[4] = None
                             return loss, pred_loss, recon_loss, False
                         except RuntimeError as e_off:
                             _cls_off = self._classify_cuda_error(e_off)
@@ -11973,6 +11974,8 @@ class BaseTrainer(ABC):
                             _retry_micro, eff_bs,
                             {**_batch, "_sensenova_task_loss_weight": sensenova_task_loss_weight},
                         )
+                        if _disp_info is not None:
+                            _disp_info[4] = _retry_micro
                         return loss, pred_loss, recon_loss, False
                     except RuntimeError as e2:
                         _cls2 = self._classify_cuda_error(e2)
@@ -12126,6 +12129,8 @@ class BaseTrainer(ABC):
             return None, None
         if workload is not None:
             lh, lw, lt, bs = workload.height, workload.width, workload.frames, workload.batch
+            if workload.sample_rows and len(workload.sample_rows) != mnt_latents.shape[0]:
+                raise ValueError('Activation sample row counts must match the primary batch')
 
         # Live VRAM state. Headroom = how much THIS process can still allocate now
         # = driver-free + its own reusable reserved cache (reserved - allocated).
@@ -12258,8 +12263,16 @@ class BaseTrainer(ABC):
                           f"micro-batch split disabled by {reason}; "
                           f"offload with lowered threshold={step_threshold // 1024}KB")
             else:
-                planned = disp.plan_micro_bs(lh, lw, bs, headroom_gb, lt=lt)
-                if planned < bs:
+                if workload is not None and workload.sample_rows:
+                    planned_rows = disp.plan_micro_bs(lh, lw, bs, headroom_gb, lt=lt,
+                        fixed_reserve_gb=workload.cold_extra_bytes / GB)
+                    planned = workload.primary_microbatch_size(planned_rows)
+                    if workload.microbatch_rows(planned) > planned_rows:
+                        step_threshold = max(256 * 1024, disp.threshold_bytes // 16)
+                else:
+                    planned = disp.plan_micro_bs(lh, lw, bs, headroom_gb, lt=lt)
+                primary_bs = len(workload.sample_rows) if workload is not None and workload.sample_rows else bs
+                if planned < primary_bs:
                     micro_bs = planned
                     _log_once((family, lh, lw, lt, bs, "split", micro_bs),
                               f"{self.log_prefix} [ActDispatch] bucket {_bkt} bs{bs} -> "
@@ -12314,7 +12327,8 @@ class BaseTrainer(ABC):
                     dict(allocator_slack_gib=allocator_slack, cache_trimmed=float(boundary_trimmed),
                          trim_capacity_delta_gib=free_gb + reserved_gb - initial_capacity_gb,
                          cache_trim_s=cache_trim_s, headroom_gib=headroom_gb, allocator_cap_gib=frac * total_gb)
-                    if reserve_allocator else None]
+                    if reserve_allocator else None,
+                    workload if workload is not None and workload.sample_rows else None]
 
     def _activation_dispatch_end(self, cm, info) -> None:
         """Exit the offload context and self-calibrate from the measured peak."""
@@ -12327,6 +12341,8 @@ class BaseTrainer(ABC):
         stats = info[6] if len(info) > 6 else None
         lt = info[8] if len(info) > 8 else 1
         family = info[9] if len(info) > 9 else "image"
+        workload = info[15] if len(info) > 15 else None
+        executed_rows = workload.microbatch_rows(micro_bs) if workload is not None and micro_bs is not None else micro_bs
         from .activation_workload import dispatcher_key
         disp = getattr(self, "_activation_dispatchers", {}).get(
             dispatcher_key(info), self.activation_dispatcher)
@@ -12349,6 +12365,10 @@ class BaseTrainer(ABC):
                         reserved_gap_gib=max(0., peak_reserved - peak_gb), allocator_observed_gib=slack,
                         allocator_slack_next_gib=reserves.get(family, self.activation_dispatch_margin_gb),
                         oom_retried=float(had_oom))
+                    if workload is not None:
+                        measurements.update(primary_batch_size=len(workload.sample_rows),
+                            microbatch_primary_size=micro_bs or len(workload.sample_rows),
+                            microbatch_model_rows=executed_rows if executed_rows is not None else bs)
                     for name, value in measurements.items():
                         emit('activation_dispatch_'+name, float(value))
             if getattr(self, "_actdispatch_oom", False):
@@ -12357,9 +12377,7 @@ class BaseTrainer(ABC):
                 # Flag the bucket to escalate next time instead of re-OOMing.
                 disp.mark_overflow(lh, lw, bs, lt=lt)
             else:
-                # Record every executed step. For a micro-split, the peak reflects
-                # micro_bs samples; record() scales it back to the full bucket so the
-                # bucket can learn it actually fits and stop splitting next time.
+                # Scale measured model rows back to the full bucket after a split.
                 record_mode = "base" if mode == "fast" else "offload"
                 # A measured 0 (offload ran but nothing exceeded the threshold) is a
                 # valid measurement, distinct from None (no stats available ->
@@ -12369,7 +12387,7 @@ class BaseTrainer(ABC):
                     offloaded_gb = stats.get("bytes", 0) / (1024 ** 3)
                 disp.record(
                     lh, lw, bs, record_mode, peak_gb, resident_gb,
-                    executed_bs=(micro_bs if micro_bs is not None else bs),
+                    executed_bs=(executed_rows if executed_rows is not None else bs),
                     offloaded_gb=offloaded_gb,
                     measured_threshold_bytes=(info[7] if len(info) > 7 else None),
                     lt=lt,

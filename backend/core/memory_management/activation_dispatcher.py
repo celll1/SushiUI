@@ -500,16 +500,23 @@ class ActivationDispatcher:
         return "escalate"
 
     def plan_micro_bs(self, lh: int, lw: int, bs: int, headroom_gb: float,
-                      lt: int = 1) -> int:
+                      lt: int = 1, *, fixed_reserve_gb: float = 0.) -> int:
         """Largest micro-batch M in [1, bs] whose offloaded activation fits the
-        live headroom. The batch is split into ceil(bs/M) chunks with gradient
-        accumulation, keeping the effective (gradient) batch = bs."""
+        live headroom. ``bs`` and M count model rows; the caller maps M to
+        primary samples. ``fixed_reserve_gb`` does not shrink with the chunks."""
         headroom = headroom_gb
         # Per-sample post-offload (resident) activation = base - offloadable, using
         # the calibrated offloadable model (residual_frac only at cold start).
         base_ps = self.base_act(lh, lw, bs, lt) / bs
         off_ps = self.predicted_offloadable(lh, lw, bs, lt) / bs
         per_sample = base_ps - off_ps
+        if fixed_reserve_gb > 0:
+            residual = self.base_act(lh, lw, bs, lt) - self.predicted_offloadable(lh, lw, bs, lt)
+            fixed = min(fixed_reserve_gb, max(0., residual))
+            headroom -= fixed
+            if headroom <= 0:
+                return 1
+            per_sample = (residual - fixed) / bs
         if per_sample <= 0:
             return bs
         if headroom <= 0:

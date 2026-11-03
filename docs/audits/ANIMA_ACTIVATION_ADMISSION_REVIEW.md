@@ -47,6 +47,9 @@ automatic decay or unsafe non-offloaded re-probe. New optional metrics expose:
 | `trim_capacity_delta_gib` | Signed change in reported capacity across trimming |
 | `cache_trim_s` | Host time spent releasing the cache |
 | `oom_retried` | Whether the logical batch encountered an OOM |
+| `primary_batch_size` | Number of original samples in the logical batch |
+| `microbatch_primary_size` | Original samples per executed chunk |
+| `microbatch_model_rows` | Maximum expanded model rows per executed chunk |
 
 The two peak statistics need not occur simultaneously. Their difference is an
 indicator, not a direct measurement of fragmentation at the live-allocation
@@ -67,6 +70,29 @@ across regions cannot establish the simultaneous non-offloaded peak. Pending
 gradients also remain non-offloadable. The follow-up retains that conservative
 boundary rather than discovering capacity by deliberately provoking an OOM.
 
+## Primary samples and expanded CFG rows
+
+Admission predicts B+K model rows, while the execution helper slices the B
+original samples. A per-sample row map now records which originals need a
+second CFG branch. The planner converts its model-row limit to the largest
+fixed original-sample chunk that fits every actual chunk. Using an average
+expansion ratio would miss clustered pairs: `(2, 2, 1, 1)` needs one original
+sample per chunk at a three-row limit, because two originals can require four
+model rows.
+
+Pending parameter-gradient storage is fixed when estimating smaller chunks;
+it does not shrink with the model-row count. One original sample remains the
+minimum. When its pair exceeds the row limit, admission lowers the activation
+offload threshold rather than dropping a branch. This does not establish that
+every possible workload fits available memory.
+
+Measured peak calibration uses the largest executed model-row chunk. A
+successful full-batch retry clears an earlier proactive split size, and a
+reactive split records its actual original-sample size. The effective batch,
+loss normalization, CFG probability, jitter settings and private random draws
+are preserved. Runs with automatic batch reduction disabled do not use the
+proactive conversion path.
+
 ## Verification and application boundary
 
 CPU tests exercise unchanged-capacity and increased-capacity trims, the physical
@@ -75,11 +101,15 @@ peak resets, MOSS opt-out, and signed diagnostics through both metrics stores.
 Compilation and real backend imports use CUDA initialization stubs.
 The allocator follow-up passed 257 CPU cases and 356 subtests, including the
 Iris/MOSS regression paths, without initializing CUDA.
+The expanded-row follow-up adds exhaustive pair-placement checks through six
+original samples, clustered-pair admission and peak calibration, fixed-gradient
+storage, retry accounting, and actual partition backward comparisons. These
+comparisons exercise shared and distinct inputs with CFG and jitter enabled,
+checking losses, gradients and one draw per logical batch.
+The combined regression passed 281 CPU cases and 356 subtests. Five frontend
+constraint-chart tests also passed; no frontend source changed in the follow-up.
 
 The running production child is not hot-patched. These follow-up source changes
 require a new training process to become active. Previous thirty-case CUDA and
 production continuation results remain evidence for the earlier implementation;
 they are not claimed as new GPU validation of this follow-up.
-
-Primary-sample versus expanded-row microbatch accounting is handled separately
-from these allocator-reserve changes.

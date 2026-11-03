@@ -177,7 +177,12 @@ weight update between survey, replay or checkpoint recomputation. Partition
 timings include the survey. Activation dispatch uses the actual B+K row count;
 private pair/jitter draws are shared across admission, retries and microbatch
 slices, and advance once per logical iteration. Aborted iterations restore the
-private counters. Pair counts have separate memory scopes, so a high-pair peak
+private counters. Automatic microbatch planning maps model-row capacity to
+original-sample chunks using the actual pair positions, keeps pending gradient
+storage fixed, and calibrates peaks using expanded rows. Diagnostics distinguish
+original samples, original samples per chunk and expanded rows per chunk.
+The effective batch and loss normalization remain unchanged.
+Pair counts have separate memory scopes, so a high-pair peak
 does not determine admission for a zero-pair iteration. Distinct-input cold
 estimates also reserve pending parameter gradients for later forwards. Small
 full-frame cold estimates reserve the complete pending gradient set as well.

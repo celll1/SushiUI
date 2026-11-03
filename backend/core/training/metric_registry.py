@@ -221,6 +221,14 @@ EXTRA_METRIC_DEFS = {
     "activation_dispatch_cache_trimmed": {"label": "Boundary cache trim", **_UNIT_DIAG},
     "activation_dispatch_oom_retried": {"label": "Activation OOM retry", **_UNIT_DIAG},
     **{
+        f"activation_dispatch_{key}": {"label": label, **_COUNT}
+        for key, label in (
+            ("primary_batch_size", "Activation primary samples"),
+            ("microbatch_primary_size", "Activation microbatch primary samples"),
+            ("microbatch_model_rows", "Activation microbatch model rows"),
+        )
+    },
+    **{
         f"{arch}_partition_{key}": {"label": f"{label} {title}", **_COUNT}
         for arch, label in (("anima", "Anima"), ("qwen", "Qwen"), ("ming", "Ming"))
         for key, title in (("unique_inputs", "unique region inputs"),

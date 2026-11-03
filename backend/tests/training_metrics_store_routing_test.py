@@ -68,6 +68,26 @@ def test_legacy_metrics_stay_in_central_database(tmp_path):
     central.close()
 
 
+@pytest.mark.parametrize('v2',[False,True])
+def test_allocator_diagnostics_preserve_signed_deltas_and_absent_history(tmp_path,v2):
+    central,run=_central(tmp_path,v2=v2)
+    if v2:initialize_run_detail_database(run)
+    target=open_run_detail_session(run) if v2 else central
+    values=dict(activation_dispatch_allocator_slack_gib=4.,
+        activation_dispatch_allocator_slack_next_gib=4.,activation_dispatch_oom_retried=1.,
+        activation_dispatch_cache_trimmed=0.,activation_dispatch_trim_capacity_delta_gib=-.25,
+        activation_dispatch_allocator_observed_gib=9.)
+    target.add(TrainingMetrics(run_id=run.id,step=2,loss=.1,extra_metrics=values));target.commit()
+    payload=_metrics(central,run)
+    for name,value in values.items():
+        points=payload['extra_metrics'][name]
+        assert len(points)==1 and points[0]['step']==2 and points[0]['value']==value
+        assert name in payload['extra_metric_defs']
+    assert payload['extra_metric_defs']['activation_dispatch_trim_capacity_delta_gib']['range']=={'kind':'auto'}
+    if v2:target.close()
+    central.close()
+
+
 @pytest.mark.parametrize('v2', [False, True])
 def test_constraint_metrics_keep_zero_values_and_registered_chart_units(tmp_path, v2):
     central, run = _central(tmp_path, v2=v2)

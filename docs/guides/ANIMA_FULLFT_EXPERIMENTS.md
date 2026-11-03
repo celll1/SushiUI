@@ -185,6 +185,12 @@ Conditioning geometry and ordered input shapes have separate memory scopes.
 Admission reserves observed allocator overhead and, near a fast-path boundary,
 trims cache and rereads capacity before fixing the allocator cap. See the
 [continuous execution audit](../audits/ANIMA_ITERATION_SPEED_20261103.md).
+Allocator reserves are an explicit Anima workload opt-in. OOM batches do not
+raise the high-water reserve, including recovered retries. Optional allocator
+diagnostics expose the applied/next reserve, reserved peak, peak gap, trim cost
+and signed capacity change; missing history remains absent. See the
+[admission review](../audits/ANIMA_ACTIVATION_ADMISSION_REVIEW.md) for metric
+semantics and the production-application boundary.
 The partition loss version and plan settings are pinned in experimental resume
 metadata. MLP projection still runs once per updated matrix after that update.
 

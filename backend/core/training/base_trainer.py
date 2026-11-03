@@ -11871,6 +11871,7 @@ class BaseTrainer(ABC):
                 # Before any recovery decision: if this backward already applied
                 # updates, neither skipping nor retrying is sound.
                 self._refuse_partial_fused_step(e)
+                self._actdispatch_had_oom = True
                 self._actdispatch_oom = True  # tell dispatch_end to flag this bucket
                 if _disp_info is not None and self.activation_dispatcher is not None:
                     self.activation_dispatcher.mark_overflow(
@@ -12142,16 +12143,22 @@ class BaseTrainer(ABC):
             headroom_gb -= pending_gradient_bytes(self) / GB
 
         disp = self._activation_dispatcher_for_family(family, total_gb, workload)
-        reserve_allocator = workload is not None and (
-            workload.sequential or not getattr(workload, 'use_cross_bucket_fit', True))
+        reserve_allocator = bool(getattr(workload, 'reserve_allocator_slack', False))
         allocator_slack = (getattr(self, '_actdispatch_allocator_slack', {}).get(
                                family, self.activation_dispatch_margin_gb)
                            if reserve_allocator else 0.)
         predicted = disp.base_act(lh, lw, bs, lt=lt)
-        # A tight fast path needs contiguous allocator capacity, not just live bytes.
+        initial_capacity_gb = free_gb + reserved_gb
+        boundary_trimmed = False
+        cache_trim_s = 0.
+        # Keep the reserve: trim only when physical capacity could admit fast mode.
         if (reserve_allocator and predicted <= headroom_gb < predicted + allocator_slack
+                and predicted + allocator_slack <= total_gb - resident_gb - self.activation_dispatch_margin_gb
                 and reserved_gb > resident_gb):
+            trim_started = time.perf_counter()
             torch.cuda.empty_cache()
+            cache_trim_s += time.perf_counter() - trim_started
+            boundary_trimmed = True
             free_gb = torch.cuda.mem_get_info(device)[0] / GB
             reserved_gb = torch.cuda.memory_reserved(device) / GB
             headroom_gb = free_gb + reserved_gb - resident_gb - self.activation_dispatch_margin_gb
@@ -12159,7 +12166,9 @@ class BaseTrainer(ABC):
         allocator_budget_gb = min(total_gb - 1.0,
                                   free_gb + reserved_gb - self.activation_dispatch_margin_gb)
         if reserved_gb > allocator_budget_gb:
+            trim_started = time.perf_counter()
             torch.cuda.empty_cache()
+            cache_trim_s += time.perf_counter() - trim_started
             free_gb = torch.cuda.mem_get_info(device)[0] / GB
             reserved_gb = torch.cuda.memory_reserved(device) / GB
             headroom_gb = free_gb + reserved_gb - resident_gb - self.activation_dispatch_margin_gb
@@ -12191,6 +12200,7 @@ class BaseTrainer(ABC):
             self._actdispatch_cap_fraction = frac
 
         self._actdispatch_oom = False  # set by the reactive handler if this step OOMs
+        self._actdispatch_had_oom = False
         mode = disp.decide(lh, lw, bs, headroom_gb, lt=lt)
         _headroom_gb = headroom_gb
         _act_pred_gb = disp.base_act(lh, lw, bs, lt=lt)
@@ -12300,7 +12310,11 @@ class BaseTrainer(ABC):
                     step_threshold, lt, family,
                     workload.registry_key(family) if workload is not None else family,
                     family != 'qwen_image_21' and not (workload is not None and workload.sequential),
-                    _act_pred_gb, reserved_gb if reserve_allocator else None]
+                    _act_pred_gb, reserved_gb if reserve_allocator else None,
+                    dict(allocator_slack_gib=allocator_slack, cache_trimmed=float(boundary_trimmed),
+                         trim_capacity_delta_gib=free_gb + reserved_gb - initial_capacity_gb,
+                         cache_trim_s=cache_trim_s, headroom_gib=headroom_gb, allocator_cap_gib=frac * total_gb)
+                    if reserve_allocator else None]
 
     def _activation_dispatch_end(self, cm, info) -> None:
         """Exit the offload context and self-calibrate from the measured peak."""
@@ -12324,8 +12338,19 @@ class BaseTrainer(ABC):
                 peak_reserved = torch.cuda.max_memory_reserved(self.device) / (1024 ** 3)
                 slack = max(0., peak_reserved - max(peak_gb, info[13]))
                 reserves = getattr(self, '_actdispatch_allocator_slack', {})
-                reserves[family] = max(reserves.get(family, 0.), float(math.ceil(slack)))
-                self._actdispatch_allocator_slack = reserves
+                had_oom = getattr(self, '_actdispatch_had_oom', False) or getattr(self, '_actdispatch_oom', False)
+                if not had_oom:
+                    reserves[family] = max(reserves.get(family, 0.), float(math.ceil(slack)))
+                    self._actdispatch_allocator_slack = reserves
+                emit = getattr(self, 'log_extra_metric', None)
+                if callable(emit):
+                    measurements = dict(info[14] if len(info) > 14 and info[14] else {})
+                    measurements.update(peak_reserved_gib=peak_reserved,
+                        reserved_gap_gib=max(0., peak_reserved - peak_gb), allocator_observed_gib=slack,
+                        allocator_slack_next_gib=reserves.get(family, self.activation_dispatch_margin_gb),
+                        oom_retried=float(had_oom))
+                    for name, value in measurements.items():
+                        emit('activation_dispatch_'+name, float(value))
             if getattr(self, "_actdispatch_oom", False):
                 # This step raised OOM under the cap -> its true activation exceeds
                 # the headroom (the measured peak is only the capped lower bound).
@@ -12427,7 +12452,7 @@ class BaseTrainer(ABC):
         except Exception:
             pass
         try:
-            torch.cuda.reset_peak_memory_stats()
+            torch.cuda.reset_peak_memory_stats(self.device)
         except Exception:
             pass
         from core.memory_management import AsyncActivationOffloader, offload_activations

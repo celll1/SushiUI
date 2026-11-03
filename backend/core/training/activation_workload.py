@@ -12,6 +12,7 @@ class ActivationWorkload:
     sequential: bool = False
     cold_extra_bytes: int = 0
     use_cross_bucket_fit: bool = True
+    reserve_allocator_slack: bool = False
 
     def __post_init__(self):
         if any(type(value) is not int or value < 1 for value in
@@ -23,6 +24,8 @@ class ActivationWorkload:
             raise ValueError('Activation cold-start reserve must be nonnegative bytes')
         if type(self.use_cross_bucket_fit) is not bool:
             raise ValueError('Activation cross-bucket fit flag must be boolean')
+        if type(self.reserve_allocator_slack) is not bool:
+            raise ValueError('Activation allocator reserve flag must be boolean')
 
     def registry_key(self, family):
         return family, self.scope

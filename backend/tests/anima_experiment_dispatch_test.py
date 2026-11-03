@@ -80,7 +80,8 @@ def test_continuous_admission_trims_cache_and_remeasures_before_setting_cap(monk
     gb=1024**3
     current=owner();current.activation_dispatch_allow_batch_reduction=False
     current._actdispatch_allocator_slack={'iris_3b':4.}
-    current.arch.activation_dispatch_workload=lambda *a:ActivationWorkload(32,48,1,4,'continuous',True)
+    current.arch.activation_dispatch_workload=lambda *a:ActivationWorkload(32,48,1,4,'continuous',True,
+        reserve_allocator_slack=True)
     memory={'free':8.,'reserved':3.};events=[]
     monkeypatch.setattr(torch.cuda,'mem_get_info',lambda *a:(memory['free']*gb,24*gb))
     monkeypatch.setattr(torch.cuda,'memory_reserved',lambda *a:memory['reserved']*gb)
@@ -102,7 +103,8 @@ def test_reserved_capacity_prevents_reusing_an_unsafe_live_byte_measurement(monk
     telemetry(monkeypatch,free=8.7)
     current=owner();current.activation_dispatch_allow_batch_reduction=False
     current._actdispatch_allocator_slack={'iris_3b':4.}
-    current.arch.activation_dispatch_workload=lambda *a:ActivationWorkload(32,48,1,4,'continuous',True)
+    current.arch.activation_dispatch_workload=lambda *a:ActivationWorkload(32,48,1,4,'continuous',True,
+        reserve_allocator_slack=True)
     monkeypatch.setattr(torch.cuda,'empty_cache',lambda:None)
     cm,info=BaseTrainer._activation_dispatch_begin(current,torch.zeros(4,3,32,48))
     assert info[3]=='offload'

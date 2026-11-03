@@ -148,7 +148,7 @@ def activation_workload(trainer, clean):
     digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
     return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]) + pairs,
         'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1,
-        cold_extra_bytes=cold_extra_bytes, use_cross_bucket_fit=False)
+        cold_extra_bytes=cold_extra_bytes, use_cross_bucket_fit=False, reserve_allocator_slack=True)
 
 
 def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,

@@ -203,6 +203,24 @@ EXTRA_METRIC_DEFS = {
     "activation_dispatch_restore_wait_s": {"label": "Activation restore CPU wait (s)", **_DURATION},
     "activation_dispatch_offload": {"label": "Activation offload active", **_UNIT_DIAG},
     **{
+        f"activation_dispatch_{key}_gib": {"label": label + " (GiB)", **_DATA_VOLUME_PEAK}
+        for key, label in (
+            ("peak_reserved", "Allocator reserved peak"),
+            ("reserved_gap", "Reserved peak minus allocated peak"),
+            ("allocator_observed", "Allocator overhead excluding prior cache"),
+            ("allocator_slack", "Allocator reserve used for admission"),
+            ("allocator_slack_next", "Allocator reserve for next admission"),
+            ("headroom", "Activation headroom after reserves"),
+            ("allocator_cap", "CUDA allocator cap"),
+        )
+    },
+    "activation_dispatch_trim_capacity_delta_gib": {
+        "label": "Capacity change after cache trim (GiB)", **_DATA_VOLUME,
+        "range": _AUTO, "scale_group": "gibibytes_delta"},
+    "activation_dispatch_cache_trim_s": {"label": "Activation cache trim CPU time (s)", **_DURATION},
+    "activation_dispatch_cache_trimmed": {"label": "Boundary cache trim", **_UNIT_DIAG},
+    "activation_dispatch_oom_retried": {"label": "Activation OOM retry", **_UNIT_DIAG},
+    **{
         f"{arch}_partition_{key}": {"label": f"{label} {title}", **_COUNT}
         for arch, label in (("anima", "Anima"), ("qwen", "Qwen"), ("ming", "Ming"))
         for key, title in (("unique_inputs", "unique region inputs"),

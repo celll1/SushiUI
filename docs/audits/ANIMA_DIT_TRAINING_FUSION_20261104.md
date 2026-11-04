@@ -1,10 +1,13 @@
 # Anima DiT training fusion — 2026-11-04
 
 DiT forward/backward fusion is implemented for Anima Full FT.
-The rounded `fused_norm` mode reduced measured forward/backward time by
-about 5% and allocated peak memory by 1.1–1.4 GiB. The earlier 15–25%
-estimate was not achieved. Those initial measurements did not change production
-training; the subsequent continuation and specialization repair are recorded below.
+The rounded `fused_norm` mode reduced warmed, matched forward/backward time
+by about 5%. Allocated peak savings were 1.1–1.4 GiB with shared full-image
+inputs and about 0.08 GiB with the current cropped partition plan. The earlier
+15–25% estimate was not achieved. Production continuation is healthy after
+the specialization repair, but its initial mixed-bucket results do not establish
+an overall speed or memory improvement; the measurements below distinguish
+the controlled A/B from the concurrent partition-policy change.
 
 ## Execution contract
 
@@ -140,9 +143,9 @@ option has no asynchronous action or cancellation lifecycle.
 Frontend type-check and isolated production build passed; all 151 contract
 tests passed. Stale backend defaults disable enabling the new option while
 still allowing a restored option to be cleared. Browser operation of the
-new selector was not performed. Production training and long-run quality
-acceptance remain outstanding. Only the new-run Anima Full FT defaults were
-changed; the saved production run remains unchanged.
+new selector was not performed. Long-run quality acceptance remains outstanding.
+The initial defaults change affected new Anima Full FT runs; the later
+owner-authorized production configuration change is recorded below.
 
 ## Production continuation and specialization repair
 
@@ -187,5 +190,63 @@ Time falls about 5% again. In this current partition geometry the allocated
 peak benefit is about 0.08 GiB, smaller than the earlier 1.1–1.4 GiB result
 with two loss cores sharing one full-image input. Peak memory is dominated
 by different operations in the two plans. Do not transfer the earlier memory
-number directly to this production path. Continued production verification
-after the repair is still required.
+number directly to this production path.
+
+## Production verification after repair
+
+Production resumed from the emergency checkpoint with all 942 named optimizer
+tensors restored and zero fresh states. The complete original dataset
+configuration, AdamW8bit, MLP constraint, CFG penalty and input jitter were
+preserved. Only the two saved fusion fields changed. The ordinary checkpoint
+count remains 24; all 73 recorded partition updates use 28. The external
+285 W power limit was left unchanged.
+
+The first 100 updates after repair completed, at steps 251594–251693, in
+resume sequence 28. All 100 losses, learning rates and recorded gradient norms
+are finite; LR is 7.5e-7. Every update records DiT forward/replay calls
+(at least 288) and backward calls (at least 168), with zero disabled fusion
+kernels and zero OOM iteration retries. Activation offload and D2H/H2D traffic
+are zero in these updates. Allocated peaks range from 22.50 to 36.74 GiB;
+these are per-update allocated peaks, not process reservation or device-wide
+usage. MLP projection continues to update all 32 selected matrices.
+
+Historical comparison uses the 2,000 updates immediately before the original
+stop and excludes the first five repaired updates. Rows match actual primary
+batch, full-canvas image-token count and CFG paired-row count. For the old
+shared-input path, full-canvas size is the one executed input; for the current
+halo-zero path it is the sum of the two non-overlapping inputs. The largest
+matched groups are batch 4 and 8,424 image tokens:
+
+| CFG paired rows | Before / after samples | Before seconds | After seconds | Time change | Before allocated GiB | After allocated GiB |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0 | 47 / 15 | 5.78318 | 5.15979 | −10.78% | 30.54904 | 32.27745 |
+| 1 | 63 / 12 | 7.39029 | 8.41520 | +13.87% | 33.88096 | 33.48759 |
+| 2 | 24 / 2 | 9.61631 | 11.25883 | +17.08% | 31.22500 | 35.46721 |
+
+Times and peaks are medians. Time is `anima_partition_wall_ms`: host wall time
+inside partition forward/backward, including survey forwards and any compiler
+work, excluding the later optimizer update and MLP projection. The third row
+has only two new samples and its old offload median is one, versus zero now;
+it is especially unsuitable for attributing a fusion effect.
+
+TensorBoard scalar wall times independently establish actual update intervals.
+Through step 251715, after excluding the first five updates, their mixed-bucket
+median is 6.61 seconds (117 intervals); the last 30 median is 7.15 seconds.
+Batch sizes and CFG pairs vary, so these values are not a matched speedup ratio.
+DB timestamps are unsuitable for per-iteration timing because writes and
+gradient merges are buffered.
+
+The production before/after comparison includes committed partition-halo
+correction `9ee145c53`: saved halo zero now produces two separate cropped
+inputs instead of one shared full-image input. This changes forward counts,
+CFG survey work, attention geometry and the lifetime of parameter gradients.
+Five global warmup updates also do not guarantee that every later structural
+variant has compiled. Compiler latency was not instrumented separately, so
+the observed regressions cannot be assigned to compilation or fusion alone.
+The controlled current-plan A/B above still isolates an approximately 5%
+fusion benefit, but overall production speed and VRAM improvement are not
+accepted on these initial results. Training remains running without another
+stop or configuration change; no additional GPU probe competed with it.
+
+Raw run history, scalar timings, startup logs and configuration comparisons
+remain in ignored local evidence. Only aggregate measurements are published.

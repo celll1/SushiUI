@@ -1,0 +1,73 @@
+{
+  "anima_cfg_batch": [
+    "anima"
+  ],
+  "anima_fuse_pointwise": [
+    "anima"
+  ],
+  "anima_reuse_allocator": [
+    "anima"
+  ],
+  "anima_partition": [
+    "anima"
+  ],
+  "cfg_initial_update_enabled": [
+    "anima"
+  ],
+  "cfg_initial_update_max_rms": [
+    "anima"
+  ],
+  "cfg_initial_update_sigma_min": [
+    "anima"
+  ],
+  "qwen_image_21_kv_cache": [
+    "qwen_image_21"
+  ],
+  "qwen_image_21_partition": [
+    "qwen_image_21"
+  ],
+  "ming_image_01_layers": [
+    "ming_image_01"
+  ],
+  "ming_image_01_partition": [
+    "ming_image_01"
+  ],
+  "moss_image_options": [
+    "moss_image"
+  ],
+  "sd_partition": [
+    "sd15",
+    "sdxl"
+  ],
+  "cfg_norm": [
+    "sensenova",
+    "sensenova_sdxl_chimera"
+  ],
+  "img_cfg_scale": [
+    "sensenova"
+  ],
+  "sensenova_mot_phase_eviction": [
+    "sensenova"
+  ],
+  "sensenova_kv_cache_streaming": [
+    "sensenova"
+  ],
+  "pid_sr_output": [
+    "sdxl"
+  ],
+  "pid_use_gemma": [
+    "sdxl"
+  ],
+  "pid_low_vram": [
+    "sdxl"
+  ],
+  "pid_tile_native": [
+    "sdxl"
+  ],
+  "pid_tile_overlap_ratio": [
+    "sdxl"
+  ],
+  "pid_fast_large_decode": [
+    "sdxl"
+  ]
+}

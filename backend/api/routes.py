@@ -1730,9 +1730,6 @@ async def generate_txt2img(
         # resolved value.
         steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
-        # Log params without large base64 data
-        print(f"txt2img generation params: {sanitize_params_for_logging(params)}")
-
         set_prompt_chunking_settings(
             pipeline_manager,
             prompt_chunking_mode,
@@ -1782,6 +1779,9 @@ async def generate_txt2img(
         except ValueError as exc:
             raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
+        from api.image_parameter_scope import prune_image_parameters
+        prune_image_parameters(params, _current_arch)
+        print(f"txt2img generation params: {sanitize_params_for_logging(params)}")
 
         # Progress callback to send updates via WebSocket
         progress_callback = create_progress_callback_factory(
@@ -2815,8 +2815,6 @@ async def generate_img2img(
         # actual_steps).
         steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
-        print(f"img2img generation params: {sanitize_params_for_logging(params)}")
-
         set_prompt_chunking_settings(
             pipeline_manager,
             prompt_chunking_mode,
@@ -2843,6 +2841,9 @@ async def generate_img2img(
         except ValueError as exc:
             raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
+        from api.image_parameter_scope import prune_image_parameters
+        prune_image_parameters(params, _current_arch)
+        print(f"img2img generation params: {sanitize_params_for_logging(params)}")
 
         # Progress callback to send updates via WebSocket
         progress_callback = create_progress_callback_factory(
@@ -8408,8 +8409,6 @@ async def generate_inpaint(
         # actual_steps).
         steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
-        print(f"inpaint generation params: {sanitize_params_for_logging(params)}")
-
         # inpaint_full_res is accepted for API compatibility but not implemented.
         if inpaint_full_res or inpaint_full_res_padding != 32:
             from api.generation_status import add_warning as _add_warning
@@ -8444,6 +8443,9 @@ async def generate_inpaint(
         except ValueError as exc:
             raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
+        from api.image_parameter_scope import prune_image_parameters
+        prune_image_parameters(params, _current_arch)
+        print(f"inpaint generation params: {sanitize_params_for_logging(params)}")
 
         # Progress callback to send updates via WebSocket
         progress_callback = create_progress_callback_factory(
@@ -9185,8 +9187,6 @@ async def generate_outpaint(
         # actual_steps).
         steps, cfg_scale, sampler = params["steps"], params["cfg_scale"], params["sampler"]
 
-        print(f"outpaint generation params: {sanitize_params_for_logging(params)}")
-
         # inpaint_full_res is accepted for API compatibility but not implemented
         # (shared with /generate/inpaint's underlying generate_inpaint call).
         if inpaint_full_res or inpaint_full_res_padding != 32:
@@ -9222,6 +9222,9 @@ async def generate_outpaint(
         except ValueError as exc:
             raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
+        from api.image_parameter_scope import prune_image_parameters
+        prune_image_parameters(params, _current_arch)
+        print(f"outpaint generation params: {sanitize_params_for_logging(params)}")
 
         # Progress callback to send updates via WebSocket. Uses the CANVAS
         # size (the actual output dimensions), not the raw input image size.
@@ -10795,6 +10798,13 @@ async def get_current_model():
     if pipeline_manager.current_model_info:
         initial_identity = capture_model_identity(pipeline_manager)
         info = dict(pipeline_manager.current_model_info)
+        from api.image_parameter_scope import IMAGE_PARAMETER_ARCHITECTURES
+        info['image_parameter_architectures'] = IMAGE_PARAMETER_ARCHITECTURES
+        if info.get('type') == 'anima':
+            from core.models.anima.partition_generation import partition_geometry
+            model = (pipeline_manager.anima_components or {}).get('transformer')
+            if model is not None:
+                info['anima_partition_geometry'] = partition_geometry(model)
         info.pop("loaded_video_constraints",None)
         _arch = info.get("type")
         _codec = loaded_video_codec_contract(pipeline_manager,_arch,for_generation=False)

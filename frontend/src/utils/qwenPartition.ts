@@ -16,10 +16,12 @@ function split(b: Box, axis: "x" | "y", ratio: number, multiple: number): [Box, 
 
 export function partitionPreview(config: QwenPartitionConfig, height: number, width: number, multiple = 2) {
   if (!Number.isInteger(config.halo_tokens) || config.halo_tokens < 0 || config.halo_tokens % 2) throw new Error("Halo must be a nonnegative even integer.");
+  if (height < multiple || width < multiple || height % multiple || width % multiple) throw new Error(`Canvas must align to ${multiple} spatial tokens.`);
   const full: Box = { top: 0, left: 0, bottom: height, right: width };
-  const expand = (b: Box): Box => ({ top: Math.max(0, b.top - config.halo_tokens),
-    left: Math.max(0, b.left - config.halo_tokens), bottom: Math.min(height, b.bottom + config.halo_tokens),
-    right: Math.min(width, b.right + config.halo_tokens) });
+  const expand = (b: Box): Box => ({ top: Math.max(0, Math.floor((b.top - config.halo_tokens) / multiple) * multiple),
+    left: Math.max(0, Math.floor((b.left - config.halo_tokens) / multiple) * multiple),
+    bottom: Math.min(height, Math.ceil((b.bottom + config.halo_tokens) / multiple) * multiple),
+    right: Math.min(width, Math.ceil((b.right + config.halo_tokens) / multiple) * multiple) });
   const regions: Region[] = [];
   const dividers: Divider[] = [];
   const visit = (b: Box, node: QwenPartitionSplit | null, path: string, depth: number) => {
@@ -35,6 +37,9 @@ export function partitionPreview(config: QwenPartitionConfig, height: number, wi
     regions.push({ core: full, input: expand(full), path: "" });
     if (config.mode === "auto") {
       if (!Number.isInteger(config.max_target_tokens) || config.max_target_tokens < 1) throw new Error("Token ceiling must be positive.");
+      const side = multiple + 2 * Math.ceil(config.halo_tokens / multiple) * multiple;
+      const minimum = Math.min(height, side) * Math.min(width, side);
+      if (config.max_target_tokens < minimum) throw new Error(`Auto ceiling ${config.max_target_tokens} cannot cover halo ${config.halo_tokens}; at least ${minimum} tokens are required on this canvas.`);
       for (;;) {
         let index = 0;
         regions.forEach((r, i) => { if (area(r.input) > area(regions[index].input)) index = i; });

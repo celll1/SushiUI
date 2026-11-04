@@ -9,11 +9,36 @@ must fit the ceiling. Token lifts and parent grids adjust that accounting.
 This is a token limit, not an automatic free-VRAM budget. An impossible halo
 or a plan requiring more than 64 regions fails explicitly.
 
+`GET /models/current` serves `anima_partition_geometry`: source pixel/token
+stride, cumulative grid alignment, minimum convolution/codec halo, fine-token
+multiplier and global-adapter presence. The editor uses these same constraints
+and reports the effective halo without rewriting the configured value. The
+backend checks the snapped canvas before text encoding or model staging and
+returns HTTP 400 with an Anima-specific explanation for impossible ceilings.
+
+For a 6F/16C/6F, CNN256 graph with seven local refiners, the convolution radius
+is 79 source patch tokens, rounded to an 80-token halo. On a synthetic
+832x1472px native canvas (52x92 tokens), the minimum possible largest input
+is the entire 4784-token canvas. Auto with a 4096 ceiling cannot execute;
+raising it to 4784 chooses the unsplit forward and leaves partition-only
+summaries unused. A manual split executes saved global summaries but its
+expanded inputs still cover the full canvas, so it offers no input-memory
+reduction. No setting is automatically relaxed to hide this constraint.
+
+Image requests select scoped fields using the loaded model's served
+`image_parameter_architectures` policy, including queued and loop requests.
+After existing API validation and ignored-feature warnings, the backend
+removes foreign fields before logging, prediction and metadata persistence;
+Form defaults no longer contaminate an Anima record with Qwen/MOSS/Ming or
+SenseNova-only options. Shared controls remain intact. CPU regression evidence
+includes native hybrid/global summaries in FP32 and BF16; this establishes
+execution and admission, not production-weight quality or GPU memory savings.
+
 Installed LoRA branches remain on the same native model during every region
-forward. ControlNet and Reference Guide are not wired into Anima generation;
-partition preflight refuses their decoded inputs. Style Transfer, NAG/negative
-token wrappers and prediction caches are also refused with partition mode
-enabled, including auto mode below its threshold.
+forward. Reference Guide updates the assembled canvas; Style Transfer shares
+a bounded whole-reference bank. Learned ControlNet, NAG/negative-token
+wrappers and prediction caches are refused with partition mode enabled,
+including auto mode below its threshold.
 
 Image previews and the full-size viewer offer a shared **Partition lines**
 toggle. Lines describe actual core boundaries, not the halo or the

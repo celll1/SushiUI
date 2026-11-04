@@ -30226,6 +30226,23 @@ components:
       type: object
       additionalProperties: true
       properties:
+        image_parameter_architectures:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          description: Architecture ownership of scoped image parameters. Frontend omits foreign fields; backend removes them before prediction and persistence after existing validation/warnings. Keys absent from this map are shared controls.
+          example: {anima_partition: [anima], qwen_image_21_kv_cache: [qwen_image_21]}
+        anima_partition_geometry:
+          type: object
+          description: Native source-token geometry including the minimum convolution/codec halo. Auto ceilings include expanded inputs; impossible ceilings return 400 before GPU staging. Settings are never silently relaxed.
+          properties:
+            pixel_token_stride: {type: integer, minimum: 1, example: 16}
+            grid_multiple: {type: integer, minimum: 1, example: 2}
+            minimum_halo_tokens: {type: integer, minimum: 0, example: 80}
+            token_multiplier: {type: number, minimum: 0, exclusiveMinimum: true, example: 1}
+            global_adapter: {type: boolean, example: true}
         generation_identity:
           allOf:
           - $ref: '#/components/schemas/GenerationModelIdentity'

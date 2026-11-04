@@ -318,7 +318,7 @@ class AnimaMixin:
     def _anima_partition_preflight(self, params):
         from api.param_defaults import GENERATION_DEFAULTS
         from api.error_handlers import ValidationError
-        from core.models.anima.partition_generation import generation_model, normalize_partition_config
+        from core.models.anima.partition_generation import generation_model, normalize_partition_config, resolve_model_partition_plan
         from core.inference.partition_conditioning import normalize_reference_guides
         conditions = params.get("controlnet_images") or []
         if any(not isinstance(entry, dict) or not entry.get("is_reference_guide") for entry in conditions):
@@ -337,6 +337,12 @@ class AnimaMixin:
         try:
             generation_model(self.anima_components["transformer"], params, wrapped=bool(wrapped),
                 reference=bool(params.get("style_transfer") or params.get("style_transfers")))
+            if 'width' in params and 'height' in params:
+                from core.models.anima.vae_alignment import generation_token_stride
+                model = self.anima_components['transformer']
+                stride = generation_token_stride(model)
+                height, width = (max(1, int(params[key])//stride) for key in ('height', 'width'))
+                resolve_model_partition_plan(model, params.get('anima_partition'), height, width)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
 

@@ -21,6 +21,47 @@ def normalize_partition_config(value):
         raise ValueError(str(exc).replace("qwen_image_21_partition", "anima_partition").replace("Qwen", "Anima")) from exc
 
 
+def partition_geometry(model):
+    from math import lcm
+    from core.models.components.latent_adapter import model_grid_alignment
+    from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo, spatial_codec_radius
+    from .vae_alignment import generation_token_stride
+    topology = getattr(model, '_residual_unet_spec', None) or {}
+    parent = topology.get('parent_grid')
+    lift = parent['target_stride']/parent['source_stride'] if parent else 2 if getattr(model, 'token_lift_io', None) is not None else 1
+    halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
+    if topology.get('method') == 'hybrid_unet_ssdit':
+        halo = resolved_partition_halo(topology, 'main', halo,
+            codec_radius=spatial_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
+    return dict(pixel_token_stride=generation_token_stride(model),
+        grid_multiple=lcm(*model_grid_alignment(model, model.patch_spatial)),
+        minimum_halo_tokens=(halo + 1)//2*2, token_multiplier=lift**2,
+        global_adapter=getattr(model, 'anima_partition_global_adapter', None) is not None)
+
+
+def resolve_model_partition_plan(model, value, height, width):
+    from core.inference.qwen_image_21_partition import resolve_partition_plan
+    settings, geometry = normalize_partition_config(value), partition_geometry(model)
+    if settings['mode'] == 'off':
+        return None
+    multiplier, multiple = geometry['token_multiplier'], geometry['grid_multiple']
+    limit = settings['max_target_tokens']
+    settings['max_target_tokens'] = max(1, int(limit/multiplier))
+    settings['halo_tokens'] = max(settings['halo_tokens'], geometry['minimum_halo_tokens'])
+    halo = settings['halo_tokens']
+    minimum_side = multiple + 2*((halo + multiple-1)//multiple)*multiple
+    minimum = min(height, minimum_side)*min(width, minimum_side)*multiplier
+    if settings['mode'] == 'auto' and (limit < multiplier or limit < minimum):
+        raise ValueError(f'Anima Auto token ceiling {limit} cannot cover the required halo {halo} '
+            f'on the {height}x{width} source patch grid (alignment {multiple}); '
+            f'at least {minimum:g} target tokens are required. '
+            'The ceiling includes halo inputs; neither halo nor ceiling was changed.')
+    try:
+        return resolve_partition_plan(settings, height, width, grid_multiple=multiple)
+    except ValueError as exc:
+        raise ValueError(str(exc).replace('Qwen', 'Anima').replace('qwen_image_21_partition', 'anima_partition')) from exc
+
+
 class AnimaPartitionExecutor:
     def __init__(self, model, settings, *, options=None, cancelled=None):
         from .anima_pipeline_ops import _unwrap_transformer
@@ -36,7 +77,6 @@ class AnimaPartitionExecutor:
 
     @torch.no_grad()
     def __call__(self, x, timesteps, context=None, *, padding_mask=None, **kwargs):
-        from core.inference.qwen_image_21_partition import resolve_partition_plan
         from .local_refiner import refine
         from .vae_alignment import generation_token_stride, latent_geometry
         if x.ndim != 5 or x.shape[2] != 1 or x.shape[-2] % 2 or x.shape[-1] % 2:
@@ -46,20 +86,9 @@ class AnimaPartitionExecutor:
         parent = (getattr(self.model, '_residual_unet_spec', None) or {}).get('parent_grid')
         if parent:
             lift = parent['target_stride']/parent['source_stride']
-        if self.settings['mode'] == 'auto' and self.settings['max_target_tokens'] < lift**2:
-            raise ValueError('Anima lifted partitions require at least four fine tokens per parent')
-        settings = dict(self.settings, max_target_tokens=max(1, int(self.settings['max_target_tokens']/lift**2)))
-        from core.rewiring.hybrid_partition import source_grid_codec_radius, resolved_partition_halo, spatial_codec_radius
-        halo = max(settings['halo_tokens'], max(source_grid_codec_radius(getattr(self.model, 'vae_latent_bridge', None), 2)))
-        topology = getattr(self.model, '_residual_unet_spec', None)
-        if (topology or {}).get('method') == 'hybrid_unet_ssdit':
-            halo = resolved_partition_halo(topology, 'main', halo,
-                codec_radius=spatial_codec_radius(getattr(self.model, 'vae_latent_bridge', None), 2))
-        settings['halo_tokens'] = (halo + 1)//2*2
         from core.models.components.latent_adapter import model_grid_alignment
-        from math import lcm
         ah, aw = model_grid_alignment(self.model, self.model.patch_spatial)
-        plan = resolve_partition_plan(settings, h, w, grid_multiple=lcm(ah,aw))
+        plan = resolve_model_partition_plan(self.model, self.settings, h, w)
         if plan is None:
             self.options.pop("anima_partition_actual", None)
             return self.model(x, timesteps, context, padding_mask=padding_mask, **kwargs)

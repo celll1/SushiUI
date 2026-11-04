@@ -1,5 +1,27 @@
 import type { GenerationParams } from "./api";
 import { resolveSparseAttention, resolveGlobalAttentionImpl, resolveGlobalAttentionType } from "./attentionSettings";
+import type { ModelInfo } from "./api";
+
+export function imageArchitectureFields(info: ModelInfo): Record<string, string[]> {
+  if (!info?.type || !info.image_parameter_architectures) {
+    throw new Error("Refresh the model information with the matching backend before generating.");
+  }
+  return info.image_parameter_architectures;
+}
+
+export function selectImageParameters<T extends GenerationParams>(params: T, info: ModelInfo): T {
+  const selected = { ...params };
+  for (const [key, owners] of Object.entries(imageArchitectureFields(info))) {
+    if (!owners.includes(info.type)) delete (selected as Record<string, unknown>)[key];
+  }
+  return selected;
+}
+
+export function pruneImageForm(form: FormData, info: ModelInfo): void {
+  for (const [key, owners] of Object.entries(imageArchitectureFields(info))) {
+    if (!owners.includes(info.type)) form.delete(key);
+  }
+}
 
 export function resolveImageAttention<T extends GenerationParams>(params: T) {
   return {

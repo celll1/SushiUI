@@ -6,6 +6,70 @@ const Module = require('node:module');
 const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
+const imageParameterArchitectures = require('../tests/fixtures/image-parameter-architectures.json');
+function imageModelGet(type = 'anima', policy = imageParameterArchitectures) {
+  return async url => {
+    assert.equal(url, '/models/current');
+    return {data: {loaded: true, model_info: {type, image_parameter_architectures: policy}}};
+  };
+}
+
+test('image requests use the loaded architecture and omit foreign defaults on all four routes', async () => {
+  let arch = 'anima';
+  const sent = [], client = {get: url => imageModelGet(arch)(url),
+    interceptors: {request: {use() {}}, response: {use() {}}},
+    async post(url, form) { sent.push(form); return {data: {success: true}}; }};
+  const api = load('utils/api.ts', {axios: {default: {create: () => client}}, './websocket': {},
+    './attentionSettings': {resolveSparseAttention: x => x ?? '', resolveGlobalAttentionType: x => x ?? 'normal',
+      resolveGlobalAttentionImpl: x => x ?? 'conduit'}, './trainingCapabilities': {}});
+  const image = new Blob(['fixture']);
+  const params = {prompt: 'a lantern', cfg_scale: 0, cross_attention_kv_cache: false,
+    ...Object.fromEntries(Object.keys(imageParameterArchitectures).map(key => [key, false])),
+    moss_image_options: {slg_scale: 0}, anima_partition: {mode: 'auto', halo_tokens: 16, max_target_tokens: 4096},
+    qwen_image_21_partition: {mode: 'off'}, ming_image_01_partition: {mode: 'off'}, sd_partition: {mode: 'off'}};
+  const before = structuredClone(params);
+  for (arch of ['anima', 'qwen_image_21', 'ming_image_01', 'moss_image', 'sensenova', 'sensenova_sdxl_chimera', 'sd15', 'sdxl', 'iris_3b']) {
+    for (const name of ['generateTxt2Img', 'generateImg2Img', 'generateInpaint', 'generateOutpaint']) {
+      await api[name](params, image, image);
+      const form = sent.at(-1);
+      for (const [key, owners] of Object.entries(imageParameterArchitectures)) {
+        const supportedTransport = name !== 'generateOutpaint' || owners[0] !== 'sensenova';
+        assert.equal(form.has(key), owners.includes(arch) && supportedTransport, `${arch}/${name}/${key}`);
+      }
+      assert.equal(form.get('cfg_scale'), '0');
+      assert.equal(form.get('cross_attention_kv_cache'), 'false');
+      assert.deepEqual(params, before);
+    }
+  }
+  arch = 'anima';
+  await api.generateTxt2Img({...params, moss_image_options: {invalid: true}});
+  assert.equal(sent.at(-1).has('moss_image_options'), false);
+  client.get = async () => {throw new Error('model lookup failed');};
+  const count = sent.length;
+  await assert.rejects(api.generateTxt2Img(params), /model lookup failed/);
+  assert.equal(sent.length, count);
+});
+
+test('Anima partition preview uses the model halo/alignment and exposes an impossible ceiling', () => {
+  const {partitionPreview, area} = load('utils/qwenPartition.ts');
+  assert.throws(() => partitionPreview({mode: 'auto', halo_tokens: 80, max_target_tokens: 4096}, 92, 52, 2), /4784/);
+  const plan = partitionPreview({mode: 'manual', halo_tokens: 80, max_target_tokens: 4096,
+    layout: {axis: 'y', ratio: .5, first: null, second: null}}, 92, 52, 2);
+  assert.equal(plan.regions.length, 2);
+  assert.deepEqual(plan.regions.map(r => area(r.input)), [4784, 4784]);
+  const jsx = (type, props) => ({type, props}), text = node => Array.isArray(node) ? node.map(text).join('')
+    : node && typeof node === 'object' ? text(node.props?.children) : String(node ?? '');
+  const Component = load('components/common/QwenPartitionControls.tsx', {
+    react: {useState: value => [value, () => {}], useRef: () => ({current: null})},
+    'react/jsx-runtime': {jsx, jsxs: jsx}, '@/contexts/StartupContext': {useStartup: () => ({modelInfo: {
+      anima_partition_geometry: {pixel_token_stride: 16, grid_multiple: 2, minimum_halo_tokens: 80,
+        token_multiplier: 1, global_adapter: true}}})}, '@/utils/qwenPartition': {partitionPreview, area},
+  }).default;
+  const value = {mode: 'auto', halo_tokens: 16, max_target_tokens: 4096};
+  const rendered = text(Component({architecture: 'anima', value, onChange: () => assert.fail('must not alter settings'), width: 832, height: 1472}));
+  assert.match(rendered, /Effective halo: 80/); assert.match(rendered, /4784/);
+  assert.equal(value.halo_tokens, 16);
+});
 
 test('initial CFG controls use served defaults and allow disabling incompatible saved settings', () => {
   const changes=[],jsx=(type,props)=>({type,props});
@@ -28,7 +92,7 @@ test('initial CFG controls use served defaults and allow disabling incompatible 
 });
 
 test('all four image transports preserve the initial CFG contract and omit unset defaults', async () => {
-  const sent=[],client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push({url,form});return {data:{success:true}};}};
+  const sent=[],client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push({url,form});return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},
     './websocket':{wsClient:{isConnected:()=>false}},'./attentionSettings':{
       resolveGlobalAttentionType:v=>v??'normal',resolveSparseAttention:v=>v??'',resolveGlobalAttentionImpl:v=>v??'conduit',resolveGlobalAttentionMethod:v=>v??'normal'},'./trainingCapabilities':{}});
@@ -560,6 +624,7 @@ test('gallery identifies requested but unapplied Color Flatten', () => {
 test('all edit transports preserve explicit boolean options and defer omitted defaults to the server', async () => {
   const sent = [];
   const client = {
+    get: imageModelGet(),
     interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; },
   };
@@ -620,7 +685,7 @@ test('gallery identifies requested drift correction that was not applied', () =>
 
 test('masked fill preserves zero numeric values and lets omitted fields use server defaults', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push({ url, form }); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': { wsClient: { isConnected: () => false } },
@@ -665,7 +730,7 @@ test('fill controls preserve zero on render and gallery marks an unapplied reque
 
 test('generation compile transport preserves false and omission across all four operations', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
@@ -705,7 +770,7 @@ test('generation compile status reads effective execution without changing reque
 
 test('in-loop flatten transport omits unspecified options and preserves explicit settings', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
@@ -757,7 +822,7 @@ test('all four panels describe MOSS flatten support and render schema-derived se
 
 test('regional prompt transports preserve empty text and zero strength and omit unspecified defaults', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
@@ -807,7 +872,7 @@ test('regional controls explain MOSS methods and render schema-owned numeric def
 
 test('seam controls omit unspecified transport values and preserve explicit zeros', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
@@ -885,7 +950,7 @@ test('operator conversion forwards declarations and explicit disabled ridge', as
 });
 test('BDR transport preserves zeros and omits absent expert values', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return {data: {success: true}}; } };
   const api = load('utils/api.ts', { axios: {default: {create: () => client}}, './websocket': {},
     './globalGenerationSettings': {resolveGlobalAttentionType: value => value ?? 'normal', resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl: value => value ?? 'conduit',resolveGlobalAttentionMethod: value => value ?? 'normal'}, './trainingCapabilities': {} });
@@ -905,7 +970,7 @@ test('BDR transport preserves zeros and omits absent expert values', async () =>
 });
 test('outpaint reconciliation transport honors server defaults and explicit false/zero', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -926,7 +991,7 @@ test('outpaint reconciliation transport honors server defaults and explicit fals
 
 test('outpaint B1 and unpinned preview preserve server defaults and effective receipts', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -943,7 +1008,7 @@ test('outpaint B1 and unpinned preview preserve server defaults and effective re
 
 test('outpaint B2 uses server defaults, explicit counts and persisted visit receipts', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -960,7 +1025,7 @@ test('outpaint B2 uses server defaults, explicit counts and persisted visit rece
 
 test('outpaint commitment controls preserve schema defaults and explicit zero', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -975,7 +1040,7 @@ test('outpaint commitment controls preserve schema defaults and explicit zero', 
 
 test('outpaint B3 honors schema defaults, explicit zero and actual capture receipts', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,form){sent.push(form);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention: value => value ?? "", resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -1053,7 +1118,7 @@ test('MOSS metadata restore prefers applied options and safely falls back to his
 
 test('all four MOSS generation transports preserve partial/zero values and reject malformed stored input before posting', async () => {
   const sent = [];
-  const client = { interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet('moss_image'), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', { axios: { default: { create: () => client } }, './websocket': {},
     './globalGenerationSettings': { resolveGlobalAttentionType: value => value ?? 'normal',
@@ -1457,7 +1522,7 @@ test('YuE2 NAR cache control respects resolved legacy-on and explicit off', () =
 
 test('fixed KV options preserve omitted/default and explicit false in every image and YuE2 transport', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention:value=>value??'',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -1496,7 +1561,7 @@ test('Anima optimization controls use schema defaults and explicit false', () =>
 
 test('Anima optimization options preserve omitted and explicit booleans in all image transports', async () => {
   const sent=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './globalGenerationSettings':{resolveGlobalAttentionType:value=>value??'normal',resolveSparseAttention:value=>value??'',resolveGlobalAttentionImpl:value=>value??'conduit',resolveGlobalAttentionMethod:value=>value??'normal'},'./trainingCapabilities':{}});
   const image=new Blob(['fixture'],{type:'image/png'});
@@ -1642,7 +1707,7 @@ test('dictionary view displays API rows and distinct loading/error/empty states'
 
 test('dictionary transport inherits omitted pagination and forwards abort ownership', async () => {
   const requests=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},
     async get(url,options){requests.push({url,options});return {data:{tags:[],total:0,page:1,page_size:100}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
   await api.searchTagDictionary();assert.equal(requests[0].options.params.page,undefined);
@@ -1777,7 +1842,7 @@ test('grid suggestions reject inverse-order responses and cancel blur work on un
 
 test('training status transports forward read cancellation without altering endpoints', async () => {
   const requests=[];
-  const client={interceptors:{request:{use(){}},response:{use(){}}},
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},
     async get(url,options){requests.push({url,options});return {data:{}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
   const controller=new AbortController();
@@ -1808,7 +1873,7 @@ test('Hub status refresh cannot publish an old run response or update after unmo
 
 
 test('component discovery transport preserves omitted, false and forced refresh policies', async () => {
-  const calls=[],client={interceptors:{request:{use(){}},response:{use(){}}},
+  const calls=[],client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},
     async get(url,options){calls.push({url,options});return {data:{}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{}});
   for(const force of [undefined,false,true]) {
@@ -1878,7 +1943,7 @@ test('image transport refactoring preserves all ordered fields and file bytes ag
   const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tests/fixtures/image-transport-golden.json'),'utf8'));
   const crypto=require('node:crypto'),sent=[],originalFetch=global.fetch,originalStorage=global.localStorage;
   const oldLog=console.log;console.log=()=>{};
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
+  const client={get:imageModelGet('anima', {}),interceptors:{request:{use(){}},response:{use(){}}},async post(url,body){sent.push({url,body});return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
     './tempImageStorage':{loadTempImage:async()=> 'data:image/png;base64,Zml4dHVyZQ=='},
     './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit',resolveGlobalAttentionMethod:x=>x??'normal'},'./trainingCapabilities':{}});
@@ -1975,7 +2040,7 @@ test('the real queue provider preserves nested settings and identity across loop
 
 test('all 13 transports carry identity only in the ASCII header and preserve omitted options', async () => {
   const helper=load('utils/generationIdentity.ts'),sent=[],oldLog=console.log;console.log=()=>{};
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url,body,config){sent.push({url,body,config});return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url,body,config){sent.push({url,body,config});return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},'./generationIdentity':helper,
     './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit',resolveGlobalAttentionMethod:x=>x??'normal'},'./trainingCapabilities':{}});
   const blob=new Blob(['fixture']),params={prompt:'fixture',image:blob,hint_tags:[]},identity=queuedIdentityInfo().generation_identity;
@@ -1998,7 +2063,7 @@ test('all 13 transports carry identity only in the ASCII header and preserve omi
 test('cancel while fetching an input file prevents the later generation POST', async () => {
   const {deferred}=require('./test-hook-harness.cjs'),helper=load('utils/generationIdentity.ts'),fetching=deferred(),sent=[];
   const oldFetch=global.fetch,oldLog=console.log;console.log=()=>{};global.fetch=()=>fetching.promise;
-  const client={interceptors:{request:{use(){}},response:{use(){}}},async post(url){sent.push(url);return {data:{success:true}};}};
+  const client={get:imageModelGet(),interceptors:{request:{use(){}},response:{use(){}}},async post(url){sent.push(url);return {data:{success:true}};}};
   const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},'./generationIdentity':helper,
     './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit'},'./trainingCapabilities':{}});
   try {

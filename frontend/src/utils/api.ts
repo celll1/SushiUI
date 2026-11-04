@@ -1,6 +1,7 @@
-import { generationRequestConfig, noteGenerationCancellation, type GenerationRequestOptions } from "./generationIdentity";
+import { generationRequestConfig, noteGenerationCancellation, assertGenerationRequestCurrent, type GenerationRequestOptions } from "./generationIdentity";
 import { resolveImageAttention, appendImageOptimizationFlags, appendImagePartitions,
-  appendImageCompileSelection, appendImageFlattenSelection, appendImageComponentSelection } from "./imageGenerationTransport";
+  appendImageCompileSelection, appendImageFlattenSelection, appendImageComponentSelection,
+  selectImageParameters, pruneImageForm } from "./imageGenerationTransport";
 import { appendMossImageOptions } from "./mossImageOptions";
 import axios from "axios";
 
@@ -479,6 +480,9 @@ export interface PortableTextEncoderReference {
 }
 
 export interface ModelInfo {
+  image_parameter_architectures?: Record<string, string[]>;
+  anima_partition_geometry?: { pixel_token_stride: number; grid_multiple: number; minimum_halo_tokens: number;
+    token_multiplier: number; global_adapter: boolean };
   partition_pixel_stride?: number;
   partition_conditioning?: { supported: boolean; controlnet: boolean; reference_guide: boolean; style_transfer: boolean };
   text_encoder_reference?: PortableTextEncoderReference | null;
@@ -2963,7 +2967,10 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
     ? await loadControlNetImages(params.controlnets, "txt2img_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
+  assertGenerationRequestCurrent(requestOptions);
+  const imageModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  const paramsWithImages = resolveImageAttention(selectImageParameters({ ...params, controlnets }, imageModel));
 
   const formData = new FormData();
 
@@ -3099,6 +3106,7 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   formData.append("loop_decode", paramsWithImages.loop_decode || "full");
   formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
 
+  pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/txt2img", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -3300,7 +3308,10 @@ export const generateImg2Img = async (
     ? await loadControlNetImages(params.controlnets, "img2img_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
+  assertGenerationRequestCurrent(requestOptions);
+  const imageModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  const paramsWithImages = resolveImageAttention(selectImageParameters({ ...params, controlnets }, imageModel));
 
   const formData = new FormData();
 
@@ -3460,6 +3471,7 @@ export const generateImg2Img = async (
   formData.append("loop_decode", paramsWithImages.loop_decode || "full");
   formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
 
+  pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/img2img", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4219,7 +4231,10 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
     ? await loadControlNetImages(params.controlnets, "inpaint_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
+  assertGenerationRequestCurrent(requestOptions);
+  const imageModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  const paramsWithImages = resolveImageAttention(selectImageParameters({ ...params, controlnets }, imageModel));
 
   const formData = new FormData();
 
@@ -4403,6 +4418,7 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   formData.append("loop_decode", paramsWithImages.loop_decode || "full");
   formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
 
+  pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/inpaint", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4419,7 +4435,10 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
     ? await loadControlNetImages(params.controlnets, "outpaint_controlnet_collapsed")
     : params.controlnets;
 
-  const paramsWithImages = resolveImageAttention({ ...params, controlnets });
+  assertGenerationRequestCurrent(requestOptions);
+  const imageModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  const paramsWithImages = resolveImageAttention(selectImageParameters({ ...params, controlnets }, imageModel));
 
   const formData = new FormData();
 
@@ -4625,6 +4644,7 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   formData.append("loop_decode", paramsWithImages.loop_decode || "full");
   formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
 
+  pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/outpaint", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);

@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-04",
+  "scope": "Generation partition admission, effective-halo preview and architecture-specific image transport",
+  "synthetic_canvas": {
+    "width_px": 832,
+    "height_px": 1472,
+    "source_patch_stride_px": 16,
+    "grid_multiple": 2,
+    "configured_halo_tokens": 16,
+    "convolution_radius_tokens": 79,
+    "effective_halo_tokens": 80,
+    "full_target_tokens": 4784,
+    "auto_ceiling_4096": "impossible; no setting rewritten",
+    "auto_ceiling_4784": "unsplit forward; partition-only adapter unused",
+    "manual_two_regions": "valid; global adapter used; both halo inputs cover full canvas"
+  },
+  "verification": {
+    "backend_py_compile_files": 6,
+    "real_import_modules": 4,
+    "cuda_initialized_in_cpu_checks": false,
+    "cpu_passed": 134,
+    "frontend_contracts_passed": 147,
+    "transport_architectures": 9,
+    "image_routes": 4,
+    "native_hybrid_global_summary_dtypes": ["float32", "bfloat16"],
+    "native_hybrid_global_summary_checks": ["assembled output equals explicit native global-summary forward", "nonzero saved adapter changes output"],
+    "frontend_type_check_exit": 0,
+    "frontend_production_build_exit": 0,
+    "live_backend_restarted_via_api_while_idle": true,
+    "original_model_and_topology_restored": true,
+    "live_global_adapter_present": true,
+    "live_impossible_request_http_status": 400,
+    "live_impossible_request_seconds": 0.031,
+    "live_impossible_request_contains_minimum_and_anima_label": true,
+    "browser_acceptance": "not performed",
+    "new_production_weight_gpu_render": "not performed"
+  },
+  "boundary": "Retains conservative training/generation halo and hard token ceiling. Does not establish a memory saving from full-canvas halo inputs or production-weight image quality. Training settings and run lifecycle are unchanged.",
+  "private_evidence": "<PRIVATE_EVIDENCE>/generation-partition-20261104"
+}

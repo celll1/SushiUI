@@ -4,6 +4,7 @@ from torch import nn
 from torch.nn import functional as F
 
 from .multiscale_spec import coarse_scale
+from . import pointwise
 
 NAME = 'rewiring_multiscale'
 
@@ -33,11 +34,9 @@ class FineResNet(nn.Module):
 
     def forward(self, fine, coarse, condition):
         value = self.conv1(F.silu(self.normalize(self.norm1, fine)))
-        semantic = F.interpolate(self.coarse(coarse.to(self.coarse.weight.dtype)), size=fine.shape[-2:], mode='nearest')
+        semantic = self.coarse(coarse.to(self.coarse.weight.dtype))
         time = self.condition(F.silu(condition.to(self.condition.weight.dtype)))[:, :, None, None]
-        if self.coarse_scale != self._identity_coarse_scale:
-            semantic = semantic * self.coarse_scale
-        value = value + semantic.to(value) + time.to(value)
+        value = pointwise.condition(value, semantic, time, self.coarse_scale)
         update = self.conv2(F.silu(self.normalize(self.norm2, value)))
         return fine + update.to(fine)
 
@@ -65,7 +64,7 @@ class DetailStage(nn.Module):
     def encode(self, saved, low, height, width):
         image = saved.transpose(1, 2).reshape(saved.shape[0], self.width, height, width)
         low = low.transpose(1, 2).reshape(saved.shape[0], self.width, height//2, width//2)
-        detail = image - F.interpolate(low.to(image), size=(height, width), mode='nearest')
+        detail = pointwise.detail(image, low)
         return self.encoder(detail.to(self.encoder.weight.dtype))
 
     @staticmethod
@@ -87,7 +86,7 @@ class DetailStage(nn.Module):
         return self.call(self.steps[str(index)], fine, coarse, condition, checkpoint=checkpoint)
 
     def decode(self, initial, final):
-        difference = (final.float()-initial.float()).to(self.decoder.weight.dtype)
+        difference = pointwise.difference(final, initial, self.decoder.weight.dtype)
         return self.decoder(difference).flatten(2).transpose(1, 2)
 
 

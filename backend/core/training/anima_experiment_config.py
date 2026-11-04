@@ -20,6 +20,8 @@ def active(config):
 
 
 def validate(config, *, arch=None, full=None):
+    from core.models.anima.training_optimization import validate as validate_fusion
+    validate_fusion(config, arch=arch, full=full)
     value = settings(config)
     for key in ('anima_mlp_constraint_enabled', 'anima_cfg_penalty_enabled'):
         if type(value[key]) is not bool:

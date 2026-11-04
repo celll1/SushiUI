@@ -7234,6 +7234,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           />
         )}
 
+        {(getModelArchitecture(baseModelPath ?? "") === "anima" && trainingMethod === "full_finetune"
+          || params.anima_fuse_pointwise) && (
+          <section className="break-inside-avoid rounded border border-gray-700 p-4 space-y-2">
+            <label className="flex gap-2 text-sm text-gray-200">
+              <input type="checkbox" checked={Boolean(params.anima_fuse_pointwise ?? trainingDefaults?.anima_fuse_pointwise)}
+                disabled={!trainingDefaults || !(getModelArchitecture(baseModelPath ?? "") === "anima"
+                  && trainingMethod === "full_finetune") && !params.anima_fuse_pointwise}
+                onChange={event => setParams(prev => ({ ...prev, anima_fuse_pointwise: event.target.checked }))} />
+              Fuse Anima CNN pointwise operations (experimental)
+            </label>
+            <p className="text-xs text-gray-400">Keeps convolution, checkpoint placement and batch size as configured.
+              First use compiles the kernels. CUDA graphs are disabled; whole-model compile must be off.
+              Compare measured speed and VRAM before enabling for a long run.</p>
+          </section>
+        )}
         <AnimaExperiments params={params} defaults={trainingDefaults}
           available={getModelArchitecture(baseModelPath ?? "") === "anima" && trainingMethod === "full_finetune"}
           onChange={(patch) => setParams(prev => ({ ...prev, ...patch }))} />

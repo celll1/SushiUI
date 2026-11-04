@@ -103,6 +103,7 @@ from api.param_defaults import LR_RETARGET_DEFAULTS
 from api.param_defaults import TRAINING_DEFAULTS as _TRAINING_DEFAULTS
 from api.param_defaults import validate_reconstruction_loss_weight
 from .anima_experiments import experiment_batch
+from core.models.anima.training_optimization import pointwise_batch
 
 DEFAULT_MAX_OPTIMIZER_SAVES_TO_KEEP = _TRAINING_DEFAULTS["max_optimizer_saves_to_keep"]
 
@@ -11711,6 +11712,7 @@ class BaseTrainer(ABC):
             recon_acc / report_denominator,
         )
 
+    @pointwise_batch
     @experiment_batch
     def _forward_backward_with_oom_recovery(
         self,

@@ -40504,6 +40504,10 @@ components:
           maximum: 9223372036854775807
           default: 0
           description: Independent checkpointed RNG streams for pair selection and input jitter.
+        anima_fuse_pointwise:
+          type: boolean
+          default: false
+          description: Opt-in Anima Full FT CNN pointwise fusion. Fuses nearest resize/condition addition and detail differences while retaining native backward reductions, convolution choices, checkpoint placement, effective batch and optimizer state. Independent of objective experiments; no reference checkpoint required. CUDA graphs and weight freezing are disabled. Compiler setup/forward failures disable that kernel and use eager; CUDA errors propagate. Whole-model torch_compile must remain off. First use pays compilation cost; speed and VRAM require matched measurement.
         anima_mlp_constraint_enabled:
           type: boolean
           default: false

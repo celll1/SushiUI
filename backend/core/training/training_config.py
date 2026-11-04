@@ -627,6 +627,7 @@ def _build_train_section(
     from core.training.anima_experiment_config import KEYS as anima_experiment_keys
     for key in anima_experiment_keys:
         train[key] = p.get(key, _TD[key])
+    train["anima_fuse_pointwise"] = p.get("anima_fuse_pointwise", _TD["anima_fuse_pointwise"])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)

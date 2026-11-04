@@ -4,6 +4,7 @@ import torch
 from api.param_defaults import GENERATION_DEFAULTS as D
 from core.inference.cfg_batch import pack_conditions
 from core.inference.pointwise import fusion_scope
+from core.rewiring.pointwise import fusion_scope as cnn_fusion_scope
 
 OPTIONS = ("anima_cfg_batch", "anima_fuse_pointwise", "anima_reuse_allocator")
 
@@ -28,9 +29,14 @@ def optimized_sampler(function):
         if options is not None:
             options["anima_fusion_actual"] = record
         try:
-            with fusion_scope(record if active else None):
+            with fusion_scope(record if active else None), cnn_fusion_scope(record if active else None):
                 return function(*args, **kwargs)
         finally:
+            if record.get('rewiring_failed'):
+                from core.keep_hot import _add_generation_warning
+                for kind, failure in record['rewiring_failed'].items():
+                    _add_generation_warning('Anima CNN fusion '+kind+' fell back to eager: '+failure,
+                                            'anima_cnn_fusion_fallback_'+kind)
             record["applied"] = record["calls"] > 0
             record["restored"] = True
     return run

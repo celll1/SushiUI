@@ -16031,6 +16031,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Anima full-parameter LR multipliers (each applied on top of unet_lr).
     anima_experiment_reference_path: str = TRAINING_DEFAULTS["anima_experiment_reference_path"]
     anima_experiment_seed: int = Field(default=TRAINING_DEFAULTS["anima_experiment_seed"], ge=0, lt=2**63)
+    anima_fuse_pointwise: bool = Field(default=TRAINING_DEFAULTS["anima_fuse_pointwise"], strict=True)
     anima_mlp_constraint_enabled: bool = TRAINING_DEFAULTS["anima_mlp_constraint_enabled"]
     anima_mlp_constraint_scope: Literal["middle", "all"] = TRAINING_DEFAULTS["anima_mlp_constraint_scope"]
     anima_mlp_constraint_radius: float = Field(default=TRAINING_DEFAULTS["anima_mlp_constraint_radius"], gt=0, allow_inf_nan=False)

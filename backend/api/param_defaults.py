@@ -3506,6 +3506,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # finer control (lower modulation LR etc.) can dial these.
     "anima_experiment_reference_path": "",
     "anima_experiment_seed": 0,
+    "anima_fuse_pointwise": False,
     "anima_mlp_constraint_enabled": False,
     "anima_mlp_constraint_scope": "middle",
     "anima_mlp_constraint_radius": 0.01,

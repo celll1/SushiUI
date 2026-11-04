@@ -63,6 +63,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "minit2i_label_drop_rate", "minit2i_lr_factor", "minit2i_flan_t5_path", "minit2i_scratch_init_from",
   "minit2i_inherit_final_layer", "minit2i_lora_scope", "minit2i_te_lora_scope",
   "anima_experiment_reference_path", "anima_experiment_seed",
+  "anima_fuse_pointwise",
   "anima_mlp_constraint_enabled", "anima_mlp_constraint_scope", "anima_mlp_constraint_radius",
   "anima_cfg_penalty_enabled", "anima_cfg_penalty_weight", "anima_cfg_pair_probability",
   "anima_cfg_reference_scale", "anima_cfg_reference_step", "anima_cfg_penalty_max_rms",

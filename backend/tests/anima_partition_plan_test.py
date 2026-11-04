@@ -75,7 +75,9 @@ def test_activation_scope_separates_shared_and_sequential_inputs(monkeypatch):
     assert shared.scope!=sequential.scope
     monkeypatch.setattr(runtime,'training_plan',lambda *a:one)
     model.dropout=torch.nn.Dropout(.1)
-    assert runtime.activation_workload(owner,clean).scope==sequential.scope
+    unshared=runtime.activation_workload(owner,clean)
+    assert unshared.scope not in (shared.scope,sequential.scope)
+    assert unshared==runtime.activation_workload(owner,clean)
 
 
 def test_checkpoint_prefix_keeps_offload_and_restores_after_exception():

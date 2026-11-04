@@ -1,16 +1,16 @@
 # Anima partition training and residual U-Net
 
-## Unresolved loss of partition savings
+## Current partition contract and resource boundary
 
 The intended design processes smaller spatial inputs and uses learned global
-summaries for distant information. The current CNN halo expansion can instead
-make every input cover the full canvas. Logical core counts and successful
-adapter execution do not establish activation, computation or VRAM savings.
-This is an unresolved implementation failure against that goal, rather than
-an accepted requirement to provide full raw context to every region.
-See [the partition halo audit](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md)
-for reproduced geometry, training/generation budget differences and correction
-criteria. The behavior below describes the current implementation.
+summaries for distant information. The previous cumulative CNN halo could
+expand every input to the full canvas. Commit `9ee145c53` removes that forced
+expansion; native run185 now executes distinct cropped inputs. Logical core
+counts alone still do not establish speed, peak VRAM or quality improvement.
+See the [current specification audit](../audits/ANIMA_PARTITION_SPEC_AUDIT_20261104.md)
+for source/CPU/live-history evidence and the [halo audit](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md)
+for the historical failure and correction criteria. Training's token threshold
+selects 1/2/4 cores; it is not a maximum token count for every expanded input.
 
 ## Generation auto mode and preview boundaries
 
@@ -22,20 +22,22 @@ This is a token limit, not an automatic free-VRAM budget. An impossible halo
 or a plan requiring more than 64 regions fails explicitly.
 
 `GET /models/current` serves `anima_partition_geometry`: source pixel/token
-stride, cumulative grid alignment, minimum convolution/codec halo, fine-token
+stride, cumulative grid alignment, minimum codec halo, fine-token
 multiplier and global-adapter presence. The editor uses these same constraints
 and reports the effective halo without rewriting the configured value. The
 backend checks the snapped canvas before text encoding or model staging and
 returns HTTP 400 with an Anima-specific explanation for impossible ceilings.
 
-For a 6F/16C/6F, CNN256 graph with seven local refiners, the convolution radius
-is 79 source patch tokens, rounded to an 80-token halo. On a synthetic
+Under the previous policy, a 6F/16C/6F, CNN256 graph with seven local refiners
+had a convolution radius of 79 source patch tokens, rounded to halo 80. On a synthetic
 832x1472px native canvas (52x92 tokens), the minimum possible largest input
 is the entire 4784-token canvas. Auto with a 4096 ceiling cannot execute;
 raising it to 4784 chooses the unsplit forward and leaves partition-only
 summaries unused. A manual split executes saved global summaries but its
 expanded inputs still cover the full canvas, so it offers no input-memory
 reduction. No setting is automatically relaxed to hide this constraint.
+This is a historical halo-80 example, not current native-codec admission:
+convolution radius is now diagnostic, while configured/codec halo determines inputs.
 
 Image requests select scoped fields using the loaded model's served
 `image_parameter_architectures` policy, including queued and loop requests.
@@ -85,7 +87,7 @@ The requested global adapter settings match runs #167 and #173: rank 64,
 16 summary tokens, and partition activation above 4096 image patch tokens.
 Dataset, optimizer, sample, exposure and dropout settings inherit #173 at creation.
 
-## Current state and constraints
+## Initial state and constraints (historical)
 
 - The native model patchifies BCHW latents through a singleton frame axis.
   Image patch size is 2; the standard codec is 16 channels at spatial scale 8.

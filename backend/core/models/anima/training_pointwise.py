@@ -44,13 +44,37 @@ FUNCTIONS = dict(modulate=_modulate, residual=_residual,
                  fused_norm=_norm_modulate, fused_residual=_residual)
 
 
-@lru_cache(maxsize=6)
-def _compiled(kind):
+@lru_cache(maxsize=64)
+def _compiled(kind, signature=()):
     function = FUNCTIONS[kind]
-    # Native and AOT regions must not consume each other's Dynamo specialization budget.
+    # Structural families share kernels across resolutions without sharing guard budgets.
     isolated = FunctionType(function.__code__.replace(), function.__globals__, function.__name__)
     return torch.compile(isolated, fullgraph=True, dynamic=True,
         options={'emulate_precision_casts': True, 'triton.cudagraphs': False, 'freezing': False})
+
+
+def _call(kind, *args):
+    tensors = [value for value in args if isinstance(value, torch.Tensor)]
+    spatial = tensors and all(value.ndim == 5 and value.shape[1] == 1 for value in tensors)
+    if spatial:
+        output_shape = torch.broadcast_shapes(*(value.shape for value in tensors))
+        gain_shape = args[1].shape if kind == 'modulate' else None
+        args = tuple(value.reshape(value.shape[0], -1, value.shape[-1])
+                     if isinstance(value, torch.Tensor) else value for value in args)
+        tensors = [value for value in args if isinstance(value, torch.Tensor)]
+    devices = sorted({value.device.type for value in tensors})
+    signature = (torch.is_grad_enabled(), torch.is_inference_mode_enabled(),
+        tuple((device, torch.is_autocast_enabled(device), torch.get_autocast_dtype(device)) for device in devices),
+        tuple((value.device, value.dtype, value.requires_grad, value.shape[-1],
+               tuple(size == 1 for size in value.shape), value.is_contiguous()) for value in tensors))
+    result = _compiled(kind, signature)(*args)
+    if not spatial:
+        return result
+    if kind == 'modulate':
+        return result[0].reshape(output_shape), result[1].reshape(gain_shape)
+    if isinstance(result, tuple):
+        return tuple(value.reshape(output_shape) for value in result)
+    return result.reshape(output_shape)
 
 
 @contextmanager
@@ -91,7 +115,7 @@ def checkpoint_callable(function):
 
 def _backward(record, kind, *args):
     # No AOT backward autocast or buffer-donation policy is inferred for these pure functions.
-    result = _compiled(kind)(*args)
+    result = _call(kind, *args)
     record['dit_backward_calls'] = record.get('dit_backward_calls', 0) + 1
     return result
 
@@ -99,7 +123,7 @@ def _backward(record, kind, *args):
 class _Modulation(torch.autograd.Function):
     @staticmethod
     def forward(ctx, record, x, scale, shift, dtype):
-        value, gain = _compiled('modulate')(x, scale, shift, dtype)
+        value, gain = _call('modulate', x, scale, shift, dtype)
         ctx.save_for_backward(x, gain)
         ctx.record = record
         ctx.meta = [(tuple(v.shape), v.dtype) for v in (x, scale, shift)]
@@ -124,7 +148,7 @@ class _Residual(torch.autograd.Function):
         ctx.record = record
         ctx.meta = [(tuple(v.shape), v.dtype) for v in (x, gate, value)]
         ctx.product_shape = torch.broadcast_shapes(gate.shape, value.shape)
-        return _compiled('residual')(x, gate, value)
+        return _call('residual', x, gate, value)
 
     @staticmethod
     @torch.autograd.function.once_differentiable
@@ -144,7 +168,7 @@ def _dispatch(record, kind, args, fallback):
         return fallback()
     try:
         if kind.startswith('fused_'):
-            value = _compiled(kind)(*args)
+            value = _call(kind, *args)
             if value.requires_grad:
                 def count_backward(gradient):
                     record['dit_backward_calls'] = record.get('dit_backward_calls', 0) + 1

@@ -3,7 +3,8 @@
 DiT forward/backward fusion is implemented for Anima Full FT.
 The rounded `fused_norm` mode reduced measured forward/backward time by
 about 5% and allocated peak memory by 1.1–1.4 GiB. The earlier 15–25%
-estimate was not achieved. Production training was not resumed or edited.
+estimate was not achieved. Those initial measurements did not change production
+training; the subsequent continuation and specialization repair are recorded below.
 
 ## Execution contract
 
@@ -142,3 +143,49 @@ still allowing a restored option to be cleared. Browser operation of the
 new selector was not performed. Production training and long-run quality
 acceptance remain outstanding. Only the new-run Anima Full FT defaults were
 changed; the saved production run remains unchanged.
+
+## Production continuation and specialization repair
+
+After owner authorization, the saved production configuration changed only
+`anima_fuse_pointwise=true` and `anima_fusion_mode=fused_norm`. All 942 named
+optimizer tensors restored, with zero newly initialized states. The first
+attempt made five finite updates, then hit Dynamo's eight-specialization
+limit. Emergency saving preserved the last complete update and optimizer;
+the failure was a compiler-budget error, not CUDA OOM.
+
+The earlier per-helper code isolation still combined dtype, gradient-mode,
+input `requires_grad`, singleton batch and layout variants within one budget.
+The repair adds bounded structural-family isolation (64 weight-free cached
+functions) and canonicalizes image-grid inputs to `[B,N,D]`. Image height and
+width are not cache keys. Each family retains normal dynamic-shape compilation
+and the original global Dynamo limit; checkpoint callbacks still use the same
+family in forward and replay. Activation calibration advances its fusion
+execution version to invalidate earlier layouts.
+
+The old implementation reproduces the failure after 33 CUDA region cases;
+the repaired version completes all 40, including retained-graph backward.
+A separate full-width latest-checkpoint sequence covers CFG paired rows 0–4,
+batch 1/2/4 and multiple rectangular resolutions with the current halo-zero
+partition path. All ten cases and all parameter gradients were finite, no
+fusion helper fell back, and the bounded cache used 12 families. CUDA OOM was
+zero; two allocator cache-release retries occurred, without repeating a
+training iteration. Updated CPU coverage passes 145 tests and three subtests,
+with six CUDA-only tests skipped.
+
+A new matched A/B check isolates fusion from the concurrent partition-halo
+correction: the same current two-region plan, full canvas of 8,568 tokens,
+batch 4, FP32 ownership, BF16 compute and checkpoint count 28. The optimizer
+and activation offload remain excluded. Four timed samples per mode follow
+warmup in OFF → ON → ON → OFF order.
+
+| CFG paired rows | OFF seconds | ON seconds | OFF peak GiB | ON peak GiB |
+|---:|---:|---:|---:|---:|
+| 0 | 5.01674 | 4.76141 | 26.34455 | 26.26337 |
+| 1 | 7.16885 | 6.80879 | 28.02784 | 27.94842 |
+
+Time falls about 5% again. In this current partition geometry the allocated
+peak benefit is about 0.08 GiB, smaller than the earlier 1.1–1.4 GiB result
+with two loss cores sharing one full-image input. Peak memory is dominated
+by different operations in the two plans. Do not transfer the earlier memory
+number directly to this production path. Continued production verification
+after the repair is still required.

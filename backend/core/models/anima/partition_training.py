@@ -133,7 +133,7 @@ def activation_workload(trainer, clean):
         conditioning=getattr(trainer, '_anima_activation_conditioning_shape', None),
         regions=count)
     if trainer.config.get('anima_fuse_pointwise', TRAINING_DEFAULTS['anima_fuse_pointwise']):
-        signature['pointwise_fusion'] = dict(version=1, mode=trainer.config.get(
+        signature['pointwise_fusion'] = dict(version=2, mode=trainer.config.get(
             'anima_fusion_mode', TRAINING_DEFAULTS['anima_fusion_mode']))
     if paired:
         signature['cfg_pairs'] = pairs

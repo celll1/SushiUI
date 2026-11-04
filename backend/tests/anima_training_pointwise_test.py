@@ -12,7 +12,7 @@ from core.models.anima import training_pointwise as P
 @pytest.mark.parametrize('dtype', [torch.float32, torch.bfloat16, torch.float16])
 @pytest.mark.parametrize('mixed', [False, True])
 def test_regions_preserve_outputs_and_all_input_gradients(monkeypatch, dtype, mixed):
-    monkeypatch.setattr(P, '_compiled', lambda kind: P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: P.FUNCTIONS[kind])
     torch.manual_seed(813)
     values = [torch.randn(2, 1, 4, 6, 32).to(dtype),
               torch.randn(2, 1, 1, 1, 32).to(dtype), torch.randn(2, 1, 1, 1, 32).to(dtype)]
@@ -42,7 +42,7 @@ def test_regions_preserve_outputs_and_all_input_gradients(monkeypatch, dtype, mi
 @pytest.mark.parametrize('kind', ['modulate', 'residual'])
 def test_compiled_forward_and_backward_allow_retained_graphs(monkeypatch, kind):
     @lru_cache(None)
-    def compile_region(name):
+    def compile_region(name, *signature):
         return torch.compile(P.FUNCTIONS[name], backend='aot_eager', fullgraph=True, dynamic=True)
     monkeypatch.setattr(P, '_compiled', compile_region)
     torch.manual_seed(814)
@@ -66,7 +66,7 @@ def test_compiled_forward_and_backward_allow_retained_graphs(monkeypatch, kind):
 
 
 def test_scope_default_and_outer_compilers_keep_original_math(monkeypatch):
-    monkeypatch.setattr(P, '_compiled', lambda kind: pytest.fail('unexpected compiler'))
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: pytest.fail('unexpected compiler'))
     norm = torch.nn.LayerNorm(8, elementwise_affine=False)
     x, scale, shift = torch.randn(2, 4, 8), torch.randn(2, 1, 8), torch.randn(2, 1, 8)
     expected = norm(x)*(1+scale)+shift
@@ -96,7 +96,7 @@ def test_compiler_options_do_not_capture_weights_or_cuda_graphs(monkeypatch):
 
 
 def test_native_norm_hooks_and_non_linear_consumers_keep_their_dtype(monkeypatch):
-    monkeypatch.setattr(P, '_compiled', lambda kind: P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: P.FUNCTIONS[kind])
     norm = torch.nn.LayerNorm(8, elementwise_affine=False)
     x, scale, shift = torch.randn(2, 4, 8), torch.randn(2, 1, 8), torch.randn(2, 1, 8)
     linear = torch.nn.Linear(8, 8)
@@ -124,7 +124,7 @@ def test_native_norm_hooks_and_non_linear_consumers_keep_their_dtype(monkeypatch
 
 def test_fallback_is_sticky_and_replay_or_cuda_errors_propagate(monkeypatch):
     calls = []
-    def failed(kind):
+    def failed(kind, *signature):
         calls.append(kind)
         raise RuntimeError('compiler unavailable')
     monkeypatch.setattr(P, '_compiled', failed)
@@ -136,14 +136,14 @@ def test_fallback_is_sticky_and_replay_or_cuda_errors_propagate(monkeypatch):
     assert calls == ['residual'] and 'compiler unavailable' in record['dit_failed']['residual']
     from torch.utils.checkpoint import _StopRecomputationError
     for error in (torch.OutOfMemoryError('CUDA out of memory'), _StopRecomputationError()):
-        def raise_error(kind): raise error
+        def raise_error(kind, *signature): raise error
         monkeypatch.setattr(P, '_compiled', raise_error)
         with P.fusion_scope({}, device_types=('cpu',)), pytest.raises(type(error)):
             P.gated_residual(x, x, x)
 
 
 def test_backward_failure_is_not_retried_as_eager(monkeypatch):
-    def compile_region(kind):
+    def compile_region(kind, *signature):
         if kind.endswith('_backward'):
             def failed(*args): raise RuntimeError('backward compilation failed')
             return failed
@@ -161,7 +161,7 @@ def test_backward_failure_is_not_retried_as_eager(monkeypatch):
 def test_fused_norm_aot_retained_graphs_and_scope_restoration(monkeypatch):
     from torch._functorch import config
     @lru_cache(None)
-    def compile_region(name):
+    def compile_region(name, *signature):
         return torch.compile(P.FUNCTIONS[name], backend='aot_eager', fullgraph=True, dynamic=True)
     monkeypatch.setattr(P, '_compiled', compile_region)
     saved = config.backward_pass_autocast, config.donated_buffer
@@ -189,7 +189,7 @@ def test_fused_norm_aot_retained_graphs_and_scope_restoration(monkeypatch):
 
 def test_fused_norm_preserves_norm_overrides_and_hooks(monkeypatch):
     compiled = []
-    monkeypatch.setattr(P, '_compiled', lambda kind: compiled.append(kind) or P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: compiled.append(kind) or P.FUNCTIONS[kind])
     norm = torch.nn.LayerNorm(8, elementwise_affine=False)
     x, scale, shift = torch.randn(2, 4, 8), torch.randn(2, 1, 8), torch.randn(2, 1, 8)
     with P.fusion_scope({}, device_types=('cpu',), mode='fused_norm'):
@@ -207,7 +207,7 @@ def test_checkpoint_replay_carries_fusion_into_autograd_worker(monkeypatch):
     from concurrent.futures import ThreadPoolExecutor
     from torch.utils.checkpoint import checkpoint
     from core.rewiring import pointwise as cnn
-    monkeypatch.setattr(P, '_compiled', lambda kind: P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: P.FUNCTIONS[kind])
     record = {}
     x = torch.randn(2, 4, 8, requires_grad=True)
     norm = torch.nn.LayerNorm(8, elementwise_affine=False)
@@ -224,7 +224,7 @@ def test_checkpoint_replay_carries_fusion_into_autograd_worker(monkeypatch):
 
 
 def test_native_multi_consumer_cast_does_not_move_gradient_sum_into_bfloat16(monkeypatch):
-    monkeypatch.setattr(P, '_compiled', lambda kind: P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: P.FUNCTIONS[kind])
     x, scale, shift = torch.randn(2, 4, 8), torch.randn(2, 1, 8), torch.randn(2, 1, 8)
     norm = torch.nn.LayerNorm(8, elementwise_affine=False)
     linears = tuple(torch.nn.Linear(8, 8) for _ in range(3))
@@ -234,13 +234,58 @@ def test_native_multi_consumer_cast_does_not_move_gradient_sum_into_bfloat16(mon
 
 
 def test_late_specialization_failure_cannot_change_checkpoint_saved_tensors(monkeypatch):
-    monkeypatch.setattr(P, '_compiled', lambda kind: P.FUNCTIONS[kind])
+    monkeypatch.setattr(P, '_compiled', lambda kind, *signature: P.FUNCTIONS[kind])
     record = {}
     value = torch.randn(2, 8, requires_grad=True)
     with P.fusion_scope(record, device_types=('cpu',)):
         P.gated_residual(value, value, value)
-        def failed(kind): raise RuntimeError('specialization failed')
+        def failed(kind, *signature): raise RuntimeError('specialization failed')
         monkeypatch.setattr(P, '_compiled', failed)
         with pytest.raises(RuntimeError, match='cannot change saved tensors'):
             P.gated_residual(value, value, value)
     assert not record['dit_failed']
+
+
+def test_spatial_shapes_share_flattened_kernels_and_structural_guard_families(monkeypatch):
+    calls = []
+    def select(kind, signature):
+        def run(*args):
+            calls.append((kind, signature, tuple(a.shape for a in args if isinstance(a, torch.Tensor))))
+            return P.FUNCTIONS[kind](*args)
+        return run
+    monkeypatch.setattr(P, '_compiled', select)
+    for h, w in ((4, 6), (6, 4), (4, 10), (8, 12)):
+        x = torch.randn(2, 1, h, w, 16)
+        gate = torch.randn(2, 1, 1, 1, 16)
+        y = torch.randn_like(x)
+        result = P._call('fused_residual', x, gate, y)
+        torch.testing.assert_close(result, x + gate*y, rtol=0, atol=0)
+    assert all(len(shapes[0]) == 3 for _, _, shapes in calls)
+    assert len({signature for _, signature, _ in calls}) == 1
+
+
+def test_real_compiler_supports_variable_grids_dtypes_and_cfg_rows_without_budget_increase(monkeypatch):
+    from types import FunctionType
+    from torch._dynamo import config
+    @lru_cache(maxsize=64)
+    def compile_family(kind, signature):
+        fn = P.FUNCTIONS[kind]
+        isolated = FunctionType(fn.__code__.replace(), fn.__globals__, fn.__name__)
+        return torch.compile(isolated, backend='aot_eager', fullgraph=True, dynamic=True)
+    monkeypatch.setattr(P, '_compiled', compile_family)
+    norm = torch.nn.LayerNorm(16, eps=1e-6, elementwise_affine=False)
+    with config.patch(recompile_limit=2):
+        for batch, h, w in ((4, 4, 6), (5, 6, 4), (4, 4, 10), (1, 8, 12), (2, 6, 8)):
+            for dtype in (torch.float32, torch.bfloat16):
+                for gradients in (False, True):
+                    x = torch.randn(batch, 1, h, w, 16).to(dtype).requires_grad_(gradients)
+                    gate = torch.randn(batch, 1, 1, 1, 16, requires_grad=gradients)
+                    record = {}
+                    with P.fusion_scope(record, device_types=('cpu',), mode='fused_norm'), torch.set_grad_enabled(gradients):
+                        with torch.autocast('cpu', dtype=torch.bfloat16):
+                            y = P.normalized_modulation(x, norm, gate, gate)
+                            out = P.gated_residual(x, gate, y)
+                        if gradients:
+                            out.square().mean().backward()
+                            assert torch.isfinite(x.grad).all()
+                    assert record.get('dit_calls') == 2 and not record.get('dit_failed')

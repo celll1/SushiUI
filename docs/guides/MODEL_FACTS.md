@@ -2502,17 +2502,11 @@ Paths below are relative to `backend/core/training/`.
       at `cfg_scale`=4.0. Caught by an independent audit; the panels now
       revert both fields to the base default when leaving an
       overlay-carrying architecture.
-    - **Known gap, not yet a bug in practice**: `OutpaintRequest` inherits
-      `GenerationParams` via `openapi.yaml`'s `allOf`, so the flattened schema
-      advertises `cfg_norm`, `timestep_shift` and `img_cfg_scale` on
-      `POST /generate/outpaint`, but `generate_outpaint` declares no `Form()`
-      parameter for any of the three, so FastAPI silently drops them
-      regardless of architecture. Currently moot for SenseNova specifically
-      because `/generate/outpaint` refuses SenseNova outright
-      (`_reject_if_sensenova_unsupported`, see "Refused, with a typed error"
-      below); pre-existing for `timestep_shift`/`img_cfg_scale`, this unit
-      extended the same gap to `cfg_norm`. Relevant again the day spatial
-      outpaint support for SenseNova ships.
+    - `POST /generate/outpaint` now accepts and forwards the shared flow
+      controls and SenseNova eviction/streaming fields advertised by
+      `OutpaintRequest`. Architecture validation and scope still apply;
+      SenseNova spatial outpaint remains refused by
+      `_reject_if_sensenova_unsupported`.
   - **A ControlNet-shaped "structural reference conditioning" feature
     (control image -> preprocessor -> it2i-style prefix token splice,
     surfaced as a `controlnets[]` UI entry) was considered and rejected**,

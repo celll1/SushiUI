@@ -27739,6 +27739,11 @@ components:
 
           response image''s metadata).
 
+          Flow controls (`timestep_shift`, `img_cfg_scale`, `cfg_norm` and
+          SenseNova eviction/streaming flags) are accepted and forwarded with
+          the same defaults as GenerationParams. Architecture admission still
+          applies; this does not enable unsupported Outpaint architectures.
+
           '
         properties:
           image:
@@ -30226,6 +30231,19 @@ components:
       type: object
       additionalProperties: true
       properties:
+        generation_parameter_architectures:
+          type: object
+          description: Scoped generation fields by modality. The transport omits foreign fields and unset scalar defaults, preserving explicit zero/false values. Backend pruning follows existing validation and warnings.
+          properties:
+            image:
+              type: object
+              additionalProperties: {type: array, items: {type: string}}
+            video:
+              type: object
+              additionalProperties: {type: array, items: {type: string}}
+            audio:
+              type: object
+              additionalProperties: {type: array, items: {type: string}}
         image_parameter_architectures:
           type: object
           additionalProperties:

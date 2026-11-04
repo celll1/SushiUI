@@ -3,6 +3,7 @@ import { resolveImageAttention, appendImageOptimizationFlags, appendImagePartiti
   appendImageCompileSelection, appendImageFlattenSelection, appendImageComponentSelection,
   selectImageParameters, pruneImageForm } from "./imageGenerationTransport";
 import { appendMossImageOptions } from "./mossImageOptions";
+import { appendGenerationScalar, appendGenerationJson, selectGenerationParameters, pruneGenerationPayload } from "./generationTransport";
 import axios from "axios";
 
 export interface CaptionerOptions {
@@ -480,6 +481,7 @@ export interface PortableTextEncoderReference {
 }
 
 export interface ModelInfo {
+  generation_parameter_architectures?: Record<"image" | "video" | "audio", Record<string, string[]>>;
   image_parameter_architectures?: Record<string, string[]>;
   anima_partition_geometry?: { pixel_token_stride: number; grid_multiple: number; minimum_halo_tokens: number;
     token_multiplier: number; global_adapter: boolean };
@@ -2974,55 +2976,55 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
 
   const formData = new FormData();
 
-  formData.append("prompt", paramsWithImages.prompt);
-  formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
-  formData.append("steps", String(paramsWithImages.steps || 20));
-  formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
+  appendGenerationScalar(formData, paramsWithImages, "prompt");
+  appendGenerationScalar(formData, paramsWithImages, "negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "steps");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_scale");
   // Flow-matching scheduler shift; architecture admission is server-owned.
-  formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
+  appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
-  formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
-  // SenseNova U1.5 CFG-overshoot clamp; every other architecture ignores it.
-  formData.append("cfg_norm", paramsWithImages.cfg_norm ?? "global");
+  appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
+  // SenseNova/Chimera CFG-overshoot clamp.
+  appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
-  formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
-  formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_kv_cache_streaming");
   appendImageOptimizationFlags(formData, paramsWithImages);
-  formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendGenerationScalar(formData, paramsWithImages, "qwen_image_21_kv_cache");
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   appendImagePartitions(formData, paramsWithImages);
-  formData.append("sampler", paramsWithImages.sampler || "euler");
-  formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
-  formData.append("seed", String(paramsWithImages.seed || -1));
-  formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
-  formData.append("width", String(paramsWithImages.width || 1024));
-  formData.append("height", String(paramsWithImages.height || 1024));
-  formData.append("batch_size", String(paramsWithImages.batch_size || 1));
-  formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
-  formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
-  formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
-  formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
-  formData.append("developer_mode", String(paramsWithImages.developer_mode ?? false));
-  formData.append("cfg_schedule_type", paramsWithImages.cfg_schedule_type || "constant");
-  formData.append("cfg_schedule_min", String(paramsWithImages.cfg_schedule_min ?? 1.0));
-  formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
-  formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
-  formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
-  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
-  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
-  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
-  formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
-  formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
-  formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
-  formData.append("nag_scale", String(paramsWithImages.nag_scale ?? 5.0));
-  formData.append("nag_tau", String(paramsWithImages.nag_tau ?? 3.5));
-  formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
-  formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
-  formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  appendGenerationScalar(formData, paramsWithImages, "sampler");
+  appendGenerationScalar(formData, paramsWithImages, "schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "seed");
+  appendGenerationScalar(formData, paramsWithImages, "ancestral_seed");
+  appendGenerationScalar(formData, paramsWithImages, "width");
+  appendGenerationScalar(formData, paramsWithImages, "height");
+  appendGenerationScalar(formData, paramsWithImages, "batch_size");
+  appendGenerationJson(formData, paramsWithImages, "loras");
+  appendGenerationJson(formData, paramsWithImages, "controlnets");
+  appendGenerationScalar(formData, paramsWithImages, "prompt_chunking_mode");
+  appendGenerationScalar(formData, paramsWithImages, "max_prompt_chunks");
+  appendGenerationScalar(formData, paramsWithImages, "developer_mode");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_max");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_power");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_rescale_snr_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_enable");
+  appendGenerationScalar(formData, paramsWithImages, "nag_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_tau");
+  appendGenerationScalar(formData, paramsWithImages, "nag_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "nag_sigma_end");
+  appendGenerationScalar(formData, paramsWithImages, "nag_negative_prompt");
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
-  formData.append("attention_type", paramsWithImages.attention_type || "normal");
-  formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
+  formData.append("attention_type", paramsWithImages.attention_type);
+  formData.append("attention_impl", paramsWithImages.attention_impl);
 
   // Quantization
   if (paramsWithImages.unet_quantization && paramsWithImages.unet_quantization !== "none") {
@@ -3035,76 +3037,76 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
     formData.append("quantized_gemm_mode", paramsWithImages.quantized_gemm_mode);
   }
   // SDXL micro-conditioning original_size override
-  if (paramsWithImages.original_size_w) formData.append("original_size_w", String(paramsWithImages.original_size_w));
-  if (paramsWithImages.original_size_h) formData.append("original_size_h", String(paramsWithImages.original_size_h));
+  appendGenerationScalar(formData, paramsWithImages, "original_size_w");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_h");
   if (paramsWithImages.original_size_scale !== undefined && paramsWithImages.original_size_scale !== null) {
-    formData.append("original_size_scale", String(paramsWithImages.original_size_scale));
+    appendGenerationScalar(formData, paramsWithImages, "original_size_scale");
   }
   if (paramsWithImages.text_encoder_quantization && paramsWithImages.text_encoder_quantization !== "none") {
     formData.append("text_encoder_quantization", paramsWithImages.text_encoder_quantization);
   }
-  formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "cpu_text_encoding");
 
   // torch.compile optimization
   appendImageCompileSelection(formData, paramsWithImages);
-  formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
-  formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
-  formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
-  formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "vae_tiling");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_mode");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_global_norm");
   // Keep model components GPU-resident for the next queued generation (set by the queue dispatcher)
-  formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "keep_models_hot");
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
-  formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "color_flatten_strength");
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
   appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
-  formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
-  formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
-  formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(paramsWithImages.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(paramsWithImages.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(paramsWithImages.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(paramsWithImages.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(paramsWithImages.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(paramsWithImages.spectrum_tail ?? 0.12));
-  formData.append("spectrum_feature_mode", String(paramsWithImages.spectrum_feature_mode ?? "output"));
-  formData.append("spectrum_cache_branch", String(paramsWithImages.spectrum_cache_branch ?? 1));
-  formData.append("spectrum_max_cache", String(paramsWithImages.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w_decay");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_delta_cap");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_m");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_lam");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_window_size");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_flex_window");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_tail");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_feature_mode");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_max_cache");
 
   // TIPO prompt upsampling
-  formData.append("use_tipo", String(paramsWithImages.use_tipo ?? false));
-  formData.append("tipo_config", JSON.stringify(paramsWithImages.tipo_config || {}));
+  appendGenerationScalar(formData, paramsWithImages, "use_tipo");
+  appendGenerationJson(formData, paramsWithImages, "tipo_config");
 
   // Preview mode (predicted x0)
-  formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
-  formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
+  appendGenerationScalar(formData, paramsWithImages, "preview_predicted_x0");
+  appendGenerationScalar(formData, paramsWithImages, "preview_decoder");
 
   // Block Swap (Z-Image Transformer offloading)
-  formData.append("enable_block_swap", String(paramsWithImages.enable_block_swap ?? false));
-  formData.append("blocks_to_swap", String(paramsWithImages.blocks_to_swap ?? 20));
-  formData.append("use_pinned_memory", String(paramsWithImages.use_pinned_memory ?? false));
-  formData.append("block_swap_h2d_only", String(paramsWithImages.block_swap_h2d_only ?? false));
-  formData.append("block_swap_ring_size", String(paramsWithImages.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, paramsWithImages, "enable_block_swap");
+  appendGenerationScalar(formData, paramsWithImages, "blocks_to_swap");
+  appendGenerationScalar(formData, paramsWithImages, "use_pinned_memory");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_h2d_only");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_ring_size");
 
   appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
-  formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
-  formData.append("pid_use_gemma", String(paramsWithImages.pid_use_gemma ?? false));
-  formData.append("pid_low_vram", String(paramsWithImages.pid_low_vram ?? false));
-  formData.append("pid_tile_native", String(paramsWithImages.pid_tile_native ?? 512));
-  formData.append("pid_tile_overlap_ratio", String(paramsWithImages.pid_tile_overlap_ratio ?? 0.25));
-  formData.append("pid_fast_large_decode", String(paramsWithImages.pid_fast_large_decode ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "pid_sr_output");
+  appendGenerationScalar(formData, paramsWithImages, "pid_use_gemma");
+  appendGenerationScalar(formData, paramsWithImages, "pid_low_vram");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_native");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_overlap_ratio");
+  appendGenerationScalar(formData, paramsWithImages, "pid_fast_large_decode");
 
   // Loop-generation decode mode (heavy-decoder aware; see loopGenerationInheritance.ts)
-  formData.append("loop_decode", paramsWithImages.loop_decode || "full");
-  formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "loop_decode");
+  appendGenerationScalar(formData, paramsWithImages, "skip_gallery");
 
   pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/txt2img", formData, {
@@ -3334,66 +3336,66 @@ export const generateImg2Img = async (
     }
   }
 
-  formData.append("prompt", paramsWithImages.prompt);
-  formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
-  formData.append("steps", String(paramsWithImages.steps || 20));
-  formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
+  appendGenerationScalar(formData, paramsWithImages, "prompt");
+  appendGenerationScalar(formData, paramsWithImages, "negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "steps");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_scale");
   // Flow-matching scheduler shift; architecture admission is server-owned.
-  formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
+  appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
-  formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
-  // SenseNova U1.5 CFG-overshoot clamp; every other architecture ignores it.
-  formData.append("cfg_norm", paramsWithImages.cfg_norm ?? "global");
+  appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
+  // SenseNova/Chimera CFG-overshoot clamp.
+  appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
-  formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
-  formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_kv_cache_streaming");
   appendImageOptimizationFlags(formData, paramsWithImages);
-  formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendGenerationScalar(formData, paramsWithImages, "qwen_image_21_kv_cache");
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   appendImagePartitions(formData, paramsWithImages);
-  formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
-  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
-  formData.append("sampler", paramsWithImages.sampler || "euler");
-  formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
-  formData.append("seed", String(paramsWithImages.seed || -1));
-  formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
-  formData.append("width", String(paramsWithImages.width || 1024));
-  formData.append("height", String(paramsWithImages.height || 1024));
-  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
-  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
-  formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
-  formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
-  formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
-  formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
-  formData.append("developer_mode", String(paramsWithImages.developer_mode ?? false));
-  formData.append("cfg_schedule_type", paramsWithImages.cfg_schedule_type || "constant");
-  formData.append("cfg_schedule_min", String(paramsWithImages.cfg_schedule_min ?? 1.0));
-  formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
-  formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
-  formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
-  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
-  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
-  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
-  formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
-  formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
-  formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
-  formData.append("nag_scale", String(paramsWithImages.nag_scale ?? 5.0));
-  formData.append("nag_tau", String(paramsWithImages.nag_tau ?? 3.5));
-  formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
-  formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
-  formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  appendGenerationScalar(formData, paramsWithImages, "denoising_strength");
+  appendGenerationScalar(formData, paramsWithImages, "img2img_fix_steps");
+  appendGenerationScalar(formData, paramsWithImages, "vae_drift_correction");
+  appendGenerationScalar(formData, paramsWithImages, "sampler");
+  appendGenerationScalar(formData, paramsWithImages, "schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "seed");
+  appendGenerationScalar(formData, paramsWithImages, "ancestral_seed");
+  appendGenerationScalar(formData, paramsWithImages, "width");
+  appendGenerationScalar(formData, paramsWithImages, "height");
+  appendGenerationScalar(formData, paramsWithImages, "resize_mode");
+  appendGenerationScalar(formData, paramsWithImages, "resampling_method");
+  appendGenerationJson(formData, paramsWithImages, "loras");
+  appendGenerationJson(formData, paramsWithImages, "controlnets");
+  appendGenerationScalar(formData, paramsWithImages, "prompt_chunking_mode");
+  appendGenerationScalar(formData, paramsWithImages, "max_prompt_chunks");
+  appendGenerationScalar(formData, paramsWithImages, "developer_mode");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_max");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_power");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_rescale_snr_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_enable");
+  appendGenerationScalar(formData, paramsWithImages, "nag_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_tau");
+  appendGenerationScalar(formData, paramsWithImages, "nag_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "nag_sigma_end");
+  appendGenerationScalar(formData, paramsWithImages, "nag_negative_prompt");
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
-  formData.append("attention_type", paramsWithImages.attention_type || "normal");
-  formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
+  formData.append("attention_type", paramsWithImages.attention_type);
+  formData.append("attention_impl", paramsWithImages.attention_impl);
 
   // Block swap (CPU offloading)
-  formData.append("enable_block_swap", String(paramsWithImages.enable_block_swap ?? false));
-  formData.append("blocks_to_swap", String(paramsWithImages.blocks_to_swap ?? 20));
-  formData.append("use_pinned_memory", String(paramsWithImages.use_pinned_memory ?? false));
-  formData.append("block_swap_h2d_only", String(paramsWithImages.block_swap_h2d_only ?? false));
-  formData.append("block_swap_ring_size", String(paramsWithImages.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, paramsWithImages, "enable_block_swap");
+  appendGenerationScalar(formData, paramsWithImages, "blocks_to_swap");
+  appendGenerationScalar(formData, paramsWithImages, "use_pinned_memory");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_h2d_only");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_ring_size");
 
   // Debug log for quantization
   console.log('[API] img2img unet_quantization:', paramsWithImages.unet_quantization);
@@ -3415,62 +3417,65 @@ export const generateImg2Img = async (
   }
 
   // CPU text encoding
-  formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "cpu_text_encoding");
 
   // torch.compile optimization
   appendImageCompileSelection(formData, paramsWithImages);
-  formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
-  formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
-  formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
-  formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "vae_tiling");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_mode");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_global_norm");
   // Keep model components GPU-resident for the next queued generation (set by the queue dispatcher)
-  formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "keep_models_hot");
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
-  formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "color_flatten_strength");
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
   appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
-  formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
-  formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
-  formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(paramsWithImages.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(paramsWithImages.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(paramsWithImages.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(paramsWithImages.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(paramsWithImages.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(paramsWithImages.spectrum_tail ?? 0.12));
-  formData.append("spectrum_feature_mode", String(paramsWithImages.spectrum_feature_mode ?? "output"));
-  formData.append("spectrum_cache_branch", String(paramsWithImages.spectrum_cache_branch ?? 1));
-  formData.append("spectrum_max_cache", String(paramsWithImages.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w_decay");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_delta_cap");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_m");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_lam");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_window_size");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_flex_window");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_tail");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_feature_mode");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_max_cache");
 
   // TIPO prompt upsampling
-  formData.append("use_tipo", String(paramsWithImages.use_tipo ?? false));
-  formData.append("tipo_config", JSON.stringify(paramsWithImages.tipo_config || {}));
+  appendGenerationScalar(formData, paramsWithImages, "use_tipo");
+  appendGenerationJson(formData, paramsWithImages, "tipo_config");
 
   // Preview mode (predicted x0)
-  formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
-  formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
+  appendGenerationScalar(formData, paramsWithImages, "preview_predicted_x0");
+  appendGenerationScalar(formData, paramsWithImages, "preview_decoder");
 
   appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
-  formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
-  formData.append("pid_use_gemma", String(paramsWithImages.pid_use_gemma ?? false));
-  formData.append("pid_low_vram", String(paramsWithImages.pid_low_vram ?? false));
-  formData.append("pid_tile_native", String(paramsWithImages.pid_tile_native ?? 512));
-  formData.append("pid_tile_overlap_ratio", String(paramsWithImages.pid_tile_overlap_ratio ?? 0.25));
-  formData.append("pid_fast_large_decode", String(paramsWithImages.pid_fast_large_decode ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "pid_sr_output");
+  appendGenerationScalar(formData, paramsWithImages, "pid_use_gemma");
+  appendGenerationScalar(formData, paramsWithImages, "pid_low_vram");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_native");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_overlap_ratio");
+  appendGenerationScalar(formData, paramsWithImages, "pid_fast_large_decode");
 
   // Loop-generation decode mode (heavy-decoder aware; see loopGenerationInheritance.ts)
-  formData.append("loop_decode", paramsWithImages.loop_decode || "full");
-  formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "loop_decode");
+  appendGenerationScalar(formData, paramsWithImages, "skip_gallery");
 
+  appendGenerationScalar(formData, paramsWithImages, "original_size_w");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_h");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_scale");
   pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/img2img", formData, {
     headers: { "Content-Type": "multipart/form-data" },
@@ -3825,21 +3830,25 @@ export const cancelMiniMaxH3ReferenceBank = async (): Promise<MiniMaxH3Reference
 // GenerationResponse ({ success, image, actual_seed, warnings }); image.filename
 // is an .mp4 file under /outputs/.
 export const generateTxt2Vid = async (params: Txt2VidParams, requestOptions?: GenerationRequestOptions) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "video");
   const body = {
     prompt: params.prompt,
-    negative_prompt: params.negative_prompt || "",
-    width: params.width ?? 768,
-    height: params.height ?? 512,
-    num_frames: params.num_frames ?? 121,
-    frame_rate: params.frame_rate ?? 24.0,
-    num_inference_steps: params.num_inference_steps ?? 8,
-    guidance_scale: params.guidance_scale ?? 1.0,
-    seed: params.seed ?? -1,
-    num_videos_per_prompt: params.num_videos_per_prompt ?? 1,
-    max_sequence_length: params.max_sequence_length ?? 1024,
-    audio_enable: params.audio_enable ?? true,
-    vae_path: params.vae_path ?? null,
-    text_encoder_path: params.text_encoder_path ?? null,
+    negative_prompt: params.negative_prompt,
+    width: params.width,
+    height: params.height,
+    num_frames: params.num_frames,
+    frame_rate: params.frame_rate,
+    num_inference_steps: params.num_inference_steps,
+    guidance_scale: params.guidance_scale,
+    seed: params.seed,
+    num_videos_per_prompt: params.num_videos_per_prompt,
+    max_sequence_length: params.max_sequence_length,
+    audio_enable: params.audio_enable,
+    vae_path: params.vae_path,
+    text_encoder_path: params.text_encoder_path,
     // `=== "none" -> null` mirrors img2vid, video outpaint and all four image
     // senders: "none" is the UI's spelling of "no quantization", and a "none"
     // persisted in localStorage by an older build would otherwise be sent as a
@@ -3852,37 +3861,38 @@ export const generateTxt2Vid = async (params: Txt2VidParams, requestOptions?: Ge
     sparse_attention: resolveSparseAttention(params.sparse_attention),
     attention_type: resolveGlobalAttentionType(params.attention_type),
     attention_method: resolveGlobalAttentionMethod(params.attention_method),
-    h3_attention_temporal_radius: params.h3_attention_temporal_radius ?? 16.0,
-    h3_attention_spatial_radius: params.h3_attention_spatial_radius ?? 8.0,
+    h3_attention_temporal_radius: params.h3_attention_temporal_radius,
+    h3_attention_spatial_radius: params.h3_attention_spatial_radius,
     h3_sol_attention_tau: params.h3_sol_attention_tau,
     h3_sol_attention_threshold_type: params.h3_sol_attention_threshold_type,
     h3_sol_attention_dense_steps: params.h3_sol_attention_dense_steps,
     h3_sol_attention_dense_layers: params.h3_sol_attention_dense_layers,
     h3_sol_attention_kv_splits: params.h3_sol_attention_kv_splits,
-    loras: params.loras || [],
+    loras: params.loras,
     // Acceleration (block swap / FBCache / Spectrum) -- same fields/defaults
     // as /generate/outpaint/video and /generate/inpaint/video.
-    blocks_to_swap: params.blocks_to_swap ?? 0,
-    fuse_output_proj: params.fuse_output_proj ?? false,
-    fbcache_enable: params.fbcache_enable ?? false,
-    fbcache_threshold: params.fbcache_threshold ?? 0.12,
-    fbcache_warmup_steps: params.fbcache_warmup_steps ?? 1,
-    spectrum_enable: params.spectrum_enable ?? false,
-    spectrum_w: params.spectrum_w ?? 0.5,
-    spectrum_w_decay: params.spectrum_w_decay ?? 0.0,
-    spectrum_delta_cap: params.spectrum_delta_cap ?? 0.0,
-    spectrum_m: params.spectrum_m ?? 4,
-    spectrum_lam: params.spectrum_lam ?? 0.1,
-    spectrum_warmup_steps: params.spectrum_warmup_steps ?? 3,
-    spectrum_window_size: params.spectrum_window_size ?? 4,
-    spectrum_flex_window: params.spectrum_flex_window ?? 0.75,
-    spectrum_tail: params.spectrum_tail ?? 0.12,
-    spectrum_max_cache: params.spectrum_max_cache ?? 0,
+    blocks_to_swap: params.blocks_to_swap,
+    fuse_output_proj: params.fuse_output_proj,
+    fbcache_enable: params.fbcache_enable,
+    fbcache_threshold: params.fbcache_threshold,
+    fbcache_warmup_steps: params.fbcache_warmup_steps,
+    spectrum_enable: params.spectrum_enable,
+    spectrum_w: params.spectrum_w,
+    spectrum_w_decay: params.spectrum_w_decay,
+    spectrum_delta_cap: params.spectrum_delta_cap,
+    spectrum_m: params.spectrum_m,
+    spectrum_lam: params.spectrum_lam,
+    spectrum_warmup_steps: params.spectrum_warmup_steps,
+    spectrum_window_size: params.spectrum_window_size,
+    spectrum_flex_window: params.spectrum_flex_window,
+    spectrum_tail: params.spectrum_tail,
+    spectrum_max_cache: params.spectrum_max_cache,
     // Video chain provenance -- present only when this request is a chain's
     // first segment (design §13).
     ...chainProvenanceBody(params),
   };
 
+  pruneGenerationPayload(body, generationModel, "video");
   const response = await postGenerationRequest("/generate/txt2vid", body, undefined, requestOptions);
   return response.data;
 };
@@ -3896,6 +3906,10 @@ export const generateImg2Vid = async (
   params: Img2VidParams,
   image: File | string | null, requestOptions?: GenerationRequestOptions,
 ) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "video");
   const formData = new FormData();
 
   if (typeof image === "string") {
@@ -3906,23 +3920,23 @@ export const generateImg2Vid = async (
     formData.append("image", image);
   }
 
-  formData.append("prompt", params.prompt);
-  formData.append("negative_prompt", params.negative_prompt || "");
-  formData.append("width", String(params.width ?? 768));
-  formData.append("height", String(params.height ?? 512));
-  formData.append("num_frames", String(params.num_frames ?? 121));
-  formData.append("frame_rate", String(params.frame_rate ?? 24.0));
-  formData.append("num_inference_steps", String(params.num_inference_steps ?? 8));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("num_videos_per_prompt", String(params.num_videos_per_prompt ?? 1));
-  formData.append("max_sequence_length", String(params.max_sequence_length ?? 1024));
-  formData.append("audio_enable", String(params.audio_enable ?? true));
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "negative_prompt");
+  appendGenerationScalar(formData, params, "width");
+  appendGenerationScalar(formData, params, "height");
+  appendGenerationScalar(formData, params, "num_frames");
+  appendGenerationScalar(formData, params, "frame_rate");
+  appendGenerationScalar(formData, params, "num_inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "num_videos_per_prompt");
+  appendGenerationScalar(formData, params, "max_sequence_length");
+  appendGenerationScalar(formData, params, "audio_enable");
   if (params.vae_path) {
-    formData.append("vae_path", params.vae_path);
+    appendGenerationScalar(formData, params, "vae_path");
   }
   if (params.text_encoder_path) {
-    formData.append("text_encoder_path", params.text_encoder_path);
+    appendGenerationScalar(formData, params, "text_encoder_path");
   }
   // `&& !== "none"` mirrors the image senders: "none" is the UI's spelling of
   // "no quantization" and must not be sent as a value.
@@ -3935,13 +3949,13 @@ export const generateImg2Vid = async (
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
-  formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
-  formData.append("h3_attention_spatial_radius", String(params.h3_attention_spatial_radius ?? 8.0));
-  if (params.h3_sol_attention_tau !== undefined) formData.append("h3_sol_attention_tau", String(params.h3_sol_attention_tau));
-  if (params.h3_sol_attention_threshold_type !== undefined) formData.append("h3_sol_attention_threshold_type", params.h3_sol_attention_threshold_type);
-  if (params.h3_sol_attention_dense_steps !== undefined) formData.append("h3_sol_attention_dense_steps", String(params.h3_sol_attention_dense_steps));
-  if (params.h3_sol_attention_dense_layers !== undefined) formData.append("h3_sol_attention_dense_layers", String(params.h3_sol_attention_dense_layers));
-  if (params.h3_sol_attention_kv_splits !== undefined) formData.append("h3_sol_attention_kv_splits", String(params.h3_sol_attention_kv_splits));
+  appendGenerationScalar(formData, params, "h3_attention_temporal_radius");
+  appendGenerationScalar(formData, params, "h3_attention_spatial_radius");
+  appendGenerationScalar(formData, params, "h3_sol_attention_tau");
+  appendGenerationScalar(formData, params, "h3_sol_attention_threshold_type");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_steps");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_layers");
+  appendGenerationScalar(formData, params, "h3_sol_attention_kv_splits");
   // Optional LAST-frame keyframe (MiniMax-H3 fl2va). Same File-or-data-URL
   // handling as `image` above; omitted entirely when null/undefined, which is
   // what makes the backend's `File(None)` sentinel mean "no end anchor".
@@ -3951,13 +3965,11 @@ export const generateImg2Vid = async (
       const lastBlob = await lastResponse.blob();
       formData.append("last_frame_image", lastBlob, "last_frame.png");
     } else {
-      formData.append("last_frame_image", params.last_frame_image);
+      appendGenerationScalar(formData, params, "last_frame_image");
     }
   }
-  // Where the uploaded `image` sits on the clip. Always sent (0 is a real
-  // value, not "unset"), so a panel that offers the control never depends on
-  // the server default agreeing with its own.
-  formData.append("input_image_frame_index", String(params.input_image_frame_index ?? 0));
+  // Omitted placements use backend defaults; explicit frame zero is preserved.
+  appendGenerationScalar(formData, params, "input_image_frame_index");
   // Additional anchors, as two POSITIONAL lists: entry n of
   // keyframe_frame_indices is the placement of entry n of keyframe_images. Both
   // are appended in the same loop so the pairing cannot drift; a mismatch is a
@@ -3979,31 +3991,32 @@ export const generateImg2Vid = async (
   // clip, and a track shorter than the clip is refused server-side rather than
   // padded.
   if (params.input_audio) {
-    formData.append("input_audio", params.input_audio);
+    appendGenerationScalar(formData, params, "input_audio");
   }
-  formData.append("loras", JSON.stringify(params.loras || []));
+  appendGenerationJson(formData, params, "loras");
   // Acceleration (block swap / FBCache / Spectrum) -- same fields/defaults as
   // /generate/outpaint/video and /generate/inpaint/video.
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("fuse_output_proj", String(params.fuse_output_proj ?? false));
-  formData.append("fbcache_enable", String(params.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(params.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(params.fbcache_warmup_steps ?? 1));
-  formData.append("spectrum_enable", String(params.spectrum_enable ?? false));
-  formData.append("spectrum_w", String(params.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(params.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(params.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(params.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(params.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(params.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(params.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(params.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(params.spectrum_tail ?? 0.12));
-  formData.append("spectrum_max_cache", String(params.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "fuse_output_proj");
+  appendGenerationScalar(formData, params, "fbcache_enable");
+  appendGenerationScalar(formData, params, "fbcache_threshold");
+  appendGenerationScalar(formData, params, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_enable");
+  appendGenerationScalar(formData, params, "spectrum_w");
+  appendGenerationScalar(formData, params, "spectrum_w_decay");
+  appendGenerationScalar(formData, params, "spectrum_delta_cap");
+  appendGenerationScalar(formData, params, "spectrum_m");
+  appendGenerationScalar(formData, params, "spectrum_lam");
+  appendGenerationScalar(formData, params, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_window_size");
+  appendGenerationScalar(formData, params, "spectrum_flex_window");
+  appendGenerationScalar(formData, params, "spectrum_tail");
+  appendGenerationScalar(formData, params, "spectrum_max_cache");
   // Chain provenance -- present only when this request is a chain's first
   // segment (design §13).
   appendChainProvenance(formData, params);
 
+  pruneGenerationPayload(formData, generationModel, "video");
   const response = await postGenerationRequest("/generate/img2vid", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4022,26 +4035,30 @@ export const generateRef2Vid = async (
   params: Ref2VidParams,
   references: MiniMaxH3References, requestOptions?: GenerationRequestOptions,
 ) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "video");
   const formData = new FormData();
 
-  formData.append("prompt", params.prompt);
-  formData.append("negative_prompt", params.negative_prompt || "");
-  formData.append("width", String(params.width ?? 1344));
-  formData.append("height", String(params.height ?? 768));
-  formData.append("num_frames", String(params.num_frames ?? 124));
-  formData.append("frame_rate", String(params.frame_rate ?? 24.0));
-  formData.append("num_inference_steps", String(params.num_inference_steps ?? 20));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("num_videos_per_prompt", String(params.num_videos_per_prompt ?? 1));
-  formData.append("max_sequence_length", String(params.max_sequence_length ?? 1024));
-  formData.append("audio_enable", String(params.audio_enable ?? true));
-  formData.append("reference_image_size", params.reference_image_size ?? "max");
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "negative_prompt");
+  appendGenerationScalar(formData, params, "width");
+  appendGenerationScalar(formData, params, "height");
+  appendGenerationScalar(formData, params, "num_frames");
+  appendGenerationScalar(formData, params, "frame_rate");
+  appendGenerationScalar(formData, params, "num_inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "num_videos_per_prompt");
+  appendGenerationScalar(formData, params, "max_sequence_length");
+  appendGenerationScalar(formData, params, "audio_enable");
+  appendGenerationScalar(formData, params, "reference_image_size");
   if (params.vae_path) {
-    formData.append("vae_path", params.vae_path);
+    appendGenerationScalar(formData, params, "vae_path");
   }
   if (params.text_encoder_path) {
-    formData.append("text_encoder_path", params.text_encoder_path);
+    appendGenerationScalar(formData, params, "text_encoder_path");
   }
   if (params.unet_quantization && params.unet_quantization !== "none") {
     formData.append("unet_quantization", params.unet_quantization);
@@ -4052,13 +4069,13 @@ export const generateRef2Vid = async (
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
-  formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
-  formData.append("h3_attention_spatial_radius", String(params.h3_attention_spatial_radius ?? 8.0));
-  if (params.h3_sol_attention_tau !== undefined) formData.append("h3_sol_attention_tau", String(params.h3_sol_attention_tau));
-  if (params.h3_sol_attention_threshold_type !== undefined) formData.append("h3_sol_attention_threshold_type", params.h3_sol_attention_threshold_type);
-  if (params.h3_sol_attention_dense_steps !== undefined) formData.append("h3_sol_attention_dense_steps", String(params.h3_sol_attention_dense_steps));
-  if (params.h3_sol_attention_dense_layers !== undefined) formData.append("h3_sol_attention_dense_layers", String(params.h3_sol_attention_dense_layers));
-  if (params.h3_sol_attention_kv_splits !== undefined) formData.append("h3_sol_attention_kv_splits", String(params.h3_sol_attention_kv_splits));
+  appendGenerationScalar(formData, params, "h3_attention_temporal_radius");
+  appendGenerationScalar(formData, params, "h3_attention_spatial_radius");
+  appendGenerationScalar(formData, params, "h3_sol_attention_tau");
+  appendGenerationScalar(formData, params, "h3_sol_attention_threshold_type");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_steps");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_layers");
+  appendGenerationScalar(formData, params, "h3_sol_attention_kv_splits");
 
   // The reference files. Each list keeps its order; a video's soundtrack is
   // positional, so a video with no sound sends an EMPTY part to hold its slot
@@ -4089,29 +4106,30 @@ export const generateRef2Vid = async (
     }
     formData.append("keyframe_frame_indices", String(keyframe.frame_index));
   }
-  formData.append("loras", JSON.stringify(params.loras || []));
+  appendGenerationJson(formData, params, "loras");
   // Acceleration (block swap / FBCache / Spectrum) -- same fields/defaults as
   // /generate/outpaint/video and /generate/inpaint/video.
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("fuse_output_proj", String(params.fuse_output_proj ?? false));
-  formData.append("fbcache_enable", String(params.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(params.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(params.fbcache_warmup_steps ?? 1));
-  formData.append("spectrum_enable", String(params.spectrum_enable ?? false));
-  formData.append("spectrum_w", String(params.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(params.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(params.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(params.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(params.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(params.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(params.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(params.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(params.spectrum_tail ?? 0.12));
-  formData.append("spectrum_max_cache", String(params.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "fuse_output_proj");
+  appendGenerationScalar(formData, params, "fbcache_enable");
+  appendGenerationScalar(formData, params, "fbcache_threshold");
+  appendGenerationScalar(formData, params, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_enable");
+  appendGenerationScalar(formData, params, "spectrum_w");
+  appendGenerationScalar(formData, params, "spectrum_w_decay");
+  appendGenerationScalar(formData, params, "spectrum_delta_cap");
+  appendGenerationScalar(formData, params, "spectrum_m");
+  appendGenerationScalar(formData, params, "spectrum_lam");
+  appendGenerationScalar(formData, params, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_window_size");
+  appendGenerationScalar(formData, params, "spectrum_flex_window");
+  appendGenerationScalar(formData, params, "spectrum_tail");
+  appendGenerationScalar(formData, params, "spectrum_max_cache");
   // Chain provenance -- present only when this request is a chain's first
   // segment (design §13).
   appendChainProvenance(formData, params);
 
+  pruneGenerationPayload(formData, generationModel, "video");
   const response = await postGenerationRequest("/generate/ref2vid", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4123,9 +4141,13 @@ export const generateRef2Vid = async (
 // GenerationResponse ({ success, image, actual_seed, warnings }); image.filename
 // is a .flac file under /outputs/.
 export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: GenerationRequestOptions) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "audio");
   const body = {
     prompt: params.prompt,
-    lyrics: params.lyrics || "",
+    lyrics: params.lyrics,
     audio_duration: params.audio_duration,
     seed: params.seed,
     inference_steps: params.inference_steps,
@@ -4134,8 +4156,8 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     sampler_mode: params.sampler_mode,
     vocal_language: params.vocal_language,
     // Undefined omits the JSON field, preserving architecture-specific defaults.
-    num_inference_steps: params.num_inference_steps ?? undefined,
-    flow_guidance_scale: params.flow_guidance_scale ?? undefined,
+    num_inference_steps: params.num_inference_steps,
+    flow_guidance_scale: params.flow_guidance_scale,
     yue2_nar_kv_cache: params.yue2_nar_kv_cache,
     yue2_cot: params.yue2_cot,
     yue2_abc: params.yue2_abc,
@@ -4146,7 +4168,7 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     repetition_penalty: params.repetition_penalty,
     vae_decode_mode: params.vae_decode_mode,
     vae_tile_frames: params.vae_tile_frames,
-    loras: params.loras || [],
+    loras: params.loras,
     // `=== "none" -> null` mirrors every other sender: "none" is the UI's
     // spelling of "no quantization", and sending it as a value would come back
     // as an `unsupported_param` warning on every txt2aud.
@@ -4160,6 +4182,7 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
     block_swap_ring_size: params.block_swap_ring_size,
   };
 
+  pruneGenerationPayload(body, generationModel, "audio");
   const response = await postGenerationRequest("/generate/txt2aud", body, undefined, requestOptions);
   return response.data;
 };
@@ -4168,6 +4191,10 @@ export const generateTxt2Aud = async (params: Txt2AudParams, requestOptions?: Ge
 // `reference_audio` clip. Every AUD2AUD field is appended explicitly
 // (CLAUDE.md param-threading), mirroring generateImg2Vid's FormData construction.
 export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: File | string, requestOptions?: GenerationRequestOptions) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "audio");
   const formData = new FormData();
 
   if (typeof referenceAudio === "string") {
@@ -4178,18 +4205,18 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
     formData.append("reference_audio", referenceAudio);
   }
 
-  formData.append("prompt", params.prompt);
-  formData.append("lyrics", params.lyrics || "");
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("inference_steps", String(params.inference_steps ?? 8));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("shift", String(params.shift ?? 3.0));
-  formData.append("cover_strength", String(params.cover_strength ?? 1.0));
-  formData.append("vocal_language", params.vocal_language ?? "en");
-  formData.append("loras", JSON.stringify(params.loras || []));
-  formData.append("mode", params.mode ?? "cover");
-  formData.append("repaint_start", String(params.repaint_start ?? 0.0));
-  formData.append("repaint_end", String(params.repaint_end ?? 0.0));
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "lyrics");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "shift");
+  appendGenerationScalar(formData, params, "cover_strength");
+  appendGenerationScalar(formData, params, "vocal_language");
+  appendGenerationJson(formData, params, "loras");
+  appendGenerationScalar(formData, params, "mode");
+  appendGenerationScalar(formData, params, "repaint_start");
+  appendGenerationScalar(formData, params, "repaint_end");
   // MiniMax Music 3 repaint only. Appended ONLY when set (CLAUDE.md
   // "sending null is not omitting it" -- an always-sent `music3_repaint_mode`
   // would land in FastAPI's bound value regardless of what the arch's own
@@ -4199,13 +4226,13 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   // for a pre-update queued item). Mirrors generateOutpaintAudio's identical
   // convention for its own MiniMax Music 3 -only fields.
   if (params.music3_repaint_mode) {
-    formData.append("music3_repaint_mode", params.music3_repaint_mode);
+    appendGenerationScalar(formData, params, "music3_repaint_mode");
   }
   if (params.num_inference_steps !== undefined) {
-    formData.append("num_inference_steps", String(params.num_inference_steps));
+    appendGenerationScalar(formData, params, "num_inference_steps");
   }
   if (params.flow_guidance_scale !== undefined) {
-    formData.append("flow_guidance_scale", String(params.flow_guidance_scale));
+    appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
   // Weight-only quantization (both axes). Appended only when set, so an unset
   // field leaves the backend default (and the process GEMM flags) untouched.
@@ -4215,10 +4242,11 @@ export const generateAud2Aud = async (params: Aud2AudParams, referenceAudio: Fil
   if (params.quantized_gemm_mode) {
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("use_pinned_memory", String(params.use_pinned_memory ?? false));
-  formData.append("block_swap_ring_size", String(params.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "use_pinned_memory");
+  appendGenerationScalar(formData, params, "block_swap_ring_size");
 
+  pruneGenerationPayload(formData, generationModel, "audio");
   const response = await postGenerationRequest("/generate/aud2aud", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4254,91 +4282,91 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
     formData.append("mask", mask);
   }
 
-  formData.append("prompt", paramsWithImages.prompt);
-  formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
-  formData.append("steps", String(paramsWithImages.steps || 20));
-  formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
+  appendGenerationScalar(formData, paramsWithImages, "prompt");
+  appendGenerationScalar(formData, paramsWithImages, "negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "steps");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_scale");
   // Flow-matching scheduler shift; architecture admission is server-owned.
-  formData.append("timestep_shift", String(paramsWithImages.timestep_shift ?? 3.0));
+  appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
   // SenseNova U1.5 second CFG scale; inert without ref_images, ignored elsewhere.
-  formData.append("img_cfg_scale", String(paramsWithImages.img_cfg_scale ?? 1.0));
-  // SenseNova U1.5 CFG-overshoot clamp; every other architecture ignores it.
-  formData.append("cfg_norm", paramsWithImages.cfg_norm ?? "global");
+  appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
+  // SenseNova/Chimera CFG-overshoot clamp.
+  appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
   // SenseNova U1.5 per-phase weight-half CPU eviction; every other architecture ignores it.
-  formData.append("sensenova_mot_phase_eviction", String(paramsWithImages.sensenova_mot_phase_eviction ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
   // SenseNova U1.5 per-layer prefix KV cache CPU streaming; every other architecture ignores it.
-  formData.append("sensenova_kv_cache_streaming", String(paramsWithImages.sensenova_kv_cache_streaming ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_kv_cache_streaming");
   appendImageOptimizationFlags(formData, paramsWithImages);
-  formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendGenerationScalar(formData, paramsWithImages, "qwen_image_21_kv_cache");
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   appendImagePartitions(formData, paramsWithImages);
-  formData.append("denoising_strength", String(paramsWithImages.denoising_strength || 0.75));
-  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
-  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
-  formData.append("mask_blur", String(paramsWithImages.mask_blur || 4));
+  appendGenerationScalar(formData, paramsWithImages, "denoising_strength");
+  appendGenerationScalar(formData, paramsWithImages, "img2img_fix_steps");
+  appendGenerationScalar(formData, paramsWithImages, "vae_drift_correction");
+  appendGenerationScalar(formData, paramsWithImages, "mask_blur");
   // Additional conditioning for the repaint mask.
-  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
-  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
-  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
-  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
-  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "region_negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt_strength");
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt_method");
+  appendGenerationScalar(formData, paramsWithImages, "region_mask_feather");
   // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
-  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
-  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
-  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
-  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
-  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_strength");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_depth");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_end");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_saliency");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_max_area");
   // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
-  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
-  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
-  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
-  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
-  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
-  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
-  formData.append("sampler", paramsWithImages.sampler || "euler");
-  formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
-  formData.append("seed", String(paramsWithImages.seed || -1));
-  formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
-  formData.append("width", String(paramsWithImages.width || 1024));
-  formData.append("height", String(paramsWithImages.height || 1024));
-  formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
-  formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
-  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
-  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
-  if (paramsWithImages.resize_mode != null) formData.append("resize_mode", paramsWithImages.resize_mode);
-  if (paramsWithImages.resampling_method != null) formData.append("resampling_method", paramsWithImages.resampling_method);
-  formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
-  formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
-  formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
-  formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
-  formData.append("developer_mode", String(paramsWithImages.developer_mode ?? false));
-  formData.append("cfg_schedule_type", paramsWithImages.cfg_schedule_type || "constant");
-  formData.append("cfg_schedule_min", String(paramsWithImages.cfg_schedule_min ?? 1.0));
-  formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
-  formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
-  formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
-  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
-  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
-  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
-  formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
-  formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
-  formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
-  formData.append("nag_scale", String(paramsWithImages.nag_scale ?? 5.0));
-  formData.append("nag_tau", String(paramsWithImages.nag_tau ?? 3.5));
-  formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
-  formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
-  formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_strength");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_width");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_noise");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_full_until");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_end");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_paste");
+  appendGenerationScalar(formData, paramsWithImages, "sampler");
+  appendGenerationScalar(formData, paramsWithImages, "schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "seed");
+  appendGenerationScalar(formData, paramsWithImages, "ancestral_seed");
+  appendGenerationScalar(formData, paramsWithImages, "width");
+  appendGenerationScalar(formData, paramsWithImages, "height");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_full_res");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_full_res_padding");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_mode");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_strength");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_blur_strength");
+  appendGenerationScalar(formData, paramsWithImages, "resize_mode");
+  appendGenerationScalar(formData, paramsWithImages, "resampling_method");
+  appendGenerationJson(formData, paramsWithImages, "loras");
+  appendGenerationJson(formData, paramsWithImages, "controlnets");
+  appendGenerationScalar(formData, paramsWithImages, "prompt_chunking_mode");
+  appendGenerationScalar(formData, paramsWithImages, "max_prompt_chunks");
+  appendGenerationScalar(formData, paramsWithImages, "developer_mode");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_max");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_power");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_rescale_snr_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_enable");
+  appendGenerationScalar(formData, paramsWithImages, "nag_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_tau");
+  appendGenerationScalar(formData, paramsWithImages, "nag_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "nag_sigma_end");
+  appendGenerationScalar(formData, paramsWithImages, "nag_negative_prompt");
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
-  formData.append("attention_type", paramsWithImages.attention_type || "normal");
-  formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
+  formData.append("attention_type", paramsWithImages.attention_type);
+  formData.append("attention_impl", paramsWithImages.attention_impl);
 
   // Block swap (CPU offloading)
-  formData.append("enable_block_swap", String(paramsWithImages.enable_block_swap ?? false));
-  formData.append("blocks_to_swap", String(paramsWithImages.blocks_to_swap ?? 20));
-  formData.append("use_pinned_memory", String(paramsWithImages.use_pinned_memory ?? false));
-  formData.append("block_swap_h2d_only", String(paramsWithImages.block_swap_h2d_only ?? false));
-  formData.append("block_swap_ring_size", String(paramsWithImages.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, paramsWithImages, "enable_block_swap");
+  appendGenerationScalar(formData, paramsWithImages, "blocks_to_swap");
+  appendGenerationScalar(formData, paramsWithImages, "use_pinned_memory");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_h2d_only");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_ring_size");
 
   // Debug log for quantization
   console.log('[API] inpaint unet_quantization:', paramsWithImages.unet_quantization);
@@ -4360,64 +4388,67 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   }
 
   // CPU text encoding
-  formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "cpu_text_encoding");
 
   // torch.compile optimization
   appendImageCompileSelection(formData, paramsWithImages);
-  formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
-  formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
-  formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
-  formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "vae_tiling");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_mode");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_global_norm");
   // Keep model components GPU-resident for the next queued generation (set by the queue dispatcher)
-  formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "keep_models_hot");
   // Color Flatten: chroma-smoothing baked into the saved image at generation time
-  formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "color_flatten_strength");
   // In-loop background hard-flatten (final-step flat-region solid-color replacement)
   appendImageFlattenSelection(formData, paramsWithImages);
   // Spectrum (Adaptive Spectral Feature Forecasting) acceleration (txt2img only in v1;
   // img2img/inpaint backends ignore these until wired)
-  formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
-  formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
-  formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(paramsWithImages.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(paramsWithImages.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(paramsWithImages.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(paramsWithImages.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(paramsWithImages.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(paramsWithImages.spectrum_tail ?? 0.12));
-  formData.append("spectrum_feature_mode", String(paramsWithImages.spectrum_feature_mode ?? "output"));
-  formData.append("spectrum_cache_branch", String(paramsWithImages.spectrum_cache_branch ?? 1));
-  formData.append("spectrum_max_cache", String(paramsWithImages.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w_decay");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_delta_cap");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_m");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_lam");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_window_size");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_flex_window");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_tail");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_feature_mode");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_max_cache");
 
   // TIPO prompt upsampling
-  formData.append("use_tipo", String(paramsWithImages.use_tipo ?? false));
-  formData.append("tipo_config", JSON.stringify(paramsWithImages.tipo_config || {}));
+  appendGenerationScalar(formData, paramsWithImages, "use_tipo");
+  appendGenerationJson(formData, paramsWithImages, "tipo_config");
 
   // Preview mode (predicted x0)
-  formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
-  formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
+  appendGenerationScalar(formData, paramsWithImages, "preview_predicted_x0");
+  appendGenerationScalar(formData, paramsWithImages, "preview_decoder");
 
   appendImageComponentSelection(formData, paramsWithImages);
   // PiD decoder options (only meaningful when vae_path selects a PiD checkpoint;
   // ignored server-side for a normal VAE override / no override)
-  formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
-  formData.append("pid_use_gemma", String(paramsWithImages.pid_use_gemma ?? false));
-  formData.append("pid_low_vram", String(paramsWithImages.pid_low_vram ?? false));
-  formData.append("pid_tile_native", String(paramsWithImages.pid_tile_native ?? 512));
-  formData.append("pid_tile_overlap_ratio", String(paramsWithImages.pid_tile_overlap_ratio ?? 0.25));
-  formData.append("pid_fast_large_decode", String(paramsWithImages.pid_fast_large_decode ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "pid_sr_output");
+  appendGenerationScalar(formData, paramsWithImages, "pid_use_gemma");
+  appendGenerationScalar(formData, paramsWithImages, "pid_low_vram");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_native");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_overlap_ratio");
+  appendGenerationScalar(formData, paramsWithImages, "pid_fast_large_decode");
 
   // Loop-generation decode mode (heavy-decoder aware; see loopGenerationInheritance.ts).
   // NOTE: inpaint does NOT support loop_decode="none" / input_latent_id (backend
   // rejects it) — loop steps fall back to "cheap"+skip_gallery for intermediates.
-  formData.append("loop_decode", paramsWithImages.loop_decode || "full");
-  formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "loop_decode");
+  appendGenerationScalar(formData, paramsWithImages, "skip_gallery");
 
+  appendGenerationScalar(formData, paramsWithImages, "original_size_w");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_h");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_scale");
   pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/inpaint", formData, {
     headers: { "Content-Type": "multipart/form-data" },
@@ -4450,129 +4481,134 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
     formData.append("image", image);
   }
 
-  formData.append("prompt", paramsWithImages.prompt);
-  formData.append("negative_prompt", paramsWithImages.negative_prompt || "");
-  formData.append("steps", String(paramsWithImages.steps || 20));
-  formData.append("cfg_scale", String(paramsWithImages.cfg_scale !== undefined ? paramsWithImages.cfg_scale : 7.0));
-  formData.append("denoising_strength", String(paramsWithImages.denoising_strength ?? 1.0));
-  if (paramsWithImages.img2img_fix_steps != null) formData.append("img2img_fix_steps", String(paramsWithImages.img2img_fix_steps));
+  appendGenerationScalar(formData, paramsWithImages, "prompt");
+  appendGenerationScalar(formData, paramsWithImages, "negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "steps");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_scale");
+  appendGenerationScalar(formData, paramsWithImages, "denoising_strength");
+  appendGenerationScalar(formData, paramsWithImages, "img2img_fix_steps");
+  appendGenerationScalar(formData, paramsWithImages, "timestep_shift");
+  appendGenerationScalar(formData, paramsWithImages, "img_cfg_scale");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_norm");
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_mot_phase_eviction");
+  appendGenerationScalar(formData, paramsWithImages, "sensenova_kv_cache_streaming");
   appendImageOptimizationFlags(formData, paramsWithImages);
-  formData.append("qwen_image_21_kv_cache", String(paramsWithImages.qwen_image_21_kv_cache ?? true));
+  appendGenerationScalar(formData, paramsWithImages, "qwen_image_21_kv_cache");
   appendMossImageOptions(formData, paramsWithImages.moss_image_options);
   appendImagePartitions(formData, paramsWithImages);
-  formData.append("sampler", paramsWithImages.sampler || "euler");
-  formData.append("schedule_type", paramsWithImages.schedule_type || "uniform");
-  formData.append("seed", String(paramsWithImages.seed || -1));
-  formData.append("ancestral_seed", String(paramsWithImages.ancestral_seed ?? -1));
+  appendGenerationScalar(formData, paramsWithImages, "sampler");
+  appendGenerationScalar(formData, paramsWithImages, "schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "seed");
+  appendGenerationScalar(formData, paramsWithImages, "ancestral_seed");
 
   // Placement (outpaint-only). canvas_width/canvas_height supersede
   // width/height -- those are NOT sent for outpaint.
-  formData.append("canvas_width", String(paramsWithImages.canvas_width ?? 1536));
-  formData.append("canvas_height", String(paramsWithImages.canvas_height ?? 1536));
-  formData.append("place_x", String(paramsWithImages.place_x ?? 0));
-  formData.append("place_y", String(paramsWithImages.place_y ?? 0));
-  formData.append("place_width", String(paramsWithImages.place_width ?? 0));
-  formData.append("place_height", String(paramsWithImages.place_height ?? 0));
-  formData.append("input_crop_x", String(paramsWithImages.input_crop_x ?? 0));
-  formData.append("input_crop_y", String(paramsWithImages.input_crop_y ?? 0));
-  formData.append("input_crop_w", String(paramsWithImages.input_crop_w ?? 0));
-  formData.append("input_crop_h", String(paramsWithImages.input_crop_h ?? 0));
-  formData.append("outpaint_fill_mode", paramsWithImages.outpaint_fill_mode || "replicate");
+  appendGenerationScalar(formData, paramsWithImages, "canvas_width");
+  appendGenerationScalar(formData, paramsWithImages, "canvas_height");
+  appendGenerationScalar(formData, paramsWithImages, "place_x");
+  appendGenerationScalar(formData, paramsWithImages, "place_y");
+  appendGenerationScalar(formData, paramsWithImages, "place_width");
+  appendGenerationScalar(formData, paramsWithImages, "place_height");
+  appendGenerationScalar(formData, paramsWithImages, "input_crop_x");
+  appendGenerationScalar(formData, paramsWithImages, "input_crop_y");
+  appendGenerationScalar(formData, paramsWithImages, "input_crop_w");
+  appendGenerationScalar(formData, paramsWithImages, "input_crop_h");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_fill_mode");
 
-  formData.append("mask_blur", String(paramsWithImages.mask_blur ?? 4));
-  formData.append("inpaint_full_res", String(paramsWithImages.inpaint_full_res || false));
-  formData.append("inpaint_full_res_padding", String(paramsWithImages.inpaint_full_res_padding || 32));
-  if (paramsWithImages.inpaint_fill_mode != null) formData.append("inpaint_fill_mode", paramsWithImages.inpaint_fill_mode);
-  if (paramsWithImages.inpaint_fill_strength != null) formData.append("inpaint_fill_strength", String(paramsWithImages.inpaint_fill_strength));
-  if (paramsWithImages.inpaint_blur_strength != null) formData.append("inpaint_blur_strength", String(paramsWithImages.inpaint_blur_strength));
+  appendGenerationScalar(formData, paramsWithImages, "mask_blur");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_full_res");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_full_res_padding");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_mode");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_strength");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_blur_strength");
   // Additional conditioning for the generated region.
-  if (paramsWithImages.region_prompt != null) formData.append("region_prompt", paramsWithImages.region_prompt);
-  if (paramsWithImages.region_negative_prompt != null) formData.append("region_negative_prompt", paramsWithImages.region_negative_prompt);
-  if (paramsWithImages.region_prompt_strength != null) formData.append("region_prompt_strength", String(paramsWithImages.region_prompt_strength));
-  if (paramsWithImages.region_prompt_method != null) formData.append("region_prompt_method", paramsWithImages.region_prompt_method);
-  if (paramsWithImages.region_mask_feather != null) formData.append("region_mask_feather", String(paramsWithImages.region_mask_feather));
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "region_negative_prompt");
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt_strength");
+  appendGenerationScalar(formData, paramsWithImages, "region_prompt_method");
+  appendGenerationScalar(formData, paramsWithImages, "region_mask_feather");
   // Seam Structure Continuity (SSC, SD/SDXL/MOSS); 0 = off
-  if (paramsWithImages.seam_structure_strength !== undefined) formData.append("seam_structure_strength", String(paramsWithImages.seam_structure_strength));
-  if (paramsWithImages.seam_structure_depth !== undefined) formData.append("seam_structure_depth", String(paramsWithImages.seam_structure_depth));
-  if (paramsWithImages.seam_structure_end !== undefined) formData.append("seam_structure_end", String(paramsWithImages.seam_structure_end));
-  if (paramsWithImages.seam_structure_saliency !== undefined) formData.append("seam_structure_saliency", String(paramsWithImages.seam_structure_saliency));
-  if (paramsWithImages.seam_structure_max_area !== undefined) formData.append("seam_structure_max_area", String(paramsWithImages.seam_structure_max_area));
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_strength");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_depth");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_end");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_saliency");
+  appendGenerationScalar(formData, paramsWithImages, "seam_structure_max_area");
   // Boundary Determinism Relaxation (BDR, SD/SDXL/MOSS); 0 = off
-  if (paramsWithImages.boundary_relax_strength !== undefined) formData.append("boundary_relax_strength", String(paramsWithImages.boundary_relax_strength));
-  if (paramsWithImages.boundary_relax_width !== undefined) formData.append("boundary_relax_width", String(paramsWithImages.boundary_relax_width));
-  if (paramsWithImages.boundary_relax_noise !== undefined) formData.append("boundary_relax_noise", String(paramsWithImages.boundary_relax_noise));
-  if (paramsWithImages.boundary_relax_full_until !== undefined) formData.append("boundary_relax_full_until", String(paramsWithImages.boundary_relax_full_until));
-  if (paramsWithImages.boundary_relax_end !== undefined) formData.append("boundary_relax_end", String(paramsWithImages.boundary_relax_end));
-  if (paramsWithImages.boundary_relax_paste !== undefined) formData.append("boundary_relax_paste", String(paramsWithImages.boundary_relax_paste));
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_strength");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_width");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_noise");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_full_until");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_end");
+  appendGenerationScalar(formData, paramsWithImages, "boundary_relax_paste");
   // Automatic outpaint Control for SD/SDXL or native MOSS.
-  formData.append("outpaint_controlnet_enable", String(paramsWithImages.outpaint_controlnet_enable ?? false));
-  formData.append("outpaint_controlnet_mode", paramsWithImages.outpaint_controlnet_mode ?? "crop_mask");
-  formData.append("outpaint_controlnet_model", paramsWithImages.outpaint_controlnet_model ?? "");
-  formData.append("outpaint_controlnet_detector", paramsWithImages.outpaint_controlnet_detector ?? "canny");
-  formData.append("outpaint_controlnet_scale", String(paramsWithImages.outpaint_controlnet_scale ?? 0.6));
-  formData.append("outpaint_controlnet_guidance_start", String(paramsWithImages.outpaint_controlnet_guidance_start ?? 0.0));
-  formData.append("outpaint_controlnet_guidance_end", String(paramsWithImages.outpaint_controlnet_guidance_end ?? 0.55));
-  formData.append("outpaint_controlnet_depth", String(paramsWithImages.outpaint_controlnet_depth ?? 160));
-  formData.append("outpaint_controlnet_taper", String(paramsWithImages.outpaint_controlnet_taper ?? 2.0));
-  if (paramsWithImages.outpaint_controlnet_edge_feather_px !== undefined) formData.append("outpaint_controlnet_edge_feather_px", String(paramsWithImages.outpaint_controlnet_edge_feather_px));
-  formData.append("outpaint_controlnet_corner_radius_px", String(paramsWithImages.outpaint_controlnet_corner_radius_px ?? 0.0));
-  formData.append("outpaint_controlnet_corner_gate_radius_px", String(paramsWithImages.outpaint_controlnet_corner_gate_radius_px ?? 0.0));
-  formData.append("outpaint_controlnet_corner_gate_min", String(paramsWithImages.outpaint_controlnet_corner_gate_min ?? 1.0));
-  formData.append("outpaint_pin_corner_relax_radius_px", String(paramsWithImages.outpaint_pin_corner_relax_radius_px ?? 0.0));
-  formData.append("outpaint_pin_corner_relax_min", String(paramsWithImages.outpaint_pin_corner_relax_min ?? 1.0));
-  if (paramsWithImages.outpaint_seam_fix !== undefined) formData.append("outpaint_seam_fix", String(paramsWithImages.outpaint_seam_fix));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_enable");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_mode");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_model");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_detector");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_scale");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_guidance_start");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_guidance_end");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_depth");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_taper");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_edge_feather_px");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_corner_radius_px");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_corner_gate_radius_px");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_controlnet_corner_gate_min");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_pin_corner_relax_radius_px");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_pin_corner_relax_min");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_fix");
   // Harmonic boundary-offset membrane (post-decode); false = off
-  if (paramsWithImages.outpaint_seam_membrane !== undefined) formData.append("outpaint_seam_membrane", String(paramsWithImages.outpaint_seam_membrane));
-  if (paramsWithImages.outpaint_seam_membrane_band !== undefined) formData.append("outpaint_seam_membrane_band", String(paramsWithImages.outpaint_seam_membrane_band));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_membrane");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_membrane_band");
   // Cross-seam low-frequency tone membrane ("R2", post-decode); 0 = off
-  if (paramsWithImages.outpaint_seam_tone_strength !== undefined) formData.append("outpaint_seam_tone_strength", String(paramsWithImages.outpaint_seam_tone_strength));
-  if (paramsWithImages.outpaint_seam_tone_band !== undefined) formData.append("outpaint_seam_tone_band", String(paramsWithImages.outpaint_seam_tone_band));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_tone_strength");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_tone_band");
   // Boundary-offset propagation ("G_prop16", post-decode); 0 = off (byte-identical, generated-side-only)
-  if (paramsWithImages.outpaint_seam_offset_prop !== undefined) formData.append("outpaint_seam_offset_prop", String(paramsWithImages.outpaint_seam_offset_prop));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_seam_offset_prop");
   for (const key of ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"] as const) {
     if (paramsWithImages[key] !== undefined) formData.append(key,String(paramsWithImages[key]));
   }
-  if (paramsWithImages.outpaint_boundary_color_strength !== undefined) formData.append("outpaint_boundary_color_strength", String(paramsWithImages.outpaint_boundary_color_strength));
-  if (paramsWithImages.outpaint_resample_count !== undefined) formData.append("outpaint_resample_count", String(paramsWithImages.outpaint_resample_count));
-  if (paramsWithImages.outpaint_jump_length !== undefined) formData.append("outpaint_jump_length", String(paramsWithImages.outpaint_jump_length));
-  if (paramsWithImages.outpaint_reference_strength !== undefined) formData.append("outpaint_reference_strength", String(paramsWithImages.outpaint_reference_strength));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_boundary_color_strength");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_resample_count");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_jump_length");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_reference_strength");
   // Paste-band reconciliation feather ("Option E"); 0 = off (byte-identical)
-  if (paramsWithImages.outpaint_paste_feather_px !== undefined) formData.append("outpaint_paste_feather_px", String(paramsWithImages.outpaint_paste_feather_px));
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_paste_feather_px");
   // Preserved-region compositing mode; "exact" = off (byte-identical)
-  if (paramsWithImages.outpaint_preserve_mode !== undefined) formData.append("outpaint_preserve_mode", paramsWithImages.outpaint_preserve_mode);
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_preserve_mode");
   // Honest outpaint preview (display-only); false = off
-  if (paramsWithImages.outpaint_preview_unpinned_x0 !== undefined) formData.append("outpaint_preview_unpinned_x0", String(paramsWithImages.outpaint_preview_unpinned_x0));
-  formData.append("prompt_chunking_mode", paramsWithImages.prompt_chunking_mode || "a1111");
-  formData.append("max_prompt_chunks", String(paramsWithImages.max_prompt_chunks ?? 0));
-  formData.append("loras", JSON.stringify(paramsWithImages.loras || []));
-  formData.append("controlnets", JSON.stringify(paramsWithImages.controlnets || []));
-  formData.append("developer_mode", String(paramsWithImages.developer_mode ?? false));
-  formData.append("cfg_schedule_type", paramsWithImages.cfg_schedule_type || "constant");
-  formData.append("cfg_schedule_min", String(paramsWithImages.cfg_schedule_min ?? 1.0));
-  formData.append("cfg_schedule_max", String(paramsWithImages.cfg_schedule_max ?? ""));
-  formData.append("cfg_schedule_power", String(paramsWithImages.cfg_schedule_power ?? 2.0));
-  formData.append("cfg_rescale_snr_alpha", String(paramsWithImages.cfg_rescale_snr_alpha ?? 0.0));
-  if (paramsWithImages.cfg_initial_update_enabled !== undefined) formData.append("cfg_initial_update_enabled", String(paramsWithImages.cfg_initial_update_enabled));
-  if (paramsWithImages.cfg_initial_update_max_rms !== undefined) formData.append("cfg_initial_update_max_rms", String(paramsWithImages.cfg_initial_update_max_rms));
-  if (paramsWithImages.cfg_initial_update_sigma_min !== undefined) formData.append("cfg_initial_update_sigma_min", String(paramsWithImages.cfg_initial_update_sigma_min));
-  formData.append("dynamic_threshold_percentile", String(paramsWithImages.dynamic_threshold_percentile ?? 0.0));
-  formData.append("dynamic_threshold_mimic_scale", String(paramsWithImages.dynamic_threshold_mimic_scale ?? 7.0));
-  formData.append("nag_enable", String(paramsWithImages.nag_enable ?? false));
-  formData.append("nag_scale", String(paramsWithImages.nag_scale ?? 5.0));
-  formData.append("nag_tau", String(paramsWithImages.nag_tau ?? 3.5));
-  formData.append("nag_alpha", String(paramsWithImages.nag_alpha ?? 0.25));
-  formData.append("nag_sigma_end", String(paramsWithImages.nag_sigma_end ?? 3.0));
-  formData.append("nag_negative_prompt", paramsWithImages.nag_negative_prompt || "");
+  appendGenerationScalar(formData, paramsWithImages, "outpaint_preview_unpinned_x0");
+  appendGenerationScalar(formData, paramsWithImages, "prompt_chunking_mode");
+  appendGenerationScalar(formData, paramsWithImages, "max_prompt_chunks");
+  appendGenerationJson(formData, paramsWithImages, "loras");
+  appendGenerationJson(formData, paramsWithImages, "controlnets");
+  appendGenerationScalar(formData, paramsWithImages, "developer_mode");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_type");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_max");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_schedule_power");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_rescale_snr_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
+  appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_enable");
+  appendGenerationScalar(formData, paramsWithImages, "nag_scale");
+  appendGenerationScalar(formData, paramsWithImages, "nag_tau");
+  appendGenerationScalar(formData, paramsWithImages, "nag_alpha");
+  appendGenerationScalar(formData, paramsWithImages, "nag_sigma_end");
+  appendGenerationScalar(formData, paramsWithImages, "nag_negative_prompt");
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
-  formData.append("attention_type", paramsWithImages.attention_type || "normal");
-  formData.append("attention_impl", paramsWithImages.attention_impl || "conduit");
+  formData.append("attention_type", paramsWithImages.attention_type);
+  formData.append("attention_impl", paramsWithImages.attention_impl);
 
   // Block swap (CPU offloading)
-  formData.append("enable_block_swap", String(paramsWithImages.enable_block_swap ?? false));
-  formData.append("blocks_to_swap", String(paramsWithImages.blocks_to_swap ?? 20));
-  formData.append("use_pinned_memory", String(paramsWithImages.use_pinned_memory ?? false));
-  formData.append("block_swap_h2d_only", String(paramsWithImages.block_swap_h2d_only ?? false));
-  formData.append("block_swap_ring_size", String(paramsWithImages.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, paramsWithImages, "enable_block_swap");
+  appendGenerationScalar(formData, paramsWithImages, "blocks_to_swap");
+  appendGenerationScalar(formData, paramsWithImages, "use_pinned_memory");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_h2d_only");
+  appendGenerationScalar(formData, paramsWithImages, "block_swap_ring_size");
 
   if (paramsWithImages.unet_quantization && paramsWithImages.unet_quantization !== "none") {
     formData.append("unet_quantization", paramsWithImages.unet_quantization);
@@ -4587,62 +4623,62 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
     formData.append("quantized_gemm_mode", paramsWithImages.quantized_gemm_mode);
   }
 
-  formData.append("cpu_text_encoding", String(paramsWithImages.cpu_text_encoding ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "cpu_text_encoding");
   appendImageCompileSelection(formData, paramsWithImages);
-  formData.append("vae_tiling", String(paramsWithImages.vae_tiling ?? false));
-  formData.append("vae_tile_threshold", String(paramsWithImages.vae_tile_threshold ?? 0));
-  formData.append("vae_tile_mode", String(paramsWithImages.vae_tile_mode ?? "blend"));
-  formData.append("vae_tile_global_norm", String(paramsWithImages.vae_tile_global_norm ?? false));
-  formData.append("keep_models_hot", String(paramsWithImages.keep_models_hot ?? false));
-  formData.append("color_flatten_strength", String(paramsWithImages.color_flatten_strength ?? 0));
-  if (paramsWithImages.vae_drift_correction != null) formData.append("vae_drift_correction", String(paramsWithImages.vae_drift_correction));
+  appendGenerationScalar(formData, paramsWithImages, "vae_tiling");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_mode");
+  appendGenerationScalar(formData, paramsWithImages, "vae_tile_global_norm");
+  appendGenerationScalar(formData, paramsWithImages, "keep_models_hot");
+  appendGenerationScalar(formData, paramsWithImages, "color_flatten_strength");
+  appendGenerationScalar(formData, paramsWithImages, "vae_drift_correction");
   appendImageFlattenSelection(formData, paramsWithImages);
-  formData.append("spectrum_enable", String(paramsWithImages.spectrum_enable ?? false));
-  formData.append("fbcache_enable", String(paramsWithImages.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(paramsWithImages.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(paramsWithImages.fbcache_warmup_steps ?? 1));
-  if (paramsWithImages.fbcache_cache_branch !== undefined) formData.append("fbcache_cache_branch", String(paramsWithImages.fbcache_cache_branch));
-  formData.append("spectrum_w", String(paramsWithImages.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(paramsWithImages.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(paramsWithImages.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(paramsWithImages.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(paramsWithImages.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(paramsWithImages.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(paramsWithImages.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(paramsWithImages.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(paramsWithImages.spectrum_tail ?? 0.12));
-  formData.append("spectrum_feature_mode", String(paramsWithImages.spectrum_feature_mode ?? "output"));
-  formData.append("spectrum_cache_branch", String(paramsWithImages.spectrum_cache_branch ?? 1));
-  formData.append("spectrum_max_cache", String(paramsWithImages.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_enable");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_threshold");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "fbcache_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_w_decay");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_delta_cap");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_m");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_lam");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_window_size");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_flex_window");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_tail");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_feature_mode");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_cache_branch");
+  appendGenerationScalar(formData, paramsWithImages, "spectrum_max_cache");
 
   // TIPO prompt upsampling (not exposed in the Outpaint UI in Phase 1; always
   // sent as the disabled default so the Form parameter is satisfied).
-  formData.append("use_tipo", String(paramsWithImages.use_tipo ?? false));
-  formData.append("tipo_config", JSON.stringify(paramsWithImages.tipo_config || {}));
+  appendGenerationScalar(formData, paramsWithImages, "use_tipo");
+  appendGenerationJson(formData, paramsWithImages, "tipo_config");
 
-  formData.append("preview_predicted_x0", String(paramsWithImages.preview_predicted_x0 ?? false));
-  formData.append("preview_decoder", String(paramsWithImages.preview_decoder ?? "matrix"));
+  appendGenerationScalar(formData, paramsWithImages, "preview_predicted_x0");
+  appendGenerationScalar(formData, paramsWithImages, "preview_decoder");
 
   appendImageComponentSelection(formData, paramsWithImages);
-  formData.append("pid_sr_output", paramsWithImages.pid_sr_output || "4x");
-  formData.append("pid_use_gemma", String(paramsWithImages.pid_use_gemma ?? false));
-  formData.append("pid_low_vram", String(paramsWithImages.pid_low_vram ?? false));
-  formData.append("pid_tile_native", String(paramsWithImages.pid_tile_native ?? 512));
-  formData.append("pid_tile_overlap_ratio", String(paramsWithImages.pid_tile_overlap_ratio ?? 0.25));
-  formData.append("pid_fast_large_decode", String(paramsWithImages.pid_fast_large_decode ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "pid_sr_output");
+  appendGenerationScalar(formData, paramsWithImages, "pid_use_gemma");
+  appendGenerationScalar(formData, paramsWithImages, "pid_low_vram");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_native");
+  appendGenerationScalar(formData, paramsWithImages, "pid_tile_overlap_ratio");
+  appendGenerationScalar(formData, paramsWithImages, "pid_fast_large_decode");
 
   // SDXL micro-conditioning original_size override
-  if (paramsWithImages.original_size_w) formData.append("original_size_w", String(paramsWithImages.original_size_w));
-  if (paramsWithImages.original_size_h) formData.append("original_size_h", String(paramsWithImages.original_size_h));
+  appendGenerationScalar(formData, paramsWithImages, "original_size_w");
+  appendGenerationScalar(formData, paramsWithImages, "original_size_h");
   if (paramsWithImages.original_size_scale !== undefined && paramsWithImages.original_size_scale !== null) {
-    formData.append("original_size_scale", String(paramsWithImages.original_size_scale));
+    appendGenerationScalar(formData, paramsWithImages, "original_size_scale");
   }
 
   // Loop-generation decode mode is out of scope for Outpaint (Phase 1) --
   // always send the "full" default. input_latent_id is never sent (the
   // backend rejects any non-null value for outpaint).
-  formData.append("loop_decode", paramsWithImages.loop_decode || "full");
-  formData.append("skip_gallery", String(paramsWithImages.skip_gallery ?? false));
+  appendGenerationScalar(formData, paramsWithImages, "loop_decode");
+  appendGenerationScalar(formData, paramsWithImages, "skip_gallery");
 
   pruneImageForm(formData, imageModel);
   const response = await postGenerationRequest("/generate/outpaint", formData, {
@@ -4662,6 +4698,10 @@ export const generateOutpaintVideo = async (
   bridgeVideo?: File | string | null,
   referenceImages?: File[], requestOptions?: GenerationRequestOptions
 ) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "video");
   const formData = new FormData();
 
   if (typeof video === "string") {
@@ -4687,30 +4727,30 @@ export const generateOutpaintVideo = async (
     }
   }
 
-  formData.append("prompt", params.prompt);
-  formData.append("negative_prompt", params.negative_prompt || "");
-  formData.append("width", String(params.width ?? 768));
-  formData.append("height", String(params.height ?? 512));
-  formData.append("total_frames", String(params.total_frames ?? 121));
-  formData.append("frame_rate", String(params.frame_rate ?? 24.0));
-  formData.append("num_inference_steps", String(params.num_inference_steps ?? 8));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("num_videos_per_prompt", String(params.num_videos_per_prompt ?? 1));
-  formData.append("max_sequence_length", String(params.max_sequence_length ?? 1024));
-  formData.append("audio_enable", String(params.audio_enable ?? true));
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "negative_prompt");
+  appendGenerationScalar(formData, params, "width");
+  appendGenerationScalar(formData, params, "height");
+  appendGenerationScalar(formData, params, "total_frames");
+  appendGenerationScalar(formData, params, "frame_rate");
+  appendGenerationScalar(formData, params, "num_inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "num_videos_per_prompt");
+  appendGenerationScalar(formData, params, "max_sequence_length");
+  appendGenerationScalar(formData, params, "audio_enable");
 
   // Placement (outpaint-only)
-  formData.append("input_offset_frames", String(params.input_offset_frames ?? 0));
-  formData.append("input_trim_start_frames", String(params.input_trim_start_frames ?? 0));
-  formData.append("input_trim_end_frames", String(params.input_trim_end_frames ?? 0));
+  appendGenerationScalar(formData, params, "input_offset_frames");
+  appendGenerationScalar(formData, params, "input_trim_start_frames");
+  appendGenerationScalar(formData, params, "input_trim_end_frames");
   // Sent ONLY when the caller actually has a value. The backend field is a
   // sentinel whose default is per-architecture ("regenerate" on LTX-2.3,
   // "preserve_input" on MiniMax-H3, which generates audio only for the frames
   // it generates), so appending a hardcoded fallback here would pin the base
   // value and silently defeat the overlay.
   if (params.outpaint_video_audio_mode) {
-    formData.append("outpaint_video_audio_mode", params.outpaint_video_audio_mode);
+    appendGenerationScalar(formData, params, "outpaint_video_audio_mode");
   }
 
   // Attention backend: the global setting, exactly as every other sender reads
@@ -4719,37 +4759,37 @@ export const generateOutpaintVideo = async (
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
-  formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
-  formData.append("h3_attention_spatial_radius", String(params.h3_attention_spatial_radius ?? 8.0));
-  if (params.h3_sol_attention_tau !== undefined) formData.append("h3_sol_attention_tau", String(params.h3_sol_attention_tau));
-  if (params.h3_sol_attention_threshold_type !== undefined) formData.append("h3_sol_attention_threshold_type", params.h3_sol_attention_threshold_type);
-  if (params.h3_sol_attention_dense_steps !== undefined) formData.append("h3_sol_attention_dense_steps", String(params.h3_sol_attention_dense_steps));
-  if (params.h3_sol_attention_dense_layers !== undefined) formData.append("h3_sol_attention_dense_layers", String(params.h3_sol_attention_dense_layers));
-  if (params.h3_sol_attention_kv_splits !== undefined) formData.append("h3_sol_attention_kv_splits", String(params.h3_sol_attention_kv_splits));
+  appendGenerationScalar(formData, params, "h3_attention_temporal_radius");
+  appendGenerationScalar(formData, params, "h3_attention_spatial_radius");
+  appendGenerationScalar(formData, params, "h3_sol_attention_tau");
+  appendGenerationScalar(formData, params, "h3_sol_attention_threshold_type");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_steps");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_layers");
+  appendGenerationScalar(formData, params, "h3_sol_attention_kv_splits");
 
   // Acceleration (block swap / FBCache / Spectrum)
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("fuse_output_proj", String(params.fuse_output_proj ?? false));
-  formData.append("fbcache_enable", String(params.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(params.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(params.fbcache_warmup_steps ?? 1));
-  formData.append("spectrum_enable", String(params.spectrum_enable ?? false));
-  formData.append("spectrum_w", String(params.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(params.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(params.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(params.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(params.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(params.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(params.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(params.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(params.spectrum_tail ?? 0.12));
-  formData.append("spectrum_max_cache", String(params.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "fuse_output_proj");
+  appendGenerationScalar(formData, params, "fbcache_enable");
+  appendGenerationScalar(formData, params, "fbcache_threshold");
+  appendGenerationScalar(formData, params, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_enable");
+  appendGenerationScalar(formData, params, "spectrum_w");
+  appendGenerationScalar(formData, params, "spectrum_w_decay");
+  appendGenerationScalar(formData, params, "spectrum_delta_cap");
+  appendGenerationScalar(formData, params, "spectrum_m");
+  appendGenerationScalar(formData, params, "spectrum_lam");
+  appendGenerationScalar(formData, params, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_window_size");
+  appendGenerationScalar(formData, params, "spectrum_flex_window");
+  appendGenerationScalar(formData, params, "spectrum_tail");
+  appendGenerationScalar(formData, params, "spectrum_max_cache");
 
   if (params.vae_path) {
-    formData.append("vae_path", params.vae_path);
+    appendGenerationScalar(formData, params, "vae_path");
   }
   if (params.text_encoder_path) {
-    formData.append("text_encoder_path", params.text_encoder_path);
+    appendGenerationScalar(formData, params, "text_encoder_path");
   }
   // `&& !== "none"` mirrors the image senders: "none" is the UI's spelling of
   // "no quantization" and must not be sent as a value.
@@ -4760,33 +4800,27 @@ export const generateOutpaintVideo = async (
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
 
-  formData.append("video_lossless", String(params.video_lossless ?? false));
+  appendGenerationScalar(formData, params, "video_lossless");
 
   // MiniMax-H3 ref2va only (extend_forward): optional image references, IN
   // UPLOAD ORDER (the order is part of the request). Always send
   // reference_image_size -- cheap, and the backend only reads it when there
   // is something to size.
-  formData.append("reference_image_size", params.reference_image_size || "max");
+  appendGenerationScalar(formData, params, "reference_image_size");
   for (const image of referenceImages || []) {
     formData.append("reference_images", image);
   }
-  formData.append("loras", JSON.stringify(params.loras || []));
+  appendGenerationJson(formData, params, "loras");
   // Continuation context. Sent only when the caller actually chose one, so an
   // ordinary (unchained) video outpaint is byte-identical to what it was: the
   // backend's own default is `boundary_frame`, today's behaviour.
   if (params.continuation_mode) {
-    formData.append("continuation_mode", params.continuation_mode);
-    formData.append(
-      "continuation_overlap_frames",
-      String(params.continuation_overlap_frames ?? 0)
-    );
+    appendGenerationScalar(formData, params, "continuation_mode");
+    appendGenerationScalar(formData, params, "continuation_overlap_frames");
     // Only for the mode that places anchors: sending a count with any other
     // one is a 400 by design, so it is not appended unconditionally.
     if (params.continuation_mode === "motion_preroll") {
-      formData.append(
-        "continuation_anchor_count",
-        String(params.continuation_anchor_count ?? 0)
-      );
+      appendGenerationScalar(formData, params, "continuation_anchor_count");
     }
   }
   // Chain provenance (design §13). This endpoint runs every CONTINUATION
@@ -4794,6 +4828,7 @@ export const generateOutpaintVideo = async (
   // outpaint carries nothing.
   appendChainProvenance(formData, params);
 
+  pruneGenerationPayload(formData, generationModel, "video");
   const response = await postGenerationRequest("/generate/outpaint/video", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4829,6 +4864,10 @@ export const generateInpaintVideo = async (
   spatialMaskParts?: Array<{ id: string; file: File }>,
   references?: MiniMaxH3References, requestOptions?: GenerationRequestOptions,
 ) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "video");
   const formData = new FormData();
 
   const manifest = params.spatial_mask_manifest?.trim();
@@ -4875,63 +4914,63 @@ export const generateInpaintVideo = async (
     formData.append("video", video);
   }
 
-  formData.append("prompt", params.prompt);
-  formData.append("negative_prompt", params.negative_prompt || "");
-  formData.append("width", String(params.width ?? 768));
-  formData.append("height", String(params.height ?? 512));
-  formData.append("frame_rate", String(params.frame_rate ?? 24.0));
-  formData.append("num_inference_steps", String(params.num_inference_steps ?? 8));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("num_videos_per_prompt", String(params.num_videos_per_prompt ?? 1));
-  formData.append("max_sequence_length", String(params.max_sequence_length ?? 1024));
-  formData.append("audio_enable", String(params.audio_enable ?? true));
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "negative_prompt");
+  appendGenerationScalar(formData, params, "width");
+  appendGenerationScalar(formData, params, "height");
+  appendGenerationScalar(formData, params, "frame_rate");
+  appendGenerationScalar(formData, params, "num_inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "num_videos_per_prompt");
+  appendGenerationScalar(formData, params, "max_sequence_length");
+  appendGenerationScalar(formData, params, "audio_enable");
 
   // The range, required by the route.
-  formData.append("regenerate_start_frame", String(params.regenerate_start_frame));
-  formData.append("regenerate_end_frame", String(params.regenerate_end_frame));
-  formData.append("input_trim_start_frames", String(params.input_trim_start_frames ?? 0));
-  formData.append("input_trim_end_frames", String(params.input_trim_end_frames ?? 0));
+  appendGenerationScalar(formData, params, "regenerate_start_frame");
+  appendGenerationScalar(formData, params, "regenerate_end_frame");
+  appendGenerationScalar(formData, params, "input_trim_start_frames");
+  appendGenerationScalar(formData, params, "input_trim_end_frames");
   // Sent ONLY when the caller has a value: the backend field is a sentinel
   // whose default is per-architecture, so a hardcoded fallback here would pin
   // the base value and defeat the overlay (see generateOutpaintVideo).
   if (params.inpaint_video_audio_mode) {
-    formData.append("inpaint_video_audio_mode", params.inpaint_video_audio_mode);
+    appendGenerationScalar(formData, params, "inpaint_video_audio_mode");
   }
 
   formData.append("sparse_attention", resolveSparseAttention(params.sparse_attention));
   formData.append("attention_type", resolveGlobalAttentionType(params.attention_type));
   formData.append("attention_method", resolveGlobalAttentionMethod(params.attention_method));
-  formData.append("h3_attention_temporal_radius", String(params.h3_attention_temporal_radius ?? 16.0));
-  formData.append("h3_attention_spatial_radius", String(params.h3_attention_spatial_radius ?? 8.0));
-  if (params.h3_sol_attention_tau !== undefined) formData.append("h3_sol_attention_tau", String(params.h3_sol_attention_tau));
-  if (params.h3_sol_attention_threshold_type !== undefined) formData.append("h3_sol_attention_threshold_type", params.h3_sol_attention_threshold_type);
-  if (params.h3_sol_attention_dense_steps !== undefined) formData.append("h3_sol_attention_dense_steps", String(params.h3_sol_attention_dense_steps));
-  if (params.h3_sol_attention_dense_layers !== undefined) formData.append("h3_sol_attention_dense_layers", String(params.h3_sol_attention_dense_layers));
-  if (params.h3_sol_attention_kv_splits !== undefined) formData.append("h3_sol_attention_kv_splits", String(params.h3_sol_attention_kv_splits));
+  appendGenerationScalar(formData, params, "h3_attention_temporal_radius");
+  appendGenerationScalar(formData, params, "h3_attention_spatial_radius");
+  appendGenerationScalar(formData, params, "h3_sol_attention_tau");
+  appendGenerationScalar(formData, params, "h3_sol_attention_threshold_type");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_steps");
+  appendGenerationScalar(formData, params, "h3_sol_attention_dense_layers");
+  appendGenerationScalar(formData, params, "h3_sol_attention_kv_splits");
 
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("fuse_output_proj", String(params.fuse_output_proj ?? false));
-  formData.append("fbcache_enable", String(params.fbcache_enable ?? false));
-  formData.append("fbcache_threshold", String(params.fbcache_threshold ?? 0.12));
-  formData.append("fbcache_warmup_steps", String(params.fbcache_warmup_steps ?? 1));
-  formData.append("spectrum_enable", String(params.spectrum_enable ?? false));
-  formData.append("spectrum_w", String(params.spectrum_w ?? 0.5));
-  formData.append("spectrum_w_decay", String(params.spectrum_w_decay ?? 0.0));
-  formData.append("spectrum_delta_cap", String(params.spectrum_delta_cap ?? 0.0));
-  formData.append("spectrum_m", String(params.spectrum_m ?? 4));
-  formData.append("spectrum_lam", String(params.spectrum_lam ?? 0.1));
-  formData.append("spectrum_warmup_steps", String(params.spectrum_warmup_steps ?? 3));
-  formData.append("spectrum_window_size", String(params.spectrum_window_size ?? 4));
-  formData.append("spectrum_flex_window", String(params.spectrum_flex_window ?? 0.75));
-  formData.append("spectrum_tail", String(params.spectrum_tail ?? 0.12));
-  formData.append("spectrum_max_cache", String(params.spectrum_max_cache ?? 0));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "fuse_output_proj");
+  appendGenerationScalar(formData, params, "fbcache_enable");
+  appendGenerationScalar(formData, params, "fbcache_threshold");
+  appendGenerationScalar(formData, params, "fbcache_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_enable");
+  appendGenerationScalar(formData, params, "spectrum_w");
+  appendGenerationScalar(formData, params, "spectrum_w_decay");
+  appendGenerationScalar(formData, params, "spectrum_delta_cap");
+  appendGenerationScalar(formData, params, "spectrum_m");
+  appendGenerationScalar(formData, params, "spectrum_lam");
+  appendGenerationScalar(formData, params, "spectrum_warmup_steps");
+  appendGenerationScalar(formData, params, "spectrum_window_size");
+  appendGenerationScalar(formData, params, "spectrum_flex_window");
+  appendGenerationScalar(formData, params, "spectrum_tail");
+  appendGenerationScalar(formData, params, "spectrum_max_cache");
 
   if (params.vae_path) {
-    formData.append("vae_path", params.vae_path);
+    appendGenerationScalar(formData, params, "vae_path");
   }
   if (params.text_encoder_path) {
-    formData.append("text_encoder_path", params.text_encoder_path);
+    appendGenerationScalar(formData, params, "text_encoder_path");
   }
   if (params.unet_quantization && params.unet_quantization !== "none") {
     formData.append("unet_quantization", params.unet_quantization);
@@ -4940,8 +4979,8 @@ export const generateInpaintVideo = async (
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
 
-  formData.append("video_lossless", String(params.video_lossless ?? false));
-  formData.append("loras", JSON.stringify(params.loras || []));
+  appendGenerationScalar(formData, params, "video_lossless");
+  appendGenerationJson(formData, params, "loras");
 
   // The reference files, in upload order -- same convention as
   // generateRef2Vid's own append (order is semantic: it fixes the
@@ -4950,7 +4989,7 @@ export const generateInpaintVideo = async (
   // a plain fl2va temporal-inpaint request is byte-identical to what it was
   // before this field set existed.
   if (references) {
-    formData.append("reference_image_size", params.reference_image_size ?? "max");
+    appendGenerationScalar(formData, params, "reference_image_size");
     (references.images || []).forEach((file) => formData.append("reference_images", file));
     (references.videos || []).forEach((file) => formData.append("reference_videos", file));
     if ((references.videoAudios || []).some((file) => file)) {
@@ -4965,6 +5004,7 @@ export const generateInpaintVideo = async (
     (references.audios || []).forEach((file) => formData.append("reference_audios", file));
   }
 
+  pruneGenerationPayload(formData, generationModel, "video");
   const response = await postGenerationRequest("/generate/inpaint/video", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);
@@ -4977,6 +5017,10 @@ export const generateInpaintVideo = async (
 // placement fields; every OutpaintAudioParams field is appended explicitly,
 // matching the Form parameter names of routes.py's generate_outpaint_audio 1:1.
 export const generateOutpaintAudio = async (params: OutpaintAudioParams, referenceAudio: File | string, requestOptions?: GenerationRequestOptions) => {
+  assertGenerationRequestCurrent(requestOptions);
+  const generationModel = (await getCurrentModel()).model_info as ModelInfo;
+  assertGenerationRequestCurrent(requestOptions);
+  params = selectGenerationParameters(params, generationModel, "audio");
   const formData = new FormData();
 
   if (typeof referenceAudio === "string") {
@@ -4987,20 +5031,20 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
     formData.append("reference_audio", referenceAudio);
   }
 
-  formData.append("prompt", params.prompt);
-  formData.append("lyrics", params.lyrics || "");
-  formData.append("seed", String(params.seed ?? -1));
-  formData.append("inference_steps", String(params.inference_steps ?? 8));
-  formData.append("guidance_scale", String(params.guidance_scale ?? 1.0));
-  formData.append("shift", String(params.shift ?? 3.0));
-  formData.append("vocal_language", params.vocal_language ?? "en");
-  formData.append("loras", JSON.stringify(params.loras || []));
+  appendGenerationScalar(formData, params, "prompt");
+  appendGenerationScalar(formData, params, "lyrics");
+  appendGenerationScalar(formData, params, "seed");
+  appendGenerationScalar(formData, params, "inference_steps");
+  appendGenerationScalar(formData, params, "guidance_scale");
+  appendGenerationScalar(formData, params, "shift");
+  appendGenerationScalar(formData, params, "vocal_language");
+  appendGenerationJson(formData, params, "loras");
 
   // Placement (ACE-Step only), all in seconds.
-  formData.append("total_duration", String(params.total_duration ?? 60.0));
-  formData.append("input_offset_sec", String(params.input_offset_sec ?? 0.0));
-  formData.append("input_trim_start_sec", String(params.input_trim_start_sec ?? 0.0));
-  formData.append("input_trim_end_sec", String(params.input_trim_end_sec ?? 0.0));
+  appendGenerationScalar(formData, params, "total_duration");
+  appendGenerationScalar(formData, params, "input_offset_sec");
+  appendGenerationScalar(formData, params, "input_trim_start_sec");
+  appendGenerationScalar(formData, params, "input_trim_end_sec");
 
   // MiniMax Music 3 extend only. Appended ONLY when set, mirroring the
   // quantization fields' "unset leaves the backend default untouched"
@@ -5010,16 +5054,16 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   // "no default assumed" refusal for an actually-omitted placement (the same
   // `?? null` mistake CLAUDE.md's per-arch-default guidance calls out).
   if (params.placement) {
-    formData.append("placement", params.placement);
+    appendGenerationScalar(formData, params, "placement");
   }
   if (params.extend_duration_sec !== undefined) {
-    formData.append("extend_duration_sec", String(params.extend_duration_sec));
+    appendGenerationScalar(formData, params, "extend_duration_sec");
   }
   if (params.num_inference_steps !== undefined) {
-    formData.append("num_inference_steps", String(params.num_inference_steps));
+    appendGenerationScalar(formData, params, "num_inference_steps");
   }
   if (params.flow_guidance_scale !== undefined) {
-    formData.append("flow_guidance_scale", String(params.flow_guidance_scale));
+    appendGenerationScalar(formData, params, "flow_guidance_scale");
   }
 
   // Weight-only quantization (both axes). Appended only when set, so an unset
@@ -5030,10 +5074,11 @@ export const generateOutpaintAudio = async (params: OutpaintAudioParams, referen
   if (params.quantized_gemm_mode) {
     formData.append("quantized_gemm_mode", params.quantized_gemm_mode);
   }
-  formData.append("blocks_to_swap", String(params.blocks_to_swap ?? 0));
-  formData.append("use_pinned_memory", String(params.use_pinned_memory ?? false));
-  formData.append("block_swap_ring_size", String(params.block_swap_ring_size ?? 2));
+  appendGenerationScalar(formData, params, "blocks_to_swap");
+  appendGenerationScalar(formData, params, "use_pinned_memory");
+  appendGenerationScalar(formData, params, "block_swap_ring_size");
 
+  pruneGenerationPayload(formData, generationModel, "audio");
   const response = await postGenerationRequest("/generate/outpaint/audio", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   }, requestOptions);

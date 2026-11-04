@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "date": "2026-11-04",
+  "scope": "Cross-architecture generation parameter transport and API contracts",
+  "architecture_counts": {"image": 15, "video": 2, "audio": 3, "total": 20},
+  "registry": "backend/core/model_loader.py:ModelType",
+  "policy": "backend/api/image_parameter_scope.py",
+  "transport_routes": {"image": 4, "video": 5, "audio": 3},
+  "fixed_findings": [
+    "Omitted frontend values overrode architecture defaults with transport literals",
+    "Truthy fallbacks replaced explicit zero seeds, denoising strength and mask blur",
+    "SDXL original-size conditioning was missing from img2img and Inpaint",
+    "Outpaint omitted five public flow/eviction/streaming fields at the Form and payload boundaries",
+    "Queued Inpaint dropped native MOSS options, ancestral seed, fixed steps, attention, compile, prompt chunking, cache branch and preview selection",
+    "Loop requests dropped explicit attention implementation and sparse-attention selection; txt2img loops also dropped the vision encoder path",
+    "Image, video and audio scoped fields required one served ownership policy, including limited-value capability support"
+  ],
+  "verification": {
+    "backend_py_compile_files": 5,
+    "real_import_modules": 4,
+    "cuda_initialized_in_cpu_checks": false,
+    "cpu_passed": 156,
+    "frontend_contracts_passed": 149,
+    "synthetic_transport_model_route_cells": 79,
+    "synthetic_transport_variants": ["omitted", "explicit scalars including zero and false"],
+    "transport_golden_records": 32,
+    "frontend_type_check_exit": 0,
+    "frontend_build_exit": 0,
+    "live_backend_api_restart": true,
+    "original_model_and_topology_restored": true,
+    "live_policy_modes": ["image", "video", "audio"],
+    "live_outpaint_added_fields": 5,
+    "live_invalid_outpaint_shift_http_status": 422,
+    "live_invalid_outpaint_shift_rejected_before_generation": true,
+    "browser_acceptance": "not performed",
+    "all_architecture_official_weight_gpu_generation": "not performed"
+  },
+  "boundary": "Serialization cells include API-refused route/model pairs; existing architecture admission remains authoritative. Structured conditioning, codec-dependent overrides and training are outside scalar ownership filtering. Verification establishes transport, defaults, validation and metadata wiring, not image/audio/video quality.",
+  "private_evidence": "<PRIVATE_EVIDENCE>/generation-architecture-audit-20261104"
+}

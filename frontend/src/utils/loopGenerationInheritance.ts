@@ -102,6 +102,8 @@ export const LOOP_GENRE_FIELDS = {
     "vae_tile_mode",
     "vae_tile_global_norm",
     "attention_type",
+    "attention_impl",
+    "sparse_attention",
     "attention_method",
     "h3_attention_temporal_radius",
     "h3_attention_spatial_radius",

@@ -31,6 +31,11 @@ touches, and mirror that shape for your new parameter.
    - `frontend/src/components/viewer/ImageGrid.tsx` — add the key to its
      matching metadata-field list so the gallery detail view shows it.
 7. **`frontend/src/utils/api.ts`**:
+   - Use `appendGenerationScalar` / `appendGenerationJson` for explicit values;
+     omit unset fields instead of introducing transport defaults. Add scoped
+     ownership in `backend/api/image_parameter_scope.py` when appropriate and
+     update the checked generation-policy fixtures. The served model policy
+     drives image, video and audio filtering.
    - Add the field to the relevant TypeScript param interface(s).
    - Append it to the `FormData` in **all three** of `generateTxt2Img`,
      `generateImg2Img`, and `generateInpaint` — every generation function

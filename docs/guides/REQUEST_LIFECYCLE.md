@@ -2,6 +2,18 @@
 
 ## Generation request (txt2img / img2img / inpaint)
 
+Image, video and audio transports share `utils/generationTransport.ts` for
+explicit scalar/JSON serialization: omitted values stay omitted so the API can
+resolve architecture defaults, while zero and false are preserved. Before
+dispatch they fetch the loaded model and apply its
+`generation_parameter_architectures` policy, served from
+`api/image_parameter_scope.py`. Image feature ownership also reads the existing
+capability matrix, including limited-value support. Structured conditions and
+codec-dependent component overrides retain their existing admission checks.
+The API removes foreign scalar fields after validation/warnings and before
+logging and execution. This does not admit an unsupported route/model pair.
+Outpaint accepts the same shared flow fields as the other image routes.
+
 1. **Frontend UI** — `Txt2ImgPanel.tsx` / `Img2ImgPanel.tsx` / `InpaintPanel.tsx`
    build a `params` object (see the `DEFAULT_PARAMS` constant in each panel)
    from user input, then either queue it or call the relevant generate

@@ -39,7 +39,7 @@ _ALL_ARCHS = get_args(ModelType)
 _NON_IMAGE_ARCHS = {"ltx2", "acestep", "minimax_h3", "minimax_music3"}
 _BASE_DEFAULT_IMAGE_ARCHS = [
     arch for arch in _ALL_ARCHS
-    if arch not in _NON_IMAGE_ARCHS and arch not in {"sensenova", "qwen_image_21"}
+    if arch not in _NON_IMAGE_ARCHS and arch not in IMAGE_GEN_ARCH_OVERLAYS
 ]
 
 
@@ -77,7 +77,8 @@ def test_qwen_image_21_overlay_resolves_to_its_own_operating_point():
 
 
 def test_all_image_overlay_entries_are_declared():
-    assert set(IMAGE_GEN_ARCH_OVERLAYS) == {"sensenova", "qwen_image_21"}
+    assert set(IMAGE_GEN_ARCH_OVERLAYS) == {
+        "sensenova", "qwen_image_21", "iris_3b", "moss_image", "ming_image_01", "ming_image_01_layer"}
 
 
 def test_outpaint_base_variant_resolves_the_same_way():

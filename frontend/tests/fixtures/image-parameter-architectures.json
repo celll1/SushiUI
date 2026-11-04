@@ -35,6 +35,30 @@
   "moss_image_options": [
     "moss_image"
   ],
+  "timestep_shift": [
+    "anima",
+    "sensenova",
+    "sensenova_sdxl_chimera"
+  ],
+  "original_size_w": [
+    "sdxl"
+  ],
+  "original_size_h": [
+    "sdxl"
+  ],
+  "original_size_scale": [
+    "sdxl"
+  ],
+  "cross_attention_kv_cache": [
+    "sd15",
+    "sdxl",
+    "anima"
+  ],
+  "cross_attention_kv_cache_max_mb": [
+    "sd15",
+    "sdxl",
+    "anima"
+  ],
   "sd_partition": [
     "sd15",
     "sdxl"
@@ -68,6 +92,395 @@
     "sdxl"
   ],
   "pid_fast_large_decode": [
+    "sdxl"
+  ],
+  "text_encoder_quantization": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "lens",
+    "anima",
+    "moss_image"
+  ],
+  "cpu_text_encoding": [
+    "iris_3b",
+    "lens",
+    "anima",
+    "ming_image_01",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "use_torch_compile": [
+    "iris_3b",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "cfg_schedule_type": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "krea2",
+    "sensenova",
+    "moss_image",
+    "sd15",
+    "sdxl",
+    "sensenova_sdxl_chimera"
+  ],
+  "cfg_schedule_min": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "krea2",
+    "sensenova",
+    "moss_image",
+    "sd15",
+    "sdxl",
+    "sensenova_sdxl_chimera"
+  ],
+  "cfg_schedule_max": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "krea2",
+    "sensenova",
+    "moss_image",
+    "sd15",
+    "sdxl",
+    "sensenova_sdxl_chimera"
+  ],
+  "cfg_schedule_power": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "krea2",
+    "sensenova",
+    "moss_image",
+    "sd15",
+    "sdxl",
+    "sensenova_sdxl_chimera"
+  ],
+  "cfg_rescale_snr_alpha": [
+    "iris_3b",
+    "ideogram4",
+    "lens",
+    "anima",
+    "krea2",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "dynamic_threshold_percentile": [
+    "iris_3b",
+    "ideogram4",
+    "lens",
+    "anima",
+    "krea2",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "dynamic_threshold_mimic_scale": [
+    "iris_3b",
+    "ideogram4",
+    "lens",
+    "anima",
+    "krea2",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_enable": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_w": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_w_decay": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_delta_cap": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_m": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_lam": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_warmup_steps": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_window_size": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_flex_window": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_tail": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_feature_mode": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_cache_branch": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "spectrum_max_cache": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "fbcache_enable": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "fbcache_threshold": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "fbcache_warmup_steps": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "fbcache_cache_branch": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_enable": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_scale": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_tau": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_alpha": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_sigma_end": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
+    "sdxl"
+  ],
+  "nag_negative_prompt": [
+    "iris_3b",
+    "zimage",
+    "flux2",
+    "ideogram4",
+    "lens",
+    "minit2i",
+    "anima",
+    "moss_image",
+    "sd15",
     "sdxl"
   ]
 }

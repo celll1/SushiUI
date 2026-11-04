@@ -7,10 +7,12 @@ const ts = require('typescript');
 
 const sourceRoot = path.resolve(__dirname, '../src');
 const imageParameterArchitectures = require('../tests/fixtures/image-parameter-architectures.json');
+const generationPolicyFixture = require('../tests/fixtures/generation-parameter-architectures.json');
 function imageModelGet(type = 'anima', policy = imageParameterArchitectures) {
   return async url => {
     assert.equal(url, '/models/current');
-    return {data: {loaded: true, model_info: {type, image_parameter_architectures: policy}}};
+    return {data: {loaded: true, model_info: {type, image_parameter_architectures: policy,
+      generation_parameter_architectures: {...generationPolicyFixture.policy, image: policy}}}};
   };
 }
 
@@ -25,19 +27,19 @@ test('image requests use the loaded architecture and omit foreign defaults on al
   const image = new Blob(['fixture']);
   const params = {prompt: 'a lantern', cfg_scale: 0, cross_attention_kv_cache: false,
     ...Object.fromEntries(Object.keys(imageParameterArchitectures).map(key => [key, false])),
+    text_encoder_quantization: 'int8',
     moss_image_options: {slg_scale: 0}, anima_partition: {mode: 'auto', halo_tokens: 16, max_target_tokens: 4096},
     qwen_image_21_partition: {mode: 'off'}, ming_image_01_partition: {mode: 'off'}, sd_partition: {mode: 'off'}};
   const before = structuredClone(params);
-  for (arch of ['anima', 'qwen_image_21', 'ming_image_01', 'moss_image', 'sensenova', 'sensenova_sdxl_chimera', 'sd15', 'sdxl', 'iris_3b']) {
+  for (arch of generationPolicyFixture.architectures.image) {
     for (const name of ['generateTxt2Img', 'generateImg2Img', 'generateInpaint', 'generateOutpaint']) {
       await api[name](params, image, image);
       const form = sent.at(-1);
       for (const [key, owners] of Object.entries(imageParameterArchitectures)) {
-        const supportedTransport = name !== 'generateOutpaint' || owners[0] !== 'sensenova';
-        assert.equal(form.has(key), owners.includes(arch) && supportedTransport, `${arch}/${name}/${key}`);
+        assert.equal(form.has(key), owners.includes(arch), `${arch}/${name}/${key}`);
       }
       assert.equal(form.get('cfg_scale'), '0');
-      assert.equal(form.get('cross_attention_kv_cache'), 'false');
+      assert.equal(form.get('cross_attention_kv_cache'), ['sd15','sdxl','anima'].includes(arch) ? 'false' : null);
       assert.deepEqual(params, before);
     }
   }
@@ -48,6 +50,78 @@ test('image requests use the loaded architecture and omit foreign defaults on al
   const count = sent.length;
   await assert.rejects(api.generateTxt2Img(params), /model lookup failed/);
   assert.equal(sent.length, count);
+});
+
+test('all 20 architectures preserve explicit scalars and defer omitted defaults in their generation transports', async () => {
+  let arch = 'anima';
+  const sent = [], client = {get: url => imageModelGet(arch)(url),
+    interceptors: {request: {use() {}}, response: {use() {}}},
+    async post(url, body) {sent.push({url, body}); return {data: {success: true}};}};
+  const api = load('utils/api.ts', {axios: {default: {create: () => client}}, './websocket': {},
+    './attentionSettings': {resolveSparseAttention: x => x ?? '', resolveGlobalAttentionType: x => x ?? 'normal',
+      resolveGlobalAttentionImpl: x => x ?? 'conduit', resolveGlobalAttentionMethod: x => x ?? 'normal'}, './trainingCapabilities': {}});
+  const image = new Blob(['synthetic']), methods = {
+    image: ['generateTxt2Img','generateImg2Img','generateInpaint','generateOutpaint'],
+    video: ['generateTxt2Vid','generateImg2Vid','generateRef2Vid','generateOutpaintVideo','generateInpaintVideo'],
+    audio: ['generateTxt2Aud','generateAud2Aud','generateOutpaintAudio'],
+  };
+  for (const [modality, architectures] of Object.entries(generationPolicyFixture.architectures)) for (arch of architectures) {
+    for (const method of methods[modality]) {
+      const invoke = p => method === 'generateRef2Vid' ? api[method](p, {images:[],videos:[],audios:[]})
+        : method === 'generateOutpaintVideo' ? api[method](p, image, undefined, [])
+        : api[method](p, image, image);
+      const payload = () => sent.at(-1).body instanceof FormData ? Object.fromEntries(sent.at(-1).body.entries())
+        : JSON.parse(JSON.stringify(sent.at(-1).body));
+      await invoke({prompt: 'synthetic'});
+      for (const key of ['steps','cfg_scale','num_inference_steps','inference_steps','audio_duration','width','height','seed'])
+        assert.equal(Object.hasOwn(payload(),key), false, `${arch}/${method}/omitted ${key}`);
+      const p = {prompt:'synthetic', seed:0, ancestral_seed:0, steps:9, cfg_scale:0, denoising_strength:0, mask_blur:0,
+        timestep_shift:2.4, cfg_norm:'channel', original_size_w:0, original_size_h:0, original_size_scale:1.3,
+        num_inference_steps:20, guidance_scale:0, inference_steps:8, shift:2.2, audio_duration:60,
+        h3_attention_temporal_radius:0, fuse_output_proj:false, yue2_nar_kv_cache:false,
+        yue2_cot:'full', yue2_abc_max_tokens:42, temperature:.8, flow_guidance_scale:1.7};
+      const before=structuredClone(p);await invoke(p);const out=payload();
+      assert.equal(String(out.seed),'0');assert.deepEqual(p,before);
+      for (const [key, owners] of Object.entries(generationPolicyFixture.policy[modality])) {
+        if (!owners.includes(arch)) assert.equal(Object.hasOwn(out,key),false,`${arch}/${method}/foreign ${key}`);
+      }
+      if (modality==='image') {
+        assert.equal(out.steps,'9'); assert.equal(out.cfg_scale,'0');
+        if(method!=='generateTxt2Img')assert.equal(out.denoising_strength,'0');
+        if(['generateInpaint','generateOutpaint'].includes(method))assert.equal(out.mask_blur,'0');
+        if(arch==='sdxl')assert.equal(out.original_size_scale,'1.3');
+        if(['anima','sensenova','sensenova_sdxl_chimera'].includes(arch))assert.equal(out.timestep_shift,'2.4');
+      } else if (modality==='audio' && arch==='yue2' && method==='generateTxt2Aud') {
+        assert.equal(out.yue2_nar_kv_cache,false);assert.equal(out.guidance_scale,0);
+      }
+    }
+  }
+});
+
+test('the queued Inpaint selector preserves model, sampler and preview settings through the real multipart transport', async () => {
+  const name=path.join(sourceRoot,'components/generation/GenerationQueueProcessor.tsx');
+  const source=ts.createSourceFile(name,fs.readFileSync(name,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
+  let initializer;
+  const visit=n=>{if(ts.isVariableDeclaration(n)&&n.name.getText(source)==='apiParams')initializer=n.initializer;ts.forEachChild(n,visit);};
+  visit(source);assert(initializer);
+  const pick=new Function('p',`return (${initializer.getText(source)});`);
+  const p={prompt:'synthetic',moss_image_options:{slg_scale:0},ancestral_seed:0,img2img_fix_steps:false,
+    attention_impl:'diffusers',prompt_chunking_mode:'native',max_prompt_chunks:0,
+    fbcache_cache_branch:1,use_torch_compile:true,preview_predicted_x0:false,preview_decoder:'taesd'};
+  const picked=pick(p);
+  for(const key of Object.keys(p))assert.deepEqual(picked[key],p[key],key);
+  const sent=[],client={get:imageModelGet('moss_image'),interceptors:{request:{use(){}},response:{use(){}}},
+    async post(url,body){sent.push(body);return{data:{success:true}};}};
+  const api=load('utils/api.ts',{axios:{default:{create:()=>client}},'./websocket':{},
+    './attentionSettings':{resolveSparseAttention:x=>x??'',resolveGlobalAttentionType:x=>x??'normal',resolveGlobalAttentionImpl:x=>x??'conduit'},'./trainingCapabilities':{}});
+  const image=new Blob(['synthetic']);await api.generateInpaint(picked,image,image);
+  const form=sent.at(-1);
+  for(const [key,value]of Object.entries(p))assert.equal(form.get(key),typeof value==='object'?JSON.stringify(value):String(value),key);
+  for(const panel of ['Txt2ImgPanel','Img2ImgPanel','InpaintPanel']){
+    const code=fs.readFileSync(path.join(sourceRoot,`components/generation/${panel}.tsx`),'utf8');
+    assert(code.includes('attention_impl: mainParams.attention_impl'));
+    assert(code.includes('sparse_attention: mainParams.sparse_attention'));
+  }
 });
 
 test('Anima partition preview uses the model halo/alignment and exposes an impossible ceiling', () => {
@@ -730,7 +804,7 @@ test('fill controls preserve zero on render and gallery marks an unapplied reque
 
 test('generation compile transport preserves false and omission across all four operations', async () => {
   const sent = [];
-  const client = { get: imageModelGet(), interceptors: { request: { use() {} }, response: { use() {} } },
+  const client = { get: imageModelGet('sdxl'), interceptors: { request: { use() {} }, response: { use() {} } },
     async post(url, form) { sent.push(form); return { data: { success: true } }; } };
   const api = load('utils/api.ts', {
     axios: { default: { create: () => client } }, './websocket': {},
@@ -1535,6 +1609,7 @@ test('fixed KV options preserve omitted/default and explicit false in every imag
       assert.equal(sent.at(-1).body.get('cross_attention_kv_cache_max_mb'),'13');
     }
   }
+  client.get = imageModelGet('yue2');
   for(const value of [undefined,false,true]){
     await api.generateTxt2Aud({prompt:'fixture',yue2_nar_kv_cache:value});
     const payload=JSON.parse(JSON.stringify(sent.at(-1).body));
@@ -1939,7 +2014,7 @@ test('portable Anima encoder choices are model-scoped, explicit and recoverable 
 });
 
 
-test('image transport refactoring preserves all ordered fields and file bytes against pre-refactor goldens', async () => {
+test('image transports preserve explicit fields, ordering and file bytes against omission-aware goldens', async () => {
   const fixture=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../tests/fixtures/image-transport-golden.json'),'utf8'));
   const crypto=require('node:crypto'),sent=[],originalFetch=global.fetch,originalStorage=global.localStorage;
   const oldLog=console.log;console.log=()=>{};

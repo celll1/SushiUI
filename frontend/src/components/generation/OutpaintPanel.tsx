@@ -3912,6 +3912,16 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
                 value={params.cfg_scale ?? 7.0}
                 onChange={(e) => setParams({ ...params, cfg_scale: parseFloat(e.target.value) })}
               />
+              {typeof generationDefaults?.outpaint?.timestep_shift === "number" && archSupportsFeature(archCapabilities, loadedArchType, "timestep_shift") && (
+                <Slider label="Timestep Shift" min={0.1} max={10} step={0.1}
+                  value={params.timestep_shift ?? generationDefaults.outpaint.timestep_shift}
+                  onChange={(e) => setParams({ ...params, timestep_shift: parseFloat(e.target.value) })} />
+              )}
+              {generationDefaults?.outpaint && archSupportsFeature(archCapabilities, loadedArchType, "cfg_norm") && (
+                <Select label="CFG Norm" options={[{value: "none", label: "None"}, {value: "global", label: "Global"}, {value: "channel", label: "Channel"}]}
+                  value={params.cfg_norm ?? generationDefaults.outpaint.cfg_norm}
+                  onChange={(e) => setParams({ ...params, cfg_norm: e.target.value as ApiOutpaintParams["cfg_norm"] })} />
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

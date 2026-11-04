@@ -616,9 +616,9 @@ class GenerationParams(BaseModel):
     max_prompt_chunks: int = 0  # 0 = unlimited, 1-4 = limit chunks
     developer_mode: bool = False  # Enable CFG metrics visualization
     # SDXL micro-conditioning override (inference): original_size for time_ids.
-    original_size_w: int = 0
-    original_size_h: int = 0
-    original_size_scale: float = 1.0
+    original_size_w: int = GENERATION_DEFAULTS["original_size_w"]
+    original_size_h: int = GENERATION_DEFAULTS["original_size_h"]
+    original_size_scale: float = GENERATION_DEFAULTS["original_size_scale"]
     # Dynamic CFG scheduling
     cfg_schedule_type: str = "constant"  # constant, linear, quadratic, cosine, snr_based
     cfg_schedule_min: float = 1.0  # CFG at noisy start
@@ -1470,9 +1470,9 @@ async def generate_txt2img(
     pid_tile_native: int = Form(GENERATION_DEFAULTS["pid_tile_native"]),  # PiD decoder only: per-tile native-res ceiling for the F9 tiled large-output decode
     pid_tile_overlap_ratio: float = Form(GENERATION_DEFAULTS["pid_tile_overlap_ratio"]),  # PiD decoder only: F9 tile feather overlap ratio
     pid_fast_large_decode: bool = Form(GENERATION_DEFAULTS["pid_fast_large_decode"]),  # PiD decoder only: opt out of F9 tiling back to the F7 whole-latent cap+bicubic path
-    original_size_w: int = Form(0),  # SDXL micro-cond override: original width (0 = auto)
-    original_size_h: int = Form(0),  # SDXL micro-cond override: original height (0 = auto)
-    original_size_scale: float = Form(1.0),  # SDXL micro-cond: original_size = output * scale
+    original_size_w: int = Form(GENERATION_DEFAULTS["original_size_w"]),  # SDXL micro-cond override: original width (0 = auto)
+    original_size_h: int = Form(GENERATION_DEFAULTS["original_size_h"]),  # SDXL micro-cond override: original height (0 = auto)
+    original_size_scale: float = Form(GENERATION_DEFAULTS["original_size_scale"]),  # SDXL micro-cond: original_size = output * scale
     loop_decode: str = Form(GENERATION_DEFAULTS["loop_decode"]),  # Loop-generation decode mode: "full" | "cheap" | "none"
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
     db: Session = Depends(get_gallery_db)
@@ -2530,9 +2530,9 @@ async def generate_img2img(
     pid_tile_native: int = Form(GENERATION_DEFAULTS["pid_tile_native"]),  # PiD decoder only: per-tile native-res ceiling for the F9 tiled large-output decode
     pid_tile_overlap_ratio: float = Form(GENERATION_DEFAULTS["pid_tile_overlap_ratio"]),  # PiD decoder only: F9 tile feather overlap ratio
     pid_fast_large_decode: bool = Form(GENERATION_DEFAULTS["pid_fast_large_decode"]),  # PiD decoder only: opt out of F9 tiling back to the F7 whole-latent cap+bicubic path
-    original_size_w: int = Form(0),  # SDXL micro-cond override: original width (0 = auto)
-    original_size_h: int = Form(0),  # SDXL micro-cond override: original height (0 = auto)
-    original_size_scale: float = Form(1.0),  # SDXL micro-cond: original_size = output * scale
+    original_size_w: int = Form(GENERATION_DEFAULTS["original_size_w"]),  # SDXL micro-cond override: original width (0 = auto)
+    original_size_h: int = Form(GENERATION_DEFAULTS["original_size_h"]),  # SDXL micro-cond override: original height (0 = auto)
+    original_size_scale: float = Form(GENERATION_DEFAULTS["original_size_scale"]),  # SDXL micro-cond: original_size = output * scale
     loop_decode: str = Form(GENERATION_DEFAULTS["loop_decode"]),  # Loop-generation decode mode: "full" | "cheap" | "none"
     input_latent_id: Optional[str] = Form(GENERATION_DEFAULTS["input_latent_id"]),  # Loop latent passthrough: start from a cached latent instead of `image`
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
@@ -3491,6 +3491,8 @@ async def generate_txt2vid(
         # keys, so every video value would read as user-set).
         check_arch_capabilities(params, _vid_arch, defaults=_vid_defaults)
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _vid_arch, "video")
         print(f"txt2vid generation params: {sanitize_params_for_logging(params)}")
 
         # Progress via the shared WebSocket step broadcast (mirrors the upscale route).
@@ -3699,6 +3701,8 @@ async def generate_txt2aud(
             for _drop_warning in find_lyrics_drop_warnings(params.get("lyrics") or ""):
                 add_warning(_drop_warning, code="lyrics_line_text_dropped")
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _aud_arch, "audio")
         print(f"txt2aud generation params: {sanitize_params_for_logging(params)}")
 
         # Progress via the shared WebSocket step broadcast (mirrors txt2vid).
@@ -4065,6 +4069,8 @@ async def generate_aud2aud(
         from api.arch_capabilities import check_arch_capabilities
         check_arch_capabilities(params, _aud_arch)
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _aud_arch, "audio")
         print(f"aud2aud generation params: {sanitize_params_for_logging(params)}")
 
         # "aud2aud" (cover) or "repaint" -- used for both the saved FLAC's
@@ -4517,6 +4523,8 @@ async def generate_outpaint_audio(
         from api.arch_capabilities import check_arch_capabilities
         check_arch_capabilities(params, _aud_arch)
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _aud_arch, "audio")
         print(f"outpaint_aud generation params: {sanitize_params_for_logging(params)}")
 
         def progress_callback(step, total_steps, sub_progress=None):
@@ -5208,6 +5216,8 @@ async def generate_img2vid(
                 code="minimax_h3_undocumented_conditioning",
             )
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _vid_arch, "video")
         print(f"img2vid generation params: {sanitize_params_for_logging(params)}")
 
         def progress_callback(step, total_steps, sub_progress=None):
@@ -5748,6 +5758,8 @@ async def generate_ref2vid(
                 code="minimax_h3_undocumented_conditioning",
             )
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _vid_arch, "video")
         print(f"ref2vid generation params: {sanitize_params_for_logging(params)}")
 
         def progress_callback(step, total_steps, sub_progress=None):
@@ -6477,6 +6489,8 @@ async def generate_outpaint_video(
         check_arch_capabilities(params, _vid_arch,
                                 defaults=outpaint_video_defaults_for_arch(_vid_arch))
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _vid_arch, "video")
         print(f"outpaint_vid generation params: {sanitize_params_for_logging(params)}")
 
         def progress_callback(step, total_steps, sub_progress=None):
@@ -7431,6 +7445,8 @@ async def generate_inpaint_video(
         check_arch_capabilities(params, _vid_arch,
                                 defaults=inpaint_video_defaults_for_arch(_vid_arch))
 
+        from api.image_parameter_scope import prune_generation_parameters
+        prune_generation_parameters(params, _vid_arch, "video")
         print(f"inpaint_vid generation params: {sanitize_params_for_logging(params)}")
 
         def progress_callback(step, total_steps, sub_progress=None):
@@ -8090,9 +8106,9 @@ async def generate_inpaint(
     pid_tile_native: int = Form(GENERATION_DEFAULTS["pid_tile_native"]),  # PiD decoder only: per-tile native-res ceiling for the F9 tiled large-output decode
     pid_tile_overlap_ratio: float = Form(GENERATION_DEFAULTS["pid_tile_overlap_ratio"]),  # PiD decoder only: F9 tile feather overlap ratio
     pid_fast_large_decode: bool = Form(GENERATION_DEFAULTS["pid_fast_large_decode"]),  # PiD decoder only: opt out of F9 tiling back to the F7 whole-latent cap+bicubic path
-    original_size_w: int = Form(0),  # SDXL micro-cond override: original width (0 = auto)
-    original_size_h: int = Form(0),  # SDXL micro-cond override: original height (0 = auto)
-    original_size_scale: float = Form(1.0),  # SDXL micro-cond: original_size = output * scale
+    original_size_w: int = Form(GENERATION_DEFAULTS["original_size_w"]),  # SDXL micro-cond override: original width (0 = auto)
+    original_size_h: int = Form(GENERATION_DEFAULTS["original_size_h"]),  # SDXL micro-cond override: original height (0 = auto)
+    original_size_scale: float = Form(GENERATION_DEFAULTS["original_size_scale"]),  # SDXL micro-cond: original_size = output * scale
     loop_decode: str = Form(GENERATION_DEFAULTS["loop_decode"]),  # Loop-generation decode mode: "full" | "cheap" ("none" unsupported for inpaint)
     input_latent_id: Optional[str] = Form(GENERATION_DEFAULTS["input_latent_id"]),  # Reserved for schema parity -- unsupported for inpaint (see validation below)
     skip_gallery: bool = Form(GENERATION_DEFAULTS["skip_gallery"]),  # Save to disk but skip the gallery DB record/thumbnail
@@ -8655,12 +8671,11 @@ async def generate_outpaint(
     anima_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["anima_partition"])),
     sd_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["sd_partition"])),
     qwen_image_21_partition: str = Form(json.dumps(OUTPAINT_DEFAULTS["qwen_image_21_partition"])),
-    # KNOWN GAP: this signature has no `cfg_norm`/`timestep_shift`/
-    # `img_cfg_scale` Form() params, but openapi.yaml's OutpaintRequest
-    # advertises all three via its `allOf` on GenerationParams -- FastAPI
-    # silently drops them. Currently moot: SenseNova outpaint is refused
-    # outright below (_reject_if_sensenova_unsupported). See
-    # docs/guides/MODEL_FACTS.md's sensenova row for the full account.
+    timestep_shift: float = Form(OUTPAINT_DEFAULTS["timestep_shift"], gt=0, allow_inf_nan=False),
+    img_cfg_scale: float = Form(OUTPAINT_DEFAULTS["img_cfg_scale"]),
+    cfg_norm: str = Form(OUTPAINT_DEFAULTS["cfg_norm"]),
+    sensenova_mot_phase_eviction: bool = Form(OUTPAINT_DEFAULTS["sensenova_mot_phase_eviction"]),
+    sensenova_kv_cache_streaming: bool = Form(OUTPAINT_DEFAULTS["sensenova_kv_cache_streaming"]),
     denoising_strength: float = Form(OUTPAINT_DEFAULTS["denoising_strength"]),
     img2img_fix_steps: bool = Form(OUTPAINT_DEFAULTS["img2img_fix_steps"]),
     sampler: Optional[str] = Form(None),
@@ -9025,6 +9040,11 @@ async def generate_outpaint(
             "anima_partition": _parse_anima_partition(anima_partition),
             "sd_partition": _parse_sd_partition(sd_partition),
             "qwen_image_21_partition": _parse_qwen_partition(qwen_image_21_partition),
+            "timestep_shift": timestep_shift,
+            "img_cfg_scale": img_cfg_scale,
+            "cfg_norm": cfg_norm,
+            "sensenova_mot_phase_eviction": sensenova_mot_phase_eviction,
+            "sensenova_kv_cache_streaming": sensenova_kv_cache_streaming,
             "denoising_strength": denoising_strength,
             "img2img_fix_steps": img2img_fix_steps,
             "sampler": sampler,
@@ -10798,8 +10818,9 @@ async def get_current_model():
     if pipeline_manager.current_model_info:
         initial_identity = capture_model_identity(pipeline_manager)
         info = dict(pipeline_manager.current_model_info)
-        from api.image_parameter_scope import IMAGE_PARAMETER_ARCHITECTURES
+        from api.image_parameter_scope import IMAGE_PARAMETER_ARCHITECTURES, GENERATION_PARAMETER_ARCHITECTURES
         info['image_parameter_architectures'] = IMAGE_PARAMETER_ARCHITECTURES
+        info['generation_parameter_architectures'] = GENERATION_PARAMETER_ARCHITECTURES
         if info.get('type') == 'anima':
             from core.models.anima.partition_generation import partition_geometry
             model = (pipeline_manager.anima_components or {}).get('transformer')

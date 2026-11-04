@@ -20,7 +20,9 @@ def test_only_matching_fields_survive_with_values_intact(arch):
         assert (key in params) == (arch in owners)
         if key in params:
             assert params[key] == original[key]
-    assert params['seed'] == params['cfg_scale'] == 0 and params['cross_attention_kv_cache'] is False
+    assert params['seed'] == params['cfg_scale'] == 0
+    if arch in ('sd15', 'sdxl', 'anima'):
+        assert params['cross_attention_kv_cache'] is False
 
 
 def test_public_scope_fixture_and_four_routes_validate_before_removal():
@@ -37,10 +39,12 @@ def test_public_scope_fixture_and_four_routes_validate_before_removal():
 
 def test_current_model_serves_real_geometry_and_parameter_policy(monkeypatch):
     from api import routes
+    from api.image_parameter_scope import GENERATION_PARAMETER_ARCHITECTURES
     from anima_partition_admission_test import cnn28_model
     manager = routes.pipeline_manager
     monkeypatch.setattr(manager, 'current_model_info', dict(type='anima', source='synthetic.safetensors'))
     monkeypatch.setattr(manager, 'anima_components', dict(transformer=cnn28_model()))
     result = asyncio.run(routes.get_current_model())['model_info']
     assert result['image_parameter_architectures'] == IMAGE_PARAMETER_ARCHITECTURES
+    assert result['generation_parameter_architectures'] == GENERATION_PARAMETER_ARCHITECTURES
     assert result['anima_partition_geometry']['minimum_halo_tokens'] == 80

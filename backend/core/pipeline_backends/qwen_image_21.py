@@ -253,7 +253,7 @@ class QwenImage21Mixin:
                         from core.inference.qwen_image_21_partition import normalize_partition_config
                         from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
                         settings = normalize_partition_config(params.get("qwen_image_21_partition"))
-                        settings["halo_tokens"] = resolved_partition_halo(topology, "main", settings["halo_tokens"],
+                        settings["halo_tokens"] = resolved_partition_halo(settings["halo_tokens"],
                             codec_radius=spatial_codec_radius(getattr(model, "vae_latent_bridge", None), model.config.patch_size))
                         plan = resolve_partition_plan(settings, height // vae_scale_factor, width // vae_scale_factor)
                 except ValueError as exc:

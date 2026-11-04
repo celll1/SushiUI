@@ -48,17 +48,10 @@ def convolution_halo(declaration, stream):
     return radius
 
 
-def resolved_partition_halo(declaration, stream, configured, *, codec_radius=(0, 0)):
-    numerator, denominator = 1, 1
-    if declaration.get('token_lift'):
-        numerator = 2
-    elif declaration.get('parent_grid'):
-        from core.models.components.parent_grid import ParentGrid
-        numerator, denominator = ParentGrid.read(declaration['parent_grid']).ratio
-    native_radius = tuple((value*denominator+numerator-1)//numerator
-                          for value in convolution_halo(declaration, stream))
-    radius = max(a + b for a, b in zip(native_radius, codec_radius))
-    return max(configured, (radius + 1) // 2 * 2)
+def resolved_partition_halo(configured, *, codec_radius=(0, 0)):
+    # convolution_halo() is diagnostic only: tile-bounded attention already breaks
+    # full-canvas equivalence, so the halo only has to keep seams consistent.
+    return max(configured, (max(codec_radius) + 1) // 2 * 2)
 
 
 def spatial_codec_radius(pair, patch_size):

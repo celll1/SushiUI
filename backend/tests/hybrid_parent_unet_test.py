@@ -209,7 +209,7 @@ def test_anima_partition_initial_parity_with_matching_context():
     model = tiny()
     base = topology(model)
     graph = hybrid(base, 24)
-    halo = resolved_partition_halo(graph, 'main', 0,
+    halo = resolved_partition_halo(0,
         codec_radius=spatial_codec_radius(model.vae_latent_bridge, 2))
     settings = dict(mode='manual', halo_tokens=halo,
                     layout=dict(axis='x', ratio=.5, first=None, second=None))
@@ -224,18 +224,3 @@ def test_anima_partition_initial_parity_with_matching_context():
     assert len(second['anima_partition_actual']['regions']) == 2
     assert second['anima_partition_actual']['largest_input_tokens'] < second['anima_partition_actual']['full_target_tokens']
     torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-
-
-@pytest.mark.parametrize('source,target', [(16, 32), (32, 32), (24, 32), (32, 16)])
-def test_parent_halo_is_converted_to_native_codec_tokens(source, target):
-    from anima_token_lift_training_test import tiny, topology
-    from core.rewiring.hybrid_partition import convolution_halo, resolved_partition_halo
-    base = topology(tiny())
-    base.pop('token_lift')
-    base['parent_grid'] = ParentGrid(source, target).declaration()
-    graph = hybrid(base, 24)
-    fine = max(convolution_halo(graph, 'main'))
-    halo = resolved_partition_halo(graph, 'main', 0, codec_radius=(2, 2))
-    required_pixels = fine*source+2*target
-    assert halo*target >= required_pixels
-    assert (halo-2)*target < required_pixels

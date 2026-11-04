@@ -85,7 +85,7 @@ def training_plan(trainer, clean):
     if (topology or {}).get("method") == "hybrid_unet_ssdit":
         from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
         codec_radius = spatial_codec_radius(getattr(model, "vae_latent_bridge", None), model.patch_spatial)
-        halo = resolved_partition_halo(topology, "main", halo, codec_radius=codec_radius)
+        halo = resolved_partition_halo(halo, codec_radius=codec_radius)
     plan = AnimaPartitionAdapter().build_fixed_plan(
         clean.shape[-2] // 2, clean.shape[-1] // 2, count=count,
         halo=halo, seed=value("seed"),

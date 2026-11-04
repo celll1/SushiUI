@@ -31,7 +31,7 @@ def partition_geometry(model):
     lift = parent['target_stride']/parent['source_stride'] if parent else 2 if getattr(model, 'token_lift_io', None) is not None else 1
     halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     if topology.get('method') == 'hybrid_unet_ssdit':
-        halo = resolved_partition_halo(topology, 'main', halo,
+        halo = resolved_partition_halo(halo,
             codec_radius=spatial_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     return dict(pixel_token_stride=generation_token_stride(model),
         grid_multiple=lcm(*model_grid_alignment(model, model.patch_spatial)),

@@ -90,12 +90,16 @@ def effective_halo(config,model):
     from core.rewiring.hybrid_partition import resolved_partition_halo,spatial_codec_radius
     codec=spatial_codec_radius(getattr(model,'vae_latent_bridge',None),2)
     radii=tuple(radius+item for item in codec)
-    if (spec or {}).get('multiscale_regions') and spec['method']=='residual_delta_unet':
-        from core.rewiring.hybrid_spec import build_hybrid_spec
-        spec=build_hybrid_spec(spec,stream_widths={'main':model.config.dim},boundaries=[],refiners=[],skips=[])
-    if (spec or {}).get('method')=='hybrid_unet_ssdit':
-        return resolved_partition_halo(spec,'main',configured,codec_radius=radii)
+    if (spec or {}).get('method')=='hybrid_unet_ssdit' or (spec or {}).get('multiscale_regions'):
+        return resolved_partition_halo(configured,codec_radius=radii)
     return max(configured,*radii)
+
+
+def without_halo_policy(recipe):
+    # Runs saved before the v2 halo policy resume with the smaller resolved halo.
+    row=recipe.get('partition_training') if isinstance(recipe,dict) else None
+    if not isinstance(row,dict):return recipe
+    return dict(recipe,partition_training={k:v for k,v in row.items() if k not in ('halo_policy','resolved_halo')})
 
 
 def coarse_coordinates(coordinates,fine_height,fine_width,height,width):
@@ -147,15 +151,15 @@ def recipe(config,model=None):
         base_checkpoint_blocks=config.get('dit_gradient_checkpointing_blocks',D['dit_gradient_checkpointing_blocks']),
         execution='nonreentrant-core-replay-rng-v1',positions='centered-full-packed-canvas',prefix='joint-local-caption')
     spec=getattr(model,'_residual_unet_spec',None)
-    if spec is not None:record.update(format='moss-partition-unet-v1',topology=spec,alignment=list(alignment(model)),positions='centered-full-fine-and-coarse-grids',halo_policy='hybrid-convolution-or-configured-v1',resolved_halo=effective_halo(config,model))
+    if spec is not None:record.update(format='moss-partition-unet-v1',topology=spec,alignment=list(alignment(model)),positions='centered-full-fine-and-coarse-grids',halo_policy='configured-or-codec-v2',resolved_halo=effective_halo(config,model))
     if (spec or {}).get('parent_grid'):
         record.update(format='moss-partition-parent-v1',positions='root-rope-nearest-transport-v1',parent_grid=spec['parent_grid'],
-            halo_policy='parent-resampling-and-hybrid-context-v1',prefix_policy='token-local-copy-area-v1')
+            halo_policy='parent-resampling-and-configured-v2',prefix_policy='token-local-copy-area-v1')
     pair=getattr(model,'vae_latent_bridge',None)
     if pair is not None:
         record.update(format='moss-partition-codec-v1',codec=pair.declaration,
             boundary='full-external-input-and-noise-estimate-v1',alignment=list(alignment(model)),
-            halo_policy='codec-and-parent-and-hybrid-context-v1',resolved_halo=effective_halo(config,model))
+            halo_policy='codec-and-parent-and-configured-v2',resolved_halo=effective_halo(config,model))
     from core.models.components.native_codec_io import declaration
     native_io=declaration(model)
     if native_io is not None:record['native_io']=native_io

@@ -176,10 +176,17 @@ def test_native_partition_and_global_adapter_backward(native):
     trainer = SimpleNamespace(transformer=model, config=config, device=torch.device("cpu"),
         training_dtype=torch.float32, mixed_precision=False, reconstruction_loss_weight=0.0)
     plan = training_plan(trainer, clean)
-    assert all(region.input.tokens == plan.full_tokens for region in plan.regions)
-    full_prediction = model(((1-sigma[0])*clean+sigma[0]*noise).unsqueeze(2), sigma, text,
-                            padding_mask=torch.zeros(1, 1, 16, 24)).squeeze(2)
-    full_loss = (full_prediction - (noise-clean)).square().mean()
+    assert all(region.input.tokens < plan.full_tokens for region in plan.regions)
+    noisy = (1-sigma[0])*clean+sigma[0]*noise
+    crop = lambda value, box: value[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right]
+    full_loss = 0
+    for region in plan.regions:
+        local = crop(noisy, region.input)
+        prediction = model(local.unsqueeze(2), sigma, text, padding_mask=local.new_zeros(1, 1, *local.shape[-2:]),
+                           partition_box=region.input, partition_full_latents=noisy.unsqueeze(2),
+                           partition_full_noise=noise.unsqueeze(2)).squeeze(2)
+        error = crop(prediction, region.core_in_input) - crop(noise-clean, region.core)
+        full_loss = full_loss + error.square().mean() * region.core.tokens / plan.full_tokens
     full_loss.backward()
     expected = {name: parameter.grad.clone() for name, parameter in model.named_parameters()
                 if parameter.grad is not None}

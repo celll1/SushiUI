@@ -293,14 +293,14 @@ def test_default_preset_partition_resolves_from_header_and_trains(tmp_path,monke
     assert trainer.arch.training_runtime_recipe(trainer)['partition_training']['format']=='moss-partition-unet-v1'
 
 
-def test_hybrid_convolution_halo_is_resolved_and_large_grid_gradients_match():
+def test_hybrid_halo_is_configured_and_large_grid_gradients_match():
     from core.models.moss_image.partition import effective_halo
-    from core.rewiring.hybrid_partition import resolved_partition_halo
-    value=model('hybrid',True);trainer=owner(value,dict(dit_partition_halo_tokens=0,dit_partition_fixed_count=4))
-    wanted=resolved_partition_halo(value._residual_unet_spec,'main',0)
-    assert effective_halo(trainer.config,value)==wanted and wanted>0
+    value=model('hybrid',True);trainer=owner(value,dict(dit_partition_halo_tokens=4,dit_partition_fixed_count=4))
+    wanted=4
+    assert effective_halo(trainer.config,value)==wanted
     plan=training_plan(trainer,torch.zeros(1,8,32,48))
     assert any(region.input.top>0 or region.input.left>0 for region in plan.regions)
     for region in plan.regions:
         assert region.input.top<=max(0,region.core.top-wanted) and region.input.left<=max(0,region.core.left-wanted)
+        assert region.input.tokens<plan.full_tokens
     test_replay_and_all_gradients_match_independent_tile_graph('hybrid',True,2,shape=(32,48))

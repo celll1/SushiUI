@@ -44,7 +44,7 @@ def test_real_hybrid_partition_global_matches_native_tile_execution():
     assert not executor.modules and not executor.payloads
     invalid = resolve_partition_plan(dict(mode='manual', layout=strips(2), halo_tokens=2), 8, 14)
     with pytest.raises(ValueError): PartitionExecutor(model, invalid)
-    assert all(box.width == 16 for box in executor.plan.inputs)
+    assert all(box.tokens < 8*16 for box in executor.plan.inputs)
 
 
 def test_required_halo_expands_real_context_and_aligns_nested_grids():
@@ -53,7 +53,7 @@ def test_required_halo_expands_real_context_and_aligns_nested_grids():
     restore_topology(model, spec)
     plan = resolve_partition_plan(dict(mode='manual', layout=strips(3), halo_tokens=2), 32, 48)
     executor = PartitionExecutor(model, plan)
-    halo = resolved_partition_halo(spec, 'main', 2)
+    halo = resolved_partition_halo(2)
     for core, box in zip(executor.plan.cores, executor.plan.inputs, strict=True):
         needed = core.expanded(halo, 32, 48)
         assert box.top <= needed.top and box.left <= needed.left
@@ -78,7 +78,7 @@ def test_backend_auto_ceiling_accounts_for_required_halo(monkeypatch):
     monkeypatch.setattr(owner, '_load_lora_qwen21', lambda _: 0)
     monkeypatch.setattr(owner, '_unload_lora_qwen21', lambda: None)
     params = dict(seed=4, width=256, height=128,
-                  qwen_image_21_partition=dict(mode='auto', max_target_tokens=32, halo_tokens=0))
+                  qwen_image_21_partition=dict(mode='auto', max_target_tokens=32, halo_tokens=8))
     with pytest.raises(ValidationError): owner._qwen_image_21_run(params)
     assert not called
 

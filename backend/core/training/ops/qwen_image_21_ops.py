@@ -152,7 +152,7 @@ def _partition_plan(trainer, latent_h: int, latent_w: int):
         getattr(getattr(model, 'config', None), 'patch_size', 2))))
     if (topology or {}).get("method") == "hybrid_unet_ssdit":
         from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
-        halo = resolved_partition_halo(topology, "main", halo,
+        halo = resolved_partition_halo(halo,
             codec_radius=spatial_codec_radius(getattr(model, "vae_latent_bridge", None), model.config.patch_size))
     key = (
         int(getattr(trainer, "_current_epoch", 0)),

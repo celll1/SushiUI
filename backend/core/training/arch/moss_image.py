@@ -260,6 +260,8 @@ class MossImageArchHandler(ArchHandler):
         previous=saved.get('online_collector_rng') if isinstance(saved,dict) else None
         active=current.get('online_collector_rng') if isinstance(current,dict) else None
         if previous!=active:raise ValueError('MOSS online collector RNG contract differs or is missing; start a fresh run')
+        from core.models.moss_image.partition import without_halo_policy
+        if without_halo_policy(saved)==without_halo_policy(current):return
         from core.models.moss_image.structure_transition import validate_runtime_recipe
         validate_runtime_recipe(trainer,saved,current)
 

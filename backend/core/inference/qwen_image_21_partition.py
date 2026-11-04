@@ -199,7 +199,7 @@ class PartitionExecutor:
             from core.rewiring.spec import preview_native_plan as preview_plan
             from core.rewiring.hybrid_partition import resolved_partition_halo, spatial_codec_radius
             if topology['method'] == 'hybrid_unet_ssdit':
-                halo = resolved_partition_halo(topology, "main", halo,
+                halo = resolved_partition_halo(halo,
                     codec_radius=spatial_codec_radius(getattr(model, "vae_latent_bridge", None), patch))
             preview_plan(topology, plan.height, plan.width)
         plan = align_plan_inputs(plan, model_grid_alignment(model, patch), halo=halo)

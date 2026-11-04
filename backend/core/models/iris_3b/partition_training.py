@@ -64,9 +64,6 @@ def training_plan(trainer,clean):
     p=trainer.iris_3b_config.model.patch_size
     topology=getattr(trainer.transformer,'_residual_unet_spec',None)
     halo=config_value(trainer.config,'halo_tokens')
-    if (topology or {}).get('method')=='hybrid_unet_ssdit':
-        from core.rewiring.hybrid_partition import resolved_partition_halo
-        halo=max(resolved_partition_halo(topology,stream['name'],halo) for stream in topology['streams'])
     plan=IrisPartitionAdapter().build_fixed_plan(clean.shape[-2]//p,clean.shape[-1]//p,count=count,halo=halo,
         seed=config_value(trainer.config,'seed'),epoch=int(getattr(trainer,'_current_epoch',0)),
         occurrence=int(getattr(trainer,'_current_batch_position',0)),

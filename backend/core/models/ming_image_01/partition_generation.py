@@ -15,7 +15,7 @@ def align_generation_plan(model, plan):
     topology = getattr(model, '_residual_unet_spec', None)
     halo = max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     if (topology or {}).get('method') == 'hybrid_unet_ssdit':
-        halo = resolved_partition_halo(topology, 'main', halo,
+        halo = resolved_partition_halo(halo,
             codec_radius=spatial_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
     return align_plan_inputs(plan, spatial_alignment(model), halo=halo)
 

@@ -89,7 +89,13 @@ global adapterの要約は生のnoisy latentと座標から作る。native経路
 
 peakの増減はpartition forward/backward終了時点でも現れていた。後続領域でparameter gradientsを保持する実装構造は確認済みだが、増加分をallocation traceで全て帰属したわけではない。FlashAttentionのメモリは系列長に線形であり、attentionの演算量二乗則をVRAM二乗則へそのまま適用できない（[公式説明](https://github.com/Dao-AILab/flash-attention#memory)）。
 
-これは実checkpointを使った合成入力・2分割・上記2解像度の資源測定であり、品質評価や全batch/解像度/4分割への保証ではない。測定後は元の全データセット・設定でstep 254011から再開を要求した。正常な実更新の継続確認は別途記録する。
+これは実checkpointを使った合成入力・2分割・上記2解像度の資源測定であり、品質評価や全batch/解像度/4分割への保証ではない。
+
+### 元設定での本番再開確認
+
+測定後は元の全データセット・設定でstep 254011から再開し、21:57 JSTにstep 254061で正常継続中であることを確認した。保存YAMLは中断前と完全一致し、named optimizer stateは942個すべて復元、新規初期化0。初期化後、記録が揃った最初の40更新（254012–254051、resume sequence 29）を専用DBで確認した。
+
+全40更新でloss・LR・勾配ノルムは有限、LRは7.5e-7、MLP更新対象は32行列。分割checkpointは28、融合forward/replayは各更新616回以上、backwardは336回以上、融合無効化とOOM再試行はいずれも0だった。指標のDB書き込みと勾配情報の後続mergeを待ち、未記録値を0で補完せずに検証した。runを再度止めず、元設定で継続させている。
 
 ## CPU検証と修正範囲
 

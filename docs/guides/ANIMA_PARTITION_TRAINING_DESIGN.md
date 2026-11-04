@@ -1,5 +1,17 @@
 # Anima partition training and residual U-Net
 
+## Unresolved loss of partition savings
+
+The intended design processes smaller spatial inputs and uses learned global
+summaries for distant information. The current CNN halo expansion can instead
+make every input cover the full canvas. Logical core counts and successful
+adapter execution do not establish activation, computation or VRAM savings.
+This is an unresolved implementation failure against that goal, rather than
+an accepted requirement to provide full raw context to every region.
+See [the partition halo audit](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md)
+for reproduced geometry, training/generation budget differences and correction
+criteria. The behavior below describes the current implementation.
+
 ## Generation auto mode and preview boundaries
 
 `anima_partition.mode=auto` is inherited by loop generation and resolved from

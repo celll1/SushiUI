@@ -356,6 +356,11 @@ This bounds local-path padding effects; global attention can propagate boundary
 differences, so a finite halo does not prove whole-model equivalence with
 full-frame attention. Large halos can erase the memory/time benefit of splitting.
 
+For Anima with compact CNN stages, this erasure is a confirmed unresolved
+failure of the intended partition/global-summary design. Enforcing the current
+halo or coalescing identical full-canvas inputs does not restore spatial savings.
+See [the Anima halo audit](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md).
+
 The graph shows compressed learned skips with dashed yellow lines and spatial
 modules with pink squares. Preview parameter counts cover each registered
 boundary, local refiner and skip, independently of native base weights. The

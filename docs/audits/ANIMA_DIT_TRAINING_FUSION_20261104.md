@@ -250,3 +250,10 @@ stop or configuration change; no additional GPU probe competed with it.
 
 Raw run history, scalar timings, startup logs and configuration comparisons
 remain in ignored local evidence. Only aggregate measurements are published.
+
+The later [controlled partition A/B](ANIMA_PARTITION_SPEC_AUDIT_20261104.md#後続検証-分割だけを切り替えたgpu-ab)
+holds fusion, global summaries, checkpoint count and saved optimizer state
+constant. It measures full spatial input versus two cropped inputs with
+optimizer/clip/MLP updates included. Those results isolate partition execution;
+they do not replace the fusion-only A/B above or establish a mixed-dataset
+production throughput ratio.

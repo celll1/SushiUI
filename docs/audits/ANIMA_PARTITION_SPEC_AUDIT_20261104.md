@@ -1,6 +1,6 @@
 # Anima分割学習の仕様照合 — 2026年11月4日
 
-**小さい局所入力と全画面global summaryを組み合わせる経路は、現在のrun185で実行されている。以前のhalo自動拡張による全画面入力への逆戻りは解消している。ただし、速度・ピークVRAMの削減と実重みの品質まで達成した、という判定にはならない。**
+**小さい局所入力と全画面global summaryを組み合わせる経路は、現在のrun185で実行されている。以前のhalo自動拡張による全画面入力への逆戻りは解消している。後続の同条件A/Bでは、CFGペアなしで約10%高速化、ペア1で速度はほぼ同等だった。ピークVRAMの増減は条件によって分かれた。実重みの画像品質は未評価である。**
 
 対象は`5e40d64de`のAnima学習経路と、融合修正後の本番履歴である。学習の停止・再開、設定変更、GPUプローブ、データセット画像の表示は行っていない。分割生成の変更も対象外とした。
 
@@ -56,7 +56,40 @@ global adapterの要約は生のnoisy latentと座標から作る。native経路
 4. 重み・optimizer state・parameter gradientsは空間分割されない。後続領域のforwardは先行領域のparameter gradientsを保持した状態で動くため、局所activationが減ってもピークVRAMが必ず減るとは限らない。admissionはこのpending gradient分を予約する。
 5. halo 0は内部境界の生の隣接特徴を供給しない。CNNは各局所入力の境界処理で動き、層ごとの隣接activation交換もない。全画面attentionとの等価性や継ぎ目の品質は保証されない。
 
-[本番融合検証](ANIMA_DIT_TRAINING_FUSION_20261104.md#production-verification-after-repair)で既に速度・VRAMの混在した結果が出ているため、**「分割が実行された」ことを「速度とVRAMの削減に成功した」ことと同一視しない。** 固定重み・同じ融合モードでの全画面入力と局所入力の資源比較、および実重みの境界・構図の品質確認は残る。通常の非分割経路はglobal adapterを迂回するため、比較時はadapterの有無も明示する必要がある。
+[本番融合検証](ANIMA_DIT_TRAINING_FUSION_20261104.md#production-verification-after-repair)の前後比較には、融合と分割haloの変更が同時に含まれていた。以下の同条件A/Bで分割の純効果を測定した。**「分割が実行された」ことと「速度・VRAMが両方改善した」ことは区別する。** 実重みの境界・構図の品質確認は残る。
+
+## 後続検証: 分割だけを切り替えたGPU A/B
+
+オーナーの指示でrun185をstep 254011で正常保存・停止し、同じstepの重み・942個のnamed optimizer state・training stateが揃ったことを確認した。本番設定を変更せず、保存ファイルを読み取る独立プローブで比較した。
+
+### 比較条件
+
+- FP32 owner / BF16 compute、6F16C6F+CNN256、batch 4、FlashAttention、融合ON・`fused_norm`、checkpoint 28を両方で固定。
+- 主比較はglobal adapterも両方ON。同じ領域executorへ、全画面1領域のplanと、小さい入力2領域のplanを渡す。通常の非分割経路でadapterが迂回される差、および本番の通常checkpoint 24との差を混ぜない。
+- AdamW8bitの全942 stateを名前で対応付け、新規初期化0。**各warmup・測定の前に重みとoptimizerを同じ保存状態へ戻す。** resetの転送時間・一時メモリは計測外。測定開始時のallocated residentは両modeで一致し、約14.07 GiBだった。
+- MLP制約32行列・半径0.005、CFG確率0.25・重み0.001、mismatch jitter 0.1、null rate 0.1を維持。合成latent/noise/text、timestep、pair選択、jitter drawsを各modeで共有した。per-parameter clip factor 8・warmup 200とglobal clip 1も含め、clipperは再起動と同じ初期warmup状態へ毎回戻す。
+- 対象形状は両modeともGPUに収まり、activation offloadなしで固定した。GPU外部電力上限285 Wは変更していない。自動offload/admissionを含む比較ではない。
+- 各modeをwarmup後、全画面2回 → 分割4回 → 全画面2回の順に測定し、各modeの4回の中央値を使う。ピークは測定4回の最大allocated値。予約済みメモリや`nvidia-smi`の使用量ではない。
+- 時間にはforward/backward、勾配ノルム計測、parameter別/global clip、optimizer更新、MLP投影、zero_gradを含む。入力準備済みの学習更新時間であり、データ読込・VAE encode・text encoder・DBログ・checkpoint保存を含む本番iter全体の時間ではない。モデル内LLM adapterの処理は含む。
+
+### 結果
+
+| 合成canvas W×H | CFGペア | 全画面更新 秒 | 2分割更新 秒 | 時間短縮率 | 全画面peak GiB | 2分割peak GiB | 分割によるpeak増減 GiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1728×1248 / 8424 tokens | 0 | 5.33524 | 4.80550 | 9.93% | 29.53960 | 30.83372 | +1.29412 |
+| 1728×1248 / 8424 tokens | 1 | 6.81132 | 6.85245 | −0.60% | 32.54747 | 32.14083 | −0.40664 |
+| 1280×2048 / 10240 tokens | 0 | 6.93070 | 6.19843 | 10.57% | 31.73002 | 32.29617 | +0.56614 |
+| 1280×2048 / 10240 tokens | 1 | 8.69737 | 8.63525 | 0.71% | 36.07844 | 34.00606 | −2.07238 |
+
+**この2形状では、CFGペアなしは約10%高速化する一方、peak VRAMは0.57–1.29 GiB増えた。CFGペア1は時間差1%未満で、peak VRAMは0.41–2.07 GiB減った。** 小さい時間差の優劣を一般化せず、4測定の範囲ではほぼ同等と扱う。optimizer/clip/MLP等の更新部分は両mode約0.18–0.20秒で、差の主部分はforward/backward側にある。
+
+最大局所入力はそれぞれ5304 / 5920 tokens。halo重複はなく、`sum(N_region²)/N_full²`は0.53361 / 0.51221となり、self-attentionの二次演算項は約47–49%減る。これに対してLinear・MLP・cross-attentionの主項や重み・optimizer stateは同じ規模で残り、ペア1の分割には全画面RMS surveyが加わる。attentionの理論削減と、更新時間の約10%またはほぼ同等という結果は矛盾しない。
+
+各測定のloss・勾配ノルムは有限、MLP投影は32行列に各1回。同一mode内の反復lossは一致した。融合forward/backwardは実行され、fallback、CUDA OOM、allocator再試行はすべて0。初回compileを含むwarmupは時間表から除外した。
+
+peakの増減はpartition forward/backward終了時点でも現れていた。後続領域でparameter gradientsを保持する実装構造は確認済みだが、増加分をallocation traceで全て帰属したわけではない。FlashAttentionのメモリは系列長に線形であり、attentionの演算量二乗則をVRAM二乗則へそのまま適用できない（[公式説明](https://github.com/Dao-AILab/flash-attention#memory)）。
+
+これは実checkpointを使った合成入力・2分割・上記2解像度の資源測定であり、品質評価や全batch/解像度/4分割への保証ではない。測定後は元の全データセット・設定でstep 254011から再開を要求した。正常な実更新の継続確認は別途記録する。
 
 ## CPU検証と修正範囲
 

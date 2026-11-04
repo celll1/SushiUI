@@ -68,7 +68,7 @@ machine-local working material.
 | [docs/guides/API_TESTING.md](API_TESTING.md) | Safe API verification procedures. |
 | [docs/guides/ANIMA_PARTITION_TRAINING_DESIGN.md](ANIMA_PARTITION_TRAINING_DESIGN.md) | Anima partition/global-summary training with residual U-Net and target-native VAE IO, artifact tests and DRAM investigation. |
 | [Anima partition halo failure](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md) | Historical accumulated-halo failure, corrected halo policy, reproduced geometry and resource/quality acceptance criteria. |
-| [Anima partition specification audit](../audits/ANIMA_PARTITION_SPEC_AUDIT_20261104.md) | Current local-input/global-summary contract, live run185 geometry, CFG survey cost, gradient memory and CPU verification. |
+| [Anima partition specification audit](../audits/ANIMA_PARTITION_SPEC_AUDIT_20261104.md) | Current local-input/global-summary contract, live geometry, CPU verification and controlled full-input/two-input GPU time/VRAM A/B including optimizer and MLP updates. |
 | [docs/audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md](../audits/CNN_SCALE_EPSILON_COMPARISON_2026_10_25.md) | Matched current/epsilon/coarse/combined Full training, canonical image quality, conservative selection and actual run185 restoration. |
 | [docs/audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md](../audits/RUN185_CNN_TRAINING_NUMERICS_2026_10_25.md) | CNN input-scale/epsilon/rounding diagnosis, bounded CUDA updates, replay limits and original run185 restoration. |
 | [docs/guides/MULTISCALE_CNN_TRAINING_NUMERICS.md](MULTISCALE_CNN_TRAINING_NUMERICS.md) | Scoped opt-in FP32 CNN epsilon, optimizer ownership, named continuation, UI/YAML and acceptance limits. |

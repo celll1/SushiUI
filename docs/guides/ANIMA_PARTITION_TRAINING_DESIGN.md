@@ -11,6 +11,11 @@ See the [current specification audit](../audits/ANIMA_PARTITION_SPEC_AUDIT_20261
 for source/CPU/live-history evidence and the [halo audit](../audits/ANIMA_PARTITION_HALO_FAILURE_2026_11_04.md)
 for the historical failure and correction criteria. Training's token threshold
 selects 1/2/4 cores; it is not a maximum token count for every expanded input.
+Controlled full-input versus two-input GPU comparisons now include the same
+global adapter, fusion, checkpoint count, optimizer and MLP projection: zero-pair
+updates are about 10% faster, one-pair updates differ by less than 1%, and peak
+allocated memory moves in either direction. See the specification audit for
+the two measured canvases and the limits of this comparison.
 
 ## Generation auto mode and preview boundaries
 

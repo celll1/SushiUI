@@ -1644,26 +1644,25 @@ paths:
 
         weight: ordinary MSE generally, full guidance-target loss for Qwen.
 
+        `_anima_full_fusion_defaults` enables DiT/CNN fusion with `fused_norm`
+
+        for new Anima Full FT runs only. Explicit settings and restored legacy
+
+        YAML values take precedence. Other architectures and training methods
+
+        retain the common defaults.
+
         '
       tags:
       - Schema
       responses:
         '200':
-          description: 'Map of training parameter name to default value, plus the one
-
-            non-parameter members `_sample_defaults_by_arch` and
-
-            `_guidance_loss_defaults_by_arch`. The underscore marks them as not
-
-            request fields: the frontend strips them before
-
-            applying the rest as parameter defaults (`StartupContext.tsx`), so
-
-            a client that treats every key as a parameter would send a field
-
-            `TrainingRunCreateRequest` does not define.
-
-            '
+          description: 'Training parameter defaults plus metadata maps
+            `_sample_defaults_by_arch`, `_guidance_loss_defaults_by_arch` and
+            `_anima_full_fusion_defaults`. Underscore members are not request
+            fields. The frontend reads scoped defaults and submits only its
+            parameter whitelist; clients must not send these metadata maps
+            as training parameters.'
           content:
             application/json:
               schema:
@@ -1706,6 +1705,22 @@ paths:
                       _default: 0.0
                       qwen_image_21: 1.0
                       ming_image_01: 0.0
+                  _anima_full_fusion_defaults:
+                    type: object
+                    description: Scoped defaults for omitted new Anima Full FT fields. Explicit values and restored YAML take precedence. Other architectures and training methods use common defaults.
+                    additionalProperties: false
+                    required: [anima_fuse_pointwise, anima_fusion_mode]
+                    properties:
+                      anima_fuse_pointwise:
+                        type: boolean
+                        default: true
+                      anima_fusion_mode:
+                        type: string
+                        enum: [native_norm, fused_norm]
+                        default: fused_norm
+                    example:
+                      anima_fuse_pointwise: true
+                      anima_fusion_mode: fused_norm
   /schema/tagger-training-defaults:
     get:
       summary: Get default parameter values for tagger training
@@ -40542,7 +40557,13 @@ components:
         anima_fuse_pointwise:
           type: boolean
           default: false
-          description: Opt-in Anima Full FT CNN pointwise fusion. Fuses nearest resize/condition addition and detail differences while retaining native backward reductions, convolution choices, checkpoint placement, effective batch and optimizer state. Independent of objective experiments; no reference checkpoint required. CUDA graphs and weight freezing are disabled. Compiler setup/forward failures disable that kernel and use eager; CUDA errors propagate. Whole-model torch_compile must remain off. First use pays compilation cost; speed and VRAM require matched measurement.
+          description: 'Anima Full FT DiT forward/backward and CNN helper fusion. New Anima Full FT runs default to true when omitted, via /schema/training-defaults._anima_full_fusion_defaults; the common request-model fallback is false for other architectures/methods and legacy YAML. Explicit false is preserved. Preserves checkpoint placement, offload, effective batch and optimizer identities. No objective reference required. CUDA graphs and weight freezing are disabled. DiT compiler failures before first successful use permit eager fallback; later specialization, CUDA/OOM and backward failures propagate. Whole-model torch_compile must remain off. First use pays compilation cost.'
+        anima_fusion_mode:
+          type: string
+          enum: [native_norm, fused_norm]
+          default: native_norm
+          description: 'Used when anima_fuse_pointwise is true. New Anima Full FT runs default to fused_norm when omitted via the scoped training-defaults table. The common request-model fallback is native_norm for legacy YAML; explicit choices are preserved. native_norm retains native LayerNorm and gradient reductions. fused_norm compiles LayerNorm and broadcast gradient reductions with AOTAutograd and shares the BF16 input cast across Q/K/V linears, permitting rounding differences. Backward runs outside autocast.'
+          example: fused_norm
         anima_mlp_constraint_enabled:
           type: boolean
           default: false

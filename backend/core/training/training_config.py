@@ -14,6 +14,7 @@ from core.training.dataset_params import extract_dataset_params
 from core.training.checkpoint_upload import settings as upload_settings
 from api.param_defaults import (TRAINING_DEFAULTS, resolve_training_sample_defaults,
                                 resolve_training_guidance_loss_defaults,
+                                resolve_anima_full_fusion_defaults,
                                 validate_reconstruction_loss_weight)
 
 
@@ -628,6 +629,7 @@ def _build_train_section(
     for key in anima_experiment_keys:
         train[key] = p.get(key, _TD[key])
     train["anima_fuse_pointwise"] = p.get("anima_fuse_pointwise", _TD["anima_fuse_pointwise"])
+    train["anima_fusion_mode"] = p.get("anima_fusion_mode", _TD["anima_fusion_mode"])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)
@@ -1275,6 +1277,7 @@ class TrainingConfigGenerator:
         p = _prepare_params(p, legacy_kwargs)
         p['training_method']='full_finetune'
         arch = _detect_arch(base_model_path)
+        p = resolve_anima_full_fusion_defaults(p, p.get('_explicit_fields'), arch)
         from core.training.anima_experiment_config import validate as validate_anima_experiments
         validate_anima_experiments(p, arch=arch, full=True)
         if arch=='moss_image':p=dict(p,base_model_path=base_model_path)

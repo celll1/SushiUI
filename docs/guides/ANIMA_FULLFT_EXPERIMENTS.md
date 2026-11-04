@@ -12,14 +12,31 @@ disable restored options after switching architectures or methods.
 
 ## Starting and resuming
 
-An independent execution option, `anima_fuse_pointwise`, can fuse CNN resize,
-condition addition and detail differences. It defaults off, needs no objective
-reference and preserves native backward reductions. Keep whole-model
-`torch_compile=off`; checkpoint counts and effective batch are unchanged.
-Bounded CUDA checks establish exact outputs/gradients, but component timing is
-mixed and one allocated peak increases by 0.875 MiB. See the
-[CNN fusion audit](../audits/ANIMA_CNN_POINTWISE_FUSION_20261104.md) before enabling
-it for a long run. This option is not part of the experimental objective contract.
+An independent execution option, `anima_fuse_pointwise`, fuses DiT
+modulation/residual forward and backward plus CNN resize, condition addition
+and detail differences. New Anima Full FT runs default to fusion enabled
+with `anima_fusion_mode=fused_norm` (AOTAutograd normalization and sums,
+accepting rounding differences). `native_norm` retains native LayerNorm and
+gradient sums. The fused mode also shares the BF16 input cast across
+ordinary Q/K/V linears; its branch gradients can therefore sum in BF16.
+Keep whole-model `torch_compile=off`; checkpoint counts, activation offload
+and effective batch stay as configured. The mode survives YAML/edit/preset
+restoration and separates activation admission profiles. These execution
+options are independent of the experimental objective contract and need no
+objective reference. The scoped defaults come from `ANIMA_FULL_FUSION_DEFAULTS`
+in `param_defaults.py` and are served as `_anima_full_fusion_defaults`.
+Explicit false/mode choices and restored legacy YAML take precedence;
+other architectures/methods keep their previous defaults. Missing legacy
+mode fields retain `native_norm`, including recipes that enabled CNN fusion
+before DiT fusion was added.
+
+The [DiT fusion audit](../audits/ANIMA_DIT_TRAINING_FUSION_20261104.md) records
+bounded CUDA composition checks and matched full-width timings: about 5%
+less forward/backward time and 1.1–1.4 GiB less allocated peak for
+`fused_norm`. Optimizer time and production offload are excluded from those
+timings. Long-run quality and production throughput remain separate checks.
+The earlier [CNN-only audit](../audits/ANIMA_CNN_POINTWISE_FUSION_20261104.md)
+describes the previous narrower implementation.
 
 Set `anima_experiment_reference_path` to an immutable single-file starting
 checkpoint outside the new run's output directory. Use a dedicated output

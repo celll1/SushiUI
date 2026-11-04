@@ -14,6 +14,7 @@ import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
 import MultiscaleEpsilonInput from "./MultiscaleEpsilonInput";
 import MultiscaleCoarseScaleInput from "./MultiscaleCoarseScaleInput";
+import { ANIMA_FUSION_KEYS, resolveAnimaFusionSettings } from "./animaFusionSettings";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
 import TimestepDistributionGraph from "./TimestepDistributionGraph";
@@ -99,6 +100,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // the same values. Fallbacks and fixed option tables live in
   // trainingConfigDefinitions.tsx.
   const [params, setParams] = useState<TrainingRunCreateRequest>(DEFAULT_PARAMS);
+  const animaFusionExplicitRef = useRef<Set<string>>(new Set());
   const [restoredEditRunId, setRestoredEditRunId] = useState<number | null>(null);
   const restoredRecipeRef = useRef<Partial<TrainingRunCreateRequest> | null>(null);
   const { trainingDefaults, trainingSampleDefaultsByArch, trainingGuidanceLossDefaultsByArch, timestepDefaultsByArch, bundleVaeDefaultsByArch, archCapabilities } = useStartup();
@@ -128,6 +130,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     if (!trainingDefaults || editRunId) return;
     lastGuidanceLossModelRef.current = null;
     setParams(prev => preserveResolutionCurriculumOverrides(preserveCropAugmentationOverrides(preserveLearningRateOverrides({ ...DEFAULT_PARAMS, ...(trainingDefaults as Partial<TrainingRunCreateRequest>),
+      ...Object.fromEntries(ANIMA_FUSION_KEYS.filter(key => animaFusionExplicitRef.current.has(key)).map(key => [key, prev[key]])),
       ...Object.fromEntries(Object.entries(prev).filter(([key]) => key.startsWith("latent_refiner"))) }, prev), prev), prev));
   }, [trainingDefaults, editRunId]);
 
@@ -1141,6 +1144,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const activationPinnedBudgetMb = params.activation_offload_pinned_budget_mb
     ?? (trainingDefaults?.activation_offload_pinned_budget_mb as number | undefined);
   const torchCompileMode = params.torch_compile ?? (trainingDefaults?.torch_compile as string | undefined);
+  const animaFusion = resolveAnimaFusionSettings(params, trainingDefaults,
+    getModelArchitecture(baseModelPath ?? ""), trainingMethod, animaFusionExplicitRef.current);
   const torchCompileDynamic = params.torch_compile_dynamic === undefined
     ? trainingDefaults?.torch_compile_dynamic : params.torch_compile_dynamic;
   const convrotTrainingForward = params.qwen_convrot_training_forward ??
@@ -1192,6 +1197,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const getRequestData = useCallback((): any => {
     return {
       ...passThroughParams(params),
+      ...resolveAnimaFusionSettings(params, trainingDefaults,
+        getModelArchitecture(baseModelPath ?? ""), trainingMethod, animaFusionExplicitRef.current),
       moss_image_max_sequence_length: params.moss_image_max_sequence_length,
       moss_adapter_initialization_path: isMossImageModel && (trainingMethod === "lora" || trainingMethod === "relora") ? params.moss_adapter_initialization_path : trainingDefaults?.moss_adapter_initialization_path,
       moss_optimizer_warmstart_path: isMossImageModel && trainingMethod === "full_finetune" ? params.moss_optimizer_warmstart_path : trainingDefaults?.moss_optimizer_warmstart_path,
@@ -1352,7 +1359,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     };
   }, [
     // Core: entire params object (single source of truth for ~90 fields)
-    params,
+    params, trainingDefaults,
     // Non-params form state
     datasetConfigs, runName, trainingMethod, baseModelPath, availableModels,
     lowRankRequest, adapterTraining, controlTextRecipe,
@@ -1388,6 +1395,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
    *      priority_training breakdown).
    */
   const applyParamsToState = useCallback((incoming: any) => {
+    for (const key of ANIMA_FUSION_KEYS) {
+      if (incoming[key] !== undefined) animaFusionExplicitRef.current.add(key);
+    }
     if (incoming.base_model_path !== undefined && incoming.training_method !== undefined) {
       restoredRecipeRef.current = incoming;
     }
@@ -7238,15 +7248,39 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           || params.anima_fuse_pointwise) && (
           <section className="break-inside-avoid rounded border border-gray-700 p-4 space-y-2">
             <label className="flex gap-2 text-sm text-gray-200">
-              <input type="checkbox" checked={Boolean(params.anima_fuse_pointwise ?? trainingDefaults?.anima_fuse_pointwise)}
-                disabled={!trainingDefaults || !(getModelArchitecture(baseModelPath ?? "") === "anima"
-                  && trainingMethod === "full_finetune") && !params.anima_fuse_pointwise}
-                onChange={event => setParams(prev => ({ ...prev, anima_fuse_pointwise: event.target.checked }))} />
-              Fuse Anima CNN pointwise operations (experimental)
+              <input type="checkbox" checked={Boolean(animaFusion.anima_fuse_pointwise)}
+                disabled={(!trainingDefaults?._anima_full_fusion_defaults
+                  || !(getModelArchitecture(baseModelPath ?? "") === "anima"
+                    && trainingMethod === "full_finetune")) && !animaFusion.anima_fuse_pointwise}
+                onChange={event => {
+                  animaFusionExplicitRef.current.add("anima_fuse_pointwise");
+                  setParams(prev => ({ ...prev, anima_fuse_pointwise: event.target.checked }));
+                }} />
+              Fuse Anima DiT and CNN operations
             </label>
-            <p className="text-xs text-gray-400">Keeps convolution, checkpoint placement and batch size as configured.
+            {Boolean(animaFusion.anima_fuse_pointwise) && (
+              <label className="flex items-center gap-2 text-sm text-gray-200">Fusion mode
+                <select className="bg-gray-800 rounded px-2 py-1"
+                  disabled={!trainingDefaults?._anima_full_fusion_defaults}
+                  value={animaFusion.anima_fusion_mode ?? ""}
+                  onChange={event => {
+                    animaFusionExplicitRef.current.add("anima_fusion_mode");
+                    setParams(prev => ({ ...prev, anima_fusion_mode: event.target.value as "native_norm" | "fused_norm" }));
+                  }}>
+                  <option value="" disabled>Waiting for updated backend defaults</option>
+                  <option value="native_norm">Keep native normalization and gradient sums</option>
+                  <option value="fused_norm">Fuse normalization and gradient sums (rounding differences)</option>
+                </select>
+              </label>
+            )}
+            <p className="text-xs text-gray-400">Fuses DiT modulation and gated residual forward/backward, plus CNN helpers.
+              Fused normalization allows rounding differences in exchange for potential speed or memory savings.
+              Keeps convolution, checkpoint placement and batch size as configured.
               First use compiles the kernels. CUDA graphs are disabled; whole-model compile must be off.
               Compare measured speed and VRAM before enabling for a long run.</p>
+            {trainingDefaults && !trainingDefaults._anima_full_fusion_defaults && (
+              <p className="text-xs text-amber-400">The running backend needs an update before enabling DiT fusion.</p>
+            )}
           </section>
         )}
         <AnimaExperiments params={params} defaults={trainingDefaults}

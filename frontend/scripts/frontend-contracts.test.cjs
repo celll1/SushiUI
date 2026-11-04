@@ -358,6 +358,32 @@ test('loop editor displays aligned presets and compounds scale across enabled st
   } finally {harness.unmount();global.localStorage=previousStorage;}
 });
 
+test('Anima fusion mode survives presets and training request restoration', () => {
+  const params = load('components/training/trainingParams.ts');
+  for (const mode of ['native_norm', 'fused_norm']) {
+    const values = {anima_fuse_pointwise: true, anima_fusion_mode: mode};
+    for (const key of Object.keys(values)) assert(params.PARAM_KEYS.includes(key));
+    const restored = params.presetConfigToParams(values);
+    for (const key of Object.keys(values)) assert.equal(params.passThroughParams(restored)[key], values[key]);
+  }
+  assert.equal(params.passThroughParams({anima_fuse_pointwise: false}).anima_fuse_pointwise, false);
+});
+
+test('Anima fusion defaults follow architecture/method while explicit edits and legacy values win', () => {
+  const {resolveAnimaFusionSettings: resolve} = load('components/training/animaFusionSettings.ts');
+  const defaults = {anima_fuse_pointwise:false, anima_fusion_mode:'native_norm',
+    _anima_full_fusion_defaults:{anima_fuse_pointwise:true, anima_fusion_mode:'fused_norm'}};
+  const auto = new Set();
+  const state = {anima_fuse_pointwise:false, anima_fusion_mode:'native_norm'};
+  assert.deepEqual(resolve(state, defaults, 'anima', 'full_finetune', auto), defaults._anima_full_fusion_defaults);
+  for (const [arch,method] of [['sdxl','full_finetune'],['anima','lora'],['anima','controlnet']]) {
+    assert.deepEqual(resolve(state, defaults, arch, method, auto), state);
+  }
+  assert.deepEqual(resolve(state, defaults, 'anima', 'full_finetune', new Set(Object.keys(state))), state);
+  assert.deepEqual(resolve(state, defaults, 'anima', 'full_finetune', new Set(['anima_fuse_pointwise'])),
+    {anima_fuse_pointwise:false, anima_fusion_mode:'fused_norm'});
+});
+
 test('Hub checkpoint settings survive saved presets and request pass-through', () => {
   const params = load('components/training/trainingParams.ts');
   const values = {hf_upload_enabled:true,hf_upload_account:'org',hf_upload_repo_name:'',hf_upload_keep_last:1,

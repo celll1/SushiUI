@@ -7889,6 +7889,7 @@ export interface TrainingRunCreateRequest {
   anima_experiment_seed?: number;
   anima_mlp_constraint_enabled?: boolean;
   anima_fuse_pointwise?: boolean;
+  anima_fusion_mode?: "native_norm" | "fused_norm";
   anima_mlp_constraint_scope?: "middle" | "all";
   anima_mlp_constraint_radius?: number;
   anima_cfg_penalty_enabled?: boolean;

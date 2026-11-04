@@ -220,8 +220,10 @@ EXTRA_METRIC_DEFS = {
     "activation_dispatch_cache_trim_s": {"label": "Activation cache trim CPU time (s)", **_DURATION},
     "activation_dispatch_cache_trimmed": {"label": "Boundary cache trim", **_UNIT_DIAG},
     "activation_dispatch_oom_retried": {"label": "Activation OOM retry", **_UNIT_DIAG},
-    "anima_fusion_calls": {"label": "Anima fused CNN calls", **_COUNT},
-    "anima_fusion_disabled_kernels": {"label": "Anima CNN fusion kernels using eager", **_COUNT},
+    "anima_fusion_calls": {"label": "Anima fused calls", **_COUNT},
+    "anima_fusion_dit_calls": {"label": "Anima fused DiT calls", **_COUNT},
+    "anima_fusion_dit_backward_calls": {"label": "Anima fused DiT backward calls", **_COUNT},
+    "anima_fusion_disabled_kernels": {"label": "Anima fusion kernels using eager", **_COUNT},
     **{
         f"activation_dispatch_{key}": {"label": label, **_COUNT}
         for key, label in (

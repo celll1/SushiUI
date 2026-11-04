@@ -41,6 +41,7 @@ from api.param_defaults import (
     TAGGER_TRAINING_DEFAULTS,
     TIMESTEP_SAMPLING_DEFAULTS_BY_ARCH,
     TRAINING_DEFAULTS,
+    ANIMA_FULL_FUSION_DEFAULTS,
     TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH,
     TRAINING_SAMPLE_DEFAULTS_BY_ARCH,
     TXT2AUD_DEFAULTS,
@@ -149,6 +150,7 @@ async def get_training_defaults():
         **TRAINING_DEFAULTS,
         "_sample_defaults_by_arch": TRAINING_SAMPLE_DEFAULTS_BY_ARCH,
         "_guidance_loss_defaults_by_arch": TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH,
+        "_anima_full_fusion_defaults": ANIMA_FULL_FUSION_DEFAULTS,
     }
 
 

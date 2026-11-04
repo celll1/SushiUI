@@ -24,6 +24,7 @@ machine-local working material.
 | [Portable TE acceptance](../audits/PORTABLE_TE_PROVENANCE_2026_10_28.md) | CPU, frontend and real-Qwen cold/warm hash evidence; unchanged-main H3 failure boundary. |
 | [docs/guides/ANIMA_SAMPLING_SHIFT.md](ANIMA_SAMPLING_SHIFT.md) | Official fixed flow shift, live previews and independent training timestep semantics. |
 | [Anima Full FT experiments](ANIMA_FULLFT_EXPERIMENTS.md) | Independent MLP radius, teacher-free CFG displacement penalty and input/time jitter comparisons, resume identity and acceptance limits. |
+| [Anima DiT training fusion](../audits/ANIMA_DIT_TRAINING_FUSION_20261104.md) | Selectable native/AOT normalization, forward/backward fusion, checkpoint/offload composition and bounded CUDA speed/memory evidence. |
 | [Anima shift acceptance](../audits/ANIMA_SAMPLING_SHIFT_2026_10_27.md) | CPU/grid, live CFG5/7 images and one-stop original run185 recovery. |
 | [Anima shift plan](../decisions/ANIMA_SAMPLING_SHIFT_PLAN.md) | Shared/native ownership and publication/recovery gates. |
 | [Spectrum autocast precision](../audits/SPECTRUM_AUTOCAST_PRECISION_2026_10_28.md) | FP32 shared regression/forecast math under ambient mixed compute. |

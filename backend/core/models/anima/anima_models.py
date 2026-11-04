@@ -17,7 +17,7 @@ from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 from torch import nn
 
-from core.inference.pointwise import modulate, gated_residual
+from .training_pointwise import normalized_modulation, gated_residual
 from . import anima_attention as attention
 from .config import ANIMA_DIT_CONFIG
 
@@ -701,6 +701,9 @@ class Block(nn.Module):
                 operator_origin=operator_origin,
             )
 
+        from .training_pointwise import checkpoint_callable
+        _custom = checkpoint_callable(_custom)
+
         if mode == "standard":
             from torch.utils.checkpoint import checkpoint
             return checkpoint(
@@ -827,11 +830,13 @@ class Block(nn.Module):
         if operator is not None and T != 1:
             raise ValueError('Anima block operators currently require one image frame')
 
-        def _adaln(_x, _norm, _scale, _shift):
-            return modulate(_norm(_x), _scale, _shift)
+        def _adaln(_x, _norm, _scale, _shift, linear_inputs, consumer):
+            return normalized_modulation(_x, _norm, _scale, _shift,
+                                         linear_inputs=linear_inputs, consumer=consumer)
 
         # 1. Self-attention
-        normed = _adaln(x_B_T_H_W_D, self.layer_norm_self_attn, scale_sa_, shift_sa_)
+        normed = _adaln(x_B_T_H_W_D, self.layer_norm_self_attn, scale_sa_, shift_sa_,
+                       (self.self_attn.q_proj, self.self_attn.k_proj, self.self_attn.v_proj), self.self_attn)
         result = rearrange(
             self.self_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, None,
                 rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin)),
@@ -840,7 +845,8 @@ class Block(nn.Module):
         x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_sa_, result)
 
         # 2. Cross-attention
-        normed = _adaln(x_B_T_H_W_D, self.layer_norm_cross_attn, scale_ca_, shift_ca_)
+        normed = _adaln(x_B_T_H_W_D, self.layer_norm_cross_attn, scale_ca_, shift_ca_,
+                       (self.cross_attn.q_proj,), self.cross_attn)
         result = rearrange(
             self.cross_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, crossattn_emb, rope_emb=rope_emb_L_1_1_D),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
@@ -848,7 +854,8 @@ class Block(nn.Module):
         x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_ca_, result)
 
         # 3. MLP
-        normed = _adaln(x_B_T_H_W_D, self.layer_norm_mlp, scale_mlp_, shift_mlp_)
+        normed = _adaln(x_B_T_H_W_D, self.layer_norm_mlp, scale_mlp_, shift_mlp_,
+                       () if operator is not None and operator.kind == 'packed_attention' else (self.mlp.layer1,), self.mlp)
         if operator is not None and operator.kind == 'packed_attention':
             from core.block_ops.modules import shared_ffn
             result = shared_ffn(normed.reshape(B, H*W, D), self.mlp,

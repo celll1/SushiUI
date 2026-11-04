@@ -3507,6 +3507,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "anima_experiment_reference_path": "",
     "anima_experiment_seed": 0,
     "anima_fuse_pointwise": False,
+    "anima_fusion_mode": "native_norm",
     "anima_mlp_constraint_enabled": False,
     "anima_mlp_constraint_scope": "middle",
     "anima_mlp_constraint_radius": 0.01,
@@ -3738,6 +3739,22 @@ TRAINING_GUIDANCE_LOSS_DEFAULTS_BY_ARCH: Dict[str, float] = {
     "qwen_image_21": 1.0,
     "ming_image_01": TRAINING_DEFAULTS["guidance_loss_weight"],
 }
+
+# Apply only to omitted new-run fields; legacy YAML keeps the common fallbacks.
+ANIMA_FULL_FUSION_DEFAULTS = {
+    "anima_fuse_pointwise": True,
+    "anima_fusion_mode": "fused_norm",
+}
+
+
+def resolve_anima_full_fusion_defaults(params, explicit_fields, arch):
+    resolved = dict(params)
+    explicit = set(explicit_fields) if explicit_fields is not None else set(params)
+    if arch == "anima":
+        for key, value in ANIMA_FULL_FUSION_DEFAULTS.items():
+            if key not in explicit:
+                resolved[key] = value
+    return resolved
 
 
 def resolve_training_guidance_loss_defaults(

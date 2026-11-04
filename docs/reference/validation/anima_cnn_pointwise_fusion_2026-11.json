@@ -1,0 +1,280 @@
+{
+  "format": "anima-cnn-pointwise-fusion-v1",
+  "scope": "Synthetic D2048/CNN256 components and small native 28-block U-Net; no production speed claim",
+  "components": [
+    {
+      "case": "helper",
+      "kind": "condition",
+      "dtype": "torch.float32",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 4.130578600103036
+    },
+    {
+      "case": "helper",
+      "kind": "detail",
+      "dtype": "torch.float32",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.8439346000086516
+    },
+    {
+      "case": "helper",
+      "kind": "difference",
+      "dtype": "torch.float32",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.45667049987241626
+    },
+    {
+      "case": "helper",
+      "kind": "condition",
+      "dtype": "torch.bfloat16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.8157314001582563
+    },
+    {
+      "case": "helper",
+      "kind": "detail",
+      "dtype": "torch.bfloat16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.8008947998750955
+    },
+    {
+      "case": "helper",
+      "kind": "difference",
+      "dtype": "torch.bfloat16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.5445246999152005
+    },
+    {
+      "case": "helper",
+      "kind": "condition",
+      "dtype": "torch.float16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 1.0440109998453408
+    },
+    {
+      "case": "helper",
+      "kind": "detail",
+      "dtype": "torch.float16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.6892027999274433
+    },
+    {
+      "case": "helper",
+      "kind": "difference",
+      "dtype": "torch.float16",
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "generated_kernels": 1,
+      "first_call_s": 0.42165090003982186
+    },
+    {
+      "case": "cnn-step",
+      "batch": 1,
+      "height": 64,
+      "width": 64,
+      "backward": false,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.0008730500703677535,
+        "fused": 0.001055050059221685
+      },
+      "ratio": 1.208464548633812,
+      "peak_bytes": {
+        "eager": 78683648,
+        "fused": 78683648
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 1,
+      "height": 64,
+      "width": 64,
+      "backward": true,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.002213299972936511,
+        "fused": 0.0022558000637218356
+      },
+      "ratio": 1.0192021376699956,
+      "peak_bytes": {
+        "eager": 109818880,
+        "fused": 110736384
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 4,
+      "height": 90,
+      "width": 96,
+      "backward": false,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.0023372500436380506,
+        "fused": 0.0020039499504491687
+      },
+      "ratio": 0.8573964757873818,
+      "peak_bytes": {
+        "eager": 334352896,
+        "fused": 334352896
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 4,
+      "height": 90,
+      "width": 96,
+      "backward": true,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.00509410013910383,
+        "fused": 0.0037056999281048775
+      },
+      "ratio": 0.7274493682718998,
+      "peak_bytes": {
+        "eager": 616892928,
+        "fused": 616892928
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 5,
+      "height": 90,
+      "width": 96,
+      "backward": false,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.001793299918062985,
+        "fused": 0.0019095500465482473
+      },
+      "ratio": 1.0648246996023,
+      "peak_bytes": {
+        "eager": 312760832,
+        "fused": 312760832
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 5,
+      "height": 90,
+      "width": 96,
+      "backward": true,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.004645049921236932,
+        "fused": 0.00473209994379431
+      },
+      "ratio": 1.0187403847178025,
+      "peak_bytes": {
+        "eager": 663929344,
+        "fused": 663929344
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 1,
+      "height": 96,
+      "width": 96,
+      "backward": false,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.0009439500281587243,
+        "fused": 0.0010714000090956688
+      },
+      "ratio": 1.1350177203612668,
+      "peak_bytes": {
+        "eager": 104110592,
+        "fused": 104110592
+      }
+    },
+    {
+      "case": "cnn-step",
+      "batch": 1,
+      "height": 96,
+      "width": 96,
+      "backward": true,
+      "forward_max": 0.0,
+      "gradient_max": 0.0,
+      "seconds": {
+        "eager": 0.0020622999873012304,
+        "fused": 0.0021388999884948134
+      },
+      "ratio": 1.037142996491904,
+      "peak_bytes": {
+        "eager": 176353792,
+        "fused": 176353792
+      }
+    }
+  ],
+  "composition": {
+    "cases": [
+      {
+        "regions": 2,
+        "halo": 0,
+        "loss_error": 0.0,
+        "gradient_error": 0.0,
+        "update_error": 0.0,
+        "fusion_calls": 72,
+        "checkpoint_blocks": 28,
+        "nonzero_cnn_gradients": 194
+      },
+      {
+        "regions": 4,
+        "halo": 20,
+        "loss_error": 0.0,
+        "gradient_error": 0.0,
+        "update_error": 0.0,
+        "fusion_calls": 18,
+        "checkpoint_blocks": 28,
+        "nonzero_cnn_gradients": 194
+      }
+    ],
+    "oom_count": 0,
+    "allocator_retries": 0
+  },
+  "compiler": {
+    "cuda_graphs": false,
+    "weight_freezing": false,
+    "precision_casts": true,
+    "saved_backward_tensors": 0
+  },
+  "cpu": {
+    "cases": 223,
+    "subtests": 3,
+    "physical_pass": 5,
+    "physical_known_cpu_bf16_xfail": 1
+  },
+  "frontend": {
+    "contract_tests": 13,
+    "type_check_exit": 0,
+    "production_build_exit": 0,
+    "browser_acceptance": false
+  },
+  "production": {
+    "default_enabled": false,
+    "settings_changed": false,
+    "full_width_speed_accepted": false
+  }
+}

@@ -12,6 +12,15 @@ disable restored options after switching architectures or methods.
 
 ## Starting and resuming
 
+An independent execution option, `anima_fuse_pointwise`, can fuse CNN resize,
+condition addition and detail differences. It defaults off, needs no objective
+reference and preserves native backward reductions. Keep whole-model
+`torch_compile=off`; checkpoint counts and effective batch are unchanged.
+Bounded CUDA checks establish exact outputs/gradients, but component timing is
+mixed and one allocated peak increases by 0.875 MiB. See the
+[CNN fusion audit](../audits/ANIMA_CNN_POINTWISE_FUSION_20261104.md) before enabling
+it for a long run. This option is not part of the experimental objective contract.
+
 Set `anima_experiment_reference_path` to an immutable single-file starting
 checkpoint outside the new run's output directory. Use a dedicated output
 directory and protect the reference from other runs' rotation or overwrite.

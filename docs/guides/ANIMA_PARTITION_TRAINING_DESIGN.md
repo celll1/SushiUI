@@ -17,6 +17,13 @@ updates are about 10% faster, one-pair updates differ by less than 1%, and peak
 allocated memory moves in either direction. See the specification audit for
 the two measured canvases and the limits of this comparison.
 
+Subsequent owner-output inspection found a composition failure with global
+summaries enabled: one split result draws separate subject compositions in its
+upper and lower regions. The saved adapter restores correctly, but its presence
+and the resource measurements do not establish global composition quality.
+The specification audit records this failure, a bounded CPU high-noise signal
+diagnostic, and the matched generation comparison still needed to isolate causes.
+
 ## Generation auto mode and preview boundaries
 
 `anima_partition.mode=auto` is inherited by loop generation and resolved from

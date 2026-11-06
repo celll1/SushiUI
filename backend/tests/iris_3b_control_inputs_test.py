@@ -94,11 +94,12 @@ def test_strict_decode_requires_an_array_of_objects(raw):
 
 
 @pytest.mark.parametrize("payload",["%%%",base64.b64encode(b"not an image").decode("ascii")])
-def test_strict_decode_refuses_bad_images_while_legacy_retains_skip_policy(payload):
+def test_all_architectures_refuse_bad_selected_images(payload):
     config=dict(model_path="iris.safetensors",image_base64=payload)
     with pytest.raises(APIError) as error:process_controlnet_configs([config],strict_native=True)
     assert error.value.status_code==422
-    assert process_controlnet_configs([config])[0]==[]
+    with pytest.raises(APIError) as legacy:process_controlnet_configs([config])
+    assert legacy.value.status_code==422
 
 
 @pytest.mark.parametrize("name",["canny","invert","binary","threshold"])

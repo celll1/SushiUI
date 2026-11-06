@@ -323,7 +323,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
                 _partition_refiner_features=None,_folded_base=False,return_clean_prediction=False):
         from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
-        clean=predicts_clean(self)
+        clean=predicts_clean(self) and not getattr(getattr(self,'vae_latent_bridge',None),'_calibrating_velocity',False)
         if type(return_clean_prediction) is not bool or return_clean_prediction and not clean:
             raise ValueError('MOSS clean output requires its saved sample prediction head')
         result=self._forward_requested(hidden_states,timestep,encoder_hidden_states,
@@ -501,7 +501,7 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
                 estimate=None if codec_context.estimate is None else codec_context.estimate[index:index+1]
                 pixels=pair.readout(unpack(x),features[:1],unpack,x_t=state,sigma=codec_context.sigma[index:index+1],estimate=estimate,
                     project=lambda weight:project_spatial_head(self,features[:1],weight,unpack),
-                    return_clean=pair.declaration.get('output_prediction')=='sample_v1')
+                    return_clean=pair.declaration.get('output_prediction')=='sample_v1' and not getattr(pair,'_calibrating_velocity',False))
                 outputs.append(_pack_2x2(pixels[:,:,0]))
             else:outputs.append(x[:1].transpose(1, 2).reshape(1, -1, height, width))
         sample = output_boundary(self,torch.cat(outputs),codec_context)

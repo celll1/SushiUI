@@ -288,7 +288,7 @@ def test_public_invalid_style_refuses_without_files_or_gallery(manager,store,mon
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
             return await client.post(f'/api/v1/generate/{mode}',data=data,files=files)
     response=asyncio.run(run())
-    assert response.status_code==400,response.text
+    assert response.status_code==(422 if bad=='missing' else 400),response.text
     assert store.query(GeneratedImage).count()==0 and not list(Path(settings.outputs_dir).glob('*.png'))
     assert _ACTIVE.get() is None and not torch.cuda.is_initialized()
 

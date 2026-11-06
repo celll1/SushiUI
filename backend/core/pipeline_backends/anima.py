@@ -321,14 +321,14 @@ class AnimaMixin:
         from core.models.anima.partition_generation import generation_model, normalize_partition_config, resolve_model_partition_plan
         from core.inference.partition_conditioning import normalize_reference_guides
         conditions = params.get("controlnet_images") or []
-        if any(not isinstance(entry, dict) or not entry.get("is_reference_guide") for entry in conditions):
-            raise ValidationError("Anima generation has no compatible learned ControlNet module; use Reference Guide")
         try:
-            normalize_reference_guides(conditions)
+            from core.models.anima.control_lllite import validate_entries
+            validate_entries(self.anima_components["transformer"], conditions)
+            normalize_reference_guides([entry for entry in conditions if entry.get("is_reference_guide")])
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         if conditions and any(params.get(key) for key in ("spectrum_enable", "fbcache_enable")):
-            raise ValidationError("Anima Reference Guide does not support prediction caches")
+            raise ValidationError("Anima image conditions require uncached prediction so each scheduled condition is applied")
         if normalize_partition_config(params.get("anima_partition"))["mode"] == "off":
             return
         nag_text = params.get("nag_negative_prompt") or params.get("negative_prompt")
@@ -347,7 +347,7 @@ class AnimaMixin:
             raise ValidationError(str(exc)) from exc
 
     def _anima_prepare_reference_guides(self, params, width, height, device, seed, keep_vae):
-        entries = params.get("controlnet_images") or []
+        entries = [entry for entry in params.get("controlnet_images") or [] if entry.get("is_reference_guide")]
         if not entries:
             return []
         from core.models.anima.reference_guide import prepare_guides
@@ -1091,6 +1091,7 @@ class AnimaMixin:
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
                     reference_guides=reference_guides,
+                    control_conditions=params.get("controlnet_images"),
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )
@@ -1366,6 +1367,7 @@ class AnimaMixin:
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
                     reference_guides=reference_guides,
+                    control_conditions=params.get("controlnet_images"),
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )
@@ -1650,6 +1652,7 @@ class AnimaMixin:
                     advanced_cfg=self._anima_advanced_cfg(params),
                     spectrum_params=params,
                     reference_guides=reference_guides,
+                    control_conditions=params.get("controlnet_images"),
                     nag_transformer=cond_driver if cond_driver is not transformer else None,
                     negpip_uncond_transformer=negpip_uncond,
                 )

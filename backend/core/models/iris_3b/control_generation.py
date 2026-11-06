@@ -5,24 +5,7 @@ import numpy as np
 from PIL import Image
 import torch
 from .control_network import IrisControlBundle
-
-
-def preprocess_condition(image, name, options=None, processor=None):
-    from api.controlnet_preprocessors import resolve_preprocessor_params
-    from core.extensions.controlnet_preprocessor import ControlNetPreprocessor
-    options = resolve_preprocessor_params(options)
-    processor = processor or ControlNetPreprocessor(device="cpu")
-    alpha = image.convert("RGBA").getchannel("A") if "A" in image.getbands() or "transparency" in image.info else None
-    try:
-        result = processor.preprocess(image.convert("RGB"), name, _strict=True, **options)
-    except Exception as exc:
-        raise ValueError(f"Iris control preprocessor failed: {name}") from exc
-    if not isinstance(result, Image.Image):
-        raise ValueError("Iris control preprocessor must return an image")
-    if alpha is not None:
-        result = result.convert("RGBA")
-        result.putalpha(alpha.resize(result.size, Image.Resampling.BILINEAR))
-    return result
+from core.inference.image_conditions import preprocess_condition
 
 
 def request_conditions(params, *, input_image=None, known_mask=None):

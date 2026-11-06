@@ -94,10 +94,10 @@ def test_real_inpaint_reuse_gets_resized_source_and_inverse_processed_mask(tmp_p
     source=image(); mask=Image.new("L",source.size,0);mask.paste(255,(12,0,24,16))
     seen=[]
     import core.models.iris_3b.control_generation as control
-    original=control.request_controls
+    original=control.request_conditions
     def capture(*args,**kwargs):
         result=original(*args,**kwargs);seen.extend(result);return result
-    monkeypatch.setattr(control,"request_controls",capture)
+    monkeypatch.setattr(control,"request_conditions",capture)
     params=request()|dict(sampler=sampler,controlnets=configs,mask_blur=1.2)
     output,seed,_=instance._generate_inpaint_iris_3b(params,source,mask)
     prepared_mask=mask.resize((8,12),Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(1.2))

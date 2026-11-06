@@ -127,24 +127,7 @@ def fuse(model, source, *, input_weight=None, output_weight=None):
     reference = model.x_embedder.proj[1].weight
     existing = getattr(model, 'vae_latent_bridge', None)
     if isinstance(existing, TargetChannelIO):
-        if getattr(existing, '_pending_clean_initialization', False):
-            before = {k:v for k,v in existing.declaration.items()
-                      if k not in ('output_prediction', 'output_noise_disabled')}
-            if before != pair.declaration:
-                raise ValueError('Fresh clean calibration changed the codec declaration')
-            with torch.no_grad():
-                destination = existing.state_dict()
-                for name, value in pair.state_dict().items():
-                    if name not in ('identity', 'output_noise'):
-                        destination[name].copy_(value)
-                if hasattr(pair, 'output_noise'):
-                    existing._clean_source_residual = pair.output_noise.detach().float().cpu().clone()
-            existing._ready = True
-            return existing
-        if existing.declaration != pair.declaration:
-            raise ValueError('Preallocated target-channel declaration differs from calibration')
-        existing.load_state_dict(pair.state_dict(), strict=True)
-        return existing
+        return existing.restore_calibration(pair)
     global_adapter = getattr(model, 'anima_partition_global_adapter', None)
     if global_adapter is not None:
         model.anima_partition_global_adapter = fuse_global(global_adapter, source)

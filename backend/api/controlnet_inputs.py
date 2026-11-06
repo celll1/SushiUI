@@ -1,7 +1,7 @@
 """Control entry defaults and native Iris input validation without model loading."""
 from copy import deepcopy
 import math
-from .param_defaults import CONTROLNET_ITEM_DEFAULTS
+from .param_defaults import CONTROLNET_ITEM_DEFAULTS, REFERENCE_GUIDE_DEFAULTS, STYLE_TRANSFER_UI_DEFAULTS
 
 
 def finite_number(value):
@@ -12,8 +12,25 @@ def finite_number(value):
 
 def resolve_controlnet_item(config,*,native=False):
     if not isinstance(config,dict):raise ValueError("ControlNet entry requires an object")
-    result=deepcopy(CONTROLNET_ITEM_DEFAULTS)|dict(config)
-    if not native:return result
+    defaults=deepcopy(CONTROLNET_ITEM_DEFAULTS)
+    if config.get('is_reference_guide') is True:defaults.update(REFERENCE_GUIDE_DEFAULTS)
+    elif config.get('is_style_transfer') is True:defaults.update(STYLE_TRANSFER_UI_DEFAULTS)
+    result=defaults|dict(config)
+    if not native:
+        for key in ("is_lllite","is_reference_guide","enable_preprocessor","is_style_transfer","use_input_image"):
+            if type(result[key]) is not bool:raise ValueError(f"Image condition {key} requires a boolean")
+        if result["is_reference_guide"] and result["is_style_transfer"]:
+            raise ValueError("An image condition cannot be both Reference Guide and Style Transfer")
+        if not finite_number(result["strength"]):raise ValueError("Image condition strength requires a finite number")
+        if (type(result["start_step"]) is not int or type(result["end_step"]) is not int
+                or not 0<=result["start_step"]<=result["end_step"]<=1000):
+            raise ValueError("Image condition bounds require ordered integer steps in 0..1000")
+        if not isinstance(result["model_path"],str) or not result["model_path"]:
+            raise ValueError("Image condition requires a model path or reference mode identifier")
+        weights=result["layer_weights"]
+        if weights is not None and (not isinstance(weights,dict) or any(not isinstance(k,str) or not finite_number(v) for k,v in weights.items())):
+            raise ValueError("Image condition layer weights require names and finite numbers")
+        return result
     if not isinstance(result.get("model_path"),str) or not result["model_path"]:
         raise ValueError("Iris control requires a model path")
     strength=result["strength"]

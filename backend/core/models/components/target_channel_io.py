@@ -98,6 +98,26 @@ class TargetChannelIO(nn.Module):
                 and (not hasattr(self, 'noise_prior') or self.noise_prior._ready))
 
     @torch.no_grad()
+    def restore_calibration(self,source):
+        if getattr(self,'_pending_clean_initialization',False):
+            before={key:value for key,value in self.declaration.items()
+                    if key not in ('output_prediction','output_noise_disabled')}
+            if before!=source.declaration:
+                raise ValueError('Fresh clean calibration changed the codec declaration')
+            destination=self.state_dict()
+            for name,value in source.state_dict().items():
+                if name not in ('identity','output_noise'):
+                    destination[name].copy_(value)
+            if hasattr(source,'output_noise'):
+                self._clean_source_residual=source.output_noise.detach().float().cpu().clone()
+            self._ready=True
+        else:
+            if self.declaration!=source.declaration:
+                raise ValueError('Preallocated target-channel declaration differs from calibration')
+            self.load_state_dict(source.state_dict(),strict=True)
+        return self
+
+    @torch.no_grad()
     def remove_output_noise(self):
         """Commit an offline anneal at zero; saved inference has no output R tensor."""
         from .latent_adapter import validate_declaration

@@ -1,64 +1,14 @@
 """Offline clean-head initialization; no source predictor survives calibration."""
-from contextlib import contextmanager
-
 import torch
+from core.models.components.fresh_clean_io import flat_calibration
 
 
-@contextmanager
-def flat_calibration(model):
-    """Fit native patch rows before enabling parent phases or pooled intervals."""
-    spec = getattr(model, '_residual_unet_spec', None)
-    lift = getattr(model, 'token_lift_io', None)
-    parent = getattr(model, 'parent_token_io', None)
-    pair = model.vae_latent_bridge
-    if not getattr(pair, '_pending_clean_initialization', False):
-        raise ValueError('Clean calibration is only valid for an uninitialized fresh swap')
-    try:
-        model._residual_unet_spec = None
-        if lift is not None:
-            model.token_lift_io = None
-        if parent is not None:
-            model.parent_token_io = None
-        pair._calibrating_velocity = True
-        yield
-    finally:
-        model._residual_unet_spec = spec
-        if lift is not None:
-            model.token_lift_io = lift
-        if parent is not None:
-            model.parent_token_io = parent
-        pair.__dict__.pop('_calibrating_velocity', None)
-
-
-@torch.no_grad()
 def fit_readout(model, examples, predict, *, ridge):
-    from core.models.components.native_io_calibration import CleanReadoutCalibration, NativeImageReadout
-    layout = NativeImageReadout.from_alignment(model.vae_latent_bridge.declaration,
-        patch=model.patch_spatial, channel_order='inner')
-    fit = CleanReadoutCalibration(layout)
-    features = {}
-    hook = model.final_layer.linear.register_forward_pre_hook(
-        lambda module, args: features.update(hidden=args[0].detach()))
-    try:
-        with flat_calibration(model):
-            for state, sigma, condition in examples:
-                velocity = predict(model, state, sigma, condition)
-                fit.add(features.pop('hidden'), state, velocity, sigma, kind='eps_minus_x0')
-        coefficient = fit.finish(ridge)
-    finally:
-        hook.remove()
-    pair = model.vae_latent_bridge
-    if not torch.isfinite(coefficient).all():
-        raise ValueError('Fresh clean-head initialization produced nonfinite coefficients')
-    d = model.model_channels
-    model.final_layer.linear.weight.copy_(coefficient[:, :d].to(model.final_layer.linear.weight))
-    pair.output_time.copy_(coefficient[:, d:].to(pair.output_time))
-    pair.output_halo.zero_()
-    pair.output_bias.zero_()
-    pair.__dict__.pop('_clean_source_residual', None)
-    pair.__dict__.pop('_clean_calibration_images', None)
-    pair.__dict__.pop('_pending_clean_initialization', None)
-    return dict(samples=fit.fit.samples, ridge=ridge, prediction='sample_v1', output_R=False)
+    from core.models.components.fresh_clean_io import fit_readout as fit_native
+    from core.models.components.native_io_calibration import NativeImageReadout
+    layout=NativeImageReadout.from_alignment(model.vae_latent_bridge.declaration,
+        patch=model.patch_spatial,channel_order='inner')
+    return fit_native(model,examples,predict,readout=model.final_layer.linear,layout=layout,ridge=ridge)
 
 
 def calibrate_clean_readout(trainer, datasets):

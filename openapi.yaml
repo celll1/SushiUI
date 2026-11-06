@@ -23882,10 +23882,11 @@ components:
             description: Number of images to generate in this request.
           controlnet_images:
             type: array
+            default: []
             items:
               type: string
               format: binary
-            description: Optional ControlNet images for direct upload (alternative to base64)
+            description: Ordered condition-image uploads matching controlnets entries; alternative to base64.
           cpu_text_encoding:
             type: boolean
             default: false
@@ -27203,6 +27204,13 @@ components:
 
           '
         properties:
+          controlnet_images:
+            type: array
+            default: []
+            items:
+              type: string
+              format: binary
+            description: Ordered condition-image uploads matching controlnets entries; alternative to base64.
           image:
             type: string
             format: binary
@@ -27333,6 +27341,13 @@ components:
         - image
         - mask
         properties:
+          controlnet_images:
+            type: array
+            default: []
+            items:
+              type: string
+              format: binary
+            description: Ordered condition-image uploads matching controlnets entries; alternative to base64.
           image:
             type: string
             format: binary
@@ -27761,6 +27776,13 @@ components:
 
           '
         properties:
+          controlnet_images:
+            type: array
+            default: []
+            items:
+              type: string
+              format: binary
+            description: Ordered condition-image uploads matching controlnets entries; alternative to base64.
           image:
             type: string
             format: binary
@@ -30408,6 +30430,9 @@ components:
               type: boolean
             style_transfer:
               type: boolean
+            lllite:
+              type: boolean
+              description: Native LLLite controls can follow partition input boxes. Anima v2 is supported; legacy SD LLLite requires full-frame execution.
         dit_rewiring_token_stride:
           type: integer
           minimum: 1
@@ -33034,12 +33059,12 @@ components:
         architecture:
           type: string
           nullable: true
-          description: iris_3b for validated native Iris controls; null for legacy/unknown architecture or failed inspection.
+          description: iris_3b for native Iris controls or anima for sd-scripts Anima LLLite v2; null for legacy/unknown architecture or failed inspection.
           example: iris_3b
         input_channels:
           type: integer
           nullable: true
-          description: Native Iris condition channels (3 RGB or 4 RGB plus known mask); null for legacy controls or failed
+          description: Native condition channels (3 RGB or 4 RGB plus alpha known mask); null for legacy controls or failed
             inspection.
           example: 4
         has_text_encoder:
@@ -33050,7 +33075,7 @@ components:
           example: false
         supports_layer_weights:
           type: boolean
-          description: True for standard SD and native Iris Standard/LLLite; false for legacy SD LLLite and failed inspection.
+          description: True for standard SD, native Iris and Anima LLLite v2; false for legacy SD LLLite and failed inspection.
           example: true
         error:
           type: string
@@ -45994,8 +46019,9 @@ components:
           $ref: '#/components/schemas/ControlNetPreprocessorDefaults/properties/blur_strength'
     ControlNetItemDefaults:
       type: object
-      description: Defaults of one controlnets entry from backend/api/param_defaults.py. Step bounds use the inclusive 0..1000
-        sampling-step scale.
+      description: Base learned-ControlNet defaults from backend/api/param_defaults.py. Reference Guide and Style Transfer
+        entries resolve omitted fields from the schema's reference_guide and style_transfer defaults before applying explicit
+        values. Step bounds use the inclusive 0..1000 sampling-step scale. Invalid selected images are rejected on every architecture.
       required:
       - image_base64
       - strength
@@ -46008,6 +46034,21 @@ components:
       - preprocessor
       - enable_preprocessor
       - is_style_transfer
+      - style_transfer_type
+      - style_combine_mode
+      - style_adain_strength
+      - style_blocks
+      - style_high_scale_start
+      - style_high_scale_end
+      - style_low_scale_start
+      - style_low_scale_end
+      - style_beta
+      - style_value_mode
+      - style_value_adain_strength
+      - style_ref_value_mix
+      - style_late_release
+      - style_rope_offset
+      - style_guidance_scale
       - use_input_image
       - preprocessor_params
       properties:
@@ -46058,6 +46099,83 @@ components:
           - $ref: '#/components/schemas/ControlNetPreprocessorParams'
           nullable: true
           default: null
+        style_transfer_type:
+          type: string
+          nullable: true
+          default: null
+          description: Reference recipe label; style or character. Explicit knobs determine Iris injection.
+        style_combine_mode:
+          type: string
+          nullable: true
+          default: null
+          description: 'Ordered references: stack or common_concept; first style entry selects the mode.'
+        style_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: Image Q/K AdaIN blend, within [0,1] for Iris.
+        style_blocks:
+          type: string
+          nullable: true
+          default: null
+          description: Inclusive main-stream lo-hi block range. Iris validates against loaded main blocks.
+        style_high_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: Initial high-frequency reference K scale.
+        style_high_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: Final high-frequency reference K scale.
+        style_low_scale_start:
+          type: number
+          nullable: true
+          default: null
+          description: Initial low-frequency reference K scale.
+        style_low_scale_end:
+          type: number
+          nullable: true
+          default: null
+          description: Final low-frequency reference K scale.
+        style_beta:
+          type: number
+          nullable: true
+          default: null
+          description: Nonnegative frequency-curve exponent.
+        style_value_mode:
+          type: string
+          nullable: true
+          default: null
+          description: target_adain or ref_raw reference Value conditioning.
+        style_value_adain_strength:
+          type: number
+          nullable: true
+          default: null
+          description: Reference Value AdaIN blend, within [0,1] for Iris.
+        style_ref_value_mix:
+          type: number
+          nullable: true
+          default: null
+          description: Raw reference Value mix, within [0,1] for Iris.
+        style_late_release:
+          type: number
+          nullable: true
+          default: null
+          description: Progress fraction after which Iris fades injection linearly to zero; 0 disables fade, 1 leaves it active
+            through the last step.
+        style_rope_offset:
+          type: integer
+          nullable: true
+          default: null
+          description: Reference positional offset. Iris accepts only null or zero.
+        style_guidance_scale:
+          type: number
+          nullable: true
+          default: null
+          description: Independent style guidance. Iris accepts only null or zero; other architectures may add a guidance
+            pass.
     ControlNetRequestItem:
       type: object
       required:

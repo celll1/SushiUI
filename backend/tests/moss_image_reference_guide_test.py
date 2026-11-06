@@ -243,6 +243,6 @@ def test_public_missing_guide_image_refuses_without_gallery(manager,store,monkey
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),base_url='http://test') as client:
             return await client.post(f'/api/v1/generate/{mode}',data=data,files=files)
     response=asyncio.run(run())
-    assert response.status_code==400 and 'decoded condition image' in response.text
+    assert response.status_code==422 and response.json()['code']=='condition_image_missing'
     assert store.query(GeneratedImage).count()==0 and not list(Path(settings.outputs_dir).glob('*.png'))
     assert not torch.cuda.is_initialized()

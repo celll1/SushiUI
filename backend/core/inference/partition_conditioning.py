@@ -49,8 +49,8 @@ def report_partition(callback, actual):
 
 def partition_capabilities(architecture):
     supported = architecture in {"sd15", "sdxl", "anima", "qwen_image_21", "ming_image_01"}
-    return dict(supported=supported, controlnet=architecture in {"sd15", "sdxl"},
-        reference_guide=supported, style_transfer=supported)
+    return dict(supported=supported, controlnet=architecture in {"sd15", "sdxl", "anima"},
+        reference_guide=supported, style_transfer=supported, lllite=architecture=="anima")
 
 
 @dataclass(frozen=True)

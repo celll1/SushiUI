@@ -200,6 +200,7 @@ test('partition composition follows served architecture capabilities and seriali
   assert.deepEqual(unavailablePartitionConditions(entries,{controlnet:false,reference_guide:true,style_transfer:true}),['controlnet']);
   assert.deepEqual(unavailablePartitionConditions(entries,{controlnet:true,reference_guide:true,style_transfer:true}),[]);
   assert.deepEqual(unavailablePartitionConditions([{is_lllite:true}],{controlnet:true,reference_guide:true,style_transfer:true}),['lllite']);
+  assert.deepEqual(unavailablePartitionConditions([{is_lllite:true}],{controlnet:true,reference_guide:true,style_transfer:true,lllite:true}),[]);
 });
 
 test('executed partition geometry validates coverage and draws internal cores without duplicate halo lines', () => {

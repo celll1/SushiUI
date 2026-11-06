@@ -1283,7 +1283,7 @@ export default function ControlNetSelector({ value, onChange, disabled, partitio
           from direct style statistics. Reference Guide applies once to the assembled target after each step.
         </p>}
         {animaNativeConditioning && <p className="text-xs text-amber-300">
-          Anima Reference Guide applies once after each assembled step. Learned ControlNet weights are unavailable for this architecture.
+          Anima supports sd-scripts ControlNet-LLLite v2 weights. Conditions use the full canvas and follow each partition and U-Net grid. RGBA inpaint controls use alpha as the known mask. Reference Guide applies once after each assembled step.
         </p>}
         {irisNativeConditioning && <p className="text-xs text-amber-300">
           Iris transfers style from RGB references in its main attention blocks.
@@ -1296,7 +1296,7 @@ export default function ControlNetSelector({ value, onChange, disabled, partitio
           Remove these entries or turn partitions off.
         </p>}
         <div className="flex gap-2">
-          {!qwenImage21NativeConditioning && !mingNativeConditioning && !animaNativeConditioning && (
+          {!qwenImage21NativeConditioning && !mingNativeConditioning && (
             <Button
               onClick={addControlNet}
               disabled={disabled || featureUnavailable("controlnet") || availableControlNets.length === 0 || !generationDefaults?.controlnet_item}

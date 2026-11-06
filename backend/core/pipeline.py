@@ -1,5 +1,6 @@
 from core.inference.fixed_kv_cache import cross_kv_generation, cross_kv_active
 from core.attention.sparse import sparse_generation
+from core.inference.image_conditions import image_condition_request
 from typing import Dict, Any, Optional, List, Callable, Union
 from PIL import Image
 import torch
@@ -4415,6 +4416,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
     @cross_kv_generation
     @sparse_generation
+    @image_condition_request
     def generate_txt2img(self, params: Dict[str, Any], progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from text
 
@@ -5143,6 +5145,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
     @cross_kv_generation
     @sparse_generation
+    @image_condition_request
     def generate_img2img(self, params: Dict[str, Any], init_image: Optional[Image.Image] = None, progress_callback=None, step_callback=None) -> tuple[Union[Image.Image, torch.Tensor, MingGenerationOutput], int, int]:
         """Generate image from image
 
@@ -5914,6 +5917,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
     @cross_kv_generation
     @sparse_generation
+    @image_condition_request
     def generate_inpaint(
         self,
         params: Dict[str, Any],

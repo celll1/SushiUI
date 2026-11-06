@@ -266,6 +266,17 @@ class ControlNetManager:
                 return (handle.metadata() or {}).get("artifact_type") in ("iris_control_lllite","iris_control_standard")
         except (OSError,SafetensorError):return False
 
+    def get_anima_control_config(self, controlnet_path):
+        path = self._resolve_controlnet_path(controlnet_path)
+        if path is None or path.suffix != ".safetensors":
+            return None
+        from core.models.anima.control_lllite import inspect_control
+        from safetensors import SafetensorError
+        try:
+            return inspect_control(path)
+        except (ValueError, OSError, RuntimeError, SafetensorError):
+            return None
+
     def load_iris_control(self, model_path, base_model, *, device, dtype):
         from core.models.iris_3b.control_artifacts import load_control,base_contract
         from core.rewiring.spec import canonical_json
@@ -310,6 +321,8 @@ class ControlNetManager:
         if full_path.is_dir():
             return False
 
+        if self.get_anima_control_config(controlnet_path):
+            return True
         if self.is_iris_control_model(controlnet_path):
             from core.models.iris_3b.control_artifacts import inspect_control
             try:
@@ -422,6 +435,8 @@ class ControlNetManager:
 
         if self.is_iris_control_model(model_path):
             raise ValueError("Native Iris control requires load_iris_control with its compatible Iris base")
+        if self.get_anima_control_config(model_path):
+            raise ValueError("Anima LLLite uses DiT input projections; SD U-Net ControlNet loading cannot apply these weights")
 
         try:
             if is_lllite:

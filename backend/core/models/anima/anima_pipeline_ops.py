@@ -15,6 +15,8 @@ from .generation_optimization import optimized_sampler, cfg_pair, predict_pair
 from core.inference.reference_style import owned_style_banks
 from .sampling_precision import sampling_autocast
 from .reference_guide import apply_guides
+from .control_lllite import controlled_sampler
+from core.inference.control_scope import control_step
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -571,6 +573,7 @@ def _anima_style_capture_multi(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@controlled_sampler
 @owned_style_banks
 def sample_txt2img(
     transformer,
@@ -596,6 +599,7 @@ def sample_txt2img(
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
     reference_guides=None,
+    control_conditions=None,
 ) -> torch.Tensor:
     """Run the Rectified-Flow Euler denoising loop and return latents
     of shape [1, 16, 1, H/8, W/8].
@@ -693,6 +697,7 @@ def sample_txt2img(
     sp_i = -1
     for i in range(num_inference_steps):
         sp_i += 1
+        control_step(sp_i, num_inference_steps)
         raise_if_cancelled()
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i, num_inference_steps
@@ -869,6 +874,7 @@ def sample_txt2img(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@controlled_sampler
 @owned_style_banks
 def sample_img2img(
     transformer,
@@ -894,6 +900,7 @@ def sample_img2img(
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
     reference_guides=None,
+    control_conditions=None,
 ) -> torch.Tensor:
     """img2img: start from `init_latents` partially noised. Returns final latents.
 
@@ -969,6 +976,7 @@ def sample_img2img(
     sp_i = -1
     for i in range(start_step, num_inference_steps):
         sp_i += 1
+        control_step(sp_i, total_style_steps)
         raise_if_cancelled()
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps
@@ -1126,6 +1134,7 @@ def sample_img2img(
 @time_phase("denoise")
 @optimized_sampler
 @sampling_autocast
+@controlled_sampler
 @owned_style_banks
 def sample_inpaint(
     transformer,
@@ -1152,6 +1161,7 @@ def sample_inpaint(
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
     reference_guides=None,
+    control_conditions=None,
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1234,6 +1244,7 @@ def sample_inpaint(
     sp_i = -1
     for i in range(start_step, num_inference_steps):
         sp_i += 1
+        control_step(sp_i, total_style_steps)
         raise_if_cancelled()
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps

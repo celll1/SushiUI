@@ -11242,6 +11242,9 @@ async def get_controlnet_info(controlnet_path: str):
                 from core.models.iris_3b.control_artifacts import inspect_control,control_layers
                 spec = inspect_control(path, include_components=True)
                 return spec["algorithm"]=="image_qkv_input_lllite", control_layers(spec), "iris_3b", spec["dimensions"]["input_channels"], True, spec["has_text_encoder"]
+            anima_spec = controlnet_manager.get_anima_control_config(controlnet_path)
+            if anima_spec:
+                return True, anima_spec["targets"], "anima", anima_spec["cond_in_channels"], True, False
             is_lllite = controlnet_manager.is_lllite_model(controlnet_path)
             layers = controlnet_manager.get_controlnet_layers(controlnet_path) if not is_lllite or controlnet_manager.get_moss_control_config(controlnet_path) else []
             return is_lllite, layers, None, None, not is_lllite, False

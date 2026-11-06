@@ -28,9 +28,9 @@ export function imagePartitionMode(parameters: unknown, architecture?: string, d
 }
 
 export function unavailablePartitionConditions(entries: Array<{is_style_transfer?: boolean; is_reference_guide?: boolean; is_lllite?: boolean}>,
-  capabilities: {controlnet: boolean; reference_guide: boolean; style_transfer: boolean}) {
+  capabilities: {controlnet: boolean; reference_guide: boolean; style_transfer: boolean; lllite?: boolean}) {
   return [...new Set(entries.map<keyof typeof capabilities | 'lllite'>(entry => entry.is_style_transfer ? "style_transfer" : entry.is_reference_guide ? "reference_guide" : entry.is_lllite ? 'lllite' : "controlnet")
-    .filter(key => key === 'lllite' || !capabilities[key]))];
+    .filter(key => !capabilities[key]))];
 }
 
 /** Accept executed metadata only; the auto configuration is not a layout. */

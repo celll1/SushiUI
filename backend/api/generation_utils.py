@@ -73,15 +73,16 @@ def process_controlnet_configs(
             if strict_native:
                 from api.error_handlers import APIError
                 raise APIError(str(exc),status_code=422,code="iris_control_invalid") from exc
-            raise
+            from api.error_handlers import APIError
+            raise APIError(str(exc),status_code=422,code="condition_invalid") from exc
         uploaded=uploaded_images[idx] if uploaded_images else None
         if uploaded is not None and (cn_config["image_base64"] or cn_config["use_input_image"] or cn_config["is_style_transfer"]):
             from api.error_handlers import APIError
             raise APIError("ControlNet uploads cannot combine base64, input reuse or style transfer",status_code=422,code="controlnet_upload_invalid")
-        if strict_native and cn_config["use_input_image"]:
+        if cn_config["use_input_image"] and not cn_config["is_style_transfer"]:
             if cn_config["is_reference_guide"] and generation_type=="txt2img":
                 from api.error_handlers import APIError
-                raise APIError("Iris Reference Guide input reuse requires an image operation",status_code=422,code="iris_reference_invalid")
+                raise APIError("Image condition input reuse requires an image operation",status_code=422,code="iris_reference_invalid" if strict_native else "condition_input_missing")
             controlnet_images.append(dict(cn_config,image=None))
             continue
         if cn_config.get("is_style_transfer"):
@@ -89,8 +90,8 @@ def process_controlnet_configs(
                 if strict_native:
                     from api.error_handlers import APIError
                     raise APIError("Iris style requires a reference image",status_code=422,code="iris_style_invalid")
-                print(f"[ControlNet {idx}] WARNING: is_style_transfer entry has no image_base64; skipping.")
-                continue
+                from api.error_handlers import APIError
+                raise APIError("Style Transfer requires a reference image",status_code=422,code="style_image_invalid")
             try:
                 image_data = base64.b64decode(cn_config["image_base64"],validate=strict_native)
                 image = Image.open(BytesIO(image_data)).convert("RGBA" if preserve_style_alpha else "RGB")
@@ -139,7 +140,8 @@ def process_controlnet_configs(
                 if strict_native:
                     from api.error_handlers import APIError
                     raise APIError("Invalid Iris style reference image",status_code=422,code="iris_style_invalid") from e
-                print(f"[StyleTransfer {idx}] Error decoding reference image: {e}")
+                from api.error_handlers import APIError
+                raise APIError("Style Transfer reference image cannot be decoded",status_code=422,code="style_image_invalid") from e
             continue
 
         print(f"[ControlNet {idx}] model_path: {cn_config.get('model_path')}, "
@@ -168,16 +170,14 @@ def process_controlnet_configs(
                     "preprocessor_params": cn_config["preprocessor_params"],
                 })
             except Exception as e:
-                if strict_native or uploaded is not None:
-                    from api.error_handlers import APIError
-                    raise APIError(f"ControlNet image {idx} cannot be decoded",status_code=422,code="iris_control_invalid" if strict_native else "controlnet_upload_invalid") from e
-                print(f"[ControlNet {idx}] Error decoding image: {e}")
+                from api.error_handlers import APIError
+                raise APIError(f"ControlNet image {idx} cannot be decoded",status_code=422,code="iris_control_invalid" if strict_native else "controlnet_upload_invalid") from e
         else:
             if strict_native and cn_config["is_reference_guide"]:
                 from api.error_handlers import APIError
                 raise APIError("Iris Reference Guide requires a reference image",status_code=422,code="iris_reference_invalid")
-            print(f"[ControlNet {idx}] WARNING: No image_base64 provided for {generation_type}. "
-                  "ControlNet will be skipped.")
+            from api.error_handlers import APIError
+            raise APIError("Image condition requires a reference image or explicit input reuse",status_code=422,code="condition_image_missing")
 
     # Multi-reference default: AdaIN (the Q/K distribution pull toward the
     # reference) is the DOMINANT content-destroying knob when 2+ references are

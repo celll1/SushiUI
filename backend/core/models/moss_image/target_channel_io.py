@@ -18,6 +18,8 @@ class MossTargetChannelIO(TargetChannelIO):
     def initialize_from_pair(self,incoming,outgoing):
         from core.models.components.latent_adapter import SpatialAlignmentPair,backbone_width
         declaration=dict(self.declaration);declaration.pop('channel_io')
+        declaration.pop('output_prediction',None)
+        declaration.pop('output_noise_disabled',None)
         with torch.random.fork_rng(devices=[]):source=SpatialAlignmentPair(declaration)
         source.initialize_from_pair(incoming,outgoing)
         if hasattr(self,'noise_prior'):source.noise_prior.load_state_dict(self.noise_prior.state_dict())
@@ -75,8 +77,7 @@ def fuse(model,source,*,input_weight=None,output_weight=None):
     pair.calibrated.fill_(True);pair._ready=True
     previous=getattr(model,'vae_latent_bridge',None)
     if isinstance(previous,MossTargetChannelIO):
-        if previous.declaration!=pair.declaration:raise ValueError('MOSS preallocated target IO differs from calibration')
-        previous.load_state_dict(pair.state_dict(),strict=True);return previous
+        return previous.restore_calibration(pair)
     reference=model.video_embedder.weight
     model.vae_latent_bridge=pair.to(device=reference.device,dtype=reference.dtype)
     topology=getattr(model,'_residual_unet_spec',None)

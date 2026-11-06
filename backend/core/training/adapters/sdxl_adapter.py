@@ -168,7 +168,8 @@ class SDXLLoRAAdapter(BaseLoRAAdapter):
 
         # Text Encoder 1 (CLIP ViT-L): All layers
         if hasattr(self.trainer, "text_encoder") and self.trainer.text_encoder is not None:
-            for layer_idx, layer in enumerate(self.trainer.text_encoder.text_model.encoder.layers):
+            from core.transformers_clip_compat import text_layers
+            for layer_idx, layer in enumerate(text_layers(self.trainer.text_encoder)):
                 # sd-scripts compatible naming: lora_te1_text_model_encoder_layers_{N}_mlp_{fc1,fc2}
                 for leaf in ("fc1", "fc2"):
                     current = getattr(layer.mlp, leaf)
@@ -187,7 +188,8 @@ class SDXLLoRAAdapter(BaseLoRAAdapter):
 
         # Text Encoder 2 (OpenCLIP ViT-bigG): All layers
         if hasattr(self.trainer, "text_encoder_2") and self.trainer.text_encoder_2 is not None:
-            for layer_idx, layer in enumerate(self.trainer.text_encoder_2.text_model.encoder.layers):
+            from core.transformers_clip_compat import text_layers
+            for layer_idx, layer in enumerate(text_layers(self.trainer.text_encoder_2)):
                 # sd-scripts compatible naming: lora_te2_text_model_encoder_layers_{N}_mlp_{fc1,fc2}
                 for leaf in ("fc1", "fc2"):
                     current = getattr(layer.mlp, leaf)

@@ -137,7 +137,8 @@ class SD15LoRAAdapter(BaseLoRAAdapter):
             return 0
 
         # Text Encoder 1: All layers
-        for layer_idx, layer in enumerate(text_encoder.text_model.encoder.layers):
+        from core.transformers_clip_compat import text_layers
+        for layer_idx, layer in enumerate(text_layers(text_encoder)):
             # sd-scripts compatible naming: lora_te1_text_model_encoder_layers_{N}_mlp_{fc1,fc2}
             for leaf in ("fc1", "fc2"):
                 current = getattr(layer.mlp, leaf)

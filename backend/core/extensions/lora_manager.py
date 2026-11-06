@@ -1285,6 +1285,9 @@ class LoRAManager:
         """
         from api.error_handlers import with_error_code
 
+        from core.transformers_clip_compat import install_lora_compat
+        install_lora_compat()
+
         print(f"[LoRAManager] load_loras called with {len(lora_configs) if lora_configs else 0} configs")
         print(f"[LoRAManager] lora_configs: {lora_configs}")
 

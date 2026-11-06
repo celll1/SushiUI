@@ -130,7 +130,8 @@ def test_sd15_wrapped_forward_is_base_plus_scaled_branch(tmp_path):
         modules = dict(model.named_modules())
         for target in sorted(peft_wrapped_paths(model)):
             wrapper = modules[target]
-            stem = prefix + target.replace(".", "_")
+            checkpoint_target='text_model.'+target if prefix=='lora_te1_' and target.startswith('encoder.') else target
+            stem = prefix + checkpoint_target.replace(".", "_")
             x = torch.randn(3, wrapper.base_layer.in_features)
             base = wrapper.base_layer(x)
             expected = base + lora_delta(saved[f"{stem}.lora_down.weight"],

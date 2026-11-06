@@ -38898,6 +38898,15 @@ components:
             strength/window/spatial gate and exposes GLOBAL layer weight. Anima requires full_finetune, partition training
             and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved
             with the full checkpoint and used in generation.
+        anima_partition_position_enabled:
+          type: boolean
+          default: false
+          example: true
+          description: Opt-in Anima Full partition training addition of direct absolute-coordinate conditioning alongside
+            global summaries. Requires train_unet, partition training and global summaries. A zero-initialized 18-to-D
+            Fourier-coordinate projection preserves the initial prediction and existing parameter names; only the added
+            tensor starts with fresh optimizer state. Saved artifacts restore the branch automatically in partitioned
+            generation and continuation. False does not remove a branch already declared by the checkpoint.
         dit_partition_global_rank:
           type: integer
           minimum: 1

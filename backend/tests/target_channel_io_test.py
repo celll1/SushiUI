@@ -257,7 +257,8 @@ def test_saved_common_parent_conversion_refuses_before_mutation():
     for key,value in model.state_dict().items():assert torch.equal(value,before[key]),key
 
 
-def test_folded_global_adapter_and_saved_model(tmp_path):
+@pytest.mark.parametrize('position', [False, True])
+def test_folded_global_adapter_and_saved_model(tmp_path, position):
     import json
     from safetensors.torch import save_file
     from core.models.anima.partition_global import AnimaPartitionGlobalAdapter,metadata
@@ -268,6 +269,9 @@ def test_folded_global_adapter_and_saved_model(tmp_path):
     model,_,_=make_model(3,7,True)
     model.anima_partition_global_adapter=AnimaPartitionGlobalAdapter(10,64,rank=4,summary_tokens=2)
     with torch.no_grad():model.anima_partition_global_adapter.out.weight.normal_(0,.02)
+    if position:
+        model.anima_partition_global_adapter.enable_position()
+        with torch.no_grad():model.anima_partition_global_adapter.position.weight.normal_(0,.02)
     target=deepcopy(model);fuse(target,target.vae_latent_bridge)
     x=torch.randn(1,7,1,8,12);sigma=torch.tensor([.3]);context=torch.randn(1,5,32);mask=torch.zeros(1,1,8,12)
     box=PartitionBox(0,0,4,6)

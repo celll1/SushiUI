@@ -1,0 +1,61 @@
+# Anima direct position conditioning — 2026-11-06
+
+The owner requested an architecture improvement that can continue from the
+existing partition-trained model. The identified gap is that local self-attention
+RoPE preserves relative geometry while a common coordinate offset cancels from
+QK scores. Absolute coordinates previously reached the image stream only through
+global-summary attention. Similar summaries can therefore weaken the spatial
+signal, especially at the initial noisy state.
+
+## Implemented boundary
+
+An opt-in direct coordinate projection runs beside the existing global adapter.
+It adds global normalized xy and four fixed sine/cosine frequency pairs per axis
+through a zero-initialized `18 -> D` Linear. It reads no image content and does
+not depend on summary diversity, text or noise level. Local input boxes use
+full-canvas coordinates, including halo. Identical global patches receive the
+same features across different region plans.
+
+The first forward after attachment retains the legacy prediction. Existing
+parameter identities, names, shapes and values are retained. Named optimizer
+restoration matches every existing tensor and marks only the new projection
+fresh. New saves declare schema 3 and restore the branch in partitioned
+generation. A declared but absent or nonfinite position weight fails loading.
+Legacy schema 1/2 artifacts retain their old behavior without opting in.
+
+The training option is `anima_partition_position_enabled`, false by default.
+API/YAML preflight requires Anima Full fine-tuning, `train_unet`, region training
+and global summaries. The training editor exposes the option and states that
+saved architecture survives clearing the request flag. Generation needs no
+request flag because the checkpoint owns the architecture. No running production
+configuration or process was changed during implementation.
+
+At D2048 the new tensor has 36,864 elements, or 144 KiB of FP32 weights. Local
+features and projection results add runtime work and allocations; CUDA speed and
+memory improvements are not claimed. This change does not establish image-quality
+recovery or introduce semantic layout assignment between regions.
+
+## Verification
+
+Verification uses synthetic CPU inputs and tiny checkpoints, with CUDA
+initialization stubbed. The tests cover legacy zero-start equivalence, parameter
+identity and RNG preservation, FP32/BF16/FP16 and CPU BF16 autocast, position
+distinction with collapsed summaries, independence from noise content, overlap
+consistency, nonzero new-weight gradients and strict metadata restoration.
+The final combined CPU regression suite passed 1,111 cases, including the
+position and [condition-composition checks](IMAGE_CONDITION_COMPOSITION_20261106.md).
+
+The continuation test loads a legacy checkpoint, adds the branch, restores
+AdamW moments by name with deliberately reordered live parameters, checks every
+old state tensor exactly, and executes an update with only the added tensor
+starting at optimizer age one. Combined U-Net partition backward, full checkpoint
+writing, native-IO conversion and target-channel folding are also exercised.
+
+Frontend checks use an isolated working copy and the existing dependencies.
+Type-checking and the production build passed. The initial sandbox attempt could
+not create its dependency junction; the same command passed with execution
+permission. Browser interaction and production CUDA generation were not run.
+
+Private command logs, small synthetic checkpoint round trips and isolated build
+outputs remain in the registered ignored probe directory. Per-item images,
+captions, tags and production paths are excluded from this report.

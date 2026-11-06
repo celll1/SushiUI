@@ -19,6 +19,9 @@ def config_value(config, name):
 
 
 def validate_training_options(config, *, method=None):
+    if config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"]):
+        if not config.get("dit_partition_global_adapter_enabled", TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"]):
+            raise ValueError("Anima partition position conditioning requires global summaries")
     if config.get("blocks_to_swap", TRAINING_DEFAULTS["blocks_to_swap"]):
         if not config.get("gradient_checkpointing", TRAINING_DEFAULTS["gradient_checkpointing"]):
             raise ValueError("Anima Block Swap requires gradient checkpointing")

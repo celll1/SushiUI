@@ -532,6 +532,8 @@ def _build_train_section(
 
     from core.rewiring.training import validate_training_rewiring
     mode, topology = validate_training_rewiring(p, arch)
+    if p.get("anima_partition_position_enabled", _TD["anima_partition_position_enabled"]) and arch != "anima":
+        raise ValueError("Anima partition position conditioning requires the Anima architecture")
     if arch == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(p, method=p.get("training_method"))
@@ -630,6 +632,8 @@ def _build_train_section(
         train[key] = p.get(key, _TD[key])
     train["anima_fuse_pointwise"] = p.get("anima_fuse_pointwise", _TD["anima_fuse_pointwise"])
     train["anima_fusion_mode"] = p.get("anima_fusion_mode", _TD["anima_fusion_mode"])
+    train["anima_partition_position_enabled"] = p.get(
+        "anima_partition_position_enabled", _TD["anima_partition_position_enabled"])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)

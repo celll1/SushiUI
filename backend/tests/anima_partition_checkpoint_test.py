@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
+import pytest
 from safetensors import safe_open
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -15,7 +16,8 @@ torch._C._cuda_init = lambda *a, **k: None
 torch.set_num_threads(1)
 
 
-def test_full_writer_and_real_loader_preserve_combined_partition_predictions(tmp_path):
+@pytest.mark.parametrize('position', [False, True])
+def test_full_writer_and_real_loader_preserve_combined_partition_predictions(tmp_path, position):
     from core.models.anima.anima_models import Anima
     from core.models.anima.anima_loader import load_anima_dit
     from core.models.anima.partition_global import configure_training, METADATA_KEY, APPLICATION_METADATA_KEY
@@ -46,6 +48,8 @@ def test_full_writer_and_real_loader_preserve_combined_partition_predictions(tmp
         dit_partition_fixed_count=4, dit_partition_global_adapter_enabled=True,
         dit_partition_global_rank=4, dit_partition_global_tokens=2)
     adapter = configure_training(model, config)
+    if position:
+        adapter.enable_position()
     with torch.no_grad():
         adapter.out.weight.normal_(0, .02)
     owner = SimpleNamespace(transformer=model, config=config, vae=None, bundle_vae=False,

@@ -1775,6 +1775,9 @@ def _prepare_training_process_config(
             adapter_algorithm=network_config.get('adapter_algorithm',TRAINING_DEFAULTS['adapter_algorithm']),
             adapter_config=network_config.get('adapter_config',TRAINING_DEFAULTS['adapter_config']),
             weight_decompose=network_config.get('weight_decompose',TRAINING_DEFAULTS['weight_decompose'])),method=network_type)
+    if (train_config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"])
+            and ModelLoader.detect_model_type(base_model_path) != "anima"):
+        raise ValueError("Anima partition position conditioning requires the Anima architecture")
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)

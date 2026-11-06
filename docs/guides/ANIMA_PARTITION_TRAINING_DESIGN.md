@@ -26,6 +26,50 @@ diagnostic, and the matched generation comparison still needed to isolate causes
 
 ## Generation auto mode and preview boundaries
 
+### Optional direct absolute-coordinate conditioning
+
+`anima_partition_position_enabled` defaults to false in the training defaults.
+Enable it for Anima Full fine-tuning with region training, global summaries and
+DiT training to add a direct coordinate branch to the existing summary module.
+Legacy checkpoints remain unchanged unless this option is enabled. Once the
+branch is saved, loading restores it automatically; clearing the training option
+does not remove learned checkpoint architecture. Other architectures and LoRA
+cannot request this addition.
+
+For every local patch, the branch constructs full-canvas normalized `(y,x)` in
+FP32 and appends sine/cosine features at frequencies `pi * [1,2,4,8]` for both
+axes. Its 18 features pass through a bias-free `18 -> D` projection and are
+added alongside the global-summary residual before the first DiT block. Position
+features bypass summary attention and contain no noisy latent values. They are
+computed only for the halo-expanded input box and once per shared batch geometry;
+overlapping boxes receive identical features at the same full-canvas patch.
+There is no tile-local coordinate reset, region-number embedding or per-tile
+bounding-box conditioning. Coarse U-Net blocks inherit the corrected fine stream.
+
+The projection starts at zero without consuming initialization RNG. Attaching it
+preserves all existing parameter objects/names, including the original five
+global-summary tensors. Zero-start forwards match the legacy path; only the new
+`anima_partition_global_adapter.position.weight` tensor needs fresh optimizer
+state. Named restoration retains the old moments. With D2048 this adds 36,864
+parameters (144 KiB at FP32), for 181,632 total summary/position parameters.
+Runtime adds local Fourier features, one shared coordinate projection and a
+broadcast addition; physical CUDA timing and peak memory have not been measured.
+
+The global-adapter declaration uses schema version 3 with
+`position_encoding: absolute_fourier_v1`. Schemas 1 and 2 remain loadable and
+retain their original tensor vocabulary. A declared position branch with a
+missing/nonfinite weight is rejected rather than silently initialized. Full-frame
+forwards still bypass the partition-only module. Both native-IO conversion and
+target-channel folding retain learned position weights.
+
+This supplies a learnable position signal independently of summary diversity.
+It does not create a text-conditioned global layout planner or force a single
+subject across tiles. Zero initialization intentionally requires subsequent
+learning before the new branch can affect predictions. CPU compatibility and
+gradient evidence are recorded in the
+[direct-position audit](../audits/ANIMA_PARTITION_POSITION_20261106.md); production
+adoption, CUDA performance and visual quality remain separate acceptance gates.
+
 `anima_partition.mode=auto` is inherited by loop generation and resolved from
 each step's actual latent canvas. At or below `max_target_tokens` the native
 full-canvas forward is used; above it, halo-expanded, topology-aligned inputs

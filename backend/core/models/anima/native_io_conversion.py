@@ -55,9 +55,12 @@ def convert(model):
     replacement = None
     if adapter is not None:
         replacement = AnimaPartitionGlobalAdapter(channels, adapter.hidden_dim, rank=adapter.rank,
-            summary_tokens=adapter.summary_tokens, dtype=adapter.key.weight.dtype).to(adapter.key.weight.device)
+            summary_tokens=adapter.summary_tokens, dtype=adapter.key.weight.dtype,
+            position_encoding=adapter.metadata().get('position_encoding')).to(adapter.key.weight.device)
         replacement.out.weight.copy_(adapter.out.weight)
         replacement.summary_queries.copy_(adapter.summary_queries)
+        if adapter.position is not None:
+            replacement.position.weight.copy_(adapter.position.weight)
         for key in ('key', 'value', 'query'):
             old = getattr(adapter, key).weight
             weight = torch.einsum('rcp,cn->rnp', old[:, :-2].double().reshape(adapter.rank, width, 4), a[:, :, 1, 1])

@@ -36,9 +36,12 @@ def fuse_global(adapter, source):
     from core.models.anima.partition_global import AnimaPartitionGlobalAdapter
     c, width = source.declaration['new_channels'], adapter.latent_channels
     result = AnimaPartitionGlobalAdapter(c, adapter.hidden_dim, rank=adapter.rank,
-        summary_tokens=adapter.summary_tokens, dtype=adapter.key.weight.dtype, channel_io=POLICY)
+        summary_tokens=adapter.summary_tokens, dtype=adapter.key.weight.dtype, channel_io=POLICY,
+        position_encoding=adapter.metadata().get('position_encoding'))
     result.summary_queries.copy_(adapter.summary_queries)
     result.out.weight.copy_(adapter.out.weight)
+    if adapter.position is not None:
+        result.position.weight.copy_(adapter.position.weight)
     a = source.input.projection.weight.detach().double().cpu()
     bias = source.input.projection.bias.detach().double().cpu()
     delta = torch.zeros_like(a)

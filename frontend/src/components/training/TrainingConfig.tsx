@@ -2619,6 +2619,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
+    if (params.anima_partition_position_enabled && (!isAnimaModel(baseModelPath)
+        || trainingMethod !== "full_finetune" || !params.dit_partition_global_adapter_enabled
+        || !params.dit_partition_training_enabled || !trainUnet)) {
+      setError("Anima absolute-coordinate conditioning requires Full fine-tuning, global summaries, region training and DiT training.");
+      return;
+    }
     if ((isMingImageModel || isAnimaModel(baseModelPath)) && params.dit_partition_global_adapter_enabled &&
         (!params.dit_partition_training_enabled || !trainUnet)) {
       setError("Global summaries require tiled training and DiT training. Enable both or disable global summaries.");
@@ -7989,6 +7995,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       />
                       Train low-rank full-canvas summary adapter
                     </label>
+                    {isAnimaModel(baseModelPath) && <div className="col-span-2 space-y-1">
+                      <label className="flex items-center gap-2 text-xs text-gray-300">
+                        <input type="checkbox"
+                          checked={Boolean(params.anima_partition_position_enabled ?? DEFAULT_PARAMS.anima_partition_position_enabled)}
+                          onChange={(e) => updateParam("anima_partition_position_enabled", e.target.checked)} />
+                        Add direct absolute-coordinate conditioning
+                      </label>
+                      <p className="text-xs text-gray-500">
+                        Full fine-tuning with global summaries only. Adds a zero-initialized position branch alongside summaries;
+                        existing weights and optimizer moments continue. Once saved, the branch restores automatically in partitioned generation and training.
+                        Unchecking does not remove a branch already saved in the checkpoint.
+                      </p>
+                    </div>}
                     {params.dit_partition_global_adapter_enabled && (
                       <>
                         <div>

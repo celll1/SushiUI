@@ -3084,6 +3084,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "dit_partition_seed": 0,
     "dit_partition_profile": False,
     "dit_partition_global_adapter_enabled": False,
+    "anima_partition_position_enabled": False,
     "dit_partition_global_rank": 64,
     "dit_partition_global_tokens": 16,
     # Qwen-Image 2.1 complete-coverage target partitioning. The first release

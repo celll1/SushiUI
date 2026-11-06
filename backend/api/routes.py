@@ -16439,6 +16439,10 @@ class TrainingRunCreateRequest(BaseModel):
     dit_partition_seed: int = TRAINING_DEFAULTS["dit_partition_seed"]
     dit_partition_profile: bool = TRAINING_DEFAULTS["dit_partition_profile"]
     dit_partition_global_adapter_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"], description="Enable the architecture adapter's full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris trainable summaries require Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. Iris Control reuses existing saved summaries frozen with matching rank/tokens, with or without region training; it cannot introduce new summaries. LoRA on a saved Iris global-summary Full base freezes the original summaries and trains an additive summary payload; generation and resume require matching base summary weight identity. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.")
+    anima_partition_position_enabled: bool = Field(
+        default=TRAINING_DEFAULTS["anima_partition_position_enabled"],
+        description="Add zero-initialized direct absolute-coordinate conditioning to Anima Full partition training with global summaries. Saved branches restore automatically; false does not remove checkpoint architecture.",
+    )
     dit_partition_global_rank: int = Field(
         default=TRAINING_DEFAULTS["dit_partition_global_rank"], ge=1, le=512
     )

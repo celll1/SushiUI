@@ -7714,6 +7714,7 @@ export interface TrainingRunCreateRequest {
   dit_partition_seed?: number;
   dit_partition_profile?: boolean;
   dit_partition_global_adapter_enabled?: boolean;
+  anima_partition_position_enabled?: boolean;
   dit_partition_global_rank?: number;
   dit_partition_global_tokens?: number;
   qwen_partition_training_enabled?: boolean;

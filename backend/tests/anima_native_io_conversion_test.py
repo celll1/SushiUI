@@ -43,18 +43,25 @@ def test_wrong_diffusion_channels_are_refused():
         model(torch.randn(1, 6, 1, 8, 12), torch.tensor([.25]), torch.randn(1, 5, 32))
 
 
-def test_global_adapter_remains_native_and_keeps_shared_values():
+@pytest.mark.parametrize('position', [False, True])
+def test_global_adapter_remains_native_and_keeps_shared_values(position):
     from core.models.anima.partition_global import install
     model = source()
     install(model, dict(schema_version=1, algorithm='anima_partition_global', latent_channels=10,
         hidden_dim=64, rank=8, summary_tokens=3, target_patch_size=2, coordinate_axes=['height', 'width']))
     with torch.no_grad():model.anima_partition_global_adapter.out.weight.normal_()
+    if position:
+        model.anima_partition_global_adapter.enable_position()
+        with torch.no_grad():model.anima_partition_global_adapter.position.weight.normal_()
+        saved_position = model.anima_partition_global_adapter.position.weight.detach().clone()
     saved = model.anima_partition_global_adapter.out.weight.detach().clone()
     convert(model)
     a = model.anima_partition_global_adapter
     assert a.latent_channels == 7 and a.channel_io is None
     assert not hasattr(a, 'input_noise')
     assert torch.equal(a.out.weight, saved)
+    if position:
+        assert torch.equal(a.position.weight, saved_position)
     assert a(torch.randn(1, 7, 1, 8, 12)).shape == (1, 1, 4, 6, 64)
 
 

@@ -8,10 +8,25 @@ from core.training.partition import PartitionBox
 NAME = "anima_partition_global_adapter"
 METADATA_KEY = "sushi.anima.partition_global"
 APPLICATION_METADATA_KEY = "sushi.anima.partition_global_application"
+POSITION_ENCODING = "absolute_fourier_v1"
+
+
+def position_features(height, width, box, *, device):
+    """Full-canvas coordinates; overlapping tiles receive identical features."""
+    y = torch.arange(box.top, box.bottom, device=device, dtype=torch.float32)
+    x = torch.arange(box.left, box.right, device=device, dtype=torch.float32)
+    y = y * (2 / (height - 1)) - 1 if height > 1 else y - 1
+    x = x * (2 / (width - 1)) - 1 if width > 1 else x - 1
+    yy, xx = torch.meshgrid(y, x, indexing="ij")
+    coordinates = torch.stack((yy, xx), dim=-1)
+    frequencies = coordinates.new_tensor((1, 2, 4, 8)) * torch.pi
+    angles = coordinates.unsqueeze(-1) * frequencies
+    return torch.cat((coordinates, angles.sin().flatten(-2), angles.cos().flatten(-2)), dim=-1)
 
 
 class AnimaPartitionGlobalAdapter(nn.Module):
-    def __init__(self, latent_channels, hidden_dim, *, rank, summary_tokens, dtype=torch.float32, channel_io=None):
+    def __init__(self, latent_channels, hidden_dim, *, rank, summary_tokens, dtype=torch.float32, channel_io=None,
+                 position_encoding=None):
         super().__init__()
         if any(type(value) is not int or value < 1
                for value in (latent_channels, hidden_dim, rank, summary_tokens)):
@@ -34,6 +49,16 @@ class AnimaPartitionGlobalAdapter(nn.Module):
         self.summary_queries = nn.Parameter(torch.randn(summary_tokens, rank, dtype=dtype) / rank**.5)
         self.out = nn.Linear(rank, hidden_dim, bias=False, dtype=dtype)
         nn.init.zeros_(self.out.weight)
+        self.position = None
+        if position_encoding is not None:
+            if position_encoding != POSITION_ENCODING:
+                raise ValueError("Unknown Anima absolute position encoding")
+            self.enable_position()
+
+    def enable_position(self):
+        if self.position is None:
+            self.position = nn.Linear(18, self.hidden_dim, bias=False, device="meta")
+            self.position.weight = nn.Parameter(self.out.weight.new_zeros(self.hidden_dim, 18))
 
     def _features(self, latents):
         if latents.ndim != 5 or latents.shape[1] != self.latent_channels or latents.shape[2] != 1:
@@ -81,7 +106,13 @@ class AnimaPartitionGlobalAdapter(nn.Module):
             values = values+corrections[1].flatten(1,2).to(values)
             queries = queries+corrections[2][:,box.top:box.bottom,box.left:box.right].flatten(1,2).to(queries)
         result = self.out(global_summary_attention(self.summary_queries, keys, values, queries))
-        return result.reshape(batch, 1, box.height, box.width, self.hidden_dim)
+        result = result.reshape(batch, 1, box.height, box.width, self.hidden_dim)
+        if self.position is not None:
+            features = position_features(height, width, box, device=latents.device)
+            if not torch.is_autocast_enabled(features.device.type):
+                features = features.to(self.position.weight.dtype)
+            result = result + self.position(features)[None, None].to(result)
+        return result
 
     def metadata(self):
         result = dict(schema_version=1, algorithm="anima_partition_global", latent_channels=self.latent_channels,
@@ -89,6 +120,8 @@ class AnimaPartitionGlobalAdapter(nn.Module):
                     target_patch_size=2, coordinate_axes=["height", "width"])
         if self.channel_io is not None:
             result.update(schema_version=2, channel_io=self.channel_io)
+        if self.position is not None:
+            result.update(schema_version=3, position_encoding=POSITION_ENCODING)
         return result
 
 
@@ -99,7 +132,8 @@ def install(model, declaration, *, dtype=None):
         raise ValueError("Anima global adapter declaration must be an object")
     adapter = AnimaPartitionGlobalAdapter(model.in_channels, model.model_channels,
         rank=declaration.get("rank"), summary_tokens=declaration.get("summary_tokens"),
-        dtype=dtype or next(model.parameters()).dtype, channel_io=declaration.get('channel_io'))
+        dtype=dtype or next(model.parameters()).dtype, channel_io=declaration.get('channel_io'),
+        position_encoding=declaration.get('position_encoding'))
     if declaration != adapter.metadata():
         raise ValueError("Anima global adapter declaration conflicts with native model geometry")
     if model.patch_spatial != 2 or model.patch_temporal != 1:
@@ -136,8 +170,13 @@ def configure_training(model, config):
     if existing is not None:
         if (existing.rank, existing.summary_tokens) != (rank, tokens):
             raise ValueError("Changing a restored Anima global adapter requires a fresh base")
+        if config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"]):
+            existing.enable_position()
         return existing
     declaration = dict(schema_version=1, algorithm="anima_partition_global", latent_channels=model.in_channels,
         hidden_dim=model.model_channels, rank=rank, summary_tokens=tokens,
         target_patch_size=2, coordinate_axes=["height", "width"])
-    return install(model, declaration)
+    adapter = install(model, declaration)
+    if config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"]):
+        adapter.enable_position()
+    return adapter

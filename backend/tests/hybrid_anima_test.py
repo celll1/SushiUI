@@ -160,13 +160,16 @@ def test_initialization_lineage_survives_native_reload_and_fine_tuning(native, t
         assert model._hybrid_initialization == value
 
 
-def test_native_partition_and_global_adapter_backward(native):
+@pytest.mark.parametrize('position', [False, True])
+def test_native_partition_and_global_adapter_backward(native, position):
     from core.models.anima.partition_training import training_plan, backward_regions
     from core.models.anima.partition_global import install
     model, graph = native
     model._preprocess_text_embeds = lambda context, *args: context
     install(model, dict(schema_version=1, algorithm="anima_partition_global", latent_channels=4,
         hidden_dim=24, rank=6, summary_tokens=4, target_patch_size=2, coordinate_axes=["height", "width"]), dtype=torch.float32)
+    if position:
+        model.anima_partition_global_adapter.enable_position()
     model.train().requires_grad_(True)
     clean, noise = torch.randn(1, 4, 16, 24), torch.randn(1, 4, 16, 24)
     sigma, text = torch.tensor([0.5]), torch.ones(1, 3, 12)
@@ -201,3 +204,5 @@ def test_native_partition_and_global_adapter_backward(native):
             torch.testing.assert_close(parameter.grad, expected[name], rtol=1e-4, atol=1e-6)
     assert model.rewiring_modules.local["exit"].expand.weight.grad.abs().sum() > 0
     assert model.anima_partition_global_adapter.out.weight.grad.abs().sum() > 0
+    if position:
+        assert model.anima_partition_global_adapter.position.weight.grad.abs().sum() > 0

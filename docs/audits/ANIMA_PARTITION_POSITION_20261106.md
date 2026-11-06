@@ -59,3 +59,38 @@ permission. Browser interaction and production CUDA generation were not run.
 Private command logs, small synthetic checkpoint round trips and isolated build
 outputs remain in the registered ignored probe directory. Per-item images,
 captions, tags and production paths are excluded from this report.
+
+## Production activation attempt
+
+The owner subsequently authorized a normal stop, activation and production
+resume. Training saved normally at step 274322. The only saved YAML change was
+`anima_partition_position_enabled: true`; all other settings were preserved.
+The restarted trainer restored all 942 existing named optimizer states and
+marked only the added position weight fresh, with its configured 200-update
+warmup. Existing parameter learning rates retained their configured values.
+
+The attempt failed before the first backward: the saved concept-exposure
+priority decision did not match the rebuilt plan. The strict admission check
+was retained. This is not evidence of a position-gradient or CUDA failure, and
+production updates and saved position moments have not yet passed acceptance.
+
+The initialization exception also exposed a shared save defect: emergency save
+overwrote the same-step checkpoint's training-state sidecar before the batch
+plan was admitted, replacing its completed cursor and plan with incomplete
+initialization state. No training update occurred, but the latest exact batch
+order could not be recovered from the retained evidence. A complete copy of
+that sidecar had not been made before the activation attempt. Training remains
+stopped pending recovery or an owner-approved new dataset epoch, preserving
+weights, optimizer moments and exposure history.
+
+The shared interrupt and exception handlers now preserve the selected source
+bundle when no backward has completed after resume. Partial-update quarantine
+keeps precedence. Tests execute both actual handlers against a synthetic
+on-disk bundle and assert that its files remain unchanged. The focused
+checkpoint, priority and admission suite passes 50 CPU cases; compile and real
+import checks leave CUDA uninitialized. A broader legacy suite has 15 failures
+that also reproduce against the unmodified pre-fix source, including outdated
+architecture census and recovery harness assumptions; it is not reported as
+passing. Future activation probes must retain
+the complete state sidecar before dispatching resume, alongside configuration
+and named-optimizer evidence.

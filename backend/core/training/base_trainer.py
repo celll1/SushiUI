@@ -13395,6 +13395,16 @@ class BaseTrainer(ABC):
         print(f"{self.log_prefix} [FAILED] Ming runtime is not restored; no checkpoint/state/optimizer save attempted")
         return True
 
+    def _preserve_untrained_resume_checkpoint(self) -> bool:
+        """An admission failure must not replace its source with an empty cursor."""
+        source = getattr(self, "_resume_checkpoint_label", None)
+        if (not source or str(source).lower() == "latest"
+                or getattr(self, "_backwards_completed", None) != 0):
+            return False
+        print(f"{self.log_prefix} [Resume] No backward completed after resume; "
+              "preserving the source checkpoint, optimizer and training state")
+        return True
+
     def _refuse_save_after_partial_step(self, when: str, global_step: int, epoch: int) -> bool:
         """True (having said why) if the ORDINARY save path must not run.
 
@@ -22742,6 +22752,9 @@ class BaseTrainer(ABC):
             if self._refuse_save_after_partial_step("The interrupt landed", global_step, epoch):
                 self.writer.close()
                 raise
+            if self._preserve_untrained_resume_checkpoint():
+                self.writer.close()
+                raise
             print(f"{self.log_prefix} Saving checkpoint at step {global_step}, epoch {epoch}...")
 
             interrupt_cursor = self._epoch_batch_position(batch_idx)
@@ -22853,6 +22866,10 @@ class BaseTrainer(ABC):
                 raise
 
             if self._refuse_save_before_ming_runtime_restore():
+                self.writer.close()
+                raise
+
+            if self._preserve_untrained_resume_checkpoint():
                 self.writer.close()
                 raise
 

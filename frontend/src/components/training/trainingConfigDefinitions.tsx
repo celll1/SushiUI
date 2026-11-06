@@ -354,6 +354,7 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   dit_partition_seed: 0,
   dit_partition_profile: false,
   dit_partition_global_adapter_enabled: false,
+  anima_partition_position_enabled: false,
   dit_partition_global_rank: 64,
   dit_partition_global_tokens: 16,
   qwen_full_kv_query_chunk_tokens: 0,

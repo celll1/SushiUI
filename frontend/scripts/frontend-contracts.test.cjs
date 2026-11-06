@@ -1754,6 +1754,14 @@ test('Enhanced concept recipe survives presets and request pass-through as one n
   assert.deepEqual(params.passThroughParams(restored).concept_batch_order,recipe);
 });
 
+test('Anima partition position flag reaches the request and survives restore', () => {
+  const params=load('components/training/trainingParams.ts');
+  const defaults=load('components/training/trainingConfigDefinitions.tsx');
+  assert.equal(defaults.DEFAULT_PARAMS.anima_partition_position_enabled,false);
+  assert.equal(params.passThroughParams({anima_partition_position_enabled:true}).anima_partition_position_enabled,true);
+  assert.equal(params.presetConfigToParams({anima_partition_position_enabled:true}).anima_partition_position_enabled,true);
+});
+
 
 test('dictionary paging cancels obsolete queries and ignores inverse-order replies', async () => {
   const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');

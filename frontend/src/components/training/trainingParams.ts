@@ -126,7 +126,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "dit_partition_fixed_count", "dit_partition_halo_tokens",
   "dit_partition_split_ratio_min", "dit_partition_split_ratio_max",
   "dit_partition_seed", "dit_partition_profile",
-  "dit_partition_global_adapter_enabled", "dit_partition_global_rank",
+  "dit_partition_global_adapter_enabled", "anima_partition_position_enabled", "dit_partition_global_rank",
   "dit_partition_global_tokens",
   "qwen_full_kv_query_chunk_tokens", "qwen_convrot_training_forward",
   "qwen_convrot_backward_cache_blocks", "qwen_convrot_backward_prefetch_depth",

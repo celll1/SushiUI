@@ -2593,3 +2593,27 @@ centrally to3.0. YAML uses `sample.anima_timestep_shift`; the live sample-config
 API accepts the same YAML key and revision guard, and on-demand sampling uses
 the adopted value. See [contract](../../../docs/guides/ANIMA_SAMPLING_SHIFT.md).
 Training noise distribution and optimizer epsilon are independent.
+
+## Resume-state preservation and explicit epoch recovery
+
+The shared trainer snapshots the complete state sidecar before restoring it and
+before replacing an existing same-step sidecar. Content-addressed snapshots live
+in `.resume_state_history` beside the source; identical bytes reuse one verified
+file. Snapshot creation uses an atomic rename and fsync, and a write or checksum
+failure refuses restoration/replacement. Model and optimizer weights are not
+duplicated. These operations run at resume/save boundaries, outside the iteration
+path. History remains protected until its recovery dependencies are reviewed.
+The no-backward resume guard separately prevents interrupt/emergency handlers
+from replacing a source bundle with unadmitted initialization state.
+
+An operator may prepare an explicitly approved `data_epoch_restart` state-sidecar
+receipt after loss of epoch-order metadata. This is not a REST request parameter
+or an automatic fallback. Version 1 records `mode=new_data_epoch`, `from_step`,
+`stop_step`, `seed` and a canonical SHA-256 `source_digest` over the entire state
+excluding the request. The shared loader validates it before consuming it once.
+Recovery keeps weights, optimizer/scheduler positions and exposure history while
+rebuilding the data epoch from batch zero. Future saves carry an informational
+`data_epoch_restart_receipt`, without rearming recovery. Admission requires the
+existing policy, GAS/MNT one, and no pending gradients, ledger, packed/crop plan
+or pending architecture runtime. An explicit configured stop target must match.
+Unsupported cases fail; their ordinary strict admission remains unchanged.

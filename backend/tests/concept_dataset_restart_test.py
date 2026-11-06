@@ -49,7 +49,7 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                 batches_per_epoch=17683 if changed else 24, actual_total_steps=88415,
                 start_epoch=4, resume_batch_idx=24, lr_scheduler_type="constant",
                 total_steps=None, num_epochs=5, steps_per_epoch=17683,
-                resolve_concept_resume_seed=resolve_concept_resume_seed)
+                resolve_concept_resume_seed=resolve_concept_resume_seed, gradient_accumulation_steps=1)
 
 
 @pytest.mark.parametrize("concept", [False, True])

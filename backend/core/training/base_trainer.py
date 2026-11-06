@@ -5574,6 +5574,9 @@ class BaseTrainer(ABC):
             ) else None,
         }
 
+        recovery_receipt = getattr(self, "_data_epoch_restart_receipt", None)
+        if recovery_receipt is not None:
+            state["data_epoch_restart_receipt"] = recovery_receipt
         if getattr(self, "_concept_multiplier_active", False):
             from core.training.occurrence_checkpoint import save_pending
             state["occurrence_gradients"] = save_pending(self, all_optimizers(self), step)
@@ -5606,6 +5609,9 @@ class BaseTrainer(ABC):
                 dict(version=1,cpu=outer_rng['cpu'].tolist(),
                      cuda=outer_rng['cuda'].tolist() if outer_rng['cuda'] is not None else None)
                 if outer_rng is not None else capture(self.device))
+        from core.training.resume_state import snapshot_state
+        if state_file.exists():
+            snapshot_state(state_file, state_file.read_bytes())
         temporary_state = state_file.with_suffix(".json.tmp")
         with open(temporary_state, 'w') as f:
             json.dump(state_serializable, f, indent=2)
@@ -5678,8 +5684,13 @@ class BaseTrainer(ABC):
             self._resume_lr_trigger_signals = None
             return None
 
-        with open(state_file, 'r') as f:
-            state = json.load(f)
+        from core.training.resume_state import snapshot_state, validate_restart
+        raw_state = state_file.read_bytes()
+        state = json.loads(raw_state)
+        snapshot = snapshot_state(state_file, raw_state)
+        print(f"{self.log_prefix} Resume state snapshot verified: {snapshot.name}")
+        self._pending_data_epoch_restart = validate_restart(state)
+        self._data_epoch_restart_receipt = state.get("data_epoch_restart_receipt")
         from core.training.anima_experiments import restore as restore_anima_experiments
         restore_anima_experiments(self, state, state_file.with_name(
             state_file.name.replace('_state.json', '.safetensors')))
@@ -17974,6 +17985,23 @@ class BaseTrainer(ABC):
             if concept_config or priority_training else None
         )
         self._resume_structure_changed = False
+        from core.training.resume_state import consume_restart
+        _data_epoch_restart = consume_restart(self, resume_training_state,
+            policy=resume_dataset_change_policy, gas=gradient_accumulation_steps,
+            multi_noise_timesteps=multi_noise_timesteps, concept=concept_config,
+            stop_step=actual_total_steps if total_steps is not None else None)
+        if _data_epoch_restart is not None:
+            start_epoch = resume_batch_idx = 0
+            if concept_config and concept_config.occurrences:
+                _preview_counts = _preview_concept_counts(self._concept_order_seed)
+                batches_per_epoch = _preview_counts[0]
+                self._batches_per_epoch = batches_per_epoch
+                steps_per_epoch = batches_per_epoch * multi_noise_timesteps
+            actual_total_steps = _data_epoch_restart["stop_step"]
+            self._reanchor_lr_schedule_total(actual_total_steps, global_step)
+            if update_total_steps_callback:
+                update_total_steps_callback(actual_total_steps)
+            resume_training_state = None
         _ledger_resume = resume_dataset_change_policy == "rebase_remaining"
         _concept_epoch_transition = False
         _concept_packing_transition = False
@@ -18031,7 +18059,8 @@ class BaseTrainer(ABC):
         if (resume_dataset_change_policy == "strict" and resume_from_checkpoint
                 and global_step > 0 and resume_training_state is None):
             raise ValueError("Cannot strictly resume: checkpoint has no strict resume metadata")
-        if concept_config and resume_from_checkpoint and global_step > 0 and resume_training_state is None:
+        if (concept_config and resume_from_checkpoint and global_step > 0
+                and resume_training_state is None and _data_epoch_restart is None):
             raise ValueError("Cannot resume concept batch order without matching training state")
         if resume_training_state is not None:
             if getattr(self,"is_iris_3b",False):

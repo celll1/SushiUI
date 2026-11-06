@@ -79,9 +79,9 @@ overwrote the same-step checkpoint's training-state sidecar before the batch
 plan was admitted, replacing its completed cursor and plan with incomplete
 initialization state. No training update occurred, but the latest exact batch
 order could not be recovered from the retained evidence. A complete copy of
-that sidecar had not been made before the activation attempt. Training remains
-stopped pending recovery or an owner-approved new dataset epoch, preserving
-weights, optimizer moments and exposure history.
+that sidecar had not been made before the activation attempt. The owner then
+explicitly authorized a new dataset epoch, preserving weights, optimizer moments
+and exposure history.
 
 The shared interrupt and exception handlers now preserve the selected source
 bundle when no backward has completed after resume. Partial-update quarantine
@@ -94,3 +94,26 @@ architecture census and recovery harness assumptions; it is not reported as
 passing. Future activation probes must retain
 the complete state sidecar before dispatching resume, alongside configuration
 and named-optimizer evidence.
+
+## Durable state protection and approved recovery
+
+The shared trainer now backs up complete raw state bytes before restoration and
+same-step replacement. Atomic content-addressed snapshots are verified, reused
+for identical bytes and kept in protected local history. A failed snapshot aborts
+the operation. This complements the admission guard: one prevents the known
+overwrite, while the other preserves recovery data for other save failures.
+Neither copies model/optimizer weights or runs inside a training iteration.
+
+The recovery request is bound to the complete failed state by a canonical digest.
+It explicitly rebuilds epoch/batch bookkeeping from zero, retaining step 274322,
+the existing seed, exposure history, scheduler/optimizer state, saved configuration
+and stop target 7829039. Pending gradients/runtime, strict/ledger policies and
+nonstatic crop/packing cases refuse recovery. The receipt is consumed once and
+persisted as provenance; it is not an implicit admission bypass.
+
+The final related CPU suite passed 160 cases. It covers complete raw-state
+preservation, failed and corrupt snapshots, same-step overwrite, receipt tampering,
+one-time consumption, history retention and actual shared admission. Production
+state metadata also passed CPU admission without loading images or CUDA; count
+preview was stubbed, so live plan rebuilding and position updates remain pending
+production acceptance.

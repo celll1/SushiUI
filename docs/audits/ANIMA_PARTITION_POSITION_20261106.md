@@ -72,7 +72,7 @@ warmup. Existing parameter learning rates retained their configured values.
 The attempt failed before the first backward: the saved concept-exposure
 priority decision did not match the rebuilt plan. The strict admission check
 was retained. This is not evidence of a position-gradient or CUDA failure, and
-production updates and saved position moments have not yet passed acceptance.
+that attempt produced no training updates or position moments.
 
 The initialization exception also exposed a shared save defect: emergency save
 overwrote the same-step checkpoint's training-state sidecar before the batch
@@ -115,5 +115,41 @@ The final related CPU suite passed 160 cases. It covers complete raw-state
 preservation, failed and corrupt snapshots, same-step overwrite, receipt tampering,
 one-time consumption, history retention and actual shared admission. Production
 state metadata also passed CPU admission without loading images or CUDA; count
-preview was stubbed, so live plan rebuilding and position updates remain pending
-production acceptance.
+preview was stubbed. Live plan rebuilding and saved position updates were
+subsequently verified in production as described below.
+
+## Production recovery and saved update acceptance
+
+The approved restart rebuilt the dataset epoch from batch zero and completed
+678 real updates, from step 274323 through the periodic save at 275000. This
+was a new dataset epoch, not recovery of the lost batch order. The full original
+dataset configuration, learning rates and all other saved YAML values were
+preserved; only the position flag was added. The effective learning rate was
+`7e-7`. Existing weights and optimizer moments were retained through recovery.
+
+The saved checkpoint declares schema 3 and `absolute_fourier_v1`. Its FP32
+position weight has shape `[2048, 18]`; all 36,864 elements are finite and
+nonzero, with L2 norm `0.003704268`. Its optimizer age is 533, and its first and
+second moments are finite and nonzero. Every one of the 942 existing named
+optimizer entries remains present, with ages advanced by 533 to 678 updates.
+There are 943 named entries in total. The smaller age for the position branch
+is expected because unpartitioned samples do not use the global adapter.
+
+Every recorded loss, learning rate and gradient norm across those 678 updates
+is finite. MLP updates cover 32 targets per update; CFG pair counts span zero
+through three. Fusion backward calls are nonzero on every update (minimum 168),
+with zero recorded OOM retries, zero disabled fusion kernels and no training-log
+errors. These checks establish continuation and updates, not a matched speed
+benchmark or improved image quality.
+
+The saved recovery receipt matches the approved request, and the pending
+restart marker is absent. All prior aggregate and item exposure counts are
+nondecreasing, and the item-history start is unchanged. Complete snapshots of
+both the failed source state and the approved recovery state pass SHA-256
+verification in the protected history. These snapshots preserve the available
+recovery states; they do not contain the previously lost batch order.
+
+Checkpoint and optimizer inspection used CPU reads with memory mapping and
+left CUDA uninitialized. No additional training interruption was needed.
+At final acceptance, the run remained active beyond step 275000. Private
+checkpoint proofs and metric records remain in ignored evidence.

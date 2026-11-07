@@ -3,7 +3,7 @@
 This extends [CPU G1 acceptance](ANIMA_STAGEWISE_G1_20261107.md).
 The owner authorized real-weight G0/G2 within the stated memory budget and
 waived repeated GPU permission requests for this implementation. Production
-remains stopped pending the resource and owner-quality gates.
+remains stopped pending production-dispatch verification and owner-quality gates.
 
 ## Source and comparison
 
@@ -109,6 +109,65 @@ production offload acceptance. The initial 4-tile async preparation also stopped
 at its strict allocator-retry guard, with zero OOMs; it is not reported as a
 completed larger-canvas comparison.
 
+## Fixed-offload large-canvas extension
+
+A separate batch-one extension fixes four tiles, async offload with the same
+reused 2 GiB pinned arena, checkpoint28 and all updater settings on both sides.
+It complements the batch-four comparison; it does not change production batch
+size. Original weights and all 942 moments are restored before every sample.
+The probe verifies their bitwise restoration after a real optimizer update.
+
+| Canvas | Extra CFG rows | Full / stagewise seconds | Full / stagewise GiB |
+|---|---:|---:|---:|
+| 2048 × 2048 | 0 | 3.340 / 2.820 | 24.315 / 23.856 |
+| 2048 × 2048 | 1 | 6.763 / 6.128 | 26.886 / 24.978 |
+| 2560 × 2560 | 0 | 6.079 / 4.608 | 25.835 / 24.597 |
+| 2560 × 2560 | 1 | 12.286 / 10.078 | 29.970 / 26.367 |
+
+These completed comparisons have zero OOM, allocator retry and fusion fallback.
+RAM guards refuse later buckets in that multi-shape process before execution;
+those refusals are not capacity failures. An independent process estimates RAM
+from its own resident setup plus measured live CPU payload, rather than treating
+the terminated process's cached CPU heap as live memory.
+
+At 4096 × 4096, batch one and zero extra CFG rows, the full-frame warmup fails
+during checkpoint recomputation of the MLP GELU. A 1 GiB allocation is refused
+under the agreed 41 GiB allocator ceiling, with 38.65 GiB allocated and
+1.54 GiB reserved but unused. The probe records one OOM and two internal
+allocator retries, then exits; it does not retry the failed update. Smaller-case
+projection had underestimated this peak. This is a bounded-budget capacity
+failure, not a claim that full-frame execution can never fit a larger budget.
+
+The independently restored stagewise side completes one warmup and four timed
+updates at that same canvas, batch, CFG count, offload setting and ceiling:
+
+- Median updater time: 14.290 seconds; no full-frame timing ratio is available.
+- Timed maximum allocated: 27.538 GiB; warmup maximum: 30.175 GiB.
+- Maximum reserved across these updates: 33.518 GiB.
+- Sampled maximum process RSS: 31.356 GiB; minimum host available: 22.967 GiB.
+- The added-host 35 GiB and free-host 12 GiB guards pass every update.
+- OOM, allocator retry and fusion fallback are zero; MLP checks run once for
+  all 32 matrices per update and fused backward executes.
+
+This establishes a 4K capacity benefit under the tested budget for zero extra
+CFG rows at batch one. It does not establish 4K batch four or a 4K CFG-pair
+capacity result. Full-grid stage cuts remain in use; no quarter-grid estimate
+is substituted for the measured memory. Completed paired cases show faster
+updates and lower allocated peaks, with a larger separation at higher token
+counts; production dispatch efficiency remains a separate check.
+
+Async transfer totals are cumulative traffic, not simultaneous live memory:
+
+| Canvas / extra CFG rows | Full / stagewise D2H GiB | Full / stagewise H2D GiB |
+|---|---:|---:|
+| 2560 × 2560 / 1 | 14.202 / 14.161 | 15.153 / 15.246 |
+| 4096 × 4096 / 0 | unavailable / 17.595 | unavailable / 18.872 |
+
+For the completed 2560-square pair case, sampled maximum process RSS is
+33.461 / 30.884 GiB and minimum host available is 20.907 / 23.510 GiB.
+All completed updater times include these transfers. Transfer volume barely
+changes, so the measured benefit is not attributed to lower total traffic.
+
 ## Remaining gates
 
 A subsequent external CPU audit correctly identified excessive high-frequency
@@ -140,7 +199,8 @@ using BF16 size alone would underreserve those full-grid tensors. The scope
 version changes with this rule so old dispatch observations are not reused.
 The focused admission regression checks the mixed-dtype case.
 
-Larger-canvas measurements, offload transfer/host acceptance and the 4K capacity
-gate remain open. Revised G0 comparisons have been generated; coefficient
-selection and G3 owner quality judgment remain pending. No production configuration,
-learning rate or source bundle has been changed or resumed by these probes.
+The fixed-offload extension verifies the bounded 4K capacity case and larger
+CFG-pair comparison above; production admission calibration remains open.
+Revised G0 comparisons have been generated; coefficient selection and G3 owner
+quality judgment remain pending. No production configuration, learning rate or
+source bundle has been changed or resumed by these probes.

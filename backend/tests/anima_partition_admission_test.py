@@ -30,7 +30,8 @@ def test_cnn_depth_does_not_widen_inputs_to_the_full_canvas():
     model = cnn28_model()
     geometry = partition_geometry(model)
     assert geometry == dict(pixel_token_stride=16, grid_multiple=2,
-                            minimum_halo_tokens=0, token_multiplier=1, global_adapter=True)
+                            minimum_halo_tokens=0, token_multiplier=1, global_adapter=True,
+                            execution='local')
     config = dict(mode='auto', halo_tokens=16, max_target_tokens=4096)
     before = deepcopy(config)
     plan = resolve_model_partition_plan(model, config, 92, 52)

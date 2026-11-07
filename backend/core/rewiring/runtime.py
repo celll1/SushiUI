@@ -12,7 +12,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                        execute_block, coarse_context, *, grid_groups=1, extensions=None, stop_after=None,
                        preservation=None, auxiliary=None, owner=None, context_image_first=False, context_sequence_axis=None,
                        _parent_active=False, _native_prefix=None, extension_factory=None,
-                       detail_condition=None, checkpoint_detail=False):
+                       detail_condition=None, checkpoint_detail=False, _stage=None):
     """Callbacks own native attention, checkpointing, and block-swap execution."""
     spec = validate_spec(spec)
     grid_parameter = inspect.signature(execute_block).parameters.get('grid')
@@ -49,6 +49,13 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
     declaration = next((s for s in spec["streams"] if s["name"] == stream), None)
     if declaration is None:
         raise ValueError("Unknown rewired stream")
+    first, last = (0, declaration['block_count']) if _stage is None else _stage
+    if (type(first) is not int or type(last) is not int
+            or not 0 <= first < last <= declaration['block_count']):
+        raise ValueError('Invalid rewired stage block range')
+    if _stage is not None and (spec.get('parent_grid') or spec.get('phase_regions')
+                              or preservation is not None or stop_after is not None):
+        raise ValueError('Rewired stages require native grids without replay or preservation')
     if stop_after is not None and (type(stop_after) is not int or not 0 <= stop_after < declaration["block_count"]):
         raise ValueError("Invalid encoder replay stop block")
     if (hidden.ndim != 3 or type(prefix) is not int or prefix < 0
@@ -76,7 +83,7 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
         raise ValueError('Multiscale regions require saved modules and an explicit native image condition port')
     starts = {r["start_block"]: r for r in regions}
     stack = []
-    for index in range(declaration["block_count"]):
+    for index in range(first, last + int(_stage is not None)):
         while stack and index == stack[-1]["end"]:
             entry = stack.pop()
             saved, low_in = entry["saved"], entry["low_in"]
@@ -152,6 +159,8 @@ def run_rewired_stream(hidden, spec, stream, height, width, prefix, context,
                     hidden = gate(teacher, hidden)
                     if auxiliary is not None:
                         auxiliary.blend(coarse_auxiliary, gate)
+        if index == last:
+            break
         region = starts.get(index)
         if region is not None:
             saved = hidden[:, prefix:]

@@ -177,6 +177,7 @@ def control_scope(model,prepared):
         yield
         return
     current = {}
+    from core.inference.partition_context import current_spatial_execution
     from .partition_generation import partition_geometry
     fine_scale=partition_geometry(model)['token_multiplier']**.5
     with owned_control_hooks() as handles:
@@ -209,7 +210,8 @@ def control_scope(model,prepared):
                     image = condition_image(entry["image"],fine_h,fine_w,control.spec,x.device,x.dtype)
                     features = control.lllite_conditioning1(image).transpose(1,2).reshape(1,-1,fine_h,fine_w)
                     cache.update(key=key,features=features,regions={})
-                box=current["box"]
+                spatial=current_spatial_execution()
+                box=current["box"] if spatial is None else spatial.box
                 layout=(box.top,box.left,box.bottom,box.right,*x.shape[-3:-1])
                 if layout not in cache["regions"]:
                     region = SpatialCondition(cache["features"],CanvasGeometry(height,width)).crop(box)
@@ -223,9 +225,14 @@ def control_scope(model,prepared):
                 branch = control.get_submodule(name)
                 factor = entry["strength"]*(entry.get("layer_weights") or {}).get(name,1.)
                 def inject(_module,args,*,branch=branch,cache=cache,factor=factor):
-                    if factor==0 or cache.get("local") is None:
+                    spatial=current_spatial_execution()
+                    if not current or factor==0 or cache.get("local") is None and spatial is None:
                         return
-                    return (args[0]+factor*branch(args[0],cache["local"]),*args[1:])
+                    local=cache['local']
+                    if spatial is not None:
+                        box=spatial.box
+                        local=cache['regions'][(box.top,box.left,box.bottom,box.right,spatial.height,spatial.width)]
+                    return (args[0]+factor*branch(args[0],local),*args[1:])
                 handles.append(target.register_forward_pre_hook(inject))
         try:
             yield

@@ -19,6 +19,8 @@ def config_value(config, name):
 
 
 def validate_training_options(config, *, method=None):
+    from .stagewise_config import validate_request
+    validate_request(config,method=method)
     if config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"]):
         if not config.get("dit_partition_global_adapter_enabled", TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"]):
             raise ValueError("Anima partition position conditioning requires global summaries")
@@ -143,6 +145,8 @@ def activation_workload(trainer, clean):
             'anima_fusion_mode', TRAINING_DEFAULTS['anima_fusion_mode']))
     if paired:
         signature['cfg_pairs'] = pairs
+    if getattr(model,'_anima_stagewise',None) is not None:
+        signature['stagewise'] = dict(model._anima_stagewise,admission_version=1,model_rows=int(clean.shape[0])+pairs)
     if count > 1:
         plan = training_plan(trainer, clean)
         from core.training.partition import group_partition_inputs, can_share_partition_inputs
@@ -155,7 +159,13 @@ def activation_workload(trainer, clean):
                                    if p.requires_grad and p.grad is None)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
-        height, width = 2*largest.height, 2*largest.width
+        if getattr(model,'_anima_stagewise',None) is not None:
+            # Cold admission must reserve retained full-grid cuts, not just the largest tile.
+            tokens=height*width//4
+            element_bytes=torch.empty((),dtype=trainer.training_dtype).element_size()
+            cold_extra_bytes += 3*(int(clean.shape[0])+pairs)*tokens*model.model_channels*element_bytes
+        else:
+            height, width = 2*largest.height, 2*largest.width
     digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]
     return ActivationWorkload(int(height), int(width), 1, int(clean.shape[0]) + pairs,
         'anima/'+('regions/' if count > 1 else 'full/')+digest, sequential=count > 1,

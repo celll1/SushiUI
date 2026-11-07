@@ -60,7 +60,8 @@ def model_topology_metadata(model):
     from core.rewiring.provenance import model_metadata
     spec = getattr(model, "_residual_unet_spec", None)
     metadata = {} if spec is None else checkpoint_metadata(validate_topology_identity(spec, model))
-    return dict(metadata, **model_metadata(model))
+    from .stagewise_config import metadata as stagewise_metadata
+    return dict(metadata, **model_metadata(model), **stagewise_metadata(model))
 
 
 def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,

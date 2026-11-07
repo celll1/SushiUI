@@ -400,6 +400,19 @@ for the formulas, paired-flow controls, supported optimizer paths and unverified
 quality/GPU gates. These are independent training comparisons, not inference CFG
 options or automatically recommended run settings.
 
+## Anima stagewise partition execution
+
+Anima Full training can opt into `anima_partition_execution: stagewise` for a
+single native 2x2 hybrid middle region. It requires partition training, zero
+halo and native model execution (whole-model compile off); pointwise fusion
+remains available. Fine entries are retained per tile, the middle is global,
+and fine exits backpropagate before one shared optimizer update. The saved
+architecture bypasses legacy global summaries and learned position branches.
+`anima_stagewise_position_scale` controls parameter-free fixed positions in
+training and generation; zero is the unchanged-position control. Existing
+stagewise checkpoints keep their saved coefficient. See
+[CPU acceptance and remaining gates](../../../docs/audits/ANIMA_STAGEWISE_G1_20261107.md).
+
 ## Anima training previews
 
 `anima_sample_timestep_shift` controls only step0, periodic and on-demand sampling.

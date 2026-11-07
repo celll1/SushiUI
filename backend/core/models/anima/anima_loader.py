@@ -205,6 +205,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         restore_topology(model, topology)
         from .local_refiner import install_from_metadata
         install_from_metadata(model, artifact_metadata, config, alignment, topology=topology)
+        from .stagewise_config import install as install_stagewise, KEY as STAGEWISE_KEY
+        install_stagewise(model,artifact_metadata.get(STAGEWISE_KEY))
         from core.block_ops.ports import restore as restore_operators
         restore_operators(model, 'anima', artifact_metadata)
         model.to(dtype)

@@ -60,11 +60,72 @@ Multi-rank reduction, stochastic CFG survey modules, joint latent-target
 training and guidance-target teachers are explicitly refused by this private
 execution path pending their own ports; they are not silently disabled.
 
-## Remaining acceptance
+## Checkpoint, generation and composition acceptance
 
-G1 is not complete: checkpoint declaration, generation dispatch and
-condition-composition coverage remain. API/frontend
-exposure and admission must follow the finished execution contract. No real
-checkpoint was loaded, no GPU probe was run, and production configuration and
-processes were not changed during this implementation stage. G0/G2/G3 remain
-pending; no speed, VRAM or quality improvement is claimed.
+The parameter-free `stagewise_v1` declaration records the retained entry graph,
+fixed-position encoding and coefficient in checkpoint metadata. Loading restores
+it before weights are assigned. Existing global-summary and learned-position
+tensors remain readable and writable, but their branches are bypassed in this
+architecture. Enabling it adds no named optimizer parameters. A synthetic saved
+optimizer restores by name in reversed parameter order with no fresh state.
+
+Generation executes the same shared middle once per model call and each fine
+stage per tile. Full-frame generation uses the native full-frame path with the
+same optional fixed positions. Cancellation is checked before every native block.
+Zero position coefficient returns the original hidden tensor; nonzero positions
+agree exactly on full-frame/crop overlaps in FP32 and BF16. No production
+coefficient has been selected.
+
+Public sampler CPU tests exercise txt2img, img2img and inpaint with LoRA, native
+LLLite, style transfer and reference guidance together in FP32/BF16. Spatial
+execution ownership also survives checkpoint replay: gradients with LLLite match
+an independently retained, non-checkpointed reference. These tests establish
+composition and cleanup on synthetic inputs, not official-weight GPU acceptance.
+Anima's existing native LLLite capability remains the control boundary; arbitrary
+external ControlNet formats are not made interchangeable by this executor.
+
+The seven-file regression suite passes 180 cases. An additional 28-block case
+passes with a real, reduced-width LLM adapter and adaptive detail gate: shared
+conditioner/input gradients match the retained reference, weights and optimizer
+state remain unchanged throughout backward, and the following single optimizer
+step projects all 32 constrained middle matrices exactly once. Active CFG-cap
+and reconstruction-loss primitive comparisons are included. FP32 comparisons
+use `rtol=3e-4, atol=2e-6`; BF16 additionally requires finite gradients and less
+than 2% relative L2 error per tensor. These are numerical tolerances, not a
+bitwise-equivalence claim or permission to enable otherwise unsupported losses.
+
+New request fields, saved YAML, presets and frontend state agree with the central
+defaults and OpenAPI. `anima_partition_execution=stagewise` is opt-in;
+`anima_stagewise_position_scale=0` is the control. Whole-model compilation and
+new legacy learned-position creation are refused for this graph-assembly path;
+regional pointwise fusion remains supported. The retained-entry method is the
+only shipped method; entry recomputation remains deferred.
+
+Frontend static contract tests pass all 153 cases. The isolated type-check and
+production build both exit successfully; the serving build directory is not
+used. Browser interaction has not been tested. Backend compilation and real
+imports succeed with CUDA uninitialized. The selected regression files have no
+remaining failures; this is not a claim that the entire repository suite passes.
+
+Admission now isolates the stagewise architecture and expanded CFG row count,
+uses full-canvas geometry, and reserves three additional full-grid cut/gradient
+buffers on top of pending parameter gradients. This is conservative cold
+admission, not a calibrated peak model. G2 must measure its actual offload,
+transfer and timing behavior. The full-grid cut described above differs from
+the design's quarter-grid boundary estimate and can affect memory acceptance.
+
+## Remaining gates and continuation
+
+CPU G1 implementation and bounded acceptance are complete. G0/G2/G3 remain
+pending; no speed, VRAM or quality improvement is claimed. No real checkpoint
+was loaded, no GPU probe was run, and production configuration and processes
+were not changed during this implementation stage.
+
+The owner selected the complete earlier checkpoint bundle for continuation in
+the existing run, superseding the handoff's undecided starting-weight/new-run
+choice. A later production resume must explicitly select this bundle rather
+than the newer checkpoint. Preserve the complete state before admission and
+restore every compatible named moment. Dataset-order admission and original
+experiment-reference checks still apply; an older bundle is not permission to
+reset its cursor, history or optimizer silently. GPU/resource and owner-quality
+gates precede production activation.

@@ -4,10 +4,10 @@ from core.rewiring.stagewise import StagewiseGraph
 
 class ImageGraph:
     def __init__(self, model, hidden, embedding, text, attention, use_fp32, rotary, adaln,
-                 boxes, *, fps=None, handoff=False):
+                 boxes, *, fps=None, handoff=False, cancelled=None):
         self.model, self.use_fp32 = model, use_fp32
         self.graph = hidden_graph(model, hidden, embedding, text, attention, use_fp32,
-                                  rotary, adaln, boxes, fps=fps, handoff=handoff)
+                                  rotary, adaln, boxes, fps=fps, handoff=handoff,cancelled=cancelled)
 
     def predict(self, index, *, rows=None):
         def finish(value, box, conditions):
@@ -25,7 +25,7 @@ class ImageGraph:
 
 
 def hidden_graph(model, hidden, embedding, text, attention, use_fp32, rotary, adaln,
-                 boxes, *, fps=None, handoff=False):
+                 boxes, *, fps=None, handoff=False,cancelled=None):
     from .partition import region_rotary
     from .token_lift import pool_rotary
     from .residual_unet import validate_topology_identity
@@ -47,11 +47,17 @@ def hidden_graph(model, hidden, embedding, text, attention, use_fp32, rotary, ad
             current = region_rotary(model.pos_embedder, hidden[:, :, box.top:box.bottom, box.left:box.right], box, fps=fps)
 
         def execute(index, value, context):
+            if cancelled is not None:
+                cancelled()
             rope, th, tw = context
-            result = model.blocks[index](value.reshape(batch, 1, th, tw, channels),
-                time, caption, attention, use_fp32, rope_emb_L_1_1_D=rope,
-                adaln_lora_B_T_3D=modulation, extra_per_block_pos_emb=None,
-                operator_origin=(0, 0) if box is None else (box.top, box.left))
+            from core.inference.partition_context import spatial_execution
+            from core.training.partition import PartitionBox
+            active_box=PartitionBox(0,0,height,width) if box is None else box
+            with spatial_execution(active_box,th,tw):
+                result = model.blocks[index](value.reshape(batch, 1, th, tw, channels),
+                    time, caption, attention, use_fp32, rope_emb_L_1_1_D=rope,
+                    adaln_lora_B_T_3D=modulation, extra_per_block_pos_emb=None,
+                    operator_origin=(0, 0) if box is None else (box.top, box.left))
             return result.reshape(batch, th*tw, channels)
 
         def coarse(context, value, th, tw, prefix, *, region=None):

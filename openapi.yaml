@@ -22339,14 +22339,16 @@ components:
             the optional local refiner with exact receptive-field halos. Full-frame attention equivalence is not implied.
             Auto replans from each loop step canvas. Installed LoRA branches and post-step Reference Guide remain active.
             Style preserves whole-reference K/V, sharing max_target_tokens across reference capture grids.
-            Learned ControlNet, prediction caches and guidance wrappers are refused. Supported rewired topologies account
+            Saved stagewise checkpoints share one global coarse stage and require zero fine halo. Native LLLite,
+            reference guide and style conditions compose with partition execution. Prediction caches and guidance wrappers
+            are refused. Supported rewired topologies account
             for their alignment and token lifts; other forward wrappers are refused.
           default:
             version: 1
             mode: 'off'
             max_target_tokens: 4096
             layout: null
-            halo_tokens: 16
+            halo_tokens: 0
           example:
             version: 1
             mode: manual
@@ -22356,7 +22358,7 @@ components:
               ratio: 0.5
               first: null
               second: null
-            halo_tokens: 16
+            halo_tokens: 0
         ming_image_01_partition:
           allOf:
           - $ref: '#/components/schemas/MingImage01Partition'
@@ -38923,6 +38925,22 @@ components:
             strength/window/spatial gate and exposes GLOBAL layer weight. Anima requires full_finetune, partition training
             and train_unet; invalid combinations return 422 before configuration is written. Its global weights are saved
             with the full checkpoint and used in generation.
+        anima_partition_execution:
+          type: string
+          enum: [local, stagewise]
+          default: local
+          example: stagewise
+          description: Opt-in Anima native-codec Full partition execution with tiled fine stages and one full-canvas
+            hybrid middle stage. Requires zero halo and ordinary backward. Saved stagewise architecture restores
+            automatically; local does not remove a declaration already present in the source checkpoint.
+        anima_stagewise_position_scale:
+          type: number
+          minimum: 0
+          default: 0.0
+          example: 0.0
+          description: Finite nonnegative coefficient for fixed full-canvas Fourier position features in stagewise
+            Anima checkpoints. Zero is the required comparison control. The checkpoint preserves this coefficient
+            for both full-frame and partitioned generation. GPU resource and owner quality acceptance are separate gates.
         anima_partition_position_enabled:
           type: boolean
           default: false

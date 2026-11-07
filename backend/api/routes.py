@@ -16411,6 +16411,9 @@ class TrainingRunCreateRequest(BaseModel):
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
+        elif (self.anima_partition_execution != TRAINING_DEFAULTS['anima_partition_execution']
+              or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']):
+            raise ValueError('Stagewise partition execution requires Anima')
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
             if architecture == "iris_3b" and self.training_method == "controlnet" and self.dit_rewiring_mode == "configure":
                 raise ValueError("Iris Control requires inherited topology; save a new Full base before Control training")
@@ -16442,6 +16445,14 @@ class TrainingRunCreateRequest(BaseModel):
     dit_partition_seed: int = TRAINING_DEFAULTS["dit_partition_seed"]
     dit_partition_profile: bool = TRAINING_DEFAULTS["dit_partition_profile"]
     dit_partition_global_adapter_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"], description="Enable the architecture adapter's full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris trainable summaries require Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. Iris Control reuses existing saved summaries frozen with matching rank/tokens, with or without region training; it cannot introduce new summaries. LoRA on a saved Iris global-summary Full base freezes the original summaries and trains an additive summary payload; generation and resume require matching base summary weight identity. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.")
+    anima_partition_execution: Literal["local", "stagewise"] = Field(
+        default=TRAINING_DEFAULTS["anima_partition_execution"],
+        description="Anima Full: tile fine stages and share one native hybrid middle stage; zero halo and ordinary backward required. Saved stagewise declarations restore automatically.",
+    )
+    anima_stagewise_position_scale: float = Field(
+        default=TRAINING_DEFAULTS["anima_stagewise_position_scale"], ge=0, allow_inf_nan=False,
+        description="Fixed stagewise Fourier-position coefficient. Zero is the control; the checkpoint owns the saved coefficient.",
+    )
     anima_partition_position_enabled: bool = Field(
         default=TRAINING_DEFAULTS["anima_partition_position_enabled"],
         description="Add zero-initialized direct absolute-coordinate conditioning to Anima Full partition training with global summaries. Saved branches restore automatically; false does not remove checkpoint architecture.",

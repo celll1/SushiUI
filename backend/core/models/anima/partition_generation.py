@@ -36,7 +36,8 @@ def partition_geometry(model):
     return dict(pixel_token_stride=generation_token_stride(model),
         grid_multiple=lcm(*model_grid_alignment(model, model.patch_spatial)),
         minimum_halo_tokens=(halo + 1)//2*2, token_multiplier=lift**2,
-        global_adapter=getattr(model, 'anima_partition_global_adapter', None) is not None)
+        global_adapter=getattr(model, '_anima_stagewise', None) is None and getattr(model, 'anima_partition_global_adapter', None) is not None,
+        execution='stagewise_v1' if getattr(model,'_anima_stagewise',None) is not None else 'local')
 
 
 def resolve_model_partition_plan(model, value, height, width):
@@ -94,6 +95,9 @@ class AnimaPartitionExecutor:
             return self.model(x, timesteps, context, padding_mask=padding_mask, **kwargs)
         if (ah, aw) != (1, 1) and (getattr(self.model, '_residual_unet_spec', None) or {}).get('token_lift'):
             raise ValueError('Anima lifted partition generation requires one parent-aligned U-Net level')
+        stagewise = getattr(self.model,'_anima_stagewise',None) is not None
+        if stagewise and (self.settings['halo_tokens'] or any(core!=box for core,box in zip(plan.cores,plan.inputs))):
+            raise ValueError('Stagewise Anima generation currently requires zero fine-stage halo')
         refiner = getattr(self.model, MODULE_NAME, None)
         output, hidden = torch.empty_like(x), None
         noise = kwargs.pop("alignment_noise", None)
@@ -101,10 +105,12 @@ class AnimaPartitionExecutor:
             raise ValueError("Nested Anima partition generation is unsupported")
         canvas = CanvasGeometry(h, w)
         source = SpatialCondition(x, canvas)
-        for core, box in zip(plan.cores, plan.inputs, strict=True):
+        stages = (self.model(x,timesteps,context,padding_mask=padding_mask,
+            stagewise_boxes=plan.cores,stagewise_cancelled=self.cancelled,**kwargs) if stagewise else None)
+        for index,(core, box) in enumerate(zip(plan.cores, plan.inputs, strict=True)):
             if self.cancelled is not None:
                 self.cancelled()
-            value = self.model(source.crop(box), timesteps, context,
+            value = stages.predict(index).unsqueeze(2) if stages is not None else self.model(source.crop(box), timesteps, context,
                 padding_mask=None if padding_mask is None else SpatialCondition(padding_mask, canvas).crop(box),
                 partition_box=PartitionBox(box.top, box.left, box.bottom, box.right),
                 partition_full_latents=x, partition_full_noise=noise,
@@ -126,7 +132,8 @@ class AnimaPartitionExecutor:
             largest_input_tokens=max(box.tokens for box in plan.inputs)*lift**2, patch_stride=2,
             token_lift_factor=lift,
             pixel_token_stride=parent['source_stride'] if parent else generation_token_stride(self.model)//lift, codec_scale=scale,
-            global_adapter=getattr(self.model, "anima_partition_global_adapter", None) is not None,
+            global_adapter=not stagewise and getattr(self.model, "anima_partition_global_adapter", None) is not None,
+            execution='stagewise_v1' if stagewise else 'local',
             refiner="assembled_canvas_tiled" if refiner is not None else None)
         return output
 

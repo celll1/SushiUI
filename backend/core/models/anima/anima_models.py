@@ -1375,7 +1375,7 @@ class Anima(nn.Module):
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None,
                                 return_refiner_inputs=False, return_clean_prediction=False,
-                                stagewise_boxes=None, stagewise_handoff=False):
+                                stagewise_boxes=None, stagewise_handoff=False, stagewise_cancelled=None):
         from contextlib import nullcontext
         refiner = getattr(self, "latent_detail_refiner", None)
         if stagewise_boxes is not None and (refiner is not None or partition_box is not None):
@@ -1400,7 +1400,7 @@ class Anima(nn.Module):
             result = self._forward_mini_train_dit_base(
                 x_B_C_T_H_W, timesteps_B_T, crossattn_emb, fps, padding_mask, source_attention_mask,
                 t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise,
-                return_clean_prediction, stagewise_boxes, stagewise_handoff)
+                return_clean_prediction, stagewise_boxes, stagewise_handoff, stagewise_cancelled)
         if refiner is None or return_refiner_inputs:
             return result
         from .local_refiner import refine
@@ -1411,7 +1411,8 @@ class Anima(nn.Module):
                                 fps=None, padding_mask=None, source_attention_mask=None,
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None,
-                                return_clean_prediction=False, stagewise_boxes=None, stagewise_handoff=False):
+                                return_clean_prediction=False, stagewise_boxes=None, stagewise_handoff=False,
+                                stagewise_cancelled=None):
         from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
         tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
@@ -1422,7 +1423,7 @@ class Anima(nn.Module):
         x_B_C_T_H_W=map_image(self,x_B_C_T_H_W,sigma=timesteps_B_T,noise=alignment_noise,
                               estimate=tile_estimate)
         global_adapter = getattr(self, "anima_partition_global_adapter", None)
-        if partition_box is None:
+        if partition_box is None or getattr(self, '_anima_stagewise', None) is not None:
             global_adapter = None
         global_source = None
         if global_adapter is not None:
@@ -1438,6 +1439,9 @@ class Anima(nn.Module):
             x_B_C_T_H_W, fps=fps, padding_mask=padding_mask,
             sigma=timesteps_B_T, estimate=tile_estimate,
         )
+        from .stagewise_config import add_position
+        full_shape = None if partition_full_latents is None else tuple(v//2 for v in partition_full_latents.shape[-2:])
+        x_B_T_H_W_D = add_position(self,x_B_T_H_W_D,partition_box,full_shape)
         if partition_box is not None:
             if self.pos_emb_cls != "rope3d" or self.extra_per_block_abs_pos_emb:
                 raise ValueError("Anima partitions require native RoPE without extra absolute positions")
@@ -1511,7 +1515,7 @@ class Anima(nn.Module):
             from .stagewise import ImageGraph
             return ImageGraph(self, x_B_T_H_W_D, t_embedding_B_T_D, crossattn_emb,
                 attn_params, use_fp32, rope_emb_L_1_1_D, adaln_lora_B_T_3D,
-                stagewise_boxes, fps=fps, handoff=stagewise_handoff)
+                stagewise_boxes, fps=fps, handoff=stagewise_handoff,cancelled=stagewise_cancelled)
         if getattr(self, '_block_operators', None) and any(getattr(self, name, None) is not None
                 for name in ('_fbcache', '_tread_config', '_blockskip_config', '_block_skip_config', '_style_ctx')):
             raise ValueError('Anima block operators require uncached execution without block routing or style injection')

@@ -641,7 +641,7 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "ming_image_01_layers": MING_IMAGE_01_GENERATION_DEFAULTS["ming_image_01_layers"],
     "anima_partition": {
         "version": 1, "mode": "off", "max_target_tokens": 4096,
-        "layout": None, "halo_tokens": 16,
+        "layout": None, "halo_tokens": 0,
     },
     "sd_partition": {
         "version": 1, "mode": "off", "max_target_tokens": 4096,
@@ -3085,6 +3085,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "dit_partition_profile": False,
     "dit_partition_global_adapter_enabled": False,
     "anima_partition_position_enabled": False,
+    "anima_partition_execution": "local",
+    "anima_stagewise_position_scale": 0.0,
     "dit_partition_global_rank": 64,
     "dit_partition_global_tokens": 16,
     # Qwen-Image 2.1 complete-coverage target partitioning. The first release

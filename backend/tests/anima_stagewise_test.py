@@ -16,32 +16,44 @@ from core.training.partition import PartitionBox
 from core.models.anima.stagewise import hidden_graph
 
 
-def model_for_test(checkpoint, compact=True):
+def model_for_test(checkpoint, compact=True, *,depth=7,detail=False):
     from core.models.anima.anima_models import Anima
     from core.models.anima.residual_unet import native_config, restore_topology
     from core.rewiring.spec import OPERATORS, build_spec
     from core.rewiring.hybrid_spec import build_hybrid_spec, validate_hybrid_spec
     torch.manual_seed(319)
     model = Anima(max_img_h=32,max_img_w=32,max_frames=1,in_channels=4,out_channels=4,
-        model_channels=24,num_blocks=7,num_heads=2,mlp_ratio=1.,crossattn_emb_channels=12,
+        model_channels=24,num_blocks=depth,num_heads=2,mlp_ratio=1.,crossattn_emb_channels=12,
         use_adaln_lora=True,adaln_lora_dim=8,use_llm_adapter=False)
-    base = build_spec('anima',[dict(name='main',block_count=7)],
-        [dict(id='middle',stream='main',parent=None,start_block=2,end_block=5,down_factor=[2,2],**OPERATORS)],native_config(model))
-    spec = build_hybrid_spec(base,stream_widths={'main':24},
-        boundaries=[dict(id='boundary',region='middle',rank=6,kernel=3,fusion='full_rank')],
-        refiners=[dict(id='local'+str(i),stream='main',after_block=i,rank=6,kernel=3) for i in range(7)],
-        skips=[dict(id='fine',stream='main',source_after=0,destination_before=6,rank=6),
-               dict(id='coarse',stream='main',source_after=2,destination_before=4,rank=6)])
+    first,last=(2,5) if depth==7 else (6,22)
+    base = build_spec('anima',[dict(name='main',block_count=depth)],
+        [dict(id='middle',stream='main',parent=None,start_block=first,end_block=last,down_factor=[2,2],**OPERATORS)],native_config(model))
+    if depth==28:
+        from core.rewiring.hybrid_spec import default_hybrid_spec
+        spec=default_hybrid_spec(base,{'main':24})
+    else:
+        spec = build_hybrid_spec(base,stream_widths={'main':24},
+            boundaries=[dict(id='boundary',region='middle',rank=6,kernel=3,fusion='full_rank')],
+            refiners=[dict(id='local'+str(i),stream='main',after_block=i,rank=6,kernel=3) for i in range(7)],
+            skips=[dict(id='fine',stream='main',source_after=0,destination_before=6,rank=6),
+                   dict(id='coarse',stream='main',source_after=2,destination_before=4,rank=6)])
+    if detail:
+        spec['detail_skip']='adaptive_parent_v1'
     if compact:
         spec['multiscale_regions']=[dict(region='middle',width=8)]
-        spec = validate_hybrid_spec(spec)
+    spec = validate_hybrid_spec(spec)
     restore_topology(model,spec)
     from core.rewiring.multiscale import install
     install(model,spec)
     with torch.no_grad():
         for p in model.parameters():
             if p.ndim>=2:p.normal_(0,.03)
-    if checkpoint:model.enable_gradient_checkpointing()
+        if detail:
+            for gate in model.rewiring_detail_gates.regions.values():gate.coefficients.fill_(.1)
+    if checkpoint:
+        model.enable_gradient_checkpointing()
+        if isinstance(checkpoint,str):
+            for block in model.blocks:block.gradient_checkpoint_mode=checkpoint
     return model
 
 
@@ -60,7 +72,7 @@ def setup(model, count=2):
     return hidden,source,sigma,embedding,text,adaln,boxes,attention_params
 
 
-@pytest.mark.parametrize('checkpoint',[False,True])
+@pytest.mark.parametrize('checkpoint',[False,True,'cpu_offload','async_cpu_offload'])
 @pytest.mark.parametrize('compact',[False,True])
 @pytest.mark.parametrize('count',[2,4])
 @pytest.mark.parametrize('autocast',[False,True])
@@ -114,6 +126,29 @@ def test_one_tile_matches_existing_native_hybrid(checkpoint):
     torch.testing.assert_close(actual,expected[:,0],rtol=0,atol=0)
 
 
+def test_28_block_topology_and_adaptive_detail_gradient_handoff():
+    model=model_for_test(True,depth=28,detail=True)
+    reference=copy.deepcopy(model)
+    results=[]
+    for target,handoff in ((reference,False),(model,True)):
+        torch.manual_seed(313)
+        h,source,sigma,time,text,adaln,boxes,attn=setup(target)
+        graph=hidden_graph(target,h,time,text,attn,False,target.pos_embedder(h),adaln,boxes,handoff=handoff)
+        losses=[]
+        for index in range(len(boxes)):
+            loss=graph.suffix(index,lambda value,box,conditions:value).square().mean()/len(boxes)
+            losses.append(loss)
+            if handoff:graph.backward_tile(index,loss)
+        if handoff:graph.finish_backward()
+        else:sum(losses).backward()
+        results.append(torch.stack([v.detach() for v in losses]))
+    torch.testing.assert_close(*results,rtol=0,atol=0)
+    for name,p in model.named_parameters():
+        other=dict(reference.named_parameters())[name]
+        assert (p.grad is None)==(other.grad is None),name
+        if p.grad is not None:torch.testing.assert_close(p.grad,other.grad,rtol=3e-4,atol=2e-6,msg=name)
+
+
 def test_block_counts_and_full_canvas_coarse_context():
     model=model_for_test(False)
     h,_,_,time,text,adaln,boxes,attn=setup(model)
@@ -147,31 +182,34 @@ def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
     from core.training.anima_experiments import prepare_pairs,split_pair_prediction,paired_flow_losses,penalty,jitter_inputs
     model=model_for_test(True)
     model._preprocess_text_embeds=lambda context,*args:context
-    model._anima_stagewise={'algorithm':'stagewise_v1'}
+    from core.models.anima.stagewise_config import configure_training
+    configure_training(model,{'anima_partition_execution':'stagewise'})
     reference=copy.deepcopy(model)
     config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=2,
         dit_partition_halo_tokens=0,anima_cfg_penalty_enabled=True,anima_cfg_pair_probability=q,
         anima_cfg_penalty_weight=.01,anima_input_jitter_mode=jitter,anima_input_jitter_strength=.4)
+    if q==.5:
+        config['anima_cfg_penalty_max_rms']=1e-4
     trainer=owner(config,model)
+    trainer.reconstruction_loss_weight=.15 if q==.5 else 0.
     trainer.mixed_precision=autocast
     trainer.training_dtype=torch.bfloat16 if autocast else torch.float32
     trainer._guidance_null_encoding=(torch.zeros(512,12),{
         key:torch.ones(512,dtype=torch.long) for key in ('source_mask','t5_input_ids','t5_attn_mask')})
-    teacher=copy.copy(trainer)
-    teacher.transformer=teacher.transformer_original=reference
-    teacher._anima_experiments=copy.deepcopy(trainer._anima_experiments)
+    teacher=owner(config,reference)
+    teacher._guidance_null_encoding=trainer._guidance_null_encoding
     torch.manual_seed(671)
     clean=torch.randn(3,4,16,16).to(trainer.training_dtype);noise=torch.randn_like(clean)
     sigma=torch.tensor([.1,.5,.9],dtype=trainer.training_dtype)
-    text=torch.randn(3,5,12,dtype=trainer.training_dtype,requires_grad=True)
-    aux={k:torch.ones(3,5,dtype=torch.long) for k in ('source_mask','t5_input_ids','t5_attn_mask')}
+    text=(torch.randn(3,512,12,dtype=trainer.training_dtype)+1).requires_grad_()
+    aux={k:torch.ones(3,512,dtype=torch.long) for k in ('source_mask','t5_input_ids','t5_attn_mask')}
     dropped=torch.tensor([True,False,True])
     plan=training_plan(trainer,clean)
     scale=.125
     actual=backward_regions(trainer,clean=clean,noise=noise,sigma=sigma,prompt_embeds=text,
         anima_aux=aux,plan=plan,backward_scale=scale,cfg_drop_mask=dropped)
     actual_text_grad=text.grad.clone();text.grad=None
-    canvas,labels,_=jitter_inputs(clean,noise,sigma,mode=jitter,strength=.4,
+    canvas,labels,physical=jitter_inputs(clean,noise,sigma,mode=jitter,strength=.4,
         draws=teacher._anima_experiments.draws['jitter'] if jitter!='off' else None)
     pair=prepare_pairs(teacher,text,aux,dropped)
     with torch.autocast('cpu',dtype=torch.bfloat16,enabled=autocast):
@@ -184,10 +222,16 @@ def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
             stitched[...,2*b.top:2*b.bottom,2*b.left:2*b.right]=graph.predict(i)
     primary,triple=split_pair_prediction(stitched,pair,len(clean))
     flow=paired_flow_losses(primary,noise-clean,triple,.1,dropped=pair.dropped).mean()
-    cap,_=penalty(triple[1],triple[2],probability=q,full_batch=len(clean),scale=7,step=.05,maximum=.025)
-    expected=flow+.01*cap
+    cap,_=penalty(triple[1],triple[2],probability=q,full_batch=len(clean),scale=7,step=.05,
+        maximum=config.get('anima_cfg_penalty_max_rms',.025))
+    if q==.5:assert float(cap.detach())>0
+    recovered=canvas.float()-physical.float()*primary.float()
+    recon=(recovered-clean.float()).square().mean()
+    weight=trainer.reconstruction_loss_weight
+    expected=(1-weight)*flow+weight*recon+.01*cap
     (expected*scale).backward()
     assert actual[0]==pytest.approx(float(expected.detach()),rel=2e-5,abs=2e-6)
+    assert trainer._anima_experiments.counters=={'pair':1,'jitter':int(jitter!='off')}
     if autocast:
         assert (actual_text_grad.float()-text.grad.float()).norm()/text.grad.float().norm().clamp_min(1e-12) < .02
     else:torch.testing.assert_close(actual_text_grad,text.grad,rtol=3e-4,atol=2e-6)
@@ -198,6 +242,7 @@ def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
             if autocast:
                 assert torch.isfinite(p.grad).all(),name
                 relative=(p.grad-other.grad).float().norm()/other.grad.float().norm().clamp_min(1e-12)
-                assert relative < .02,(name,float(relative))
-            else:torch.testing.assert_close(p.grad,other.grad,rtol=3e-4,atol=2e-6,msg=name)
+                assert relative < .02,(name,float(relative),float(p.grad.norm()),float(other.grad.norm()))
+            else:
+                torch.testing.assert_close(p.grad,other.grad,rtol=3e-4,atol=2e-6,msg=name)
     assert not torch.cuda.is_initialized()

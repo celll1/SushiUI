@@ -106,6 +106,9 @@ class Experiments:
                     key: config_value(trainer.config, key) for key in
                     ('mode', 'fixed_count', 'full_frame_max_tokens', 'halo_tokens',
                      'split_ratio_min', 'split_ratio_max', 'seed')})
+                declaration=getattr(trainer.transformer_original,'_anima_stagewise',None)
+                if declaration is not None:
+                    self.partition_contract['execution']=dict(declaration)
         model = trainer.transformer_original
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(model):

@@ -103,7 +103,8 @@ def _record(x):
 
 
 def checkpoint_callable(function):
-    if torch.compiler.is_compiling() or _ACTIVE.get() is None:
+    from core.inference.partition_context import current_spatial_execution
+    if torch.compiler.is_compiling() or (_ACTIVE.get() is None and current_spatial_execution() is None):
         return function
     context = copy_context()
     @wraps(function)

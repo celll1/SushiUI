@@ -2619,6 +2619,13 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       return;
     }
 
+    if (params.anima_partition_execution === "stagewise" && (!isAnimaModel(baseModelPath)
+        || trainingMethod !== "full_finetune" || !params.dit_partition_training_enabled || !trainUnet
+        || params.dit_partition_halo_tokens || params.anima_partition_position_enabled
+        || (trainingCompileMode && trainingCompileMode !== "off"))) {
+      setError("Stagewise Anima requires Full partition training, DiT training, zero halo, torch.compile off and no new legacy learned position branch.");
+      return;
+    }
     if (params.anima_partition_position_enabled && (!isAnimaModel(baseModelPath)
         || trainingMethod !== "full_finetune" || !params.dit_partition_global_adapter_enabled
         || !params.dit_partition_training_enabled || !trainUnet)) {
@@ -7996,6 +8003,25 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       Train low-rank full-canvas summary adapter
                     </label>
                     {isAnimaModel(baseModelPath) && <div className="col-span-2 space-y-1">
+                      <label className="block text-xs text-gray-400">Partition execution</label>
+                      <select
+                        value={params.anima_partition_execution ?? ""}
+                        onChange={e => updateParam("anima_partition_execution", (e.target.value || undefined) as TrainingRunCreateRequest["anima_partition_execution"])}
+                        className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200">
+                        <option value="">Server default</option>
+                        <option value="local">Local regions</option>
+                        <option value="stagewise">Fine tiles with shared coarse stage</option>
+                      </select>
+                      <p className="text-xs text-gray-500">A saved stagewise checkpoint retains its architecture when Local regions is selected.</p>
+                      {params.anima_partition_execution === "stagewise" && <>
+                        <p className="text-xs text-gray-500">Experimental native hybrid execution. Requires zero halo; saved global summaries are bypassed. Resource and quality acceptance are required before production.</p>
+                        <label className="block text-xs text-gray-400">Fixed position coefficient</label>
+                        <input type="number" min={0} step={0.001}
+                          value={params.anima_stagewise_position_scale ?? ""} placeholder="Server default"
+                          onChange={e => updateParam("anima_stagewise_position_scale", Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : undefined)}
+                          className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                        <p className="text-xs text-gray-500">Zero is the comparison control. A saved coefficient applies to full-frame and tiled generation alike.</p>
+                      </>}
                       <label className="flex items-center gap-2 text-xs text-gray-300">
                         <input type="checkbox"
                           checked={Boolean(params.anima_partition_position_enabled ?? DEFAULT_PARAMS.anima_partition_position_enabled)}

@@ -1762,6 +1762,16 @@ test('Anima partition position flag reaches the request and survives restore', (
   assert.equal(params.presetConfigToParams({anima_partition_position_enabled:true}).anima_partition_position_enabled,true);
 });
 
+test('Anima stagewise mode and zero position coefficient survive request and preset restore', () => {
+  const params=load('components/training/trainingParams.ts');
+  const values={anima_partition_execution:'stagewise',anima_stagewise_position_scale:0};
+  const restored=params.presetConfigToParams(values);
+  const outgoing=params.passThroughParams(restored);
+  assert.equal(outgoing.anima_partition_execution,'stagewise');
+  assert.equal(outgoing.anima_stagewise_position_scale,0);
+  assert.equal(params.passThroughParams({}).anima_stagewise_position_scale,undefined);
+});
+
 
 test('dictionary paging cancels obsolete queries and ignores inverse-order replies', async () => {
   const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');

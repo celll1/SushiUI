@@ -44,6 +44,16 @@ See [the residual topology contract](../../../docs/guides/DIT_REWIRING_DESIGN.md
 for metadata, graphical editing, configuration refusals, measured Qwen behavior
 and the provisional non-Qwen verification boundary.
 
+## Anima stagewise partition execution
+
+Anima Full requests additionally expose `anima_partition_execution` and
+`anima_stagewise_position_scale`, with defaults supplied by
+`backend/api/param_defaults.py`. The opt-in stagewise architecture and its
+fixed-position coefficient persist in checkpoint metadata; generation restores
+them rather than inferring them from the tile count. See
+[the parameter guide](TRAINING_PARAMS_GUIDE.md#anima-stagewise-partition-execution) and
+[bounded CPU acceptance](../../../docs/audits/ANIMA_STAGEWISE_G1_20261107.md).
+
 ## LatentCache
 
 **File**: `latent_cache.py`

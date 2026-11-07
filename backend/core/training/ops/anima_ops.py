@@ -98,8 +98,11 @@ def load_components(trainer) -> None:
         pending_adapter_resume=bool(resume_path and getattr(trainer, "_manages_own_resume", False)))
     from core.rewiring.training import validate_loaded_hybrid_training
     validate_loaded_hybrid_training(trainer, trainer.transformer)
+    from core.models.anima.stagewise_config import configure_training as configure_stagewise
+    configure_stagewise(trainer.transformer,trainer.config)
     from core.models.anima.partition_global import configure_training as configure_global
-    configure_global(trainer.transformer, trainer.config)
+    if getattr(trainer.transformer,'_anima_stagewise',None) is None:
+        configure_global(trainer.transformer, trainer.config)
     from core.models.anima.partition_training import validate_training_options
     validate_training_options(trainer.config)
     from core.models.anima.local_refiner import configure_training as configure_local_refiner

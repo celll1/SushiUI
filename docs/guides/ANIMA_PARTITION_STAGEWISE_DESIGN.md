@@ -200,9 +200,17 @@ LoRA、ControlNet（LLLite を含む）、reference guide、style transfer は�
 
 ## 7. 起点の重み
 
-step 約251594以降の更新には、見切れの傾向が含まれる。起点の候補は次のとおり。
+step 約251594以降の更新には、見切れの傾向が含まれる。
 
-- **step 218514 の backup 重み（新 run の第一候補）:** `<PRIVATE_PATH>` にある。halo 修正前の重みだが、見切れの傾向を含まないとは確認していない。[RUN185 character response 監査](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md)では、初期 CFG 制限なし・20 steps・CFG 7・shift 1 の条件で、画面の大部分が暗い平面になり、人物が上端に小さく出る破綻が記録されている。同じ破綻は公式 Anima Base v1.0 にもある。採用前に、変更前の状態で基準画像を確保する。採用する場合は、optimizer を新規に初期化し、warmup を行う別 run とする。
+step 242174 から 251594 の間には、MLP 半径制約・CFG ペア変位ペナルティ・入力 jitter の3実験（`012a1d367`、[Full FT experiments](ANIMA_FULLFT_EXPERIMENTS.md)）による約9,400更新がある。オーナーによれば、この区間で改善していた。この区間の checkpoint は残っていない。
+
+- ローカルの保存は、`save_every: 5000` のローテーションで消えた。
+- HuggingFace 側は `hf_upload_keep_last: 1`、`hf_upload_squash_history: true` で、過去の版を持たない。
+
+起点の候補は次のとおり。
+
+- **step 242174（新 run の第一候補）:** `local/anima-resume-20261103/reference/` に、重み・optimizer state・training state sidecar が読み取り専用で残っている。これは3実験の不変開始基準（`anima_experiment_reference_path`）そのものである。同じ3実験の設定で新しい実験を始めれば、開始 SHA256 の契約を満たし、optimizer moments も復元できる。halo 修正前なので見切れの学習は受けていないが、3実験による改善も含まない。改善区間の約9,400更新は再学習になる。採用前に基準画像を確保する。
+- **step 218514 の backup 重み:** `<PRIVATE_PATH>` にある。halo 修正前の重みだが、見切れの傾向を含まないとは確認していない。[RUN185 character response 監査](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md)では、初期 CFG 制限なし・20 steps・CFG 7・shift 1 の条件で、画面の大部分が暗い平面になり、人物が上端に小さく出る破綻が記録されている。同じ破綻は公式 Anima Base v1.0 にもある。採用前に、変更前の状態で基準画像を確保する。採用する場合は、optimizer を新規に初期化し、warmup を行う別 run とする。
 - **現在の重み:** 新方式の学習で回復するかを、G3 と同じ方法で確かめる必要がある。
 
 固定位置 embedding の導入は、どちらの場合も既存の予測を変える。パラメータの追加はないので、現在の重みから続ける場合は named optimizer state を全件そのまま復元できる。
@@ -210,5 +218,5 @@ step 約251594以降の更新には、見切れの傾向が含まれる。起点
 ## 8. オーナーの判断が必要な事項
 
 1. G0 の結果を見て、固定位置 embedding の係数 `s` を決める（`s=0` を含む）。
-2. 起点を step 218514 の backup にするか、現在の重みにするか。いずれの場合も、基準画像を確保してから決める。
+2. 起点を step 242174（optimizer 込み）、step 218514 の backup、現在の重みのどれにするか。いずれの場合も、基準画像を確保してから決める。
 3. G2 で時間の絶対条件を満たさなかった場合に、この構成で分割学習を使わないこと。

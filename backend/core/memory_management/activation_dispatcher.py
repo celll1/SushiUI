@@ -318,8 +318,12 @@ def offload_activations(enabled: bool, threshold_bytes: int = 4 * 1024 * 1024,
         with torch.autograd.graph.saved_tensors_hooks(pack, unpack):
             yield
     finally:
-        if engine is not None and manage_engine:
-            engine.end()
+        try:
+            if engine is not None and manage_engine:
+                engine.end()
+        finally:
+            # Weakref callbacks close a cycle; completed copies must not wait for GC.
+            saved_tensors.clear()
 
 
 class ActivationDispatcher:

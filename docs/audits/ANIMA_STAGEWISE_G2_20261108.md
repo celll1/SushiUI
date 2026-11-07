@@ -78,7 +78,38 @@ Budget refusal is recorded separately from an actual OOM or a measured capacity
 failure. Both stopped probe batches and their allocator-retry counts remain
 part of the evidence.
 
-## Pending acceptance
+## Physical gradients and offload lifetime
+
+Real-source CUDA comparison uses FP32 owners, BF16 compute, checkpoint28 and
+fused normalization. All 937 active parameter gradients plus shared text and
+timestep gradients were compared against an independently retained stage graph.
+Losses agree exactly. Each gradient error must satisfy
+`L2(error) <= max(1e-5, 0.02 * L2(reference))`, and all values must be finite.
+The comparison passes with zero OOM, allocator retry and fusion fallback.
+The largest raw relative error is 0.613 for a small gradient governed by the
+absolute floor; this is not a uniform less-than-2% relative-error claim.
+A preceding condition-only check had frozen parameters and is retained
+separately; it is not the basis of parameter-gradient acceptance.
+
+Fixed-offload preparation exposed unnecessary saved-copy retention in the
+shared offloader. Its weakref callback closes over the deduplication dictionary,
+so completed CPU copies could remain in a cycle while the source tensor stays
+live. Two CPU autograd lifetime cases fail before the correction. The dictionary
+is now cleared when its context ends, after managed transfers drain; actual
+autograd-owned payloads remain valid. This changes ownership, not saved values.
+CPU dispatcher/allocator/staging regression passes 61 cases and 356 subtests;
+13 physical CUDA offload/stride/reuse tests also pass. Compilation and real
+imports succeed with CUDA uninitialized in the separate CPU check.
+
+The corrected resource probe reuses the production-sized offloader arena,
+warms each mode after trimming inactive cache at comparison boundaries, and
+projects host RAM as well as GPU allocation before larger cases. Earlier
+one-arena-per-step preparation data are retained separately and do not establish
+production offload acceptance. The initial 4-tile async preparation also stopped
+at its strict allocator-retry guard, with zero OOMs; it is not reported as a
+completed larger-canvas comparison.
+
+## Remaining gates
 
 A subsequent external CPU audit correctly identified excessive high-frequency
 position features in the initial encoding. Sixteen preliminary G0 images from
@@ -103,7 +134,7 @@ contracts pass 153 cases; isolated type-check and production build exit zero.
 Browser interaction is untested. The legacy admission estimate is not replaced
 by an unvalidated optimistic factor to make the benchmarks pass.
 
-Larger-canvas measurements, offload transfer/host accounting, physical
-gradient parity and the 4K capacity gate remain open. G0 position comparisons
-and G3 owner quality judgment are also pending. No production configuration,
+Larger-canvas measurements, offload transfer/host acceptance and the 4K capacity
+gate remain open. Revised G0 comparisons have been generated; coefficient
+selection and G3 owner quality judgment remain pending. No production configuration,
 learning rate or source bundle has been changed or resumed by these probes.

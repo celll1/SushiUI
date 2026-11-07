@@ -33,10 +33,37 @@ The primitive suite passes 15 cases. The initial combined primitive, hybrid
 and partition-generation suite passed 37 cases before the seven added checks.
 Compilation and real backend imports pass with CUDA uninitialized.
 
+## Image loss and CFG survey
+
+The private native model entry can now return an image-stage owner, including
+the ordinary output head. The partition loss executor differentiates suffix
+losses immediately and then propagates the accumulated gradients through the
+middle, entries and shared conditioning. GradScaler scales the suffix loss
+once; the transported gradients are already scaled. Optimizer and clipping
+remain outside the partition executor.
+
+CFG replay surveys selected primary/counterpart rows through the suffix and
+head only. It reuses the current middle result and the existing full-canvas
+penalty derivative. Pair selection, conditional dropout, jitter and diagnostics
+retain their shared batch draws. The survey explicitly restores mixed precision
+around its suffix calls. Legacy expanded survey canvases are not allocated in
+the stagewise path.
+
+The focused CPU suite passes 41 cases, including FP32 owner with BF16 compute,
+zero/partial/all selected CFG pairs and off/aligned/mismatch jitter. FP32
+gradients use elementwise tolerances; BF16 comparisons additionally require
+finite gradients and less than 2% relative L2 error per gradient tensor.
+The preceding combined regression passed 102 cases before the nine additional
+BF16 image-loss cases. Compilation and real imports leave CUDA uninitialized.
+
+Multi-rank reduction, stochastic CFG survey modules, joint latent-target
+training and guidance-target teachers are explicitly refused by this private
+execution path pending their own ports; they are not silently disabled.
+
 ## Remaining acceptance
 
-G1 is not complete: full loss/CFG survey integration, checkpoint declaration,
-generation dispatch and condition-composition coverage remain. API/frontend
+G1 is not complete: checkpoint declaration, generation dispatch and
+condition-composition coverage remain. API/frontend
 exposure and admission must follow the finished execution contract. No real
 checkpoint was loaded, no GPU probe was run, and production configuration and
 processes were not changed during this implementation stage. G0/G2/G3 remain

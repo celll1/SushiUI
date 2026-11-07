@@ -63,32 +63,42 @@ def setup(model, count=2):
 @pytest.mark.parametrize('checkpoint',[False,True])
 @pytest.mark.parametrize('compact',[False,True])
 @pytest.mark.parametrize('count',[2,4])
-def test_handoff_matches_retained_graph(checkpoint,compact,count):
+@pytest.mark.parametrize('autocast',[False,True])
+def test_handoff_matches_retained_graph(checkpoint,compact,count,autocast):
     first=model_for_test(checkpoint,compact)
     second=copy.deepcopy(first)
     states=[]
     losses=[]
     for model,handoff in ((first,False),(second,True)):
         torch.manual_seed(921)
-        h,source,sigma,time,text,adaln,boxes,attn=setup(model,count)
-        rotary=model.pos_embedder(h)
-        graph=hidden_graph(model,h,time,text,attn,False,rotary,adaln,boxes,handoff=handoff)
-        outputs=[]
-        for i,box in enumerate(boxes):
-            output=graph.suffix(i,lambda value,box,conditions:value*conditions[0][:,None,:, :])
-            outputs.append(output.detach())
-            loss=(output.float().square().mean()+.03*output.float().mean())/len(boxes)
-            if handoff:graph.backward_tile(i,loss)
-            else:losses.append(loss)
-        if handoff:graph.finish_backward()
-        else:sum(losses).backward()
+        with torch.autocast('cpu',dtype=torch.bfloat16,enabled=autocast):
+            h,source,sigma,time,text,adaln,boxes,attn=setup(model,count)
+            rotary=model.pos_embedder(h)
+            graph=hidden_graph(model,h,time,text,attn,False,rotary,adaln,boxes,handoff=handoff)
+            outputs=[]
+            for i,box in enumerate(boxes):
+                output=graph.suffix(i,lambda value,box,conditions:value*conditions[0][:,None,:, :])
+                outputs.append(output.detach())
+                loss=(output.float().square().mean()+.03*output.float().mean())/len(boxes)
+                if handoff:graph.backward_tile(i,loss)
+                else:losses.append(loss)
+            if handoff:graph.finish_backward()
+            else:sum(losses).backward()
         states.append((outputs,{n:None if p.grad is None else p.grad.clone() for n,p in model.named_parameters()},h.grad,source.grad,sigma.grad))
     for a,b in zip(states[0][0],states[1][0]):torch.testing.assert_close(a,b,rtol=0,atol=0)
     for name,a in states[0][1].items():
         b=states[1][1][name]
         assert (a is None)==(b is None),name
-        if a is not None:torch.testing.assert_close(a,b,rtol=2e-4,atol=2e-6,msg=name)
-    for a,b in zip(states[0][2:],states[1][2:]):torch.testing.assert_close(a,b,rtol=2e-4,atol=2e-6)
+        if a is not None:
+            if autocast:
+                assert torch.isfinite(b).all(),name
+                relative=(a.float()-b.float()).norm()/a.float().norm().clamp_min(1e-12)
+                assert relative < .02,(name,float(relative))
+            else:torch.testing.assert_close(a,b,rtol=2e-4,atol=2e-6,msg=name)
+    for a,b in zip(states[0][2:],states[1][2:]):
+        if autocast:
+            assert (a.float()-b.float()).norm()/a.float().norm().clamp_min(1e-12) < .02
+        else:torch.testing.assert_close(a,b,rtol=2e-4,atol=2e-6)
     assert not torch.cuda.is_initialized()
 
 
@@ -126,3 +136,68 @@ def test_invalid_tiles_fail_before_execution(boxes):
     h,_,_,time,text,adaln,_,attn=setup(model)
     with pytest.raises(ValueError,match='Stagewise'):
         hidden_graph(model,h,time,text,attn,False,model.pos_embedder(h),adaln,boxes)
+
+
+@pytest.mark.parametrize('q',[.05,.5,1.])
+@pytest.mark.parametrize('jitter',['off','mismatch','aligned'])
+@pytest.mark.parametrize('autocast',[False,True])
+def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
+    from anima_partition_experiments_test import owner
+    from core.models.anima.partition_training import training_plan,backward_regions
+    from core.training.anima_experiments import prepare_pairs,split_pair_prediction,paired_flow_losses,penalty,jitter_inputs
+    model=model_for_test(True)
+    model._preprocess_text_embeds=lambda context,*args:context
+    model._anima_stagewise={'algorithm':'stagewise_v1'}
+    reference=copy.deepcopy(model)
+    config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=2,
+        dit_partition_halo_tokens=0,anima_cfg_penalty_enabled=True,anima_cfg_pair_probability=q,
+        anima_cfg_penalty_weight=.01,anima_input_jitter_mode=jitter,anima_input_jitter_strength=.4)
+    trainer=owner(config,model)
+    trainer.mixed_precision=autocast
+    trainer.training_dtype=torch.bfloat16 if autocast else torch.float32
+    trainer._guidance_null_encoding=(torch.zeros(512,12),{
+        key:torch.ones(512,dtype=torch.long) for key in ('source_mask','t5_input_ids','t5_attn_mask')})
+    teacher=copy.copy(trainer)
+    teacher.transformer=teacher.transformer_original=reference
+    teacher._anima_experiments=copy.deepcopy(trainer._anima_experiments)
+    torch.manual_seed(671)
+    clean=torch.randn(3,4,16,16).to(trainer.training_dtype);noise=torch.randn_like(clean)
+    sigma=torch.tensor([.1,.5,.9],dtype=trainer.training_dtype)
+    text=torch.randn(3,5,12,dtype=trainer.training_dtype,requires_grad=True)
+    aux={k:torch.ones(3,5,dtype=torch.long) for k in ('source_mask','t5_input_ids','t5_attn_mask')}
+    dropped=torch.tensor([True,False,True])
+    plan=training_plan(trainer,clean)
+    scale=.125
+    actual=backward_regions(trainer,clean=clean,noise=noise,sigma=sigma,prompt_embeds=text,
+        anima_aux=aux,plan=plan,backward_scale=scale,cfg_drop_mask=dropped)
+    actual_text_grad=text.grad.clone();text.grad=None
+    canvas,labels,_=jitter_inputs(clean,noise,sigma,mode=jitter,strength=.4,
+        draws=teacher._anima_experiments.draws['jitter'] if jitter!='off' else None)
+    pair=prepare_pairs(teacher,text,aux,dropped)
+    with torch.autocast('cpu',dtype=torch.bfloat16,enabled=autocast):
+        graph=reference(x=pair.expand(canvas).unsqueeze(2),timesteps=pair.expand(labels),context=pair.context,
+            padding_mask=canvas.new_zeros(len(pair.context),1,16,16),
+            target_input_ids=pair.auxiliary['t5_input_ids'],stagewise_boxes=[r.core for r in plan.regions])
+        stitched=canvas.new_empty(len(pair.context),4,16,16)
+        for i,region in enumerate(plan.regions):
+            b=region.core
+            stitched[...,2*b.top:2*b.bottom,2*b.left:2*b.right]=graph.predict(i)
+    primary,triple=split_pair_prediction(stitched,pair,len(clean))
+    flow=paired_flow_losses(primary,noise-clean,triple,.1,dropped=pair.dropped).mean()
+    cap,_=penalty(triple[1],triple[2],probability=q,full_batch=len(clean),scale=7,step=.05,maximum=.025)
+    expected=flow+.01*cap
+    (expected*scale).backward()
+    assert actual[0]==pytest.approx(float(expected.detach()),rel=2e-5,abs=2e-6)
+    if autocast:
+        assert (actual_text_grad.float()-text.grad.float()).norm()/text.grad.float().norm().clamp_min(1e-12) < .02
+    else:torch.testing.assert_close(actual_text_grad,text.grad,rtol=3e-4,atol=2e-6)
+    for name,p in model.named_parameters():
+        other=dict(reference.named_parameters())[name]
+        assert (p.grad is None)==(other.grad is None),name
+        if p.grad is not None:
+            if autocast:
+                assert torch.isfinite(p.grad).all(),name
+                relative=(p.grad-other.grad).float().norm()/other.grad.float().norm().clamp_min(1e-12)
+                assert relative < .02,(name,float(relative))
+            else:torch.testing.assert_close(p.grad,other.grad,rtol=3e-4,atol=2e-6,msg=name)
+    assert not torch.cuda.is_initialized()

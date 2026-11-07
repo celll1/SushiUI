@@ -404,7 +404,7 @@ def prepare_pairs(trainer, context, auxiliary, dropped):
 def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dropped,
                    *, pairing=None, partition_box=None, full_noisy=None, full_noise=None, full_inputs=None):
     pairing = pairing if pairing is not None else prepare_pairs(trainer, context, auxiliary, dropped)
-    selected, mask, batch = pairing.indices, pairing.dropped, len(noisy)
+    batch = len(noisy)
     expand = pairing.expand
     partition = {}
     if partition_box is not None:
@@ -422,6 +422,11 @@ def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dr
             target_input_ids=pairing.auxiliary['t5_input_ids'],
             target_attention_mask=pairing.auxiliary['t5_attn_mask'],
             source_attention_mask=pairing.auxiliary['source_mask'])
+    return split_pair_prediction(result, pairing, batch)
+
+
+def split_pair_prediction(result, pairing, batch):
+    selected, mask = pairing.indices, pairing.dropped
     if result.ndim == 5:
         result = result.squeeze(2)
     primary, other = result[:batch], result[batch:]

@@ -2,6 +2,28 @@
 from core.rewiring.stagewise import StagewiseGraph
 
 
+class ImageGraph:
+    def __init__(self, model, hidden, embedding, text, attention, use_fp32, rotary, adaln,
+                 boxes, *, fps=None, handoff=False):
+        self.model, self.use_fp32 = model, use_fp32
+        self.graph = hidden_graph(model, hidden, embedding, text, attention, use_fp32,
+                                  rotary, adaln, boxes, fps=fps, handoff=handoff)
+
+    def predict(self, index, *, rows=None):
+        def finish(value, box, conditions):
+            time, _, modulation = conditions
+            output = self.model.final_layer(value[:, None], time,
+                adaln_lora_B_T_3D=modulation, use_fp32=self.use_fp32)
+            return self.model.unpatchify(output).squeeze(2)
+        return self.graph.suffix(index, finish, rows=rows)
+
+    def backward_tile(self, index, loss):
+        self.graph.backward_tile(index, loss)
+
+    def finish_backward(self):
+        self.graph.finish_backward()
+
+
 def hidden_graph(model, hidden, embedding, text, attention, use_fp32, rotary, adaln,
                  boxes, *, fps=None, handoff=False):
     from .partition import region_rotary

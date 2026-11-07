@@ -76,8 +76,11 @@ def training_plan(trainer, clean):
         raise ValueError("Anima full-frame execution has no partition plan")
     value = lambda name: config_value(trainer.config, name)
     model = getattr(trainer.transformer, "module", trainer.transformer)
+    stagewise_enabled = getattr(model, '_anima_stagewise', None) is not None
     topology = getattr(model, "_residual_unet_spec", None)
     halo = value("halo_tokens")
+    if stagewise_enabled and halo:
+        raise ValueError('Stagewise Anima currently requires zero fine-stage halo')
     from core.rewiring.hybrid_partition import source_grid_codec_radius
     halo = max(halo, max(source_grid_codec_radius(getattr(model, 'vae_latent_bridge', None), getattr(model, 'patch_spatial', 2))))
     from core.training.ops.crop_decode_loss import crop_decode_loss_active
@@ -197,6 +200,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     else:
         noisy = (1 - sigma_view) * clean + sigma_view * noise
     model = getattr(trainer.transformer, "module", trainer.transformer)
+    stagewise_enabled = getattr(model, '_anima_stagewise', None) is not None
     from .vae_alignment import noise_kwargs
     from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
     clean_head = predicts_clean(model)
@@ -204,6 +208,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     if clean_head:
         target = clean
     pairing = cap = survey_pairing = None
+    stagewise = None
     full_inputs = survey_inputs = None
     survey_noisy = survey_noise = survey_sigma = None
     penalty_weight = 0.
@@ -214,8 +219,9 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         pairing = prepare_pairs(trainer, prompt_embeds, aux, cfg_drop_mask)
         cap = None if shared_input else PartitionPenalty(trainer, pairing, len(clean))
         penalty_weight = experiment.config['anima_cfg_penalty_weight']
-        full_inputs = (pairing.expand(noisy.unsqueeze(2)), pairing.expand(noise.unsqueeze(2)))
-        if penalty_weight > 0 and len(pairing.indices) and not shared_input:
+        if not stagewise_enabled:
+            full_inputs = (pairing.expand(noisy.unsqueeze(2)), pairing.expand(noise.unsqueeze(2)))
+        if penalty_weight > 0 and len(pairing.indices) and not shared_input and not stagewise_enabled:
             with torch.no_grad():
                 survey_pairing = pairing.selected_rows(len(clean))
                 survey_noisy, survey_noise, survey_sigma = noisy[pairing.indices], noise[pairing.indices], sigma[pairing.indices]
@@ -223,6 +229,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                                  survey_pairing.expand(survey_noise.unsqueeze(2)))
 
     def forward_pairs(group, *, survey=False):
+        if stagewise is not None:
+            return stagewise.prediction(group, survey=survey)
         canvas, exposure, labels, conditions, expanded = ((survey_noisy, survey_noise, survey_sigma, survey_pairing, survey_inputs)
             if survey else (noisy, noise, sigma, pairing, full_inputs))
         local = crop(canvas, group.input)
@@ -257,6 +265,14 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         groups.append(selected_group)
     with partition_scope(model, trainer.config):
         checkpoint_blocks = sum(block.gradient_checkpoint_mode != "none" for block in model.blocks) if model.training else 0
+        if stagewise_enabled:
+            if clean.requires_grad or noise.requires_grad:
+                raise ValueError('Stagewise image-loss handoff requires frozen latent targets')
+            from .stagewise_training import StagewisePrediction
+            context = (torch.autocast(device_type=clean.device.type,dtype=trainer.training_dtype)
+                       if trainer.mixed_precision else nullcontext())
+            with context,timing.measure('forward'):
+                stagewise = StagewisePrediction(trainer,noisy,sigma,prompt_embeds,aux,pairing,groups)
         if cap is not None and penalty_weight > 0 and not shared_input:
             for group in groups:
                 if len(pairing.indices):
@@ -278,6 +294,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         uncond = effective = None
         guidance_totals = clean.new_zeros(2, dtype=torch.float32)
         if guidance_plan is not None:
+            if stagewise is not None:
+                raise ValueError('Stagewise guidance-target teachers require a separate full-middle execution')
             _guidance.log_selection(trainer, guidance_plan, sigma)
             if bool(guidance_plan.selected.any()):
                 rows = guidance_plan.selected.nonzero(as_tuple=True)[0]
@@ -314,6 +332,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 if pairing is not None:
                     prediction, pair = forward_pairs(group)
                     prediction = prediction.unsqueeze(2)
+                elif stagewise is not None:
+                    prediction = stagewise.prediction(group).unsqueeze(2)
                 else:
                     prediction = trainer.transformer(
                         x=local.unsqueeze(2), timesteps=sigma, context=prompt_embeds,
@@ -391,13 +411,19 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             scaled = group_loss * backward_scale
             retain = shared_graph and index + 1 < len(groups)
             with timing.measure("backward"):
-                if getattr(trainer, "use_grad_scaler", False):
+                if stagewise is not None:
+                    stagewise.backward_tile(index,trainer.grad_scaler.scale(scaled)
+                        if getattr(trainer,'use_grad_scaler',False) else scaled)
+                elif getattr(trainer, "use_grad_scaler", False):
                     trainer.grad_scaler.scale(scaled).backward(retain_graph=retain)
                 else:
                     scaled.backward(retain_graph=retain)
             del local_prediction, group_loss, scaled
             if pairing is not None:
                 del pair, core_pair, conditional, unconditional
+        if stagewise is not None:
+            with timing.measure('backward'):
+                stagewise.finish_backward()
         if cap is not None and penalty_weight == 0:
             cap.finalize()
     timing.finish(plan, checkpoint_blocks, groups=groups)

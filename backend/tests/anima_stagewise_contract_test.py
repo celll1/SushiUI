@@ -168,12 +168,15 @@ def test_stagewise_admission_separates_scope_and_reserves_full_grid_cuts():
     config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=2,
         dit_partition_halo_tokens=0,anima_cfg_penalty_enabled=True,anima_cfg_pair_probability=.5)
     trainer=owner(config,model)
+    trainer.training_dtype=torch.bfloat16
     clean=torch.randn(3,4,16,16)
     local=activation_workload(trainer,clean)
     configure(model)
     stage=activation_workload(trainer,clean)
     assert stage.scope!=local.scope and stage.height==stage.width==16
     assert stage.batch==5 and stage.cold_extra_bytes>local.cold_extra_bytes
+    pending=sum(p.numel()*p.element_size() for p in model.parameters() if p.requires_grad)
+    assert stage.cold_extra_bytes==pending+3*5*8*8*24*4
     assert stage.use_cross_bucket_fit is False
 
 

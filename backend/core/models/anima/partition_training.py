@@ -145,8 +145,12 @@ def activation_workload(trainer, clean):
             'anima_fusion_mode', TRAINING_DEFAULTS['anima_fusion_mode']))
     if paired:
         signature['cfg_pairs'] = pairs
-    if getattr(model,'_anima_stagewise',None) is not None:
-        signature['stagewise'] = dict(model._anima_stagewise,admission_version=1,model_rows=int(clean.shape[0])+pairs)
+    if getattr(model, '_anima_stagewise', None) is not None:
+        retained_bytes = max(
+            torch.empty((), dtype=trainer.training_dtype).element_size(),
+            max((p.element_size() for p in model.parameters() if p.is_floating_point()), default=0))
+        signature['stagewise'] = dict(model._anima_stagewise, admission_version=2,
+            model_rows=int(clean.shape[0]) + pairs, retained_item_bytes=retained_bytes)
     if count > 1:
         plan = training_plan(trainer, clean)
         from core.training.partition import group_partition_inputs, can_share_partition_inputs
@@ -162,8 +166,7 @@ def activation_workload(trainer, clean):
         if getattr(model,'_anima_stagewise',None) is not None:
             # Cold admission must reserve retained full-grid cuts, not just the largest tile.
             tokens=height*width//4
-            element_bytes=torch.empty((),dtype=trainer.training_dtype).element_size()
-            cold_extra_bytes += 3*(int(clean.shape[0])+pairs)*tokens*model.model_channels*element_bytes
+            cold_extra_bytes += 3 * (int(clean.shape[0]) + pairs) * tokens * model.model_channels * retained_bytes
         else:
             height, width = 2*largest.height, 2*largest.width
     digest = hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:20]

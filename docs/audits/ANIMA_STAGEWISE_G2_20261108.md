@@ -134,6 +134,12 @@ contracts pass 153 cases; isolated type-check and production build exit zero.
 Browser interaction is untested. The legacy admission estimate is not replaced
 by an unvalidated optimistic factor to make the benchmarks pass.
 
+Cold retained-cut reservation now uses the larger of compute and floating-owner
+element sizes. A native FP32-owner/BF16-compute check observes FP32 stage cuts;
+using BF16 size alone would underreserve those full-grid tensors. The scope
+version changes with this rule so old dispatch observations are not reused.
+The focused admission regression checks the mixed-dtype case.
+
 Larger-canvas measurements, offload transfer/host acceptance and the 4K capacity
 gate remain open. Revised G0 comparisons have been generated; coefficient
 selection and G3 owner quality judgment remain pending. No production configuration,

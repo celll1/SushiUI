@@ -61,6 +61,29 @@ def test_fixed_positions_are_identical_on_overlap_and_zero_is_noop(dtype):
     assert not torch.equal(full,hidden)
 
 
+@pytest.mark.parametrize('length',[1,2,4,8,16,32,64,80,128,256])
+def test_new_position_band_remains_below_each_canvas_nyquist(length):
+    from core.models.anima.stagewise_config import frequency_ceiling
+    ceiling=frequency_ceiling('fixed_normalized_fourier_v2',length)
+    assert 0<=ceiling<length/2 and ceiling<=16
+    model=model_for_test(False)
+    configure(model,.2)
+    assert model._anima_stagewise['position_encoding']=='fixed_normalized_fourier_v2'
+    hidden=torch.zeros(1,1,length,4,24)
+    assert torch.isfinite(add_position(model,hidden)).all()
+
+
+def test_legacy_position_encoding_is_retained_without_silent_conversion():
+    model=model_for_test(False)
+    configure(model,.2)
+    model._anima_stagewise['position_encoding']='fixed_normalized_fourier_v1'
+    hidden=torch.randn(1,1,8,12,24)
+    before=add_position(model,hidden)
+    assert configure_training(model,{})['position_encoding']=='fixed_normalized_fourier_v1'
+    torch.testing.assert_close(before,add_position(model,hidden),rtol=0,atol=0)
+    with pytest.raises(ValueError,match='encoding or coefficient'):configure(model,.2)
+
+
 @pytest.mark.parametrize('field,value',[('schema_version',True),('algorithm','future'),
     ('entry_graph','drop'),('position_encoding','unknown'),('position_scale',float('nan')),
     ('position_scale',float('inf')),('position_scale',-.1),('position_scale',True)])

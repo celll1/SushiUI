@@ -57,7 +57,51 @@ a weak-reference lifetime check and retained-graph gradient comparisons.
 Physical peak/time remeasurement follows; the table above must not be attributed
 to this later lifetime change.
 
+The remeasurement uses `11377db7f`, with current component rates reapplied after
+moment restoration: DiT/CNN groups at `7e-7` and the LLM adapter at `2e-7`.
+The first table retained source optimizer rates (`7.5e-7` and `2e-7`) equally
+on both sides. This does not change the comparison's paired control, but is
+distinct from the current run's DiT rate. With early release:
+
+| Canvas | Extra CFG rows | Full / stagewise seconds | Full / stagewise GiB |
+|---|---:|---:|---:|
+| 1728 × 1248 | 0 | 5.248 / 4.946 | 29.498 / 28.236 |
+| 1728 × 1248 | 1 | 6.784 / 6.556 | 32.496 / 31.069 |
+| 1280 × 2048 | 0 | 6.904 / 6.341 | 31.679 / 29.506 |
+| 1280 × 2048 | 1 | 8.663 / 8.196 | 36.024 / 32.922 |
+
+The next larger bucket again triggered the allocator-retry guard during warmup,
+with zero OOMs. No timed result is accepted for that bucket. Subsequent probes
+reserve an additional 4 GiB for allocator layout growth, informed by the
+3.123 GiB reserved/allocated gap in the completed largest full-frame case.
+Budget refusal is recorded separately from an actual OOM or a measured capacity
+failure. Both stopped probe batches and their allocator-retry counts remain
+part of the evidence.
+
 ## Pending acceptance
+
+A subsequent external CPU audit correctly identified excessive high-frequency
+position features in the initial encoding. Sixteen preliminary G0 images from
+that encoding are retained privately as superseded evidence and are not used
+to choose the production coefficient. New declarations use
+`fixed_normalized_fourier_v2`, capped at 16 cycles per full axis and strictly
+below that axis's Nyquist limit on smaller lattices. Legacy saved declarations
+retain their meaning; the coefficient-zero G2 control is unchanged.
+
+The initial G2 comparisons already bypass automatic dispatch and fix offload
+settings on both sides. Thus conservative production admission cannot select
+different offload/microbatch policies in these measurements. Production cold
+admission remains conservative and needs separate calibration before activation;
+these primitive benchmarks alone do not validate production dispatch efficiency.
+The frontend lists both new keys explicitly as server-owned unset values, then
+loads their actual defaults from the schema endpoint without duplicating API
+default literals.
+
+The frequency/lattice and legacy-encoding CPU regression passes 98 cases.
+Backend compilation and real imports pass with CUDA uninitialized. Frontend
+contracts pass 153 cases; isolated type-check and production build exit zero.
+Browser interaction is untested. The legacy admission estimate is not replaced
+by an unvalidated optimistic factor to make the benchmarks pass.
 
 Larger-canvas measurements, offload transfer/host accounting, physical
 gradient parity and the 4K capacity gate remain open. G0 position comparisons

@@ -7,6 +7,15 @@ from core.rewiring.stagewise import stage_bounds
 
 KEY = 'sushi.anima.partition_stagewise'
 ATTRIBUTE = '_anima_stagewise'
+POSITION_ENCODINGS = ('fixed_normalized_fourier_v1','fixed_normalized_fourier_v2')
+
+
+def frequency_ceiling(encoding,axis_length):
+    if encoding=='fixed_normalized_fourier_v1':
+        return 256.
+    if encoding!='fixed_normalized_fourier_v2' or axis_length<1:
+        raise ValueError('Invalid stagewise position lattice')
+    return min(16.,(axis_length-1)/2)
 
 
 def validate_request(config,*,method=None):
@@ -37,7 +46,7 @@ def validate(value):
     if (not isinstance(value,dict) or set(value)!={'schema_version','algorithm','position_scale','position_encoding','entry_graph'}
             or type(value['schema_version']) is not int or value['schema_version']!=1
             or value['algorithm']!='stagewise_v1' or value['entry_graph']!='retain'
-            or value['position_encoding']!='fixed_normalized_fourier_v1'
+            or value['position_encoding'] not in POSITION_ENCODINGS
             or isinstance(value['position_scale'],bool) or not isinstance(value['position_scale'],(int,float))
             or not math.isfinite(value['position_scale']) or value['position_scale']<0):
         raise ValueError('Invalid Anima stagewise architecture declaration')
@@ -65,9 +74,9 @@ def configure_training(model,config):
             raise ValueError('Fixed stagewise positions require stagewise execution')
         return existing
     declaration=dict(schema_version=1,algorithm='stagewise_v1',position_scale=scale,
-        position_encoding='fixed_normalized_fourier_v1',entry_graph='retain')
+        position_encoding='fixed_normalized_fourier_v2',entry_graph='retain')
     if existing is not None and validate(existing)!=validate(declaration):
-        raise ValueError('Stagewise checkpoint position coefficient differs from the requested architecture')
+        raise ValueError('Stagewise checkpoint position encoding or coefficient differs from the requested architecture')
     install(model,declaration)
     return declaration
 
@@ -87,8 +96,10 @@ def add_position(model,hidden,box=None,full_shape=None):
         raise ValueError('Fixed stagewise position width must be divisible by four')
     full_h,full_w=(h,w) if full_shape is None else full_shape
     top,left=(0,0) if box is None else (box.top,box.left)
-    frequency=torch.exp(torch.linspace(0,math.log(256),d//4,device=hidden.device))
     def axis(start,count,total):
+        ceiling=frequency_ceiling(value['position_encoding'],total)
+        frequency=(torch.exp(torch.linspace(math.log(min(1.,ceiling)),math.log(ceiling),d//4,device=hidden.device))
+                   if ceiling else torch.zeros(d//4,device=hidden.device))
         coordinate=(torch.arange(start,start+count,device=hidden.device,dtype=torch.float32)+.5)/total*2-1
         angles=coordinate[:,None]*frequency[None,:]*math.pi
         return (value['position_scale']*torch.cat((angles.sin(),angles.cos()),dim=-1)).to(hidden.dtype)

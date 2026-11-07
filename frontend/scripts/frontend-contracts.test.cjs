@@ -1764,6 +1764,11 @@ test('Anima partition position flag reaches the request and survives restore', (
 
 test('Anima stagewise mode and zero position coefficient survive request and preset restore', () => {
   const params=load('components/training/trainingParams.ts');
+  const defaults=load('components/training/trainingConfigDefinitions.tsx').DEFAULT_PARAMS;
+  for (const key of ['anima_partition_execution','anima_stagewise_position_scale']) {
+    assert.equal(Object.hasOwn(defaults,key),true);
+    assert.equal(defaults[key],undefined);
+  }
   const values={anima_partition_execution:'stagewise',anima_stagewise_position_scale:0};
   const restored=params.presetConfigToParams(values);
   const outgoing=params.passThroughParams(restored);

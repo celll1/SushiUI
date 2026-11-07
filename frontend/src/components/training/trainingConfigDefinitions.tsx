@@ -355,6 +355,9 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   dit_partition_profile: false,
   dit_partition_global_adapter_enabled: false,
   anima_partition_position_enabled: false,
+  // Resolved by /schema/training-defaults; omission preserves server ownership.
+  anima_partition_execution: undefined,
+  anima_stagewise_position_scale: undefined,
   dit_partition_global_rank: 64,
   dit_partition_global_tokens: 16,
   qwen_full_kv_query_chunk_tokens: 0,

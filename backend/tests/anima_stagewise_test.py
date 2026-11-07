@@ -126,6 +126,28 @@ def test_one_tile_matches_existing_native_hybrid(checkpoint):
     torch.testing.assert_close(actual,expected[:,0],rtol=0,atol=0)
 
 
+def test_consumed_middle_is_released_before_prefix_backward(monkeypatch):
+    import weakref
+    from core.rewiring import stagewise
+    model=model_for_test(True)
+    h,_,_,time,text,adaln,boxes,attn=setup(model)
+    graph=hidden_graph(model,h,time,text,attn,False,model.pos_embedder(h),adaln,boxes,handoff=True)
+    middle,leaf=weakref.ref(graph.middle),weakref.ref(graph.middle_leaf)
+    for index in range(len(boxes)):
+        graph.backward_tile(index,graph.suffix(index,lambda v,b,c:v).square().mean()/len(boxes))
+    original=stagewise._propagate
+    calls=[]
+    def propagate(values,gradients):
+        if calls:
+            assert graph.middle is None and graph.middle_leaf is None
+            assert middle() is None and leaf() is None
+        calls.append(1)
+        return original(values,gradients)
+    monkeypatch.setattr(stagewise,'_propagate',propagate)
+    graph.finish_backward()
+    assert len(calls)==4 and graph.closed and not graph.entries
+
+
 def test_28_block_topology_and_adaptive_detail_gradient_handoff():
     model=model_for_test(True,depth=28,detail=True)
     reference=copy.deepcopy(model)

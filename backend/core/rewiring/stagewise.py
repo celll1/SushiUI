@@ -156,14 +156,18 @@ class StagewiseGraph:
         if not self.handoff or self.closed or self.next_tile != len(self.boxes):
             raise RuntimeError('All suffix losses must complete before stage handoff')
         _propagate([self.middle], [self.middle_leaf.grad])
+        self.middle = self.middle_leaf = None
         for entry, box in zip(self.entries, self.boxes, strict=True):
             values = [entry.output, *entry.skips.values()]
             gradients = [None if self.middle_input.grad is None else _crop(self.middle_input.grad, box)]
             gradients += [entry.leaves[name].grad for name in entry.skips]
             _propagate(values, gradients)
+            entry.output = None
+            entry.skips.clear()
+            entry.leaves = None
         _propagate(self.original, [None if v is None else v.grad for v in self.shared])
         self.entries.clear()
-        self.middle = self.middle_leaf = self.middle_input = None
+        self.middle_input = None
         self.original = self.shared = ()
         self.callbacks = None
         self.closed = True

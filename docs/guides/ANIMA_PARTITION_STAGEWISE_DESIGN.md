@@ -209,8 +209,8 @@ step 242174 から 251594 の間には、MLP 半径制約・CFG ペア変位ペ�
 
 起点の候補は次のとおり。
 
-- **step 242174（新 run の第一候補）:** `local/anima-resume-20261103/reference/` に、重み・optimizer state・training state sidecar が読み取り専用で残っている。これは3実験の不変開始基準（`anima_experiment_reference_path`）そのものである。同じ3実験の設定で新しい実験を始めれば、開始 SHA256 の契約を満たし、optimizer moments も復元できる。halo 修正前なので見切れの学習は受けていないが、3実験による改善も含まない。改善区間の約9,400更新は再学習になる。採用前に基準画像を確保する。
-- **step 218514 の backup 重み:** `<PRIVATE_PATH>` にある。halo 修正前の重みだが、見切れの傾向を含まないとは確認していない。[RUN185 character response 監査](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md)では、初期 CFG 制限なし・20 steps・CFG 7・shift 1 の条件で、画面の大部分が暗い平面になり、人物が上端に小さく出る破綻が記録されている。同じ破綻は公式 Anima Base v1.0 にもある。採用前に、変更前の状態で基準画像を確保する。採用する場合は、optimizer を新規に初期化し、warmup を行う別 run とする。
+- **step 242174（新 run の第一候補）:** `local/anima-resume-20261103/reference/` に、重み・optimizer state・training state sidecar が読み取り専用で残っている。同じ3ファイルを本番 run の `backup/` にも複製し、SHA256 の一致を確認した。これは3実験の不変開始基準（`anima_experiment_reference_path`）そのものである。同じ3実験の設定で新しい実験を始めれば、開始 SHA256 の契約を満たし、optimizer moments も復元できる。halo 修正前なので見切れの学習は受けていないが、3実験による改善も含まない。改善区間の約9,400更新は再学習になる。採用前に基準画像を確保する。
+- **step 218514 の backup 重み:** 本番 run の出力ディレクトリの `backup/` にある。halo 修正前の重みだが、見切れの傾向を含まないとは確認していない。[RUN185 character response 監査](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md)では、初期 CFG 制限なし・20 steps・CFG 7・shift 1 の条件で、画面の大部分が暗い平面になり、人物が上端に小さく出る破綻が記録されている。同じ破綻は公式 Anima Base v1.0 にもある。採用前に、変更前の状態で基準画像を確保する。採用する場合は、optimizer を新規に初期化し、warmup を行う別 run とする。
 - **現在の重み:** 新方式の学習で回復するかを、G3 と同じ方法で確かめる必要がある。
 
 固定位置 embedding の導入は、どちらの場合も既存の予測を変える。パラメータの追加はないので、現在の重みから続ける場合は named optimizer state を全件そのまま復元できる。

@@ -310,7 +310,7 @@ of the three changed save modules in an isolated process. Both parent and HEAD
 have 44 passes and the same 13 failure identities, with CUDA uninitialized.
 This establishes no added failures in that selection, not a green whole suite.
 
-## G3 adaptation and visual outcome
+## G3 adaptation and implementation verification
 
 The subsequent zero-coefficient cohort completes and saves 227 updates before
 the 6 GiB free-memory monitor requests a normal stop at 5.63 GiB available.
@@ -331,12 +331,12 @@ and 30.193 GiB respectively under the equal 7 GiB dispatch reserves.
 
 Forty synthetic general-rated images cover two cases, five inference paths,
 both coefficients and pre/post-adaptation weights. Exact paths, hashes and PNG
-metadata are checked privately before inspection. **The visual gate does not
-pass.** A previously complete subject in the 1024 full-frame case becomes a
-partial lower-body view after adaptation; large manual and Auto generation
-still show separated compositions across tiles. The nonzero coefficient does
-not resolve these examples. Finite losses and correct gradient handoff do not
-establish successful composition learning. Production remains stopped.
+metadata are checked privately before inspection. The owner subsequently
+clarifies that image quality after 227 updates is not an implementation
+acceptance gate: long-term training and quality judgment belong to the owner.
+These samples remain observational evidence, not a reason for the agent to
+withhold production continuation. Finite losses and correct gradient handoff
+also do not establish successful composition learning.
 
 Header inspection finds only the step and stagewise declaration changed;
 native configuration, tensor names, shapes and dtypes match. All frozen VAE
@@ -348,14 +348,55 @@ run per tile. Perturbing only the bottom input changes far-top predictions
 (mean absolute changes approximately 0.00225 and 0.00218). These prove
 mechanical global coupling for this diagnostic, not adequate semantic use.
 
-A matched 227-update native-full training control is now used to distinguish
-partition adaptation from effects shared by the current data and training
-settings. It disables partition execution and creation of its summary branch;
-checkpoint-owned legacy parameters remain present. A real-model CPU admission
-check confirms that all 942 source moment names remain represented with zero
-new or missing names. The source checkpoint, seed, current datasets,
-regularizers, learning rates and equal dispatch reserve are retained. Original
-checkpoint policies remain full24 / partition28; this control judges quality,
-not a new isolated speed ratio. Its outcome is pending. Production admission
-with the original 3 GiB reserve is also still pending; a resource pass alone
-will not authorize adoption of these failed visual examples.
+The optional native-full adaptation control is normally stopped after the
+owner's clarification, and its queued image generations are cancelled.
+The original source bundle and production run are untouched by that control.
+Remaining agent acceptance covers stage execution, gradients, optimizer/state
+continuity, resources under matched conditions, production dispatch and finite
+production updates. Production admission with the original 3 GiB reserve is
+still pending. The fixed position coefficient retains its shipped default of
+zero; the full-canvas middle remains active at that value. Nonzero coefficient
+selection and long-term quality evaluation remain owner decisions.
+
+## Retention when replaying an earlier checkpoint
+
+An existing output directory can contain higher-step bundles from the abandoned
+continuation. With retention one, the original numeric sort deletes a newly
+completed lower-step bundle and retains that old higher step. A CPU reproduction
+fails three of four new cases before the fix. This concerns rollback retention;
+it is not evidence of a serialization defect in the original training run.
+
+Retention now gives priority to the completed continuation head. Before its first
+new save, the loaded source in the same output directory takes that priority.
+The head advances only after a complete bundle, including a normal interrupted
+save. Other retained entries keep their numeric ordering, and an external source
+does not change destination retention. The four new cases plus the existing
+space/partial-save selections pass 55 CPU cases with CUDA uninitialized.
+
+## Production dispatch calibration
+
+The saved production seed coefficient is 0.00013. With the original 3 GiB
+reserve, it admits full-frame execution but needlessly offloads the stagewise
+case at 8,424 tokens without CFG pairs: 5.212 versus 6.165 seconds, with peaks
+33.841 versus 26.127 GiB. These operational measurements use the saved full24 /
+partition28 checkpoint policies; they are not the isolated partition-only A/B
+above. An initial private harness mistakenly reapplied the already-filtered
+full-frame checkpoint mask; those samples are excluded, and the corrected
+harness checks that partition execution uses all 28 blocks.
+
+Calibrating the stagewise cold seed to 0.00006, while retaining gradient/cut
+reservations, the 3 GiB margin and allocator protection, completes 18 finite
+updates across nine production-envelope cases. Batch four with CFG pair counts
+0, 1 and 3 is checked at 1024 square, 1728 × 1248 and 1280 × 2048. Every case
+restores the original weights and all 942 named moments; no OOM, allocator
+retry, fusion fallback or batch reduction occurs. The source resets are checked
+bitwise. This calibration changes dispatch decisions, not the training objective.
+
+At 8,424 tokens, the calibrated candidate takes 4.927 seconds / 28.228 GiB
+without CFG pairs and 6.364 seconds / 31.069 GiB with one pair. At 10,240 tokens,
+the corresponding observations are 6.172 seconds / 29.512 GiB and 8.073 seconds /
+32.893 GiB. The largest three-pair case deliberately retains offload and takes
+14.842 seconds / 29.802 GiB. Each figure is one timed observation after a warmup,
+not a new median estimate. The prepared-update boundary still excludes data,
+encoders, pixel debug decode and checkpoint export. Full production continuation
+and actual data updates remain to be checked.

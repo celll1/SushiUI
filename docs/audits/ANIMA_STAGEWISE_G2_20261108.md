@@ -429,3 +429,8 @@ These are live-update and continuation checks, not a new production checkpoint
 read-back or an image-quality judgment. Complete saved-tensor and optimizer-age
 checks are provided by the matched 227-update trials above. Training continues
 without an additional interruption for this verification.
+
+The subsequent run stops after 271 updates at the fusion compiler's shape-guard
+limit, after a swap-buffer refill. The initial 54-update check therefore does
+not establish stability across that boundary. Repair and continuation evidence
+are recorded in the [fusion follow-up](ANIMA_DIT_TRAINING_FUSION_20261104.md#follow-up-shape-guards-after-buffer-refill).

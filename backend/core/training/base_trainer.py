@@ -5466,6 +5466,10 @@ class BaseTrainer(ABC):
         """
         return int(batch_idx) + 1 + int(getattr(self, '_epoch_batch_offset', 0) or 0)
 
+    def _interrupted_batch_position(self, batch_idx, global_step, entry_step=None):
+        return self._epoch_batch_position(batch_idx) - int(
+            entry_step is not None and global_step == entry_step)
+
     def save_training_state(self, step: int, epoch: int, batch_idx: int, multi_noise_timesteps: int = 1):
         """
         Save training state (epoch progress, batch index, random state) to JSON file.
@@ -22798,9 +22802,8 @@ class BaseTrainer(ABC):
                 raise
             print(f"{self.log_prefix} Saving checkpoint at step {global_step}, epoch {epoch}...")
 
-            interrupt_cursor = self._epoch_batch_position(batch_idx)
-            if global_step == locals().get('_batch_entry_step', -1):
-                interrupt_cursor -= 1
+            interrupt_cursor = self._interrupted_batch_position(
+                batch_idx, global_step, locals().get('_batch_entry_step'))
             bundle_result = self._try_transactional_interrupted_save(
                 global_step, epoch, interrupt_cursor, multi_noise_timesteps)
             if bundle_result is None:
@@ -22989,8 +22992,10 @@ class BaseTrainer(ABC):
                 except Exception:
                     pass  # Ignore - CUDA may be in bad state
 
+                emergency_cursor = self._interrupted_batch_position(
+                    batch_idx, global_step, locals().get('_batch_entry_step'))
                 bundle_result = self._try_transactional_interrupted_save(
-                    global_step, epoch, self._epoch_batch_position(batch_idx), multi_noise_timesteps)
+                    global_step, epoch, emergency_cursor, multi_noise_timesteps)
                 if bundle_result is None:
                     # Try to save checkpoint
                     checkpoint_saved = False
@@ -23010,7 +23015,7 @@ class BaseTrainer(ABC):
                     # Try to save training state
                     state_saved = False
                     try:
-                        self.save_training_state(step=global_step, epoch=epoch, batch_idx=self._epoch_batch_position(batch_idx), multi_noise_timesteps=multi_noise_timesteps)
+                        self.save_training_state(step=global_step, epoch=epoch, batch_idx=emergency_cursor, multi_noise_timesteps=multi_noise_timesteps)
                         state_saved = True
                         print(f"{self.log_prefix} [EMERGENCY] Training state saved successfully")
                     except Exception as state_error:

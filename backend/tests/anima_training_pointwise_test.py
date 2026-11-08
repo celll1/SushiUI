@@ -264,6 +264,31 @@ def test_spatial_shapes_share_flattened_kernels_and_structural_guard_families(mo
     assert len({signature for _, signature, _ in calls}) == 1
 
 
+def test_compiler_families_cover_scalars_layouts_and_fixed_batch(monkeypatch):
+    calls=[]
+    def select(kind, signature):
+        def run(*args):
+            calls.append((signature,args[0]._dynamo_static_indices.copy()))
+            return P.FUNCTIONS[kind](*args)
+        return run
+    monkeypatch.setattr(P,'_compiled',select)
+    for batch,n,layout,epsilon,dtype in (
+            (2,24,'tokens',1e-6,None),(2,40,'tokens',1e-6,None),
+            (3,24,'tokens',1e-6,None),(2,24,'channels',1e-6,None),
+            (2,24,'sliced',1e-6,None),(2,24,'tokens',1e-5,None),
+            (2,24,'tokens',1e-6,torch.bfloat16)):
+        if layout=='channels':x=torch.randn(batch,16,n).transpose(1,2)
+        elif layout=='sliced':x=torch.randn(batch,n,32)[...,::2]
+        else:x=torch.randn(batch,n,16)
+        scale,shift=torch.randn(batch,1,32).chunk(2,-1)
+        result=P._call('fused_norm',x,scale,shift,epsilon,dtype)
+        expected=P.FUNCTIONS['fused_norm'](x,scale,shift,epsilon,dtype)
+        torch.testing.assert_close(result,expected,rtol=0,atol=0)
+    assert calls[0][0]==calls[1][0]
+    assert len({signature for signature,_ in calls})==6
+    assert all(indices=={0,2} for _,indices in calls)
+
+
 def test_real_compiler_supports_variable_grids_dtypes_and_cfg_rows_without_budget_increase(monkeypatch):
     from types import FunctionType
     from torch._dynamo import config

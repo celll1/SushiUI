@@ -257,3 +257,44 @@ constant. It measures full spatial input versus two cropped inputs with
 optimizer/clip/MLP updates included. Those results isolate partition execution;
 they do not replace the fusion-only A/B above or establish a mixed-dataset
 production throughput ratio.
+
+## Follow-up: shape guards after buffer refill
+
+The later stagewise production continuation stops after 271 successful updates,
+shortly after a swap-buffer refill. Dynamo reaches its normal eight-entry
+recompile limit in `_norm_modulate`; the final reported guard compares token
+length with twice the channel width. The checkpoint-replay safety guard refuses
+an eager fallback after fusion has already succeeded. This is a compiler
+specialization failure, not an OOM or an image-quality judgment. The earlier
+54-update production check did not cover the refill boundary.
+
+Compiler families now fix the known batch and channel dimensions and distinguish
+normalized strides, scalar options, gradient/leaf state and input aliases.
+Token length remains dynamic, so ordinary resolution changes can reuse kernels.
+The LRU remains bounded at 64 and the global Dynamo budget is not increased.
+The protection against changing saved tensors during replay is retained.
+
+The selected CPU suite passes 68 cases with CUDA uninitialized. An initial CPU
+invocation has four CUDA-discovery infrastructure failures; isolating discovery
+corrects the invocation without changing test expectations. Against the exact
+pre-fix modules, the five added cases fail and the other 63 pass. Real Inductor checks
+pass 96 mixed-grid/dtype/gradient/checkpoint cases and 84 layout/scalar cases,
+both with the process-local recompile limit lowered to two. These synthetic
+sets also pass the old implementation at its original budget; they do not
+reproduce the entire production call history. A real-model extension completes
+eight native/full-frame and stagewise updates from the emergency bundle, with
+all 942 moments restored, zero new entries, and no OOM, allocator retry or fusion
+failure. Production verification must cross a refill, rather than stop at a
+small initial update count.
+
+The emergency bundle contains 1,139 finite tensors and finite optimizer state.
+Exactly 937 active moment ages advance by 271; five unused legacy ages remain
+unchanged. Experiment counters and all 32 projection counts also equal 271.
+However, the saved next-batch cursor is 272. The emergency handler advances the
+cursor even when the current iteration has not completed; normal interruption
+already handles this distinction. Both handlers now use the same boundary rule.
+The recovery preserves complete original state and changes only that cursor to
+271; weights, moments, exposure history and epoch order remain intact.
+
+Live continuation after these repairs is pending. Long-term quality remains
+the owner's responsibility and is not a restart gate.

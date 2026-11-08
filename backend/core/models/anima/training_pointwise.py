@@ -62,11 +62,20 @@ def _call(kind, *args):
         args = tuple(value.reshape(value.shape[0], -1, value.shape[-1])
                      if isinstance(value, torch.Tensor) else value for value in args)
         tensors = [value for value in args if isinstance(value, torch.Tensor)]
+    # Only token length varies inside a batch/channel/layout compiler family.
+    for value in tensors:
+        torch._dynamo.mark_static(value, [axis for axis in range(value.ndim)
+            if axis != 1 or value.ndim != 3 or value.shape[axis] == 1])
     devices = sorted({value.device.type for value in tensors})
+    objects, storages = {}, {}
     signature = (torch.is_grad_enabled(), torch.is_inference_mode_enabled(),
         tuple((device, torch.is_autocast_enabled(device), torch.get_autocast_dtype(device)) for device in devices),
-        tuple((value.device, value.dtype, value.requires_grad, value.shape[-1],
-               tuple(size == 1 for size in value.shape), value.is_contiguous()) for value in tensors))
+        tuple((value.device, value.dtype, value.requires_grad, value.is_leaf,
+               tuple(None if axis == 1 and value.ndim == 3 and size != 1 else size
+                     for axis, size in enumerate(value.shape)), _layout_signature(value),
+               objects.setdefault(id(value), len(objects)),
+               storages.setdefault(value.untyped_storage()._cdata, len(storages))) for value in tensors),
+        tuple(value for value in args if not isinstance(value, torch.Tensor)))
     result = _compiled(kind, signature)(*args)
     if not spatial:
         return result
@@ -75,6 +84,14 @@ def _call(kind, *args):
     if isinstance(result, tuple):
         return tuple(value.reshape(output_shape) for value in result)
     return result.reshape(output_shape)
+
+
+def _layout_signature(value):
+    expected, layout = 1, []
+    for axis in sorted(range(value.ndim), key=lambda axis: (value.stride(axis), axis)):
+        layout.append((axis, *divmod(value.stride(axis), expected)))
+        expected *= max(1, value.shape[axis])
+    return tuple(layout)
 
 
 @contextmanager

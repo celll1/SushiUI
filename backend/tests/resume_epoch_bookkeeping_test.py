@@ -218,6 +218,16 @@ def test_run112_state_sequence_is_no_longer_reproducible():
         assert trainer._epoch_batch_position(batch_idx) == 25139
 
 
+@pytest.mark.parametrize('offset,index,step,entry,expected',[
+    (0,271,242445,242445,271),(271,0,242445,242445,271),
+    (271,0,242446,242445,272),(0,0,1,None,1)])
+def test_interrupted_position_keeps_a_batch_without_a_completed_iteration(offset,index,step,entry,expected):
+    from types import SimpleNamespace
+    trainer=SimpleNamespace(_epoch_batch_offset=offset)
+    trainer._epoch_batch_position=lambda index:BaseTrainer._epoch_batch_position(trainer,index)
+    assert BaseTrainer._interrupted_batch_position(trainer,index,step,entry)==expected
+
+
 def test_sensenova_task_resume_requires_identical_view_signature(tmp_path):
     trainer = StateHarness(tmp_path)
     trainer.config = {

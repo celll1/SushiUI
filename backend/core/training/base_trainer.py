@@ -6885,7 +6885,12 @@ class BaseTrainer(ABC):
         def get_step(path):
             return _checkpoint_step_from_name(path.name) or 0
 
-        checkpoint_files.sort(key=get_step, reverse=True)
+        head = getattr(self, "_checkpoint_retention_head", None)
+        loaded = getattr(self, "_loaded_checkpoint_path", None)
+        if head is None and loaded and Path(loaded).parent.resolve() == self.output_dir.resolve():
+            head = _checkpoint_step_from_name(Path(loaded).name)
+        # After a rewind, the successful continuation head outranks old higher steps.
+        checkpoint_files.sort(key=lambda path: (get_step(path) == head, get_step(path)), reverse=True)
 
         checkpoints_to_delete = checkpoint_files[max_step_saves_to_keep:]
         for checkpoint_path in checkpoints_to_delete:
@@ -7033,6 +7038,7 @@ class BaseTrainer(ABC):
         if not (checkpoint_saved and state_saved and optimizer_saved):
             print(f"{self.log_prefix} Incomplete save: preserving previous checkpoint generations")
             return False
+        self._checkpoint_retention_head = int(step)
         self._cleanup_old_checkpoints(keep)
         self._cleanup_old_optimizer_states(optimizer_keep, current_step=step)
         return True
@@ -7329,6 +7335,7 @@ class BaseTrainer(ABC):
             self.save_ema_state(step=step)
             self._save_ema_checkpoint(step=step, epoch=epoch)
             self._note_checkpoint_bundle_stage(step, "ema")
+            self._checkpoint_retention_head = int(step)
             if save_kind in ("periodic", "final"):
                 from core.training.checkpoint_upload import notify_checkpoint
                 notify_checkpoint(self, step)

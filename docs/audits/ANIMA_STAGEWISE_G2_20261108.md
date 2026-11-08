@@ -204,3 +204,46 @@ CFG-pair comparison above; production admission calibration remains open.
 Revised G0 comparisons have been generated; coefficient selection and G3 owner
 quality judgment remain pending. No production configuration, learning rate or
 source bundle has been changed or resumed by these probes.
+
+## Subsequent regression and G3 startup
+
+An independent 22-file comparison reports 734 passes / 53 failures / 16 errors
+at the pre-G1 revision and 733 / 54 / 16 at the measured HEAD. The additional
+failure was a complete-dictionary assertion missing the intended geometry
+field `execution='local'`; `fbb506cba` updates that expectation. Failure and
+error identities otherwise match the baseline. This file was omitted from
+the author's earlier selected suite. Its local recheck has 10 passes and four
+pre-existing CUDA-initialization teardown errors; this is not a green whole-suite
+claim.
+
+G3 uses two dedicated runs with fixed coefficients zero and 0.01, each planned
+for 256 updates from the same immutable earlier bundle, named moments, data
+cursor and explicit saved data-order seed. Production remains untouched. Both
+probes use the production dispatcher implementation with a 7 GiB reserve to
+bound its allocator ceiling by 41 GiB on the 48 GiB device. The production
+3 GiB reserve is a separate acceptance condition. Trial outputs are isolated
+from production; uploads and periodic samples are disabled for both arms.
+
+The first G3 attempt fails before backward because the generic sidecar resolver
+looks for the source state under the new run's filename. The source state exists.
+The same resolver also serves optimizer and EMA state, so merely ignoring the
+missing-state error could silently lose moments. It now follows the checkpoint
+actually loaded, including single-file, indexed and directory entries; later
+saves still belong to the destination. Existing admission guards are unchanged.
+
+Thirteen of fourteen new CPU cases fail before the fix. The corrected 129-case
+state/snapshot/optimizer/Anima-experiment suite passes. A separate 15-case run
+includes the existing Iris Control cross-run continuation case and passes.
+Compilation and real imports pass with CUDA uninitialized. A real-source CPU
+preflight reads the original state at its saved cursor, finds all 942 named
+optimizer entries with positive ages, and passes the existing immutable-reference
+check for first activation of experiments. It does not claim GPU restoration;
+that remains part of the next G3 attempt. No epoch restart or state reset is
+used to admit this source.
+
+CPU planner inspection also distinguishes the training threshold from the
+generation per-input ceiling. At a value of 4096, training uses two regions for
+1280 × 2048 while generation Auto uses four; at 4096 square they use four and
+sixteen respectively. G3 therefore needs generation matching the training
+partition policy as well as current Auto, small full-frame, large full-frame
+and pre-adaptation references. No global generation default was changed.

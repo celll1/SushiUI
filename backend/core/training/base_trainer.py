@@ -5627,7 +5627,12 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} WARNING: Failed to publish concept exposure: {exc}")
 
     def _resume_sidecar_path(self, step: int, suffix: str) -> Path:
-        """Explicit Iris checkpoints own their sidecars across output directories."""
+        """The loaded checkpoint owns its sidecars across run names and directories."""
+        loaded = getattr(self, "_loaded_checkpoint_path", None)
+        if loaded:
+            entry = Path(loaded)
+            if _checkpoint_step_from_name(entry.name) == step:
+                return entry.parent / f"{_checkpoint_aux_base(entry)}{suffix}"
         selected = getattr(self, "resume_from_checkpoint", None)
         if getattr(self, "is_iris_3b", False) and selected:
             entry = Path(selected)

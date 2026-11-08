@@ -247,3 +247,14 @@ generation per-input ceiling. At a value of 4096, training uses two regions for
 sixteen respectively. G3 therefore needs generation matching the training
 partition policy as well as current Auto, small full-frame, large full-frame
 and pre-adaptation references. No global generation default was changed.
+
+The corrected G3 startup subsequently restores all 942 named optimizer states,
+with zero fresh entries and the intended component learning rates. It also
+detects a changed dataset pool and batch count. The saved `existing` policy
+would begin a fresh data epoch, so the trial is normally stopped before its
+first backward pending the owner's data-order decision. No training update or
+source-bundle overwrite occurs. Historical raw caches reproduce the old image
+pool's count and path hash, but the current classification hash differs;
+this does not prove portability of the old priority permutation. Those caches
+are retained as protected continuation evidence. G3 has no completed updates
+or post-adaptation quality result yet.

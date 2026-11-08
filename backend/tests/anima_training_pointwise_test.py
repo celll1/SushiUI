@@ -289,6 +289,38 @@ def test_compiler_families_cover_scalars_layouts_and_fixed_batch(monkeypatch):
     assert all(indices=={0,2} for _,indices in calls)
 
 
+@pytest.mark.parametrize('batch',[1,4])
+def test_flat_broadcast_conditioners_preserve_projection_gradients(monkeypatch,batch):
+    calls=[]
+    def select(kind,*signature):
+        def run(*args):
+            conditions=args[1:3] if kind=='fused_norm' else args[1:2]
+            assert all(value.shape==(batch*16,) for value in conditions)
+            if len(conditions)==2:
+                assert conditions[0].untyped_storage()._cdata!=conditions[1].untyped_storage()._cdata
+            calls.append(kind)
+            return P.FUNCTIONS[kind](*args)
+        return run
+    monkeypatch.setattr(P,'_compiled',select)
+    torch.manual_seed(919)
+    values=(torch.randn(batch,1,1,6,16),torch.randn(batch,144))
+    norm=torch.nn.LayerNorm(16,eps=1e-6,elementwise_affine=False)
+    outcomes=[]
+    for fused in (False,True):
+        x,projection=[value.clone().requires_grad_() for value in values]
+        gate,scale,shift,*_=projection.reshape(batch,1,1,1,-1).chunk(9,-1)
+        if fused:
+            with P.fusion_scope({},device_types=('cpu',),mode='fused_norm'):
+                y=P.normalized_modulation(x,norm,scale,shift)
+                result=P.gated_residual(x,gate,y)
+        else:result=x+gate*(norm(x)*(1+scale)+shift)
+        result.square().mean().backward()
+        outcomes.append((result,x.grad,projection.grad))
+    for actual,expected in zip(outcomes[1],outcomes[0]):
+        torch.testing.assert_close(actual,expected,rtol=0,atol=0)
+    assert calls==['fused_norm','fused_residual']
+
+
 def test_real_compiler_supports_variable_grids_dtypes_and_cfg_rows_without_budget_increase(monkeypatch):
     from types import FunctionType
     from torch._dynamo import config

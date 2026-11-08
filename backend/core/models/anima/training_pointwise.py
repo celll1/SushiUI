@@ -19,6 +19,7 @@ def _modulate(x, scale, shift, dtype):
 
 
 def _norm_modulate(x, scale, shift, epsilon, dtype):
+    scale, shift = _broadcast_conditioner(x, scale), _broadcast_conditioner(x, shift)
     normalized = F.layer_norm(x, (x.shape[-1],), eps=epsilon)
     value = normalized * (1 + scale) + shift
     return value if dtype is None else value.to(dtype)
@@ -34,6 +35,14 @@ def _residual(x, gate, value):
     return x + gate * value
 
 
+def _broadcast_conditioner(x, value):
+    return value.reshape(-1, 1, x.shape[-1]) if x.ndim == 3 and value.ndim == 1 else value
+
+
+def _fused_residual(x, gate, value):
+    return _residual(x, _broadcast_conditioner(x, gate), value)
+
+
 def _residual_backward(gradient, gate, value, product_dtype):
     product = gradient.to(product_dtype)
     return product * value, product * gate
@@ -41,7 +50,7 @@ def _residual_backward(gradient, gate, value, product_dtype):
 
 FUNCTIONS = dict(modulate=_modulate, residual=_residual,
                  modulate_backward=_modulate_backward, residual_backward=_residual_backward,
-                 fused_norm=_norm_modulate, fused_residual=_residual)
+                 fused_norm=_norm_modulate, fused_residual=_fused_residual)
 
 
 @lru_cache(maxsize=64)
@@ -61,6 +70,14 @@ def _call(kind, *args):
         gain_shape = args[1].shape if kind == 'modulate' else None
         args = tuple(value.reshape(value.shape[0], -1, value.shape[-1])
                      if isinstance(value, torch.Tensor) else value for value in args)
+        tensors = [value for value in args if isinstance(value, torch.Tensor)]
+    if kind in ('fused_norm', 'fused_residual') and tensors[0].ndim == 3:
+        # AOT can drop singleton gradient axes; independent flat conditioners avoid it.
+        indices = (1, 2) if kind == 'fused_norm' else (1,)
+        args = tuple(value.clone(memory_format=torch.contiguous_format).reshape(-1)
+                     if index in indices and isinstance(value, torch.Tensor)
+                     and value.ndim == 3 and value.shape[1] == 1 else value
+                     for index, value in enumerate(args))
         tensors = [value for value in args if isinstance(value, torch.Tensor)]
     # Only token length varies inside a batch/channel/layout compiler family.
     for value in tensors:

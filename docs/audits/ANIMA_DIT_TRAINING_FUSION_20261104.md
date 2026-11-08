@@ -298,3 +298,28 @@ The recovery preserves complete original state and changes only that cursor to
 
 Live continuation after these repairs is pending. Long-term quality remains
 the owner's responsibility and is not a restart gate.
+
+### Singleton backward correction
+
+The first repaired restart fails in its first backward with a singleton
+conditioner gradient: the compiled function returns a vector of 2,048 values
+where autograd expects shape `[1, 1, 2048]`. The untrained-resume guard preserves
+the source bundle; no new optimizer update or overwrite occurs. A separate CUDA
+reproducer using modulation views of a two-dimensional projection triggers the
+same error after moving from 3,744 to 4,096 tokens at batch one. The earlier
+stress cases omitted that combination.
+
+Broadcast coefficient vectors now enter compiled fused normalization and gated
+residual functions as independent flat tensors. Their broadcast shape is restored
+inside the pure function; ordinary reshape autograd restores the original input
+gradient shape afterward. Small coefficient copies cost O(batch × channels),
+without cloning the full token activation. Values and the training objective
+are unchanged. The repaired reproducer passes 48 checkpointed FP32/BF16 cases
+at batch sizes one through eight. The selected CPU suite, including exact output
+and projection-gradient comparisons, passes 70 cases with CUDA uninitialized.
+The real-model batch-one extension completes eight updates; batch four completes
+12, including CFG counts zero, one and three, on native 1,024-square and
+stagewise 1,280-by-2,048 canvases. All named moments restore, with no OOM,
+allocator retry or fusion failure. These measured cases select the fast dispatch
+path; they do not establish async-offload coverage. Production continuation
+across a buffer refill remains pending.

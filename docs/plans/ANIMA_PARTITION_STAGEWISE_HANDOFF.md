@@ -4,8 +4,8 @@
 
 ## 1. 現在の状態
 
-- **本番 run:** オーナーが学習を停止した。step 約251594以降の現行分割学習が、非分割生成に見切れを生んだためである（設計書 2.2）。現在の最新 checkpoint は step 289001 で、見切れの傾向を含む。
-- **実装:** G1の実装・CPU検証は完了した。G0の修正版比較画像とG2の実測が揃い始めている。現在の結果と残る条件は [G2監査](../audits/ANIMA_STAGEWISE_G2_20261108.md) を参照する。
+- **本番 run:** オーナーが見切れを報告して旧継続を停止した後、指定のstep242174から新しい段別経路で再開した。最初の54更新の有限値・942個のstate復元・設定一致を確認済みで、学習を継続している。長期画質はオーナーが評価する。
+- **実装:** G1・実重み勾配・同条件の資源比較・227更新の保存継続・本番dispatchと実更新を確認済み。範囲と数値は [G2監査](../audits/ANIMA_STAGEWISE_G2_20261108.md) を参照する。
 - **halo 方針:** 共有関数 `resolved_partition_halo(configured, codec_radius=...)` は、設定 halo と codec 半径だけを返す（`9ee145c53`）。CNN 全段の累積（`convolution_halo()`）は表示用の診断値である。
 - **学習する位置分岐:** `absolute_fourier_v1`（`f120bd0b8`）。新方式では使わない（設計書 3.4）。読み込み互換は維持する。UI 送信漏れは `ea516e2f7` で修正済み。
 
@@ -15,7 +15,7 @@
 |---|---|
 | 絶対条件 | 分割学習の更新時間が、分割か全画面かだけを切り替えた同条件の非分割より短いこと |
 | VRAM | 同じ切り替え条件で非分割より良いこと。主目的は全画面が載らない4K級を載せること。小さい canvas の1 GiB前後の差は判断材料にしない |
-| fine 入口 graph | 方式A（保持）を既定。方式B（再計算）は明示的な選択肢 |
+| fine 入口 graph | 実装は方式A（保持）。方式B（再計算）は未実装の代替案 |
 | CFG 全画面 RMS | 方式a（pair 行だけで fine 出口＋head の no-grad survey） |
 | halo | fine 段の既定は0 |
 | global adapter | 新方式では適用しない。既存 checkpoint の読み書き互換は維持する |
@@ -27,15 +27,15 @@
 **評価範囲の更新:** オーナーは227更新程度の画質を本番再開のゲートにしないと明示した。エージェントはコードと実装意図の整合性を担保し、長期間の画質評価を代行しない。追加した画質対照は正常停止し、以後の画質生成を取り消す。G3・本番とも、重み・942個のmoment・露出履歴を保持した新データepochは承認済みである。
 
 CPU実装・合成検証の現状と、設計上の境界テンソル見積もりとの差は
-[G1監査](../audits/ANIMA_STAGEWISE_G1_20261107.md)を参照する。実重みのGPU検証と227更新の継続確認は [G2監査](../audits/ANIMA_STAGEWISE_G2_20261108.md) に記録している。本番のdispatch確認と再開は未完了である。
+[G1監査](../audits/ANIMA_STAGEWISE_G1_20261107.md)を参照する。実重みのGPU検証・227更新の継続・本番のdispatchと再開確認は [G2監査](../audits/ANIMA_STAGEWISE_G2_20261108.md) に記録している。
 
 ## 3. 重み
 
 | step | 場所 | 内容 |
 |---|---|---|
-| 242174 | `local/anima-resume-20261103/reference/`（読み取り専用）と本番 run の `backup/` | 重み・optimizer・state sidecar。3実験の不変開始基準。新 run の第一候補 |
+| 242174 | 本番 run 出力直下、`backup/`、`local/anima-resume-20261103/reference/`（参照用） | 重み・optimizer・state sidecar。3実験の開始基準で、既存runの再開元として採用済み |
 | 218514 | 本番 run の `backup/` | 重みのみ |
-| 289001 | 本番 run の出力ディレクトリ | 最新。見切れの傾向を含む |
+| 289001 | 旧継続の保存一式 | 今回の再開元には使わない。所在の証拠はローカル記録に保持 |
 
 本番 run の `backup/` の242174の3ファイルは、2026-11-07 に複製し、SHA256 の一致を確認した。
 
@@ -60,7 +60,7 @@ CPU実装・合成検証の現状と、設計上の境界テンソル見積も�
 | 生成 | `backend/core/models/anima/partition_generation.py` の `AnimaPartitionExecutor` / `generation_model`、`anima_pipeline_ops.py` |
 | adapter 宣言・保存 | `backend/core/models/anima/partition_global.py`、`anima_loader.py`、`backend/core/training/adapters/anima_adapter.py` |
 
-`activation_workload` の admission 見積もりは、現行の「tile ごとに全 block」を前提にしている。段別分割の保持構造（設計書 3.2）に合わせて直す必要がある。
+`activation_workload` は全画面geometryに未確保の勾配と3本の全画面cutの予約を加え、実測のscopeを分離する。中間cutは拡大・CNN合流後のfine gridなので1/4にはしない。本番のcold seedは実重みで較正済みで、根拠はG2監査に記録している。
 
 ## 5. 作業手順
 
@@ -79,8 +79,8 @@ G1 は CPU と小さい合成モデルだけで完結させる。新しい学習
 ## 6. 禁止事項と注意
 
 **禁止事項**
-- **バックエンドと学習を勝手に起動しない:** バックエンドサーバー・本番学習の起動・停止・再開は行わない。
-- **今回のGPU検証は承認済み:** オーナーは追加RAM 25–35 GiB・allocator上限41 GiBのG0/G2予算を承認し、この一連の実装でGPU使用の再確認は不要と明示した。この予算と外部電力設定を維持する。測定用の成果物は `tools/probe_inventory.py` で台帳へ登録する。本番再開はG0–G3の後とする。
+- **承認範囲内で公式APIを使う:** 今回の既存run再開は承認済み。バックエンド・フロントエンドを直接起動・停止しない。
+- **今回のGPU検証は承認済み:** この一連の実装でGPU使用の再確認は不要。資源の判断は同条件の旧来方式との比較で行い、固定のホストRSS上限は設けない。実空きメモリとallocator保護・余裕を確認し、外部電力設定は維持する。測定用の成果物は `tools/probe_inventory.py` で台帳へ登録する。長期画質評価をエージェントの再開ゲートにしない。
 - **他のセッションと作業ツリーを共有している:** `git stash` / `checkout` / `reset` / `add -A` は使わない。コミットは自分の変更ファイルだけを明示パスで行う。
 - **公開文書に個人環境の情報を書かない:** 文書には絶対パス・個別画像・prompt・個別 ID を書かない。コミット前に `python tools/doc_publication.py` を実行する。
 

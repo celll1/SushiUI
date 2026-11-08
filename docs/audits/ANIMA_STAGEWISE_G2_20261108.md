@@ -398,5 +398,34 @@ the corresponding observations are 6.172 seconds / 29.512 GiB and 8.073 seconds 
 32.893 GiB. The largest three-pair case deliberately retains offload and takes
 14.842 seconds / 29.802 GiB. Each figure is one timed observation after a warmup,
 not a new median estimate. The prepared-update boundary still excludes data,
-encoders, pixel debug decode and checkpoint export. Full production continuation
-and actual data updates remain to be checked.
+encoders, pixel debug decode and checkpoint export.
+
+## Production continuation
+
+The existing production run resumes from the owner-selected earlier bundle,
+with the approved fresh data epoch. The short-trial checkpoints are not used as
+the production source. All three source hashes match before dispatch, the raw
+source and previous-head state are preserved, and the runtime verifies its
+complete source-state snapshot. The source's 942 named optimizer entries restore
+with zero fresh entries. Historical exposure priority retains its original
+history start.
+
+The configuration differs in six training fields: stagewise execution, fixed
+position scale zero, disabling the previous learned position branch, the explicit
+source checkpoint, its saved data-order seed, and the calibrated dispatch seed.
+Learning rates, all original datasets, the declared epoch budget, MLP/CFG/jitter,
+fused normalization, checkpoint policies, debug and save settings remain intact.
+The external power setting is untouched. No new trainable parameter is introduced.
+
+The first 54 stored production updates, steps 242175–242228 in the new metrics
+branch, pass finite loss, learning-rate and gradient checks. Effective main LR
+is 7e-7; every update records 32 MLP targets and nonzero fused backward calls.
+Recorded OOM retries and disabled fusion kernels are zero. Full-frame and two-
+region updates and CFG pair counts zero through two are observed; partitioned
+updates use all 28 checkpoints. The maximum recorded training allocation is
+34.984 GiB. The run is still running at step 242230 at this verification.
+
+These are live-update and continuation checks, not a new production checkpoint
+read-back or an image-quality judgment. Complete saved-tensor and optimizer-age
+checks are provided by the matched 227-update trials above. Training continues
+without an additional interruption for this verification.

@@ -321,6 +321,32 @@ def test_flat_broadcast_conditioners_preserve_projection_gradients(monkeypatch,b
     assert calls==['fused_norm','fused_residual']
 
 
+@pytest.mark.parametrize('layout',['tokens','channels','spatial'])
+def test_compiler_inputs_hide_view_roots_without_activation_copy_or_gradient_loss(monkeypatch,layout):
+    if layout=='tokens':base=torch.randn(2,48,16,requires_grad=True);x=base[:,12:36]
+    elif layout=='channels':base=torch.randn(2,16,48,requires_grad=True);x=base[:,:,12:36].transpose(1,2)
+    else:base=torch.randn(2,4,6,16,requires_grad=True);x=base.reshape(2,24,16)
+    projection=torch.randn(2,144,requires_grad=True)
+    gate,scale,shift,*_=projection.reshape(2,1,-1).chunk(9,-1)
+    calls=[]
+    def select(kind,*signature):
+        def run(*args):
+            assert all(value._base is None for value in args if isinstance(value,torch.Tensor))
+            assert args[0].data_ptr()==x.data_ptr() and args[0].stride()==x.stride()
+            if kind=='fused_residual':assert args[0] is args[2]
+            calls.append(kind)
+            return P.FUNCTIONS[kind](*args)
+        return run
+    monkeypatch.setattr(P,'_compiled',select)
+    actual=P._call('fused_norm',x,scale,shift,1e-6,None)+P._call('fused_residual',x,gate,x)
+    expected=(torch.nn.functional.layer_norm(x,(16,),eps=1e-6)*(1+scale)+shift)+(x+gate*x)
+    actual_grad=torch.autograd.grad(actual.square().mean(),(base,projection),retain_graph=True)
+    expected_grad=torch.autograd.grad(expected.square().mean(),(base,projection))
+    torch.testing.assert_close(actual,expected,rtol=0,atol=0)
+    for a,b in zip(actual_grad,expected_grad):torch.testing.assert_close(a,b,rtol=1e-6,atol=1e-7)
+    assert calls==['fused_norm','fused_residual']
+
+
 def test_real_compiler_supports_variable_grids_dtypes_and_cfg_rows_without_budget_increase(monkeypatch):
     from types import FunctionType
     from torch._dynamo import config

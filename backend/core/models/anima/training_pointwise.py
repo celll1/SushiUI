@@ -43,6 +43,16 @@ def _fused_residual(x, gate, value):
     return _residual(x, _broadcast_conditioner(x, gate), value)
 
 
+class _Viewless(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, value):
+        return value.detach()
+
+    @staticmethod
+    def backward(ctx, gradient):
+        return gradient
+
+
 def _residual_backward(gradient, gate, value, product_dtype):
     product = gradient.to(product_dtype)
     return product * value, product * gate
@@ -78,7 +88,13 @@ def _call(kind, *args):
                      if index in indices and isinstance(value, torch.Tensor)
                      and value.ndim == 3 and value.shape[1] == 1 else value
                      for index, value in enumerate(args))
-        tensors = [value for value in args if isinstance(value, torch.Tensor)]
+    # AOT otherwise guards hidden base shapes even when the visible layout is identical.
+    views = {}
+    for value in args:
+        if isinstance(value, torch.Tensor) and value._base is not None and id(value) not in views:
+            views[id(value)] = _Viewless.apply(value)
+    args = tuple(views.get(id(value), value) for value in args)
+    tensors = [value for value in args if isinstance(value, torch.Tensor)]
     # Only token length varies inside a batch/channel/layout compiler family.
     for value in tensors:
         torch._dynamo.mark_static(value, [axis for axis in range(value.ndim)

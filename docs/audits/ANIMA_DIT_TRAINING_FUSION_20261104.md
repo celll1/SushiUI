@@ -323,3 +323,48 @@ stagewise 1,280-by-2,048 canvases. All named moments restore, with no OOM,
 allocator retry or fusion failure. These measured cases select the fast dispatch
 path; they do not establish async-offload coverage. Production continuation
 across a buffer refill remains pending.
+
+### View-root guard correction
+
+The next continuation completes 228 updates, then reaches the normal eight-entry
+budget again. This time the reported guard depends on `x._base` strides and
+sizes. The visible input signature does not describe that hidden root geometry.
+Emergency saving preserves a complete bundle with all 1,139 finite tensors and
+942 finite named optimizer entries. Active ages and experiment/projection counts
+have advanced by 499 since the original source; the five bypassed legacy ages
+remain unchanged. The repaired emergency cursor correctly equals 499, so this
+bundle needs no manual cursor change.
+
+Compiler inputs now strip view-root metadata through a storage-sharing autograd
+identity. The identity copies no activation data and returns incoming gradients
+to the original view. Duplicate inputs keep their alias relationship. The
+compiler still sees the actual visible sizes, strides, dtype and gradient state;
+the global budget and bounded 64-family cache remain unchanged.
+
+Three new CPU contracts check unchanged pointers/strides, input aliasing and
+base/projection gradients. They fail against the preceding implementation while
+the other 70 cases pass; all 73 pass after the correction, with CUDA uninitialized.
+The expanded real-Inductor stress changes root-axis permutations, batch sizes
+one through eight, FP32/BF16 and token lengths 512–10,240. At the normal budget
+eight, the preceding implementation fails after 124 cases with a view-root
+guard; the repaired implementation passes all 864, reusing 32 compiler families.
+A reduced-budget reference
+also reproduces the same root-stride guard reported by production. An early
+isolated-module reference instead hits a wrapper-code guard and is excluded.
+The repaired expanded stress needs a third legitimate token-range specialization
+at an artificial budget of two; the accepted comparison uses the unchanged
+production budget of eight. The artificially 14 GiB-capped stress records no
+OOM or iteration retry and one allocator cache retry.
+
+The real-model extension completes 20 updates from the latest complete bundle,
+with batch sizes one/four, CFG counts zero/one/three, native and stagewise paths,
+all 942 moments restored, and no OOM, allocator retry or fusion failure. Eight
+additional checkpoint cases exercise physical async offload: outputs, root
+gradients and projection gradients match the non-offloaded references exactly.
+The bounded pinned arena also exercises its ordinary pageable transfer fallback;
+this is distinct from a fusion fallback, of which there are none.
+
+Production continuation across a refill remains pending. Only the source-path
+configuration field will advance to the newer complete bundle; its valid cursor,
+weights, moments, data order and exposure history remain unchanged. Long-term
+quality remains the owner's responsibility.

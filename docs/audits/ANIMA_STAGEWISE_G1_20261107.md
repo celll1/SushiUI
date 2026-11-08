@@ -127,5 +127,7 @@ choice. A later production resume must explicitly select this bundle rather
 than the newer checkpoint. Preserve the complete state before admission and
 restore every compatible named moment. Dataset-order admission and original
 experiment-reference checks still apply; an older bundle is not permission to
-reset its cursor, history or optimizer silently. GPU/resource and owner-quality
-gates precede production activation.
+reset its cursor, history or optimizer silently. Subsequent resource and
+continuation checks are recorded in the [G2 follow-up](ANIMA_STAGEWISE_G2_20261108.md).
+The owner later clarified that long-term quality evaluation is their
+responsibility and is not an agent-imposed production restart gate.

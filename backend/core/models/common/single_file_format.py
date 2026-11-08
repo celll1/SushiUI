@@ -296,21 +296,30 @@ def save_single_file_state(
     metadata: Dict[str, str],
     path: str,
     max_shard_bytes: int = DEFAULT_MAX_SHARD_BYTES,
+    *,
+    stream_tensors: bool = False,
 ) -> str:
     """Write ``state_dict`` + ``metadata`` to ``path``, sharding above threshold.
 
     ``state_dict`` must already be deduplicated (see ``dedup_tensors``) and
-    CPU-contiguous. ``metadata`` values must all be ``str``. ``path`` is the
+    CPU-contiguous unless ``stream_tensors`` copies bounded device chunks.
+    ``metadata`` values must all be ``str``. ``path`` is the
     ``<stem>.safetensors`` target.
 
     Returns the path that was written: ``path`` itself for a single file, or the
     ``<stem>.safetensors.index.json`` path for a sharded save.
     """
     metadata = {k: str(v) for k, v in (metadata or {}).items()}
+    writer = save_file
+    if stream_tensors:
+        from .streaming_safetensors import save_state_streaming
+
+        def writer(state, target, *, metadata):
+            save_state_streaming(state, metadata, target)
 
     total_size = sum(_tensor_nbytes(v) for v in state_dict.values())
     if total_size <= max_shard_bytes:
-        save_file(state_dict, path, metadata=metadata)
+        writer(state_dict, path, metadata=metadata)
         return path
 
     # Sharded write (diffusers convention).
@@ -327,7 +336,7 @@ def save_single_file_state(
         shard_name = f"{stem}-{i:05d}-of-{n:05d}.safetensors"
         shard_state = {k: state_dict[k] for k in keys}
         # Embed the same metadata in each shard so tensors stay self-describing.
-        save_file(shard_state, os.path.join(directory, shard_name), metadata=metadata)
+        writer(shard_state, os.path.join(directory, shard_name), metadata=metadata)
         for k in keys:
             weight_map[k] = shard_name
 

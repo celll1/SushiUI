@@ -217,8 +217,10 @@ pre-existing CUDA-initialization teardown errors; this is not a green whole-suit
 claim.
 
 G3 uses two dedicated runs with fixed coefficients zero and 0.01, each planned
-for 256 updates from the same immutable earlier bundle, named moments, data
-cursor and explicit saved data-order seed. Production remains untouched. Both
+for 256 updates from the same immutable earlier bundle, named moments and
+explicit saved data-order seed. The owner subsequently approves a fresh data
+epoch for both G3 and later production; historical exposure counts remain intact.
+Production remains untouched. Both
 probes use the production dispatcher implementation with a 7 GiB reserve to
 bound its allocator ceiling by 41 GiB on the 48 GiB device. The production
 3 GiB reserve is a separate acceptance condition. Trial outputs are isolated
@@ -256,5 +258,32 @@ first backward pending the owner's data-order decision. No training update or
 source-bundle overwrite occurs. Historical raw caches reproduce the old image
 pool's count and path hash, but the current classification hash differs;
 this does not prove portability of the old priority permutation. Those caches
-are retained as protected continuation evidence. G3 has no completed updates
-or post-adaptation quality result yet.
+are retained as protected continuation evidence.
+
+After that approval, the trial performs two finite updates before a private
+resource guard requests a normal stop and complete save. The guard reserves
+10 GiB for checkpoint export and triggers at 26.4 GiB process RSS, below the
+35 GiB trial budget. Its synchronous stop request also interrupts RAM sampling
+during the save; the reported peak therefore does not cover checkpoint export.
+These two updates do not complete G3 or establish a quality result.
+
+Anima export previously collects an entire CPU copy of the approximately
+8.45 GiB model before writing. It now opts into the existing streaming writer
+with transfers bounded to 16 MiB, retaining original dtypes, values, metadata
+and shard planning. Each file is replaced atomically after its complete write;
+a failed transfer preserves the previous file. Optimizer export already
+serializes storages individually. Other architectures retain their existing
+writer path. The private guard now samples during an asynchronous normal-stop
+request and reserves 2 GiB, with soft thresholds of 33 GiB process RSS and
+14 GiB host free memory. These are monitoring thresholds, not an allocator
+limit on host memory.
+
+The selected CPU save/restoration suite passes 52 cases, covering exact
+single-file and shard read-back, scalars, empty and noncontiguous tensors,
+bounded chunks, failed-overwrite preservation, native Anima loading and named
+optimizer restoration. Compilation and real imports pass without initializing
+CUDA. A separate physical CUDA save/read-back probe writes 136 MiB with a
+16 MiB maximum transfer, no additional GPU allocation and exact restored
+values. Full-model final-save RAM and paired adaptation quality remain to be
+measured. Both adaptation arms will restart from the original source rather
+than use the interrupted two-update branch.

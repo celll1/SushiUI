@@ -389,7 +389,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         dit_state = trainer.transformer.state_dict()
         combined: Dict[str, torch.Tensor] = {}
         for k, v in dit_state.items():
-            combined[f"net.{k}"] = v.detach().to("cpu").contiguous()
+            combined[f"net.{k}"] = v.detach()
 
         # Optional VAE bundling (default off). Anima uses the comfy-heritage
         # ``first_stage_model.*`` prefix; the loader splits + reattaches it into the
@@ -413,14 +413,14 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
                 from core.models.components.latent_adapter import NormalizedImageVAE
                 codec=trainer.vae.inner if isinstance(trainer.vae,NormalizedImageVAE) else trainer.vae
                 for k, v in codec.state_dict().items():
-                    combined[f"vae.{k}"] = v.detach().to("cpu").contiguous()
+                    combined[f"vae.{k}"] = v.detach()
             else:
                 print(f"[AnimaFullParameterAdapter] Swapped VAE ({swapped.provenance}) "
                       f"not bundled; resolved on load via {swapped.locator}")
         elif vae_embedded:
             print(f"[AnimaFullParameterAdapter] Collecting VAE weights (bundle_vae)...")
             for k, v in trainer.vae.state_dict().items():
-                combined[f"first_stage_model.{k}"] = v.detach().to("cpu").contiguous()
+                combined[f"first_stage_model.{k}"] = v.detach()
 
         metadata = {
             "step": str(step),
@@ -460,7 +460,7 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         metadata.update(export_metadata(trainer))
         print(f"[AnimaFullParameterAdapter] Saving to {output_path}...")
         from core.models.common.single_file_format import save_single_file_state
-        output_path=Path(save_single_file_state(combined,metadata,str(output_path)))
+        output_path=Path(save_single_file_state(combined,metadata,str(output_path),stream_tensors=True))
         total_params = sum(t.numel() for t in combined.values())
         print(f"[AnimaFullParameterAdapter] Saved {len(combined)} tensors "
               f"({total_params:,} params) -> {output_path}")

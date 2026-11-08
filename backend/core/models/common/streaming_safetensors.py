@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import struct
 import tempfile
+import uuid
 
 import torch
 
@@ -14,6 +15,48 @@ DTYPES = {"BOOL":torch.bool,"U8":torch.uint8,"I8":torch.int8,"I16":torch.int16,
           "I32":torch.int32,"I64":torch.int64,"F16":torch.float16,"BF16":torch.bfloat16,
           "F32":torch.float32,"F64":torch.float64,"F8_E4M3":torch.float8_e4m3fn,
           "F8_E5M2":torch.float8_e5m2}
+
+
+def cpu_chunks(tensor, max_bytes=16 * 1024 ** 2):
+    """Copy bounded row-major pieces, including noncontiguous source views."""
+    if max_bytes < tensor.element_size():
+        raise ValueError("Chunk budget must hold at least one element")
+    tensor = tensor.detach()
+    if not tensor.numel():
+        return
+    if tensor.numel() * tensor.element_size() <= max_bytes:
+        yield tensor.to("cpu").contiguous()
+    elif tensor.is_contiguous():
+        flat = tensor.view(-1)
+        count = max_bytes // tensor.element_size()
+        for offset in range(0, flat.numel(), count):
+            yield flat[offset:offset + count].to("cpu")
+    else:
+        row_bytes = tensor[0].numel() * tensor.element_size()
+        rows = max(1, max_bytes // row_bytes)
+        for offset in range(0, tensor.shape[0], rows):
+            piece = tensor[offset:offset + rows]
+            yield from cpu_chunks(piece[0] if rows == 1 else piece, max_bytes)
+
+
+def save_state_streaming(state, metadata, path):
+    """Atomically replace one file without a full CPU copy of device weights."""
+    path = Path(path)
+    staging = path.with_name(path.name + "." + uuid.uuid4().hex + ".pending")
+    codes = {dtype: code for code, dtype in DTYPES.items()}
+    specs = {key: {"shape": list(value.shape), "dtype": codes[value.dtype]}
+             for key, value in state.items()}
+
+    def chunks():
+        for key in sorted(state):
+            for value in cpu_chunks(state[key]):
+                yield key, value
+
+    try:
+        write_stream(staging, specs, metadata, chunks())
+        os.replace(staging, path)
+    finally:
+        staging.unlink(missing_ok=True)
 
 
 def tensor_bytes(spec):

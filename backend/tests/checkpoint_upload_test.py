@@ -181,7 +181,7 @@ class Api:
             import httpx
             from huggingface_hub.errors import RepositoryNotFoundError
             raise RepositoryNotFoundError('not found', response=httpx.Response(404,request=httpx.Request('GET','https://huggingface.co/api/models/org/example')))
-        return SimpleNamespace(sha=self.sha,private=self.private,gated=self.gated,siblings=[SimpleNamespace(rfilename=name,size=len(data),lfs=SimpleNamespace(sha256=hashlib.sha256(data).hexdigest()) if name.endswith('.safetensors') else None) for name,data in self.tree.items()])
+        return SimpleNamespace(sha=self.sha,private=self.private,gated=self.gated,siblings=[SimpleNamespace(rfilename=name,size=len(data),blob_id=hashlib.sha1(data).hexdigest(),lfs=SimpleNamespace(sha256=hashlib.sha256(data).hexdigest()) if name.endswith('.safetensors') else None) for name,data in self.tree.items()])
     def list_repo_refs(self,*a,**kw):
         return SimpleNamespace(branches=[SimpleNamespace(name=name) for name in self.branches],tags=self.tags,pull_requests=self.pulls)
     def create_repo(self,*a,**kw):self.missing=False;self.private=kw.get('private',False);self.settings.append(('create',kw))
@@ -449,3 +449,70 @@ def test_explicit_cleanup_also_requires_the_history_option(tmp_path):
     config['settings']['hf_upload_squash_history']=False
     with pytest.raises(hub.UploadRefused,match='requires_history_option'):
         remote.reclaim_lfs(config,manifest,api.sha)
+
+
+@pytest.mark.parametrize('squash', [False, True])
+@pytest.mark.parametrize('backup', [b'old', b'new', b'backup'])
+def test_backup_files_survive_rollback_uploads_and_retention(tmp_path, squash, backup):
+    trainer = owner(tmp_path, hf_upload_squash_history=squash)
+    root, job, _ = queue(trainer, 285000, b'old')
+    api = Api(); remote = MockHub(root, api)
+    remote.publish(hub._read(root / 'config.json'), job, hub._hash_files(root, job))
+    preserved = {'backup/baseline.safetensors': backup, 'backup/notes.txt': b'notes', 'README.md': b'card'}
+    api.tree.update(preserved)
+    backup_oid = hashlib.sha256(backup).hexdigest()
+    for step, data in ((250000, b'new'), (255000, b'latest')):
+        root, job, _ = queue(trainer, step, data)
+        result = remote.publish(hub._read(root / 'config.json'), job, hub._hash_files(root, job))
+        assert all(api.tree[name] == value for name, value in preserved.items())
+        assert backup_oid in api.lfs and backup_oid not in api.deleted_lfs
+        manifest = json.loads(api.tree[hub.MANIFEST])
+        assert [record['step'] for record in manifest['checkpoints']] == [step]
+        assert not any(name.startswith('backup/') for record in manifest['checkpoints'] for name in (item['name'] for item in record['files']))
+        assert result['step'] == step and result['checkpoints'] == 1
+        if squash:
+            assert len(api.history) == 1
+            assert result['lfs_unmanaged_objects_preserved'] == len({backup_oid} - {hashlib.sha256(data).hexdigest()})
+            assert set(api.lfs) == {backup_oid, hashlib.sha256(data).hexdigest()}
+    assert result['lfs_reclamation_verified'] is squash
+
+
+@pytest.mark.parametrize('collision', ['file', 'parent', 'child'])
+def test_upload_never_overwrites_an_unmanaged_path(tmp_path, collision):
+    root, job, api, remote = published_pair(tmp_path)
+    target = f'{hub.PREFIX}step-{job["step"]:012d}/' + job['files'][0]['name']
+    other = target if collision == 'file' else target.rsplit('/', 1)[0] if collision == 'parent' else target + '/notes'
+    api.tree[other] = b'user-file'
+    before = deepcopy(api.tree); commits = api.commit_count
+    with pytest.raises(hub.UploadRefused, match='unmanaged_repository_path_conflict'):
+        remote.publish(hub._read(root / 'config.json'), job, hub._hash_files(root, job))
+    assert api.tree == before and api.commit_count == commits and not api.deleted_lfs
+
+
+@pytest.mark.parametrize('name', ['backup/model.safetensors', 'backup/notes.txt'])
+@pytest.mark.parametrize('stage', ['commit', 'squash'])
+def test_changed_backup_is_detected_before_lfs_cleanup(tmp_path, name, stage):
+    root, job, api, remote = published_pair(tmp_path)
+    api.tree[name] = b'original'
+    method = 'create_commit' if stage == 'commit' else 'super_squash_history'
+    original = getattr(api, method)
+    def changed(*args, **kwargs):
+        original(*args, **kwargs)
+        api.tree[name] = b'modified'
+    setattr(api, method, changed)
+    with pytest.raises(hub.UploadRefused, match='unmanaged_repository_files_changed'):
+        remote.publish(hub._read(root / 'config.json'), job, hub._hash_files(root, job))
+    assert not api.deleted_lfs
+
+
+def test_lost_commit_response_can_resume_with_a_backup(tmp_path):
+    root, job, api, remote = published_pair(tmp_path)
+    api.tree['backup/model.safetensors'] = b'old'
+    api.fail_after_commit = True
+    config = hub._read(root / 'config.json'); files = hub._hash_files(root, job)
+    with pytest.raises(ConnectionError):
+        remote.publish(config, job, files)
+    result = MockHub(root, api).publish(config, job, files)
+    assert result['lfs_reclamation_verified'] and api.commit_count == 2
+    assert api.tree['backup/model.safetensors'] == b'old'
+    assert hashlib.sha256(b'old').hexdigest() in api.lfs and not api.deleted_lfs

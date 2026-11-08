@@ -39772,7 +39772,7 @@ components:
         hf_upload_squash_history:
           type: boolean
           default: true
-          description: "Compact dedicated main history and permanently delete recorded obsolete model LFS objects after verifying all retained files. Requires managed main only with no other refs. Unknown LFS objects are preserved; quota display can lag36h."
+          description: "Compact dedicated main history and permanently delete recorded obsolete model LFS objects after verifying all retained files. Requires an owned manifest and no other refs. Unmanaged files such as backups and their referenced LFS objects are preserved; conflicting upload paths are refused. Unknown LFS objects are preserved; quota display can lag36h."
           example: true
         max_optimizer_saves_to_keep:
           type: integer

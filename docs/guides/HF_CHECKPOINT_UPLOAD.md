@@ -45,19 +45,25 @@ active1個と最新pending1個に制限し、中間pendingを置換する。各j
 
 所有manifestとparent SHAを使い、追加・古いfile削除・manifest更新を一つのcommitで行う。
 通信結果不明時はjob IDを照合して再送を判定する。以前の完成モデルを先に削除しない。
-main以外のbranch/tag/PR/conversion参照や他owner/unmanaged fileがあれば履歴圧縮を拒否する。
-README/.gitattributesは保持。専用repoで運用する。
+main以外のbranch/tag/PR/conversion参照や他ownerのmanifestがあれば履歴圧縮を拒否する。
+所有manifestのあるrepoでは、manifest外のbackup等を保持したまま定期送信できる。
+そのfileは保持数の対象にせず、名前・size・blob/LFS hashの不変をcommit後と履歴圧縮後に照合する。
+送信先と管理外fileのパスが衝突する場合は上書きせず拒否する。READMEも保持し、
+`.gitattributes`はHubによるLFS管理を許す。所有manifestのない既存repoを自動的に引き取らない。
+履歴圧縮はmain全体に適用されるため、fileの現在内容の保持と過去commitの保持は別である。
+保持順は送信順であり、以前の大きいstepがあっても巻き戻し後のcheckpointを送信できる。
 
 ツリーからの削除・履歴圧縮だけでは、旧OIDがLFS Files一覧に残る場合がある。
 退役する所有モデルのSHA/sizeを、remote commit前に同じoutboxの`lfs-gc-<repo-owner>.json`へ
 永続記録する。新しい全保持bundleをSHA/size照合し、専用mainの履歴1commitと全refsを
 確認してから、`list_lfs_files`と`permanently_delete_lfs_files`で不要実体を削除する。
-全保持fileが使うOIDは保護するので、同じ重みを複数checkpointが共有していても削除しない。
+backup等の管理外fileを含む、全保持fileが使うOIDは保護するので、
+退役checkpointとbackupが同じ重みを共有していても削除しない。
 全refsが単一の検証済みcommitへ集約済みで対象OIDを参照しないため、LFS削除時は
 `rewrite_history=False`とし、HEAD・manifest・保持fileの不変と対象OIDの消滅を再確認する。
 
-所有記録にないorphanを、古さやfilenameだけで一括削除しない。これらは保持し、
-`lfs_unmanaged_objects_preserved`で別に報告する。従来版で既に退役したOIDは、
+所有記録にないorphanを、古さやfilenameだけで一括削除しない。これらと管理外fileのOIDは保持し、
+`lfs_unmanaged_objects_preserved`で管理中のcheckpoint以外の残存OID数を報告する。従来版で既に退役したOIDは、
 検証済み過去receiptとowner許可による個別修復で同じ共有処理へ渡す。
 LFS API不足・破損journal・size/hash不一致・refs/HEAD変更では削除を拒否する。
 削除応答消失は一覧を再取得して照合し、盲目的に再送しない。通信失敗は既存の有限retryを使い、
@@ -94,3 +100,10 @@ Animaの実証を全公式architectureの保存形式・品質やHFの即時容�
 前回のtree/main履歴1件の受入は、LFS実体の保持数を証明していなかった。
 [追加監査](../audits/HF_LFS_RETENTION_2026_10_26.md)に旧OID修復、CPU故障注入、
 5000step設定の永続化と本番再開の結果を記録する。
+
+## backup併存の追加修正（2026-11-09）
+
+以前はHF側にmanifest外のbackupがあると送信全体を拒否していた。
+管理外fileを保持したまま所有checkpointだけ更新できるよう修正し、
+学習を継続したままstep250000の送信・SHA一致・既存backupとLFS実体の不変を確認した。
+[修正と受入記録](../audits/HF_BACKUP_COEXISTENCE_20261109.md)を参照。

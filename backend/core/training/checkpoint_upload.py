@@ -321,14 +321,23 @@ class HubRemote:
 
     def _verify_members(self, info, members):
         metadata = {item.rfilename: item for item in info.siblings}
-        if set(metadata) - set(members) - {'.gitattributes', 'README.md', MANIFEST}:
-            raise UploadRefused('unmanaged_repository_files')
         for name, member in members.items():
             stored = metadata.get(name)
             if stored is None or stored.size != member['size']:
                 raise UploadRefused('remote_model_size_mismatch')
             if stored.lfs is not None and stored.lfs.sha256 != member['sha256']:
                 raise UploadRefused('remote_model_hash_mismatch')
+
+    def _preserved_members(self, info, members):
+        # The Hub may maintain .gitattributes when adding LFS files.
+        return {item.rfilename: (item.size, getattr(item, 'blob_id', None),
+                    item.lfs.sha256 if item.lfs is not None else None)
+            for item in info.siblings
+            if item.rfilename not in members and item.rfilename not in ('.gitattributes', MANIFEST)}
+
+    def _verify_preserved(self, info, members, preserved):
+        if self._preserved_members(info, members) != preserved:
+            raise UploadRefused('unmanaged_repository_files_changed')
 
     def reclaim_lfs(self, config, manifest, expected_head):
         api, repo = self.api, config['repo']
@@ -377,7 +386,7 @@ class HubRemote:
         _write(self._gc_path(config), dict(repo=repo, owner=config['owner'], objects={}))
         return dict(lfs_reclamation_verified=True, lfs_objects_deleted=len(obsolete),
             lfs_bytes_deleted=sum(item.size for item in obsolete), lfs_objects_remaining=len(remaining),
-            lfs_unmanaged_objects_preserved=len(remaining - kept))
+            lfs_unmanaged_objects_preserved=len(remaining - {member['sha256'] for member in members.values()}))
 
     def publish(self, config, job, files):
         from huggingface_hub import CommitOperationAdd, CommitOperationDelete
@@ -393,7 +402,7 @@ class HubRemote:
             job['created_repo'] = True
             if (self.root / 'active.json').exists():
                 _write(self.root / 'active.json', job)
-            info = api.repo_info(repo, repo_type='model')
+            info = api.repo_info(repo, repo_type='model', files_metadata=True)
         if job.get('creation_attempted') and not job.get('created_repo') and not any(item.rfilename == MANIFEST for item in info.siblings):
             expected_gate = False if values['hf_upload_gated'] == 'off' else values['hf_upload_gated']
             if info.private != values['hf_upload_private'] or info.gated != expected_gate:
@@ -429,11 +438,13 @@ class HubRemote:
         owned = {item['prefix'] + member['name'] for item in records for member in item['files']}
         if any(not name.startswith(PREFIX) or '..' in Path(name).parts for name in owned):
             raise UploadRefused('invalid_owned_paths')
-        if (names - {'.gitattributes', 'README.md', MANIFEST} - owned):
-            raise UploadRefused('unmanaged_repository_files')
         manifest = dict(version=1, owner=config['owner'], checkpoints=candidates)
         old_members, new_members = self._members(config, previous), self._members(config, manifest)
         self._verify_members(info, old_members)
+        preserved = self._preserved_members(info, old_members)
+        if any(name == other or name.startswith(other + '/') or other.startswith(name + '/')
+                for name in new_members for other in preserved):
+            raise UploadRefused('unmanaged_repository_path_conflict')
         self._remember_retired(config, {name: member for name, member in old_members.items()
             if name not in new_members or new_members[name]['sha256'] != member['sha256']})
         if same is None:
@@ -450,13 +461,8 @@ class HubRemote:
         verified = self._manifest(repo, head.sha)
         if verified != manifest or not any(item == record for item in verified.get('checkpoints', [])):
             raise UploadRefused('remote_publication_not_verified')
-        metadata = {item.rfilename: item for item in head.siblings}
-        for member in files:
-            stored = metadata.get(prefix + member['name'])
-            if stored is None or stored.size != member['size']:
-                raise UploadRefused('remote_model_size_mismatch')
-            if stored.lfs is not None and stored.lfs.sha256 != member['sha256']:
-                raise UploadRefused('remote_model_hash_mismatch')
+        self._verify_members(head, new_members)
+        self._verify_preserved(head, new_members, preserved)
         if values['hf_upload_squash_history']:
             refs = api.list_repo_refs(repo, repo_type='model', include_pull_requests=True)
             if [branch.name for branch in refs.branches] != ['main'] or refs.tags or refs.pull_requests or getattr(refs, 'converts', []):
@@ -465,9 +471,11 @@ class HubRemote:
                 commit_message=f'SushiUI retained checkpoints through {job["step"]}')
             if len(api.list_repo_commits(repo, repo_type='model', revision='main')) != 1:
                 raise ConnectionError('History compaction is not visible yet')
-        final = api.repo_info(repo, repo_type='model')
+        final = api.repo_info(repo, repo_type='model', files_metadata=True)
         if self._manifest(repo, final.sha) != verified:
             raise UploadRefused('remote_head_changed')
+        self._verify_members(final, new_members)
+        self._verify_preserved(final, new_members, preserved)
         reclaimed = (self.reclaim_lfs(config, verified, final.sha) if values['hf_upload_squash_history']
             else dict(lfs_reclamation_verified=False))
         return dict(repo=repo, step=job['step'], checkpoints=len(verified['checkpoints']),

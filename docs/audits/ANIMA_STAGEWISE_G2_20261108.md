@@ -287,3 +287,25 @@ CUDA. A separate physical CUDA save/read-back probe writes 136 MiB with a
 values. Full-model final-save RAM and paired adaptation quality remain to be
 measured. Both adaptation arms will restart from the original source rather
 than use the interrupted two-update branch.
+
+The next attempt completes 27 finite updates with all 942 states restored,
+zero fresh entries and no recorded OOM retry or fusion fallback. A 33 GiB RSS
+guard again requests a normal stop. Continuous sampling now measures a
+41.22 GiB total process-tree peak and 10.37 GiB minimum host free memory over
+the interval containing deferred pixel debug decode, the following update and
+checkpoint export. These measurements do not isolate checkpoint export as the
+cause or establish a saving defect. The debug residency path explicitly parks
+parameters, gradients and optimizer tensors on the host for VAE decode.
+
+The owner clarifies that resource acceptance is relative to the previous
+implementation under matched conditions. The private 35 GiB RSS acceptance
+gate is therefore withdrawn. RSS remains recorded; normal-stop protection
+instead uses actual host free memory below 6 GiB. The existing 41 GiB CUDA cap
+and equal G3 reserves remain sufficient for the measured shapes. Further save
+investigation is deferred so adaptation and quality comparison can proceed.
+The 27-update diagnostic is excluded from the paired 256-update result.
+
+An additional four-file CPU comparison loads the exact parent implementations
+of the three changed save modules in an isolated process. Both parent and HEAD
+have 44 passes and the same 13 failure identities, with CUDA uninitialized.
+This establishes no added failures in that selection, not a green whole suite.

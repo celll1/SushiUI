@@ -523,7 +523,6 @@ class ControlNetTrainer(BaseTrainer):
         plain step number, independent of the checkpoint-entry naming.
         """
         import re
-        import shutil
 
         if max_step_saves_to_keep is None or max_step_saves_to_keep <= 0:
             return
@@ -542,20 +541,29 @@ class ControlNetTrainer(BaseTrainer):
 
         candidates.sort(key=get_step, reverse=True)
         to_delete = candidates[max_step_saves_to_keep:]
+        self._checkpoint_cleanup_blocked_steps = set()
 
         for entry in to_delete:
             step_num = get_step(entry)
             print(f"{self.log_prefix} Deleting old checkpoint: {entry.name}")
+            is_directory = entry.is_dir()
             try:
-                if entry.is_dir():
-                    shutil.rmtree(entry, ignore_errors=True)
+                if is_directory:
+                    removed = BaseTrainer._safe_remove_checkpoint_entry(self, entry)
                 else:
-                    self._safe_unlink(entry)
+                    removed = self._safe_unlink(entry)
+                if not removed:
+                    self._checkpoint_cleanup_blocked_steps.add(step_num)
+                    print(f"{self.log_prefix} Preserving checkpoint sidecars and DB row after failed deletion: {entry.name}")
+                    continue
+                if not is_directory:
                     from core.training.repa import repa_sidecar_path
                     projector=Path(repa_sidecar_path(str(entry)))
                     if projector.is_file():self._safe_unlink(projector)
             except Exception as e:
                 print(f"{self.log_prefix} WARNING: could not delete {entry.name} ({e}); leaving it (non-fatal)")
+                self._checkpoint_cleanup_blocked_steps.add(step_num)
+                continue
 
             # Sidecars are always keyed off the base run_name + plain step number,
             # regardless of controlnet_type (see docstring above).

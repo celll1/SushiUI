@@ -51,3 +51,29 @@ def test_an_external_source_does_not_change_destination_retention(tmp_path):
     trainer._run_checkpoint_cleanup(1)
 
     assert steps_on_disk(tmp_path) == [8]
+
+
+def test_emergency_save_preserves_every_previous_complete_bundle(tmp_path):
+    trainer=FakeTrainer(tmp_path)
+    for step in (2,8,1327):write_set(tmp_path,trainer.run_name,step)
+    assert bt.BaseTrainer._cleanup_complete_interrupted_save(
+        trainer,True,True,True,1,1,8,emergency=True,epoch=0)
+    for suffix in ('.safetensors','_optimizer.pt','_state.json'):
+        assert steps_on_disk(tmp_path,suffix)==[2,8,1327]
+
+
+def test_failed_weight_deletion_preserves_sidecars_in_both_retention_passes(tmp_path,monkeypatch):
+    trainer=FakeTrainer(tmp_path)
+    for step in (2,8):write_set(tmp_path,trainer.run_name,step)
+    original=trainer._safe_unlink
+    attempted=[]
+    def unlink(path):
+        attempted.append(path.name)
+        if path.name.endswith('000002.safetensors'):return False
+        return original(path)
+    monkeypatch.setattr(trainer,'_safe_unlink',unlink)
+    trainer._cleanup_old_checkpoints(1)
+    trainer._cleanup_old_optimizer_states(1,current_step=8)
+    for suffix in ('.safetensors','_optimizer.pt','_state.json'):
+        assert steps_on_disk(tmp_path,suffix)==[2,8]
+    assert attempted==[f'{trainer.run_name}_step_000002.safetensors']

@@ -28,6 +28,7 @@ from __future__ import annotations
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -152,7 +153,70 @@ class TrainingDbCase(unittest.TestCase):
 # 1. Registration across every on-disk layout a trainer actually writes
 # ---------------------------------------------------------------------------
 
+class InterruptedCatalogTest(TrainingDbCase):
+    def test_complete_emergency_registers_each_layout_without_pruning(self):
+        for index,layout in enumerate(('single_file','sharded','controlnet_dir')):
+            directory=self.dir/layout;directory.mkdir()
+            trainer=FakeTrainer(directory,layout=layout)
+            old,new=index*30+10,index*30+20
+            trainer.save_checkpoint(old,0)
+            trainer._record_checkpoint_db_row(old,0,set())
+            trainer.save_checkpoint(new,1)
+            before=set(directory.iterdir())
+            self.assertTrue(bt.BaseTrainer._cleanup_complete_interrupted_save(
+                trainer,True,True,True,1,1,new,emergency=True,epoch=1))
+            self.assertEqual(set(directory.iterdir()),before)
+            rows={row.step:row for row in self.all_checkpoints()}
+            self.assertIn(old,rows)
+            self.assertEqual(rows[new].epoch,1)
+            self.assertTrue(Path(rows[new].file_path).exists())
+
+    def test_failed_primary_deletion_keeps_catalog_and_companions(self):
+        trainer=FakeTrainer(self.dir)
+        for step in (10,20):
+            trainer.save_checkpoint(step,0)
+            trainer._record_checkpoint_db_row(step,0,set())
+        old=self.dir/'run121_step_000010.safetensors'
+        optimizer=self.dir/'run121_step_000010_optimizer.pt';optimizer.write_bytes(b'o')
+        state=self.dir/'run121_step_000010_state.json';state.write_text('{}')
+        original=trainer._safe_unlink
+        trainer._safe_unlink=lambda path:False if path==old else original(path)
+        trainer._cleanup_old_checkpoints(1)
+        bt.BaseTrainer._cleanup_old_optimizer_states(trainer,1,current_step=20)
+        self.assertEqual([row.step for row in self.all_checkpoints()],[10,20])
+        self.assertTrue(old.exists() and optimizer.exists() and state.exists())
+        trainer._safe_unlink=original
+        trainer._cleanup_old_checkpoints(1)
+        self.assertEqual([row.step for row in self.all_checkpoints()],[20])
+
+    def test_controlnet_failed_directory_deletion_keeps_catalog_and_sidecars(self):
+        trainer=ControlNetFakeTrainer(self.dir)
+        for step in (10,20):
+            trainer.save_checkpoint(step,0)
+            trainer._record_checkpoint_db_row(step,0,set())
+        optimizer=self.dir/'run121_step_000010_optimizer.pt';optimizer.write_bytes(b'o')
+        state=self.dir/'run121_step_000010_state.json';state.write_text('{}')
+        with patch.object(bt.BaseTrainer,'_safe_remove_checkpoint_entry',return_value=False):
+            trainer._cleanup_old_checkpoints(1)
+        bt.BaseTrainer._cleanup_old_optimizer_states(trainer,1,current_step=20)
+        self.assertEqual([row.step for row in self.all_checkpoints()],[10,20])
+        self.assertTrue((self.dir/'run121_controlnet_step_000010').is_dir())
+        self.assertTrue(optimizer.exists() and state.exists())
+
+
 class RegistrationLayoutTest(TrainingDbCase):
+    def test_recovering_interrupted_catalog_skips_quarantine_and_provisional_weights(self):
+        trainer=FakeTrainer(self.dir)
+        (self.dir/f'run121{bt.QUARANTINE_ENTRY_MARKER}_step_000025.safetensors').write_bytes(b'q')
+        (self.dir/'run121_step_000025-part00000.tmp.safetensors').write_bytes(b'p')
+        trainer._record_checkpoint_db_row(25,0,set())
+        self.assertEqual(self.all_checkpoints(),[])
+        trainer.save_checkpoint(25,0)
+        trainer._record_checkpoint_db_row(25,0,set())
+        rows=self.all_checkpoints()
+        self.assertEqual(len(rows),1)
+        self.assertEqual(Path(rows[0].file_path).name,'run121_step_000025.safetensors')
+
     def test_repa_projector_and_control_receipt_do_not_become_primary_checkpoint(self):
         trainer=FakeTrainer(self.dir)
         before=set(self.dir.iterdir())

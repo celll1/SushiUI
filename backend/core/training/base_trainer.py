@@ -6897,6 +6897,7 @@ class BaseTrainer(ABC):
         checkpoint_files.sort(key=lambda path: (get_step(path) == head, get_step(path)), reverse=True)
 
         checkpoints_to_delete = checkpoint_files[max_step_saves_to_keep:]
+        self._checkpoint_cleanup_blocked_steps = set()
         for checkpoint_path in checkpoints_to_delete:
             step_num = get_step(checkpoint_path)
             # Also delete associated _optimizer.pt file and _state.json file.
@@ -6912,10 +6913,17 @@ class BaseTrainer(ABC):
             print(f"{self.log_prefix} Deleting old checkpoint: {checkpoint_path.name}"
                   + (f" (+{len(member_files) - 1} shard file(s))" if len(member_files) > 1 else ""))
             if checkpoint_path.is_dir():
-                self._safe_remove_checkpoint_entry(checkpoint_path)
+                removed = self._safe_remove_checkpoint_entry(checkpoint_path)
             else:
+                removed = True
                 for member in member_files:
-                    self._safe_unlink(member)
+                    if not self._safe_unlink(member):
+                        removed = False
+                        break
+            if not removed:
+                self._checkpoint_cleanup_blocked_steps.add(step_num)
+                print(f"{self.log_prefix} Preserving checkpoint sidecars and DB row after failed deletion: {checkpoint_path.name}")
+                continue
 
             if optimizer_pt_path.exists():
                 print(f"{self.log_prefix} Deleting old optimizer state: {optimizer_pt_path.name}")
@@ -7008,6 +7016,7 @@ class BaseTrainer(ABC):
         candidates.sort(key=get_step, reverse=True)
         ranked = [p for p in candidates if at_or_below(get_step(p))]
         protected = {get_step(p) for p in ranked[:max_optimizer_saves_to_keep]}
+        protected.update(getattr(self, "_checkpoint_cleanup_blocked_steps", ()))
         if cutoff is not None:
             protected.add(cutoff)
         entries = _list_checkpoint_entries(
@@ -7038,11 +7047,18 @@ class BaseTrainer(ABC):
             self._safe_unlink(path)
 
     def _cleanup_complete_interrupted_save(self, checkpoint_saved, state_saved,
-                                           optimizer_saved, keep, optimizer_keep, step):
+                                           optimizer_saved, keep, optimizer_keep, step,
+                                           *, emergency=False, epoch=None):
         if not (checkpoint_saved and state_saved and optimizer_saved):
             print(f"{self.log_prefix} Incomplete save: preserving previous checkpoint generations")
             return False
         self._checkpoint_retention_head = int(step)
+        record = getattr(self, "_record_checkpoint_db_row", None)
+        if callable(record):
+            record(step=step, epoch=epoch, before_entries=set())
+        if emergency:
+            print(f"{self.log_prefix} Emergency save: preserving previous checkpoint generations")
+            return True
         self._cleanup_old_checkpoints(keep)
         self._cleanup_old_optimizer_states(optimizer_keep, current_step=step)
         return True
@@ -7178,7 +7194,8 @@ class BaseTrainer(ABC):
             after_entries = set(self.output_dir.iterdir()) if self.output_dir.exists() else set()
             new_entries = [p for p in (after_entries - before_entries) if marker in p.name]
             aux_markers = ("_optimizer.pt", "_state.json", "_gradients.pt", ".repa.safetensors", "_control_bundle.json", EMA_ENTRY_MARKER, "vision_encoder")
-            primary = [p for p in new_entries if not any(m in p.name for m in aux_markers)]
+            primary = [p for p in new_entries if not any(m in p.name for m in aux_markers)
+                       and QUARANTINE_ENTRY_MARKER not in p.name and not _is_provisional_shard(p.name)]
             if not primary:
                 return
 
@@ -22852,7 +22869,8 @@ class BaseTrainer(ABC):
             try:
                 self._cleanup_complete_interrupted_save(
                     checkpoint_saved, state_saved, optimizer_saved,
-                    max_step_saves_to_keep, max_optimizer_saves_to_keep, global_step)
+                    max_step_saves_to_keep, max_optimizer_saves_to_keep, global_step,
+                    epoch=epoch)
             except Exception as e:
                 print(f"{self.log_prefix} ERROR: Failed to cleanup old checkpoints: {e}")
                 import traceback
@@ -23038,7 +23056,8 @@ class BaseTrainer(ABC):
                 try:
                     self._cleanup_complete_interrupted_save(
                         checkpoint_saved, state_saved, optimizer_saved,
-                        max_step_saves_to_keep, max_optimizer_saves_to_keep, global_step)
+                        max_step_saves_to_keep, max_optimizer_saves_to_keep, global_step,
+                        emergency=True, epoch=epoch)
                 except Exception as cleanup_error:
                     print(f"{self.log_prefix} [EMERGENCY] Failed to cleanup old checkpoints: {cleanup_error}")
                     import traceback

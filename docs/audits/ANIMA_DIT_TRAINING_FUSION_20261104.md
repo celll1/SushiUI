@@ -364,7 +364,26 @@ gradients and projection gradients match the non-offloaded references exactly.
 The bounded pinned arena also exercises its ordinary pageable transfer fallback;
 this is distinct from a fusion fallback, of which there are none.
 
-Production continuation across a refill remains pending. Only the source-path
-configuration field will advance to the newer complete bundle; its valid cursor,
-weights, moments, data order and exposure history remain unchanged. Long-term
-quality remains the owner's responsibility.
+The repaired production continuation completes 296 consecutive finite updates,
+including 40 after both encoder/latent swap buffers refill. Main LR remains
+7e-7; every update records 32 MLP targets and at least 168 fused backward calls.
+No OOM retry or disabled fusion is recorded. Peak training allocation is
+36.995 GiB. The planned 300-update cohort is not completed: the private
+available-RAM monitor requests a normal stop at the latest completed update.
+This is distinct from another training exception or compiler failure.
+
+The complete normal-save read-back has 1,139 finite tensors and 942 finite named
+optimizer entries. The 937 active ages and experiment/projection counters have
+advanced by 795 since the original source; five bypassed legacy ages remain
+unchanged. Cursor 795, epoch order and exposure history are preserved. The private
+RAM-triggered automatic stop is removed at the owner's request; memory remains
+recorded rather than used as an acceptance gate. A final continuation uses this
+latest complete bundle and emergency-retention correction `a2cecc577`.
+The first 54 stored updates, steps 242970–243023, pass finite loss/LR/gradient
+checks, with 942 restored entries and zero fresh entries, 32 MLP targets and at
+least 168 fused backward calls each. OOM retries and disabled fusion remain zero.
+Both full-frame and two-region updates, and CFG counts zero through three, are
+observed. Peak recorded allocation is 37.522 GiB. The run is running at step
+243027 at this check. The diagnostic monitor ends after acceptance and issues no
+RAM-based stop requests. This is not another saved-weight read-back or a new
+speedup estimate. Long-term quality remains the owner's responsibility.

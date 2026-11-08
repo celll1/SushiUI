@@ -2,8 +2,9 @@
 
 This extends [CPU G1 acceptance](ANIMA_STAGEWISE_G1_20261107.md).
 The owner authorized real-weight G0/G2 within the stated memory budget and
-waived repeated GPU permission requests for this implementation. Production
-remains stopped pending production-dispatch verification and owner-quality gates.
+waived repeated GPU permission requests for this implementation. Later sections
+record production continuation and supersede early pending checks. Long-term
+quality is the owner's responsibility and is not a production restart gate.
 
 ## Source and comparison
 
@@ -331,7 +332,12 @@ and 30.193 GiB respectively under the equal 7 GiB dispatch reserves.
 
 Forty synthetic general-rated images cover two cases, five inference paths,
 both coefficients and pre/post-adaptation weights. Exact paths, hashes and PNG
-metadata are checked privately before inspection. The owner subsequently
+metadata are checked privately before inspection. In one 1024 full-frame case,
+a previously complete subject becomes a partial lower-body view after 227
+adaptation updates. Large manual and Auto generations still show separated
+compositions across tiles; the nonzero coefficient does not resolve these
+examples. These are observations from the short cohorts, not an established
+cause or a forecast of long-term training. The owner subsequently
 clarifies that image quality after 227 updates is not an implementation
 acceptance gate: long-term training and quality judgment belong to the owner.
 These samples remain observational evidence, not a reason for the agent to
@@ -350,6 +356,10 @@ mechanical global coupling for this diagnostic, not adequate semantic use.
 
 The optional native-full adaptation control is normally stopped after the
 owner's clarification, and its queued image generations are cancelled.
+It does not produce a matched 227-update result, so these observations cannot
+separate partition effects from the new data epoch or other shared adaptation
+effects. The observations remain recorded even though they are not a restart
+gate.
 The original source bundle and production run are untouched by that control.
 Remaining agent acceptance covers stage execution, gradients, optimizer/state
 continuity, resources under matched conditions, production dispatch and finite
@@ -434,3 +444,61 @@ The subsequent run stops after 271 updates at the fusion compiler's shape-guard
 limit, after a swap-buffer refill. The initial 54-update check therefore does
 not establish stability across that boundary. Repair and continuation evidence
 are recorded in the [fusion follow-up](ANIMA_DIT_TRAINING_FUSION_20261104.md#follow-up-shape-guards-after-buffer-refill).
+
+## Emergency retention and catalog follow-up
+
+The audit identifies two catalog defects: a failed primary-file deletion still
+removes its DB row, and ordinary interrupted/emergency saves bypass checkpoint
+registration. The live catalog is empty while two verified physical bundles
+exist. There is no retained pre-deletion catalog proving that the older source
+row existed immediately beforehand, so its absence alone does not establish
+that deletion caused this particular missing row.
+
+Complete interrupted bundles now register in the catalog. Emergency saves keep
+every previous generation; normal configured retention remains unchanged.
+Failed primary deletion preserves sidecars and the DB row, and the independent
+optimizer pass respects that refusal. ControlNet directory/single-file cleanup
+uses the same refusal policy. Quarantined and provisional weights are excluded
+from recovery registration. The targeted CPU suite passes 152 cases, with real
+backend imports leaving CUDA uninitialized; changed modules compile.
+
+The two verified existing model entries are registered through the normal
+catalog helper, and the official checkpoint-list API returns both. No weights,
+optimizer, continuation state or training configuration change during this
+metadata repair.
+
+## Repaired fusion and diagnostic RAM policy
+
+The [fusion follow-up](ANIMA_DIT_TRAINING_FUSION_20261104.md#view-root-guard-correction)
+records the hidden-view guard repair, including its before/after CUDA proof.
+Production then completes 296 consecutive finite updates with zero OOM retries
+and disabled fusion. Both swap buffers refill, followed by 40 more updates.
+The original 300-update target is not claimed complete. The private diagnostic
+monitor instead requests a normal save when available RAM falls below 2 GiB.
+Its interval records a 47.994 GiB process-tree RSS peak and 0.984 GiB minimum
+host availability, including normal-stop/save work; these are not isolated
+checkpoint-save or memory-leak measurements.
+
+Windows available physical memory includes reusable standby, free and zero
+lists, per [Microsoft's specification](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/ns-sysinfoapi-memorystatusex).
+These observations do not establish that cache alone caused the pressure, or
+that allocation would have failed. The owner rejects a fixed available-RAM
+value as a production stop gate. That automatic stop is removed from the private
+verification script; memory is recorded only. No SushiUI memory setting, external
+power limit or OS configuration changes.
+
+Read-back of the complete normal save verifies all 1,139 finite tensors, all
+942 named states, 937 active ages advanced by 795 and five unchanged legacy
+ages. All 32 projection counts and both experiment counters equal 795. The
+cursor correctly equals 795, with the original epoch order and exposure history.
+The final continuation advances only the resume-source path to this latest
+complete bundle and includes retention correction `a2cecc577`. Its first 54
+stored updates, steps 242970–243023, restore all 942 states with no fresh entries
+and preserve the same epoch-order digest. Loss, LR and gradients are finite;
+each update records 32 MLP targets and at least 168 fused backward calls. OOM
+retries and disabled fusion remain zero. Full-frame and two-region updates and
+CFG counts zero through three are observed, with a 37.522 GiB peak allocation.
+The run is running at step 243027 at this check and remains running. The private
+monitor ends after acceptance, with no RAM-triggered automatic stop. These
+checks establish continuation and the observed refill coverage, not lifetime
+stability, another saved-weight read-back or an image-quality conclusion.

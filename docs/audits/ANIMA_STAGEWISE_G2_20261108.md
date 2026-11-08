@@ -502,3 +502,33 @@ The run is running at step 243027 at this check and remains running. The private
 monitor ends after acceptance, with no RAM-triggered automatic stop. These
 checks establish continuation and the observed refill coverage, not lifetime
 stability, another saved-weight read-back or an image-quality conclusion.
+
+## Subsequent buffer refill and probe cleanup
+
+The owner requests continued observation without stopping production for RAM
+usage. From the request's baseline at step 243422, the same process and metrics
+branch continue through the next text/latent refill at step 243481. The logged
+batch range 512–768 is relative to the resumed cohort, so its start maps to
+242969 + 512. Both completions are conservatively observed at step 243487;
+40 subsequent stored updates through 243527 are finite, with 32 MLP targets,
+at least 168 fused backward calls, zero disabled fusion and zero OOM retries.
+All 105 updates after the request baseline are checked. This observer only reads
+status/logs/metrics and records RAM; it has no training start/stop call or CUDA
+model load. Production configuration and process identity remain unchanged.
+
+The owner also authorizes removing unused later test probes. A fresh deletion
+manifest and dependency check confirm that the three completed/cancelled G3
+trials are not active, loaded for generation, exporting, or referenced by other
+saved run configurations or the production continuation state. Only their six
+model/optimizer files are deleted: 37.501 GiB allocated, with a measured 37.499
+GiB increase in drive free space. File identity, size, modification time,
+single-link ownership, exclusive access and resolved probe-directory boundaries
+are checked again before deletion. Deletion is file-only, without recursion or
+link traversal.
+
+Source/configuration/state, cached input metadata, logs, comparison media and
+run histories remain. Metric-row hashes match before and after for all three
+trials; the deleted checkpoint's single catalog row is removed, with the former
+catalog retained in a private DB snapshot. The trial weight payloads are no
+longer available on disk. Original/reference bundles, production checkpoints,
+shared caches and code remain intact. Production remains running throughout.

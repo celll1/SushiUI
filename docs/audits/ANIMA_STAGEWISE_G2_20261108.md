@@ -309,3 +309,53 @@ An additional four-file CPU comparison loads the exact parent implementations
 of the three changed save modules in an isolated process. Both parent and HEAD
 have 44 passes and the same 13 failure identities, with CUDA uninitialized.
 This establishes no added failures in that selection, not a green whole suite.
+
+## G3 adaptation and visual outcome
+
+The subsequent zero-coefficient cohort completes and saves 227 updates before
+the 6 GiB free-memory monitor requests a normal stop at 5.63 GiB available.
+There is no recorded OOM retry, fusion fallback or saving error. The trial
+length is matched to that complete saved cohort for both coefficients, before
+reviewing generated images; neither result is described as 256 completed
+updates. The private critical-free-memory threshold is reduced to 2 GiB.
+This is operational protection, not a fixed RSS acceptance budget.
+
+Both coefficients complete the numerical checks: 942 named optimizer entries
+are restored with zero fresh entries, 937 active ages advance by 227 and five
+unused legacy-summary ages are retained. All 1,139 exported tensors are finite,
+representative blocks in all three stages change, MLP counters advance 227
+times, and historical exposure counts remain intact. Full data-plan,
+fingerprint, exposure-history and recorded timestep/CFG/batch/geometry checks
+match between the cohorts. Maximum recorded training allocations are 30.206
+and 30.193 GiB respectively under the equal 7 GiB dispatch reserves.
+
+Forty synthetic general-rated images cover two cases, five inference paths,
+both coefficients and pre/post-adaptation weights. Exact paths, hashes and PNG
+metadata are checked privately before inspection. **The visual gate does not
+pass.** A previously complete subject in the 1024 full-frame case becomes a
+partial lower-body view after adaptation; large manual and Auto generation
+still show separated compositions across tiles. The nonzero coefficient does
+not resolve these examples. Finite losses and correct gradient handoff do not
+establish successful composition learning. Production remains stopped.
+
+Header inspection finds only the step and stagewise declaration changed;
+native configuration, tensor names, shapes and dtypes match. All frozen VAE
+weights are bitwise unchanged. A real-model CUDA diagnostic, on both original
+and adapted weights, finds exact output equality between native full-frame and
+single-tile stagewise execution. For two tiles, blocks 6–21 each run once on
+the complete 64 × 40 coarse grid of a 1280 × 2048 canvas, while outer blocks
+run per tile. Perturbing only the bottom input changes far-top predictions
+(mean absolute changes approximately 0.00225 and 0.00218). These prove
+mechanical global coupling for this diagnostic, not adequate semantic use.
+
+A matched 227-update native-full training control is now used to distinguish
+partition adaptation from effects shared by the current data and training
+settings. It disables partition execution and creation of its summary branch;
+checkpoint-owned legacy parameters remain present. A real-model CPU admission
+check confirms that all 942 source moment names remain represented with zero
+new or missing names. The source checkpoint, seed, current datasets,
+regularizers, learning rates and equal dispatch reserve are retained. Original
+checkpoint policies remain full24 / partition28; this control judges quality,
+not a new isolated speed ratio. Its outcome is pending. Production admission
+with the original 3 GiB reserve is also still pending; a resource pass alone
+will not authorize adoption of these failed visual examples.

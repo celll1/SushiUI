@@ -24,6 +24,7 @@ interface Props {
   onInitialized?: (path: string) => void | Promise<void>;
   onInspected?: (info: DiTRewiringModelInfo | null) => void;
   onInspectionStatus?: (status: "loading" | "ready" | "error", error?: string) => void;
+  onUseLatestCheckpoint?: () => void;
   inheritOnly?: boolean;
 }
 const message = (error: unknown): string => {
@@ -31,7 +32,7 @@ const message = (error: unknown): string => {
   return typeof detail === "string" ? detail : error instanceof Error ? error.message : "Topology validation failed";
 };
 
-export default function DiTRewiringEditor({ modelPath, trainingResume, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, inheritOnly = false }: Props) {
+export default function DiTRewiringEditor({ modelPath, trainingResume, resolution, mode, spec, transition, onTransition, tokenPolicy, onTokenPolicyChange, onChange, onValidated, onInitialized, onInspected, onInspectionStatus, onUseLatestCheckpoint, inheritOnly = false }: Props) {
   const [info, setInfo] = useState<DiTRewiringModelInfo | null>(null);
   const [plan, setPlan] = useState<DiTRewiringPlan | null>(null);
   const [validatedSpec, setValidatedSpec] = useState<DiTRewiringSpec | null>(null);
@@ -436,8 +437,12 @@ export default function DiTRewiringEditor({ modelPath, trainingResume, resolutio
     {info && <DepthConversionPanel modelPath={inspectedModelPath} architecture={info.architecture} onUse={onInitialized} />}
     {pending && <p className="text-gray-400">Validating topology…{plan && " The graph shows the last validated configuration."}</p>}
     {error && <p role="alert" className="text-red-400">{error}</p>}
-    {error && !info && <button type="button" disabled={pending}
-      className="rounded bg-gray-700 px-3 py-2"
-      onClick={() => setInspectionRevision(value => value + 1)}>Retry model inspection</button>}
+    {error && !info && <div className="flex flex-wrap gap-2">
+      <button type="button" disabled={pending} className="rounded bg-gray-700 px-3 py-2"
+        onClick={() => setInspectionRevision(value => value + 1)}>Retry model inspection</button>
+      {onUseLatestCheckpoint && trainingResume?.checkpoint && error.startsWith("Resume checkpoint does not exist:") &&
+        <button type="button" disabled={pending} className="rounded bg-gray-700 px-3 py-2"
+          onClick={onUseLatestCheckpoint}>Use latest checkpoint</button>}
+    </div>}
   </section>;
 }

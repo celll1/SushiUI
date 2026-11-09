@@ -1450,6 +1450,7 @@ test('native preservation toggles immutably and invalidates the validated traini
 test('training topology inspection follows resume context and ignores cancelled source responses', async () => {
   const {hookHarness,deferred,fakeTimeouts}=require('./test-hook-harness.cjs');
   const clock=fakeTimeouts(),requests=[],validated=[],inspected=[];
+  let selectedLatest=false;
   const jsx=(type,props)=>({type,props});
   const spec={schema_version:2,method:'hybrid_unet_ssdit',architecture:'anima',
     base_config_sha256:'base',block_layout_sha256:'blocks',streams:[{name:'main',block_count:28}],regions:[]};
@@ -1465,7 +1466,8 @@ test('training topology inspection follows resume context and ignores cancelled 
   const h=hookHarness(react=>load('components/training/DiTRewiringEditor.tsx',{...stubs,react}).default);
   const props={modelPath:'native-base',resolution:1024,mode:'inherit',spec,
     trainingResume:{run_id:185,checkpoint:'latest'},onChange:()=>assert.fail('Inspection must preserve the configured topology'),
-    onValidated:value=>validated.push(value),onInspected:value=>inspected.push(value)};
+    onValidated:value=>validated.push(value),onInspected:value=>inspected.push(value),
+    onUseLatestCheckpoint:()=>{selectedLatest=true;}};
   const walk=(node,result=[])=>{if(Array.isArray(node)){node.forEach(n=>walk(n,result));return result;}if(!node||typeof node!=='object')return result;result.push(node);walk(node.props?.children,result);return result;};
   try {
     h.render(props);assert.deepEqual(requests[0].resume,{run_id:185,checkpoint:'latest'});
@@ -1489,6 +1491,20 @@ test('training topology inspection follows resume context and ignores cancelled 
     view=h.render(different);assert.equal(validated.at(-1),null);
     const text=JSON.stringify(view);
     assert.match(text,/inherited topology assertion differs/);
+    assert.doesNotMatch(text,/Use latest checkpoint/);
+    const missing={...props,trainingResume:{run_id:185,checkpoint:'pruned.safetensors'}};
+    h.render(missing);
+    requests[3].pending.reject({response:{data:{detail:'Resume checkpoint does not exist: pruned.safetensors'}}});
+    for(let i=0;i<6;i++)await Promise.resolve();
+    view=h.render(missing);
+    assert.equal(selectedLatest,false);
+    const recover=walk(view).find(node=>node.type==='button' && node.props.children==='Use latest checkpoint');
+    assert.equal(recover.props.type,'button');
+    assert.equal(recover.props.disabled,false);
+    recover.props.onClick();
+    assert.equal(selectedLatest,true);
+    h.render(props);
+    assert.equal(requests[4].resume.checkpoint,'latest');
   } finally {h.unmount();clock.restore();}
 });
 

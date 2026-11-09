@@ -7486,6 +7486,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 onValidated={onRewiringValidated}
                 onInspected={onRewiringInspected}
                 onInspectionStatus={onRewiringInspectionStatus}
+                onUseLatestCheckpoint={rewiringResume ? () => updateParam("resume_from_checkpoint", "latest") : undefined}
                 inheritOnly={baseModelArch === "iris_3b" && trainingMethod === "controlnet"}
                 onInitialized={async (path) => {
                   const response = await getModels(true);
@@ -9550,14 +9551,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
 
           {/* Resume from Checkpoint */}
           <div>
-            <label className="block text-sm text-gray-400 mb-1.5">Resume from Checkpoint</label>
+            <label htmlFor="training-resume-checkpoint" className="block text-sm text-gray-400 mb-1.5">Resume from Checkpoint</label>
             <select
+              id="training-resume-checkpoint"
               value={resumeFromCheckpoint || ""}
               onChange={(e) => updateParam("resume_from_checkpoint", e.target.value || null)}
               className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
             >
               <option value="">Start from Beginning</option>
               <option value="latest">Resume from Latest (Auto-detect)</option>
+              {resumeFromCheckpoint && resumeFromCheckpoint !== "latest" &&
+                !availableCheckpoints.some(ckpt => ckpt.filename === resumeFromCheckpoint) &&
+                <option value={resumeFromCheckpoint}>Saved checkpoint · {resumeFromCheckpoint}</option>}
               {availableCheckpoints.map((ckpt) => (
                 <option key={ckpt.filename} value={ckpt.filename}>
                   Step {ckpt.step} - {ckpt.filename}

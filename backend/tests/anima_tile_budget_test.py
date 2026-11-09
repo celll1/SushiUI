@@ -110,3 +110,43 @@ def test_api_and_yaml_roundtrip():
     with patch('core.model_loader.ModelLoader.detect_model_type', return_value='sdxl'):
         with pytest.raises(ValueError, match='requires Anima'):
             TrainingRunCreateRequest(**request)
+
+
+def test_continue_existing_stagewise_cfg_experiment(tmp_path):
+    from core.training.anima_experiments import Experiments
+
+    reference = tmp_path / 'immutable.safetensors'
+    reference.write_bytes(b'synthetic reference for digest validation')
+    model = model_for_test(False)
+    configure(model)
+    config = settings(anima_cfg_penalty_enabled=True, anima_input_jitter_mode='mismatch',
+                      anima_experiment_reference_path=str(reference))
+    trainer = SimpleNamespace(arch=SimpleNamespace(name='anima'), trains_base_weights=True,
+                              output_dir=tmp_path / 'run', cfg_null_drop_rate=lambda: .1,
+                              transformer_original=model)
+    trainer.config = dict(config, dit_partition_mode='token_threshold')
+    previous = Experiments(trainer)
+    previous.restore(None, reference)
+    previous.draw('pair', 4)
+    previous.draw('jitter', 4)
+    previous.projections = {'example': 11}
+    checkpoint = previous.state()
+
+    trainer.config = config
+    adaptive = Experiments(trainer)
+    adaptive.restore(checkpoint)
+    assert adaptive.projections == previous.projections
+    assert torch.equal(adaptive.draw('pair', 4), previous.draw('pair', 4))
+    assert torch.equal(adaptive.draw('jitter', 4), previous.draw('jitter', 4))
+    state = adaptive.state()
+    restored = Experiments(trainer)
+    restored.restore(state)
+    assert restored.counters == adaptive.counters
+    assert state['contract']['partition']['plan']['tile_budgets'] == [[3500, 3], [1600, 1]]
+
+    trainer.config = dict(config, anima_partition_max_regions=12)
+    with pytest.raises(ValueError, match='changed across resume'):
+        Experiments(trainer).restore(state)
+    trainer.config = dict(config, anima_cfg_pair_probability=.9)
+    with pytest.raises(ValueError, match='changed across resume'):
+        Experiments(trainer).restore(checkpoint)

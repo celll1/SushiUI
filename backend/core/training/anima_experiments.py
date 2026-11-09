@@ -100,12 +100,17 @@ class Experiments:
                           if self.config['anima_cfg_penalty_enabled'] else None)
         self.partition_contract = None
         if self.config['anima_cfg_penalty_enabled']:
-            from core.models.anima.partition_training import config_value
+            from core.models.anima.partition_training import _tile_budgets, config_value
             if config_value(trainer.config, 'training_enabled'):
                 self.partition_contract = dict(loss='full_canvas_rms_replay_v1', plan={
                     key: config_value(trainer.config, key) for key in
                     ('mode', 'fixed_count', 'full_frame_max_tokens', 'halo_tokens',
                      'split_ratio_min', 'split_ratio_max', 'seed')})
+                plan = self.partition_contract['plan']
+                if plan['mode'] == 'tile_budget':
+                    budgets, cap = _tile_budgets(trainer.config)
+                    plan.update(tile_budgets=[[tokens, weight] for tokens, weight in budgets.items()],
+                                max_regions=cap)
                 declaration=getattr(trainer.transformer_original,'_anima_stagewise',None)
                 if declaration is not None:
                     self.partition_contract['execution']=dict(declaration)
@@ -297,7 +302,9 @@ class Experiments:
                 raise ValueError('A new Anima experiment must start from its declared reference checkpoint')
             self.started = True
             return
-        if state.get('contract') != self.contract():
+        saved = state.get('contract')
+        current = self.contract()
+        if saved != current and not _is_tile_budget_transition(saved, current):
             raise ValueError('Anima experimental objective/reference changed across resume')
         counters = state.get('counters', {})
         if set(counters) != {'pair', 'jitter'} or any(type(v) is not int or v < 0 for v in counters.values()):
@@ -309,6 +316,16 @@ class Experiments:
     def ensure_started(self, trainer):
         if not self.started:
             self.restore(None, trainer.model_path)
+
+
+def _is_tile_budget_transition(saved, current):
+    partition = current.get('partition', {})
+    plan = partition.get('plan', {})
+    if plan.get('mode') != 'tile_budget' or partition.get('execution', {}).get('algorithm') != 'stagewise_v1':
+        return False
+    previous_plan = {key: value for key, value in plan.items() if key not in ('tile_budgets', 'max_regions')}
+    previous_plan['mode'] = 'token_threshold'
+    return saved == dict(current, partition=dict(partition, plan=previous_plan))
 
 
 def experiment_batch(function):

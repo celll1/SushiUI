@@ -6,8 +6,26 @@ Can be run as: python -m core.train_runner config.yaml run_id
 """
 
 import sys
-import yaml
 import os
+
+_stopped_worker_ready_to_exit = False
+
+
+def _exit_stopped_windows_worker():
+    if _stopped_worker_ready_to_exit:
+        for stream in (sys.stdout, sys.stderr):
+            if stream is not None:
+                stream.flush()
+        os._exit(2)
+
+
+if __name__ == "__main__" and sys.platform == "win32":
+    import atexit
+
+    # Run after library atexit hooks and before CPython frees the training heap.
+    atexit.register(_exit_stopped_windows_worker)
+
+import yaml
 import signal
 import time
 _worker_entry_clock = (time.perf_counter(), time.process_time(), time.time())
@@ -3130,7 +3148,7 @@ def main():
     original_stderr = sys.stderr
 
     # Declare global logger
-    global logger
+    global logger, _stopped_worker_ready_to_exit
 
     def signal_handler(signum, frame):
         print(f"\n[TrainRunner] Received signal {signum}, converting to KeyboardInterrupt for graceful shutdown...")
@@ -3191,6 +3209,7 @@ def main():
     datasets_db_gen = get_datasets_db()
     datasets_db = next(datasets_db_gen)
     progress_reporter = None
+    stopped_status_saved = False
 
     try:
         run = training_db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
@@ -5248,6 +5267,7 @@ def main():
             run.status = "stopped"
             run.phase_detail = "Stopped by user"
             training_db.commit()
+            stopped_status_saved = True
 
         # The parent distinguishes a user stop (2) from a failure (1).
         sys.exit(2)
@@ -5281,6 +5301,9 @@ def main():
             sys.stdout = original_stdout
             sys.stderr = original_stderr
             log_file.close()
+
+        if stopped_status_saved:
+            _stopped_worker_ready_to_exit = True
 
 
 if __name__ == "__main__":

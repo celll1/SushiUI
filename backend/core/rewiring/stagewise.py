@@ -54,14 +54,14 @@ def _propagate(values, gradients):
 
 @dataclass
 class Entry:
-    output: torch.Tensor
+    output: torch.Tensor | None
     skips: dict
     leaves: dict | None = None
 
 
 class StagewiseGraph:
     """Own one update's graphs; suffix losses are differentiated immediately."""
-    def __init__(self, owner, hidden, conditions, boxes, callbacks, *, handoff=False):
+    def __init__(self, owner, hidden, conditions, boxes, callbacks, *, handoff=False, overlap=None):
         self.owner, self.callbacks = owner, callbacks
         self.bounds = stage_bounds(owner._residual_unet_spec)
         self.modules = owner.rewiring_modules
@@ -70,18 +70,29 @@ class StagewiseGraph:
         self.height, self.width = hidden.shape[1:3]
         self.boxes = tuple(boxes)
         self._validate_boxes()
+        if overlap is not None:
+            if handoff or torch.is_grad_enabled():
+                raise ValueError('Stagewise fine overlap requires inference')
+            self.boxes = overlap.inputs
         self.original = (hidden, *conditions)
         self.handoff = handoff
         self.shared = tuple(_leaf(v) for v in self.original) if handoff else self.original
         self.closed = False
         self.next_tile = 0
         self.entries = []
-        for box in self.boxes:
+        assembled = torch.zeros_like(hidden, dtype=torch.float32) if overlap is not None else None
+        for index, box in enumerate(self.boxes):
             value, skips = self._run(_crop(self.shared[0], box), self.shared[1:], box,
                                      0, self.bounds[0])
-            self.entries.append(Entry(value, skips))
-        assembled = _assemble([e.output.detach() if handoff else e.output for e in self.entries],
-                              self.boxes, hidden.shape)
+            if overlap is not None:
+                overlap.add_features(assembled, index, value)
+            self.entries.append(Entry(value if overlap is None else None, skips))
+        if overlap is None:
+            assembled = _assemble([e.output.detach() if handoff else e.output for e in self.entries],
+                                  self.boxes, hidden.shape)
+        else:
+            assembled = assembled.to(value.dtype)
+            del value
         self.middle_input = _leaf(assembled).requires_grad_(True) if handoff else assembled
         middle, leftovers = self._run(self.middle_input, self.shared[1:], None,
                                       self.bounds[0], self.bounds[1])
@@ -102,7 +113,7 @@ class StagewiseGraph:
             for previous in self.boxes[:i]:
                 if (max(box.top, previous.top) < min(box.bottom, previous.bottom)
                         and max(box.left, previous.left) < min(box.right, previous.right)):
-                    raise ValueError('Stagewise zero-halo tiles must not overlap')
+                    raise ValueError('Stagewise tile cores must not overlap')
             area += box.height * box.width
         if area != self.height * self.width:
             raise ValueError('Stagewise tiles must cover the full canvas exactly once')

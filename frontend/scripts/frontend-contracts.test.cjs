@@ -147,10 +147,10 @@ test('Anima partition preview uses the model halo/alignment and exposes an impos
   assert.match(rendered, /Effective halo: 80/); assert.match(rendered, /4784/);
   Object.assign(modelInfo.anima_partition_geometry, {execution: 'stagewise_v1', minimum_halo_tokens: 0, global_adapter: false});
   const stagewise = render();
-  assert.match(stagewise, /Fine-stage halo is fixed at 0/);
-  assert.match(stagewise, /Saved halo 16 applies to local partitioning/);
+  assert.match(stagewise, /Fine-stage halo: 16/);
   assert.match(stagewise, /2 regions/);
-  assert.doesNotMatch(stagewise, /Auto ceiling|Halo \(spatial patch tokens\)/);
+  assert.match(stagewise, /largest input 3224 target tokens/);
+  assert.match(stagewise, /Halo \(spatial patch tokens\)/);
   assert.equal(value.halo_tokens, 16);
 });
 

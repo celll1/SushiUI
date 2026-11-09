@@ -1,5 +1,6 @@
 """Anima callbacks for stagewise hybrid hidden streams."""
 from core.rewiring.stagewise import StagewiseGraph
+from .stagewise_overlap import FineOverlap
 
 
 class ImageGraph:
@@ -69,4 +70,7 @@ def hidden_graph(model, hidden, embedding, text, attention, use_fp32, rotary, ad
 
         return (current, h, w), execute, coarse
 
-    return StagewiseGraph(model, hidden[:, 0], (embedding, text, adaln), boxes, callbacks, handoff=handoff)
+    overlap = boxes if isinstance(boxes, FineOverlap) else None
+    return StagewiseGraph(model, hidden[:, 0], (embedding, text, adaln),
+                          overlap.cores if overlap is not None else boxes, callbacks,
+                          handoff=handoff, overlap=overlap)

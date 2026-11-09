@@ -4,6 +4,7 @@ import torch
 from core.models.components.local_refiner import MODULE_NAME
 from core.training.partition import PartitionBox
 from core.inference.partition_conditioning import CanvasGeometry, SpatialCondition
+from .stagewise_overlap import FineOverlap
 
 
 def report_partition(callback, options):
@@ -48,8 +49,7 @@ def resolve_model_partition_plan(model, value, height, width):
     multiplier, multiple = geometry['token_multiplier'], geometry['grid_multiple']
     limit = settings['max_target_tokens']
     settings['max_target_tokens'] = max(1, int(limit/multiplier))
-    settings['halo_tokens'] = (0 if geometry['execution'] == 'stagewise_v1'
-        else max(settings['halo_tokens'], geometry['minimum_halo_tokens']))
+    settings['halo_tokens'] = max(settings['halo_tokens'], geometry['minimum_halo_tokens'])
     halo = settings['halo_tokens']
     minimum_side = multiple + 2*((halo + multiple-1)//multiple)*multiple
     minimum = min(height, minimum_side)*min(width, minimum_side)*multiplier
@@ -76,6 +76,7 @@ class AnimaPartitionExecutor:
             raise ValueError("Anima partition generation does not support prediction caches")
         self.model, self.settings = model, normalize_partition_config(settings)
         self.options, self.cancelled = options, cancelled
+        self._overlap_key = self._overlap = None
 
     @torch.no_grad()
     def __call__(self, x, timesteps, context=None, *, padding_mask=None, **kwargs):
@@ -97,17 +98,24 @@ class AnimaPartitionExecutor:
         if (ah, aw) != (1, 1) and (getattr(self.model, '_residual_unet_spec', None) or {}).get('token_lift'):
             raise ValueError('Anima lifted partition generation requires one parent-aligned U-Net level')
         stagewise = getattr(self.model,'_anima_stagewise',None) is not None
+        overlap = None
         if stagewise and plan.cores != plan.inputs:
-            raise ValueError('Stagewise Anima generation currently requires zero fine-stage halo')
+            key = (plan, x.device)
+            if self._overlap_key != key:
+                self._overlap = FineOverlap(plan, self.settings['halo_tokens'], self.model.patch_spatial, x.device)
+                self._overlap_key = key
+            overlap = self._overlap
         refiner = getattr(self.model, MODULE_NAME, None)
-        output, hidden = torch.empty_like(x), None
+        output = torch.zeros_like(x, dtype=torch.float32) if overlap is not None else torch.empty_like(x)
+        hidden = None
         noise = kwargs.pop("alignment_noise", None)
         if any(key.startswith("partition_") or key == "return_refiner_inputs" for key in kwargs):
             raise ValueError("Nested Anima partition generation is unsupported")
         canvas = CanvasGeometry(h, w)
         source = SpatialCondition(x, canvas)
         stages = (self.model(x,timesteps,context,padding_mask=padding_mask,
-            stagewise_boxes=plan.cores,stagewise_cancelled=self.cancelled,**kwargs) if stagewise else None)
+            stagewise_boxes=overlap if overlap is not None else plan.cores,
+            stagewise_cancelled=self.cancelled,**kwargs) if stagewise else None)
         for index,(core, box) in enumerate(zip(plan.cores, plan.inputs, strict=True)):
             if self.cancelled is not None:
                 self.cancelled()
@@ -117,6 +125,9 @@ class AnimaPartitionExecutor:
                 partition_full_latents=x, partition_full_noise=noise,
                 alignment_noise=None if noise is None else SpatialCondition(noise, canvas).crop(box),
                 return_refiner_inputs=refiner is not None, **kwargs)
+            if overlap is not None:
+                overlap.add_prediction(output, index, value)
+                continue
             if refiner is not None:
                 value, features = value
                 if hidden is None:
@@ -125,6 +136,8 @@ class AnimaPartitionExecutor:
                     core.top-box.top:core.bottom-box.top, core.left-box.left:core.right-box.left]
             output[..., core.top*2:core.bottom*2, core.left*2:core.right*2] = value[...,
                 (core.top-box.top)*2:(core.bottom-box.top)*2, (core.left-box.left)*2:(core.right-box.left)*2]
+        if overlap is not None:
+            output = output.to(x.dtype)
         tile_shape = (min(c.height for c in plan.cores)*2, min(c.width for c in plan.cores)*2)
         output = refine(self.model, x, output, hidden, timesteps, tile_shape=tile_shape, cancelled=self.cancelled)
         scale, _ = latent_geometry(self.model)
@@ -138,7 +151,8 @@ class AnimaPartitionExecutor:
             refiner="assembled_canvas_tiled" if refiner is not None else None)
         if stagewise:
             self.options["anima_partition_actual"].update(
-                requested_halo_tokens=self.settings['halo_tokens'], effective_halo_tokens=0)
+                requested_halo_tokens=self.settings['halo_tokens'],
+                effective_halo_tokens=self.settings['halo_tokens'] if overlap is not None else 0)
         return output
 
 

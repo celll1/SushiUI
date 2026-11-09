@@ -111,25 +111,51 @@ def test_generation_executes_shared_middle_and_honors_cancellation():
 
 
 @pytest.mark.parametrize('mode', ['auto', 'manual'])
-def test_generation_replays_saved_local_halo_on_stagewise_checkpoint(mode):
+def test_generation_blends_fine_halo_with_one_shared_middle(mode):
     from core.models.anima.partition_generation import generation_model
 
     model = model_for_test(False).eval()
     configure(model)
-    image, sigma, text = torch.randn(1, 4, 1, 16, 16), torch.tensor([.5]), torch.randn(1, 3, 12)
-    mask = torch.zeros(1, 1, 16, 16)
+    image, sigma, text = torch.randn(1, 4, 1, 32, 32), torch.tensor([.5]), torch.randn(1, 3, 12)
+    mask = torch.zeros(1, 1, 32, 32)
     layout = dict(axis='y', ratio=.5, first=None, second=None) if mode == 'manual' else None
-    saved = dict(mode=mode, max_target_tokens=32, layout=layout, halo_tokens=16)
+    saved = dict(mode=mode, max_target_tokens=192, layout=layout, halo_tokens=4)
     options = dict(anima_partition=saved)
-    actual = generation_model(model, options)(image, sigma, text, padding_mask=mask)
     expected = generation_model(model, dict(anima_partition={**saved, 'halo_tokens': 0}))(
         image, sigma, text, padding_mask=mask)
-    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
-    assert saved['halo_tokens'] == 16
+    calls = {0: [], 2: [], 5: []}
+    hooks = [model.blocks[index].register_forward_pre_hook(
+        lambda _, args, index=index: calls[index].append(tuple(args[0].shape[2:4]))) for index in calls]
+    try:
+        actual = generation_model(model, options)(image, sigma, text, padding_mask=mask)
+    finally:
+        for hook in hooks:
+            hook.remove()
+    fine_shape = (12, 16) if mode == 'manual' else (16, 12)
+    assert calls == {0: [fine_shape] * 2, 2: [(8, 8)], 5: [fine_shape] * 2}
+    assert actual.shape == expected.shape and torch.isfinite(actual).all()
+    assert not torch.equal(actual, expected)
+    assert saved['halo_tokens'] == 4
     plan = options['anima_partition_actual']
-    assert plan['requested_halo_tokens'] == 16 and plan['effective_halo_tokens'] == 0
-    assert plan['largest_input_tokens'] == 32 and len(plan['regions']) == 2
-    assert all(region['input'] == region['core'] for region in plan['regions'])
+    assert plan['requested_halo_tokens'] == plan['effective_halo_tokens'] == 4
+    assert plan['largest_input_tokens'] == 192 and len(plan['regions']) == 2
+    assert all(region['input'] != region['core'] for region in plan['regions'])
+
+
+def test_stagewise_feather_normalizes_irregular_tile_junctions():
+    from core.models.anima.stagewise_overlap import FineOverlap
+    from core.inference.qwen_image_21_partition import resolve_partition_plan
+
+    layout = dict(axis='y', ratio=.5, first=dict(axis='x', ratio=.5, first=None, second=None), second=None)
+    plan = resolve_partition_plan(dict(mode='manual', layout=layout, halo_tokens=4), 16, 20)
+    overlap = FineOverlap(plan, 4, 2, 'cpu')
+    features = torch.zeros(1, 16, 20, 3)
+    predictions = torch.zeros(1, 4, 1, 32, 40)
+    for index, box in enumerate(plan.inputs):
+        overlap.add_features(features, index, torch.ones(1, box.height, box.width, 3, dtype=torch.bfloat16))
+        overlap.add_prediction(predictions, index, torch.ones(1, 4, 1, box.height*2, box.width*2))
+    torch.testing.assert_close(features, torch.ones_like(features))
+    torch.testing.assert_close(predictions, torch.ones_like(predictions))
 
 
 @pytest.mark.parametrize('fault',['method','halo','legacy_position','partition'])
@@ -204,7 +230,8 @@ def test_stagewise_admission_separates_scope_and_reserves_full_grid_cuts():
 
 @pytest.mark.parametrize('dtype',[torch.float32,torch.bfloat16])
 @pytest.mark.parametrize('route',['txt2img','img2img','inpaint'])
-def test_lora_style_guide_controls_compose_in_stagewise_sampler(tmp_path,dtype,route):
+@pytest.mark.parametrize('halo',[0,2])
+def test_lora_style_guide_controls_compose_in_stagewise_sampler(tmp_path,dtype,route,halo):
     from anima_control_lllite_test import control_file,entry,sampler_args
     from core.models.anima.control_lllite import control_scope,load_control
     from core.models.anima import anima_pipeline_ops as ops
@@ -224,7 +251,7 @@ def test_lora_style_guide_controls_compose_in_stagewise_sampler(tmp_path,dtype,r
     model.to(dtype)
     args=sampler_args(model,route,True)
     sampler=getattr(ops,'sample_'+route)
-    args['spectrum_params']['anima_partition']['halo_tokens']=0
+    args['spectrum_params']['anima_partition']['halo_tokens']=halo
     args['dtype']=dtype
     args['cond_embeds']['prompt_embeds']=args['cond_embeds']['prompt_embeds'].to(dtype)
     args.update(style_cfg=StyleTransferConfig(block_range=(0,6),adain_strength=.1),

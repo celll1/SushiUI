@@ -100,6 +100,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   // the same values. Fallbacks and fixed option tables live in
   // trainingConfigDefinitions.tsx.
   const [params, setParams] = useState<TrainingRunCreateRequest>(DEFAULT_PARAMS);
+  const animaTileBudgets = params.anima_partition_tile_budgets ?? [];
   const animaFusionExplicitRef = useRef<Set<string>>(new Set());
   const [restoredEditRunId, setRestoredEditRunId] = useState<number | null>(null);
   const restoredRecipeRef = useRef<Partial<TrainingRunCreateRequest> | null>(null);
@@ -1197,6 +1198,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const getRequestData = useCallback((): any => {
     return {
       ...passThroughParams(params),
+      anima_partition_tile_budgets: params.dit_partition_mode === "tile_budget" ? params.anima_partition_tile_budgets : undefined,
+      anima_partition_max_regions: params.dit_partition_mode === "tile_budget" ? params.anima_partition_max_regions : undefined,
       ...resolveAnimaFusionSettings(params, trainingDefaults,
         getModelArchitecture(baseModelPath ?? ""), trainingMethod, animaFusionExplicitRef.current),
       moss_image_max_sequence_length: params.moss_image_max_sequence_length,
@@ -2625,6 +2628,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         || (trainingCompileMode && trainingCompileMode !== "off"))) {
       setError("Stagewise Anima requires Full partition training, DiT training, zero halo, torch.compile off and no new legacy learned position branch.");
       return;
+    }
+    if (params.dit_partition_mode === "tile_budget") {
+      if (!isAnimaModel(baseModelPath) || params.anima_partition_execution !== "stagewise") {
+        setError("Tile budgets require stagewise Anima Full fine-tuning.");
+        return;
+      }
+      if (!animaTileBudgets.length || animaTileBudgets.some(({ max_tokens, weight }) =>
+        !Number.isSafeInteger(max_tokens) || max_tokens < 1 || !Number.isFinite(weight) || weight <= 0)
+        || new Set(animaTileBudgets.map(({ max_tokens }) => max_tokens)).size !== animaTileBudgets.length) {
+        setError("Add distinct positive tile token budgets and positive weights.");
+        return;
+      }
     }
     if (params.anima_partition_position_enabled && (!isAnimaModel(baseModelPath)
         || trainingMethod !== "full_finetune" || !params.dit_partition_global_adapter_enabled
@@ -7913,14 +7928,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       <label className="block text-xs text-gray-400 mb-1">When to partition</label>
                       <select
                         value={params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode}
-                        onChange={(e) => updateParam("dit_partition_mode", e.target.value as "fixed" | "token_threshold")}
+                        onChange={(e) => updateParam("dit_partition_mode", e.target.value as TrainingRunCreateRequest["dit_partition_mode"])}
                         className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                       >
                         <option value="token_threshold">Full / 2 / 4 regions by latent tokens</option>
                         <option value="fixed">Every image (legacy fixed mode)</option>
+                        {isAnimaModel(baseModelPath) && <option value="tile_budget" disabled={params.anima_partition_execution !== "stagewise"}>Weighted tile budgets</option>}
                       </select>
                     </div>
-                    {(params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) === "token_threshold" && (
+                    {(params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) !== "fixed" && (
                       <div className="col-span-2">
                         <label className="block text-xs text-gray-400 mb-1">Full-frame limit (latent image tokens)</label>
                         <input
@@ -7933,10 +7949,30 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                           className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200"
                         />
                         <p className="text-xs text-gray-500 mt-1">
-                          {isMingImageModel ? "Counts target frames × native patch-grid tokens, including any parent lift. References are retained in full. At the limit: full frame; above: 2 regions; at 4×: 4 regions." : isAnimaModel(baseModelPath) ? "Counts fine hidden tokens after parent lift. At the limit: full frame; above: 2 regions; at 4×: 4 regions. Halos can make individual regions larger than the trigger." : "At or below this latent H × W: full frame. Above it: 2 regions; at 4× the limit or above: 4 regions."}
+                          {params.dit_partition_mode === "tile_budget" ? "Images at or below this limit stay full frame. Above it, choose a weighted tile budget and use the fewest regions that fit." : isMingImageModel ? "Counts target frames × native patch-grid tokens, including any parent lift. References are retained in full. At the limit: full frame; above: 2 regions; at 4×: 4 regions." : isAnimaModel(baseModelPath) ? "Counts fine hidden tokens after parent lift. At the limit: full frame; above: 2 regions; at 4×: 4 regions. Halos can make individual regions larger than the trigger." : "At or below this latent H × W: full frame. Above it: 2 regions; at 4× the limit or above: 4 regions."}
                         </p>
                       </div>
                     )}
+                    {params.dit_partition_mode === "tile_budget" && <div className="col-span-2 space-y-2 text-xs">
+                      <p className="text-gray-400">Tile token limits and relative weights for split batches.</p>
+                      {animaTileBudgets.map((budget, index) => <div key={index} className="flex flex-wrap items-center gap-2">
+                        <label>Max tokens <input type="number" min={1} step={1} value={budget.max_tokens || ""}
+                          className="w-24 rounded bg-gray-800 p-1"
+                          onChange={e => updateParam("anima_partition_tile_budgets", animaTileBudgets.map((entry, i) =>
+                            i === index ? { ...entry, max_tokens: Number(e.target.value) } : entry))} /></label>
+                        <label>Weight <input type="number" min={0} step="any" value={budget.weight || ""}
+                          className="w-20 rounded bg-gray-800 p-1"
+                          onChange={e => updateParam("anima_partition_tile_budgets", animaTileBudgets.map((entry, i) =>
+                            i === index ? { ...entry, weight: Number(e.target.value) } : entry))} /></label>
+                        <button type="button" className="rounded bg-gray-800 px-2 py-1"
+                          onClick={() => updateParam("anima_partition_tile_budgets", animaTileBudgets.filter((_, i) => i !== index))}>Remove</button>
+                      </div>)}
+                      <button type="button" className="rounded bg-gray-800 px-2 py-1"
+                        onClick={() => updateParam("anima_partition_tile_budgets", [...animaTileBudgets, { max_tokens: 0, weight: 1 }])}>Add tile budget</button>
+                      <label className="ml-3">Max regions <input type="number" min={2} max={16} step={1}
+                        value={params.anima_partition_max_regions ?? ""} placeholder="Server default" className="w-28 rounded bg-gray-800 p-1"
+                        onChange={e => updateParam("anima_partition_max_regions", e.target.value === "" ? undefined : e.target.valueAsNumber)} /></label>
+                    </div>}
                     {(params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) === "fixed" && <div>
                       <label className="block text-xs text-gray-400 mb-1">Regions</label>
                       <select

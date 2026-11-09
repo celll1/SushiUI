@@ -7,6 +7,7 @@ import torch
 
 from api.param_defaults import TRAINING_DEFAULTS
 from core.training.partition.core import PartitionBox, PartitionRegion, validate_partition_regions
+from core.training.partition.tile_budget import select_tile_plan, tile_candidates
 from .partition import AnimaPartitionAdapter
 
 
@@ -21,6 +22,18 @@ def config_value(config, name):
 def validate_training_options(config, *, method=None):
     from .stagewise_config import validate_request
     validate_request(config,method=method)
+    if config_value(config, "mode") == "tile_budget":
+        if config.get("anima_partition_execution") != "stagewise":
+            raise ValueError("Anima tile_budget requires stagewise execution")
+        _tile_budgets(config)
+        if (not config.get("enable_bucketing", TRAINING_DEFAULTS["enable_bucketing"])
+                or config.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize"
+                or config.get("multi_resolution_mode", TRAINING_DEFAULTS["multi_resolution_mode"]) != "max"
+                or any(config.get(key, TRAINING_DEFAULTS[key]) for key in (
+                    "crop_augment_enable", "res_curriculum_enable", "danbooru_aug_enable"))):
+            raise ValueError("Anima tile_budget requires static resize bucketing in max mode, without crop augmentation, resolution curriculum or online augmentation")
+        if config.get("vae_swap_source") or config.get("crop_decode_loss_enable"):
+            raise ValueError("Anima tile_budget requires native codec IO and zero-halo loss")
     if config.get("anima_partition_position_enabled", TRAINING_DEFAULTS["anima_partition_position_enabled"]):
         if not config.get("dit_partition_global_adapter_enabled", TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"]):
             raise ValueError("Anima partition position conditioning requires global summaries")
@@ -45,12 +58,104 @@ def validate_training_options(config, *, method=None):
         raise ValueError("Anima partition training does not support block_skip_rate")
 
 
+def _tile_budgets(config):
+    limits = config.get("anima_partition_tile_budgets")
+    cap = config.get("anima_partition_max_regions", TRAINING_DEFAULTS["anima_partition_max_regions"])
+    if type(cap) is not int or not 2 <= cap <= 16:
+        raise ValueError("Anima tile_budget region limit must be an integer from 2 to 16")
+    if not isinstance(limits, list) or not limits:
+        raise ValueError("Anima tile_budget requires a nonempty anima_partition_tile_budgets list")
+    budgets = {}
+    for entry in limits:
+        if not isinstance(entry, dict) or set(entry) != {"max_tokens", "weight"}:
+            raise ValueError("Anima tile budgets require max_tokens and weight")
+        budget, weight = entry["max_tokens"], entry["weight"]
+        if type(budget) is not int or budget < 1 or budget in budgets:
+            raise ValueError("Anima tile budgets must be distinct positive integers")
+        if type(weight) not in (int, float) or not math.isfinite(weight) or weight <= 0:
+            raise ValueError("Anima tile budget weights must be positive and finite")
+        budgets[budget] = weight
+    return budgets, cap
+
+
+def _budget_options(config, height, width):
+    if min(height, width) < 2 or height % 2 or width % 2:
+        raise ValueError(f"Adaptive Anima grid {width}x{height} must align to 2x2 tokens")
+    limit = config_value(config, "full_frame_max_tokens")
+    if type(limit) is not int or limit < 1:
+        raise ValueError("Anima partition token threshold must be a positive integer")
+    if height * width <= limit:
+        return ()
+    budgets, cap = _tile_budgets(config)
+    low = config_value(config, "split_ratio_min")
+    high = config_value(config, "split_ratio_max")
+    if not 0.0 < low <= 0.5 <= high < 1.0:
+        raise ValueError("Invalid Anima tile_budget split ratio range")
+    options = []
+    for budget, weight in budgets.items():
+        plans = tile_candidates(height, width, budget, cap, low, high)
+        if plans:
+            options.append((weight, plans))
+    if not options:
+        raise ValueError(f"Anima tile_budget cannot fit {width}x{height} patch tokens "
+                         f"with budgets {list(budgets)} and at most {cap} regions")
+    return tuple(options)
+
+
+def preflight_tile_buckets(trainer, manager):
+    """Check every occupied static bucket before batch planning and optimization."""
+    if config_value(trainer.config, "mode") != "tile_budget":
+        return
+    if manager is None or manager.strategy != "resize" or manager.multi_resolution_mode != "max":
+        raise ValueError("Anima tile_budget requires static resize bucketing in max mode")
+    from .vae_alignment import generation_token_stride
+    model = getattr(trainer.transformer, "module", trainer.transformer)
+    if getattr(model, "_anima_stagewise", None) is None:
+        raise ValueError("Anima tile_budget requires a stagewise model")
+    stride = generation_token_stride(model)
+    buckets = {key[0] if isinstance(key, tuple) else key
+               for key, items in manager.buckets.items() if items}
+    catalog = {}
+    for bucket in sorted(buckets, key=lambda value: (value.height, value.width)):
+        if bucket.height % stride or bucket.width % stride:
+            raise ValueError(f"Anima tile_budget bucket {bucket.width}x{bucket.height} must align to {stride} pixels")
+        height, width = bucket.height // stride, bucket.width // stride
+        options = _budget_options(trainer.config, height, width)
+        catalog[height, width] = options
+        detail = [dict(budget=plans[0].reason.split(":", 1)[1], weight=weight, regions=len(plans[0].regions),
+                       variants=len(plans), max_input=max(plan.largest_input_tokens for plan in plans))
+                  for weight, plans in options]
+        print(f"{trainer.log_prefix} [AnimaTileBudget] {bucket.width}x{bucket.height}: {detail or 'full frame'}")
+    trainer._anima_tile_budget_catalog = catalog
+    trainer._anima_tile_budget_batch = None
+
+
+def _adaptive_plan(trainer, clean):
+    shape = (clean.shape[-2] // 2, clean.shape[-1] // 2)
+    epoch = int(getattr(trainer, "_current_epoch", 0))
+    batch_position = int(getattr(trainer, "_current_batch_position", 0))
+    key = (shape, epoch, batch_position)
+    cached = getattr(trainer, "_anima_tile_budget_batch", None)
+    if cached is not None and cached[0] == key:
+        return cached[1]
+    catalog = getattr(trainer, "_anima_tile_budget_catalog", None)
+    if catalog is not None and shape not in catalog:
+        raise ValueError(f"Anima tile_budget received a grid outside preflight: {shape}")
+    options = _budget_options(trainer.config, *shape) if catalog is None else catalog[shape]
+    plan = select_tile_plan(options, config_value(trainer.config, "seed"), epoch, batch_position) if options else None
+    trainer._anima_tile_budget_batch = (key, plan)
+    return plan
+
+
 def region_count(trainer, clean):
     if clean.ndim != 4 or any(side % 2 for side in clean.shape[-2:]):
         raise ValueError("Anima partitions require BCHW latents with even spatial sides")
     if not config_value(trainer.config, "training_enabled"):
         return 1
     mode = config_value(trainer.config, "mode")
+    if mode == "tile_budget":
+        plan = _adaptive_plan(trainer, clean)
+        return len(plan.regions) if plan is not None else 1
     if mode == "fixed":
         count = config_value(trainer.config, "fixed_count")
         if type(count) is not int or count not in (2, 4):
@@ -76,6 +181,8 @@ def training_plan(trainer, clean):
     count = region_count(trainer, clean)
     if count == 1:
         raise ValueError("Anima full-frame execution has no partition plan")
+    if config_value(trainer.config, "mode") == "tile_budget":
+        return _adaptive_plan(trainer, clean)
     value = lambda name: config_value(trainer.config, name)
     model = getattr(trainer.transformer, "module", trainer.transformer)
     stagewise_enabled = getattr(model, '_anima_stagewise', None) is not None
@@ -474,6 +581,9 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 partition_grid_size=[clean.shape[-1], clean.shape[-2]],
                 partition_regions=[dict(top=2*r.core.top, left=2*r.core.left,
                     bottom=2*r.core.bottom, right=2*r.core.right) for r in plan.regions])
+            if plan.reason.startswith("tile_budget:"):
+                data.update(partition_tile_budget=int(plan.reason.split(":", 1)[1]),
+                            partition_max_input_tokens=plan.largest_input_tokens)
             if debug_captions:
                 data.update(caption=debug_captions[0], all_captions=list(debug_captions))
             if debug_reference_image_paths:

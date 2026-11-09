@@ -17614,6 +17614,10 @@ class BaseTrainer(ABC):
             if progress_callback:
                 progress_callback(phase="bucketing", step=total_bucket_items, total=total_bucket_items)
 
+            if self.is_anima:
+                from core.models.anima.partition_training import preflight_tile_buckets
+                preflight_tile_buckets(self, bucket_manager)
+
             # Print bucket statistics
             bucket_counts = bucket_manager.get_bucket_counts()
             print(f"{self.log_prefix} Bucket distribution:")

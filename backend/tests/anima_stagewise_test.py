@@ -198,7 +198,7 @@ def test_invalid_tiles_fail_before_execution(boxes):
 @pytest.mark.parametrize('q',[.05,.5,1.])
 @pytest.mark.parametrize('jitter',['off','mismatch','aligned'])
 @pytest.mark.parametrize('autocast',[False,True])
-def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
+def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast,tile_budget=None):
     from anima_partition_experiments_test import owner
     from core.models.anima.partition_training import training_plan,backward_regions
     from core.training.anima_experiments import prepare_pairs,split_pair_prediction,paired_flow_losses,penalty,jitter_inputs
@@ -210,6 +210,10 @@ def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
     config=dict(dit_partition_training_enabled=True,dit_partition_mode='fixed',dit_partition_fixed_count=2,
         dit_partition_halo_tokens=0,anima_cfg_penalty_enabled=True,anima_cfg_pair_probability=q,
         anima_cfg_penalty_weight=.01,anima_input_jitter_mode=jitter,anima_input_jitter_strength=.4)
+    if tile_budget is not None:
+        config.update(dit_partition_mode='tile_budget',dit_partition_full_frame_max_tokens=1,
+                      anima_partition_execution='stagewise', enable_bucketing=True,
+                      anima_partition_tile_budgets=[dict(max_tokens=tile_budget,weight=1)])
     if q==.5:
         config['anima_cfg_penalty_max_rms']=1e-4
     trainer=owner(config,model)
@@ -268,3 +272,8 @@ def test_production_loss_and_cfg_survey_match_stitched_graph(q,jitter,autocast):
             else:
                 torch.testing.assert_close(p.grad,other.grad,rtol=3e-4,atol=2e-6,msg=name)
     assert not torch.cuda.is_initialized()
+
+
+@pytest.mark.parametrize('budget',[24,12])
+def test_adaptive_partition_cfg_checkpoint_backward(budget):
+    test_production_loss_and_cfg_survey_match_stitched_graph(.5,'mismatch',True,tile_budget=budget)

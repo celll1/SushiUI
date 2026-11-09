@@ -7705,7 +7705,7 @@ export interface TrainingRunCreateRequest {
   dit_structure_transition?: boolean;
   dit_rewiring_spec?: DiTRewiringSpec | null;
   dit_partition_training_enabled?: boolean;
-  dit_partition_mode?: "fixed" | "token_threshold";
+  dit_partition_mode?: "fixed" | "token_threshold" | "tile_budget";
   dit_partition_fixed_count?: 2 | 4;
   dit_partition_full_frame_max_tokens?: number;
   dit_partition_halo_tokens?: number;
@@ -7716,6 +7716,8 @@ export interface TrainingRunCreateRequest {
   dit_partition_global_adapter_enabled?: boolean;
   anima_partition_position_enabled?: boolean;
   anima_partition_execution?: "local" | "stagewise";
+  anima_partition_tile_budgets?: { max_tokens: number; weight: number }[] | null;
+  anima_partition_max_regions?: number;
   anima_stagewise_position_scale?: number;
   dit_partition_global_rank?: number;
   dit_partition_global_tokens?: number;

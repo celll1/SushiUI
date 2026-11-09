@@ -534,7 +534,8 @@ def _build_train_section(
     mode, topology = validate_training_rewiring(p, arch)
     if p.get("anima_partition_position_enabled", _TD["anima_partition_position_enabled"]) and arch != "anima":
         raise ValueError("Anima partition position conditioning requires the Anima architecture")
-    if arch != 'anima' and (p.get('anima_partition_execution',_TD['anima_partition_execution']) != 'local'
+    if arch != 'anima' and (p.get('dit_partition_mode') == 'tile_budget'
+                           or p.get('anima_partition_execution',_TD['anima_partition_execution']) != 'local'
                            or p.get('anima_stagewise_position_scale',_TD['anima_stagewise_position_scale'])):
         raise ValueError('Stagewise partition execution requires Anima')
     if arch == "anima":
@@ -639,6 +640,9 @@ def _build_train_section(
         "anima_partition_position_enabled", _TD["anima_partition_position_enabled"])
     for key in ('anima_partition_execution','anima_stagewise_position_scale'):
         train[key] = p.get(key,_TD[key])
+    if train['dit_partition_mode'] == 'tile_budget':
+        for key in ('anima_partition_tile_budgets', 'anima_partition_max_regions'):
+            train[key] = p.get(key, _TD[key])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)
     train["anima_attn_mlp_lr_factor"] = p.get("anima_attn_mlp_lr_factor", 1.0)

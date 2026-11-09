@@ -38875,12 +38875,14 @@ components:
           enum:
           - fixed
           - token_threshold
+          - tile_budget
           default: token_threshold
           description: Fixed partitions every Qwen, Ming, Anima or supported MOSS image. MOSS counts active parent-grid H×W
             tokens (packed H×W without a parent), accepts odd halo and requires two aligned cells per axis for fixed four-region
             execution. Anima supports residual U-Net and target-native VAE swap with trainable global summaries. Ming counts
             native target patch tokens across all Layer frames. Token threshold uses the full image through the limit, two
-            regions above it, and four regions at four times the limit or above.
+            regions above it, and four regions at four times the limit or above. Tile budget is opt-in for native-codec
+            stagewise Anima Full training and chooses the smallest fitting aligned plan from weighted budgets.
         dit_partition_fixed_count:
           type: integer
           enum:
@@ -38893,8 +38895,8 @@ components:
           minimum: 1
           default: 4096
           example: 4096
-          description: In token_threshold mode, keep the full image when latent height times latent width is at or below this
-            number; use two regions above it and four regions at four times this number or above.
+          description: Keep the full image at or below this architecture-specific token count in token_threshold and
+            tile_budget modes. Above it token_threshold chooses two or four regions, while tile_budget plans from the selected budget.
         dit_partition_halo_tokens:
           type: integer
           minimum: 0
@@ -38942,6 +38944,25 @@ components:
           description: Opt-in Anima native-codec Full partition execution with tiled fine stages and one full-canvas
             hybrid middle stage. Requires zero halo and ordinary backward. Saved stagewise architecture restores
             automatically; local does not remove a declaration already present in the source checkpoint.
+        anima_partition_tile_budgets:
+          type: array
+          nullable: true
+          default: null
+          minItems: 1
+          description: Required in tile_budget mode. Distinct hard caps on native fine patch tokens per tile with relative sampling weights.
+          items:
+            type: object
+            additionalProperties: false
+            required: [max_tokens, weight]
+            properties:
+              max_tokens: {type: integer, minimum: 1}
+              weight: {type: number, exclusiveMinimum: 0}
+        anima_partition_max_regions:
+          type: integer
+          minimum: 2
+          maximum: 16
+          default: 16
+          description: Maximum number of regions searched by Anima tile_budget mode.
         anima_stagewise_position_scale:
           type: number
           minimum: 0

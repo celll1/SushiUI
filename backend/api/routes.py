@@ -4,7 +4,7 @@ from fastapi.responses import Response, StreamingResponse, FileResponse, JSONRes
 from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 from typing import Annotated, List, Optional, Dict, Any, Callable, Sequence, Tuple, Literal, get_args
-from pydantic import BaseModel, Field, conint, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, conint, field_validator, model_validator
 from datetime import datetime
 from pathlib import Path
 import contextvars
@@ -15678,6 +15678,12 @@ class ConceptBatchOrderRequest(BaseModel):
             raise ValueError("concept_batch_order multiplier min must not exceed max")
         return self
 
+class AnimaTileBudgetRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    max_tokens: int = Field(ge=1, strict=True)
+    weight: float = Field(gt=0, allow_inf_nan=False, strict=True)
+
+
 class TrainingRunCreateRequest(BaseModel):
     """Iris supports native language-decoder training with full_finetune, lora, relora and controlnet. Reference conditioning supports full_finetune, lora, relora and controlnet; LoRA/ReLoRA/Control keep Qwen Vision frozen. Dense Qwen Vision training supports full_finetune and requires use_reference_images. Independent image encoder, external Vision path and Vision gradient routing remain unsupported. Singular sample reference_image_path is diagnostic GT; ordered reference_image_paths condition previews."""
     @model_validator(mode="after")
@@ -16411,7 +16417,8 @@ class TrainingRunCreateRequest(BaseModel):
         if architecture == "anima":
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
-        elif (self.anima_partition_execution != TRAINING_DEFAULTS['anima_partition_execution']
+        elif (self.dit_partition_mode == 'tile_budget'
+              or self.anima_partition_execution != TRAINING_DEFAULTS['anima_partition_execution']
               or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']):
             raise ValueError('Stagewise partition execution requires Anima')
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
@@ -16428,7 +16435,7 @@ class TrainingRunCreateRequest(BaseModel):
         return self
 
     dit_partition_training_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_training_enabled"], description='Architecture-gated complete-coverage DiT region training. Iris supports native RGB Full/LoRA on native/residual/hybrid topology with conventional backward, including trainable global summaries. Noise and shifted timesteps are shared across the full canvas; cores contribute area-weighted loss. Native Iris Standard/LLLite Control also supports aligned condition fields, ring-weighted outpaint maps and full-image loss normalization. Control outpaint seam-gradient loss includes region boundaries. Nonzero seam weights add a second forward pass per region. SNR/Energy regularization uses full-canvas statistics and a second forward pass per region. Native RGB crop loss chooses one full-image crop with the existing metric and SNR band. Both auxiliary paths share a second forward pass per region. Native stochastic depth shares one mask across regions and Control branches, including seam replay. Sampling remains full-frame. Local attention changes the objective relative to full-frame attention. Iris native folded BlockSkip supports Full/LoRA and Standard/LLLite Control, including full-canvas auxiliary replay and region Block Swap with host gradient accumulation and a conventional CPU-capable optimizer with zero groups; residual/hybrid folded combinations remain refused. Native Iris TREAD selects one local route per region and reuses it through Control and auxiliary replay; stochastic depth excludes active routed spans. Region REPA uses one full-image teacher grid and area-weighted core alignment for native/residual/hybrid Full/LoRA and Standard/LLLite Control. Iris region Block Swap supports native/residual/hybrid Full/LoRA and Standard/LLLite Control with CUDA, checkpointing, mutable H2D/D2H policy and a conventional CPU-capable optimizer with zero optimizer groups. Streamed gradients accumulate on CPU before one optimizer update; this requires additional host memory and blocking gradient transfers. Token-threshold full-frame fallback retains the original full-frame objective. Hybrid Block Swap supports full-frame and region training through host gradient accumulation with a conventional CPU-capable optimizer (including non-fused Adafactor) and zero optimizer groups; encoder replay, ReLoRA and fused backward remain refused. Physical CUDA Block Swap acceptance is pending.')
-    dit_partition_mode: Literal["fixed", "token_threshold"] = TRAINING_DEFAULTS["dit_partition_mode"]
+    dit_partition_mode: Literal["fixed", "token_threshold", "tile_budget"] = TRAINING_DEFAULTS["dit_partition_mode"]
     dit_partition_fixed_count: Literal[2, 4] = TRAINING_DEFAULTS["dit_partition_fixed_count"]
     dit_partition_full_frame_max_tokens: int = Field(
         default=TRAINING_DEFAULTS["dit_partition_full_frame_max_tokens"], ge=1
@@ -16449,6 +16456,10 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["anima_partition_execution"],
         description="Anima Full: tile fine stages and share one native hybrid middle stage; zero halo and ordinary backward required. Saved stagewise declarations restore automatically.",
     )
+    anima_partition_tile_budgets: Optional[List[AnimaTileBudgetRequest]] = Field(
+        default=TRAINING_DEFAULTS["anima_partition_tile_budgets"], min_length=1)
+    anima_partition_max_regions: int = Field(
+        default=TRAINING_DEFAULTS["anima_partition_max_regions"], ge=2, le=16, strict=True)
     anima_stagewise_position_scale: float = Field(
         default=TRAINING_DEFAULTS["anima_stagewise_position_scale"], ge=0, allow_inf_nan=False,
         description="Fixed stagewise Fourier-position coefficient. Zero is the control; the checkpoint owns the saved coefficient.",

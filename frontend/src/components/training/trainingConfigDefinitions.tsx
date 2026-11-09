@@ -357,6 +357,8 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   anima_partition_position_enabled: false,
   // Resolved by /schema/training-defaults; omission preserves server ownership.
   anima_partition_execution: undefined,
+  anima_partition_tile_budgets: undefined,
+  anima_partition_max_regions: undefined,
   anima_stagewise_position_scale: undefined,
   dit_partition_global_rank: 64,
   dit_partition_global_tokens: 16,

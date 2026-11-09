@@ -48,7 +48,8 @@ def resolve_model_partition_plan(model, value, height, width):
     multiplier, multiple = geometry['token_multiplier'], geometry['grid_multiple']
     limit = settings['max_target_tokens']
     settings['max_target_tokens'] = max(1, int(limit/multiplier))
-    settings['halo_tokens'] = max(settings['halo_tokens'], geometry['minimum_halo_tokens'])
+    settings['halo_tokens'] = (0 if geometry['execution'] == 'stagewise_v1'
+        else max(settings['halo_tokens'], geometry['minimum_halo_tokens']))
     halo = settings['halo_tokens']
     minimum_side = multiple + 2*((halo + multiple-1)//multiple)*multiple
     minimum = min(height, minimum_side)*min(width, minimum_side)*multiplier
@@ -96,7 +97,7 @@ class AnimaPartitionExecutor:
         if (ah, aw) != (1, 1) and (getattr(self.model, '_residual_unet_spec', None) or {}).get('token_lift'):
             raise ValueError('Anima lifted partition generation requires one parent-aligned U-Net level')
         stagewise = getattr(self.model,'_anima_stagewise',None) is not None
-        if stagewise and (self.settings['halo_tokens'] or any(core!=box for core,box in zip(plan.cores,plan.inputs))):
+        if stagewise and plan.cores != plan.inputs:
             raise ValueError('Stagewise Anima generation currently requires zero fine-stage halo')
         refiner = getattr(self.model, MODULE_NAME, None)
         output, hidden = torch.empty_like(x), None
@@ -135,6 +136,9 @@ class AnimaPartitionExecutor:
             global_adapter=not stagewise and getattr(self.model, "anima_partition_global_adapter", None) is not None,
             execution='stagewise_v1' if stagewise else 'local',
             refiner="assembled_canvas_tiled" if refiner is not None else None)
+        if stagewise:
+            self.options["anima_partition_actual"].update(
+                requested_halo_tokens=self.settings['halo_tokens'], effective_halo_tokens=0)
         return output
 
 

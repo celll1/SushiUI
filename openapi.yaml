@@ -22339,7 +22339,9 @@ components:
             the optional local refiner with exact receptive-field halos. Full-frame attention equivalence is not implied.
             Auto replans from each loop step canvas. Installed LoRA branches and post-step Reference Guide remain active.
             Style preserves whole-reference K/V, sharing max_target_tokens across reference capture grids.
-            Saved stagewise checkpoints share one global coarse stage and require zero fine halo. Native LLLite,
+            Saved stagewise checkpoints share one global coarse stage and use a fixed zero fine halo. Legacy saved
+            halo values are retained as request settings. Executed stagewise partitions report requested and effective
+            halo tokens in anima_partition_actual. Native LLLite,
             reference guide and style conditions compose with partition execution. Prediction caches and guidance wrappers
             are refused. Supported rewired topologies account
             for their alignment and token lifts; other forward wrappers are refused.
@@ -30293,13 +30295,17 @@ components:
           example: {anima_partition: [anima], qwen_image_21_kv_cache: [qwen_image_21]}
         anima_partition_geometry:
           type: object
-          description: Native source-token geometry including the minimum convolution/codec halo. Auto ceilings include expanded inputs; impossible ceilings return 400 before GPU staging. Settings are never silently relaxed.
+          description: Native source-token geometry for the loaded Anima model. Local partitions use at least the model's minimum halo. Auto ceilings include expanded inputs and impossible ceilings return 400 before GPU staging. Stagewise partitions use a fixed zero fine halo.
           properties:
             pixel_token_stride: {type: integer, minimum: 1, example: 16}
             grid_multiple: {type: integer, minimum: 1, example: 2}
             minimum_halo_tokens: {type: integer, minimum: 0, example: 80}
             token_multiplier: {type: number, minimum: 0, exclusiveMinimum: true, example: 1}
             global_adapter: {type: boolean, example: true}
+            execution:
+              type: string
+              enum: [local, stagewise_v1]
+              description: Partition execution mode selected by the loaded checkpoint.
         generation_identity:
           allOf:
           - $ref: '#/components/schemas/GenerationModelIdentity'

@@ -484,7 +484,7 @@ export interface ModelInfo {
   generation_parameter_architectures?: Record<"image" | "video" | "audio", Record<string, string[]>>;
   image_parameter_architectures?: Record<string, string[]>;
   anima_partition_geometry?: { pixel_token_stride: number; grid_multiple: number; minimum_halo_tokens: number;
-    token_multiplier: number; global_adapter: boolean };
+    token_multiplier: number; global_adapter: boolean; execution?: "local" | "stagewise_v1" };
   partition_pixel_stride?: number;
   partition_conditioning?: { supported: boolean; controlnet: boolean; reference_guide: boolean; style_transfer: boolean; lllite?: boolean };
   text_encoder_reference?: PortableTextEncoderReference | null;

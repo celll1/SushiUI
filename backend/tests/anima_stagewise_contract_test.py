@@ -110,6 +110,28 @@ def test_generation_executes_shared_middle_and_honors_cancellation():
         AnimaPartitionExecutor(model,settings,cancelled=cancelled)(image,sigma,text,padding_mask=torch.zeros(1,1,16,16))
 
 
+@pytest.mark.parametrize('mode', ['auto', 'manual'])
+def test_generation_replays_saved_local_halo_on_stagewise_checkpoint(mode):
+    from core.models.anima.partition_generation import generation_model
+
+    model = model_for_test(False).eval()
+    configure(model)
+    image, sigma, text = torch.randn(1, 4, 1, 16, 16), torch.tensor([.5]), torch.randn(1, 3, 12)
+    mask = torch.zeros(1, 1, 16, 16)
+    layout = dict(axis='y', ratio=.5, first=None, second=None) if mode == 'manual' else None
+    saved = dict(mode=mode, max_target_tokens=32, layout=layout, halo_tokens=16)
+    options = dict(anima_partition=saved)
+    actual = generation_model(model, options)(image, sigma, text, padding_mask=mask)
+    expected = generation_model(model, dict(anima_partition={**saved, 'halo_tokens': 0}))(
+        image, sigma, text, padding_mask=mask)
+    torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+    assert saved['halo_tokens'] == 16
+    plan = options['anima_partition_actual']
+    assert plan['requested_halo_tokens'] == 16 and plan['effective_halo_tokens'] == 0
+    assert plan['largest_input_tokens'] == 32 and len(plan['regions']) == 2
+    assert all(region['input'] == region['core'] for region in plan['regions'])
+
+
 @pytest.mark.parametrize('fault',['method','halo','legacy_position','partition'])
 def test_request_gate_and_server_default_parity(fault):
     from api.param_defaults import TRAINING_DEFAULTS

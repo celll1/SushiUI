@@ -21,12 +21,13 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
   const svg = useRef<SVGSVGElement>(null);
   if (!config) return null;
   const geometry = architecture === "anima" ? modelInfo?.anima_partition_geometry : undefined;
+  const stagewise = geometry?.execution === "stagewise_v1";
   const multiple = geometry?.grid_multiple ?? (architecture === "anima" || architecture === "sd" ? 1 : 2);
   const stride = geometry?.pixel_token_stride ?? pixelStride;
   const w = Math.max(multiple, Math.floor((width ?? stride * multiple) / stride));
   const h = Math.max(multiple, Math.floor((height ?? stride * multiple) / stride));
   const tokenScale = targetFrames * (geometry?.token_multiplier ?? 1);
-  const actualHalo = Math.max(config.halo_tokens, geometry?.minimum_halo_tokens ?? 0);
+  const actualHalo = stagewise ? 0 : Math.max(config.halo_tokens, geometry?.minimum_halo_tokens ?? 0);
   const change = (patch: Partial<QwenPartitionConfig>) => onChange({ ...config, ...patch });
   let preview: ReturnType<typeof partitionPreview> | null = null;
   let error = "";
@@ -57,17 +58,19 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
       {config.mode === "auto" && <label>Max target tokens <input type="number" min={1} step={1}
         value={config.max_target_tokens} onChange={e => { if (e.target.value) change({ max_target_tokens: Number(e.target.value) }); }}
         className="bg-gray-900 border rounded p-1 ml-2 w-24" /></label>}
-      {config.mode !== "off" && <label>Halo ({architecture !== "qwen_image_21" ? "spatial patch tokens" : "latent pixels"}) <input type="number" min={0} step={2}
+      {config.mode !== "off" && !stagewise && <label>Halo ({architecture !== "qwen_image_21" ? "spatial patch tokens" : "latent pixels"}) <input type="number" min={0} step={2}
         value={config.halo_tokens} onChange={e => { if (e.target.value) change({ halo_tokens: Number(e.target.value) }); }}
         className="bg-gray-900 border rounded p-1 ml-2 w-20" /></label>}
     </div>
     {config.mode === "off" ? <p className="text-xs text-gray-400">Full-frame path. Global adapters are unused.</p> : <>
       <p className="text-xs text-gray-400">{w * stride} × {h * stride} px · {w} × {h} {architecture !== "qwen_image_21" ? "patch grid" : "latent"} · {preview?.regions.length ?? "?"} regions
         {preview && ` · largest input ${Math.max(...preview.regions.map(r => area(r.input) * tokenScale))} target tokens`}. Guides update the assembled canvas once per step. Style uses the whole reference at a resolution bounded by the token ceiling, shared across regions.</p>
-      {geometry && <p className="text-xs text-amber-300">Effective halo: {actualHalo} source patch tokens (configured {config.halo_tokens}; model minimum {geometry.minimum_halo_tokens}). Auto includes this halo in its ceiling. Global adapter: {geometry.global_adapter ? "loaded" : "absent"}.</p>}
+      {stagewise ? <p className="text-xs text-gray-400">Fine-stage halo is fixed at 0. The coarse stage sees the whole canvas.
+        {config.halo_tokens > 0 && ` Saved halo ${config.halo_tokens} applies to local partitioning.`}</p>
+        : geometry && <p className="text-xs text-amber-300">Effective halo: {actualHalo} source patch tokens (configured {config.halo_tokens}; model minimum {geometry.minimum_halo_tokens}). Auto includes this halo in its ceiling. Global adapter: {geometry.global_adapter ? "loaded" : "absent"}.</p>}
       {preview && preview.regions.length > 1 && Math.max(...preview.regions.map(r => area(r.input))) === w*h &&
         <p className="text-xs text-amber-300">The halo makes at least one input cover the full canvas; this split does not reduce the largest input.</p>}
-      {preview?.regions.length === 1 && <p className="text-xs text-gray-400">The canvas fits without splitting; the partition-only global adapter is unused.</p>}
+      {preview?.regions.length === 1 && <p className="text-xs text-gray-400">The canvas fits without splitting.{!stagewise && " The partition-only global adapter is unused."}</p>}
       {architecture === "ming_image_01" && <p className="text-xs text-gray-400">All {targetFrames} target frames, including the Layer auxiliary canvas, count toward the ceiling. References and captions stay complete; their attention is recomputed per region. Global summaries are used when saved in the base or LoRA.</p>}
       {config.mode === "manual" && <div className="flex flex-wrap gap-2 my-2 text-xs">
         {[2, 3, 6].map(n => <button key={n} type="button" onClick={() => layout(strips(n, "x"))}> {n} columns </button>)}
@@ -102,7 +105,8 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
           stroke="transparent" strokeWidth={Math.min(w, h) / 15} style={{ cursor: d.axis === "x" ? "ew-resize" : "ns-resize" }}
           onPointerDown={e => { remember(); setDrag(d.path); svg.current?.setPointerCapture(e.pointerId); e.preventDefault(); }} />)}
       </svg>}
-      <p className="text-xs text-gray-400">Select a region to split; drag its boundaries. Snaps to {stride * multiple} px. Halo supplies shared border context; zero halo can split subjects even with a global adapter. Global adapters follow their LoRA strength and step range. Without an adapter, regions share no learned global summary.</p>
+      <p className="text-xs text-gray-400">Select a region to split; drag its boundaries. Snaps to {stride * multiple} px.
+        {!stagewise && " Halo supplies shared border context; zero halo can split subjects even with a global adapter. Global adapters follow their LoRA strength and step range. Without an adapter, regions share no learned global summary."}</p>
       {modelInfo?.partition_conditioning && <p className="text-xs text-gray-400 mt-2">
         With partitions: {([['controlnet', 'ControlNet'], ['reference_guide', 'Reference Guide'], ['style_transfer', 'Style Transfer']] as const)
           .map(([key, label]) => `${label}: ${modelInfo.partition_conditioning![key] ? 'available' : 'unavailable'}`).join(' · ')}

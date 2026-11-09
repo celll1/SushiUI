@@ -133,15 +133,24 @@ test('Anima partition preview uses the model halo/alignment and exposes an impos
   assert.deepEqual(plan.regions.map(r => area(r.input)), [4784, 4784]);
   const jsx = (type, props) => ({type, props}), text = node => Array.isArray(node) ? node.map(text).join('')
     : node && typeof node === 'object' ? text(node.props?.children) : String(node ?? '');
+  const modelInfo = {anima_partition_geometry: {pixel_token_stride: 16, grid_multiple: 2,
+    minimum_halo_tokens: 80, token_multiplier: 1, global_adapter: true, execution: 'local'}};
   const Component = load('components/common/QwenPartitionControls.tsx', {
     react: {useState: value => [value, () => {}], useRef: () => ({current: null})},
-    'react/jsx-runtime': {jsx, jsxs: jsx}, '@/contexts/StartupContext': {useStartup: () => ({modelInfo: {
-      anima_partition_geometry: {pixel_token_stride: 16, grid_multiple: 2, minimum_halo_tokens: 80,
-        token_multiplier: 1, global_adapter: true}}})}, '@/utils/qwenPartition': {partitionPreview, area},
+    'react/jsx-runtime': {jsx, jsxs: jsx}, '@/contexts/StartupContext': {useStartup: () => ({modelInfo})},
+    '@/utils/qwenPartition': {partitionPreview, area},
   }).default;
   const value = {mode: 'auto', halo_tokens: 16, max_target_tokens: 4096};
-  const rendered = text(Component({architecture: 'anima', value, onChange: () => assert.fail('must not alter settings'), width: 832, height: 1472}));
+  const render = () => text(Component({architecture: 'anima', value,
+    onChange: () => assert.fail('must not alter settings'), width: 832, height: 1472}));
+  const rendered = render();
   assert.match(rendered, /Effective halo: 80/); assert.match(rendered, /4784/);
+  Object.assign(modelInfo.anima_partition_geometry, {execution: 'stagewise_v1', minimum_halo_tokens: 0, global_adapter: false});
+  const stagewise = render();
+  assert.match(stagewise, /Fine-stage halo is fixed at 0/);
+  assert.match(stagewise, /Saved halo 16 applies to local partitioning/);
+  assert.match(stagewise, /2 regions/);
+  assert.doesNotMatch(stagewise, /Auto ceiling|Halo \(spatial patch tokens\)/);
   assert.equal(value.halo_tokens, 16);
 });
 

@@ -17449,14 +17449,16 @@ class BaseTrainer(ABC):
 
         if concept_config:
             from core.training.concept_batch_order import count_concept_epochs
+            from core.training.concept_plan_progress import concept_plan_progress
             if self._rc_active and self._moss_crop_curriculum is None and self._moss_concept_resolution is None:
                 raise ValueError("concept_batch_order does not yet support resolution curriculum")
             _preview_pairs = [(item, dataset) for dataset in datasets for item in dataset.items]
             _preview_epochs = range(num_epochs) if self.crop_planner is not None or concept_config.occurrences else range(1)
             @timed_startup("concept_geometry_preview")
             def _prepare_concept_preview(_preview_epoch):
+                from core.training.concept_plan_progress import track
                 _prepared = []
-                for _item, _dataset in _preview_pairs:
+                for _item, _dataset in track(_preview_pairs, "Preparing item geometry"):
                     _copy = dict(_item)
                     if self.crop_planner is not None:
                         _ow, _oh = self._get_original_size_for_item(_item)
@@ -17474,7 +17476,8 @@ class BaseTrainer(ABC):
                 return _prepared
 
             @timed_startup("concept_count_preview")
-            def _preview_concept_counts(plan_seed):
+            def _preview_concept_counts(plan_seed, report_progress=None):
+                from core.training.concept_plan_progress import concept_plan_progress
                 if _moss_online_concept and self._moss_crop_curriculum is not None:
                     return list(self.crop_planner._batches_per_epoch)
                 if self._moss_concept_resolution is not None:
@@ -17486,9 +17489,10 @@ class BaseTrainer(ABC):
                     return count_concept_epochs(_prepare_concept_preview, _preview_epochs,
                         batch_size, concept_config, plan_seed, reuse_geometry=fixed_geometry,
                         packing_starts=self._concept_packing_starts)
-                return cached_counts(self, _preview_pairs, batch_size, concept_config,
-                    plan_seed, _preview_epochs, bucket_manager, _compute_preview)
-            _preview_counts = _preview_concept_counts(self._concept_order_seed)
+                with concept_plan_progress(report_progress, "Counting concept batches"):
+                    return cached_counts(self, _preview_pairs, batch_size, concept_config,
+                        plan_seed, _preview_epochs, bucket_manager, _compute_preview)
+            _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
             if self.crop_planner is not None:
                 self.crop_planner._batches_per_epoch = _preview_counts
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
@@ -18026,7 +18030,7 @@ class BaseTrainer(ABC):
         if _data_epoch_restart is not None:
             start_epoch = resume_batch_idx = 0
             if concept_config and concept_config.occurrences:
-                _preview_counts = _preview_concept_counts(self._concept_order_seed)
+                _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
                 batches_per_epoch = _preview_counts[0]
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -18125,7 +18129,7 @@ class BaseTrainer(ABC):
                 self._concept_order_seed = saved_seed
                 self.run_seed = saved_seed
                 if concept_config.occurrences or self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
-                    _preview_counts = _preview_concept_counts(saved_seed)
+                    _preview_counts = _preview_concept_counts(saved_seed, progress_callback)
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
                     steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -18959,9 +18963,10 @@ class BaseTrainer(ABC):
                                 if (_item["bucket_width"], _item["bucket_height"]) not in self._unfittable_buckets:
                                     _concept_items.append((_item, _dataset))
                         from core.training.concept_plan_cache import cached_epoch_plan
-                        concept_plan = cached_epoch_plan(
-                            self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                            packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
+                        with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
+                            concept_plan = cached_epoch_plan(
+                                self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
                         batches = concept_plan.batches
                     elif self.is_iris_3b and priority_config and priority_config.entries:
                         from core.training.priority_training import build_bucketed_priority_epoch
@@ -19061,9 +19066,10 @@ class BaseTrainer(ABC):
                                                pair[0].get("bucket_height") or pair[0].get("height"))
                                               not in self._unfittable_buckets)]
                         from core.training.concept_plan_cache import cached_epoch_plan
-                        concept_plan = cached_epoch_plan(
-                            self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                            packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
+                        with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
+                            concept_plan = cached_epoch_plan(
+                                self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
+                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
                         batches = concept_plan.batches
                     elif priority_config and priority_config.entries:
                         priority_items, normal_items = classify_items(_image_all_items, priority_config)

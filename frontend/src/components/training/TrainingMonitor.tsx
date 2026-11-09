@@ -901,6 +901,9 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     : speedWindowRef.current.length > 1
       ? "No iteration in window"
       : "Calculating...";
+  const conceptPlanIndeterminate = currentRun.phase === "concept_plan" && currentRun.phase_progress == null;
+  const barPercent = currentRun.phase === "training" || !currentRun.phase
+    ? currentRun.progress : currentRun.phase_progress ?? 0;
 
   return (
     <div className="h-full min-h-0 flex flex-1 flex-col">
@@ -960,6 +963,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                   {currentRun.phase === "bucketing" && "Assigning buckets"}
                   {currentRun.phase === "crop_precompute" && "Planning crop schedule"}
                   {currentRun.phase === "resolution_precompute" && "Planning resolution curriculum"}
+                  {currentRun.phase === "concept_plan" && "Planning concept batches"}
                   {currentRun.phase === "condition_cache" && "Generating condition images"}
                   {currentRun.phase === "latent_cache" && "Encoding latents"}
                   {currentRun.phase === "condition_cache" && "Preparing control conditions"}
@@ -970,10 +974,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                   {!currentRun.phase && `Iteration ${currentRun.current_step} / ${currentRun.total_steps}`}
                 </span>
                 <span>
-                  {currentRun.phase === "training" || !currentRun.phase
-                    ? `${currentRun.progress.toFixed(1)}%`
-                    : `${(currentRun.phase_progress || 0).toFixed(1)}%`
-                  }
+                  {conceptPlanIndeterminate ? "…" : `${barPercent.toFixed(1)}%`}
                 </span>
               </div>
 
@@ -1006,16 +1007,13 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                 </div>
               ) : null}
 
-              <div className="w-full bg-gray-700 rounded-full h-2">
+              <div className="w-full bg-gray-700 rounded-full h-2" role="progressbar"
+                aria-label="Training progress" aria-valuenow={conceptPlanIndeterminate ? undefined : barPercent}>
                 <div
                   className={`h-2 rounded-full transition-all ${
                     currentRun.phase === "sampling" ? "bg-yellow-500" : "bg-blue-600"
-                  }`}
-                  style={{
-                    width: currentRun.phase === "training" || !currentRun.phase
-                      ? `${currentRun.progress}%`
-                      : `${currentRun.phase_progress || 0}%`
-                  }}
+                  } ${conceptPlanIndeterminate ? "w-1/3 animate-pulse" : ""}`}
+                  style={conceptPlanIndeterminate ? undefined : { width: `${barPercent}%` }}
                 />
               </div>
             </div>

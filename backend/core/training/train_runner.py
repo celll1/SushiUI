@@ -2880,7 +2880,7 @@ def update_training_progress(
     Args:
         db: Database session
         run_id: Training run ID
-        phase: Current phase ("initializing", "latent_cache", "text_encoder_cache", "training", "sampling")
+        phase: Current phase (e.g. "initializing", "concept_plan", "training")
         step: Current step within phase
         total: Total steps in phase
         epoch: Current epoch (training phase only)
@@ -2899,9 +2899,11 @@ def _apply_training_progress(run, phase, step, total, epoch=0, loss=None,
     """Apply one progress snapshot to an already-loaded TrainingRun row."""
     run.phase = phase
     phase_progress = min((step / total * 100.0) if total > 0 else 0.0, 100.0)
-    run.phase_progress = phase_progress
+    run.phase_progress = None if phase == "concept_plan" and total <= 0 else phase_progress
     if phase == "initializing":
         run.phase_detail = detail or f"Loading dataset: {step}/{total} items"
+    elif phase == "concept_plan":
+        run.phase_detail = detail
     elif phase == "bucketing":
         run.phase_detail = f"Assigning buckets: {step}/{total} images"
     elif phase == "crop_precompute":

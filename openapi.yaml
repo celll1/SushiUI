@@ -34588,8 +34588,9 @@ components:
         phase:
           type: string
           nullable: true
-          description: Current phase (initializing, bucketing, crop_precompute, resolution_precompute, condition_cache, latent_cache,
-            text_encoder_cache, training, sampling). MOSS resolution_precompute reports warmup/normal concept epoch planning
+          description: Current phase (initializing, bucketing, crop_precompute, resolution_precompute, concept_plan,
+            condition_cache, latent_cache, text_encoder_cache, training, sampling). Concept planning reports progress
+            for the operation named in phase_detail without advancing current_step. MOSS resolution_precompute reports warmup/normal concept epoch planning
             without advancing current_step. MOSS condition_cache reports CPU condition pre-generation before epoch updates.
             "latent_cache" is emitted by both latent encoding modes that have a pre-pass -- the pre_encoded_cache disk pass
             and the swap_onthefly in-memory buffer, which writes no cache -- so phase_detail reads "Encoding latents", not
@@ -34603,6 +34604,7 @@ components:
           type: number
           format: float
           nullable: true
+          description: Percentage for the current phase or concept planning operation. Null while a concept planning operation has no known total.
           example: 100.0
         phase_detail:
           type: string

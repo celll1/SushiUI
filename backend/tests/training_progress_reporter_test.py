@@ -38,6 +38,16 @@ def test_initializing_progress_preserves_validation_detail_and_default():
     assert run.phase_detail == "Loading dataset: 64/128 items"
 
 
+def test_concept_plan_progress_does_not_advance_training_steps():
+    run = SimpleNamespace(current_step=185, progress=20.0)
+    _apply_training_progress(run, "concept_plan", 0, 0, detail="Preparing caption matcher")
+    assert run.phase_progress is None and run.phase_detail == "Preparing caption matcher"
+    _apply_training_progress(run, "concept_plan", 30000, 120000, detail="Matching captions")
+    assert run.phase == "concept_plan" and run.phase_progress == 25.0
+    assert run.phase_detail == "Matching captions"
+    assert run.current_step == 185 and run.progress == 20.0
+
+
 def test_reporter_coalesces_pending_snapshots_and_flushes_latest():
     run = SimpleNamespace(loss=None, learning_rate=None)
     first_commit_started = threading.Event()

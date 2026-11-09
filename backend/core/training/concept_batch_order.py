@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict, deque
+from collections.abc import Sized
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
 import json
@@ -14,6 +15,7 @@ from typing import Any
 from api.param_defaults import TRAINING_DEFAULTS
 from .sample_occurrence import CAPTION_RNG_VERSION, make_occurrence, stable_seed, source_identity
 from .concept_support import concept_batch_key
+from .concept_plan_progress import report as report_plan_progress, track as track_plan_progress
 from .startup_timing import timed_startup
 
 
@@ -268,7 +270,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
         if any(item.get("is_tags_format", False) and not item.get("tag_data") for item, _ in items):
             from core.training.tag_group_utils import get_tag_group_manager
             tag_manager = get_tag_group_manager()
-        for pair in items:
+        for pair in track_plan_progress(items, "Discovering concepts"):
             row = _candidate_tags(pair[0], config.category, tag_manager)
             preclassified[_item_id(pair)] = row
             discovered.update(row[0])
@@ -277,6 +279,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
                 discovery_item = dict(is_tags_format=True, raw_caption=aux.get("content"), tag_data=aux.get("tag_data"))
                 discovered.update(_candidate_tags(discovery_item, config.category, tag_manager)[0])
     matcher = None
+    report_plan_progress("Preparing caption matcher and item order")
     if indexed:
         from .concept_matching import CaptionMatcher
         names = {name: () for name in sorted(discovered)}
@@ -286,7 +289,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
     missing, uncategorized = 0, 0
     ordered = sorted(items, key=_item_id)
     classification_digest = sha256()
-    for pair in ordered:
+    for pair in track_plan_progress(ordered, "Matching captions and tags"):
         item, _ = pair
         if not item.get("tag_data") and item.get("is_tags_format", False):
             if tag_manager is None:
@@ -322,6 +325,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
                  item.get("tag_data"), item.get("_captions_by_type")),
                 ensure_ascii=False, sort_keys=True, default=str).encode("utf-8"))
             classification_digest.update(b"\n")
+    report_plan_progress("Counting concept memberships")
     counts = Counter(name for names in names_by_id.values() for name in names)
     missing_includes = tuple(sorted(set(config.include) - set(counts)))
     eligible = {name for name, count in counts.items()
@@ -329,7 +333,7 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
     groups: dict[str, list[tuple[dict, Any]]] = defaultdict(list)
     background = []
     assigned = Counter()
-    for pair in ordered:
+    for pair in track_plan_progress(ordered, "Assigning items to concept groups"):
         choices = names_by_id[_item_id(pair)] & eligible
         pair[0]["_concept_exposure_groups"] = tuple(sorted(choices))
         if not choices:
@@ -358,7 +362,7 @@ def _make_batches(items: list[tuple[dict, Any]], batch_size: int,
 def _batch_digest(batches: list[list[tuple[dict, Any]]],
                   labels: list[str | None], replay: list[bool]) -> str:
     digest = sha256()
-    for batch, name, repeated in zip(batches, labels, replay):
+    for batch, name, repeated in zip(track_plan_progress(batches, "Checking batch order", "batches"), labels, replay):
         members = []
         for pair in batch:
             item = pair[0]
@@ -385,6 +389,8 @@ def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True
     groups, background, classification_hash, missing, uncategorized, missing_includes = (
         _classification(items, config, seed, fingerprint=fingerprint)
         if classification is None else classification)
+    if classification is None:
+        report_plan_progress("Building source batches")
     queues = {name: deque(_make_batches(members, batch_size, rng))
               for name, members in sorted(groups.items())}
     background_batches = _make_batches(background, batch_size, rng)
@@ -449,17 +455,21 @@ def count_concept_epochs(prepare, epochs, batch_size, config, seed, *,
     """Reuse only owner-proven fixed geometry, within this preview invocation."""
     prepared = classification = None
     counts = []
+    total_epochs = len(epochs) if isinstance(epochs, Sized) else 0
+    reuse_classification = reuse_geometry and not (config.replay_interval or config.packed)
     for epoch in epochs:
         if prepared is None or not reuse_geometry:
             prepared = prepare(epoch)
-        if reuse_geometry and not (config.replay_interval or config.packed):
-            if classification is None:
-                classification = _classification(prepared, config, seed, fingerprint=False)
+        if reuse_classification and classification is None:
+            classification = _classification(prepared, config, seed, fingerprint=False)
+        report_plan_progress("Counting batches by epoch", len(counts), total_epochs, "epochs")
+        if reuse_classification:
             counts.append(_count_concept_batches(prepared, batch_size, config, epoch, seed,
                                                 classification=classification))
         else:
             counts.append(count_concept_batches(prepared, batch_size, config, epoch, seed,
                 packing_start_batch=(packing_starts or {}).get(epoch, 0)))
+        report_plan_progress("Counting batches by epoch", len(counts), total_epochs, "epochs")
     return counts
 
 
@@ -471,6 +481,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
      missing_includes, background_batches, segments) = _source_schedule(
         items, batch_size, config, epoch, seed)
 
+    report_plan_progress("Arranging focus and background batches")
     focus_batches = [batch for _, segment in segments for batch in segment]
     focus_labels = [name for name, segment in segments for _ in segment]
     # A boundary exchange moves each participating batch by at most the window.
@@ -494,7 +505,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         expanded_batches, expanded_labels, expanded_segments = [], [], []
         segment_rounds = Counter()
         source_segments = {}
-        for name, segment in segments:
+        for name, segment in track_plan_progress(segments, "Preparing repeated exposures", "segments"):
             sid = f"{name}:{segment_rounds[name]}"
             segment_rounds[name] += 1
             for batch in segment:
@@ -502,7 +513,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
                     source_segments[_item_id(pair)] = sid
         pos = 0
         segment_rounds.clear()
-        for name, segment in segments:
+        for name, segment in track_plan_progress(segments, "Building repeated exposures", "segments"):
             sid = f"{name}:{segment_rounds[name]}"
             segment_rounds[name] += 1
             local_batches = [[make_occurrence(pair, epoch=epoch, seed=seed,
@@ -605,6 +616,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         sum(len(batch) < batch_size for batch in batches), sum(replay),
         missing, uncategorized, missing_includes)
     if config.packed:
+        report_plan_progress("Packing partial batches")
         from .concept_tail_packing import pack_tails
         source_state = plan.state(config.source_config(), seed, None)
         if not config.multiplied:

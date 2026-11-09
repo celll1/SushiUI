@@ -44,10 +44,16 @@ def test_real_trainer_preview_geometry_rng_and_resume_seed(mode):
         prepared=namespace['_prepare_concept_preview'](epoch)
         expected.append(len(build_concept_batch_plan(prepared,4,config,epoch,19).batches))
     rng_after=random.getstate();calls.clear();random.setstate(state)
-    assert namespace['_preview_concept_counts'](19)==expected
+    progress=[]
+    assert namespace['_preview_concept_counts'](19,lambda **event:progress.append(event))==expected
     assert random.getstate()==rng_after
     assert len(calls)==(32 if mode=='max' else 96 if mode=='random' else 0)
     assert namespace['_preview_pairs']==pairs
+    assert all(event['phase']=='concept_plan' for event in progress)
+    assert any('Preparing item geometry' in event['detail'] and event['step']==event['total']==32 for event in progress)
+    assert any('Matching captions and tags' in event['detail'] and event['step']==event['total']>0 for event in progress)
+    assert [event['step'] for event in progress if 'Counting batches by epoch' in event['detail']][-1]==3
+    assert progress[0]['total']==0 and progress[-1]['step']==progress[-1]['total']==1
 
 
 def test_report_aggregates_inclusive_spans_and_marks_missing_proof():

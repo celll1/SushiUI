@@ -100,13 +100,16 @@ class Experiments:
                           if self.config['anima_cfg_penalty_enabled'] else None)
         self.partition_contract = None
         if self.config['anima_cfg_penalty_enabled']:
-            from core.models.anima.partition_training import _tile_budgets, config_value
+            from core.models.anima.partition_training import _tile_budgets, config_value, full_frame_mix_options
             if config_value(trainer.config, 'training_enabled'):
                 self.partition_contract = dict(loss='full_canvas_rms_replay_v1', plan={
                     key: config_value(trainer.config, key) for key in
                     ('mode', 'fixed_count', 'full_frame_max_tokens', 'halo_tokens',
                      'split_ratio_min', 'split_ratio_max', 'seed')})
                 plan = self.partition_contract['plan']
+                probability, ceiling = full_frame_mix_options(trainer.config)
+                if probability:
+                    plan['full_frame_mix'] = dict(probability=probability, max_tokens=ceiling)
                 if plan['mode'] == 'tile_budget':
                     budgets, cap = _tile_budgets(trainer.config)
                     plan.update(tile_budgets=[[tokens, weight] for tokens, weight in budgets.items()],
@@ -304,7 +307,7 @@ class Experiments:
             return
         saved = state.get('contract')
         current = self.contract()
-        if saved != current and not _is_tile_budget_transition(saved, current):
+        if saved != current and not _is_stagewise_policy_transition(saved, current):
             raise ValueError('Anima experimental objective/reference changed across resume')
         counters = state.get('counters', {})
         if set(counters) != {'pair', 'jitter'} or any(type(v) is not int or v < 0 for v in counters.values()):
@@ -318,14 +321,24 @@ class Experiments:
             self.restore(None, trainer.model_path)
 
 
-def _is_tile_budget_transition(saved, current):
-    partition = current.get('partition', {})
-    plan = partition.get('plan', {})
-    if plan.get('mode') != 'tile_budget' or partition.get('execution', {}).get('algorithm') != 'stagewise_v1':
+def _is_stagewise_policy_transition(saved, current):
+    if not isinstance(saved, dict):
         return False
-    previous_plan = {key: value for key, value in plan.items() if key not in ('tile_budgets', 'max_regions')}
-    previous_plan['mode'] = 'token_threshold'
-    return saved == dict(current, partition=dict(partition, plan=previous_plan))
+    partition = current.get('partition', {})
+    old_partition = saved.get('partition', {})
+    if partition.get('execution', {}).get('algorithm') != 'stagewise_v1':
+        return False
+    old_plan = dict(old_partition.get('plan', {}))
+    plan = dict(partition['plan'])
+    # An explicitly edited mixing band changes routing while preserving the CFG objective and RNG counters.
+    old_plan.pop('full_frame_mix', None)
+    plan.pop('full_frame_mix', None)
+    if plan['mode'] == 'tile_budget' and old_plan.get('mode') == 'token_threshold':
+        plan.pop('tile_budgets')
+        plan.pop('max_regions')
+        plan['mode'] = 'token_threshold'
+    return (dict(saved, partition=dict(old_partition, plan=old_plan))
+            == dict(current, partition=dict(partition, plan=plan)))
 
 
 def experiment_batch(function):

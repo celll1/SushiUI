@@ -1195,11 +1195,17 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
    * Build the outgoing requestData dict from current useState values.
    * Used by handleSubmit() and Loop generation stepParams.
    */
+  const showAnimaFullFrameMix = isAnimaModel(baseModelPath) && trainingMethod === "full_finetune"
+    && params.dit_partition_training_enabled && params.anima_partition_execution === "stagewise"
+    && (params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) !== "fixed";
+
   const getRequestData = useCallback((): any => {
     return {
       ...passThroughParams(params),
       anima_partition_tile_budgets: params.dit_partition_mode === "tile_budget" ? params.anima_partition_tile_budgets : undefined,
       anima_partition_max_regions: params.dit_partition_mode === "tile_budget" ? params.anima_partition_max_regions : undefined,
+      anima_partition_full_frame_mix_probability: showAnimaFullFrameMix ? params.anima_partition_full_frame_mix_probability : undefined,
+      anima_partition_full_frame_mix_max_tokens: showAnimaFullFrameMix ? params.anima_partition_full_frame_mix_max_tokens : undefined,
       ...resolveAnimaFusionSettings(params, trainingDefaults,
         getModelArchitecture(baseModelPath ?? ""), trainingMethod, animaFusionExplicitRef.current),
       moss_image_max_sequence_length: params.moss_image_max_sequence_length,
@@ -1362,7 +1368,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
     };
   }, [
     // Core: entire params object (single source of truth for ~90 fields)
-    params, trainingDefaults,
+    params, trainingDefaults, showAnimaFullFrameMix,
     // Non-params form state
     datasetConfigs, runName, trainingMethod, baseModelPath, availableModels,
     lowRankRequest, adapterTraining, controlTextRecipe,
@@ -2638,6 +2644,21 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         !Number.isSafeInteger(max_tokens) || max_tokens < 1 || !Number.isFinite(weight) || weight <= 0)
         || new Set(animaTileBudgets.map(({ max_tokens }) => max_tokens)).size !== animaTileBudgets.length) {
         setError("Add distinct positive tile token budgets and positive weights.");
+        return;
+      }
+    }
+    const fullFrameProbability = params.anima_partition_full_frame_mix_probability;
+    if (showAnimaFullFrameMix && fullFrameProbability !== undefined
+        && (!Number.isFinite(fullFrameProbability) || fullFrameProbability < 0 || fullFrameProbability > 1)) {
+      setError("Full-frame mix must be between 0% and 100%.");
+      return;
+    }
+    if (showAnimaFullFrameMix && fullFrameProbability) {
+      const ceiling = params.anima_partition_full_frame_mix_max_tokens;
+      const threshold = params.dit_partition_full_frame_max_tokens ?? schemaTrainingDefaults?.dit_partition_full_frame_max_tokens;
+      if (!activationDispatchEnable || ceiling == null || !Number.isSafeInteger(ceiling)
+          || threshold == null || ceiling <= threshold) {
+        setError("Full-frame mixing requires Activation Dispatch and a token ceiling above the normal full-frame limit.");
         return;
       }
     }
@@ -7953,6 +7974,19 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         </p>
                       </div>
                     )}
+                    {showAnimaFullFrameMix && <div className="col-span-2 space-y-2 text-xs">
+                      <div className="grid grid-cols-2 gap-2">
+                        <label>Full-frame mix (%) <input type="number" min={0} max={100} step="any"
+                          value={params.anima_partition_full_frame_mix_probability == null ? "" : params.anima_partition_full_frame_mix_probability * 100}
+                          placeholder="Server default" className="w-full rounded bg-gray-800 p-1"
+                          onChange={e => updateParam("anima_partition_full_frame_mix_probability", e.target.value === "" ? undefined : e.target.valueAsNumber / 100)} /></label>
+                        <label>Mixed full-frame token ceiling <input type="number" min={1} step={1}
+                          value={params.anima_partition_full_frame_mix_max_tokens ?? ""}
+                          className="w-full rounded bg-gray-800 p-1"
+                          onChange={e => updateParam("anima_partition_full_frame_mix_max_tokens", e.target.value === "" ? undefined : e.target.valueAsNumber)} /></label>
+                      </div>
+                      <p className="text-gray-500">Mix full-frame and tiled batches between the normal limit and this ceiling. Activation Dispatch selects tiles before the forward pass when full frame exceeds the GPU budget.</p>
+                    </div>}
                     {params.dit_partition_mode === "tile_budget" && <div className="col-span-2 space-y-2 text-xs">
                       <p className="text-gray-400">Tile token limits and relative weights for split batches.</p>
                       {animaTileBudgets.map((budget, index) => <div key={index} className="flex flex-wrap items-center gap-2">

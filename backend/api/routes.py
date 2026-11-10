@@ -16418,6 +16418,7 @@ class TrainingRunCreateRequest(BaseModel):
             from core.models.anima.partition_training import validate_training_options
             validate_training_options(self.model_dump(), method=self.training_method)
         elif (self.dit_partition_mode == 'tile_budget'
+              or self.anima_partition_full_frame_mix_probability
               or self.anima_partition_execution != TRAINING_DEFAULTS['anima_partition_execution']
               or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']):
             raise ValueError('Stagewise partition execution requires Anima')
@@ -16460,6 +16461,10 @@ class TrainingRunCreateRequest(BaseModel):
         default=TRAINING_DEFAULTS["anima_partition_tile_budgets"], min_length=1)
     anima_partition_max_regions: int = Field(
         default=TRAINING_DEFAULTS["anima_partition_max_regions"], ge=2, le=16, strict=True)
+    anima_partition_full_frame_mix_probability: float = Field(
+        default=TRAINING_DEFAULTS["anima_partition_full_frame_mix_probability"], ge=0, le=1, allow_inf_nan=False, strict=True)
+    anima_partition_full_frame_mix_max_tokens: Optional[int] = Field(
+        default=TRAINING_DEFAULTS["anima_partition_full_frame_mix_max_tokens"], ge=1, strict=True)
     anima_stagewise_position_scale: float = Field(
         default=TRAINING_DEFAULTS["anima_stagewise_position_scale"], ge=0, allow_inf_nan=False,
         description="Fixed stagewise Fourier-position coefficient. Zero is the control; the checkpoint owns the saved coefficient.",

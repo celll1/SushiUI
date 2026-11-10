@@ -97,7 +97,8 @@ def test_api_and_yaml_roundtrip():
     from api.routes import TrainingRunCreateRequest
     from core.training.training_config import _build_train_section
 
-    request = dict(settings(), base_model_path='synthetic.safetensors', training_method='full_finetune', total_steps=1)
+    request = dict(settings(**mix_settings()), base_model_path='synthetic.safetensors',
+                   training_method='full_finetune', total_steps=1)
     with patch('core.model_loader.ModelLoader.detect_model_type', return_value='anima'):
         config = TrainingRunCreateRequest(**request).model_dump()
     build = lambda params: _build_train_section(params, total_steps=1, epochs=None, train_unet=True,
@@ -106,6 +107,8 @@ def test_api_and_yaml_roundtrip():
     assert train['dit_partition_mode'] == 'tile_budget'
     assert train['anima_partition_tile_budgets'] == request['anima_partition_tile_budgets']
     assert train['anima_partition_max_regions'] == 16
+    assert train['anima_partition_full_frame_mix_probability'] == .5
+    assert train['anima_partition_full_frame_mix_max_tokens'] == 9216
     assert 'anima_partition_tile_budgets' not in build(dict(config, dit_partition_mode='token_threshold'))
     with patch('core.model_loader.ModelLoader.detect_model_type', return_value='sdxl'):
         with pytest.raises(ValueError, match='requires Anima'):
@@ -150,3 +153,100 @@ def test_continue_existing_stagewise_cfg_experiment(tmp_path):
     trainer.config = dict(config, anima_cfg_pair_probability=.9)
     with pytest.raises(ValueError, match='changed across resume'):
         Experiments(trainer).restore(checkpoint)
+
+    trainer.config = dict(config, dit_partition_mode='token_threshold', **mix_settings())
+    mixed = Experiments(trainer)
+    mixed.restore(checkpoint)
+    assert mixed.counters == checkpoint['counters']
+    assert mixed.partition_contract['plan']['full_frame_mix'] == dict(probability=.5, max_tokens=9216)
+    trainer.config = dict(config, dit_partition_mode='token_threshold')
+    Experiments(trainer).restore(mixed.state())
+
+
+def mix_settings():
+    return dict(activation_dispatch_enable=True, anima_partition_full_frame_mix_probability=.5,
+                anima_partition_full_frame_mix_max_tokens=9216)
+
+
+@pytest.mark.parametrize('mode', ['token_threshold', 'tile_budget'])
+def test_full_frame_mix_is_deterministic_within_the_band(mode):
+    model = model_for_test(False)
+    configure(model)
+    config = settings(dit_partition_mode=mode, **mix_settings())
+    trainer = owner(config, model)
+    restored = owner(config, model)
+    small = torch.empty(1, 4, 128, 128)
+    large = torch.empty(1, 4, 192, 192)
+    above = torch.empty(1, 4, 192, 196)
+    selected = []
+    state = random.getstate()
+    for index in range(400):
+        trainer._current_batch_position = restored._current_batch_position = index
+        assert region_count(trainer, small) == 1
+        assert region_count(trainer, above) > 1
+        count = region_count(trainer, large)
+        assert region_count(restored, large) == count
+        selected.append(count == 1)
+    assert .42 < sum(selected) / len(selected) < .58
+    assert random.getstate() == state
+
+
+@pytest.mark.parametrize('free,expected_regions', [(20., 1), (8., 2)])
+def test_activation_dispatch_decides_mixed_full_frame_before_forward(monkeypatch, free, expected_regions):
+    from core.training.arch.anima import AnimaArchHandler
+    from core.training.base_trainer import BaseTrainer
+    from iris_3b_activation_dispatch_test import owner as dispatch_owner, telemetry
+
+    telemetry(monkeypatch, free=free)
+    current = dispatch_owner(is_anima=True)
+    current.arch = AnimaArchHandler()
+    current.config = settings(dit_partition_mode='token_threshold', **mix_settings())
+    current.config['anima_partition_full_frame_mix_probability'] = 1.
+    current.activation_dispatch_seed_coef = .0001
+    current.activation_dispatch_allow_batch_reduction = False
+    current.transformer = model_for_test(False)
+    configure(current.transformer)
+    current.training_dtype = torch.bfloat16
+    metrics = {}
+    current.log_extra_metric = metrics.__setitem__
+    clean = torch.empty(4, 4, 192, 192)
+    assert region_count(current, clean) == 1
+    cm, info = BaseTrainer._activation_dispatch_begin(current, clean)
+    cm.__exit__(None, None, None)
+    assert region_count(current, clean) == region_count(current, clean[:1]) == expected_regions
+    assert info[4] is None
+    assert info[-1].sequential == (expected_regions > 1)
+    assert metrics['anima_full_frame_mix'] == (expected_regions == 1)
+    assert metrics['anima_full_frame_mix_admission_split'] == (expected_regions > 1)
+    current._current_batch_position = 1
+    assert region_count(current, clean) == 1
+
+
+def test_large_full_frame_uses_partition_checkpoint_policy_only():
+    from core.models.anima.checkpointing import configure as configure_checkpointing
+    from core.models.anima.partition_training import mixed_full_frame_checkpoint_scope
+
+    model = model_for_test(True)
+    configure(model)
+    config = settings(dit_partition_mode='token_threshold', dit_gradient_checkpointing_blocks=4,
+                      dit_partition_gradient_checkpointing_blocks=7, **mix_settings())
+    config['anima_partition_full_frame_mix_probability'] = 1.
+    configure_checkpointing(model, config)
+    trainer = owner(config, model)
+    active = lambda: sum(block.gradient_checkpoint_mode != 'none' for block in model.blocks)
+    with mixed_full_frame_checkpoint_scope(trainer, torch.empty(1, 4, 128, 128)):
+        assert active() == 4
+    with mixed_full_frame_checkpoint_scope(trainer, torch.empty(1, 4, 192, 192)):
+        assert active() == 7
+    assert active() == 4
+
+
+@pytest.mark.parametrize('change', [
+    {'dit_partition_mode': 'fixed'}, {'anima_partition_execution': 'local'},
+    {'activation_dispatch_enable': False}, {'anima_partition_full_frame_mix_probability': float('nan')},
+    {'anima_partition_full_frame_mix_max_tokens': 4096}, {'anima_partition_full_frame_mix_max_tokens': None},
+])
+def test_incompatible_mix_settings_are_rejected(change):
+    config = settings(**(dict(mix_settings(), dit_partition_mode='token_threshold') | change))
+    with pytest.raises(ValueError, match='full-frame mix'):
+        validate_training_options(config, method='full_finetune')

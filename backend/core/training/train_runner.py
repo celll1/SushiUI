@@ -1799,8 +1799,8 @@ def _prepare_training_process_config(
     if ModelLoader.detect_model_type(base_model_path) == "anima":
         from core.models.anima.partition_training import validate_training_options
         validate_training_options(train_config, method=network_type)
-    elif train_config.get("dit_partition_mode") == "tile_budget":
-        raise ValueError("Tile budget partition training requires stagewise Anima")
+    elif train_config.get("dit_partition_mode") == "tile_budget" or train_config.get("anima_partition_full_frame_mix_probability"):
+        raise ValueError("Tile budgets and mixed full-frame partition training require stagewise Anima")
     if ModelLoader.detect_model_type(base_model_path) == "iris_3b":
         from core.models.iris_3b.training_contract import validate_training_options
         train_config["training_method"] = network_type

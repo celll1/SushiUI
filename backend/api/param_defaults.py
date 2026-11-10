@@ -3088,6 +3088,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "anima_partition_execution": "local",
     "anima_partition_tile_budgets": None,
     "anima_partition_max_regions": 16,
+    "anima_partition_full_frame_mix_probability": 0.0,
+    "anima_partition_full_frame_mix_max_tokens": None,
     "anima_stagewise_position_scale": 0.0,
     "dit_partition_global_rank": 64,
     "dit_partition_global_tokens": 16,

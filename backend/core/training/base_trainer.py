@@ -12252,6 +12252,13 @@ class BaseTrainer(ABC):
 
         self._actdispatch_oom = False  # set by the reactive handler if this step OOMs
         self._actdispatch_had_oom = False
+        if workload is not None and getattr(self, 'is_anima', False) and self.config.get('anima_partition_full_frame_mix_probability'):
+            from core.models.anima.partition_training import admit_full_frame_mix
+            # Optional full frame leaves another configured margin for cold shapes.
+            if admit_full_frame_mix(self, mnt_latents, fits=predicted + self.activation_dispatch_margin_gb <= headroom_gb):
+                workload = hook(self, mnt_latents)
+                lh, lw, lt, bs = workload.height, workload.width, workload.frames, workload.batch
+                disp = self._activation_dispatcher_for_family(family, total_gb, workload)
         mode = disp.decide(lh, lw, bs, headroom_gb, lt=lt)
         _headroom_gb = headroom_gb
         _act_pred_gb = disp.base_act(lh, lw, bs, lt=lt)
@@ -12777,7 +12784,7 @@ class BaseTrainer(ABC):
             )
             loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_anima:
-            from core.models.anima.partition_training import region_count
+            from core.models.anima.partition_training import mixed_full_frame_checkpoint_scope, region_count
             if region_count(self, mnt_latents) > 1:
                 return self._execute_anima_partitioned_forward_backward(
                     mnt_latents=mnt_latents, mnt_text_embeddings=mnt_text_embeddings,
@@ -12804,7 +12811,8 @@ class BaseTrainer(ABC):
                 repa_pixels=mnt_repa_pixels,
                 cfg_drop_mask=cfg_drop_mask,
             )
-            loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
+            with mixed_full_frame_checkpoint_scope(self, mnt_latents):
+                loss, pred_loss, recon_loss = self.arch.train_step(self, ctx)
         elif self.is_ltx2:
             # LTX-2.3 carries the audio-text embedding + mask (+ fps) in
             # mnt_attention_mask as a dict (produced by collate_aux), same

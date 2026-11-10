@@ -6,7 +6,7 @@ import math
 import torch
 
 from api.param_defaults import TRAINING_DEFAULTS
-from core.training.partition.core import PartitionBox, PartitionRegion, validate_partition_regions
+from core.training.partition.core import PartitionBox, PartitionRegion, _draw_u01, validate_partition_regions
 from core.training.partition.tile_budget import select_tile_plan, tile_candidates
 from .partition import AnimaPartitionAdapter
 
@@ -22,6 +22,14 @@ def config_value(config, name):
 def validate_training_options(config, *, method=None):
     from .stagewise_config import validate_request
     validate_request(config,method=method)
+    probability, ceiling = full_frame_mix_options(config)
+    if probability:
+        if config.get('anima_partition_execution') != 'stagewise' or config_value(config, 'mode') not in ('token_threshold', 'tile_budget'):
+            raise ValueError('Anima full-frame mixing requires stagewise token threshold or tile budget partition training')
+        if not config.get('activation_dispatch_enable', TRAINING_DEFAULTS['activation_dispatch_enable']):
+            raise ValueError('Anima full-frame mixing requires activation dispatch')
+        if ceiling is None or ceiling <= config_value(config, 'full_frame_max_tokens'):
+            raise ValueError('Anima full-frame mixing requires a token ceiling above the normal full-frame threshold')
     if config_value(config, "mode") == "tile_budget":
         if config.get("anima_partition_execution") != "stagewise":
             raise ValueError("Anima tile_budget requires stagewise execution")
@@ -56,6 +64,64 @@ def validate_training_options(config, *, method=None):
             raise ValueError(f"Anima partition training does not support {name}")
     if float(config.get("block_skip_rate", TRAINING_DEFAULTS["block_skip_rate"])) > 0:
         raise ValueError("Anima partition training does not support block_skip_rate")
+
+
+def full_frame_mix_options(config):
+    probability = config.get('anima_partition_full_frame_mix_probability',
+                             TRAINING_DEFAULTS['anima_partition_full_frame_mix_probability'])
+    ceiling = config.get('anima_partition_full_frame_mix_max_tokens',
+                         TRAINING_DEFAULTS['anima_partition_full_frame_mix_max_tokens'])
+    if type(probability) not in (int, float) or not 0 <= probability <= 1:
+        raise ValueError('Anima full-frame mix probability must be between 0 and 1')
+    if ceiling is not None and (type(ceiling) is not int or ceiling < 1):
+        raise ValueError('Anima full-frame mix token ceiling must be a positive integer')
+    return probability, ceiling
+
+
+def _full_frame_mix_key(trainer, clean):
+    probability = trainer.config.get('anima_partition_full_frame_mix_probability',
+                                     TRAINING_DEFAULTS['anima_partition_full_frame_mix_probability'])
+    if not probability:
+        return None
+    height, width = clean.shape[-2] // 2, clean.shape[-1] // 2
+    if not config_value(trainer.config, 'full_frame_max_tokens') < height * width <= trainer.config['anima_partition_full_frame_mix_max_tokens']:
+        return None
+    return (height, width, int(getattr(trainer, '_current_epoch', 0)),
+            int(getattr(trainer, '_current_batch_position', 0)))
+
+
+def _sample_full_frame_mix(trainer, key):
+    return (_draw_u01(config_value(trainer.config, 'seed'), *key, 'anima_full_frame_mix')
+            < trainer.config['anima_partition_full_frame_mix_probability'])
+
+
+def mixed_full_frame_selected(trainer, clean):
+    key = _full_frame_mix_key(trainer, clean)
+    return (key is not None and getattr(trainer, '_anima_full_frame_mix_split_batch', None) != key
+            and _sample_full_frame_mix(trainer, key))
+
+
+def mixed_full_frame_checkpoint_scope(trainer, clean):
+    if not mixed_full_frame_selected(trainer, clean):
+        return nullcontext()
+    from .checkpointing import partition_scope
+    model = getattr(trainer.transformer, 'module', trainer.transformer)
+    return partition_scope(model, trainer.config)
+
+
+def admit_full_frame_mix(trainer, clean, *, fits):
+    """Return whether the caller should replace the candidate full-frame workload."""
+    key = _full_frame_mix_key(trainer, clean)
+    if key is None:
+        return False
+    selected = _sample_full_frame_mix(trainer, key)
+    blocked = getattr(trainer, '_anima_full_frame_mix_split_batch', None) == key
+    fallback = selected and not blocked and not fits
+    if fallback:
+        trainer._anima_full_frame_mix_split_batch = key
+    trainer.log_extra_metric('anima_full_frame_mix', float(selected and not blocked and fits))
+    trainer.log_extra_metric('anima_full_frame_mix_admission_split', float(selected and (blocked or fallback)))
+    return fallback
 
 
 def _tile_budgets(config):
@@ -152,6 +218,8 @@ def region_count(trainer, clean):
         raise ValueError("Anima partitions require BCHW latents with even spatial sides")
     if not config_value(trainer.config, "training_enabled"):
         return 1
+    if mixed_full_frame_selected(trainer, clean):
+        return 1
     mode = config_value(trainer.config, "mode")
     if mode == "tile_budget":
         plan = _adaptive_plan(trainer, clean)
@@ -242,7 +310,7 @@ def activation_workload(trainer, clean):
         training_dtype=str(getattr(trainer, 'training_dtype', None)),
         attention=trainer.config.get('attention_type'),
         checkpoint=[getattr(block, 'gradient_checkpoint_mode', 'none') for block in model.blocks],
-        checkpoint_count=trainer.config.get('dit_partition_gradient_checkpointing_blocks' if count > 1
+        checkpoint_count=trainer.config.get('dit_partition_gradient_checkpointing_blocks' if count > 1 or mixed_full_frame_selected(trainer, clean)
                                              else 'dit_gradient_checkpointing_blocks'),
         checkpoint_policy=trainer.config.get('dit_gradient_checkpointing_policy'),
         conditioning=getattr(trainer, '_anima_activation_conditioning_shape', None),

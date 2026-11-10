@@ -38984,6 +38984,18 @@ components:
           maximum: 16
           default: 16
           description: Maximum number of regions searched by Anima tile_budget mode.
+        anima_partition_full_frame_mix_probability:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0
+          description: Probability of trying native full-frame execution above the normal threshold in Anima stagewise Full training. Activation admission can select partitions before the forward pass.
+        anima_partition_full_frame_mix_max_tokens:
+          type: integer
+          nullable: true
+          minimum: 1
+          default: null
+          description: Hard canvas token ceiling for mixed full-frame batches. Required above the normal threshold when the probability is positive.
         anima_stagewise_position_scale:
           type: number
           minimum: 0

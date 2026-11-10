@@ -535,6 +535,7 @@ def _build_train_section(
     if p.get("anima_partition_position_enabled", _TD["anima_partition_position_enabled"]) and arch != "anima":
         raise ValueError("Anima partition position conditioning requires the Anima architecture")
     if arch != 'anima' and (p.get('dit_partition_mode') == 'tile_budget'
+                           or p.get('anima_partition_full_frame_mix_probability')
                            or p.get('anima_partition_execution',_TD['anima_partition_execution']) != 'local'
                            or p.get('anima_stagewise_position_scale',_TD['anima_stagewise_position_scale'])):
         raise ValueError('Stagewise partition execution requires Anima')
@@ -642,6 +643,9 @@ def _build_train_section(
         train[key] = p.get(key,_TD[key])
     if train['dit_partition_mode'] == 'tile_budget':
         for key in ('anima_partition_tile_budgets', 'anima_partition_max_regions'):
+            train[key] = p.get(key, _TD[key])
+    if arch == 'anima':
+        for key in ('anima_partition_full_frame_mix_probability', 'anima_partition_full_frame_mix_max_tokens'):
             train[key] = p.get(key, _TD[key])
     train["anima_lora_scope"] = p.get("anima_lora_scope", "attention,mlp,llm_adapter")
     train["train_llm_adapter"] = p.get("train_llm_adapter", True)

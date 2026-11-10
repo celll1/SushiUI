@@ -11,7 +11,7 @@ import ResizableChartRow, { ChartPaneCount, useChartLayout } from "./ResizableCh
 import DanbooruImageMetricsPanel from "./DanbooruImageMetricsPanel";
 import ConceptExposurePanel from "./ConceptExposurePanel";
 import CheckpointList from "./CheckpointList";
-import HubUploadStatus from "./HubUploadStatus";
+import HubUploadStatus, { hubUploadInProgress } from "./HubUploadStatus";
 import type { HubCheckpointUploadStatus } from "@/utils/api";
 import TimestepDistributionGraph, { TimestepGraphCurve } from "./TimestepDistributionGraph";
 import { densityOf, morphDensity } from "@/utils/timestepDistribution";
@@ -199,6 +199,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
 
   // Configuration viewing and editing
   const [hubUpload, setHubUpload] = useState<HubCheckpointUploadStatus>({});
+  const hubUploadActive = hubUploadInProgress(hubUpload);
   useEffect(() => { setHubUpload({}); }, [currentRun.id]);
   const [showConfigModal, setShowConfigModal] = useState(false);
   const [editedConfig, setEditedConfig] = useState<string>("");
@@ -368,7 +369,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
     {
       identity: JSON.stringify([currentRun.id, currentRun.last_resumed_at]),
       enabled: true,
-      intervalMs: currentRun.status === "starting" || currentRun.status === "running" ? 2000 : null,
+      intervalMs: currentRun.status === "starting" || currentRun.status === "running" || hubUploadActive ? 2000 : null,
       onError: error => console.error("[TrainingMonitor] Failed to fetch training status:", error),
     },
   );
@@ -1088,6 +1089,8 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
             )}
           </div>
 
+          {hubUploadActive && <HubUploadStatus key={currentRun.id} runId={currentRun.id} value={hubUpload} onRefresh={setHubUpload} />}
+
           {/* Controls */}
           <div className="flex space-x-2 sm:space-x-3">
             {currentRun.status === "pending" || currentRun.status === "stopped" || currentRun.status === "failed" || currentRun.status === "completed" ? (
@@ -1432,7 +1435,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
           {!timestepStatus?.status && !lrSchedule?.status && currentRun.status !== "running" && currentRun.status !== "starting" && <p className="text-sm text-gray-400">No runtime schedule state has been published for this run.</p>}
           </section>
           <section role="tabpanel" id={`${monitorPrefix}-panel-checkpoints`} aria-labelledby={`${monitorPrefix}-tab-checkpoints`} hidden={monitorTab !== "checkpoints"} tabIndex={0} className="space-y-3 focus-visible:outline-none">
-          <HubUploadStatus key={currentRun.id} runId={currentRun.id} value={hubUpload} onRefresh={setHubUpload} />
+          {!hubUploadActive && <HubUploadStatus key={currentRun.id} runId={currentRun.id} value={hubUpload} onRefresh={setHubUpload} />}
           {/* Checkpoint List */}
           {(currentRun.status === "running" || currentRun.status === "completed" || currentRun.status === "failed" || currentRun.status === "stopped") && (
             <CheckpointList checkpoints={currentRun.checkpoint_paths} runId={currentRun.id} active={monitorTab === "checkpoints"} />

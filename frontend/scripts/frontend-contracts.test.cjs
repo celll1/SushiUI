@@ -420,6 +420,28 @@ test('Hub controls use served defaults, preserve false/zero and refuse invalid n
   view=Component({params:{hf_upload_enabled:false},defaults,onChange:()=>{}});
   assert.equal(walk(view).filter(n=>n.type==='input').length,1);
 });
+
+test('Hub progress separates measured hashing from network phases and follows the queue after training', () => {
+  const jsx = (type, props) => ({type, props});
+  const walk = node => Array.isArray(node) ? node.flatMap(walk)
+    : node && typeof node === 'object' ? [node, ...walk(node.props?.children)] : [];
+  const {default: Component, hubUploadInProgress} = load('components/training/HubUploadStatus.tsx', {
+    'react/jsx-runtime': {jsx, jsxs: jsx}, 'react': {useRef: current => ({current}), useEffect() {}, useState: value => [value, () => {}]},
+    '@/utils/api': {},
+  });
+  const progress = value => walk(Component({runId: 42, value, onRefresh() {}})).find(node => node.props.role === 'progressbar');
+  assert.equal(progress({state: 'hashing', bytes_hashed: 1, bytes_total: 4}).props['aria-valuenow'], 25);
+  assert.equal(progress({state: 'hashing'}).props['aria-valuenow'], undefined);
+  const verifying = progress({state: 'uploading', phase: 'verifying', bytes_hashed: 4, bytes_total: 4});
+  assert.equal(verifying.props['aria-valuenow'], undefined);
+  assert.match(verifying.props['aria-label'], /Verifying/);
+  assert.equal(progress({state: 'completed'}), undefined);
+  assert(hubUploadInProgress({state: 'cooldown'}));
+  assert(hubUploadInProgress({state: 'completed', queued_step: 43}));
+  assert(!hubUploadInProgress({state: 'completed'}));
+  assert(!hubUploadInProgress({state: 'blocked', queued_step: 43}));
+});
+
 function load(relative, stubs = {}, expose = '') {
   const filename = path.resolve(sourceRoot, relative);
   const source = fs.readFileSync(filename, 'utf8');

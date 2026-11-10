@@ -7961,8 +7961,13 @@ export interface TrainingRunListResponse {
 
 export interface HubCheckpointUploadStatus {
   state?: string;
+  phase?: "checking_repository" | "publishing" | "verifying" | "compacting_history" | "reclaiming_storage";
   step?: number;
+  queued_step?: number;
   repo?: string;
+  bytes_hashed?: number;
+  bytes_total?: number;
+  attempt?: number;
   error_code?: string;
   next_retry_at?: number;
   checkpoints?: number;

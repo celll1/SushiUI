@@ -1,8 +1,10 @@
 """No-network Hub outbox, retention, retry and public persistence contracts."""
 from copy import deepcopy
 import hashlib
+from itertools import count
 import json
 from pathlib import Path
+import time
 from types import SimpleNamespace
 
 import pytest
@@ -115,7 +117,7 @@ def test_unsafe_paths_and_changed_sources_never_publish(tmp_path):
 
 class Remote:
     def __init__(self, failures=()): self.failures=list(failures);self.calls=0
-    def publish(self,config,job,files):
+    def publish(self,config,job,files,*,report=None):
         self.calls+=1
         if self.failures:raise self.failures.pop(0)
         return dict(repo=config['repo'],step=job['step'],checkpoints=1,history_compacted=True)
@@ -128,7 +130,7 @@ def test_active_and_pending_keep_their_own_repository_settings(tmp_path):
     queue(trainer,2)
     seen=[]
     class Recorder(Remote):
-        def publish(self,config,job,files):
+        def publish(self,config,job,files,*,report=None):
             seen.append((job['step'],config['repo'],config['settings']['hf_upload_keep_last']))
             return super().publish(config,job,files)
     hub.run_worker(root,remote=Recorder(),alive=lambda pid:False)
@@ -212,6 +214,47 @@ class Api:
 
 class MockHub(hub.HubRemote):
     def _manifest(self,repo,revision):return json.loads(self.api.tree[hub.MANIFEST])
+
+
+def test_worker_reports_local_bytes_and_publication_phases(tmp_path, monkeypatch):
+    data = b'a' * (2 ** 20 + 17)
+    root, _, _ = queue(owner(tmp_path, hf_upload_squash_history=True), data=data)
+    snapshots = []
+    write = hub._write
+
+    def record(path, value):
+        write(path, value)
+        if path.name == 'status.json':
+            snapshots.append(value)
+
+    monkeypatch.setattr(hub, '_write', record)
+    monkeypatch.setattr(hub, 'time', SimpleNamespace(monotonic=count().__next__, time=time.time))
+    hub.run_worker(root, remote=MockHub(root, api=Api()), alive=lambda pid: False)
+    hashing = [item for item in snapshots if item['state'] == 'hashing']
+    assert [item['bytes_hashed'] for item in hashing] == [0, 2 ** 20, len(data)]
+    assert all(item['bytes_total'] == len(data) for item in hashing)
+    publication = [item for item in snapshots if item['state'] == 'uploading']
+    assert [item['phase'] for item in publication] == [
+        'checking_repository', 'publishing', 'verifying', 'compacting_history', 'reclaiming_storage']
+    assert all(item['attempt'] == 1 and 'bytes_hashed' not in item for item in publication)
+    final = hub.status(tmp_path, include_queue=True)
+    assert final['state'] == 'completed' and 'phase' not in final and 'queued_step' not in final
+    assert final['files'][0]['sha256'] == hashlib.sha256(data).hexdigest()
+    events = [json.loads(line)['state'] for line in (root / 'events.jsonl').read_text().splitlines()]
+    assert events == ['queued', 'hashing', 'uploading', 'completed']
+
+
+def test_status_keeps_next_upload_visible_across_worker_handoff(tmp_path):
+    trainer = owner(tmp_path)
+    root, first, _ = queue(trainer, step=1)
+    (root / 'pending.json').replace(root / 'active.json')
+    _, second, _ = queue(trainer, step=2)
+    hub._status(root, 'completed', id=first['id'], step=1)
+    assert hub.status(tmp_path, include_queue=True)['queued_step'] == 2
+    (root / 'pending.json').replace(root / 'active.json')
+    assert hub.status(tmp_path, include_queue=True)['queued_step'] == 2
+    hub._status(root, 'hashing', id=second['id'], step=2)
+    assert 'queued_step' not in hub.status(tmp_path, include_queue=True)
 
 
 @pytest.mark.parametrize('keep',[1,2])
@@ -310,7 +353,7 @@ from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 from core.training.checkpoint_upload import run_worker
 class Remote:
- def publish(self,config,job,files):return dict(repo=config['repo'],step=job['step'],checkpoints=1)
+ def publish(self,config,job,files,*,report=None):return dict(repo=config['repo'],step=job['step'],checkpoints=1)
 run_worker(Path(sys.argv[2]),remote=Remote(),alive=lambda pid:False)
 assert 'torch' not in sys.modules
 print('CPU_ONLY_WORKER_COMPLETE')

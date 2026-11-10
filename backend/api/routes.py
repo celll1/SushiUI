@@ -19124,7 +19124,7 @@ async def get_training_status(run_id: int, db: Session = Depends(get_training_db
 
     from core.training.checkpoint_upload import status as upload_status
     return {
-        "hf_upload": upload_status(run.output_dir),
+        "hf_upload": upload_status(run.output_dir, include_queue=True),
         "status": run.status,
         "error_message": run.error_message,
         "progress": run.progress,

@@ -74,17 +74,36 @@ def _write(path, value):
         temporary.unlink(missing_ok=True)
 
 
-def _status(root, state, **fields):
+def _status(root, state, *, log_event=True, **fields):
     record = dict(state=state, updated_at=time.time(), **fields)
     _write(root / 'status.json', record)
-    with (root / 'events.jsonl').open('a', encoding='utf-8') as stream:
-        stream.write(json.dumps(record, allow_nan=False) + '\n')
+    if log_event:
+        with (root / 'events.jsonl').open('a', encoding='utf-8') as stream:
+            stream.write(json.dumps(record, allow_nan=False) + '\n')
     if state == 'completed':
         _write(root / 'last_success.json', record)
 
 
-def status(output_dir):
-    return _read(Path(output_dir) / '.hf_upload' / 'status.json', {}) if output_dir else {}
+def _progress(root, state, **fields):
+    try:
+        _status(root, state, log_event=False, **fields)
+    except OSError:
+        # A missed progress sample must not fail or retry an upload.
+        pass
+
+
+def status(output_dir, *, include_queue=False):
+    if not output_dir:
+        return {}
+    root = Path(output_dir) / '.hf_upload'
+    record = _read(root / 'status.json', {})
+    if include_queue:
+        job = _read(root / 'pending.json', {}) or _read(root / 'active.json', {})
+        if job and not record:
+            return dict(state='queued', step=job['step'], repo=job.get('config', {}).get('repo'))
+        if job and job['id'] != record.get('id'):
+            record['queued_step'] = job['step']
+    return record
 
 
 def _drop(root, job):
@@ -189,7 +208,7 @@ def enqueue(trainer, step, files, *, spawn=None):
             if previous:
                 _drop(root, previous)
             if not (root / 'active.json').exists():
-                _status(root, 'queued', step=int(step), repo=repo)
+                _status(root, 'queued', id=job['id'], step=int(step), repo=repo)
         (spawn or _spawn)(root)
         return True
     except Exception as error:
@@ -224,7 +243,7 @@ def _artifact_path(root, job, name):
     return path
 
 
-def _hash_files(root, job):
+def _hash_files(root, job, *, report=None):
     if not _JOB.fullmatch(job.get('id', '')):
         raise UploadRefused('invalid_job_identity')
     for member in job['files']:
@@ -232,6 +251,9 @@ def _hash_files(root, job):
         if relative.is_absolute() or '..' in relative.parts or relative.drive:
             raise UploadRefused('invalid_spool_path')
     records = []
+    buffer = memoryview(bytearray(1024 * 1024))
+    bytes_hashed = 0
+    report_at = time.monotonic() + 1
     for member in job['files']:
         relative = Path(member['name'])
         if relative.is_absolute() or '..' in relative.parts or relative.drive:
@@ -240,12 +262,19 @@ def _hash_files(root, job):
         before = path.stat()
         if (before.st_size, before.st_mtime_ns) != (member['size'], member['mtime_ns']):
             raise UploadRefused('checkpoint_changed')
+        digest = hashlib.sha256()
         with path.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            while size := stream.readinto(buffer):
+                digest.update(buffer[:size])
+                bytes_hashed += size
+                now = time.monotonic()
+                if report is not None and now >= report_at:
+                    report(bytes_hashed)
+                    report_at = now + 1
         after = path.stat()
         if (after.st_size, after.st_mtime_ns) != (before.st_size, before.st_mtime_ns):
             raise UploadRefused('checkpoint_changed_during_hash')
-        records.append(dict(name=member['name'], size=member['size'], sha256=digest))
+        records.append(dict(name=member['name'], size=member['size'], sha256=digest.hexdigest()))
     return records
 
 
@@ -388,9 +417,10 @@ class HubRemote:
             lfs_bytes_deleted=sum(item.size for item in obsolete), lfs_objects_remaining=len(remaining),
             lfs_unmanaged_objects_preserved=len(remaining - {member['sha256'] for member in members.values()}))
 
-    def publish(self, config, job, files):
+    def publish(self, config, job, files, *, report=None):
         from huggingface_hub import CommitOperationAdd, CommitOperationDelete
         from huggingface_hub.errors import RepositoryNotFoundError
+        report = report or (lambda phase: None)
         api, repo, values = self.api, config['repo'], config['settings']
         try:
             info = api.repo_info(repo, repo_type='model', files_metadata=True)
@@ -454,9 +484,11 @@ class HubRemote:
             operations += [CommitOperationDelete(path_in_repo=name) for name in sorted((names & owned) - allowed)]
             operations.append(CommitOperationAdd(path_in_repo=MANIFEST,
                 path_or_fileobj=json.dumps(manifest, sort_keys=True, allow_nan=False).encode()))
+            report('publishing')
             api.create_commit(repo, repo_type='model', revision='main', operations=operations,
                 commit_message=f'SushiUI checkpoint {job["step"]}', parent_commit=info.sha, num_threads=1)
         # Reconcile a lost commit response before any retry or history rewrite.
+        report('verifying')
         head = api.repo_info(repo, repo_type='model', files_metadata=True)
         verified = self._manifest(repo, head.sha)
         if verified != manifest or not any(item == record for item in verified.get('checkpoints', [])):
@@ -464,6 +496,7 @@ class HubRemote:
         self._verify_members(head, new_members)
         self._verify_preserved(head, new_members, preserved)
         if values['hf_upload_squash_history']:
+            report('compacting_history')
             refs = api.list_repo_refs(repo, repo_type='model', include_pull_requests=True)
             if [branch.name for branch in refs.branches] != ['main'] or refs.tags or refs.pull_requests or getattr(refs, 'converts', []):
                 raise UploadRefused('remote_refs_changed')
@@ -476,8 +509,10 @@ class HubRemote:
             raise UploadRefused('remote_head_changed')
         self._verify_members(final, new_members)
         self._verify_preserved(final, new_members, preserved)
-        reclaimed = (self.reclaim_lfs(config, verified, final.sha) if values['hf_upload_squash_history']
-            else dict(lfs_reclamation_verified=False))
+        reclaimed = dict(lfs_reclamation_verified=False)
+        if values['hf_upload_squash_history']:
+            report('reclaiming_storage')
+            reclaimed = self.reclaim_lfs(config, verified, final.sha)
         return dict(repo=repo, step=job['step'], checkpoints=len(verified['checkpoints']),
             commit=final.sha, files=files, history_compacted=values['hf_upload_squash_history'],
             quota_reflection='asynchronous_up_to_36h', **reclaimed)
@@ -554,8 +589,11 @@ def run_worker(root, *, remote=None, sleep=time.sleep, alive=_alive):
             if previous.get('state') == 'blocked' and previous.get('id') == job['id']:
                 return
             try:
-                _status(root, 'hashing', id=job['id'], step=job['step'], repo=config['repo'])
-                files = _hash_files(root, job)
+                identity = dict(id=job['id'], step=job['step'], repo=config['repo'])
+                total = sum(member['size'] for member in job['files'])
+                _status(root, 'hashing', **identity, bytes_hashed=0, bytes_total=total)
+                files = _hash_files(root, job, report=lambda count: _progress(
+                    root, 'hashing', **identity, bytes_hashed=count, bytes_total=total))
                 settings_now = config['settings']
                 result = None
                 if job.get('next_retry_at', 0) > time.time():
@@ -566,9 +604,10 @@ def run_worker(root, *, remote=None, sleep=time.sleep, alive=_alive):
                         return
                     job['attempts'] = attempt + 1
                     _write(root / 'active.json', job)
-                    _status(root, 'uploading', id=job['id'], step=job['step'], repo=config['repo'], attempt=attempt + 1)
+                    _status(root, 'uploading', **identity, attempt=attempt + 1, phase='checking_repository')
                     try:
-                        result = remote.publish(config, job, files)
+                        result = remote.publish(config, job, files, report=lambda phase: _progress(
+                            root, 'uploading', **identity, attempt=attempt + 1, phase=phase))
                         break
                     except Exception as error:
                         retry, code = _failure(error)

@@ -34549,7 +34549,28 @@ components:
           type: object
           description: CPU-only asynchronous checkpoint publication status; no credentials or local paths. Empty before any job. States include queued, hashing, uploading, cooldown, completed and blocked.
           additionalProperties: true
-          example: {state: completed, step: 100, checkpoints: 1, history_compacted: true}
+          properties:
+            phase:
+              type: string
+              enum: [checking_repository, publishing, verifying, compacting_history, reclaiming_storage]
+              description: Current Hub operation while state is uploading. May be absent for an older worker.
+            bytes_hashed:
+              type: integer
+              minimum: 0
+              description: Local bytes read for checksum calculation during the hashing state.
+            bytes_total:
+              type: integer
+              minimum: 0
+              description: Total local bytes to hash. These counters do not describe network transfer.
+            attempt:
+              type: integer
+              minimum: 1
+              description: Current attempt number during publication or retry cooldown.
+            queued_step:
+              type: integer
+              minimum: 0
+              description: Checkpoint awaiting processing behind the job in the latest status record, if any.
+          example: {state: uploading, phase: publishing, step: 100, attempt: 1}
         status:
           type: string
           description: Run state (pending, starting, running, completed, stopped, failed)

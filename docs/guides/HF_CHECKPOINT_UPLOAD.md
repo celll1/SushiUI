@@ -17,7 +17,10 @@
 
 値の所有者は`backend/api/param_defaults.py`。公開API、YAMLの`save`、
 create/edit、preset、Training monitorのCheckpointsタブを共通に配線する。
-Monitorは既存のstatus取得と手動refresh/retryを使う。停止後も送信workerは継続する。
+処理中はTraining Monitor上部に学習とは別の進捗を表示する。
+チェックサム計算は読み取り済みバイト数を、Hub処理は公開・検証・履歴圧縮・容量回収の段階を表示する。
+転送量を取得できないHub処理では、進捗バーを割合未定で表示する。
+学習停止後もアップロードが続く間は既存のstatus取得を継続し、完了・エラーはCheckpointsタブで確認できる。
 
 ## 共通化・保存境界
 

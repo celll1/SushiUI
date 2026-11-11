@@ -39,6 +39,8 @@ interface EditHistory {
 
 export default function ItemDetailColumn({ item, datasetId, tagCategoryCache, onTaggerSettingsChange, onDirtyChange }: ItemDetailColumnProps) {
   const [detailedItem, setDetailedItem] = useState<DatasetItem | null>(null);
+  const videoCodec = detailedItem && detailedItem.id === item?.id ? detailedItem.video_meta?.codec : undefined;
+  const browserVideo = item?.item_type === "video" && videoCodec !== "gif" && videoCodec !== "webp";
   const [tags, setTags] = useState<string[]>([]);
   const [tagCategories, setTagCategories] = useState<Record<string, string>>({});
   const [newTag, setNewTag] = useState("");
@@ -536,7 +538,7 @@ export default function ItemDetailColumn({ item, datasetId, tagCategoryCache, on
         <div className="flex-shrink-0 flex gap-2">
           {/* Image Preview - Small Thumbnail */}
           <div className="w-24 h-24 sm:w-32 sm:h-32 bg-gray-800 rounded overflow-hidden flex-shrink-0">
-            {item.item_type === "video" ? (
+            {browserVideo ? (
               <video
                 src={datasetItemMediaUrl(datasetId, item.id)}
                 poster={item.thumbnail_url ? datasetItemPreviewUrl(datasetId, item.id, 256) : undefined}
@@ -910,7 +912,7 @@ export default function ItemDetailColumn({ item, datasetId, tagCategoryCache, on
         >
           {/* Image Container */}
           <div className="flex-1 flex items-center justify-center p-4">
-            {item.item_type === "video" ? (
+            {browserVideo ? (
               <video
                 src={datasetItemMediaUrl(datasetId, item.id)}
                 poster={item.thumbnail_url ? datasetItemPreviewUrl(datasetId, item.id, 512) : undefined}

@@ -102,6 +102,7 @@ async def scan_dataset_index(
 
     # Supported image + video + audio extensions
     from utils.dataset_scanner import (
+        IMAGE_EXTS as image_exts,
         VIDEO_EXTS as video_exts,
         AUDIO_EXTS as audio_exts,
         probe_video_metadata,
@@ -109,7 +110,7 @@ async def scan_dataset_index(
         extract_poster_frame,
         relative_group_key,
     )
-    image_exts = {".png", ".jpg", ".jpeg", ".webp"}
+    from utils.animated_media import is_animated_image
     media_exts = image_exts | video_exts | audio_exts
     caption_exts = {".txt", ".json"}
 
@@ -261,10 +262,11 @@ async def scan_dataset_index(
     existing_items_rows = db.query(
         DatasetItem.id,
         DatasetItem.image_path,
+        DatasetItem.item_type,
         has_file_caption.label("has_file_caption"),
     ).filter(DatasetItem.dataset_id == dataset_id).all()
-    existing_paths: dict[str, tuple[int, bool]] = {
-        row.image_path: (row.id, bool(row.has_file_caption))
+    existing_paths: dict[str, tuple[int, bool, str]] = {
+        row.image_path: (row.id, bool(row.has_file_caption), row.item_type)
         for row in existing_items_rows
     }
     # Track which existing paths are still on disk (for purge at the end)
@@ -290,6 +292,17 @@ async def scan_dataset_index(
 
         bump_dataset_revision(dataset)
         revision_bumped = True
+
+    def create_video_poster(path):
+        import tempfile
+
+        try:
+            with tempfile.TemporaryDirectory(prefix="dataset-poster-") as directory:
+                poster = os.path.join(directory, "poster.png")
+                if extract_poster_frame(path, poster):
+                    create_thumbnail(poster, output_key=dataset_thumbnail_key(path))
+        except Exception as error:
+            print(f"[Dataset Scan] poster thumbnail failed for {path}: {error}")
 
     # Progress tracking: Phase 1 (File scan): 0-90%, Phase 2 (Tag stats): 90-100%
     # We'll use a unified total_steps = total_images * 1.1 (rounded)
@@ -440,10 +453,20 @@ async def scan_dataset_index(
                 existing_entry = existing_paths.get(image_path)
                 caption_refresh_started = None
                 if existing_entry is not None:
-                    existing_item_id, had_file_caption = existing_entry
+                    existing_item_id, had_file_caption, existing_type = existing_entry
                     # Image already registered — mark as seen (for purge logic)
                     seen_existing_paths.add(image_path)
                     files_processed += 1
+
+                    if not incremental and existing_type in ("single", "reference") and is_animated_image(image_path):
+                        video_meta = probe_video_metadata(image_path)
+                        if video_meta is not None:
+                            db.query(DatasetItem).filter(DatasetItem.id == existing_item_id).update({
+                                "item_type": "video", "width": video_meta["width"], "height": video_meta["height"],
+                                "exif_data": video_meta, "file_size": os.path.getsize(image_path),
+                            })
+                            bump_scan_revision()
+                            create_video_poster(image_path)
 
                     any_caption_updated = False
                     for cp in caption_files:
@@ -500,7 +523,7 @@ async def scan_dataset_index(
                         )
                 else:
                     _ext_lower = os.path.splitext(image_path)[1].lower()
-                    is_video = _ext_lower in video_exts
+                    is_video = _ext_lower in video_exts or is_animated_image(image_path)
                     is_audio = _ext_lower in audio_exts
                     video_meta = None
                     audio_meta = None
@@ -596,32 +619,8 @@ async def scan_dataset_index(
                     files_processed += 1
                     new_item_ids.append(item.id)
 
-                    # Poster thumbnail for videos: extract frame 0 via cv2 and run
-                    # it through the shared PNG+WebP thumbnail generator keyed by
-                    # base_name, so the dataset UI has a preview to show.
                     if is_video:
-                        try:
-                            import tempfile
-                            poster_tmp = os.path.join(tempfile.gettempdir(), f"_dsposter_{base_name}.png")
-                            if extract_poster_frame(image_path, poster_tmp):
-                                # create_thumbnail keys the output by the source
-                                # basename; rename target so it matches base_name.
-                                poster_named = os.path.join(tempfile.gettempdir(), f"{base_name}.png")
-                                try:
-                                    if poster_tmp != poster_named:
-                                        os.replace(poster_tmp, poster_named)
-                                    create_thumbnail(
-                                        poster_named,
-                                        output_key=dataset_thumbnail_key(image_path),
-                                    )
-                                finally:
-                                    for _p in (poster_tmp, poster_named):
-                                        try:
-                                            os.remove(_p)
-                                        except OSError:
-                                            pass
-                        except Exception as _pe:
-                            print(f"[Dataset Scan] poster thumbnail failed for {image_path}: {_pe}")
+                        create_video_poster(image_path)
 
                     # Waveform thumbnail for audio clips: render a peak-envelope
                     # PNG via soundfile + the shared audio waveform writer, then

@@ -12,7 +12,10 @@ import subprocess
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
-IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+from utils.animated_media import ANIMATED_IMAGE_EXTS, animation_timing, frame_rgb, is_animated_image
+
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg"} | ANIMATED_IMAGE_EXTS
 VIDEO_EXTS = {".webm", ".mp4", ".mkv", ".mov", ".avi"}
 AUDIO_EXTS = {".flac", ".wav", ".mp3", ".ogg", ".opus", ".m4a"}
 # Images, videos, and audio clips all participate in stem grouping / caption
@@ -80,7 +83,7 @@ def _count_frames_ffprobe(ffprobe: str, video_path: str) -> int:
 
 
 def probe_video_metadata(video_path: str) -> Optional[Dict[str, Any]]:
-    """Probe a video's metadata via ffprobe without decoding all frames.
+    """Probe container metadata or an animated image's frame timing.
 
     Returns a dict {video_path, fps, num_frames, duration, width, height, codec}
     or None when the file cannot be probed (caller should skip + log).
@@ -91,6 +94,16 @@ def probe_video_metadata(video_path: str) -> Optional[Dict[str, Any]]:
       3. ffprobe -count_frames (full decode) ONLY for files below
          ``_VIDEO_COUNT_FRAMES_MAX_BYTES`` to avoid decoding large clips.
     """
+    if Path(video_path).suffix.lower() in ANIMATED_IMAGE_EXTS:
+        if not is_animated_image(video_path):
+            return None
+        try:
+            ends, (width, height), codec = animation_timing(video_path)
+            duration = ends[-1] / 1000
+            return dict(video_path=video_path, fps=len(ends) / duration, num_frames=len(ends),
+                        duration=duration, width=width, height=height, codec=codec)
+        except (OSError, ValueError):
+            return None
     ffprobe = _find_ffprobe()
     if not ffprobe:
         print(f"[VideoProbe] ffprobe not found on PATH or common dirs; cannot probe {video_path}")
@@ -241,6 +254,16 @@ def extract_poster_frame(video_path: str, out_path: str) -> bool:
     Returns True on success. Best-effort: a failure logs a warning and returns
     False so the scan can proceed without a poster thumbnail.
     """
+    if Path(video_path).suffix.lower() in ANIMATED_IMAGE_EXTS:
+        from PIL import Image
+
+        try:
+            Path(out_path).parent.mkdir(parents=True, exist_ok=True)
+            with Image.open(video_path) as image:
+                frame_rgb(image).save(out_path)
+            return True
+        except (OSError, ValueError):
+            return False
     cap = None
     try:
         import cv2

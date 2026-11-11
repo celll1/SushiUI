@@ -153,7 +153,12 @@ def _existing_media_preview(item: DatasetItem, thumbnails_dir: str) -> Path:
 
 def _source_path(item: DatasetItem, thumbnails_dir: str) -> Path:
     if item.item_type in ("video", "audio"):
-        return _existing_media_preview(item, thumbnails_dir)
+        try:
+            return _existing_media_preview(item, thumbnails_dir)
+        except PreviewUnavailableError:
+            metadata = item.exif_data
+            if item.item_type != "video" or not isinstance(metadata, dict) or metadata.get("codec") not in ("gif", "webp"):
+                raise
     path = Path(item.image_path)
     if not path.is_file():
         raise PreviewUnavailableError(f"Dataset media is missing for item {item.id}")

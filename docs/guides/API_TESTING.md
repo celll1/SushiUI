@@ -47,6 +47,14 @@ current task:
 - `POST /training/runs/{id}/start` — spawns a GPU-resident subprocess and
   mutates `training.db` and disk state.
 
+### Register video datasets
+
+Create the dataset with `POST /datasets` and index it with `POST /datasets/{dataset_id}/scan`.
+WebM and the other supported video containers are registered directly. Animated GIF and WebP are
+registered as video at their original paths. A full scan updates existing animated WebP image rows
+in place and retains their captions. Static GIF and WebP are image items.
+The clip loader uses the recorded frame delays when resampling an animation to a fixed training FPS.
+
 ## Dry-run convention
 
 The scripts in `examples/api/` default to **dry-run**: they print the exact

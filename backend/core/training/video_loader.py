@@ -205,6 +205,15 @@ def _open_capture(video_path: str):
     ``tmp_path`` is not None, remove that temp file.
     """
     import cv2
+    from utils.animated_media import ANIMATED_IMAGE_EXTS, AnimatedImageCapture, is_animated_image
+
+    if os.path.splitext(video_path)[1].lower() in ANIMATED_IMAGE_EXTS:
+        if not is_animated_image(video_path):
+            return None, None
+        try:
+            return AnimatedImageCapture(video_path, cv2), None
+        except (OSError, ValueError):
+            return None, None
 
     cap = cv2.VideoCapture(video_path)
     if cap.isOpened():
@@ -333,11 +342,15 @@ def load_clip(
                       f"resampled to {_spec.fps_fixed} fps)")
 
         # Desired source indices for this clip (index or timestamp policy).
-        wanted = plan_source_indices(
-            clip_length, start_frame, stride, spec,
-            start_time=start_time, source_fps=eff_source_fps,
-            num_frames=(total if total > 0 else None),
-        )
+        timestamp_indices = getattr(cap, "timestamp_indices", None)
+        if timestamp_indices is not None and _spec.fps_fixed is not None:
+            wanted = timestamp_indices(clip_length, start_frame, stride, _spec.fps_fixed, start_time)
+        else:
+            wanted = plan_source_indices(
+                clip_length, start_frame, stride, spec,
+                start_time=start_time, source_fps=eff_source_fps,
+                num_frames=(total if total > 0 else None),
+            )
 
         for idx in wanted:
             frame = None

@@ -74,3 +74,21 @@ guidance intervalと低周波除去は、いずれも本検証ではprobe内のp
 （`sweep.py`、`first_step_mean.py`、`neg_tag_prior.py`、`scan_dataset.py`、`*.jsonl`、`*.json`）。
 生成画像・decodeしたx0・平均予測は`outputs/anima-border-frame-20261112/`。いずれもignored。
 常駐backendとは別processで実行した。backendの再起動、model切替、gallery保存、学習の開始・停止は行っていない。
+
+## 追記: 学習経路別の1次寄与（242174、32画像）
+
+242174の重みで、null条件のσ=1 clean予測の外周輝度（latentからの線形輝度probe、R²0.975）の勾配と、
+同じ画像・σ・noiseでの各学習経路のflow loss勾配の内積を取った（重みは更新していない）。
+スクリプトは`attribution.py` / `attribution_report.py`、数値は`attribution_s242174.jsonl`。
+
+- 実行経路の差は有意でない。σ0.9〜1帯のcondで、タイル（halo 0）−full = +2871±5065、stagewise−full = +1027±3233。
+- 変化はσ≥0.9帯が支配する。stagewise経路でcond 0.9 / null 0.1とした1サンプルあたりの変化は、
+  uniformで平均−2234・標準偏差11753で、二次モーメントの99.6%がσ≥0.9から来る。
+  logit-normal（上流の既定）では標準偏差4511（96.8%）。min-SNR(5)型の重み`min(SNR,5)/(SNR+1)`では218（0.2%）。
+  σ帯が4区分の粗い近似で、Adam8bitの前処理は含まない。
+- 画像ごとにその画像の明るさの方向へ大きく押すため、uncondのσ=1 priorは直近のデータ流の平均を
+  大きな歩幅で追うランダムウォークとなる。
+
+参照実装との比較: sd-scriptsのAnima/FLUXの既定は`sigmoid`（logit-normal、σ=1ちょうどは出ない）、
+diffusion-pipeの既定も`logit_normal`。v-pred＋zero terminal SNRの学習では、min-SNRやnoise予測相当の
+重み付けでSNR→0の重みが0になる。run185はuniform[0,1]で重みなし、BF16への丸めでσ=1ちょうども出る。

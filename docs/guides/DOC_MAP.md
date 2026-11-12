@@ -117,6 +117,7 @@ machine-local working material.
 | [docs/audits/ANIMA_CONTINUAL_FULLFT_CALIBRATION_2026_11_03.md](../audits/ANIMA_CONTINUAL_FULLFT_CALIBRATION_2026_11_03.md) | Three 64-update Full FT arms with preserved named moments: multiscale/replay errors, image limits, time/VRAM and no production adoption. |
 | [docs/audits/ANIMA_CFG_UPDATE_LIMIT_2026_11_02.md](../audits/ANIMA_CFG_UPDATE_LIMIT_2026_11_02.md) | Opt-in initial CFG update limit, API/UI/sample wiring, CPU/build and matched real-weight acceptance. |
 | [docs/audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md](../audits/RUN185_CHARACTER_RESPONSE_2026_11_02.md) | Unchanged original VAE, four-checkpoint traces and early-step/positive-negative branch swaps for character-feature changes. |
+| [docs/audits/ANIMA_BORDER_FRAME_COLLAPSE_2026_11_13.md](../audits/ANIMA_BORDER_FRAME_COLLAPSE_2026_11_13.md) | run185 border/frame collapse: checkpoint trend, sigma=1 negative-prior brightening, dataset expansion, guidance-interval/low-frequency probe comparison. |
 | [docs/audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md](../audits/ANIMA_INITIAL_CFG_DARKENING_2026_11_02.md) | Pixel-exact traces, DC/early-step controls, checkpoint comparisons and upstream text-padding contracts for Anima darkening. |
 | [docs/guides/MODEL_FACTS.md](MODEL_FACTS.md) | Per-architecture generation, training, and adapter facts. |
 | [docs/guides/CFG_UNCONDITIONAL_TRAINING.md](CFG_UNCONDITIONAL_TRAINING.md) | CFG and unconditional-training audit. |

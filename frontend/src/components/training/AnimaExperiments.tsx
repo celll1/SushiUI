@@ -75,8 +75,8 @@ export default function AnimaExperiments({ params, defaults, available, onChange
       {value("anima_cfg_penalty_mode") === "terminal_lowfreq"
         ? <p className="text-xs text-gray-500">Only images with sigma at or above the minimum are paired, so expected DiT work
             is 1 + q times that sigma share. The caption branch is detached; only the empty-caption branch receives the
-            penalty, which ramps from 0 at the minimum sigma to 1 at sigma 1. A run resumed from the displacement objective
-            may switch to this objective. Same deterministic-path and optimizer requirements as below.</p>
+            penalty, which ramps from 0 at the minimum sigma to 1 at sigma 1. On resume, a paired run may switch to this objective
+            and its pair settings may be changed. Same deterministic-path and optimizer requirements as below.</p>
         : <p className="text-xs text-gray-500">All timesteps; no sigma filtering. Expected DiT work is roughly 1+q,
             before batching/swap effects. Both branches receive gradients.</p>}
       <p className="text-xs text-gray-500">Frozen TE, full deterministic path and ordinary delayed optimizer updates

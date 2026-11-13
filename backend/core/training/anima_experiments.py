@@ -363,9 +363,8 @@ def _compatible_contract(saved, current):
         settings.setdefault(key, TRAINING_DEFAULTS[key])
     saved = dict(saved, settings=settings)
     pairs = [(saved, current)]
-    if (settings['anima_cfg_penalty_mode'] == 'displacement'
-            and current['settings']['anima_cfg_penalty_mode'] == 'terminal_lowfreq'):
-        # The one sanctioned objective change: an existing paired run adopts the terminal constraint.
+    if current['settings']['anima_cfg_penalty_mode'] == 'terminal_lowfreq':
+        # Sanctioned objective changes: a paired run adopts the terminal constraint or retunes it.
         strip = lambda contract: dict(contract, settings={
             key: value for key, value in contract['settings'].items() if not key.startswith(CFG_OBJECTIVE_PREFIXES)})
         pairs.append((strip(saved), strip(current)))

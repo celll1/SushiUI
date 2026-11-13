@@ -96,6 +96,7 @@ def test_resume_accepts_legacy_contracts_and_only_the_terminal_switch():
         legacy['settings'].pop(key)
     assert _compatible_contract(legacy, contract(legacy_config))
     assert _compatible_contract(legacy, contract(TERMINAL))
+    assert _compatible_contract(contract(TERMINAL), contract({**TERMINAL, 'anima_cfg_penalty_weight': .2}))
     assert not _compatible_contract(contract(TERMINAL), contract(legacy_config))
     assert not _compatible_contract(legacy, contract({**TERMINAL, 'anima_input_jitter_mode': 'mismatch',
                                                       'anima_input_jitter_strength': .1}))

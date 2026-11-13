@@ -40732,7 +40732,7 @@ components:
           type: string
           enum: [displacement, terminal_lowfreq]
           default: displacement
-          description: 'displacement: all-timestep RMS of the extra CFG Euler displacement; both branches receive gradients. terminal_lowfreq: pairs only images with sigma >= anima_cfg_penalty_sigma_min, measures the sigma-scaled clean-estimate gap between caption and empty caption after average pooling, and penalizes only the empty-caption branch (the caption branch is detached) when the pooled RMS exceeds anima_cfg_penalty_gap_cap. Weight ramps linearly from 0 at sigma_min to 1 at sigma 1. A run resumed from a displacement contract may switch to terminal_lowfreq; other objective changes are refused.'
+          description: 'displacement: all-timestep RMS of the extra CFG Euler displacement; both branches receive gradients. terminal_lowfreq: pairs only images with sigma >= anima_cfg_penalty_sigma_min, measures the sigma-scaled clean-estimate gap between caption and empty caption after average pooling, and penalizes only the empty-caption branch (the caption branch is detached) when the pooled RMS exceeds anima_cfg_penalty_gap_cap. Weight ramps linearly from 0 at sigma_min to 1 at sigma 1. On resume, a paired run may switch to terminal_lowfreq or change CFG pair settings while in terminal_lowfreq; other objective changes are refused.'
           example: terminal_lowfreq
         anima_cfg_penalty_sigma_min:
           type: number

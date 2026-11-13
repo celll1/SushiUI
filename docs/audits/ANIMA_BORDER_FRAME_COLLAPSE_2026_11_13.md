@@ -171,8 +171,9 @@ backendやrun185には適用していない。
   RMSが`anima_cfg_penalty_gap_cap`を超えた分を二乗hingeで罰する。
 - caption側はdetachし、空文字列側だけが勾配を受ける。重みはσ_minで0、σ=1で1の線形ランプ。
 - partition/stagewiseでは、既存の全画面survey＋勾配replayを同じ式で使う。poolは各coreの内側で行う。
-- 既存runのcontractは、新キーを既定値で補って照合する。`displacement`から`terminal_lowfreq`への切り替えだけを
-  resume時に許可し、それ以外の目的関数の変更は従来どおり拒否する。run185の保存済みcontractで確認した。
+- 既存runのcontractは、新キーを既定値で補って照合する。resume時には、`terminal_lowfreq`への切り替えと、
+  `terminal_lowfreq`でのCFG pair設定（重み・上限・q・pool・σ_min）の変更を許可する。
+  それ以外の目的関数の変更は従来どおり拒否する。run185の保存済みcontractで確認した。
 - 既知の制約: activation admissionはσの決定前にpair行数を見積もるため、terminalモードでは行数を多めに見積もる。
 
 σ=1ちょうどでは、242174でも暗いpromptとの差が約0.41あり、既定の上限0.12を大きく超える。

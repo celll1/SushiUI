@@ -94,3 +94,38 @@ guidance intervalと低周波除去は、いずれも本検証ではprobe内のp
 参照実装との比較: sd-scriptsのAnima/FLUXの既定は`sigmoid`（logit-normal、σ=1ちょうどは出ない）、
 diffusion-pipeの既定も`logit_normal`。v-pred＋zero terminal SNRの学習では、min-SNRやnoise予測相当の
 重み付けでSNR→0の重みが0になる。run185はuniform[0,1]で重みなし、BF16への丸めでσ=1ちょうども出る。
+
+## 追記: 重み空間での修復の検討（281868）
+
+### 群単位の移植
+
+242174のパラメータを群ごとに281868へ移植した。revert率は「242174→281868の出力変化のうち戻った割合」。
+null・negativeはσ=1、condの副作用は実画像＋キャプションのσ0.2/0.5/0.8で測った（`transplant.py`）。
+
+| 移植した群 | null | negative | condの副作用 |
+|---|---:|---:|---:|
+| t_embedder / adaLN / llm_adapter / cross_attn / final_layer | 0.00〜0.05 | 0.01〜0.05 | 0.01〜0.26 |
+| fine blocks（両端12個） | 0.00 | −0.04 | 0.47 |
+| middle blocks（6〜21） | 0.91 | 0.93 | 0.47 |
+| middleのself_attnのみ / mlpのみ | 0.33 / 0.25 | 0.36 / 0.31 | 0.19 / 0.16 |
+
+terminalの変化はmiddle regionのself_attn/MLPに分散しており、module単位の移植やmergeでは
+効果と副作用の比が1.5〜2.5:1にとどまる。
+
+### 出力基準の一回限りの較正
+
+middle blockのself_attn/MLP（約8億パラメータ）だけを、AdamW lr 1e-6、1stepあたり4 probeで200step更新した（`calib.py`）。
+
+- 戻す側：σ∈[0.9,1]の弱条件（空文字列、ユーザーのnegative、品質タグ等8種）の出力を、242174の出力へ合わせる。
+- 保つ側：実画像36枚＋キャプションの全σでの出力を、281868の出力へ合わせる。
+
+学習に使っていない画像12枚・弱条件4種での評価：terminalのrevert率0.94、condのrevert率0.08、
+σ<0.9での281868からの二乗誤差は、242174との差の0.08倍。所要時間は約8分。
+
+同じseed・CFG5での枠スイープ（各8seed）：ユーザーpromptで281868は7/8、較正後は0/8。
+夜景・白背景のpromptでは、較正後の構図・人物は281868とほぼ同じだった。
+評価はprompt3種のみで、母集団評価ではない。較正後のcheckpointはignoredの
+`outputs/anima-border-frame-20261112/calib/calib_m1.safetensors`（fp32）。
+backendやrun185には適用していない。
+
+当初、較正後の差分をbf16で保存したため、約2e-4の更新が丸めで失われる状態だった。fp32で保存し直した。

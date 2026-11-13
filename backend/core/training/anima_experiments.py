@@ -61,6 +61,33 @@ def penalty(conditional, unconditional, *, probability, full_batch, scale, step,
     return loss, displacement
 
 
+def terminal_gap(conditional, unconditional, sigma, *, pool):
+    """Pooled clean-estimate gap per row; the conditional branch is a fixed reference."""
+    if conditional.shape != unconditional.shape or sigma.shape != (len(conditional),):
+        raise ValueError('Invalid Anima terminal CFG pair geometry')
+    gap = (unconditional.float() - conditional.detach().float()) * sigma.float().reshape(-1, *([1] * (conditional.ndim - 1)))
+    if not torch.isfinite(gap).all():
+        raise FloatingPointError('Non-finite Anima CFG pair prediction')
+    gap = gap.flatten(1, -3) if gap.ndim > 4 else gap
+    return torch.nn.functional.avg_pool2d(gap, pool, ceil_mode=True).flatten(1)
+
+
+def terminal_ramp(sigma, sigma_min):
+    return ((sigma.float() - sigma_min) / (1 - sigma_min)).clamp(0, 1)
+
+
+def terminal_penalty(conditional, unconditional, sigma, *, probability, full_batch, pool, cap, sigma_min):
+    if full_batch <= 0 or not 0 < probability <= 1:
+        raise ValueError('Invalid Anima CFG pair inclusion probability')
+    pooled = terminal_gap(conditional, unconditional, sigma, pool=pool)
+    # vector_norm keeps a finite zero subgradient where the gap vanishes.
+    rms = (torch.linalg.vector_norm(pooled, dim=1) / math.sqrt(pooled.shape[1])
+           if len(pooled) else pooled.sum(1))
+    excess = (rms / cap - 1).relu()
+    loss = (terminal_ramp(sigma, sigma_min) * excess.square()).sum() / (probability * full_batch)
+    return loss, rms
+
+
 def jitter_inputs(clean, noise, timesteps, *, mode, strength, draws=None):
     if mode == 'off' or strength == 0:
         view = timesteps.reshape(-1, *([1] * (clean.ndim - 1))).to(clean.dtype)
@@ -307,7 +334,7 @@ class Experiments:
             return
         saved = state.get('contract')
         current = self.contract()
-        if saved != current and not _is_stagewise_policy_transition(saved, current):
+        if not _compatible_contract(saved, current):
             raise ValueError('Anima experimental objective/reference changed across resume')
         counters = state.get('counters', {})
         if set(counters) != {'pair', 'jitter'} or any(type(v) is not int or v < 0 for v in counters.values()):
@@ -319,6 +346,30 @@ class Experiments:
     def ensure_started(self, trainer):
         if not self.started:
             self.restore(None, trainer.model_path)
+
+
+TERMINAL_CFG_KEYS = ('anima_cfg_penalty_mode', 'anima_cfg_penalty_sigma_min',
+                     'anima_cfg_penalty_pool', 'anima_cfg_penalty_gap_cap')
+CFG_OBJECTIVE_PREFIXES = ('anima_cfg_penalty_', 'anima_cfg_pair_', 'anima_cfg_reference_')
+
+
+def _compatible_contract(saved, current):
+    if not isinstance(saved, dict) or not isinstance(saved.get('settings'), dict):
+        return False
+    from api.param_defaults import TRAINING_DEFAULTS
+    # Contracts saved before the terminal mode existed carry the displacement defaults implicitly.
+    settings = dict(saved['settings'])
+    for key in TERMINAL_CFG_KEYS:
+        settings.setdefault(key, TRAINING_DEFAULTS[key])
+    saved = dict(saved, settings=settings)
+    pairs = [(saved, current)]
+    if (settings['anima_cfg_penalty_mode'] == 'displacement'
+            and current['settings']['anima_cfg_penalty_mode'] == 'terminal_lowfreq'):
+        # The one sanctioned objective change: an existing paired run adopts the terminal constraint.
+        strip = lambda contract: dict(contract, settings={
+            key: value for key, value in contract['settings'].items() if not key.startswith(CFG_OBJECTIVE_PREFIXES)})
+        pairs.append((strip(saved), strip(current)))
+    return any(old == new or _is_stagewise_policy_transition(old, new) for old, new in pairs)
 
 
 def _is_stagewise_policy_transition(saved, current):
@@ -388,6 +439,7 @@ class PairConditioning:
     dropped: torch.Tensor
     context: torch.Tensor
     auxiliary: dict
+    sigma: torch.Tensor = None
 
     def expand(self, value):
         return torch.cat((value, value[self.indices])) if len(self.indices) else value
@@ -397,13 +449,19 @@ class PairConditioning:
         def select(value):
             return torch.cat((value[self.indices], value[batch:]))
         return PairConditioning(torch.arange(count, device=self.indices.device), self.dropped[self.indices],
-            select(self.context), {key: select(value) for key, value in self.auxiliary.items()})
+            select(self.context), {key: select(value) for key, value in self.auxiliary.items()}, self.sigma)
 
 
-def prepare_pairs(trainer, context, auxiliary, dropped):
+def prepare_pairs(trainer, context, auxiliary, dropped, sigma=None):
     runtime = trainer._anima_experiments
+    config = runtime.config
     batch, device = len(context), context.device
-    selected = (runtime.draw('pair', batch) < runtime.config['anima_cfg_pair_probability']).nonzero().flatten().to(device)
+    eligible = runtime.draw('pair', batch) < config['anima_cfg_pair_probability']
+    if config['anima_cfg_penalty_mode'] == 'terminal_lowfreq':
+        if sigma is None:
+            raise ValueError('Anima terminal CFG pairs require per-image sigma')
+        eligible &= sigma.detach().float().cpu() >= config['anima_cfg_penalty_sigma_min']
+    selected = eligible.nonzero().flatten().to(device)
     from core.training import guidance_loss
     source = guidance_loss.null_encoding(trainer)
     cached = getattr(runtime, '_null_device_cache', None)
@@ -431,12 +489,13 @@ def prepare_pairs(trainer, context, auxiliary, dropped):
         primary, other = torch.where(view, b, a), torch.where(view, a, b)
         return torch.cat((primary, other[selected]), dim=0)
     return PairConditioning(selected, mask, conditions(context, blank), {
-        key: conditions(auxiliary[key], blank_aux[key]) for key in auxiliary})
+        key: conditions(auxiliary[key], blank_aux[key]) for key in auxiliary},
+        None if sigma is None else sigma.detach()[selected.to(sigma.device)])
 
 
 def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dropped,
                    *, pairing=None, partition_box=None, full_noisy=None, full_noise=None, full_inputs=None):
-    pairing = pairing if pairing is not None else prepare_pairs(trainer, context, auxiliary, dropped)
+    pairing = pairing if pairing is not None else prepare_pairs(trainer, context, auxiliary, dropped, sigma)
     batch = len(noisy)
     expand = pairing.expand
     partition = {}
@@ -491,25 +550,38 @@ def paired_flow_losses(prediction, target, pair, null_rate, *, primary_losses=No
 def log_pairs(trainer, count, cap, displacement):
     if hasattr(trainer, 'log_extra_metric'):
         config = trainer._anima_experiments.config
+        terminal = config['anima_cfg_penalty_mode'] == 'terminal_lowfreq'
         defer = getattr(trainer, 'defer_extra_metric', None)
         emit = defer if callable(defer) else lambda name, value: trainer.log_extra_metric(name, float(value))
         trainer.log_extra_metric('anima_cfg_pair_count', count)
         emit('anima_cfg_cap_loss', cap.detach())
         emit('anima_cfg_penalty_loss', cap.detach() * config['anima_cfg_penalty_weight'])
-        trainer.log_extra_metric('anima_cfg_rms_limit', config['anima_cfg_penalty_max_rms'])
+        if terminal:
+            trainer.log_extra_metric('anima_cfg_terminal_gap_cap', config['anima_cfg_penalty_gap_cap'])
+        else:
+            trainer.log_extra_metric('anima_cfg_rms_limit', config['anima_cfg_penalty_max_rms'])
         if count:
-            emit('anima_cfg_extra_rms_mean', displacement.detach().mean())
-            emit('anima_cfg_extra_rms_max', displacement.detach().max())
+            prefix = 'anima_cfg_terminal_gap' if terminal else 'anima_cfg_extra_rms'
+            emit(prefix + '_mean', displacement.detach().mean())
+            emit(prefix + '_max', displacement.detach().max())
 
 
-def paired_loss(trainer, prediction, target, pair, *, primary_losses=None, dropped=None):
+def paired_loss(trainer, prediction, target, pair, sigma=None, *, primary_losses=None, dropped=None):
     runtime = trainer._anima_experiments;config = runtime.config
     indices, conditional, unconditional = pair
     flow = paired_flow_losses(prediction, target, pair, runtime.null_rate,
                               primary_losses=primary_losses, dropped=dropped).mean()
-    cap, displacement = penalty(conditional, unconditional, probability=config['anima_cfg_pair_probability'],
-        full_batch=len(target), scale=config['anima_cfg_reference_scale'], step=config['anima_cfg_reference_step'],
-        maximum=config['anima_cfg_penalty_max_rms'])
+    if config['anima_cfg_penalty_mode'] == 'terminal_lowfreq':
+        if sigma is None:
+            raise ValueError('Anima terminal CFG penalty requires per-image sigma')
+        cap, displacement = terminal_penalty(conditional, unconditional, sigma[indices.to(sigma.device)],
+            probability=config['anima_cfg_pair_probability'], full_batch=len(target),
+            pool=config['anima_cfg_penalty_pool'], cap=config['anima_cfg_penalty_gap_cap'],
+            sigma_min=config['anima_cfg_penalty_sigma_min'])
+    else:
+        cap, displacement = penalty(conditional, unconditional, probability=config['anima_cfg_pair_probability'],
+            full_batch=len(target), scale=config['anima_cfg_reference_scale'], step=config['anima_cfg_reference_step'],
+            maximum=config['anima_cfg_penalty_max_rms'])
     log_pairs(trainer, len(indices), cap, displacement)
     return flow + config['anima_cfg_penalty_weight'] * cap
 
@@ -521,12 +593,21 @@ class PartitionPenalty:
         self.config = trainer._anima_experiments.config
         self.mean_square = pairing.context.new_zeros(len(pairing.indices), dtype=torch.float32)
         self.coverage = 0.
+        self.terminal = self.config['anima_cfg_penalty_mode'] == 'terminal_lowfreq'
+
+    def _square(self, conditional, unconditional):
+        if self.terminal:
+            # Pooled per region core; cells at core seams are pooled within each core.
+            pooled = terminal_gap(conditional, unconditional, self.pairing.sigma.to(conditional.device),
+                                  pool=self.config['anima_cfg_penalty_pool'])
+            return pooled.square().mean(1)
+        delta = conditional.float() - unconditional.float()
+        return delta.square().flatten(1).mean(1)
 
     @torch.no_grad()
     def observe(self, conditional, unconditional, fraction):
         if len(conditional):
-            delta = conditional.float() - unconditional.float()
-            self.mean_square.add_(fraction * delta.square().flatten(1).mean(1))
+            self.mean_square.add_(fraction * self._square(conditional, unconditional))
         self.coverage += fraction
 
     @torch.no_grad()
@@ -534,13 +615,19 @@ class PartitionPenalty:
         if not math.isclose(self.coverage, 1., rel_tol=0, abs_tol=1e-6):
             raise ValueError('Anima CFG penalty survey must cover each supervised core exactly once')
         rms = self.mean_square.sqrt()
-        multiplier = abs(self.config['anima_cfg_reference_step']) * (self.config['anima_cfg_reference_scale'] - 1)
-        displacement = multiplier * rms
-        alpha = multiplier / self.config['anima_cfg_penalty_max_rms']
+        if self.terminal:
+            displacement = rms
+            alpha = 1 / self.config['anima_cfg_penalty_gap_cap']
+            ramp = terminal_ramp(self.pairing.sigma.to(rms.device), self.config['anima_cfg_penalty_sigma_min'])
+        else:
+            multiplier = abs(self.config['anima_cfg_reference_step']) * (self.config['anima_cfg_reference_scale'] - 1)
+            displacement = multiplier * rms
+            alpha = multiplier / self.config['anima_cfg_penalty_max_rms']
+            ramp = torch.ones_like(rms)
         excess = (alpha * rms - 1).relu()
         divisor = self.config['anima_cfg_pair_probability'] * self.batch
-        self.cap = excess.square().sum() / divisor
-        self.coefficient = alpha * excess / rms.clamp_min(torch.finfo(torch.float32).tiny) / divisor
+        self.cap = (ramp * excess.square()).sum() / divisor
+        self.coefficient = ramp * alpha * excess / rms.clamp_min(torch.finfo(torch.float32).tiny) / divisor
         finite, active = torch.stack((torch.isfinite(self.mean_square).all() & torch.isfinite(self.cap)
                                      & torch.isfinite(self.coefficient).all(), (excess > 0).any())).tolist()
         if not finite:
@@ -549,8 +636,8 @@ class PartitionPenalty:
         log_pairs(self.trainer, len(rms), self.cap, displacement)
 
     def region_loss(self, conditional, unconditional, fraction):
-        delta = conditional.float() - unconditional.float()
-        local = delta.square().flatten(1).mean(1) if len(delta) else delta.flatten(1).sum(1)
+        local = (self._square(conditional, unconditional) if len(conditional)
+                 else (conditional.float() - unconditional.float()).flatten(1).sum(1))
         surrogate = fraction * (self.coefficient * local).sum()
         # Match the measured value and its full-canvas derivative, not tilewise RMS.
         return surrogate + (fraction * self.cap - surrogate.detach())

@@ -145,3 +145,50 @@ backendやrun185には適用していない。
   変化したのは差の大きさではなく、弱条件の外周が明るくなるという方向である。
 - σ∈[0.9,1]のnull枝の目標をcond予測（stop-grad）に替えると、外周指標の変化の標準偏差は59721→37548。
   この帯の勾配のばらつきは主に画像固有の信号であり、分散低減だけでは対策にならない（`rb_probe.py`）。
+
+## 実装（2026-11-13）: 修復ツールと学習中のterminal制約
+
+### 修復・監視ツール `tools/anima_terminal_repair.py`
+
+- `repair`: 上記m1と同じ出力基準の一回限りの較正。参照checkpointの出力はprocess内で計算して破棄し、
+  ファイルには保存しない。pooled middle regionのself_attn/MLPだけを更新し、新しいFP32 single fileへ書き出す。
+  入力checkpointとrun directoryは変更しない。preserve画像はrun configのdataset、または`--dataset-id`から取る。
+- `measure`: σ=1の弱条件（空文字列・品質タグ）の平均clean予測の外周/中央輝度と、
+  指定promptと空文字列の低周波差を出力する（768×1344、8 noise）。
+
+| checkpoint | 空文字列 外周/中央 | 品質タグ 外周/中央 | 暗い夜景promptとの差（pool 8） |
+|---|---|---|---:|
+| 242174 | 192 / 177 | 199 / 182 | 0.406 |
+| 281868 | 214 / 191 | 218 / 193 | 0.514 |
+| m1（修復後） | 193 / 178 | 196 / 180 | 0.408 |
+
+### 学習: `anima_cfg_penalty_mode=terminal_lowfreq`
+
+既存のCFG pair実験に追加したopt-inのモード。既定は従来の`displacement`。
+
+- 対はσ≥`anima_cfg_penalty_sigma_min`の画像からだけ選ぶ。
+- σ倍したclean予測の差（caption − 空文字列）を`anima_cfg_penalty_pool`でaverage poolし、
+  RMSが`anima_cfg_penalty_gap_cap`を超えた分を二乗hingeで罰する。
+- caption側はdetachし、空文字列側だけが勾配を受ける。重みはσ_minで0、σ=1で1の線形ランプ。
+- partition/stagewiseでは、既存の全画面survey＋勾配replayを同じ式で使う。poolは各coreの内側で行う。
+- 既存runのcontractは、新キーを既定値で補って照合する。`displacement`から`terminal_lowfreq`への切り替えだけを
+  resume時に許可し、それ以外の目的関数の変更は従来どおり拒否する。run185の保存済みcontractで確認した。
+- 既知の制約: activation admissionはσの決定前にpair行数を見積もるため、terminalモードでは行数を多めに見積もる。
+
+σ=1ちょうどでは、242174でも暗いpromptとの差が約0.41あり、既定の上限0.12を大きく超える。
+学習中の上限・重みの適切な値は未検証で、長期学習での効果も未確認である。
+
+### 比較レビュー
+
+| 機能 | 旧実装 | 新実装 | 状態 |
+|---|---|---|---|
+| displacement penalty（非partition） | `penalty()` | 同一の呼び出し（mode分岐の既定側） | 同等 |
+| displacement penalty（partition replay） | excess²/div、coefficient | ramp=1を掛けた同式 | 同等（数値同一） |
+| pair選択 | 全σでBernoulli(q) | displacementは同一、terminalはσ条件を追加 | 同等＋追加 |
+| `prepare_pairs`/`paired_loss`の呼び出し | sigma引数なし | sigmaは省略可能（terminalでは必須） | 後方互換 |
+| resume contract | 完全一致 or stagewise移行 | 新キーの既定補完＋terminal切替を追加 | 互換 |
+| metrics | extra_rms_* / rms_limit | displacementは同一、terminalは`anima_cfg_terminal_gap_*` | 同等＋追加 |
+
+検証: 関連backendテスト193件（新規`anima_terminal_cfg_test.py`の6件を含む）合格、変更Pythonのcompileと実import、
+OpenAPIのYAML読込、frontendのtype-check（0 diagnostics）・production build・contract test 154件が合格。
+実学習でのterminalモードの実行は行っていない。

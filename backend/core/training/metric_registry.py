@@ -109,6 +109,18 @@ EXTRA_METRIC_DEFS = {
         "label": "CFG displacement limit", "color": "#f87171", "dashed": True,
         "family": "bounded_diagnostic", "scale_group": "anima_cfg_displacement", "range": _AUTO_0, "sampling": "dense",
     },
+    "anima_cfg_terminal_gap_mean": {
+        "label": "Terminal low-frequency CFG gap (mean)", "color": "#22d3ee", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_cfg_terminal_gap_max": {
+        "label": "Terminal low-frequency CFG gap (max)", "color": "#67e8f9", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_cfg_terminal_gap_cap": {
+        "label": "Terminal low-frequency CFG gap cap", "color": "#f87171", "dashed": True,
+        "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "dense",
+    },
     "anima_cfg_pair_count": {
         "label": "CFG paired images", "color": "#fbbf24", "dashed": True, **_COUNT,
     },

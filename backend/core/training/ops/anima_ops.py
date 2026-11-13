@@ -594,7 +594,7 @@ def train_step(
     mse_loss = loss_per_sample.mean()
     if pair_result is not None:
         from core.training.anima_experiments import paired_loss
-        mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result,
+        mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result, timesteps,
                                primary_losses=loss_per_sample, dropped=cfg_drop_mask)
     if guidance_plan is not None:
         guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)

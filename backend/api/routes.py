@@ -16082,6 +16082,10 @@ class TrainingRunCreateRequest(BaseModel):
     anima_cfg_reference_scale: float = Field(default=TRAINING_DEFAULTS["anima_cfg_reference_scale"], gt=1, allow_inf_nan=False)
     anima_cfg_reference_step: float = Field(default=TRAINING_DEFAULTS["anima_cfg_reference_step"], gt=0, allow_inf_nan=False)
     anima_cfg_penalty_max_rms: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_max_rms"], gt=0, allow_inf_nan=False)
+    anima_cfg_penalty_mode: Literal["displacement", "terminal_lowfreq"] = TRAINING_DEFAULTS["anima_cfg_penalty_mode"]
+    anima_cfg_penalty_sigma_min: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_sigma_min"], ge=0, lt=1, allow_inf_nan=False)
+    anima_cfg_penalty_pool: int = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_pool"], ge=1)
+    anima_cfg_penalty_gap_cap: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_gap_cap"], gt=0, allow_inf_nan=False)
     anima_input_jitter_mode: Literal["off", "mismatch", "aligned"] = TRAINING_DEFAULTS["anima_input_jitter_mode"]
     anima_input_jitter_strength: float = Field(default=TRAINING_DEFAULTS["anima_input_jitter_strength"], ge=0, lt=1, allow_inf_nan=False)
 

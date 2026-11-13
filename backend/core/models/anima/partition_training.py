@@ -404,7 +404,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     shared_input = len(group_partition_inputs(plan.regions, share=can_share_partition_inputs(model, trainer.config))) == 1
     if paired:
         from core.training.anima_experiments import prepare_pairs, paired_forward, paired_flow_losses, paired_loss, PartitionPenalty
-        pairing = prepare_pairs(trainer, prompt_embeds, aux, cfg_drop_mask)
+        pairing = prepare_pairs(trainer, prompt_embeds, aux, cfg_drop_mask, sigma)
         cap = None if shared_input else PartitionPenalty(trainer, pairing, len(clean))
         penalty_weight = experiment.config['anima_cfg_penalty_weight']
         if not stagewise_enabled:
@@ -594,7 +594,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 del prediction, expected, per_item, combined, recon_items, region_loss, aux_loss
             if pairing is not None and shared_input:
                 # A shared input spans the entire canvas; differentiate its loss once.
-                group_loss = paired_loss(trainer, local_prediction, target, pair, dropped=pairing.dropped)
+                group_loss = paired_loss(trainer, local_prediction, target, pair, sigma, dropped=pairing.dropped)
                 totals[0] = group_loss.detach()
             scaled = group_loss * backward_scale
             retain = shared_graph and index + 1 < len(groups)

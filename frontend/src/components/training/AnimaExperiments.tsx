@@ -51,18 +51,37 @@ export default function AnimaExperiments({ params, defaults, available, onChange
       </div>
       <p className="text-xs text-gray-500">No extra model evaluations. FP32 CPU reference: 2 GiB for middle MLP,
         3.5 GiB for all. Transfer and projection cost remain. Adam moments are retained.</p>
-      {toggle("anima_cfg_penalty_enabled", "Pair caption and empty caption for CFG displacement penalty")}
+      {toggle("anima_cfg_penalty_enabled", "Pair caption and empty caption for CFG penalty")}
+      <label className="block text-xs text-gray-300">Penalty objective
+        <select value={String(value("anima_cfg_penalty_mode") ?? "")} disabled={!available || !defaults}
+          onChange={event => update("anima_cfg_penalty_mode", event.target.value)} className="block w-full bg-gray-800 p-1">
+          <option value="displacement">Extra Euler displacement, all timesteps</option>
+          <option value="terminal_lowfreq">Terminal low-frequency gap, empty caption only</option>
+        </select>
+      </label>
       <div className="grid grid-cols-2 gap-2">
         {numeric("anima_cfg_penalty_weight", "Penalty weight (0 keeps paired flow control)", 0)}
         {numeric("anima_cfg_pair_probability", "Random pair probability q", 0, 1)}
-        {numeric("anima_cfg_reference_scale", "Reference inference CFG", 1)}
-        {numeric("anima_cfg_reference_step", "Reference absolute Euler interval", 0)}
-        {numeric("anima_cfg_penalty_max_rms", "Reference additional displacement RMS", 0)}
+        {value("anima_cfg_penalty_mode") === "terminal_lowfreq" ? <>
+          {numeric("anima_cfg_penalty_sigma_min", "Minimum paired sigma (ramp start)", 0, 1)}
+          {numeric("anima_cfg_penalty_pool", "Gap pooling kernel (latent cells)", 1)}
+          {numeric("anima_cfg_penalty_gap_cap", "Pooled gap RMS cap", 0)}
+        </> : <>
+          {numeric("anima_cfg_reference_scale", "Reference inference CFG", 1)}
+          {numeric("anima_cfg_reference_step", "Reference absolute Euler interval", 0)}
+          {numeric("anima_cfg_penalty_max_rms", "Reference additional displacement RMS", 0)}
+        </>}
       </div>
-      <p className="text-xs text-gray-500">All timesteps; no sigma filtering. Expected DiT work is roughly 1+q,
-        before batching/swap effects. Both branches receive gradients. Frozen TE, full deterministic path and ordinary
-        delayed optimizer updates required; Block Swap/fused backward and auxiliary losses are unsupported.
-        Partition training is supported: full-canvas RMS uses an extra survey forward and region gradient replay.</p>
+      {value("anima_cfg_penalty_mode") === "terminal_lowfreq"
+        ? <p className="text-xs text-gray-500">Only images with sigma at or above the minimum are paired, so expected DiT work
+            is 1 + q times that sigma share. The caption branch is detached; only the empty-caption branch receives the
+            penalty, which ramps from 0 at the minimum sigma to 1 at sigma 1. A run resumed from the displacement objective
+            may switch to this objective. Same deterministic-path and optimizer requirements as below.</p>
+        : <p className="text-xs text-gray-500">All timesteps; no sigma filtering. Expected DiT work is roughly 1+q,
+            before batching/swap effects. Both branches receive gradients.</p>}
+      <p className="text-xs text-gray-500">Frozen TE, full deterministic path and ordinary delayed optimizer updates
+        required; Block Swap/fused backward and auxiliary losses are unsupported. Partition training is supported:
+        full-canvas RMS uses an extra survey forward and region gradient replay.</p>
       <label className="block text-xs text-gray-300">Input jitter comparison
         <select value={String(value("anima_input_jitter_mode") ?? "")} disabled={!defaults}
           onChange={event => update("anima_input_jitter_mode", event.target.value)} className="block w-full bg-gray-800 p-1">

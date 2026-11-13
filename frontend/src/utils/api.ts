@@ -7905,6 +7905,10 @@ export interface TrainingRunCreateRequest {
   anima_cfg_reference_scale?: number;
   anima_cfg_reference_step?: number;
   anima_cfg_penalty_max_rms?: number;
+  anima_cfg_penalty_mode?: "displacement" | "terminal_lowfreq";
+  anima_cfg_penalty_sigma_min?: number;
+  anima_cfg_penalty_pool?: number;
+  anima_cfg_penalty_gap_cap?: number;
   anima_input_jitter_mode?: "off" | "mismatch" | "aligned";
   anima_input_jitter_strength?: number;
   anima_attn_mlp_lr_factor?: number;

@@ -36,6 +36,8 @@ def validate(config, *, arch=None, full=None):
         ('anima_cfg_reference_scale', 1, math.inf, False, False),
         ('anima_cfg_reference_step', 0, math.inf, False, False),
         ('anima_cfg_penalty_max_rms', 0, math.inf, False, False),
+        ('anima_cfg_penalty_sigma_min', 0, 1, True, False),
+        ('anima_cfg_penalty_gap_cap', 0, math.inf, False, False),
         ('anima_input_jitter_strength', 0, 1, True, False),
     ):
         number = value[key]
@@ -45,6 +47,10 @@ def validate(config, *, arch=None, full=None):
             raise ValueError(f'{key} is outside its finite experimental range')
     if value['anima_mlp_constraint_scope'] not in ('middle', 'all'):
         raise ValueError('Anima MLP constraint scope must be middle or all')
+    if value['anima_cfg_penalty_mode'] not in ('displacement', 'terminal_lowfreq'):
+        raise ValueError('Anima CFG penalty mode must be displacement or terminal_lowfreq')
+    if type(value['anima_cfg_penalty_pool']) is not int or value['anima_cfg_penalty_pool'] < 1:
+        raise ValueError('anima_cfg_penalty_pool must be a positive integer')
     if value['anima_input_jitter_mode'] not in ('off', 'mismatch', 'aligned'):
         raise ValueError('Anima input jitter mode must be off, mismatch or aligned')
     if not active(value):

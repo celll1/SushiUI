@@ -193,3 +193,20 @@ backendやrun185には適用していない。
 検証: 関連backendテスト193件（新規`anima_terminal_cfg_test.py`の6件を含む）合格、変更Pythonのcompileと実import、
 OpenAPIのYAML読込、frontendのtype-check（0 diagnostics）・production build・contract test 154件が合格。
 実学習でのterminalモードの実行は行っていない。
+
+## run185への適用（2026-11-13）
+
+- 元の`..._step_281868.safetensors`は、オーナーが`backup/`へ複製した。複製と元ファイルのバイト一致を確認した。
+- `repair`を実行した（200step、run configのdatasetから48枚、追加の弱条件としてユーザーのnegative）。
+  検証セットでterminalのrevert率0.85、condのrevert率0.05。
+- run185はMLP制約（middle、半径0.005、基準242174）が有効である。修復後はmiddle MLP 32行列が境界の約2%外側にあったため、
+  再開後の最初の更新と同じ射影を事前に適用した。射影後の最大距離は0.005で、元の281868と同じ。
+- 射影後の版での確認：σ=1の空文字列の外周輝度は196（281868は214、242174は192）。
+  CFG5の枠スイープはユーザーpromptで0/8（281868は7/8）。夜景・白背景のpromptは281868とほぼ同じ構図。
+- この版でrun directoryの`..._step_281868.safetensors`を置き換えた。optimizerとstate.jsonは元のまま。
+- run configを`PATCH /training/runs/185/config`で更新した（DBとYAMLファイルの両方）。変更点は
+  `anima_cfg_penalty_mode: terminal_lowfreq`、`sigma_min 0.9`、`pool 8`、`gap_cap 0.12`の追加と、
+  `anima_cfg_penalty_weight`の0.001→0.1。`anima_cfg_pair_probability`は0.25のまま
+  （activation admissionがσの決定前にpair行数を見積もるため、qを上げると見積りが過大になる）。
+- 更新後のYAMLを検証し、保存済みcontractとの照合でresumeが許可されることを確認した。学習の再開はしていない。
+- 変更前のYAMLは`outputs/anima-border-frame-20261112/run185_config_before_terminal.yaml`に保存した。

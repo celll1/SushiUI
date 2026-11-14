@@ -210,3 +210,21 @@ OpenAPIのYAML読込、frontendのtype-check（0 diagnostics）・production bui
   （activation admissionがσの決定前にpair行数を見積もるため、qを上げると見積りが過大になる）。
 - 更新後のYAMLを検証し、保存済みcontractとの照合でresumeが許可されることを確認した。学習の再開はしていない。
 - 変更前のYAMLは`outputs/anima-border-frame-20261112/run185_config_before_terminal.yaml`に保存した。
+
+## 再発の確認と再修復（2026-11-14）
+
+run185を停止APIで停止し、停止時に保存されたstep 298148（修復から約1.6万step）を確認した。
+
+| checkpoint | 空文字列 外周/中央 | 暗い夜景promptとの差 | ユーザーprompt CFG5の枠 |
+|---|---|---:|---:|
+| 修復直後（281868） | 196 / 180 | 0.409 | 0/8 |
+| 298148 | 200 / 183 | 0.463 | 1/8（ほか2枚が全体に暗い） |
+| 298148 再修復後 | 193 / 178 | 0.412 | 0/8 |
+
+- 学習中のterminal低周波差は平均0.087〜0.096で、上限0.12を下回り、hingeはほとんど作用していなかった
+  （penalty lossは約0.001）。差は修復直後の約0.087から約0.093へ上がっており、ずれの方向は捉えていた。
+- 298148の元ファイルを`backup/`へ複製（バイト一致を確認）したうえで、同じ手順で修復し、MLP制約の射影を適用した。
+  検証セットでterminalのrevert率0.69、condのrevert率0.05。夜景・白背景のpromptは修復前とほぼ同じ構図。
+- 射影後の版でrun directoryの`..._step_298148.safetensors`を置き換えた。optimizerとstate.jsonは元のまま。
+- `anima_cfg_penalty_gap_cap`を0.12→0.087に変更した（PATCHでDBとYAMLファイルの両方）。保存済みcontractとの照合でresumeは許可される。
+- 学習の再開はオーナーが行う。

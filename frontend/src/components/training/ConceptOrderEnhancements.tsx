@@ -17,6 +17,14 @@ export function ConceptHistoryOptions({ config, onChange }: Props) {
         <option value="least_total">Fewest cumulative sample passes</option>
       </select>
     </label>
+    {config.exposure_priority !== "off" && <label className="block">Fewest-exposure share of focused batches (0–1)
+      <input type="number" min={0} max={1} step="any"
+        className="block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white"
+        value={config.exposure_priority_share ?? 1}
+        onChange={e => { const v = e.target.valueAsNumber; if (Number.isFinite(v) && v >= 0 && v <= 1) onChange({ exposure_priority_share: v }); }} />
+      <span className="text-xs text-gray-400">1 sorts all focused batches by exposure; lower values keep that share of slots
+        for the original plan order. A change on resume applies from the resume position onward.</span>
+    </label>}
     {config.exposure_priority !== "off" && <p className="text-yellow-300">
       Complete repeated-source batch components move together; background slots and sample/replay counts stay fixed.
       Focus and replay spacing may change. Per-image history starts when enabled; older history may be incomplete.

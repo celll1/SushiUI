@@ -7953,6 +7953,7 @@ export interface ConceptBatchOrderConfig {
   caption_match_mode: "word" | "script_aware";
   caption_auto_discover: boolean;
   exposure_priority: "off" | "least_total" | "least_mean";
+  exposure_priority_share?: number;
   batch_multiplier: number;
   batch_multiplier_mode: "fixed" | "uniform_int";
   batch_multiplier_min: number;

@@ -2676,6 +2676,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "caption_match_mode": "word",
         "caption_auto_discover": False,
         "exposure_priority": "off",
+        "exposure_priority_share": 1.0,
         "batch_multiplier": 1,
         "batch_multiplier_mode": "fixed",
         "batch_multiplier_min": 1,

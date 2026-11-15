@@ -7,6 +7,7 @@ from collections.abc import Sized
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
 import json
+import math
 import random
 import re
 from .concept_matching import normalize_name
@@ -74,6 +75,7 @@ class ConceptOrderConfig:
     caption_match_mode: str = TRAINING_DEFAULTS["concept_batch_order"]["caption_match_mode"]
     caption_auto_discover: bool = TRAINING_DEFAULTS["concept_batch_order"]["caption_auto_discover"]
     exposure_priority: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority"]
+    exposure_priority_share: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority_share"]
 
     @property
     def packed(self):
@@ -141,6 +143,10 @@ class ConceptOrderConfig:
             raise ValueError("Invalid concept_batch_order caption_match_mode")
         if data["exposure_priority"] not in ("off", "least_total", "least_mean"):
             raise ValueError("Invalid concept_batch_order exposure_priority")
+        share = data["exposure_priority_share"]
+        if (isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share)
+                or not 0 <= share <= 1):
+            raise ValueError("concept_batch_order.exposure_priority_share must be a number in [0, 1]")
         for key in ("match_natural_language", "caption_auto_discover"):
             if type(data[key]) is not bool:
                 raise ValueError(f"concept_batch_order.{key} must be a boolean")
@@ -169,11 +175,14 @@ class ConceptOrderConfig:
                    data["batch_multiplier_min"], data["batch_multiplier_max"],
                    data["tail_packing_mode"], data["tail_packing_window_batches"],
                    data["tail_packing_max_focus_boundaries"], data["tail_packing_resume_policy"],
-                   data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"])
+                   data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"],
+                   float(data["exposure_priority_share"]))
 
     def fingerprint(self) -> str:
         data = asdict(self)
         data.pop("tail_packing_resume_policy")
+        # Changes only the recorded epoch permutation, never the base plan.
+        data.pop("exposure_priority_share")
         if not self.match_natural_language or self.caption_match_mode == "word":
             data.pop("caption_match_mode")
         if not self.match_natural_language or not self.caption_auto_discover:

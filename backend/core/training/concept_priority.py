@@ -42,7 +42,14 @@ def _validate_permutation(plan, order, sources):
             previous[key] = index
 
 
-def _order(plan, tracker, config, sources):
+def _order(plan, tracker, config, sources, *, prefix=()):
+    """Permutation whose focus slots mix least-exposed and original-order components.
+
+    exposure_priority_share is the largest batch share the least-exposed queue may take;
+    1 sorts every component by exposure, 0 keeps the original order. Positions covered by
+    ``prefix`` (an already-trained permutation prefix) are kept; only the rest is ordered.
+    """
+    consumed = set(prefix)
     focus = [index for index, label in enumerate(plan.labels) if label is not None]
     parent = {index: index for index in focus}
 
@@ -67,7 +74,8 @@ def _order(plan, tracker, config, sources):
             last[key] = index
     components = defaultdict(list)
     for index in focus:
-        components[root(index)].append(index)
+        if index not in consumed:
+            components[root(index)].append(index)
 
     def score(indices):
         keys = {key for index in indices for key in sources[index]}
@@ -84,14 +92,32 @@ def _order(plan, tracker, config, sources):
         observed = Fraction(sum(tracker.item_counts[key] for key in keys), max(1, len(keys)))
         return concept, observed, indices[0]
 
-    ordered_focus = [index for component in sorted(components.values(), key=score) for index in component]
-    order = list(range(len(plan.batches)))
-    for slot, index in zip(focus, ordered_focus):
+    share = Fraction(config.exposure_priority_share).limit_denominator(10**6)
+    least = sorted(components.values(), key=score)
+    natural = sorted(components.values(), key=lambda component: component[0])
+    placed, ordered_focus = set(), []
+    least_batches = total_batches = i = j = 0
+    while len(placed) < len(least):
+        while i < len(least) and least[i][0] in placed:
+            i += 1
+        while j < len(natural) and natural[j][0] in placed:
+            j += 1
+        candidate = least[i] if i < len(least) else None
+        if candidate is not None and (j == len(natural) or least_batches + len(candidate)
+                                      <= share * (total_batches + len(candidate))):
+            least_batches += len(candidate)
+        else:
+            candidate = natural[j]
+        placed.add(candidate[0])
+        total_batches += len(candidate)
+        ordered_focus.extend(candidate)
+    order = list(prefix) + list(range(len(prefix), len(plan.batches)))
+    for slot, index in zip([slot for slot in focus if slot >= len(prefix)], ordered_focus):
         order[slot] = index
     return order
 
 
-def prioritize_plan(plan, tracker, config, epoch, *, saved=None):
+def prioritize_plan(plan, tracker, config, epoch, *, saved=None, resume_position=None):
     if config.exposure_priority == "off":
         return plan
     if plan.exposure_priority is not None:
@@ -99,9 +125,12 @@ def prioritize_plan(plan, tracker, config, epoch, *, saved=None):
     if tracker is None or tracker.item_history_start_step is None:
         raise ValueError("Concept exposure priority requires sample history tracking")
     sources = _sources(plan)
+    share = config.exposure_priority_share
     if saved is not None:
-        if (not isinstance(saved, dict) or set(saved) != {
-                "version", "epoch", "mode", "input_digest", "permutation", "item_history_start_step"}
+        if (not isinstance(saved, dict) or not {
+                "version", "epoch", "mode", "input_digest", "permutation", "item_history_start_step"} <= set(saved)
+                or not set(saved) <= {"version", "epoch", "mode", "input_digest", "permutation",
+                                      "item_history_start_step", "share", "rebases"}
                 or type(saved["version"]) is not int or saved["version"] != VERSION or type(saved["epoch"]) is not int
                 or saved["epoch"] != epoch or saved["mode"] != config.exposure_priority
                 or saved["input_digest"] != plan.digest
@@ -110,10 +139,18 @@ def prioritize_plan(plan, tracker, config, epoch, *, saved=None):
                 or not isinstance(saved["permutation"], list)):
             raise ValueError("Cannot resume concept exposure priority: epoch/source/history differs")
         decision = {**saved, "permutation": list(saved["permutation"])}
+        if saved.get("share", 1.0) != share:
+            # A changed share applies only from the resume cursor; trained positions keep their batches.
+            if (type(resume_position) is not int or not 0 <= resume_position <= len(plan.batches)
+                    or len(decision["permutation"]) != len(plan.batches)):
+                raise ValueError("Changing the concept exposure priority share requires the resume batch position")
+            prefix = decision["permutation"][:resume_position]
+            decision.update(permutation=_order(plan, tracker, config, sources, prefix=prefix), share=share,
+                            rebases=[*saved.get("rebases", []), [resume_position, share]])
     else:
         decision = dict(version=VERSION, epoch=epoch, mode=config.exposure_priority,
                         input_digest=plan.digest, permutation=_order(plan, tracker, config, sources),
-                        item_history_start_step=tracker.item_history_start_step)
+                        item_history_start_step=tracker.item_history_start_step, share=share)
     order = decision["permutation"]
     _validate_permutation(plan, order, sources)
     batches = [plan.batches[index] for index in order]

@@ -233,3 +233,49 @@ def test_removed_concepts_keep_history_with_zero_current_targets(tmp_path):
     tracker.set_epoch({"alice": 5, "carol": 1}, {"alice": "alice", "carol": "carol"})
     assert tracker.state()["target_items"] == {"alice": 5, "bob": 0, "carol": 1}
     assert tracker.counts["bob"] == 20
+
+
+def focus_labels(plan):
+    return [label for label in plan.labels if label is not None]
+
+
+def test_share_mixes_least_exposed_and_original_order(tmp_path):
+    plan = build_concept_batch_plan(items(), 1, config(), 0, 185)
+    natural = list(dict.fromkeys(focus_labels(plan)))
+    tracker = ConceptExposure(tmp_path, "concept", track_items=True)
+    tracker.counts.update({natural[0]: 1000, natural[1]: 100, natural[2]: 0})
+    least = prioritize_plan(plan, tracker, config(), 0)
+    assert prioritize_plan(plan, tracker, config(exposure_priority_share=1.0), 0).batches == least.batches
+    original = prioritize_plan(plan, tracker, config(exposure_priority_share=0.0), 0)
+    assert focus_labels(original) == focus_labels(plan)
+    mixed = prioritize_plan(plan, tracker, config(exposure_priority_share=0.5), 0)
+    assert population(mixed) == population(plan) and source_order(mixed) == source_order(plan)
+
+    def rank(ordered, name):
+        labels = focus_labels(ordered)
+        return sum(index for index, label in enumerate(labels) if label == name) / labels.count(name)
+    assert rank(least, natural[2]) < rank(mixed, natural[2]) < rank(original, natural[2])
+    assert mixed.exposure_priority["share"] == 0.5
+
+
+def test_changed_share_reorders_only_the_untrained_suffix(tmp_path):
+    plan = build_concept_batch_plan(items(), 1, config(), 0, 185)
+    tracker = ConceptExposure(tmp_path, "concept", track_items=True)
+    tracker.counts.update(alice=1000, bob=100, carol=0)
+    first = prioritize_plan(plan, tracker, config(), 0)
+    saved = deepcopy(first.exposure_priority)
+    saved.pop("share")  # decisions written before the option existed
+    with pytest.raises(ValueError, match="resume batch position"):
+        prioritize_plan(plan, tracker, config(exposure_priority_share=0.0), 0, saved=saved)
+    cursor = 10
+    resumed = prioritize_plan(plan, tracker, config(exposure_priority_share=0.0), 0, saved=saved, resume_position=cursor)
+    assert resumed.batches[:cursor] == first.batches[:cursor]
+    assert resumed.exposure_priority["rebases"] == [[cursor, 0.0]] and resumed.exposure_priority["share"] == 0.0
+    assert population(resumed) == population(plan) and source_order(resumed) == source_order(plan)
+    for rank, label in enumerate(plan.labels):
+        if label is None:
+            assert resumed.batches[rank] is plan.batches[rank]
+    again = prioritize_plan(plan, tracker, config(exposure_priority_share=0.0), 0,
+                            saved=deepcopy(resumed.exposure_priority), resume_position=15)
+    assert again.batches == resumed.batches
+    assert prioritize_plan(plan, tracker, config(), 0, saved=saved).batches == first.batches

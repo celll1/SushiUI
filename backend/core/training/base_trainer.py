@@ -19120,11 +19120,14 @@ class BaseTrainer(ABC):
                         raise ValueError("Cannot resume concept exposure priority without its epoch decision")
                     _priority_started = time.perf_counter()
                     with startup_stage("concept_exposure_priority"):
-                        concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved)
+                        concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved,
+                                                       resume_position=resume_batch_idx if _priority_saved is not None else None)
                     batches = concept_plan.batches
                     if concept_config.exposure_priority != "off":
                         _priority_order = concept_plan.exposure_priority["permutation"]
                         print(f"{self.log_prefix} [ConceptPriority] mode={concept_config.exposure_priority} "
+                              f"share={concept_config.exposure_priority_share} "
+                              f"rebases={concept_plan.exposure_priority.get('rebases', [])} "
                               f"batches={len(batches)} moved={sum(i != j for i, j in enumerate(_priority_order))} "
                               f"wall_s={time.perf_counter() - _priority_started:.6f} "
                               f"history_start={self._concept_exposure.item_history_start_step} "

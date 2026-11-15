@@ -15663,6 +15663,7 @@ class ConceptBatchOrderRequest(BaseModel):
     caption_match_mode: Literal["word", "script_aware"] = _CONCEPT_DEFAULTS["caption_match_mode"]
     caption_auto_discover: bool = _CONCEPT_DEFAULTS["caption_auto_discover"]
     exposure_priority: Literal["off", "least_total", "least_mean"] = _CONCEPT_DEFAULTS["exposure_priority"]
+    exposure_priority_share: float = Field(default=_CONCEPT_DEFAULTS["exposure_priority_share"], ge=0, le=1, allow_inf_nan=False)
     batch_multiplier: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier"], ge=1, le=64, strict=True)
     batch_multiplier_mode: Literal["fixed", "uniform_int"] = _CONCEPT_DEFAULTS["batch_multiplier_mode"]
     batch_multiplier_min: int = Field(default=_CONCEPT_DEFAULTS["batch_multiplier_min"], ge=1, le=64, strict=True)

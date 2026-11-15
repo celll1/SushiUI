@@ -37615,6 +37615,13 @@ components:
           default: 'off'
           example: least_mean
           description: Reorder complete focused batch components by cumulative concept sample passes, optionally divided by current eligible image count, then observed per-image passes. Background slots and source occurrence order stay fixed; no exposures are added. Stores a checkpoint-bound epoch permutation. Legacy per-image history is partial. Remaining-dataset ledger rebasing and mid-epoch packing migration are refused with this option; existing/strict continuation and fresh-epoch dataset changes remain available.
+        exposure_priority_share:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 1.0
+          example: 0.5
+          description: 'Largest batch share of focused slots filled from the fewest-exposure order; the remaining slots follow the original plan order, skipping components already placed. 1 sorts every component by exposure, 0 keeps the original order. Excluded from the plan fingerprint. Changing it on resume keeps the trained prefix of the saved epoch permutation and reorders only the remaining focused batches from the resume position; the change is recorded under rebases.'
         batch_multiplier:
           type: integer
           minimum: 1

@@ -263,3 +263,17 @@ p90はσ0.90で0.085、0.95で0.125、0.98で0.154、1.00で0.333。
 PATCHで設定した（DBとYAMLファイルの両方）。重み0.1とq 0.25は変更していない。
 315173の保存済みcontractとの照合でresumeは許可される。重みファイルは変更していない。
 変更前のYAMLは`outputs/anima-border-frame-20261112/run185_config_before_huber.yaml`。
+
+### 315173の修復とbackupの整理（2026-11-15）
+
+- 315173を同じ手順で修復し、MLP制約の射影を適用した。検証セットでterminalのrevert率0.84、condのrevert率0.10。
+  σ=1の空文字列の外周輝度は152→191、暗いpromptとの差は0.379→0.404。CFG5の枠スイープはユーザーpromptで1/8→0/8、
+  夜景・白背景は元とほぼ同じ構図。
+- この版をrun directoryの`..._step_315173.safetensors`へコピーした（`backup/`にも残す）。optimizerとstate.jsonは元のまま。
+- HFリポジトリの整理: `backup/`はσ=1 priorが健全またはterminal修復済み、`backup_needfix/`は修復が必要な版。
+  - `backup/`: 218514、242174（optimizer・state付き）、`..._281868_terminal_repaired.safetensors`（サーバー側でリネーム）。
+  - `backup_needfix/`: 281868（optimizer・state付き）、289001（optimizer・state付き。空文字列 外周199、差0.45で要修復と判定）、
+    298148、315173。
+  - 全ファイルでローカルとリモートのSHA256・サイズの一致を確認した後、ローカルの修復前の版を削除した。
+- ローカルの`backup/`に残した版: 218514、242174（optimizer・state付き）、281868・298148・315173の修復版
+  （射影前、`_terminal_repaired`）と315173の射影後の版。

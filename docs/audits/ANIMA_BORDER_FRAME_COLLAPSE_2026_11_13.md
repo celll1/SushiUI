@@ -254,3 +254,12 @@ resume 42・43（`gap_cap` 0.12 / 0.087、二乗hinge）で、grad normの中央
 - `anima_cfg_penalty_gap_cap_terminal`: σ=1での上限。`gap_cap`（σ_minでの上限）から線形に補間する。0なら従来どおり一定。
 - partitionのreplayは、行ごとの上限と傾きで同じ式を使う。全画面との値・勾配の一致をテストで確認した。
 - 新キーは既存contractの既定値補完の対象にした。
+
+### run185への設定（2026-11-15）
+
+健全な状態（298148の再修復版）で、学習captionと空文字列の差（σ倍、8×8 pool、32枚）を測った。
+p90はσ0.90で0.085、0.95で0.125、0.98で0.154、1.00で0.333。
+これに合わせて、`gap_cap` 0.087→0.085、`gap_cap_terminal` 0.333、`hinge: huber`、`huber_delta: 1.0`を
+PATCHで設定した（DBとYAMLファイルの両方）。重み0.1とq 0.25は変更していない。
+315173の保存済みcontractとの照合でresumeは許可される。重みファイルは変更していない。
+変更前のYAMLは`outputs/anima-border-frame-20261112/run185_config_before_huber.yaml`。

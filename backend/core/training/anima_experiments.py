@@ -76,15 +76,33 @@ def terminal_ramp(sigma, sigma_min):
     return ((sigma.float() - sigma_min) / (1 - sigma_min)).clamp(0, 1)
 
 
-def terminal_penalty(conditional, unconditional, sigma, *, probability, full_batch, pool, cap, sigma_min):
+def terminal_cap(sigma, config):
+    """Gap cap interpolated from gap_cap at sigma_min to gap_cap_terminal at sigma 1 (0 keeps it constant)."""
+    low = config['anima_cfg_penalty_gap_cap']
+    high = config['anima_cfg_penalty_gap_cap_terminal'] or low
+    return low + (high - low) * terminal_ramp(sigma, config['anima_cfg_penalty_sigma_min'])
+
+
+def hinge(excess, config):
+    """Squared hinge; the huber shape continues linearly beyond delta with a matching value and slope."""
+    if config['anima_cfg_penalty_hinge'] == 'squared':
+        return excess.square(), 2 * excess
+    delta = config['anima_cfg_penalty_huber_delta']
+    linear = excess > delta
+    value = torch.where(linear, delta * (2 * excess - delta), excess.square())
+    return value, torch.where(linear, torch.full_like(excess, 2 * delta), 2 * excess)
+
+
+def terminal_penalty(conditional, unconditional, sigma, *, probability, full_batch, config):
     if full_batch <= 0 or not 0 < probability <= 1:
         raise ValueError('Invalid Anima CFG pair inclusion probability')
-    pooled = terminal_gap(conditional, unconditional, sigma, pool=pool)
+    pooled = terminal_gap(conditional, unconditional, sigma, pool=config['anima_cfg_penalty_pool'])
     # vector_norm keeps a finite zero subgradient where the gap vanishes.
     rms = (torch.linalg.vector_norm(pooled, dim=1) / math.sqrt(pooled.shape[1])
            if len(pooled) else pooled.sum(1))
-    excess = (rms / cap - 1).relu()
-    loss = (terminal_ramp(sigma, sigma_min) * excess.square()).sum() / (probability * full_batch)
+    excess = (rms / terminal_cap(sigma, config).to(rms.device) - 1).relu()
+    value, _ = hinge(excess, config)
+    loss = (terminal_ramp(sigma, config['anima_cfg_penalty_sigma_min']).to(rms.device) * value).sum() / (probability * full_batch)
     return loss, rms
 
 
@@ -349,7 +367,9 @@ class Experiments:
 
 
 TERMINAL_CFG_KEYS = ('anima_cfg_penalty_mode', 'anima_cfg_penalty_sigma_min',
-                     'anima_cfg_penalty_pool', 'anima_cfg_penalty_gap_cap')
+                     'anima_cfg_penalty_pool', 'anima_cfg_penalty_gap_cap',
+                     'anima_cfg_penalty_gap_cap_terminal', 'anima_cfg_penalty_hinge',
+                     'anima_cfg_penalty_huber_delta')
 CFG_OBJECTIVE_PREFIXES = ('anima_cfg_penalty_', 'anima_cfg_pair_', 'anima_cfg_reference_')
 
 
@@ -574,9 +594,7 @@ def paired_loss(trainer, prediction, target, pair, sigma=None, *, primary_losses
         if sigma is None:
             raise ValueError('Anima terminal CFG penalty requires per-image sigma')
         cap, displacement = terminal_penalty(conditional, unconditional, sigma[indices.to(sigma.device)],
-            probability=config['anima_cfg_pair_probability'], full_batch=len(target),
-            pool=config['anima_cfg_penalty_pool'], cap=config['anima_cfg_penalty_gap_cap'],
-            sigma_min=config['anima_cfg_penalty_sigma_min'])
+            probability=config['anima_cfg_pair_probability'], full_batch=len(target), config=config)
     else:
         cap, displacement = penalty(conditional, unconditional, probability=config['anima_cfg_pair_probability'],
             full_batch=len(target), scale=config['anima_cfg_reference_scale'], step=config['anima_cfg_reference_step'],
@@ -615,18 +633,21 @@ class PartitionPenalty:
             raise ValueError('Anima CFG penalty survey must cover each supervised core exactly once')
         rms = self.mean_square.sqrt()
         if self.terminal:
+            sigma = self.pairing.sigma.to(rms.device)
             displacement = rms
-            alpha = 1 / self.config['anima_cfg_penalty_gap_cap']
-            ramp = terminal_ramp(self.pairing.sigma.to(rms.device), self.config['anima_cfg_penalty_sigma_min'])
+            alpha = 1 / terminal_cap(sigma, self.config)
+            ramp = terminal_ramp(sigma, self.config['anima_cfg_penalty_sigma_min'])
         else:
             multiplier = abs(self.config['anima_cfg_reference_step']) * (self.config['anima_cfg_reference_scale'] - 1)
             displacement = multiplier * rms
             alpha = multiplier / self.config['anima_cfg_penalty_max_rms']
             ramp = torch.ones_like(rms)
         excess = (alpha * rms - 1).relu()
+        value, slope = hinge(excess, self.config) if self.terminal else (excess.square(), 2 * excess)
         divisor = self.config['anima_cfg_pair_probability'] * self.batch
-        self.cap = (ramp * excess.square()).sum() / divisor
-        self.coefficient = ramp * alpha * excess / rms.clamp_min(torch.finfo(torch.float32).tiny) / divisor
+        self.cap = (ramp * value).sum() / divisor
+        # d value / d mean_square = slope * alpha / (2 rms)
+        self.coefficient = ramp * slope * alpha / (2 * rms.clamp_min(torch.finfo(torch.float32).tiny)) / divisor
         finite, active = torch.stack((torch.isfinite(self.mean_square).all() & torch.isfinite(self.cap)
                                      & torch.isfinite(self.coefficient).all(), (excess > 0).any())).tolist()
         if not finite:

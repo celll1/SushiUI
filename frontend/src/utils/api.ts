@@ -7909,6 +7909,9 @@ export interface TrainingRunCreateRequest {
   anima_cfg_penalty_sigma_min?: number;
   anima_cfg_penalty_pool?: number;
   anima_cfg_penalty_gap_cap?: number;
+  anima_cfg_penalty_gap_cap_terminal?: number;
+  anima_cfg_penalty_hinge?: "squared" | "huber";
+  anima_cfg_penalty_huber_delta?: number;
   anima_input_jitter_mode?: "off" | "mismatch" | "aligned";
   anima_input_jitter_strength?: number;
   anima_attn_mlp_lr_factor?: number;

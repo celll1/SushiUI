@@ -38,6 +38,8 @@ def validate(config, *, arch=None, full=None):
         ('anima_cfg_penalty_max_rms', 0, math.inf, False, False),
         ('anima_cfg_penalty_sigma_min', 0, 1, True, False),
         ('anima_cfg_penalty_gap_cap', 0, math.inf, False, False),
+        ('anima_cfg_penalty_gap_cap_terminal', 0, math.inf, True, False),
+        ('anima_cfg_penalty_huber_delta', 0, math.inf, False, False),
         ('anima_input_jitter_strength', 0, 1, True, False),
     ):
         number = value[key]
@@ -49,6 +51,8 @@ def validate(config, *, arch=None, full=None):
         raise ValueError('Anima MLP constraint scope must be middle or all')
     if value['anima_cfg_penalty_mode'] not in ('displacement', 'terminal_lowfreq'):
         raise ValueError('Anima CFG penalty mode must be displacement or terminal_lowfreq')
+    if value['anima_cfg_penalty_hinge'] not in ('squared', 'huber'):
+        raise ValueError('Anima CFG penalty hinge must be squared or huber')
     if type(value['anima_cfg_penalty_pool']) is not int or value['anima_cfg_penalty_pool'] < 1:
         raise ValueError('anima_cfg_penalty_pool must be a positive integer')
     if value['anima_input_jitter_mode'] not in ('off', 'mismatch', 'aligned'):

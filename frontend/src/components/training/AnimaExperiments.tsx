@@ -65,7 +65,16 @@ export default function AnimaExperiments({ params, defaults, available, onChange
         {value("anima_cfg_penalty_mode") === "terminal_lowfreq" ? <>
           {numeric("anima_cfg_penalty_sigma_min", "Minimum paired sigma (ramp start)", 0, 1)}
           {numeric("anima_cfg_penalty_pool", "Gap pooling kernel (latent cells)", 1)}
-          {numeric("anima_cfg_penalty_gap_cap", "Pooled gap RMS cap", 0)}
+          {numeric("anima_cfg_penalty_gap_cap", "Pooled gap RMS cap at the minimum sigma", 0)}
+          {numeric("anima_cfg_penalty_gap_cap_terminal", "Gap cap at sigma 1 (0 keeps it constant)", 0)}
+          <label className="text-xs text-gray-300">Hinge shape
+            <select value={String(value("anima_cfg_penalty_hinge") ?? "")} disabled={!available || !defaults}
+              onChange={event => update("anima_cfg_penalty_hinge", event.target.value)} className="block w-full bg-gray-800 p-1">
+              <option value="squared">Squared excess</option>
+              <option value="huber">Huber (linear beyond delta)</option>
+            </select>
+          </label>
+          {value("anima_cfg_penalty_hinge") === "huber" && numeric("anima_cfg_penalty_huber_delta", "Huber delta (relative excess)", 0)}
         </> : <>
           {numeric("anima_cfg_reference_scale", "Reference inference CFG", 1)}
           {numeric("anima_cfg_reference_step", "Reference absolute Euler interval", 0)}

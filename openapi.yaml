@@ -40753,8 +40753,27 @@ components:
           minimum: 0
           exclusiveMinimum: true
           default: 0.12
-          description: terminal_lowfreq only. Pooled gap RMS above which the hinge applies. Model-dependent comparison value, not a validated recommendation.
+          description: terminal_lowfreq only. Pooled gap RMS above which the hinge applies at sigma_min. Model-dependent comparison value, not a validated recommendation.
           example: 0.12
+        anima_cfg_penalty_gap_cap_terminal:
+          type: number
+          minimum: 0
+          default: 0
+          description: terminal_lowfreq only. Gap cap at sigma 1; the cap is interpolated linearly from anima_cfg_penalty_gap_cap at sigma_min. 0 keeps the cap constant.
+          example: 0.45
+        anima_cfg_penalty_hinge:
+          type: string
+          enum: [squared, huber]
+          default: squared
+          description: 'terminal_lowfreq only. Penalty on the relative excess e = gap/cap - 1 (e >= 0). squared: e^2. huber: e^2 up to anima_cfg_penalty_huber_delta, then delta*(2e - delta), which keeps value and slope continuous and bounds the slope.'
+          example: huber
+        anima_cfg_penalty_huber_delta:
+          type: number
+          minimum: 0
+          exclusiveMinimum: true
+          default: 1.0
+          description: terminal_lowfreq with huber only. Relative excess at which the penalty turns linear.
+          example: 1.0
         anima_input_jitter_mode:
           type: string
           enum: [off, mismatch, aligned]

@@ -16112,6 +16112,10 @@ class TrainingRunCreateRequest(BaseModel):
     anima_cfg_penalty_huber_delta: float = Field(default=TRAINING_DEFAULTS["anima_cfg_penalty_huber_delta"], gt=0, allow_inf_nan=False)
     anima_input_jitter_mode: Literal["off", "mismatch", "aligned"] = TRAINING_DEFAULTS["anima_input_jitter_mode"]
     anima_input_jitter_strength: float = Field(default=TRAINING_DEFAULTS["anima_input_jitter_strength"], ge=0, lt=1, allow_inf_nan=False)
+    anima_terminal_mean_enabled: bool = TRAINING_DEFAULTS["anima_terminal_mean_enabled"]
+    anima_terminal_mean_sigma_min: float = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_sigma_min"], ge=0, lt=1, allow_inf_nan=False)
+    anima_terminal_mean_horizon: float = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_horizon"], ge=1, allow_inf_nan=False)
+    anima_terminal_mean_grid: int = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_grid"], ge=1)
 
     @model_validator(mode="after")
     def _validate_anima_experiments(self):

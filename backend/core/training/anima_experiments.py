@@ -106,6 +106,86 @@ def terminal_penalty(conditional, unconditional, sigma, *, probability, full_bat
     return loss, rms
 
 
+class TerminalMean:
+    """Residual shared by all terminal-band rows, removed from their targets.
+
+    A fine-tuning set cannot estimate the caption-independent part of E[x0 | caption] at sigma 1,
+    so it is held at the starting model's value; caption-specific differences are still learned.
+    One grid serves every bucket because per-bucket estimates would see too few terminal rows.
+    """
+
+    def __init__(self, config):
+        self.sigma_min = config['anima_terminal_mean_sigma_min']
+        self.grid = config['anima_terminal_mean_grid']
+        self.horizon = float(config['anima_terminal_mean_horizon'])
+        self.total = None
+        self.weight = 0.
+        self.rows = 0
+
+    def ramp(self, sigma):
+        return terminal_ramp(sigma, self.sigma_min)
+
+    def shift(self, target, sigma):
+        """Steady state subtracts ramp * mean; the fill ratio weight/horizon starts the correction at 0."""
+        ramp = self.ramp(sigma).to(target.device)
+        if self.total is None or not bool((ramp > 0).any()):
+            return target
+        if self.total.shape[0] != target.shape[1]:
+            raise ValueError('Anima terminal mean channels disagree with the training target')
+        correction = torch.nn.functional.interpolate((self.total / self.horizon).to(target.device)[None],
+            size=target.shape[-2:], mode='bilinear', align_corners=False)
+        return target.float() - ramp.reshape(-1, 1, 1, 1) * correction
+
+    @torch.no_grad()
+    def observe(self, residual, sigma, trainer=None):
+        ramp = self.ramp(sigma).to(residual.device)
+        rows = (ramp > 0).nonzero(as_tuple=True)[0]
+        if not len(rows):
+            return
+        pooled = torch.nn.functional.adaptive_avg_pool2d(residual[rows].float(), self.grid)
+        if not torch.isfinite(pooled).all():
+            raise FloatingPointError('Non-finite Anima terminal residual')
+        if self.total is None:
+            self.total = torch.zeros_like(pooled[0])
+        elif self.total.shape != pooled.shape[1:]:
+            raise ValueError('Anima terminal mean geometry disagrees with the training target')
+        forget = 1 - 1 / self.horizon
+        for weight, value in zip(ramp[rows].tolist(), pooled):
+            keep = forget ** (weight * weight)
+            self.total.mul_(keep).add_(value.to(self.total.device), alpha=weight)
+            self.weight = keep * self.weight + weight * weight
+            self.rows += 1
+        if trainer is not None and hasattr(trainer, 'log_extra_metric'):
+            mean = self.total / max(self.weight, torch.finfo(torch.float32).tiny)
+            trainer.log_extra_metric('anima_terminal_mean_rms', float(mean.square().mean().sqrt()))
+            trainer.log_extra_metric('anima_terminal_mean_fill', self.weight / self.horizon)
+
+    def state(self):
+        return {'grid': self.grid, 'horizon': self.horizon, 'weight': self.weight, 'rows': self.rows,
+                'channels': None if self.total is None else int(self.total.shape[0]),
+                'total': None if self.total is None else self.total.flatten().cpu().tolist()}
+
+    def restore(self, state):
+        if state is None:
+            print('[Anima experiments] Terminal mean starts empty')
+            return
+        if state.get('grid') != self.grid or state.get('total') is None:
+            print('[Anima experiments] Terminal mean grid changed or empty; starting empty')
+            return
+        total = torch.tensor(state['total'], dtype=torch.float32).reshape(state['channels'], self.grid, self.grid)
+        weight = float(state['weight'])
+        if not torch.isfinite(total).all() or not math.isfinite(weight) or weight < 0:
+            raise ValueError('Invalid saved Anima terminal mean')
+        # The sums scale with the horizon; rescaling keeps the estimated mean on a horizon change.
+        scale = self.horizon / float(state['horizon'])
+        self.total, self.weight, self.rows = total * scale, weight * scale, int(state['rows'])
+
+
+def terminal_mean(trainer):
+    runtime = getattr(trainer, '_anima_experiments', None)
+    return None if runtime is None else getattr(runtime, 'terminal_mean', None)
+
+
 def jitter_inputs(clean, noise, timesteps, *, mode, strength, draws=None):
     if mode == 'off' or strength == 0:
         view = timesteps.reshape(-1, *([1] * (clean.ndim - 1))).to(clean.dtype)
@@ -144,6 +224,11 @@ class Experiments:
         self.null_rate = (float(trainer.cfg_null_drop_rate() or 0)
                           if self.config['anima_cfg_penalty_enabled'] else None)
         self.partition_contract = None
+        self.terminal_mean = None
+        if self.config['anima_terminal_mean_enabled']:
+            if torch.distributed.is_initialized() and torch.distributed.get_world_size() > 1:
+                raise ValueError('Anima terminal mean removal supports a single training process')
+            self.terminal_mean = TerminalMean(self.config)
         if self.config['anima_cfg_penalty_enabled']:
             from core.models.anima.partition_training import _tile_budgets, config_value, full_frame_mix_options
             if config_value(trainer.config, 'training_enabled'):
@@ -341,8 +426,11 @@ class Experiments:
         return result
 
     def state(self):
-        return {'contract': self.contract(), 'counters': dict(self.counters),
-                'projection_counts': dict(self.projections)}
+        result = {'contract': self.contract(), 'counters': dict(self.counters),
+                  'projection_counts': dict(self.projections)}
+        if getattr(self, 'terminal_mean', None) is not None:
+            result['terminal_mean'] = self.terminal_mean.state()
+        return result
 
     def restore(self, state, source_checkpoint=None):
         if state is None:
@@ -359,6 +447,8 @@ class Experiments:
             raise ValueError('Invalid Anima experimental RNG counters')
         self.counters = dict(counters)
         self.projections = dict(state.get('projection_counts', {}))
+        if getattr(self, 'terminal_mean', None) is not None:
+            self.terminal_mean.restore(state.get('terminal_mean'))
         self.started = True
 
     def ensure_started(self, trainer):
@@ -371,12 +461,17 @@ TERMINAL_CFG_KEYS = ('anima_cfg_penalty_mode', 'anima_cfg_penalty_sigma_min',
                      'anima_cfg_penalty_gap_cap_terminal', 'anima_cfg_penalty_hinge',
                      'anima_cfg_penalty_huber_delta')
 CFG_OBJECTIVE_PREFIXES = ('anima_cfg_penalty_', 'anima_cfg_pair_', 'anima_cfg_reference_')
+TERMINAL_MEAN_PREFIX = 'anima_terminal_mean_'
 
 
 def _compatible_contract(saved, current):
     if not isinstance(saved, dict) or not isinstance(saved.get('settings'), dict):
         return False
     from api.param_defaults import TRAINING_DEFAULTS
+    # Terminal mean removal may be enabled, retuned or disabled on resume; it carries its own state.
+    without_mean = lambda contract: dict(contract, settings={
+        key: value for key, value in contract['settings'].items() if not key.startswith(TERMINAL_MEAN_PREFIX)})
+    saved, current = without_mean(saved), without_mean(current)
     # Contracts saved before the terminal mode existed carry the displacement defaults implicitly.
     settings = dict(saved['settings'])
     for key in TERMINAL_CFG_KEYS:

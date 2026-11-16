@@ -40813,6 +40813,31 @@ components:
           exclusiveMaximum: true
           default: 0
           description: Input jitter amplitude a. Zero preserves ordinary numerics and consumes no jitter RNG. Experimental comparison value.
+        anima_terminal_mean_enabled:
+          type: boolean
+          default: false
+          description: 'Remove the residual shared by all rows at sigma >= anima_terminal_mean_sigma_min from every row target (cond and empty caption). The shared residual is an exponentially forgotten weighted mean of the residual on a grid common to all buckets. The caption-independent terminal output then stays at the starting model value; caption-specific differences are still trained. Opt-in; may be enabled, retuned or disabled on resume. Requires velocity MSE without reconstruction, crop-decode or guidance-target losses and a single training process.'
+          example: false
+        anima_terminal_mean_sigma_min:
+          type: number
+          minimum: 0
+          maximum: 1
+          exclusiveMaximum: true
+          default: 0.95
+          description: Sigma where the removal starts; its weight rises linearly to 1 at sigma 1.
+          example: 0.95
+        anima_terminal_mean_horizon:
+          type: number
+          minimum: 1
+          default: 256
+          description: Forgetting horizon in terminal rows (weighted by the squared ramp). The correction scales with the filled fraction, so it starts at 0 after enabling.
+          example: 256
+        anima_terminal_mean_grid:
+          type: integer
+          minimum: 1
+          default: 16
+          description: Side length of the shared grid. Residuals are area-averaged onto it and bilinearly resized back to each target. Changing it on resume restarts the estimate.
+          example: 16
         anima_attn_mlp_lr_factor:
           type: number
           minimum: 0

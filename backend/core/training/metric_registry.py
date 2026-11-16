@@ -117,6 +117,13 @@ EXTRA_METRIC_DEFS = {
         "label": "Terminal low-frequency CFG gap (max)", "color": "#67e8f9", "dashed": False,
         "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "event",
     },
+    "anima_terminal_mean_rms": {
+        "label": "Shared terminal residual RMS", "color": "#a78bfa", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_terminal_mean", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_terminal_mean_fill": {
+        "label": "Shared terminal residual fill", "color": "#c4b5fd", "dashed": True, **_UNIT_DIAG, "sampling": "event",
+    },
     "anima_cfg_terminal_gap_cap": {
         "label": "Terminal low-frequency CFG gap cap", "color": "#f87171", "dashed": True,
         "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "dense",

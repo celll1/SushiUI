@@ -6,7 +6,7 @@ from api.param_defaults import TRAINING_DEFAULTS
 
 KEYS = tuple(key for key in TRAINING_DEFAULTS if key.startswith((
     'anima_experiment_', 'anima_mlp_constraint_', 'anima_cfg_penalty_',
-    'anima_cfg_pair_', 'anima_cfg_reference_', 'anima_input_jitter_')))
+    'anima_cfg_pair_', 'anima_cfg_reference_', 'anima_input_jitter_', 'anima_terminal_mean_')))
 
 
 def settings(config):
@@ -16,14 +16,14 @@ def settings(config):
 def active(config):
     value = settings(config)
     return bool(value['anima_mlp_constraint_enabled'] or value['anima_cfg_penalty_enabled']
-                or value['anima_input_jitter_mode'] != 'off')
+                or value['anima_input_jitter_mode'] != 'off' or value['anima_terminal_mean_enabled'])
 
 
 def validate(config, *, arch=None, full=None):
     from core.models.anima.training_optimization import validate as validate_fusion
     validate_fusion(config, arch=arch, full=full)
     value = settings(config)
-    for key in ('anima_mlp_constraint_enabled', 'anima_cfg_penalty_enabled'):
+    for key in ('anima_mlp_constraint_enabled', 'anima_cfg_penalty_enabled', 'anima_terminal_mean_enabled'):
         if type(value[key]) is not bool:
             raise ValueError(f'{key} must be boolean')
     seed = value['anima_experiment_seed']
@@ -41,6 +41,8 @@ def validate(config, *, arch=None, full=None):
         ('anima_cfg_penalty_gap_cap_terminal', 0, math.inf, True, False),
         ('anima_cfg_penalty_huber_delta', 0, math.inf, False, False),
         ('anima_input_jitter_strength', 0, 1, True, False),
+        ('anima_terminal_mean_sigma_min', 0, 1, True, False),
+        ('anima_terminal_mean_horizon', 1, math.inf, True, False),
     ):
         number = value[key]
         if (isinstance(number, bool) or not isinstance(number, (int, float))
@@ -55,6 +57,8 @@ def validate(config, *, arch=None, full=None):
         raise ValueError('Anima CFG penalty hinge must be squared or huber')
     if type(value['anima_cfg_penalty_pool']) is not int or value['anima_cfg_penalty_pool'] < 1:
         raise ValueError('anima_cfg_penalty_pool must be a positive integer')
+    if type(value['anima_terminal_mean_grid']) is not int or value['anima_terminal_mean_grid'] < 1:
+        raise ValueError('anima_terminal_mean_grid must be a positive integer')
     if value['anima_input_jitter_mode'] not in ('off', 'mismatch', 'aligned'):
         raise ValueError('Anima input jitter mode must be off, mismatch or aligned')
     if not active(value):
@@ -82,6 +86,13 @@ def validate(config, *, arch=None, full=None):
                 or config.get('guidance_loss_weight_schedule') == 'high_noise_smoothstep'
                 and float(config.get('guidance_loss_high_noise_weight', 0) or 0) > 0):
             raise ValueError('Anima paired/jitter experiments require ordinary velocity MSE without auxiliary losses')
+    if value['anima_terminal_mean_enabled']:
+        # These objectives supervise the clean estimate directly and would reintroduce the removed mean.
+        if config.get('crop_decode_loss_enable') or (
+                any(float(config.get(key, 0) or 0) != 0 for key in ('guidance_loss_weight', 'reconstruction_loss_weight'))
+                or config.get('guidance_loss_weight_schedule') == 'high_noise_smoothstep'
+                and float(config.get('guidance_loss_high_noise_weight', 0) or 0) > 0):
+            raise ValueError('Anima terminal mean removal requires velocity MSE without reconstruction, crop-decode or guidance-target losses')
     if value['anima_cfg_penalty_enabled']:
         if int(config.get('blocks_to_swap', 0) or 0) > 0 or int(config.get('num_optimizer_groups', 0) or 0) > 1:
             raise ValueError('Anima CFG pairs require delayed ordinary optimizer updates; fused backward is not supported')

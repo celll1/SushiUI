@@ -588,6 +588,11 @@ def train_step(
     # with dt = sigma_next - sigma < 0).
     target = noise - latents
     prediction_target = latents if clean_head else target
+    from core.training.anima_experiments import terminal_mean
+    shared_terminal = terminal_mean(trainer)
+    if shared_terminal is not None:
+        raw_target = prediction_target
+        prediction_target = shared_terminal.shift(prediction_target, timesteps)
 
     loss_per_element = F.mse_loss(model_pred.float(), prediction_target.float(), reduction="none")
     loss_per_sample = loss_per_element.mean([1, 2, 3])
@@ -600,6 +605,8 @@ def train_step(
         guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)
         if guided_loss is not None:
             mse_loss = guided_loss
+    if shared_terminal is not None:
+        shared_terminal.observe(raw_target.float() - model_pred.detach().float(), timesteps, trainer)
 
     loss = mse_loss
 

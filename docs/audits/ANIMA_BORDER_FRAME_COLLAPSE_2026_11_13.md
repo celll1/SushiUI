@@ -323,3 +323,32 @@ PATCHで設定した（DBとYAMLファイルの両方）。重み0.1とq 0.25は
 - PNG metadataとgalleryに保存し、galleryから各パネルへ復元する。
 
 学習側の`terminal_lowfreq`制約は変更していない。
+
+## 学習側: terminal帯の共通残差の除去（2026-11-16）
+
+### 方針
+
+σ=1の最適出力は E[x0|caption] で、uncondではその時点の学習データの平均になる。理想は「ありうる全画像の平均」だが、
+個人のFFTのデータからはこれを推定できない。最も近いのは事前学習済みモデルの値なので、FFTではこの量を動かさない。
+
+315173修復版のσ帯ごとの勾配寄与を行の種類で分けると、σ=1の空文字列priorの分散への寄与は、
+σ≥0.95のcond行66%、null行32%、σ<0.95の全行2%（negativeは69%／29%／2%）。
+null行のσ≈1を学習から外しても1/3程度しか防げない。cond行のσ≈1にはcaptionごとの構図という学ぶべき知識がある。
+
+### 実装 `anima_terminal_mean_*`（opt-in、既定は無効）
+
+- terminal帯（σ≥`sigma_min`、既定0.95、重みはσ=1へ線形に1まで）の全行（cond・null）の残差（target − 予測）を、
+  bucket共通の`grid`×`grid`格子（既定16）へ面積平均し、忘却付きの重み付き最小二乗平均として保持する
+  （horizonは重み²で数えたterminal行数、既定256）。
+- 各行の目標から、この平均を双線形補間して重み付きで引く。caption間の差は変わらず、全行に共通する成分だけが消える。
+  定常状態では、モデルの共通出力はその時点の値に留まる。
+- 補正量は「蓄積量／horizon」なので、有効化直後は0から始まり、推定が埋まるにつれて大きくなる。
+- 格子をbucket共通にした理由は統計量である。terminal行は1stepあたり約0.1行で、bucketごとの全解像度の推定では行が足りない。
+- 全画面・tile・stagewiseの各経路で同じ目標と推定になる（テストでstitched oracleと一致を確認）。
+  CFG pair・guidance targetは同じ目標を使う。reconstruction・crop-decode・guidance-target lossとの併用は拒否する
+  （clean推定を直接教師にするため、除いた成分が戻る）。
+- 状態は`state.json`の`anima_experiments.terminal_mean`に保存する（16ch・16×16で約4千値）。
+  resumeでの有効化・変更・無効化を許可する。horizonの変更では推定平均を保ったまま換算し、gridの変更では推定をやり直す。
+- metrics: `anima_terminal_mean_rms`（推定平均のRMS）、`anima_terminal_mean_fill`（蓄積量／horizon）。
+
+追加のforwardはない。実学習での効果は未検証で、run185への適用はしていない。

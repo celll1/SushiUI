@@ -10,6 +10,7 @@ type Props = {
 export default function AnimaExperiments({ params, defaults, available, onChange }: Props) {
   const value = (key: keyof TrainingRunCreateRequest) => params[key] ?? defaults?.[key];
   const armed = Boolean(value("anima_mlp_constraint_enabled") || value("anima_cfg_penalty_enabled")
+    || value("anima_terminal_mean_enabled")
     || value("anima_input_jitter_mode") && value("anima_input_jitter_mode") !== "off");
   if (!available && !armed) return null;
   const update = (key: keyof TrainingRunCreateRequest, next: unknown) => onChange({ [key]: next });
@@ -21,7 +22,7 @@ export default function AnimaExperiments({ params, defaults, available, onChange
         className="mt-1 w-full rounded border border-gray-600 bg-gray-800 p-1" />
     </label>
   );
-  const toggle = (key: "anima_mlp_constraint_enabled" | "anima_cfg_penalty_enabled", label: string) => (
+  const toggle = (key: "anima_mlp_constraint_enabled" | "anima_cfg_penalty_enabled" | "anima_terminal_mean_enabled", label: string) => (
     <label className="flex gap-2 text-sm text-gray-200">
       <input type="checkbox" checked={Boolean(value(key))}
         disabled={!defaults || !available && !value(key)} onChange={event => update(key, event.target.checked)} />{label}
@@ -103,6 +104,15 @@ export default function AnimaExperiments({ params, defaults, available, onChange
       <p className="text-xs text-gray-500">s = sigma − r sigma (1−sigma), r uniform in [0,a). Endpoints are preserved.
         All partitions and CFG branches share each image’s jitter. B is an intentional mismatched objective,
         not standard flow matching. Lower training loss does not establish better generation.</p>
+      {toggle("anima_terminal_mean_enabled", "Remove the shared terminal residual from every row target")}
+      {Boolean(value("anima_terminal_mean_enabled")) && <div className="grid grid-cols-3 gap-2">
+        {numeric("anima_terminal_mean_sigma_min", "Ramp start sigma", 0, 1)}
+        {numeric("anima_terminal_mean_horizon", "Forgetting horizon (terminal rows)", 1)}
+        {numeric("anima_terminal_mean_grid", "Shared grid side", 1)}
+      </div>}
+      <p className="text-xs text-gray-500">At sigma near 1 the residual shared by all captions moves the empty-caption output.
+        Removing it keeps that output at the starting model value while caption-specific differences are trained.
+        No extra model evaluations. Can be enabled or changed on resume; the correction starts at 0 and grows as the estimate fills.</p>
     </section>
   );
 }

@@ -7928,6 +7928,10 @@ export interface TrainingRunCreateRequest {
   anima_cfg_penalty_huber_delta?: number;
   anima_input_jitter_mode?: "off" | "mismatch" | "aligned";
   anima_input_jitter_strength?: number;
+  anima_terminal_mean_enabled?: boolean;
+  anima_terminal_mean_sigma_min?: number;
+  anima_terminal_mean_horizon?: number;
+  anima_terminal_mean_grid?: number;
   anima_attn_mlp_lr_factor?: number;
   anima_mod_lr_factor?: number;
   anima_llm_adapter_lr_factor?: number;

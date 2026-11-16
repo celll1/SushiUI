@@ -395,6 +395,13 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     prediction_kwargs = {'return_clean_prediction':True} if clean_head else {}
     if clean_head:
         target = clean
+    from core.training.anima_experiments import terminal_mean
+    shared_terminal = terminal_mean(trainer)
+    terminal_residual = None
+    if shared_terminal is not None:
+        raw_target = target
+        target = shared_terminal.shift(target, sigma)
+        terminal_residual = torch.zeros_like(clean, dtype=torch.float32)
     pairing = cap = survey_pairing = None
     stagewise = None
     full_inputs = survey_inputs = None
@@ -545,6 +552,10 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 if stitched is not None:
                     box = region.core
                     stitched[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = prediction[:1].detach().float().cpu()
+                if terminal_residual is not None:
+                    box = region.core
+                    terminal_residual[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
+                        crop(raw_target, box).float() - prediction.detach().float()
                 if pairing is not None:
                     selected, conditional, unconditional = pair
                     if shared_input:
@@ -614,6 +625,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 stagewise.finish_backward()
         if cap is not None and penalty_weight == 0:
             cap.finalize()
+    if terminal_residual is not None:
+        shared_terminal.observe(terminal_residual, sigma, trainer)
     timing.finish(plan, checkpoint_blocks, groups=groups)
     if uncond is not None:
         normal, guided = guidance_totals.tolist()

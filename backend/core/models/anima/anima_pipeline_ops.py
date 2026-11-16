@@ -659,7 +659,7 @@ def sample_txt2img(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    from core.inference.initial_cfg import guidance_active, needs_cfg_branch, validate_initial_cfg
     validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
     do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     from .vae_alignment import latent_geometry,generation_token_stride
@@ -713,6 +713,7 @@ def sample_txt2img(
             cfg_metrics = None
         else:
             sigma_now_f = sigma_scalars[i]
+            step_cfg = do_cfg and guidance_active(sigma_now_f, advanced_cfg or {})
 
             # FBCache: select the cond instance + current step for the conditional pass
             # (mirrors how _block_offloader is attached; None -> forward unchanged).
@@ -755,7 +756,7 @@ def sample_txt2img(
                 real_transformer._style_ctx = None
 
             paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
-                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None and step_cfg else None
             if paired is not None:
                 v_cond, v_uncond = paired
             else:
@@ -774,7 +775,7 @@ def sample_txt2img(
                     # Unconditional pass is always run with no style context.
                     real_transformer._style_ctx = None
 
-                if do_cfg:
+                if step_cfg:
                     # FBCache: switch to the uncond instance for the unconditional pass.
                     if fbcache_uncond is not None:
                         real_transformer._fbcache = fbcache_uncond
@@ -940,7 +941,7 @@ def sample_img2img(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    from core.inference.initial_cfg import guidance_active, needs_cfg_branch, validate_initial_cfg
     validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
     do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     if init_latents.dim() == 4:
@@ -991,6 +992,7 @@ def sample_img2img(
             cfg_metrics = None
         else:
             sigma_now_f = sigma_scalars[i]
+            step_cfg = do_cfg and guidance_active(sigma_now_f, advanced_cfg or {})
 
             if fbcache_cond is not None:
                 real_transformer._fbcache = fbcache_cond
@@ -1025,7 +1027,7 @@ def sample_img2img(
                 real_transformer._style_ctx = None
 
             paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
-                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None and step_cfg else None
             if paired is not None:
                 v_cond, v_uncond = paired
             else:
@@ -1041,7 +1043,7 @@ def sample_img2img(
                 if style_active or (style_refs is not None and len(style_refs) > 1):
                     real_transformer._style_ctx = None
 
-                if do_cfg:
+                if step_cfg:
                     if fbcache_uncond is not None:
                         real_transformer._fbcache = fbcache_uncond
                         real_transformer._fbcache_step = i
@@ -1202,7 +1204,7 @@ def sample_inpaint(
         (advanced_cfg or {}).get("cfg_schedule_min", 1.0),
         (advanced_cfg or {}).get("cfg_schedule_max"),
     )
-    from core.inference.initial_cfg import needs_cfg_branch, validate_initial_cfg
+    from core.inference.initial_cfg import guidance_active, needs_cfg_branch, validate_initial_cfg
     validate_initial_cfg({**(spectrum_params or {}), **(advanced_cfg or {})})
     do_cfg = guidance_scale is not None and needs_cfg_branch(guidance_scale, advanced_cfg or {}) and uncond_embeds is not None
     if init_latents.dim() == 4:
@@ -1259,6 +1261,7 @@ def sample_inpaint(
             cfg_metrics = None
         else:
             sigma_now_f = sigma_scalars[i]
+            step_cfg = do_cfg and guidance_active(sigma_now_f, advanced_cfg or {})
 
             if fbcache_cond is not None:
                 real_transformer._fbcache = fbcache_cond
@@ -1293,7 +1296,7 @@ def sample_inpaint(
                 real_transformer._style_ctx = None
 
             paired = predict_pair(cond_transformer, packed_cfg, latents.to(dtype),
-                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None else None
+                timestep_batch, padding_mask, spectrum_params) if packed_cfg is not None and step_cfg else None
             if paired is not None:
                 v_cond, v_uncond = paired
             else:
@@ -1309,7 +1312,7 @@ def sample_inpaint(
                 if style_active or (style_refs is not None and len(style_refs) > 1):
                     real_transformer._style_ctx = None
 
-                if do_cfg:
+                if step_cfg:
                     if fbcache_uncond is not None:
                         real_transformer._fbcache = fbcache_uncond
                         real_transformer._fbcache_step = i

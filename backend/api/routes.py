@@ -628,6 +628,8 @@ class GenerationParams(BaseModel):
     cfg_initial_update_enabled: bool = Field(default=GENERATION_DEFAULTS["cfg_initial_update_enabled"])
     cfg_initial_update_max_rms: float = Field(default=GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False)
     cfg_initial_update_sigma_min: float = Field(default=GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
+    cfg_guidance_interval_enabled: bool = Field(default=GENERATION_DEFAULTS["cfg_guidance_interval_enabled"])
+    cfg_guidance_interval_sigma_max: float = Field(default=GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False)
     # Dynamic thresholding
     dynamic_threshold_percentile: float = 0.0  # 0.0 = disabled, 99.5 = typical
     dynamic_threshold_mimic_scale: float = 7.0  # Clamp value for static threshold
@@ -1409,6 +1411,8 @@ async def generate_txt2img(
     cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
     cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
     cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
+    cfg_guidance_interval_enabled: bool = Form(GENERATION_DEFAULTS["cfg_guidance_interval_enabled"]),
+    cfg_guidance_interval_sigma_max: float = Form(GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -1652,6 +1656,8 @@ async def generate_txt2img(
             "cfg_initial_update_enabled": cfg_initial_update_enabled,
             "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
             "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
+            "cfg_guidance_interval_enabled": cfg_guidance_interval_enabled,
+            "cfg_guidance_interval_sigma_max": cfg_guidance_interval_sigma_max,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -1777,7 +1783,7 @@ async def generate_txt2img(
         try:
             validate_initial_cfg(params, _current_arch)
         except ValueError as exc:
-            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
+            raise CustomValidationError("Invalid high-noise CFG settings", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
         from api.image_parameter_scope import prune_image_parameters
         prune_image_parameters(params, _current_arch)
@@ -2021,6 +2027,8 @@ class TrainingPreviewRequest(GenerationParams):
     def validate_initial_cfg_preview(self):
         if self.cfg_initial_update_enabled:
             raise ValueError("Initial CFG update limit supports loaded-model generation and Anima periodic samples; interactive in-training previews use a different sampler")
+        if self.cfg_guidance_interval_enabled:
+            raise ValueError("CFG guidance interval supports loaded-model generation and Anima periodic samples; interactive in-training previews use a different sampler")
         return self
     # When True, save the preview PNG into outputs/ + GeneratedImage row
     # so it shows up in the gallery like a normal generation.  The DB
@@ -2469,6 +2477,8 @@ async def generate_img2img(
     cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
     cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
     cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
+    cfg_guidance_interval_enabled: bool = Form(GENERATION_DEFAULTS["cfg_guidance_interval_enabled"]),
+    cfg_guidance_interval_sigma_max: float = Form(GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -2743,6 +2753,8 @@ async def generate_img2img(
             "cfg_initial_update_enabled": cfg_initial_update_enabled,
             "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
             "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
+            "cfg_guidance_interval_enabled": cfg_guidance_interval_enabled,
+            "cfg_guidance_interval_sigma_max": cfg_guidance_interval_sigma_max,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -2839,7 +2851,7 @@ async def generate_img2img(
         try:
             validate_initial_cfg(params, _current_arch)
         except ValueError as exc:
-            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
+            raise CustomValidationError("Invalid high-noise CFG settings", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
         from api.image_parameter_scope import prune_image_parameters
         prune_image_parameters(params, _current_arch)
@@ -8045,6 +8057,8 @@ async def generate_inpaint(
     cfg_initial_update_enabled: bool = Form(GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
     cfg_initial_update_max_rms: float = Form(GENERATION_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
     cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
+    cfg_guidance_interval_enabled: bool = Form(GENERATION_DEFAULTS["cfg_guidance_interval_enabled"]),
+    cfg_guidance_interval_sigma_max: float = Form(GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -8354,6 +8368,8 @@ async def generate_inpaint(
             "cfg_initial_update_enabled": cfg_initial_update_enabled,
             "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
             "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
+            "cfg_guidance_interval_enabled": cfg_guidance_interval_enabled,
+            "cfg_guidance_interval_sigma_max": cfg_guidance_interval_sigma_max,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -8457,7 +8473,7 @@ async def generate_inpaint(
         try:
             validate_initial_cfg(params, _current_arch)
         except ValueError as exc:
-            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
+            raise CustomValidationError("Invalid high-noise CFG settings", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
         from api.image_parameter_scope import prune_image_parameters
         prune_image_parameters(params, _current_arch)
@@ -8765,6 +8781,8 @@ async def generate_outpaint(
     cfg_initial_update_enabled: bool = Form(OUTPAINT_DEFAULTS["cfg_initial_update_enabled"]),
     cfg_initial_update_max_rms: float = Form(OUTPAINT_DEFAULTS["cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False),
     cfg_initial_update_sigma_min: float = Form(OUTPAINT_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
+    cfg_guidance_interval_enabled: bool = Form(OUTPAINT_DEFAULTS["cfg_guidance_interval_enabled"]),
+    cfg_guidance_interval_sigma_max: float = Form(OUTPAINT_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False),
     dynamic_threshold_percentile: float = Form(OUTPAINT_DEFAULTS["dynamic_threshold_percentile"]),
     dynamic_threshold_mimic_scale: float = Form(OUTPAINT_DEFAULTS["dynamic_threshold_mimic_scale"]),
     nag_enable: bool = Form(OUTPAINT_DEFAULTS["nag_enable"]),
@@ -9134,6 +9152,8 @@ async def generate_outpaint(
             "cfg_initial_update_enabled": cfg_initial_update_enabled,
             "cfg_initial_update_max_rms": cfg_initial_update_max_rms,
             "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
+            "cfg_guidance_interval_enabled": cfg_guidance_interval_enabled,
+            "cfg_guidance_interval_sigma_max": cfg_guidance_interval_sigma_max,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,
@@ -9240,7 +9260,7 @@ async def generate_outpaint(
         try:
             validate_initial_cfg(params, _current_arch)
         except ValueError as exc:
-            raise CustomValidationError("Invalid initial CFG update limit", detail=str(exc)) from exc
+            raise CustomValidationError("Invalid high-noise CFG settings", detail=str(exc)) from exc
         check_arch_capabilities(params, _current_arch, defaults=_img_defaults)
         from api.image_parameter_scope import prune_image_parameters
         prune_image_parameters(params, _current_arch)
@@ -16706,6 +16726,8 @@ class TrainingRunCreateRequest(BaseModel):
     sample_cfg_initial_update_enabled: bool = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_enabled"])
     sample_cfg_initial_update_max_rms: float = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_max_rms"], gt=0, allow_inf_nan=False)
     sample_cfg_initial_update_sigma_min: float = Field(default=TRAINING_DEFAULTS["sample_cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
+    sample_cfg_guidance_interval_enabled: bool = Field(default=TRAINING_DEFAULTS["sample_cfg_guidance_interval_enabled"])
+    sample_cfg_guidance_interval_sigma_max: float = Field(default=TRAINING_DEFAULTS["sample_cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False)
     sample_dynamic_threshold_percentile: float = TRAINING_DEFAULTS["sample_dynamic_threshold_percentile"]
     sample_dynamic_threshold_mimic_scale: float = TRAINING_DEFAULTS["sample_dynamic_threshold_mimic_scale"]
     sample_nag_enable: bool = TRAINING_DEFAULTS["sample_nag_enable"]
@@ -17597,6 +17619,8 @@ _YAML_FIELD_LOCATIONS: Dict[str, tuple] = {
     "sample_cfg_initial_update_enabled": ("sample", "cfg_initial_update_enabled"),
     "sample_cfg_initial_update_max_rms": ("sample", "cfg_initial_update_max_rms"),
     "sample_cfg_initial_update_sigma_min": ("sample", "cfg_initial_update_sigma_min"),
+    "sample_cfg_guidance_interval_enabled": ("sample", "cfg_guidance_interval_enabled"),
+    "sample_cfg_guidance_interval_sigma_max": ("sample", "cfg_guidance_interval_sigma_max"),
     "sample_dynamic_threshold_percentile": ("sample", "dynamic_threshold_percentile"),
     "sample_dynamic_threshold_mimic_scale": ("sample", "dynamic_threshold_mimic_scale"),
     "sample_nag_enable": ("sample", "nag_enable"),

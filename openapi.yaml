@@ -1189,7 +1189,7 @@ paths:
     post:
       operationId: previewGuidance
       summary: Preview the nominal Anima Euler CFG schedule
-      description: CPU-only grid using the actual scheduler. Adaptive CFG and the update limit require model predictions and are not forecast here.
+      description: CPU-only grid using the actual scheduler. Adaptive CFG and the update limit require model predictions and are not forecast here. Steps outside an enabled guidance interval report cfg 1 and guidance_off true.
       tags: [Schema]
       requestBody:
         required: true
@@ -1213,12 +1213,13 @@ paths:
                     type: array
                     items:
                       type: object
-                      required: [sigma, dt, cfg, limit_window]
+                      required: [sigma, dt, cfg, limit_window, guidance_off]
                       properties:
                         sigma: {type: number}
                         dt: {type: number}
                         cfg: {type: number}
                         limit_window: {type: boolean}
+                        guidance_off: {type: boolean}
         '422':
           description: Invalid preview parameters
   /schema/generation-defaults:
@@ -22001,6 +22002,8 @@ components:
         cfg_schedule_max: {type: number, nullable: true, minimum: 0, maximum: 100, default: null}
         cfg_schedule_power: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, default: 2}
         cfg_initial_update_sigma_min: {type: number, minimum: 0, maximum: 1, default: 0.9}
+        cfg_guidance_interval_enabled: {type: boolean, default: false}
+        cfg_guidance_interval_sigma_max: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 1, default: 0.95}
     GenerationParams:
       type: object
       description: 'Fields shared by all three generation endpoints (txt2img/img2img/inpaint), which
@@ -22736,6 +22739,17 @@ components:
           minimum: 0
           maximum: 1
           description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
+        cfg_guidance_interval_enabled:
+          type: boolean
+          default: false
+          description: Guidance interval (Kynkaanniemi et al. 2024, arXiv 2404.07724). Uses CFG=1 at absolute sigma above cfg_guidance_interval_sigma_max and skip the negative-prompt forward on those steps. Opt-in; Anima only, not supported by interactive in-training previews. Periodic Anima samples are supported.
+        cfg_guidance_interval_sigma_max:
+          type: number
+          default: 0.95
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
         cfg_rescale_snr_alpha:
           type: number
           default: 0.0
@@ -29932,6 +29946,12 @@ components:
         cfg_initial_update_sigma_min:
           type: string
           description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
+        cfg_guidance_interval_enabled:
+          type: string
+          description: Guidance interval (Kynkaanniemi et al. 2024, arXiv 2404.07724). Uses CFG=1 at absolute sigma above cfg_guidance_interval_sigma_max and skip the negative-prompt forward on those steps. Opt-in; Anima only, not supported by interactive in-training previews. Periodic Anima samples are supported.
+        cfg_guidance_interval_sigma_max:
+          type: string
+          description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
         cfg_rescale_snr_alpha:
           type: string
           description: CFG rescale SNR alpha. Stringified number.
@@ -42109,6 +42129,17 @@ components:
           minimum: 0
           maximum: 1
           description: Apply the limit at absolute sigma greater than or equal to this value, including partial denoise trajectories.
+        sample_cfg_guidance_interval_enabled:
+          type: boolean
+          default: false
+          description: Guidance interval (Kynkaanniemi et al. 2024, arXiv 2404.07724). Uses CFG=1 at absolute sigma above cfg_guidance_interval_sigma_max and skip the negative-prompt forward on those steps. Opt-in; Anima only, not supported by interactive in-training previews. Periodic Anima samples are supported.
+        sample_cfg_guidance_interval_sigma_max:
+          type: number
+          default: 0.95
+          minimum: 0
+          exclusiveMinimum: true
+          maximum: 1
+          description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
         sample_cfg_rescale_snr_alpha:
           type: number
           default: 0.0

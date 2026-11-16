@@ -10,7 +10,8 @@ IMAGE_ARCHITECTURES = tuple(arch for arch in ARCH_UNSUPPORTED
 IMAGE_PARAMETER_ARCHITECTURES = {
     **dict.fromkeys(("anima_cfg_batch", "anima_fuse_pointwise", "anima_reuse_allocator",
                     "anima_partition", "cfg_initial_update_enabled", "cfg_initial_update_max_rms",
-                    "cfg_initial_update_sigma_min"), ("anima",)),
+                    "cfg_initial_update_sigma_min", "cfg_guidance_interval_enabled",
+                    "cfg_guidance_interval_sigma_max"), ("anima",)),
     **dict.fromkeys(("qwen_image_21_kv_cache", "qwen_image_21_partition"), ("qwen_image_21",)),
     **dict.fromkeys(("ming_image_01_layers", "ming_image_01_partition"), ("ming_image_01",)),
     "moss_image_options": ("moss_image",),

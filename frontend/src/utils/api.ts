@@ -833,6 +833,8 @@ export interface GenerationParams {
   cfg_initial_update_enabled?: boolean;
   cfg_initial_update_max_rms?: number;
   cfg_initial_update_sigma_min?: number;
+  cfg_guidance_interval_enabled?: boolean;
+  cfg_guidance_interval_sigma_max?: number;
   // Dynamic thresholding
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
@@ -1584,6 +1586,8 @@ export interface GeneratedImage {
   cfg_initial_update_enabled?: string;
   cfg_initial_update_max_rms?: string;
   cfg_initial_update_sigma_min?: string;
+  cfg_guidance_interval_enabled?: string;
+  cfg_guidance_interval_sigma_max?: string;
   dynamic_threshold_percentile?: string;
   dynamic_threshold_mimic_scale?: string;
   // NAG parameters
@@ -3014,6 +3018,8 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -3378,6 +3384,8 @@ export const generateImg2Img = async (
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -4349,6 +4357,8 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -4591,6 +4601,8 @@ export const generateOutpaint = async (params: OutpaintParams, image: File | str
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_max_rms");
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
+  appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");
@@ -7482,6 +7494,8 @@ export interface TrainingRunCreateRequest {
   sample_cfg_initial_update_enabled?: boolean;
   sample_cfg_initial_update_max_rms?: number;
   sample_cfg_initial_update_sigma_min?: number;
+  sample_cfg_guidance_interval_enabled?: boolean;
+  sample_cfg_guidance_interval_sigma_max?: number;
   sample_dynamic_threshold_percentile?: number;
   sample_dynamic_threshold_mimic_scale?: number;
   sample_nag_enable?: boolean;
@@ -10563,6 +10577,6 @@ export const startMossMaterialization = async (id: number, request: MossMaterial
 export const cancelMossMaterialization = async (id: number, jobId: string): Promise<MossMaterializationStatus> =>
   (await api.post(`/training/runs/${id}/materialize/cancel`, { job_id: jobId })).data;
 
-export interface GuidancePreviewPoint {sigma: number; dt: number; cfg: number; limit_window: boolean}
+export interface GuidancePreviewPoint {sigma: number; dt: number; cfg: number; limit_window: boolean; guidance_off: boolean}
 export const previewGuidance = async (params: Partial<GenerationParams>, signal?: AbortSignal): Promise<{points: GuidancePreviewPoint[]}> =>
   (await api.post("/schema/guidance-preview", params, {signal})).data;

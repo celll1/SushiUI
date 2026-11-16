@@ -1,6 +1,6 @@
 "use client";
 
-import { InitialCfgControls } from "../generation/AdvancedCfgControls";
+import { GuidanceIntervalControls, InitialCfgControls } from "../generation/AdvancedCfgControls";
 
 import { showsTrainingRewiring, supportsHybridTraining } from '@/utils/trainingRewiring';
 
@@ -2406,6 +2406,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
         if (params.cfg_initial_update_enabled !== undefined) updateParam("sample_cfg_initial_update_enabled", params.cfg_initial_update_enabled);
         if (params.cfg_initial_update_max_rms !== undefined) updateParam("sample_cfg_initial_update_max_rms", params.cfg_initial_update_max_rms);
         if (params.cfg_initial_update_sigma_min !== undefined) updateParam("sample_cfg_initial_update_sigma_min", params.cfg_initial_update_sigma_min);
+        if (params.cfg_guidance_interval_enabled !== undefined) updateParam("sample_cfg_guidance_interval_enabled", params.cfg_guidance_interval_enabled);
+        if (params.cfg_guidance_interval_sigma_max !== undefined) updateParam("sample_cfg_guidance_interval_sigma_max", params.cfg_guidance_interval_sigma_max);
         if (params.dynamic_threshold_percentile !== undefined) updateParam("sample_dynamic_threshold_percentile", params.dynamic_threshold_percentile);
         if (params.dynamic_threshold_mimic_scale !== undefined) updateParam("sample_dynamic_threshold_mimic_scale", params.dynamic_threshold_mimic_scale);
         if (params.nag_enable !== undefined) updateParam("sample_nag_enable", params.nag_enable);
@@ -10228,6 +10230,10 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           {sampleAdvancedCfgSupported && (
             <details className="border border-gray-700 rounded p-3">
               <summary className="text-sm text-gray-300 cursor-pointer">Advanced sampling guidance</summary>
+              {trainingSampleArch === "anima" && <GuidanceIntervalControls arch="anima"
+                values={{cfg_guidance_interval_enabled: params.sample_cfg_guidance_interval_enabled,
+                  cfg_guidance_interval_sigma_max: params.sample_cfg_guidance_interval_sigma_max}}
+                onChange={patch => {for (const [key,value] of Object.entries(patch)) updateParam(("sample_"+key) as keyof typeof params, value as any);}} />}
               {trainingSampleArch === "anima" && <InitialCfgControls arch="anima"
                 values={{sampler: "euler", cfg_initial_update_enabled: params.sample_cfg_initial_update_enabled,
                   cfg_initial_update_max_rms: params.sample_cfg_initial_update_max_rms,

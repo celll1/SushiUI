@@ -124,6 +124,8 @@ class SampleContext:
     cfg_initial_update_enabled: bool = _TRAINING_DEFAULTS["sample_cfg_initial_update_enabled"]
     cfg_initial_update_max_rms: float = _TRAINING_DEFAULTS["sample_cfg_initial_update_max_rms"]
     cfg_initial_update_sigma_min: float = _TRAINING_DEFAULTS["sample_cfg_initial_update_sigma_min"]
+    cfg_guidance_interval_enabled: bool = _TRAINING_DEFAULTS["sample_cfg_guidance_interval_enabled"]
+    cfg_guidance_interval_sigma_max: float = _TRAINING_DEFAULTS["sample_cfg_guidance_interval_sigma_max"]
     dynamic_threshold_percentile: float = _TRAINING_DEFAULTS["sample_dynamic_threshold_percentile"]
     dynamic_threshold_mimic_scale: float = _TRAINING_DEFAULTS["sample_dynamic_threshold_mimic_scale"]
     nag_enable: bool = _TRAINING_DEFAULTS["sample_nag_enable"]

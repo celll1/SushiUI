@@ -27,6 +27,7 @@ from core.models.common.quantization_catalog import (
 # ---------------------------------------------------------------------------
 FEATURE_PARAMS: Dict[str, List[str]] = {
     "cfg_initial_update": ["cfg_initial_update_enabled"],
+    "cfg_guidance_interval": ["cfg_guidance_interval_enabled"],
     "use_torch_compile": ["use_torch_compile"],
     "cfg_schedule": [
         "cfg_schedule_type", "cfg_schedule_min", "cfg_schedule_max", "cfg_schedule_power",
@@ -161,6 +162,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
 # Human-readable label used in the warning message for each feature.
 FEATURE_LABELS: Dict[str, str] = {
     "cfg_initial_update": "Initial CFG update limit",
+    "cfg_guidance_interval": "CFG guidance interval",
     "use_torch_compile": "use_torch_compile",
     "cfg_schedule": "CFG schedule (cfg_schedule_*)",
     "advanced_cfg": "advanced CFG (dynamic_threshold_*/cfg_rescale_snr_alpha)",
@@ -471,6 +473,7 @@ for _arch in ("zimage", "flux2", "anima", "lens", "minit2i", "krea2"):
 TRAINING_SAMPLE_SUPPORTED_PARAMS["anima"].extend([
     "anima_sample_timestep_shift", "sample_cfg_initial_update_enabled",
     "sample_cfg_initial_update_max_rms", "sample_cfg_initial_update_sigma_min",
+    "sample_cfg_guidance_interval_enabled", "sample_cfg_guidance_interval_sigma_max",
     "sample_cfg_rescale_snr_alpha", "sample_dynamic_threshold_percentile",
     "sample_dynamic_threshold_mimic_scale",
 ])
@@ -524,6 +527,8 @@ TRAINING_SAMPLE_KEY_PARAM: Dict[str, str] = {
     "cfg_initial_update_enabled": "sample_cfg_initial_update_enabled",
     "cfg_initial_update_max_rms": "sample_cfg_initial_update_max_rms",
     "cfg_initial_update_sigma_min": "sample_cfg_initial_update_sigma_min",
+    "cfg_guidance_interval_enabled": "sample_cfg_guidance_interval_enabled",
+    "cfg_guidance_interval_sigma_max": "sample_cfg_guidance_interval_sigma_max",
     "cfg_rescale_snr_alpha": "sample_cfg_rescale_snr_alpha",
     "dynamic_threshold_percentile": "sample_dynamic_threshold_percentile",
     "dynamic_threshold_mimic_scale": "sample_dynamic_threshold_mimic_scale",
@@ -2480,6 +2485,7 @@ _add("yue2", "vae_tiling",
 for _initial_arch in ARCH_UNSUPPORTED:
     if _initial_arch != "anima":
         _add(_initial_arch, "cfg_initial_update", "Initial CFG update limit supports Anima Euler only")
+        _add(_initial_arch, "cfg_guidance_interval", "CFG guidance interval supports Anima only")
 
 
 def check_arch_capabilities(params: Dict[str, Any], arch: str,

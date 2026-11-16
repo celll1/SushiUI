@@ -7,7 +7,8 @@ import { GenerationParams, previewGuidance, GuidancePreviewPoint } from "@/utils
 type Values = Partial<Pick<GenerationParams, "steps" | "cfg_scale" | "sampler" | "timestep_shift" | "spectrum_enable"
   | "cfg_schedule_type" | "cfg_schedule_min" | "cfg_schedule_max" | "cfg_schedule_power"
   | "cfg_rescale_snr_alpha" | "dynamic_threshold_percentile" | "dynamic_threshold_mimic_scale"
-  | "cfg_initial_update_enabled" | "cfg_initial_update_max_rms" | "cfg_initial_update_sigma_min">>;
+  | "cfg_initial_update_enabled" | "cfg_initial_update_max_rms" | "cfg_initial_update_sigma_min"
+  | "cfg_guidance_interval_enabled" | "cfg_guidance_interval_sigma_max">>;
 type Props = { values: Values; onChange: (patch: Values) => void; arch?: string };
 const fieldClass = "mt-1 w-full px-2 py-1.5 bg-gray-900 border border-gray-700 rounded text-sm";
 
@@ -39,6 +40,28 @@ export function InitialCfgControls({ values, onChange, arch }: Props) {
   </div>;
 }
 
+export function GuidanceIntervalControls({ values, onChange, arch }: Props) {
+  const { generationDefaults, modelInfo } = useStartup();
+  const defaults = generationDefaults?.txt2img;
+  const supported = (arch ?? modelInfo?.type) === "anima";
+  const ready = defaults?.cfg_guidance_interval_enabled !== undefined;
+  const enabled = values.cfg_guidance_interval_enabled ?? defaults?.cfg_guidance_interval_enabled;
+  return <div className="space-y-2 border border-gray-700 rounded p-3">
+    <label className="flex gap-2 items-center text-sm">
+      <input type="checkbox" checked={Boolean(enabled)} disabled={!ready || (!supported && !enabled)} onChange={e => onChange({
+        cfg_guidance_interval_enabled: e.target.checked,
+        cfg_guidance_interval_sigma_max: values.cfg_guidance_interval_sigma_max ?? defaults?.cfg_guidance_interval_sigma_max,
+      })} />CFG guidance interval
+    </label>
+    <p className="text-xs text-gray-400">Uses CFG=1 at sigma above the threshold and skips the negative-prompt forward on those steps (Kynkäänniemi et al. 2024). Can change composition.</p>
+    {!ready && <p className="text-xs text-amber-300">Requires updated backend defaults.</p>}
+    {!supported && <p className="text-xs text-amber-300">Supported on Anima. An enabled setting on another architecture is rejected by the API.</p>}
+    {enabled && <label className="text-xs block">Maximum absolute sigma with CFG
+      <input className={fieldClass} type="number" min="0.01" max="1" step="0.01" value={values.cfg_guidance_interval_sigma_max ?? defaults?.cfg_guidance_interval_sigma_max ?? ""} onChange={e => { const n = e.target.valueAsNumber; if (Number.isFinite(n) && n > 0 && n <= 1) onChange({cfg_guidance_interval_sigma_max: n}); }} />
+    </label>}
+  </div>;
+}
+
 export default function AdvancedCfgControls({ values, onChange, arch }: Props) {
   const { generationDefaults, modelInfo } = useStartup();
   const defaults = generationDefaults?.txt2img;
@@ -49,7 +72,8 @@ export default function AdvancedCfgControls({ values, onChange, arch }: Props) {
   const preview = JSON.stringify({steps: v.steps, cfg_scale: v.cfg_scale, timestep_shift: v.timestep_shift,
     cfg_schedule_type: v.cfg_schedule_type, cfg_schedule_min: v.cfg_schedule_min,
     cfg_schedule_max: v.cfg_schedule_max, cfg_schedule_power: v.cfg_schedule_power,
-    cfg_initial_update_sigma_min: v.cfg_initial_update_sigma_min});
+    cfg_initial_update_sigma_min: v.cfg_initial_update_sigma_min,
+    cfg_guidance_interval_enabled: v.cfg_guidance_interval_enabled, cfg_guidance_interval_sigma_max: v.cfg_guidance_interval_sigma_max});
   useEffect(() => {
     setPoints([]); setError("");
     if (!isAnima || !defaults) return;
@@ -80,13 +104,15 @@ export default function AdvancedCfgControls({ values, onChange, arch }: Props) {
       {Boolean(v.dynamic_threshold_percentile) && numeric("dynamic_threshold_mimic_scale", "Minimum clip magnitude (legacy mimic scale)")}
     </div>
     <p className="text-xs text-gray-400">Branch-ratio adaptation uses positive/negative prediction norms, not diffusion SNR. Raw clipping limits extreme prediction values; it does not rescale x0 or imitate another CFG value.</p>
+    <GuidanceIntervalControls values={values} onChange={onChange} arch={arch} />
     <InitialCfgControls values={values} onChange={onChange} arch={arch} />
     {isAnima && points.length > 0 && <div className="text-xs text-gray-400">
       <svg viewBox="0 0 320 90" role="img" aria-label="Nominal CFG on the actual Anima sigma grid" className="w-full h-24 border border-gray-700">
-        {points.filter(p => p.limit_window && v.cfg_initial_update_enabled).map((p,i) => <rect key={i} x={(1-p.sigma)*320} y={0} width={Math.max(1,Math.abs(p.dt)*320)} height={90} fill="#503f18" />)}
+        {points.filter(p => p.guidance_off).map((p,i) => <rect key={"off"+i} x={(1-p.sigma)*320} y={0} width={Math.max(1,Math.abs(p.dt)*320)} height={90} fill="#374151" />)}
+        {points.filter(p => p.limit_window && v.cfg_initial_update_enabled && !p.guidance_off).map((p,i) => <rect key={i} x={(1-p.sigma)*320} y={0} width={Math.max(1,Math.abs(p.dt)*320)} height={90} fill="#503f18" />)}
         <polyline fill="none" stroke="#93c5fd" strokeWidth="2" points={points.map(p => `${(1-p.sigma)*320},${85-75*p.cfg/Math.max(1,...points.map(x => x.cfg))}`).join(" ")} />
       </svg>
-      Actual Anima sigma grid: noise → clean. Nominal CFG {points[0].cfg.toFixed(2)} → {points[points.length-1].cfg.toFixed(2)}. Gold marks the limit window. Effective CFG depends on predictions; developer metrics show the applied limit.
+      Actual Anima sigma grid: noise → clean. Nominal CFG {points[0].cfg.toFixed(2)} → {points[points.length-1].cfg.toFixed(2)}. Gold marks the limit window; gray marks steps without CFG. Effective CFG depends on predictions; developer metrics show the applied limit.
     </div>}
     {error && <p className="text-xs text-amber-300">{error}</p>}
   </div>;

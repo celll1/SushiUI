@@ -65,6 +65,8 @@ class GuidancePreviewRequest(BaseModel):
     cfg_schedule_max: float | None = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_max"], ge=0, le=100, allow_inf_nan=False)
     cfg_schedule_power: float = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_power"], gt=0, le=100, allow_inf_nan=False)
     cfg_initial_update_sigma_min: float = Field(default=TXT2IMG_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
+    cfg_guidance_interval_enabled: bool = TXT2IMG_DEFAULTS["cfg_guidance_interval_enabled"]
+    cfg_guidance_interval_sigma_max: float = Field(default=TXT2IMG_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False)
 
 
 @router.post("/schema/guidance-preview")
@@ -81,8 +83,9 @@ async def preview_guidance(request: GuidancePreviewRequest):
         scale = calculate_dynamic_cfg(sigma=sigma, sigma_max=sigmas[0], cfg_base=request.cfg_scale,
             cfg_schedule_type=request.cfg_schedule_type, cfg_schedule_min=request.cfg_schedule_min,
             cfg_schedule_max=request.cfg_schedule_max, cfg_schedule_power=request.cfg_schedule_power)
-        points.append({"sigma": sigma, "dt": sigmas[i+1]-sigma, "cfg": scale,
-                       "limit_window": sigma >= request.cfg_initial_update_sigma_min})
+        guidance_off = request.cfg_guidance_interval_enabled and sigma > request.cfg_guidance_interval_sigma_max
+        points.append({"sigma": sigma, "dt": sigmas[i+1]-sigma, "cfg": 1.0 if guidance_off else scale,
+                       "limit_window": sigma >= request.cfg_initial_update_sigma_min, "guidance_off": guidance_off})
     return {"architecture": "anima", "sampler": "euler", "points": points,
             "note": "Nominal CFG only; branch-ratio adaptation and the update limit depend on predictions."}
 

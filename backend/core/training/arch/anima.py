@@ -228,6 +228,8 @@ class AnimaArchHandler(ArchHandler):
             cfg_initial_update_enabled=sample_ctx.cfg_initial_update_enabled,
             cfg_initial_update_max_rms=sample_ctx.cfg_initial_update_max_rms,
             cfg_initial_update_sigma_min=sample_ctx.cfg_initial_update_sigma_min,
+            cfg_guidance_interval_enabled=sample_ctx.cfg_guidance_interval_enabled,
+            cfg_guidance_interval_sigma_max=sample_ctx.cfg_guidance_interval_sigma_max,
             cfg_rescale_snr_alpha=sample_ctx.cfg_rescale_snr_alpha,
             dynamic_threshold_percentile=sample_ctx.dynamic_threshold_percentile,
             dynamic_threshold_mimic_scale=sample_ctx.dynamic_threshold_mimic_scale,

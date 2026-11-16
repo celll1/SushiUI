@@ -20,6 +20,12 @@
   "cfg_initial_update_sigma_min": [
     "anima"
   ],
+  "cfg_guidance_interval_enabled": [
+    "anima"
+  ],
+  "cfg_guidance_interval_sigma_max": [
+    "anima"
+  ],
   "qwen_image_21_kv_cache": [
     "qwen_image_21"
   ],

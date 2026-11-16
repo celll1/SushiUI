@@ -278,7 +278,8 @@ class GeneratedImage(GalleryBase):
                 result["cfg_schedule_max"] = str(self.parameters["cfg_schedule_max"])
             if "cfg_schedule_power" in self.parameters:
                 result["cfg_schedule_power"] = str(self.parameters["cfg_schedule_power"])
-            for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min'):
+            for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min',
+                        'cfg_guidance_interval_enabled', 'cfg_guidance_interval_sigma_max'):
                 if key in self.parameters:
                     result[key] = str(self.parameters[key])
             if "cfg_rescale_snr_alpha" in self.parameters:

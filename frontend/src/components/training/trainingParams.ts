@@ -170,6 +170,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "ming_image_01_sample_layers", "sample_steps", "sample_image_format", "sample_cfg_scale", "sample_sampler", "sample_schedule_type", "sample_seed",
   "sample_cfg_schedule_type", "sample_cfg_schedule_min", "sample_cfg_schedule_max", "sample_cfg_schedule_power",
   "sample_cfg_initial_update_enabled", "sample_cfg_initial_update_max_rms", "sample_cfg_initial_update_sigma_min",
+  "sample_cfg_guidance_interval_enabled", "sample_cfg_guidance_interval_sigma_max",
   "sample_cfg_rescale_snr_alpha", "sample_dynamic_threshold_percentile", "sample_dynamic_threshold_mimic_scale",
   "sample_nag_enable", "sample_nag_scale", "sample_nag_tau", "sample_nag_alpha", "sample_nag_sigma_end", "sample_nag_negative_prompt",
   "anima_sample_timestep_shift", "sensenova_sample_timestep_shift", "sensenova_sample_img_cfg_scale", "sensenova_sample_cfg_norm",

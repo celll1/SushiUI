@@ -669,6 +669,8 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "cfg_initial_update_enabled": False,
     "cfg_initial_update_max_rms": 0.025,
     "cfg_initial_update_sigma_min": 0.9,
+    "cfg_guidance_interval_enabled": False,
+    "cfg_guidance_interval_sigma_max": 0.95,
     "cfg_rescale_snr_alpha": 0.0,
     # Dynamic thresholding
     "dynamic_threshold_percentile": 0.0,
@@ -2852,6 +2854,8 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "sample_cfg_initial_update_enabled": GENERATION_DEFAULTS["cfg_initial_update_enabled"],
     "sample_cfg_initial_update_max_rms": GENERATION_DEFAULTS["cfg_initial_update_max_rms"],
     "sample_cfg_initial_update_sigma_min": GENERATION_DEFAULTS["cfg_initial_update_sigma_min"],
+    "sample_cfg_guidance_interval_enabled": GENERATION_DEFAULTS["cfg_guidance_interval_enabled"],
+    "sample_cfg_guidance_interval_sigma_max": GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"],
     "sample_cfg_rescale_snr_alpha": GENERATION_DEFAULTS["cfg_rescale_snr_alpha"],
     "sample_dynamic_threshold_percentile": GENERATION_DEFAULTS["dynamic_threshold_percentile"],
     "sample_dynamic_threshold_mimic_scale": GENERATION_DEFAULTS["dynamic_threshold_mimic_scale"],

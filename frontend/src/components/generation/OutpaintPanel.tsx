@@ -288,6 +288,8 @@ const DEFAULT_PARAMS: OutpaintPanelParams = {
   cfg_initial_update_enabled: undefined,
   cfg_initial_update_max_rms: undefined,
   cfg_initial_update_sigma_min: undefined,
+  cfg_guidance_interval_enabled: undefined,
+  cfg_guidance_interval_sigma_max: undefined,
   dynamic_threshold_percentile: 0.0,
   dynamic_threshold_mimic_scale: 7.0,
   nag_enable: false,
@@ -705,7 +707,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
 
   const [developerMode, setDeveloperMode] = useState(false);
   const [showAdvancedCFG, setShowAdvancedCFG] = useState(false);
-  useEffect(() => { if (params.cfg_initial_update_enabled) setShowAdvancedCFG(true); }, [params.cfg_initial_update_enabled]);
+  useEffect(() => { if (params.cfg_initial_update_enabled || params.cfg_guidance_interval_enabled) setShowAdvancedCFG(true); }, [params.cfg_initial_update_enabled, params.cfg_guidance_interval_enabled]);
   // Mobile bottom-fixed generate bar expand/collapse (mirrors
   // Txt2ImgPanel/Img2ImgPanel/InpaintPanel's isMobileControlsOpen).
   const [isMobileControlsOpen, setIsMobileControlsOpen] = useState(true);
@@ -2279,6 +2281,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           cfg_initial_update_enabled: false,
           cfg_initial_update_max_rms: undefined,
           cfg_initial_update_sigma_min: undefined,
+          cfg_guidance_interval_enabled: false,
+          cfg_guidance_interval_sigma_max: undefined,
           dynamic_threshold_percentile: 0.0,
         }),
       },

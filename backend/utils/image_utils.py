@@ -141,7 +141,8 @@ def save_image_with_metadata(
     if cfg_schedule_type == "quadratic" or params.get("cfg_schedule_power") is not None:
         metadata.add_text("cfg_schedule_power", str(params.get("cfg_schedule_power", 2.0)))
 
-    for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min'):
+    for key in ('cfg_initial_update_enabled', 'cfg_initial_update_max_rms', 'cfg_initial_update_sigma_min',
+                'cfg_guidance_interval_enabled', 'cfg_guidance_interval_sigma_max'):
         if key in params:
             metadata.add_text(key, str(params[key]))
     cfg_rescale_snr_alpha = params.get("cfg_rescale_snr_alpha", 0.0)

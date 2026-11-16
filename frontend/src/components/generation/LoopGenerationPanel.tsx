@@ -53,6 +53,8 @@ export interface LoopGenerationStep {
   cfg_initial_update_enabled?: boolean;
   cfg_initial_update_max_rms?: number;
   cfg_initial_update_sigma_min?: number;
+  cfg_guidance_interval_enabled?: boolean;
+  cfg_guidance_interval_sigma_max?: number;
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
 

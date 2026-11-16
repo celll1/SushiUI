@@ -217,6 +217,8 @@ const DEFAULT_PARAMS: InpaintParams = {
   cfg_initial_update_enabled: undefined,
   cfg_initial_update_max_rms: undefined,
   cfg_initial_update_sigma_min: undefined,
+  cfg_guidance_interval_enabled: undefined,
+  cfg_guidance_interval_sigma_max: undefined,
   dynamic_threshold_percentile: 0.0,
   dynamic_threshold_mimic_scale: 7.0,
   nag_enable: false,
@@ -426,6 +428,8 @@ const INPAINT_OPTIONS_TAB_KEYS: Record<InpaintOptionsTabId, (keyof InpaintParams
     "cfg_initial_update_enabled",
     "cfg_initial_update_max_rms",
     "cfg_initial_update_sigma_min",
+    "cfg_guidance_interval_enabled",
+    "cfg_guidance_interval_sigma_max",
     "dynamic_threshold_percentile",
     "dynamic_threshold_mimic_scale",
     "nag_enable",
@@ -1097,7 +1101,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   // Keep the open viewer independent of live-preview/final-result replacement.
   const [previewViewerImage, setPreviewViewerImage] = useState<string | null>(null);
   const [showAdvancedCFG, setShowAdvancedCFG] = useState(false);
-  useEffect(() => { if (params.cfg_initial_update_enabled) setShowAdvancedCFG(true); }, [params.cfg_initial_update_enabled]);
+  useEffect(() => { if (params.cfg_initial_update_enabled || params.cfg_guidance_interval_enabled) setShowAdvancedCFG(true); }, [params.cfg_initial_update_enabled, params.cfg_guidance_interval_enabled]);
 
   // FLUX.2 Image Edit / Vision Encoder / SenseNova U1.5: Reference images
   const [refImages, setRefImages] = useState<File[]>([]);
@@ -3145,6 +3149,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       cfg_initial_update_enabled: false,
       cfg_initial_update_max_rms: undefined,
       cfg_initial_update_sigma_min: undefined,
+      cfg_guidance_interval_enabled: false,
+      cfg_guidance_interval_sigma_max: undefined,
       dynamic_threshold_percentile: 0.0,
     }),
   }), [developerMode, showAdvancedCFG]);
@@ -3721,6 +3727,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         stepParams.cfg_initial_update_enabled = mainParams.cfg_initial_update_enabled;
         stepParams.cfg_initial_update_max_rms = mainParams.cfg_initial_update_max_rms;
         stepParams.cfg_initial_update_sigma_min = mainParams.cfg_initial_update_sigma_min;
+        stepParams.cfg_guidance_interval_enabled = mainParams.cfg_guidance_interval_enabled;
+        stepParams.cfg_guidance_interval_sigma_max = mainParams.cfg_guidance_interval_sigma_max;
         stepParams.dynamic_threshold_percentile = mainParams.dynamic_threshold_percentile;
         stepParams.dynamic_threshold_mimic_scale = mainParams.dynamic_threshold_mimic_scale;
       } else {
@@ -3732,6 +3740,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         stepParams.cfg_initial_update_enabled = step.cfg_initial_update_enabled ?? mainParams.cfg_initial_update_enabled;
         stepParams.cfg_initial_update_max_rms = step.cfg_initial_update_max_rms ?? mainParams.cfg_initial_update_max_rms;
         stepParams.cfg_initial_update_sigma_min = step.cfg_initial_update_sigma_min ?? mainParams.cfg_initial_update_sigma_min;
+        stepParams.cfg_guidance_interval_enabled = step.cfg_guidance_interval_enabled ?? mainParams.cfg_guidance_interval_enabled;
+        stepParams.cfg_guidance_interval_sigma_max = step.cfg_guidance_interval_sigma_max ?? mainParams.cfg_guidance_interval_sigma_max;
         stepParams.dynamic_threshold_percentile = step.dynamic_threshold_percentile ?? mainParams.dynamic_threshold_percentile;
         stepParams.dynamic_threshold_mimic_scale = step.dynamic_threshold_mimic_scale ?? mainParams.dynamic_threshold_mimic_scale;
       }
@@ -4149,7 +4159,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           <input type="checkbox" checked={showAdvancedCFG} onChange={e => {
             setShowAdvancedCFG(e.target.checked);
             localStorage.setItem("show_advanced_cfg", String(e.target.checked));
-            if (!e.target.checked) setParams(prev => ({...prev, cfg_initial_update_enabled: false}));
+            if (!e.target.checked) setParams(prev => ({...prev, cfg_initial_update_enabled: false, cfg_guidance_interval_enabled: false}));
           }} />Enable advanced CFG / NAG
         </label>
         {showAdvancedCFG && <AdvancedCfgControls values={params} onChange={patch => setParams(prev => ({...prev, ...patch}))} />}

@@ -400,6 +400,8 @@ class AnimaMixin:
             "cfg_initial_update_enabled": params.get("cfg_initial_update_enabled", GENERATION_DEFAULTS["cfg_initial_update_enabled"]),
             "cfg_initial_update_max_rms": params.get("cfg_initial_update_max_rms", GENERATION_DEFAULTS["cfg_initial_update_max_rms"]),
             "cfg_initial_update_sigma_min": params.get("cfg_initial_update_sigma_min", GENERATION_DEFAULTS["cfg_initial_update_sigma_min"]),
+            "cfg_guidance_interval_enabled": params.get("cfg_guidance_interval_enabled", GENERATION_DEFAULTS["cfg_guidance_interval_enabled"]),
+            "cfg_guidance_interval_sigma_max": params.get("cfg_guidance_interval_sigma_max", GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"]),
             "cfg_schedule_type": params.get("cfg_schedule_type", "constant"),
             "cfg_schedule_min": params.get("cfg_schedule_min", 1.0),
             "cfg_schedule_max": params.get("cfg_schedule_max"),

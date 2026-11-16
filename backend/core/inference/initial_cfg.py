@@ -1,4 +1,4 @@
-"""Bound the extra Euler displacement introduced by CFG at high noise."""
+"""High-noise CFG controls: Euler displacement limit and guidance interval."""
 
 import math
 
@@ -6,6 +6,7 @@ import torch
 
 
 def validate_initial_cfg(params, arch="anima"):
+    validate_guidance_interval(params, arch)
     if not params.get("cfg_initial_update_enabled", False):
         return
     if arch != "anima":
@@ -19,6 +20,25 @@ def validate_initial_cfg(params, arch="anima"):
         value = float(params.get(key, GENERATION_DEFAULTS[key]))
         if not math.isfinite(value) or (value <= 0 if key.endswith("max_rms") else not 0 <= value <= 1):
             raise ValueError(f"Invalid {key}")
+
+
+def validate_guidance_interval(params, arch="anima"):
+    if not params.get("cfg_guidance_interval_enabled", False):
+        return
+    if arch != "anima":
+        raise ValueError("CFG guidance interval currently supports Anima only")
+    from api.param_defaults import GENERATION_DEFAULTS
+    value = float(params.get("cfg_guidance_interval_sigma_max", GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"]))
+    if not math.isfinite(value) or not 0 < value <= 1:
+        raise ValueError("Invalid cfg_guidance_interval_sigma_max")
+
+
+def guidance_active(sigma, settings):
+    """Kynkaanniemi et al. 2024 (arXiv:2404.07724): CFG=1 above the interval."""
+    if not settings.get("cfg_guidance_interval_enabled", False):
+        return True
+    from api.param_defaults import GENERATION_DEFAULTS
+    return sigma <= settings.get("cfg_guidance_interval_sigma_max", GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"])
 
 
 def limit_initial_cfg(guided, conditional, unconditional, scale, sigma, dt,

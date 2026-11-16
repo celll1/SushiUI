@@ -296,3 +296,30 @@ PATCHで設定した（DBとYAMLファイルの両方）。重み0.1とq 0.25は
   1サンプルずつノルム1にクリップした場合の上限評価でも、σ≥0.9の帯が分散の約7割を占める。
 - 平均（ドリフト）の向きは、315173修復版・242174ともほぼ全帯で暗くなる方向で、242174→281868で実際に明るくなった推移を
   この単純な勾配の分析だけでは説明できない（分散、Adamの前処理、実際の混合比が候補）。
+
+## 生成側: guidance interval（2026-11-16）
+
+σ≈1のuncond予測は「全画像の平均」であり、条件付き予測との差を外挿する根拠がもともと弱い。
+既存の生成オプションとguidance interval（Kynkäänniemi et al. 2024, arXiv:2404.07724）を、315173修復版・CFG5で比較した
+（`outputs/anima-border-frame-20261112/grid_cfgmethods_{user_dark,night,white}.png`）。
+
+| 方式 | ユーザーprompt（暗） | 備考 |
+|---|---|---|
+| constant CFG5 | seed 3・4に枠に近い構図 | |
+| initial CFG update limit | constantとほぼ同一 | 暗いpromptでは条件差が小さく、上限に届かない |
+| linear / cosine 1→5 | 枠なし、全体に低彩度 | 中盤のCFGも下がる |
+| interval σ>0.95でCFG=1 | 枠なし | 中盤以降は通常のCFG5 |
+| interval σ>0.90でCFG=1 | 枠なし、やや低彩度 | |
+
+実装（opt-in、既定は無効）:
+
+- `cfg_guidance_interval_enabled`（既定false）、`cfg_guidance_interval_sigma_max`（既定0.95、範囲(0, 1]）。
+  絶対σが`sigma_max`を超えるstepではCFG=1とし、negative promptのforward（batched CFGを含む）を行わない。
+  img2img・inpaintの部分denoiseでも絶対σで判定する。`sigma_max=1`は無効と同じ結果になる（テストで一致を確認）。
+- Anima専用（txt2img・img2img・inpaint・outpaint・loop・学習中の定期サンプル）。他のarchで有効にするとAPIが拒否する。
+  学習中の対話プレビューは別のサンプラーのため拒否する。
+- 区間外のstepはCFG=1と同じ扱いで、style guidance・dynamic thresholding・initial update limitもそのstepでは掛からない。
+- `/schema/guidance-preview`は区間外のstepを`cfg: 1`・`guidance_off: true`で返し、UIのグラフで灰色に表示する。
+- PNG metadataとgalleryに保存し、galleryから各パネルへ復元する。
+
+学習側の`terminal_lowfreq`制約は変更していない。

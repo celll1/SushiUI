@@ -72,6 +72,8 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "anima_cfg_penalty_gap_cap_terminal", "anima_cfg_penalty_hinge", "anima_cfg_penalty_huber_delta",
   "anima_input_jitter_mode", "anima_input_jitter_strength",
   "anima_terminal_mean_enabled", "anima_terminal_mean_sigma_min", "anima_terminal_mean_horizon", "anima_terminal_mean_grid",
+  "anima_null_prior_enabled", "anima_null_prior_sigma_min", "anima_null_prior_reference_rows", "anima_null_prior_horizon",
+  "anima_null_prior_grid",
   "anima_lora_scope", "train_llm_adapter", "anima_attn_mlp_lr_factor",
   "anima_mod_lr_factor", "anima_llm_adapter_lr_factor",
   "lens_lora_scope", "lens_img_lr_factor", "lens_txt_lr_factor",

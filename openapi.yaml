@@ -40838,6 +40838,37 @@ components:
           default: 16
           description: Side length of the shared grid. Residuals are area-averaged onto it and bilinearly resized back to each target. Changing it on resume restarts the estimate.
           example: 16
+        anima_null_prior_enabled:
+          type: boolean
+          default: false
+          description: 'Hold the empty-caption prior at sigma >= anima_null_prior_sigma_min. Empty-caption rows (caption dropout and the empty branch of CFG pairs) lose their flow loss with a ramp that reaches 1 at sigma 1, and their predictions are pulled back by the drift of their pooled clean estimate from a reference captured from the first empty-caption rows after enabling. No extra model evaluations. Opt-in; may be enabled, retuned or disabled on resume; the reference is taken from the model at that point. Exclusive with anima_terminal_mean_enabled. Requires caption dropout or CFG pairs, velocity MSE without reconstruction, crop-decode or guidance-target losses, and a single training process.'
+          example: false
+        anima_null_prior_sigma_min:
+          type: number
+          minimum: 0
+          maximum: 1
+          exclusiveMaximum: true
+          default: 0.95
+          description: Sigma where the hold starts; its weight rises linearly to 1 at sigma 1.
+          example: 0.95
+        anima_null_prior_reference_rows:
+          type: number
+          minimum: 1
+          default: 64
+          description: Ramp-weighted empty-caption rows averaged into the reference before the pull-back starts. The flow loss is already reduced during capture.
+          example: 64
+        anima_null_prior_horizon:
+          type: number
+          minimum: 1
+          default: 128
+          description: Forgetting horizon of the running empty-caption clean estimate, in ramp-weighted rows.
+          example: 128
+        anima_null_prior_grid:
+          type: integer
+          minimum: 1
+          default: 16
+          description: Side length of the grid shared by all buckets. Changing it on resume recaptures the reference from the current model.
+          example: 16
         anima_attn_mlp_lr_factor:
           type: number
           minimum: 0

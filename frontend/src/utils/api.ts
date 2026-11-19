@@ -7932,6 +7932,11 @@ export interface TrainingRunCreateRequest {
   anima_terminal_mean_sigma_min?: number;
   anima_terminal_mean_horizon?: number;
   anima_terminal_mean_grid?: number;
+  anima_null_prior_enabled?: boolean;
+  anima_null_prior_sigma_min?: number;
+  anima_null_prior_reference_rows?: number;
+  anima_null_prior_horizon?: number;
+  anima_null_prior_grid?: number;
   anima_attn_mlp_lr_factor?: number;
   anima_mod_lr_factor?: number;
   anima_llm_adapter_lr_factor?: number;

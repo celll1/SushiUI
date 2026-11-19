@@ -16116,6 +16116,11 @@ class TrainingRunCreateRequest(BaseModel):
     anima_terminal_mean_sigma_min: float = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_sigma_min"], ge=0, lt=1, allow_inf_nan=False)
     anima_terminal_mean_horizon: float = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_horizon"], ge=1, allow_inf_nan=False)
     anima_terminal_mean_grid: int = Field(default=TRAINING_DEFAULTS["anima_terminal_mean_grid"], ge=1)
+    anima_null_prior_enabled: bool = TRAINING_DEFAULTS["anima_null_prior_enabled"]
+    anima_null_prior_sigma_min: float = Field(default=TRAINING_DEFAULTS["anima_null_prior_sigma_min"], ge=0, lt=1, allow_inf_nan=False)
+    anima_null_prior_reference_rows: float = Field(default=TRAINING_DEFAULTS["anima_null_prior_reference_rows"], ge=1, allow_inf_nan=False)
+    anima_null_prior_horizon: float = Field(default=TRAINING_DEFAULTS["anima_null_prior_horizon"], ge=1, allow_inf_nan=False)
+    anima_null_prior_grid: int = Field(default=TRAINING_DEFAULTS["anima_null_prior_grid"], ge=1)
 
     @model_validator(mode="after")
     def _validate_anima_experiments(self):

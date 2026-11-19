@@ -181,6 +181,116 @@ class TerminalMean:
         self.total, self.weight, self.rows = total * scale, weight * scale, int(state['rows'])
 
 
+class NullPriorHold:
+    """Hold the empty-caption terminal prior at the value it had when the hold started.
+
+    Null rows at sigma >= sigma_min drop their flow loss with the ramp (a fine-tuning set cannot
+    estimate that prior), and their predictions are pulled back by the drift of the null clean
+    estimate from a reference captured from the model's own first null rows. The drift absorbs
+    leakage from conditional rows without identifying its path.
+    """
+
+    def __init__(self, config):
+        self.sigma_min = config['anima_null_prior_sigma_min']
+        self.grid = config['anima_null_prior_grid']
+        self.horizon = float(config['anima_null_prior_horizon'])
+        self.reference_rows = float(config['anima_null_prior_reference_rows'])
+        self.reference = None
+        self.capture_total, self.capture_weight = None, 0.
+        self.total, self.weight = None, 0.
+        self.rows = 0
+
+    def ramp(self, sigma):
+        return terminal_ramp(sigma, self.sigma_min)
+
+    def drift(self):
+        return None if self.reference is None else self.total / self.weight - self.reference
+
+    def terms(self, sigma, physical, shape):
+        """Per-row ramp and velocity correction (None while the reference is being captured)."""
+        ramp = self.ramp(sigma).reshape(-1)
+        drift = self.drift()
+        if drift is None:
+            return ramp, None
+        correction = torch.nn.functional.interpolate(drift.to(ramp.device)[None], size=shape[-2:],
+            mode='bilinear', align_corners=False)
+        # x0 = x_t - s v, so moving x0 by -drift moves v by +drift / s.
+        return ramp, correction / physical.float().reshape(-1, 1, 1, 1).to(ramp.device)
+
+    @torch.no_grad()
+    def observe(self, clean_estimate, sigma, trainer=None):
+        ramp = self.ramp(sigma).to(clean_estimate.device)
+        rows = (ramp > 0).nonzero(as_tuple=True)[0]
+        if not len(rows):
+            return
+        pooled = torch.nn.functional.adaptive_avg_pool2d(clean_estimate[rows].float(), self.grid)
+        if not torch.isfinite(pooled).all():
+            raise FloatingPointError('Non-finite Anima null clean estimate')
+        forget = 1 - 1 / self.horizon
+        for weight, value in zip(ramp[rows].tolist(), pooled):
+            self.rows += 1
+            if self.reference is None:
+                if self.capture_total is None:
+                    self.capture_total = torch.zeros_like(value)
+                self.capture_total.add_(value, alpha=weight)
+                self.capture_weight += weight
+                if self.capture_weight >= self.reference_rows:
+                    self.reference = self.capture_total / self.capture_weight
+                    self.total, self.weight = self.capture_total.clone(), self.capture_weight
+                continue
+            keep = forget ** weight
+            self.total.mul_(keep).add_(value.to(self.total.device), alpha=weight)
+            self.weight = keep * self.weight + weight
+        if trainer is not None and hasattr(trainer, 'log_extra_metric'):
+            drift = self.drift()
+            trainer.log_extra_metric('anima_null_prior_reference_fill',
+                                     1. if drift is not None else self.capture_weight / self.reference_rows)
+            if drift is not None:
+                trainer.log_extra_metric('anima_null_prior_drift_rms', float(drift.square().mean().sqrt()))
+
+    def state(self):
+        flat = lambda value: None if value is None else value.flatten().cpu().tolist()
+        channels = next((int(v.shape[0]) for v in (self.reference, self.capture_total) if v is not None), None)
+        return {'grid': self.grid, 'horizon': self.horizon, 'channels': channels, 'rows': self.rows,
+                'reference': flat(self.reference), 'capture_total': flat(self.capture_total),
+                'capture_weight': self.capture_weight, 'total': flat(self.total), 'weight': self.weight}
+
+    def restore(self, state):
+        if state is None:
+            print('[Anima experiments] Null prior hold starts capturing its reference')
+            return
+        if state.get('grid') != self.grid or state.get('channels') is None:
+            print('[Anima experiments] WARNING: null prior grid changed or empty; recapturing the reference '
+                  'from the current model')
+            return
+        shape = (state['channels'], self.grid, self.grid)
+        load = lambda key: None if state.get(key) is None else torch.tensor(state[key], dtype=torch.float32).reshape(shape)
+        reference, capture, total = load('reference'), load('capture_total'), load('total')
+        if any(v is not None and not torch.isfinite(v).all() for v in (reference, capture, total)):
+            raise ValueError('Invalid saved Anima null prior state')
+        self.reference, self.capture_total = reference, capture
+        self.capture_weight, self.rows = float(state['capture_weight']), int(state['rows'])
+        if reference is not None:
+            # The running sums scale with the horizon; rescaling keeps the running mean.
+            scale = self.horizon / float(state['horizon'])
+            self.total, self.weight = total * scale, float(state['weight']) * scale
+
+
+def null_branch_loss(prediction, target, ramp, correction):
+    """Per-row loss of an empty-caption prediction under the null prior hold."""
+    flow = (prediction.float() - target.float()).square().flatten(1).mean(1)
+    ramp = ramp.to(flow.device)
+    if correction is None:
+        return (1 - ramp) * flow
+    hold = (prediction.float() - prediction.detach().float() - correction.to(flow.device)).square().flatten(1).mean(1)
+    return (1 - ramp) * flow + ramp * hold
+
+
+def null_prior(trainer):
+    runtime = getattr(trainer, '_anima_experiments', None)
+    return None if runtime is None else getattr(runtime, 'null_prior', None)
+
+
 def terminal_mean(trainer):
     runtime = getattr(trainer, '_anima_experiments', None)
     return None if runtime is None else getattr(runtime, 'terminal_mean', None)
@@ -225,6 +335,13 @@ class Experiments:
                           if self.config['anima_cfg_penalty_enabled'] else None)
         self.partition_contract = None
         self.terminal_mean = None
+        self.null_prior = None
+        if self.config['anima_null_prior_enabled']:
+            if torch.distributed.is_initialized() and torch.distributed.get_world_size() > 1:
+                raise ValueError('Anima null prior hold supports a single training process')
+            if not self.config['anima_cfg_penalty_enabled'] and not float(trainer.cfg_null_drop_rate() or 0):
+                raise ValueError('Anima null prior hold needs empty-caption predictions: enable caption dropout or CFG pairs')
+            self.null_prior = NullPriorHold(self.config)
         if self.config['anima_terminal_mean_enabled']:
             if torch.distributed.is_initialized() and torch.distributed.get_world_size() > 1:
                 raise ValueError('Anima terminal mean removal supports a single training process')
@@ -430,6 +547,8 @@ class Experiments:
                   'projection_counts': dict(self.projections)}
         if getattr(self, 'terminal_mean', None) is not None:
             result['terminal_mean'] = self.terminal_mean.state()
+        if getattr(self, 'null_prior', None) is not None:
+            result['null_prior'] = self.null_prior.state()
         return result
 
     def restore(self, state, source_checkpoint=None):
@@ -449,6 +568,8 @@ class Experiments:
         self.projections = dict(state.get('projection_counts', {}))
         if getattr(self, 'terminal_mean', None) is not None:
             self.terminal_mean.restore(state.get('terminal_mean'))
+        if getattr(self, 'null_prior', None) is not None:
+            self.null_prior.restore(state.get('null_prior'))
         self.started = True
 
     def ensure_started(self, trainer):
@@ -462,15 +583,16 @@ TERMINAL_CFG_KEYS = ('anima_cfg_penalty_mode', 'anima_cfg_penalty_sigma_min',
                      'anima_cfg_penalty_huber_delta')
 CFG_OBJECTIVE_PREFIXES = ('anima_cfg_penalty_', 'anima_cfg_pair_', 'anima_cfg_reference_')
 TERMINAL_MEAN_PREFIX = 'anima_terminal_mean_'
+RESUME_CHANGEABLE_PREFIXES = (TERMINAL_MEAN_PREFIX, 'anima_null_prior_')
 
 
 def _compatible_contract(saved, current):
     if not isinstance(saved, dict) or not isinstance(saved.get('settings'), dict):
         return False
     from api.param_defaults import TRAINING_DEFAULTS
-    # Terminal mean removal may be enabled, retuned or disabled on resume; it carries its own state.
+    # Terminal mean removal and the null prior hold may change on resume; they carry their own state.
     without_mean = lambda contract: dict(contract, settings={
-        key: value for key, value in contract['settings'].items() if not key.startswith(TERMINAL_MEAN_PREFIX)})
+        key: value for key, value in contract['settings'].items() if not key.startswith(RESUME_CHANGEABLE_PREFIXES)})
     saved, current = without_mean(saved), without_mean(current)
     # Contracts saved before the terminal mode existed carry the displacement defaults implicitly.
     settings = dict(saved['settings'])
@@ -642,19 +764,31 @@ def split_pair_prediction(result, pairing, batch):
     return primary, (selected, conditional, unconditional)
 
 
-def paired_flow_losses(prediction, target, pair, null_rate, *, primary_losses=None, dropped=None):
+def paired_flow_losses(prediction, target, pair, null_rate, *, primary_losses=None, dropped=None, hold=None):
+    """``hold`` = (per-row ramp, per-row velocity correction or None) of the null prior hold."""
     indices, conditional, unconditional = pair
     per_image = ((prediction.float() - target.float()).square().flatten(1).mean(1)
                  if primary_losses is None else primary_losses)
+    if hold is not None and primary_losses is None and dropped is not None:
+        primary_null = null_branch_loss(prediction, target, *hold)
+        per_image = torch.where(dropped.to(device=per_image.device, dtype=torch.bool), primary_null, per_image)
     selected_target = target[indices].float()
+    def null_loss_of(value):
+        if hold is None:
+            return (value.float() - selected_target).square().flatten(1).mean(1)
+        ramp, correction = hold
+        index = indices.to(ramp.device)
+        return null_branch_loss(value, selected_target, ramp[index],
+                                None if correction is None else correction[index])
     if dropped is None:
         cond_loss = (conditional.float() - selected_target).square().flatten(1).mean(1)
-        null_loss = (unconditional.float() - selected_target).square().flatten(1).mean(1)
+        null_loss = null_loss_of(unconditional)
     else:
         mask = dropped.to(device=prediction.device, dtype=torch.bool)[indices]
         view = mask.reshape(len(indices), *([1] * (prediction.ndim - 1)))
         counterpart = torch.where(view, conditional, unconditional)
-        other_loss = (counterpart.float() - selected_target).square().flatten(1).mean(1)
+        other_loss = torch.where(mask, (counterpart.float() - selected_target).square().flatten(1).mean(1),
+                                 null_loss_of(counterpart))
         cond_loss = torch.where(mask, other_loss, per_image[indices])
         null_loss = torch.where(mask, per_image[indices], other_loss)
     paired = (1 - null_rate) * cond_loss + null_rate * null_loss
@@ -680,11 +814,11 @@ def log_pairs(trainer, count, cap, displacement):
             emit(prefix + '_max', displacement.detach().max())
 
 
-def paired_loss(trainer, prediction, target, pair, sigma=None, *, primary_losses=None, dropped=None):
+def paired_loss(trainer, prediction, target, pair, sigma=None, *, primary_losses=None, dropped=None, hold=None):
     runtime = trainer._anima_experiments;config = runtime.config
     indices, conditional, unconditional = pair
     flow = paired_flow_losses(prediction, target, pair, runtime.null_rate,
-                              primary_losses=primary_losses, dropped=dropped).mean()
+                              primary_losses=primary_losses, dropped=dropped, hold=hold).mean()
     if config['anima_cfg_penalty_mode'] == 'terminal_lowfreq':
         if sigma is None:
             raise ValueError('Anima terminal CFG penalty requires per-image sigma')

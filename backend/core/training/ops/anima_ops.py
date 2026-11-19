@@ -596,17 +596,37 @@ def train_step(
 
     loss_per_element = F.mse_loss(model_pred.float(), prediction_target.float(), reduction="none")
     loss_per_sample = loss_per_element.mean([1, 2, 3])
+    from core.training.anima_experiments import null_prior, null_branch_loss
+    held_null = null_prior(trainer)
+    hold = None
+    if held_null is not None:
+        hold = held_null.terms(timesteps, sigma_view, prediction_target.shape)
+        if cfg_drop_mask is not None:
+            loss_per_sample = torch.where(cfg_drop_mask.to(device=loss_per_sample.device, dtype=torch.bool),
+                null_branch_loss(model_pred, prediction_target, *hold), loss_per_sample)
     mse_loss = loss_per_sample.mean()
     if pair_result is not None:
         from core.training.anima_experiments import paired_loss
         mse_loss = paired_loss(trainer, model_pred, prediction_target, pair_result, timesteps,
-                               primary_losses=loss_per_sample, dropped=cfg_drop_mask)
+                               primary_losses=loss_per_sample, dropped=cfg_drop_mask, hold=hold)
     if guidance_plan is not None:
         guided_loss = _guidance.loss(trainer, guidance_plan, model_pred, prediction_target, uncond_prediction, timesteps)
         if guided_loss is not None:
             mse_loss = guided_loss
     if shared_terminal is not None:
         shared_terminal.observe(raw_target.float() - model_pred.detach().float(), timesteps, trainer)
+    if held_null is not None:
+        null_rows = torch.zeros(len(model_pred), dtype=torch.bool, device=model_pred.device)
+        null_velocity = model_pred.detach().float().clone()
+        if cfg_drop_mask is not None:
+            null_rows |= cfg_drop_mask.to(device=model_pred.device, dtype=torch.bool)
+        if pair_result is not None:
+            selected, _, unconditional = pair_result
+            null_velocity[selected] = unconditional.detach().float()
+            null_rows[selected] = True
+        rows = null_rows.nonzero(as_tuple=True)[0]
+        held_null.observe((noisy_latents.float() - sigma_view.float() * null_velocity)[rows],
+                          timesteps[rows.to(timesteps.device)], trainer)
 
     loss = mse_loss
 

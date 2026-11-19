@@ -124,6 +124,13 @@ EXTRA_METRIC_DEFS = {
     "anima_terminal_mean_fill": {
         "label": "Shared terminal residual fill", "color": "#c4b5fd", "dashed": True, **_UNIT_DIAG, "sampling": "event",
     },
+    "anima_null_prior_drift_rms": {
+        "label": "Empty-caption terminal drift RMS", "color": "#f472b6", "dashed": False,
+        "family": "bounded_diagnostic", "scale_group": "anima_null_prior", "range": _AUTO_0, "sampling": "event",
+    },
+    "anima_null_prior_reference_fill": {
+        "label": "Empty-caption reference fill", "color": "#f9a8d4", "dashed": True, **_UNIT_DIAG, "sampling": "event",
+    },
     "anima_cfg_terminal_gap_cap": {
         "label": "Terminal low-frequency CFG gap cap", "color": "#f87171", "dashed": True,
         "family": "bounded_diagnostic", "scale_group": "anima_cfg_terminal_gap", "range": _AUTO_0, "sampling": "dense",

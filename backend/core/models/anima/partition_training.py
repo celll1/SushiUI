@@ -402,6 +402,16 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         raw_target = target
         target = shared_terminal.shift(target, sigma)
         terminal_residual = torch.zeros_like(clean, dtype=torch.float32)
+    from core.training.anima_experiments import null_prior, null_branch_loss
+    held_null = null_prior(trainer)
+    hold = null_canvas = null_rows = None
+    if held_null is not None:
+        hold = held_null.terms(sigma, sigma_view, target.shape)
+        null_canvas = torch.zeros_like(clean, dtype=torch.float32)
+        null_rows = torch.zeros(len(clean), dtype=torch.bool, device=clean.device)
+        if cfg_drop_mask is not None:
+            null_rows |= cfg_drop_mask.to(device=clean.device, dtype=torch.bool)
+    region_hold = lambda box: None if hold is None else (hold[0], None if hold[1] is None else crop(hold[1], box))
     pairing = cap = survey_pairing = None
     stagewise = None
     full_inputs = survey_inputs = None
@@ -552,6 +562,16 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 if stitched is not None:
                     box = region.core
                     stitched[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = prediction[:1].detach().float().cpu()
+                if null_canvas is not None:
+                    box = region.core
+                    if cfg_drop_mask is not None:
+                        rows = cfg_drop_mask.to(device=clean.device, dtype=torch.bool)
+                        null_canvas[rows, :, 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
+                            prediction[rows].detach().float()
+                    if pairing is not None and len(pairing.indices):
+                        null_canvas[pairing.indices, :, 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
+                            crop(pair[2], region.core_in_input).detach().float()
+                        null_rows[pairing.indices] = True
                 if terminal_residual is not None:
                     box = region.core
                     terminal_residual[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right] = \
@@ -562,9 +582,12 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                         conditional, unconditional = conditional.detach(), unconditional.detach()
                     core_pair = (selected, crop(conditional, region.core_in_input), crop(unconditional, region.core_in_input))
                     per_item = paired_flow_losses(prediction, expected, core_pair, experiment.null_rate,
-                                                  dropped=pairing.dropped)
+                                                  dropped=pairing.dropped, hold=region_hold(region.core))
                 elif uncond is None:
                     per_item = (prediction.float() - expected.float()).square().mean((1, 2, 3))
+                    if hold is not None and cfg_drop_mask is not None:
+                        per_item = torch.where(cfg_drop_mask.to(device=per_item.device, dtype=torch.bool),
+                            null_branch_loss(prediction, expected, *region_hold(region.core)), per_item)
                 else:
                     per_item, normal, guided = _guidance.objective(
                         prediction, expected, crop(uncond, region.core), sigma, guidance_plan.condition,
@@ -605,7 +628,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                 del prediction, expected, per_item, combined, recon_items, region_loss, aux_loss
             if pairing is not None and shared_input:
                 # A shared input spans the entire canvas; differentiate its loss once.
-                group_loss = paired_loss(trainer, local_prediction, target, pair, sigma, dropped=pairing.dropped)
+                group_loss = paired_loss(trainer, local_prediction, target, pair, sigma, dropped=pairing.dropped,
+                                         hold=hold)
                 totals[0] = group_loss.detach()
             scaled = group_loss * backward_scale
             retain = shared_graph and index + 1 < len(groups)
@@ -627,6 +651,9 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             cap.finalize()
     if terminal_residual is not None:
         shared_terminal.observe(terminal_residual, sigma, trainer)
+    if null_canvas is not None:
+        rows = null_rows.nonzero(as_tuple=True)[0]
+        held_null.observe((noisy.float() - sigma_view.float() * null_canvas)[rows], sigma[rows], trainer)
     timing.finish(plan, checkpoint_blocks, groups=groups)
     if uncond is not None:
         normal, guided = guidance_totals.tolist()

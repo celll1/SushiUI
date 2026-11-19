@@ -8,6 +8,7 @@ import math
 import json
 from pathlib import Path
 import threading
+import time
 
 
 # Versioned storage geometry, with finer coverage near pure noise.
@@ -219,7 +220,15 @@ class ConceptExposure:
         def write():
             pending = self.path.with_suffix(".json.tmp")
             pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-            pending.replace(self.path)
+            # Windows refuses the replace while a reader has the target open.
+            for attempt in range(10):
+                try:
+                    pending.replace(self.path)
+                    return
+                except PermissionError:
+                    if attempt == 9:
+                        raise
+                    time.sleep(0.2 * (attempt + 1))
         if wait:
             write()
         else:

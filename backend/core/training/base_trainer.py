@@ -22289,6 +22289,7 @@ class BaseTrainer(ABC):
                             # _log_metrics_to_db call so it merges into this
                             # step's row rather than riding the next one.
                             self._log_cfg_null_grad_split(grad_norm_total)
+                            self._log_host_memory(global_step)
 
                             if self.run_id is not None:
                                 self._log_metrics_to_db(
@@ -23459,6 +23460,24 @@ class BaseTrainer(ABC):
             self._grad_norm_values_printed = True
 
         return total_grad_norm, text_encoder_grad_norm, text_encoder_1_grad_norm, text_encoder_2_grad_norm, unet_grad_norm, vision_encoder_grad_norm
+
+    _HOST_MEMORY_INTERVAL = 100
+
+    def _log_host_memory(self, step):
+        """Process and system commit every 100 steps; Windows fails allocations at the commit limit, not at RAM."""
+        if step % self._HOST_MEMORY_INTERVAL:
+            return
+        try:
+            import psutil
+            info = psutil.Process().memory_info()
+            self.log_extra_metric("host_process_commit_gib", getattr(info, "private", info.vms) / 1024 ** 3)
+            self.log_extra_metric("host_process_working_set_gib", info.rss / 1024 ** 3)
+            ram, swap = psutil.virtual_memory(), psutil.swap_memory()
+            limit = ram.total + swap.total
+            if limit > 0:
+                self.log_extra_metric("host_system_commit_frac", (ram.total - ram.available + swap.used) / limit)
+        except Exception:
+            pass
 
     def log_extra_metric(self, name: str, value):
         """Record a bespoke, arch/method-specific per-step scalar metric.

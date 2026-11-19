@@ -322,6 +322,12 @@ EXTRA_METRIC_DEFS = {
     # Fraction of the step's batch drawn null. Also the reader's only way to
     # tell a full split from one side of a homogeneous batch, which is all a
     # mixed batch yields when the architecture stashes no per-item loss.
+    "host_process_commit_gib": {"label": "Trainer process commit (GiB)", "color": "#fb923c", "dashed": False,
+        **_DATA_VOLUME_PEAK, "scale_group": "host_memory_gib", "sampling": "periodic"},
+    "host_process_working_set_gib": {"label": "Trainer process working set (GiB)", "color": "#fdba74", "dashed": True,
+        **_DATA_VOLUME_PEAK, "scale_group": "host_memory_gib", "sampling": "periodic"},
+    "host_system_commit_frac": {"label": "System memory in use (fraction of RAM + page file)", "color": "#f97316",
+        "dashed": False, **_UNIT_DIAG_PERIODIC},
     "cfg_null_frac": {"label": "CFG null fraction", "color": "#fbbf24",
                       "dashed": True, "axis": "right", **_BINARY},
     # The optimizer step's total grad norm, labelled by side. A norm is a

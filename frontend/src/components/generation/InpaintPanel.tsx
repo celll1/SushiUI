@@ -4102,8 +4102,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Boundary Relaxation</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL/MOSS. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
-            Most effective with Seam Structure Continuity &gt; 0. 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
+            SD/SDXL/MOSS/Anima. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
+            Most effective with Seam Structure Continuity &gt; 0 (not available on Anima). 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
           </p>
           <Slider
             label="Boundary Relax Strength"

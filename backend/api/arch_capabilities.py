@@ -1124,7 +1124,7 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "seam_structure", "seam structure continuity is not wired for this architecture")
 
-for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
+for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image", "anima"}]:
     _add(_a, "boundary_relax", "boundary relaxation is not wired for this architecture")
 
 for _a in [a for a in _ALL_ARCHS if a not in ('sd15','sdxl','moss_image')]:

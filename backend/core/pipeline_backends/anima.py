@@ -1644,6 +1644,8 @@ class AnimaMixin:
                     transformer=transformer, scheduler=scheduler,
                     init_latents=init_latents, mask_latents=mask_latents,
                     cond_embeds=cond, uncond_embeds=uncond,
+                    boundary_relax={key: params.get("boundary_relax_" + key, GENERATION_DEFAULTS["boundary_relax_" + key])
+                                    for key in ("strength", "width", "full_until", "end")},
                     num_inference_steps=num_inference_steps,
                     denoising_strength=denoising_strength,
                     guidance_scale=guidance_scale,

@@ -405,6 +405,30 @@ def vae_decode_latents(vae, latents: torch.Tensor, color_flatten_strength: int =
 
 # --------- Sampling ---------
 
+def _anima_boundary_relax(config, mask_latents, init_latents, scheduler, num_inference_steps):
+    """SD/SDXL inpaint boundary relaxation on the Anima latent grid: the saliency-gated keep-side
+    seam band follows the generated side early (graded keep mask) and is pinned again by ``end``."""
+    if not config or float(config.get("strength", 0.0)) <= 0.0:
+        return None
+    from core.inference.custom_sampling import _add_generation_warning, _bdr_precompute
+    index = lambda fraction: min(max(int(round(min(max(float(fraction), 0.0), 1.0) * num_inference_steps)), 0),
+                                 num_inference_steps - 1)
+    sigmas = scheduler.sigmas
+    state = _bdr_precompute(mask_latents[:, :, 0], init_latents[:, :, 0], scheduler, num_inference_steps,
+        width=config["width"], full_until=config["full_until"], end=config["end"],
+        sigma_endpoints=(float(sigmas[index(config["full_until"])]), float(sigmas[index(config["end"])])))
+    if state is None:
+        _add_generation_warning("Boundary relaxation found no salient structure crossing the mask edge; "
+                                "the edge is pinned as without it.", code="boundary_relax_no_crossing")
+        return None
+    _add_generation_warning(
+        f"Boundary relaxation active: the keep-side seam band ({config['width']:g} latent cells) follows the "
+        f"generated side until ~{config['end']:.0%} progress; no extra model evaluations.",
+        code="boundary_relax_active")
+    return {"b": state["b"].unsqueeze(2).to(mask_latents), "strength": float(config["strength"]),
+            "sigma_F": state["sigma_F"], "sigma_E": state["sigma_E"]}
+
+
 def _prepare_padding_mask(batch: int, height: int, width: int,
                           device: torch.device, dtype: torch.dtype) -> torch.Tensor:
     """Padding mask in [B, 1, H, W] (0 = valid).
@@ -1164,6 +1188,7 @@ def sample_inpaint(
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
     reference_guides=None,
     control_conditions=None,
+    boundary_relax: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1228,6 +1253,7 @@ def sample_inpaint(
     noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=torch.float32)
     init_latents = init_latents.to(device, torch.float32)
     latents = scheduler.scale_noise(init_latents, start_step, noise)
+    relax = _anima_boundary_relax(boundary_relax, mask_latents, init_latents, scheduler, num_inference_steps)
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
 
@@ -1390,12 +1416,18 @@ def sample_inpaint(
             alignment_kwargs["alignment_noise"] = mask_latents*alignment_kwargs["alignment_noise"] + (1-mask_latents)*noise
 
         # Re-blend unmasked region with a noised version of the original
+        blend_mask = mask_latents
+        if relax is not None:
+            from core.inference.custom_sampling import _bdr_omega
+            omega = _bdr_omega(sigma_scalars[i], relax["sigma_F"], relax["sigma_E"])
+            if omega > 0.0:
+                blend_mask = mask_latents + (1 - mask_latents) * (min(relax["strength"] * omega, 1.0) * relax["b"])
         if i + 1 < num_inference_steps:
             sigma_next = scheduler.sigmas[i + 1].to(latents.dtype).to(latents.device)
             reference_noisy = (1 - sigma_next) * init_latents + sigma_next * noise
-            latents = mask_latents * latents + (1 - mask_latents) * reference_noisy
+            latents = blend_mask * latents + (1 - blend_mask) * reference_noisy
         else:
-            latents = mask_latents * latents + (1 - mask_latents) * init_latents
+            latents = blend_mask * latents + (1 - blend_mask) * init_latents
 
         # For inpaint preview, also blend pred_x0 with the known regions so the
         # preview reflects the inpainted area against the original image.

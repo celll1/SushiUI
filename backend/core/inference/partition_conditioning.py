@@ -126,6 +126,26 @@ class FlowGuide:
     end: float
 
 
+def flow_trajectory_noise(state, velocity, sigma_next, *, previous=None, sigma=None):
+    """Noise of a post-step flow state x = (1-sigma)x0 + sigma*n with v = n - x0.
+
+    With the pre-step state the clean estimate comes from before the step, which also holds for
+    schedulers that re-inject fresh noise; without it the step must be deterministic Euler.
+    """
+    if previous is None:
+        return state.float() + (1-float(sigma_next))*velocity.float()
+    if float(sigma_next) == 0:
+        return torch.zeros_like(state, dtype=torch.float32)
+    clean = previous.float() - float(sigma)*velocity.float()
+    return (state.float() - (1-float(sigma_next))*clean) / float(sigma_next)
+
+
+def _keep_std(mixed, source):
+    dims = tuple(range(1, mixed.ndim))
+    return mixed * (source.std(dim=dims, keepdim=True)
+                    / mixed.std(dim=dims, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny))
+
+
 @torch.no_grad()
 def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alignment_noise=None, cancelled=None,
                       trajectory_noise=None):
@@ -153,10 +173,7 @@ def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alig
             reference = (1-sigma)*guide.clean + sigma*guide.noise
             state = (1-guide.strength)*state + guide.strength*reference
         else:
-            dims = tuple(range(1, state.ndim))
-            mixed = (1-guide.strength)*trajectory_noise + guide.strength*guide.noise
-            mixed = mixed * (trajectory_noise.std(dim=dims, keepdim=True)
-                             / mixed.std(dim=dims, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny))
+            mixed = _keep_std((1-guide.strength)*trajectory_noise + guide.strength*guide.noise, trajectory_noise)
             signal = state.float() - sigma*trajectory_noise
             state = (1-guide.strength)*signal + guide.strength*(1-sigma)*guide.clean + sigma*mixed
             trajectory_noise = mixed
@@ -165,8 +182,8 @@ def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alig
         if alignment_noise is not None:
             if alignment_noise.shape != state.shape:
                 raise ValueError("Reference Guide tracked noise shape mismatch")
-            alignment_noise = ((1-guide.strength)*alignment_noise + guide.strength*guide.noise
-                               if trajectory_noise is None else trajectory_noise)
+            blended = (1-guide.strength)*alignment_noise + guide.strength*guide.noise
+            alignment_noise = blended if trajectory_noise is None else _keep_std(blended, alignment_noise)
     state = state.to(dtype=dtype)
     if not torch.isfinite(state).all():
         raise ValueError("Reference Guide produced nonfinite state")

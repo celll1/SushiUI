@@ -235,7 +235,8 @@ def test_gaussian_pipeline_cfg_style_and_guide_keep_their_noise(monkeypatch,part
         else:
             torch.testing.assert_close(seen[3*step+1],expected)
             torch.testing.assert_close(seen[3*step+2],expected)
-        expected=.5*expected+.5*auxiliary[0]
+        blended=.5*expected+.5*auxiliary[0]
+        expected=blended*expected.std(dim=(1,2),keepdim=True)/blended.std(dim=(1,2),keepdim=True)
     if partition:extra["partition_executor"].close()
 
 

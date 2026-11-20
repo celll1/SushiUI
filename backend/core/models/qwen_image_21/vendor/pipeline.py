@@ -982,6 +982,7 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
                     ).to(latents.dtype)
 
                 latents_dtype = latents.dtype
+                previous_latents = latents
                 latents = self.scheduler.step(noise_pred, t, latents, return_dict=False)[0]
                 if latents.dtype != latents_dtype and torch.backends.mps.is_available():
                     # some platforms (eg. apple mps) misbehave due to a pytorch bug:
@@ -990,9 +991,13 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
 
                 if prepared_guides:
                     progress = i / max(num_inference_steps - 1, 1)
+                    from core.inference.partition_conditioning import flow_trajectory_noise
+                    trajectory_noise = flow_trajectory_noise(latents, noise_pred, self.scheduler.sigmas[i+1],
+                        previous=previous_latents, sigma=self.scheduler.sigmas[i])
                     latents, pred_original_sample, alignment_noise = apply_flow_guides(latents, prepared_guides,
                         progress=progress, sigma=self.scheduler.sigmas[i+1],
-                        predicted_x0=pred_original_sample, alignment_noise=alignment_noise)
+                        predicted_x0=pred_original_sample, alignment_noise=alignment_noise,
+                        trajectory_noise=trajectory_noise)
 
                 if callback_on_step_end is not None:
                     callback_kwargs = {}

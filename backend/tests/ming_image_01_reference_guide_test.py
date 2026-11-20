@@ -198,5 +198,12 @@ def test_native_dynamic_shift_uses_actual_next_sigma_at_each_step():
     assert 0<sampler.components.scheduler.sigmas[1]<1
     for index,actual in enumerate(captures):
         sigma=sampler.components.scheduler.sigmas[index+1]
-        expected=(1-sigma)*prepared[0].clean+sigma*prepared[0].noise
-        assert torch.equal(actual,expected)
+        # Strength 1 replaces the noise by the guide noise rescaled to the trajectory's std.
+        if sigma==0:
+            torch.testing.assert_close(actual,prepared[0].clean)
+            continue
+        residual=(actual-(1-sigma)*prepared[0].clean)/sigma
+        noise=prepared[0].noise
+        scale=(residual*noise).sum()/(noise*noise).sum()
+        assert scale>0
+        torch.testing.assert_close(residual,scale*noise,rtol=1e-4,atol=1e-4)

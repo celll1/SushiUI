@@ -146,7 +146,7 @@ def retrieve_timesteps(
 class ImageGenerationPipeline(DiffusionPipeline):
     model_cpu_offload_seq = "text_encoder->transformer->vae"
     _optional_components = []
-    _callback_tensor_inputs = ["latents", "prompt_embeds"]
+    _callback_tensor_inputs = ["latents", "prompt_embeds", "noise_pred"]
 
     def __init__(
         self,

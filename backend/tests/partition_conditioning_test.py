@@ -5,7 +5,7 @@ import torch
 from PIL import Image
 
 from core.inference.partition_conditioning import (
-    CanvasGeometry, SpatialCondition, FlowGuide, apply_flow_guides, normalize_reference_guides,
+    CanvasGeometry, SpatialCondition, FlowGuide, apply_flow_guides, flow_trajectory_noise, normalize_reference_guides,
 )
 from core.inference.qwen_image_21_partition import Bounds
 
@@ -128,3 +128,16 @@ def test_trajectory_noise_keeps_the_guide_noise_blend_at_the_trajectory_std():
     torch.testing.assert_close(alignment, mixed)
     legacy, _, _ = apply_flow_guides(state, [FlowGuide(reference, guide_noise, .4, 0., 1.)], progress=0., sigma=sigma)
     assert float(((legacy - (1-sigma)*(.6*clean + .4*reference))/sigma).std()) < .8 * float(noise.std())
+
+
+def test_trajectory_noise_is_recovered_after_deterministic_and_stochastic_steps():
+    torch.manual_seed(1)
+    clean, noise, fresh = (torch.randn(1, 4, 8, 8) for _ in range(3))
+    sigma, sigma_next = .9, .8
+    previous = (1-sigma)*clean + sigma*noise
+    velocity = noise - clean
+    euler = previous + (sigma_next-sigma)*velocity
+    torch.testing.assert_close(flow_trajectory_noise(euler, velocity, sigma_next), noise)
+    stochastic = (1-sigma_next)*clean + sigma_next*fresh
+    torch.testing.assert_close(flow_trajectory_noise(stochastic, velocity, sigma_next, previous=previous, sigma=sigma),
+                               fresh)

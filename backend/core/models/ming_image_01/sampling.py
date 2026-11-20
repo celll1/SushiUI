@@ -139,9 +139,14 @@ class MingSampler:
                 raise ValueError(f"Ming denoising produced nonfinite latents at step {index + 1}")
             if reference_guides:
                 from .reference_guide import blend_guides
+                from core.inference.partition_conditioning import flow_trajectory_noise
+                if getattr(_pipe.scheduler.config, "stochastic_sampling", False):
+                    raise ValueError("Ming Reference Guide needs a deterministic flow step to recover the trajectory noise")
+                sigma_next = _pipe.scheduler.sigmas[index+1]
                 values["latents"] = blend_guides(values["latents"], reference_guides,
-                    index=index, total=sampling.steps, sigma=_pipe.scheduler.sigmas[index+1],
-                    profile=self.profile.inference_profile)
+                    index=index, total=sampling.steps, sigma=sigma_next,
+                    profile=self.profile.inference_profile,
+                    trajectory_noise=flow_trajectory_noise(values["latents"], values["noise_pred"], sigma_next))
                 if self.pipe.transformer.alignment_noise is not None:
                     from .reference_guide import blend_guide_noise
                     noise = self.pipe.transformer.alignment_noise
@@ -191,7 +196,7 @@ class MingSampler:
                     prompt_embeds_2=list(conditioning.direct.unbind(0)),
                     negative_prompt_embeds_2=list(negative.direct.unbind(0)),
                     sample_mode="argmax", output_type=output_type,
-                    callback_on_step_end=callback, callback_on_step_end_tensor_inputs=["latents"])
+                    callback_on_step_end=callback, callback_on_step_end_tensor_inputs=["latents", "noise_pred"])
             check_cancel()
             outputs = result.images
             if len(outputs) != batch * frames:

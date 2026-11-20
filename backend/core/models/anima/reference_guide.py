@@ -2,7 +2,9 @@
 import torch
 from PIL import Image
 
-from core.inference.partition_conditioning import FlowGuide, apply_flow_guides, normalize_reference_guides
+from core.inference.partition_conditioning import (
+    FlowGuide, apply_flow_guides, flow_trajectory_noise, normalize_reference_guides,
+)
 
 
 @torch.no_grad()
@@ -28,8 +30,7 @@ def apply_guides(latents, guides, scheduler, index, predicted_x0, alignment_kwar
                  cancelled=None):
     total = len(scheduler.timesteps)-start_step
     sigma = scheduler.sigmas[index+1]
-    # After the Euler step x = (1-sigma)*x0 + sigma*n with v = n - x0, so n = x + (1-sigma)*v.
-    trajectory_noise = (latents.float() + (1-float(sigma))*velocity.float()) if guides else None
+    trajectory_noise = flow_trajectory_noise(latents, velocity, sigma) if guides else None
     latents, predicted_x0, noise = apply_flow_guides(latents, guides,
         progress=(index-start_step)/max(total-1, 1), sigma=sigma,
         predicted_x0=predicted_x0, alignment_noise=alignment_kwargs.get("alignment_noise"), cancelled=cancelled,

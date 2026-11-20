@@ -69,7 +69,7 @@ def prepare_guides(vae, configs, *, width, height, batch, seed, check_cancel):
     return prepared
 
 
-def blend_guides(latents, guides, *, index, total, sigma, profile):
+def blend_guides(latents, guides, *, index, total, sigma, profile, trajectory_noise=None):
     if not guides:
         return latents
     if profile not in {"generation_edit","layer_decompose"}:
@@ -102,10 +102,13 @@ def blend_guides(latents, guides, *, index, total, sigma, profile):
     if not selected:
         return latents
     target = latents if profile=="generation_edit" else latents[:,:,1:]
-    result, _, _ = apply_flow_guides(target, selected, progress=progress/1000, sigma=sigma)
+    if trajectory_noise is not None and profile!="generation_edit":
+        trajectory_noise = trajectory_noise[:,:,1:]
+    result, _, _ = apply_flow_guides(target, selected, progress=progress/1000, sigma=sigma,
+                                     trajectory_noise=trajectory_noise)
     return result if profile=="generation_edit" else torch.cat((latents[:,:,:1],result),dim=2)
 
 
 def blend_guide_noise(noise, guides, *, index, total, profile):
     projected = [PreparedGuide(guide.noise, guide.noise, guide.config) for guide in guides]
-    return blend_guides(noise, projected, index=index, total=total, sigma=1., profile=profile)
+    return blend_guides(noise, projected, index=index, total=total, sigma=1., profile=profile, trajectory_noise=noise)

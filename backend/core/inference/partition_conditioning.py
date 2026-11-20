@@ -129,8 +129,8 @@ class FlowGuide:
 @torch.no_grad()
 def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alignment_noise=None, cancelled=None,
                       trajectory_noise=None):
-    """``trajectory_noise`` re-noises the reference with the state's own noise, so only its clean part is blended;
-    a guide noise independent of the trajectory shrinks the noise below sigma at high noise."""
+    """With ``trajectory_noise`` (the state's own noise), the blended noise is rescaled to the trajectory's std:
+    mixing it with the independent guide noise would otherwise leave less noise than sigma at high noise."""
     if not guides:
         return state, predicted_x0, alignment_noise
     if not math.isfinite(progress) or not 0 <= progress <= 1:
@@ -149,14 +149,24 @@ def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alig
             raise ValueError("Reference Guide latent ownership/shape mismatch")
         if trajectory_noise is not None and trajectory_noise.shape != state.shape:
             raise ValueError("Reference Guide trajectory noise shape mismatch")
-        reference = (1-sigma)*guide.clean + sigma*(guide.noise if trajectory_noise is None else trajectory_noise)
-        state = (1-guide.strength)*state + guide.strength*reference
+        if trajectory_noise is None:
+            reference = (1-sigma)*guide.clean + sigma*guide.noise
+            state = (1-guide.strength)*state + guide.strength*reference
+        else:
+            dims = tuple(range(1, state.ndim))
+            mixed = (1-guide.strength)*trajectory_noise + guide.strength*guide.noise
+            mixed = mixed * (trajectory_noise.std(dim=dims, keepdim=True)
+                             / mixed.std(dim=dims, keepdim=True).clamp_min(torch.finfo(torch.float32).tiny))
+            signal = state.float() - sigma*trajectory_noise
+            state = (1-guide.strength)*signal + guide.strength*(1-sigma)*guide.clean + sigma*mixed
+            trajectory_noise = mixed
         if predicted_x0 is not None:
             predicted_x0 = (1-guide.strength)*predicted_x0 + guide.strength*guide.clean
-        if alignment_noise is not None and trajectory_noise is None:
+        if alignment_noise is not None:
             if alignment_noise.shape != state.shape:
                 raise ValueError("Reference Guide tracked noise shape mismatch")
-            alignment_noise = (1-guide.strength)*alignment_noise + guide.strength*guide.noise
+            alignment_noise = ((1-guide.strength)*alignment_noise + guide.strength*guide.noise
+                               if trajectory_noise is None else trajectory_noise)
     state = state.to(dtype=dtype)
     if not torch.isfinite(state).all():
         raise ValueError("Reference Guide produced nonfinite state")

@@ -115,12 +115,16 @@ def test_anima_guide_encoding_uses_independent_generator_and_prepares_once(monke
     assert torch.equal(before, torch.get_rng_state())
 
 
-def test_trajectory_noise_blends_only_the_clean_part():
+def test_trajectory_noise_keeps_the_guide_noise_blend_at_the_trajectory_std():
     torch.manual_seed(0)
-    clean, noise, reference, guide_noise = (torch.randn(1, 4, 8, 8) for _ in range(4))
+    clean, noise, reference, guide_noise = (torch.randn(1, 4, 32, 32) for _ in range(4))
     sigma = .9
     state = (1-sigma)*clean + sigma*noise
     guided, _, alignment = apply_flow_guides(state, [FlowGuide(reference, guide_noise, .4, 0., 1.)], progress=0.,
                                              sigma=sigma, alignment_noise=noise, trajectory_noise=noise)
-    torch.testing.assert_close(guided, (1-sigma)*(.6*clean + .4*reference) + sigma*noise)
-    assert alignment is noise
+    mixed = .6*noise + .4*guide_noise
+    mixed = mixed * noise.std() / mixed.std()
+    torch.testing.assert_close(guided, (1-sigma)*(.6*clean + .4*reference) + sigma*mixed)
+    torch.testing.assert_close(alignment, mixed)
+    legacy, _, _ = apply_flow_guides(state, [FlowGuide(reference, guide_noise, .4, 0., 1.)], progress=0., sigma=sigma)
+    assert float(((legacy - (1-sigma)*(.6*clean + .4*reference))/sigma).std()) < .8 * float(noise.std())

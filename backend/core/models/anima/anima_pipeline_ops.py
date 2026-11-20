@@ -429,6 +429,46 @@ def _anima_boundary_relax(config, mask_latents, init_latents, scheduler, num_inf
             "sigma_F": state["sigma_F"], "sigma_E": state["sigma_E"]}
 
 
+def _anima_seam_structure(config, mask_latents, init_latents):
+    """SD/SDXL seam structure continuity: extrapolate structures crossing the mask edge into a
+    generate-side collar and pull the model's x0 toward them early (keep cells untouched)."""
+    if not config or float(config.get("strength", 0.0)) <= 0.0:
+        return None
+    from core.inference.custom_sampling import _add_generation_warning, _ssc_precompute
+    state = _ssc_precompute(mask_latents[:, :, 0], init_latents[:, :, 0], depth=config["depth"],
+                            saliency=config["saliency"], max_area=config["max_area"])
+    if state is None:
+        _add_generation_warning("Seam structure continuity found no salient structure crossing the mask edge; "
+                                "lower seam_structure_saliency to include weaker structures.",
+                                code="seam_structure_no_crossing")
+        return None
+    _add_generation_warning("Seam structure continuity active: x0 structure continuation near the mask edge; "
+                            "no extra model evaluations.", code="seam_structure_active")
+    if state.get("warn"):
+        _add_generation_warning("Seam structure continuity: the saliency gate exceeded seam_structure_max_area "
+                                "and was capped to the highest-confidence boundary structures.",
+                                code="seam_structure_area_capped")
+    return dict(state, strength=float(config["strength"]), end=float(config["end"]))
+
+
+def _anima_apply_seam_structure(state, latents, velocity, sigma, progress):
+    """Full strength until min(0.45, end) of the whole schedule, smoothstep to 0 by ``end``."""
+    from core.inference.custom_sampling import _ssc_apply
+    plateau = min(0.45, state["end"])
+    if progress <= plateau:
+        omega = 1.0
+    elif progress >= state["end"]:
+        return velocity
+    else:
+        z = 1.0 - (progress - plateau) / max(state["end"] - plateau, 1e-6)
+        omega = z * z * (3.0 - 2.0 * z)
+    if sigma <= 0.0:
+        return velocity
+    clean = latents.float() - sigma * velocity.float()
+    held = _ssc_apply(clean[:, :, 0], state, state["strength"], omega).unsqueeze(2)
+    return ((latents.float() - held) / sigma).to(velocity.dtype)
+
+
 def _prepare_padding_mask(batch: int, height: int, width: int,
                           device: torch.device, dtype: torch.dtype) -> torch.Tensor:
     """Padding mask in [B, 1, H, W] (0 = valid).
@@ -1189,6 +1229,7 @@ def sample_inpaint(
     reference_guides=None,
     control_conditions=None,
     boundary_relax: Optional[Dict[str, Any]] = None,
+    seam_structure: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1254,6 +1295,7 @@ def sample_inpaint(
     init_latents = init_latents.to(device, torch.float32)
     latents = scheduler.scale_noise(init_latents, start_step, noise)
     relax = _anima_boundary_relax(boundary_relax, mask_latents, init_latents, scheduler, num_inference_steps)
+    continuity = _anima_seam_structure(seam_structure, mask_latents, init_latents)
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
 
@@ -1409,6 +1451,8 @@ def sample_inpaint(
             sigma_now = scheduler.sigmas[i].to(latents.dtype).to(latents.device)
             pred_x0 = latents - sigma_now * v
 
+        if continuity is not None:
+            v = _anima_apply_seam_structure(continuity, latents, v, sigma_scalars[i], i / num_inference_steps)
         latents = scheduler.step(v, i, latents)
         latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
             alignment_kwargs, velocity=v, start_step=start_step, cancelled=raise_if_cancelled)

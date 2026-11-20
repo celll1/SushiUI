@@ -4046,7 +4046,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         <div className="space-y-3">
           <div className="text-sm font-medium text-gray-300">Seam Structure Continuity</div>
           <p className="text-xs text-gray-500">
-            SD/SDXL and MOSS. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated/repainted region.
+            SD/SDXL, MOSS and Anima. Continues thin structures that cross the region boundary (a held rod/staff, limb, torso, lines) into the generated/repainted region.
             Clean prediction space, no extra model forwards. MOSS depth counts packed latent cells (normally 16 pixels). Experimental; 0 = off.
           </p>
           <Slider
@@ -4103,7 +4103,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           <div className="text-sm font-medium text-gray-300">Boundary Relaxation</div>
           <p className="text-xs text-gray-500">
             SD/SDXL/MOSS/Anima. Soft-pins a narrow saliency-gated seam band (annealed soft-&gt;hard) so the known-side latent can bend to meet the continuation.
-            Most effective with Seam Structure Continuity &gt; 0 (not available on Anima). 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
+            Most effective with Seam Structure Continuity &gt; 0. 0 = off. MOSS width counts packed latent cells; noise applies to outpaint clean projection.
           </p>
           <Slider
             label="Boundary Relax Strength"

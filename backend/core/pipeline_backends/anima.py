@@ -1646,6 +1646,8 @@ class AnimaMixin:
                     cond_embeds=cond, uncond_embeds=uncond,
                     boundary_relax={key: params.get("boundary_relax_" + key, GENERATION_DEFAULTS["boundary_relax_" + key])
                                     for key in ("strength", "width", "full_until", "end")},
+                    seam_structure={key: params.get("seam_structure_" + key, GENERATION_DEFAULTS["seam_structure_" + key])
+                                    for key in ("strength", "depth", "end", "saliency", "max_area")},
                     num_inference_steps=num_inference_steps,
                     denoising_strength=denoising_strength,
                     guidance_scale=guidance_scale,

@@ -113,3 +113,14 @@ def test_anima_guide_encoding_uses_independent_generator_and_prepares_once(monke
     assert calls == [(96, 64), (96, 64)]
     assert torch.equal(first[0].clean, second[0].clean) and torch.equal(first[0].noise, second[0].noise)
     assert torch.equal(before, torch.get_rng_state())
+
+
+def test_trajectory_noise_blends_only_the_clean_part():
+    torch.manual_seed(0)
+    clean, noise, reference, guide_noise = (torch.randn(1, 4, 8, 8) for _ in range(4))
+    sigma = .9
+    state = (1-sigma)*clean + sigma*noise
+    guided, _, alignment = apply_flow_guides(state, [FlowGuide(reference, guide_noise, .4, 0., 1.)], progress=0.,
+                                             sigma=sigma, alignment_noise=noise, trajectory_noise=noise)
+    torch.testing.assert_close(guided, (1-sigma)*(.6*clean + .4*reference) + sigma*noise)
+    assert alignment is noise

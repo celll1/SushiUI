@@ -127,7 +127,10 @@ class FlowGuide:
 
 
 @torch.no_grad()
-def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alignment_noise=None, cancelled=None):
+def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alignment_noise=None, cancelled=None,
+                      trajectory_noise=None):
+    """``trajectory_noise`` re-noises the reference with the state's own noise, so only its clean part is blended;
+    a guide noise independent of the trajectory shrinks the noise below sigma at high noise."""
     if not guides:
         return state, predicted_x0, alignment_noise
     if not math.isfinite(progress) or not 0 <= progress <= 1:
@@ -144,11 +147,13 @@ def apply_flow_guides(state, guides, *, progress, sigma, predicted_x0=None, alig
         if (guide.clean.shape != state.shape or guide.noise.shape != state.shape
                 or guide.clean.device != state.device or guide.noise.device != state.device):
             raise ValueError("Reference Guide latent ownership/shape mismatch")
-        reference = (1-sigma)*guide.clean + sigma*guide.noise
+        if trajectory_noise is not None and trajectory_noise.shape != state.shape:
+            raise ValueError("Reference Guide trajectory noise shape mismatch")
+        reference = (1-sigma)*guide.clean + sigma*(guide.noise if trajectory_noise is None else trajectory_noise)
         state = (1-guide.strength)*state + guide.strength*reference
         if predicted_x0 is not None:
             predicted_x0 = (1-guide.strength)*predicted_x0 + guide.strength*guide.clean
-        if alignment_noise is not None:
+        if alignment_noise is not None and trajectory_noise is None:
             if alignment_noise.shape != state.shape:
                 raise ValueError("Reference Guide tracked noise shape mismatch")
             alignment_noise = (1-guide.strength)*alignment_noise + guide.strength*guide.noise

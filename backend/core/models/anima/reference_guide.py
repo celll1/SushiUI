@@ -24,11 +24,16 @@ def prepare_guides(vae, entries, *, width, height, device, dtype, seed, cancelle
     return guides
 
 
-def apply_guides(latents, guides, scheduler, index, predicted_x0, alignment_kwargs, *, start_step=0, cancelled=None):
+def apply_guides(latents, guides, scheduler, index, predicted_x0, alignment_kwargs, *, velocity, start_step=0,
+                 cancelled=None):
     total = len(scheduler.timesteps)-start_step
+    sigma = scheduler.sigmas[index+1]
+    # After the Euler step x = (1-sigma)*x0 + sigma*n with v = n - x0, so n = x + (1-sigma)*v.
+    trajectory_noise = (latents.float() + (1-float(sigma))*velocity.float()) if guides else None
     latents, predicted_x0, noise = apply_flow_guides(latents, guides,
-        progress=(index-start_step)/max(total-1, 1), sigma=scheduler.sigmas[index+1],
-        predicted_x0=predicted_x0, alignment_noise=alignment_kwargs.get("alignment_noise"), cancelled=cancelled)
+        progress=(index-start_step)/max(total-1, 1), sigma=sigma,
+        predicted_x0=predicted_x0, alignment_noise=alignment_kwargs.get("alignment_noise"), cancelled=cancelled,
+        trajectory_noise=trajectory_noise)
     if noise is not None:
         alignment_kwargs["alignment_noise"] = noise
     return latents, predicted_x0

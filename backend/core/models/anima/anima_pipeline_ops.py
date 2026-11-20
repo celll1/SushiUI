@@ -854,7 +854,7 @@ def sample_txt2img(
 
         latents = scheduler.step(v, i, latents)
         latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
-            alignment_kwargs, cancelled=raise_if_cancelled)
+            alignment_kwargs, velocity=v, cancelled=raise_if_cancelled)
 
         if step_callback is not None:
             try:
@@ -1116,7 +1116,7 @@ def sample_img2img(
 
         latents = scheduler.step(v, i, latents)
         latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
-            alignment_kwargs, start_step=start_step, cancelled=raise_if_cancelled)
+            alignment_kwargs, velocity=v, start_step=start_step, cancelled=raise_if_cancelled)
 
         if step_callback is not None:
             try:
@@ -1385,7 +1385,7 @@ def sample_inpaint(
 
         latents = scheduler.step(v, i, latents)
         latents, pred_x0 = apply_guides(latents, reference_guides, scheduler, i, pred_x0,
-            alignment_kwargs, start_step=start_step, cancelled=raise_if_cancelled)
+            alignment_kwargs, velocity=v, start_step=start_step, cancelled=raise_if_cancelled)
         if reference_guides and "alignment_noise" in alignment_kwargs:
             alignment_kwargs["alignment_noise"] = mask_latents*alignment_kwargs["alignment_noise"] + (1-mask_latents)*noise
 

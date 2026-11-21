@@ -187,6 +187,8 @@ const DEFAULT_PARAMS: InpaintParams = {
   inpaint_fill_mode: "original",
   inpaint_fill_strength: 1.0,
   inpaint_blur_strength: 1.0,
+  inpaint_soft_edge: 0,
+  inpaint_soft_edge_max_sigma: 0.6,
   resize_mode: "image",
   resampling_method: "lanczos",
   region_prompt: "",
@@ -418,6 +420,8 @@ const INPAINT_OPTIONS_TAB_KEYS: Record<InpaintOptionsTabId, (keyof InpaintParams
     "boundary_relax_noise",
     "boundary_relax_full_until",
     "boundary_relax_end",
+    "inpaint_soft_edge",
+    "inpaint_soft_edge_max_sigma",
   ],
   cfg: [
     "cfg_schedule_type",
@@ -508,7 +512,8 @@ function isInpaintOptionsTabActive(tabId: InpaintOptionsTabId, params: InpaintPa
     case "seam":
       return (
         (params.seam_structure_strength ?? 0) > 0 ||
-        Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0
+        Number(params.boundary_relax_strength ?? DEFAULT_PARAMS.boundary_relax_strength) > 0 ||
+        Number(params.inpaint_soft_edge ?? 0) > 0
       );
     case "cfg":
       return (
@@ -3603,6 +3608,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         inpaint_fill_mode: mainParams.inpaint_fill_mode,
         inpaint_fill_strength: mainParams.inpaint_fill_strength,
         inpaint_blur_strength: mainParams.inpaint_blur_strength,
+        inpaint_soft_edge: mainParams.inpaint_soft_edge,
+        inpaint_soft_edge_max_sigma: mainParams.inpaint_soft_edge_max_sigma,
         // Regional additional prompt: inherit from main (region strings fixed in v1, no per-step override)
         region_prompt: mainParams.region_prompt,
         region_negative_prompt: mainParams.region_negative_prompt,
@@ -4148,6 +4155,32 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 onChange={(e) => setParams({ ...params, boundary_relax_end: parseFloat(e.target.value) })}
               />
             </>
+          )}
+        </div>
+
+        <div className="space-y-3">
+          <div className="text-sm font-medium text-gray-300">Soft Edge</div>
+          <p className="text-xs text-gray-500">
+            Anima. A band outside the mask joins the repainted area late in sampling, so it keeps the original layout
+            and adapts its detail to the repainted content. Pixels in the band can change. 0 = off.
+          </p>
+          <Slider
+            label="Soft Edge Width (px)"
+            min={0}
+            max={128}
+            step={8}
+            value={params.inpaint_soft_edge ?? DEFAULT_PARAMS.inpaint_soft_edge}
+            onChange={(e) => setParams({ ...params, inpaint_soft_edge: parseInt(e.target.value) })}
+          />
+          {Number(params.inpaint_soft_edge ?? 0) > 0 && (
+            <Slider
+              label="Soft Edge Max Sigma"
+              min={0.1}
+              max={1}
+              step={0.05}
+              value={params.inpaint_soft_edge_max_sigma ?? DEFAULT_PARAMS.inpaint_soft_edge_max_sigma}
+              onChange={(e) => setParams({ ...params, inpaint_soft_edge_max_sigma: parseFloat(e.target.value) })}
+            />
           )}
         </div>
       </div>

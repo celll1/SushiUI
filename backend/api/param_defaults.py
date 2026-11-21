@@ -877,6 +877,8 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "inpaint_fill_mode": "original",
     "inpaint_fill_strength": 1.0,
     "inpaint_blur_strength": 1.0,
+    "inpaint_soft_edge": 0,
+    "inpaint_soft_edge_max_sigma": 0.6,
     # Regional prompts target the repaint area; inactive inputs add no conditioning work.
     "region_prompt": "",
     "region_negative_prompt": "",
@@ -1043,6 +1045,7 @@ _IMG2IMG_ONLY = frozenset({
 _INPAINT_ONLY = frozenset({
     "mask_blur", "inpaint_full_res", "inpaint_full_res_padding",
     "inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength",
+    "inpaint_soft_edge", "inpaint_soft_edge_max_sigma",
     # Regional additional prompt: mask-scoped, so it only makes sense where a
     # generate/repaint mask exists (inpaint) -- inherited by OUTPAINT_DEFAULTS
     # below via the same path as mask_blur.

@@ -1915,6 +1915,11 @@ export default function ImageGrid() {
                             </div>
                           )}
                           */}
+                          {Number(selectedImage.parameters?.inpaint_soft_edge ?? 0) > 0 && (
+                            <div>
+                              <span className="text-gray-500">Soft Edge:</span> {selectedImage.parameters.inpaint_soft_edge}px, sigma ≤ {selectedImage.parameters.inpaint_soft_edge_max_sigma}
+                            </div>
+                          )}
                           {selectedImage.parameters?.inpaint_fill_mode !== undefined && (
                             <div>
                               <span className="text-gray-500">Fill Mode:</span> {selectedImage.parameters.inpaint_fill_mode}{selectedImage.parameters.inpaint_fill_mode !== "original" && inpaintFillWasApplied(selectedImage.parameters) === false ? " (not applied)" : ""}

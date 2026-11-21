@@ -1029,6 +1029,8 @@ export interface Img2ImgParams extends GenerationParams {
 }
 
 export interface InpaintParams extends GenerationParams {
+  inpaint_soft_edge?: number;
+  inpaint_soft_edge_max_sigma?: number;
   denoising_strength?: number;
   img2img_fix_steps?: boolean;
   mask_blur?: number;
@@ -4342,6 +4344,8 @@ export const generateInpaint = async (params: InpaintParams, image: File | strin
   appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_mode");
   appendGenerationScalar(formData, paramsWithImages, "inpaint_fill_strength");
   appendGenerationScalar(formData, paramsWithImages, "inpaint_blur_strength");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_soft_edge");
+  appendGenerationScalar(formData, paramsWithImages, "inpaint_soft_edge_max_sigma");
   appendGenerationScalar(formData, paramsWithImages, "resize_mode");
   appendGenerationScalar(formData, paramsWithImages, "resampling_method");
   appendGenerationJson(formData, paramsWithImages, "loras");

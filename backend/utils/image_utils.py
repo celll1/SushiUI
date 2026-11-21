@@ -208,6 +208,9 @@ def save_image_with_metadata(
             metadata.add_text("inpaint_fill_strength", str(params["inpaint_fill_strength"]))
         if "inpaint_blur_strength" in params:
             metadata.add_text("inpaint_blur_strength", str(params["inpaint_blur_strength"]))
+        if params.get("inpaint_soft_edge"):
+            metadata.add_text("inpaint_soft_edge", str(params["inpaint_soft_edge"]))
+            metadata.add_text("inpaint_soft_edge_max_sigma", str(params.get("inpaint_soft_edge_max_sigma")))
 
     if model_info:
         model_source = model_info.get("source", "")

@@ -500,6 +500,8 @@ export default function GenerationQueueProcessor() {
       inpaint_fill_mode: p.inpaint_fill_mode,
       inpaint_fill_strength: p.inpaint_fill_strength,
       inpaint_blur_strength: p.inpaint_blur_strength,
+      inpaint_soft_edge: p.inpaint_soft_edge,
+      inpaint_soft_edge_max_sigma: p.inpaint_soft_edge_max_sigma,
       region_prompt: p.region_prompt,
       region_negative_prompt: p.region_negative_prompt,
       region_prompt_strength: p.region_prompt_strength,

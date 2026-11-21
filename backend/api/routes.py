@@ -8027,6 +8027,8 @@ async def generate_inpaint(
     inpaint_fill_mode: str = Form(INPAINT_DEFAULTS["inpaint_fill_mode"]),
     inpaint_fill_strength: float = Form(INPAINT_DEFAULTS["inpaint_fill_strength"]),
     inpaint_blur_strength: float = Form(INPAINT_DEFAULTS["inpaint_blur_strength"]),
+    inpaint_soft_edge: int = Form(INPAINT_DEFAULTS["inpaint_soft_edge"], ge=0),
+    inpaint_soft_edge_max_sigma: float = Form(INPAINT_DEFAULTS["inpaint_soft_edge_max_sigma"], gt=0, le=1, allow_inf_nan=False),
     region_prompt: str = Form(GENERATION_DEFAULTS["region_prompt"]),  # Regional prompt for the generated/repaint region
     region_negative_prompt: str = Form(GENERATION_DEFAULTS["region_negative_prompt"]),
     region_prompt_strength: float = Form(GENERATION_DEFAULTS["region_prompt_strength"]),  # 0-2; 0 = feature inactive
@@ -8337,6 +8339,8 @@ async def generate_inpaint(
             "inpaint_fill_mode": inpaint_fill_mode,
             "inpaint_fill_strength": inpaint_fill_strength,
             "inpaint_blur_strength": inpaint_blur_strength,
+            "inpaint_soft_edge": inpaint_soft_edge,
+            "inpaint_soft_edge_max_sigma": inpaint_soft_edge_max_sigma,
             "region_prompt": region_prompt,
             "region_negative_prompt": region_negative_prompt,
             "region_prompt_strength": region_prompt_strength,

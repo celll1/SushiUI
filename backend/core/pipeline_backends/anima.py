@@ -1516,6 +1516,7 @@ class AnimaMixin:
         if (mask_image.width, mask_image.height) != (width, height):
             mask_image = mask_image.resize((width, height), Image.NEAREST)
 
+        soft_mask_image = mask_image
         if mask_blur > 0:
             from PIL import ImageFilter
             mask_image = mask_image.filter(ImageFilter.GaussianBlur(mask_blur))
@@ -1575,6 +1576,14 @@ class AnimaMixin:
                 mask_image, init_latents.shape[-2], init_latents.shape[-1],
                 device, compute_dtype,
             )
+            soft_edge = None
+            soft_width = int(params.get("inpaint_soft_edge", GENERATION_DEFAULTS["inpaint_soft_edge"]) or 0)
+            if soft_width > 0:
+                from core.models.anima.anima_pipeline_ops import soft_edge_map
+                soft_edge = {"map": soft_edge_map(soft_mask_image, soft_width, init_latents.shape[-2],
+                                                  init_latents.shape[-1], device),
+                             "max_sigma": float(params.get("inpaint_soft_edge_max_sigma",
+                                                           GENERATION_DEFAULTS["inpaint_soft_edge_max_sigma"]))}
 
             # Text encoding
             (cond, uncond, nag_neg), _kh_keep_te = self._anima_encode_conditioning(
@@ -1648,6 +1657,7 @@ class AnimaMixin:
                                     for key in ("strength", "width", "full_until", "end")},
                     seam_structure={key: params.get("seam_structure_" + key, GENERATION_DEFAULTS["seam_structure_" + key])
                                     for key in ("strength", "depth", "end", "saliency", "max_area")},
+                    soft_edge=soft_edge,
                     num_inference_steps=num_inference_steps,
                     denoising_strength=denoising_strength,
                     guidance_scale=guidance_scale,

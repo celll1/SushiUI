@@ -27488,6 +27488,23 @@ components:
             type: integer
             default: 4
             description: Gaussian blur radius applied to the mask edges before compositing.
+          inpaint_soft_edge:
+            type: integer
+            minimum: 0
+            default: 0
+            description: Anima only. Width in pixels of a band outside the mask whose value falls from 1 at the mask edge
+              to 0. Each latent cell of the band joins the repainted region once the noise level drops below its value
+              times min(start sigma, inpaint_soft_edge_max_sigma), so the band keeps the original layout and adapts its
+              detail to the repainted area. Pixels in the band can differ from the source. 0 = off.
+            example: 48
+          inpaint_soft_edge_max_sigma:
+            type: number
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 1
+            default: 0.6
+            description: Anima only. Highest noise level at which a soft-edge band cell can join the repainted region.
+            example: 0.6
           inpaint_full_res:
             type: boolean
             default: false

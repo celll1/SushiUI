@@ -429,6 +429,15 @@ def _anima_boundary_relax(config, mask_latents, init_latents, scheduler, num_inf
             "sigma_F": state["sigma_F"], "sigma_E": state["sigma_E"]}
 
 
+def soft_edge_map(mask_image, width, latent_h, latent_w, device):
+    """1 inside the mask, falling linearly to 0 over ``width`` px outside it, area-averaged per latent cell."""
+    from scipy import ndimage
+    inside = np.asarray(mask_image.convert("L")) > 127
+    value = np.clip(1.0 - ndimage.distance_transform_edt(~inside) / float(width), 0.0, 1.0).astype(np.float32)
+    cells = np.asarray(Image.fromarray(value, mode="F").resize((latent_w, latent_h), Image.BOX), dtype=np.float32)
+    return torch.from_numpy(np.clip(cells, 0.0, 1.0)).to(device)[None, None, None]
+
+
 def _anima_seam_structure(config, mask_latents, init_latents):
     """SD/SDXL seam structure continuity: extrapolate structures crossing the mask edge into a
     generate-side collar and pull the model's x0 toward them early (keep cells untouched)."""
@@ -1230,6 +1239,7 @@ def sample_inpaint(
     control_conditions=None,
     boundary_relax: Optional[Dict[str, Any]] = None,
     seam_structure: Optional[Dict[str, Any]] = None,
+    soft_edge: Optional[Dict[str, Any]] = None,
 ) -> torch.Tensor:
     """Latent-space inpainting via per-step blending.
 
@@ -1466,6 +1476,11 @@ def sample_inpaint(
             omega = _bdr_omega(sigma_scalars[i], relax["sigma_F"], relax["sigma_E"])
             if omega > 0.0:
                 blend_mask = mask_latents + (1 - mask_latents) * (min(relax["strength"] * omega, 1.0) * relax["b"])
+        if soft_edge is not None:
+            # A band cell joins the repainted region once the noise is below its value times the release ceiling.
+            ceiling = min(sigma_scalars[start_step], soft_edge["max_sigma"])
+            released = (soft_edge["map"] > 0) & (soft_edge["map"] * ceiling >= sigma_scalars[i + 1])
+            blend_mask = torch.maximum(blend_mask, released.to(blend_mask))
         if i + 1 < num_inference_steps:
             sigma_next = scheduler.sigmas[i + 1].to(latents.dtype).to(latents.device)
             reference_noisy = (1 - sigma_next) * init_latents + sigma_next * noise

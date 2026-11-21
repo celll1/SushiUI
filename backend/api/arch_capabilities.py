@@ -67,6 +67,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     ],
     "vae_drift_correction": ["vae_drift_correction"],
     "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
+    "inpaint_soft_edge": ["inpaint_soft_edge"],
     "outpaint_reference": ["outpaint_reference_strength"],
     "outpaint_commit_front": ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"],
     "outpaint_resampling": ["outpaint_resample_count","outpaint_jump_length"],
@@ -1117,6 +1118,9 @@ for _a in [a for a in _DIT_ARCHS if a != "moss_image"]:
 
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "inpaint_fill", "Masked latent initialization is only wired for SD1.5/SDXL and MOSS image editing")
+
+for _a in [a for a in _ALL_ARCHS if a != "anima"]:
+    _add(_a, "inpaint_soft_edge", "the inpaint soft edge is only wired for Anima")
 
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "regional_prompt", "generated-region additional prompts are not wired for this architecture")

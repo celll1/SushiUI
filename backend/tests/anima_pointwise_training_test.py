@@ -75,6 +75,8 @@ def test_batch_scope_covers_backward_and_restores_after_an_exception(monkeypatch
         if fail: raise RuntimeError('synthetic interruption')
         return output
     step(current)
+    assert metrics.pop('anima_fusion_signatures') >= 0
+    assert metrics.pop('anima_fusion_graphs_compiled') == 0
     assert metrics == dict(anima_fusion_calls=1., anima_fusion_dit_calls=0.,
                            anima_fusion_dit_backward_calls=0., anima_fusion_disabled_kernels=0.)
     assert P._ACTIVE.get() is None

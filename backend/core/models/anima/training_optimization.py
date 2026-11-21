@@ -28,13 +28,15 @@ def pointwise_batch(function):
         validate(config, arch='anima' if getattr(trainer, 'is_anima', False) else 'other',
                  full=getattr(trainer, 'trains_base_weights', None))
         from core.rewiring.pointwise import fusion_scope
-        from .training_pointwise import fusion_scope as dit_scope
+        from torch._dynamo.utils import counters
+        from .training_pointwise import fusion_scope as dit_scope, _compiled
         record = getattr(trainer, '_anima_pointwise_record', None)
         if record is None:
             record = trainer._anima_pointwise_record = dict(calls=0)
         before = record['calls']
         before_dit = record.get('dit_calls', 0)
         before_backward = record.get('dit_backward_calls', 0)
+        before_graphs = counters['stats']['unique_graphs']
         failed = {scope: set(record.get(scope + '_failed', {})) for scope in ('rewiring', 'dit')}
         try:
             with fusion_scope(record), dit_scope(record, mode=config.get(
@@ -53,4 +55,6 @@ def pointwise_batch(function):
                 emit('anima_fusion_dit_calls', float(record.get('dit_calls', 0) - before_dit))
                 emit('anima_fusion_dit_backward_calls', float(record.get('dit_backward_calls', 0) - before_backward))
                 emit('anima_fusion_disabled_kernels', float(disabled))
+                emit('anima_fusion_signatures', float(_compiled.cache_info().currsize))
+                emit('anima_fusion_graphs_compiled', float(counters['stats']['unique_graphs'] - before_graphs))
     return run

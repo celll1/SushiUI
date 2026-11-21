@@ -63,7 +63,8 @@ FUNCTIONS = dict(modulate=_modulate, residual=_residual,
                  fused_norm=_norm_modulate, fused_residual=_fused_residual)
 
 
-@lru_cache(maxsize=64)
+# Unbounded: an evicted family recompiles from scratch and inductor never frees the old modules.
+@lru_cache(maxsize=None)
 def _compiled(kind, signature=()):
     function = FUNCTIONS[kind]
     # Structural families share kernels across resolutions without sharing guard budgets.

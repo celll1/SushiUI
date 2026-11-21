@@ -250,6 +250,8 @@ EXTRA_METRIC_DEFS = {
     "anima_fusion_dit_calls": {"label": "Anima fused DiT calls", **_COUNT},
     "anima_fusion_dit_backward_calls": {"label": "Anima fused DiT backward calls", **_COUNT},
     "anima_fusion_disabled_kernels": {"label": "Anima fusion kernels using eager", **_COUNT},
+    "anima_fusion_signatures": {"label": "Anima fused DiT compiled signatures", **_COUNT},
+    "anima_fusion_graphs_compiled": {"label": "Graphs compiled this step", **_COUNT},
     "anima_full_frame_mix": {"label": "Anima mixed band used full frame", **_UNIT_DIAG},
     "anima_full_frame_mix_admission_split": {"label": "Anima mixed band split at admission", **_UNIT_DIAG},
     **{

@@ -12,8 +12,12 @@ def maybe_write(output_dir, step):
     if not request.exists():
         return None
     request.unlink(missing_ok=True)
+    import importlib
+    import sys
+    # Reloaded per request so a fix to the census reaches a running trainer.
+    module = importlib.reload(sys.modules[__name__])
     path = Path(output_dir) / f"memory_census_step_{int(step):06d}.json"
-    path.write_text(json.dumps(census(step), indent=1), encoding="utf-8")
+    path.write_text(json.dumps(module.census(step), indent=1), encoding="utf-8")
     print(f"[MemoryCensus] wrote {path.name}")
     return path
 
@@ -31,11 +35,15 @@ def census(step):
             return
         seen.add(id(value))
         if isinstance(value, torch.Tensor):
-            if value.device.type != "cpu":
+            try:
+                if value.device.type != "cpu":
+                    return
+                storage = value.untyped_storage()
+                key = storage.data_ptr()
+                nbytes = 0 if key in storages else storage.nbytes()
+            except Exception:
+                groups[("tensor", "unreadable", "", ())][0] += 1
                 return
-            storage = value.untyped_storage()
-            key = storage.data_ptr()
-            nbytes = 0 if key in storages else storage.nbytes()
             storages.add(key)
             group = groups[("tensor", str(value.dtype), "pinned" if value.is_pinned() else "pageable",
                             tuple(value.shape) if value.ndim <= 2 else tuple(value.shape[:1]) + ("...",))]

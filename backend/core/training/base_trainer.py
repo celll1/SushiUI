@@ -23476,8 +23476,10 @@ class BaseTrainer(ABC):
             limit = ram.total + swap.total
             if limit > 0:
                 self.log_extra_metric("host_system_commit_frac", (ram.total - ram.available + swap.used) / limit)
-        except Exception:
-            pass
+            from core.training.memory_census import maybe_write
+            maybe_write(self.output_dir, step)
+        except Exception as exc:
+            print(f"{self.log_prefix} host memory logging failed ({type(exc).__name__}: {exc})")
 
     def log_extra_metric(self, name: str, value):
         """Record a bespoke, arch/method-specific per-step scalar metric.

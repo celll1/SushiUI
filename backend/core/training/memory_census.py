@@ -31,6 +31,12 @@ def census(step):
     seen, storages = set(), set()
     groups = defaultdict(lambda: [0, 0])
     def visit(value):
+        try:
+            inspect(value)
+        except Exception:
+            # Dead weak proxies and similar objects cannot be inspected.
+            pass
+    def inspect(value):
         if id(value) in seen:
             return
         seen.add(id(value))
@@ -41,6 +47,8 @@ def census(step):
                 storage = value.untyped_storage()
                 key = storage.data_ptr()
                 nbytes = 0 if key in storages else storage.nbytes()
+            except ReferenceError:
+                raise
             except Exception:
                 groups[("tensor", "unreadable", "", ())][0] += 1
                 return

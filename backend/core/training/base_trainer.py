@@ -1602,6 +1602,10 @@ def activation_dispatch_batch_reduction_enabled(trainer) -> bool:
     return bool(getattr(trainer, "activation_dispatch_allow_batch_reduction", True))
 
 
+# Share of physical RAM left free when sizing activation offload.
+ACTIVATION_HOST_RESERVE_FRACTION = 0.10
+
+
 def activation_dispatch_can_microbatch(trainer) -> bool:
     """Whether this execution path may safely split one logical batch."""
     return (
@@ -12269,6 +12273,25 @@ class BaseTrainer(ABC):
         if conductor is not None and getattr(conductor, "enable_activation_offload", False):
             mode = "fast"
 
+        # Offloaded activations sit in pageable host RAM until their chunk's backward
+        # frees them, so the rows offloaded at once must fit the free physical RAM.
+        host_rows = None
+        if mode in ("offload", "escalate"):
+            import psutil
+            memory = psutil.virtual_memory()
+            host_budget_gb = (memory.available - ACTIVATION_HOST_RESERVE_FRACTION * memory.total) / GB
+            row_offload_gb = disp.predicted_offloadable(lh, lw, bs, lt=lt) / max(1, bs)
+            if row_offload_gb * bs > host_budget_gb:
+                host_rows = int(host_budget_gb // row_offload_gb) if host_budget_gb > 0 else 0
+                if host_rows < 1 or not activation_dispatch_can_microbatch(self):
+                    raise RuntimeError(
+                        f"[ActDispatch] {bs} rows of {lw}x{lh} would offload ~{row_offload_gb * bs:.1f}GB "
+                        f"to host RAM with ~{max(0., host_budget_gb):.1f}GB available after the reserve; "
+                        + ("a single row does not fit" if host_rows < 1 else
+                           "enable activation_dispatch_allow_batch_reduction to split the batch")
+                        + " (refusing to page activations to disk)")
+                mode = "escalate"
+
         # Log label for the bucket. The temporal extent is shown only when there
         # is one, so image-arch log lines are byte-identical to before.
         if family == "sensenova_text":
@@ -12319,11 +12342,19 @@ class BaseTrainer(ABC):
                 if workload is not None and workload.sample_rows:
                     planned_rows = disp.plan_micro_bs(lh, lw, bs, headroom_gb, lt=lt,
                         fixed_reserve_gb=workload.cold_extra_bytes / GB)
+                    if host_rows is not None:
+                        planned_rows = min(planned_rows, host_rows)
                     planned = workload.primary_microbatch_size(planned_rows)
+                    if host_rows is not None and workload.microbatch_rows(planned) > host_rows:
+                        raise RuntimeError(
+                            f"[ActDispatch] one sample of {lw}x{lh} needs {workload.microbatch_rows(planned)} "
+                            f"rows but host RAM fits {host_rows} (refusing to page activations to disk)")
                     if workload.microbatch_rows(planned) > planned_rows:
                         step_threshold = max(256 * 1024, disp.threshold_bytes // 16)
                 else:
                     planned = disp.plan_micro_bs(lh, lw, bs, headroom_gb, lt=lt)
+                    if host_rows is not None:
+                        planned = min(planned, host_rows)
                 primary_bs = len(workload.sample_rows) if workload is not None and workload.sample_rows else bs
                 if planned < primary_bs:
                     micro_bs = planned

@@ -175,3 +175,36 @@ def test_real_partition_chunks_preserve_cfg_jitter_loss_gradients_and_draws(micr
     torch.testing.assert_close(results[0][0], results[1][0], rtol=3e-6, atol=3e-6)
     for whole, chunked in zip(results[0][1], results[1][1]):
         torch.testing.assert_close(whole, chunked, rtol=3e-6, atol=3e-6)
+
+
+def host(monkeypatch, available_gb, offload_gb=4.):
+    gb = 1024 ** 3
+    import psutil
+    from types import SimpleNamespace
+    monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(total=100 * gb, available=available_gb * gb))
+    monkeypatch.setattr(ActivationDispatcher, 'predicted_offloadable', lambda self, *a, **k: offload_gb)
+
+
+@pytest.mark.parametrize('available,expected', [(15., [4, 'offload', None]), (12.5, [4, 'escalate', 2])])
+def test_offload_splits_rows_to_fit_free_host_ram(monkeypatch, available, expected):
+    telemetry(monkeypatch, free=5.)
+    host(monkeypatch, available)
+    current = owner()
+    current.arch.activation_dispatch_workload = lambda *a: workload((1, 1, 1, 1))
+    cm, info = BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))
+    assert info[2:5] == expected
+    cm.__exit__(None, None, None)
+
+
+@pytest.mark.parametrize('available,options,match', [
+    (12.5, dict(activation_dispatch_allow_batch_reduction=False), 'allow_batch_reduction'),
+    (10.5, {}, 'single row'),
+])
+def test_offload_beyond_host_ram_is_refused(monkeypatch, available, options, match):
+    telemetry(monkeypatch, free=5.)
+    host(monkeypatch, available)
+    current = owner()
+    vars(current).update(options)
+    current.arch.activation_dispatch_workload = lambda *a: workload((1, 1, 1, 1))
+    with pytest.raises(RuntimeError, match=match):
+        BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))

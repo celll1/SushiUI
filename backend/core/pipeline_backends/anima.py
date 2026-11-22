@@ -338,10 +338,10 @@ class AnimaMixin:
             generation_model(self.anima_components["transformer"], params, wrapped=bool(wrapped),
                 reference=bool(params.get("style_transfer") or params.get("style_transfers")))
             if 'width' in params and 'height' in params:
-                from core.models.anima.vae_alignment import generation_token_stride
+                from core.models.anima.vae_alignment import generation_canvas_stride, generation_token_stride
                 model = self.anima_components['transformer']
-                stride = generation_token_stride(model)
-                height, width = (max(1, int(params[key])//stride) for key in ('height', 'width'))
+                stride, snap = generation_token_stride(model), generation_canvas_stride(model)
+                height, width = (max(snap, int(params[key])//snap*snap)//stride for key in ('height', 'width'))
                 resolve_model_partition_plan(model, params.get('anima_partition'), height, width)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
@@ -963,8 +963,8 @@ class AnimaMixin:
         text_encoder_quantization = params.get("text_encoder_quantization")
 
         # Snap to patch_spatial * vae_scale_factor
-        from core.models.anima.vae_alignment import generation_token_stride
-        snap = generation_token_stride(transformer)
+        from core.models.anima.vae_alignment import generation_canvas_stride
+        snap = generation_canvas_stride(transformer)
         height = max(snap,(height // snap) * snap)
         width = max(snap,(width // snap) * snap)
 
@@ -1233,8 +1233,8 @@ class AnimaMixin:
         # Resize init image to match desired width/height (snapped)
         width = int(params.get("width", init_image.width))
         height = int(params.get("height", init_image.height))
-        from core.models.anima.vae_alignment import generation_token_stride
-        snap = generation_token_stride(transformer)
+        from core.models.anima.vae_alignment import generation_canvas_stride
+        snap = generation_canvas_stride(transformer)
         width = max(snap,(width // snap) * snap)
         height = max(snap,(height // snap) * snap)
         if (init_image.width, init_image.height) != (width, height):
@@ -1507,8 +1507,8 @@ class AnimaMixin:
 
         width = int(params.get("width", init_image.width))
         height = int(params.get("height", init_image.height))
-        from core.models.anima.vae_alignment import generation_token_stride
-        snap = generation_token_stride(transformer)
+        from core.models.anima.vae_alignment import generation_canvas_stride
+        snap = generation_canvas_stride(transformer)
         width = max(snap,(width // snap) * snap)
         height = max(snap,(height // snap) * snap)
         if (init_image.width, init_image.height) != (width, height):

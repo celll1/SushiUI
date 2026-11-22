@@ -14,6 +14,13 @@ def generation_token_stride(model):
     return latent_geometry(model)[0]*model.patch_spatial
 
 
+def generation_canvas_stride(model):
+    """Pixel multiple whose token grid also divides every pooled U-Net region."""
+    from math import lcm
+    from core.models.components.latent_adapter import model_grid_alignment
+    return generation_token_stride(model)*lcm(*model_grid_alignment(model, model.patch_spatial))
+
+
 def initialize_swap(trainer,resolved,*,handler):
     from core.models.components.latent_io import resize_latent_io
     from core.models.components.wiring import ANIMA_LATENT_IO

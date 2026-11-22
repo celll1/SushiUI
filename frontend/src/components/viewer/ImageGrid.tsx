@@ -658,6 +658,8 @@ export default function ImageGrid() {
       if (image.cfg_initial_update_sigma_min && Number.isFinite(Number(image.cfg_initial_update_sigma_min))) txt2imgParams.cfg_initial_update_sigma_min = Number(image.cfg_initial_update_sigma_min);
       txt2imgParams.cfg_guidance_interval_enabled = image.cfg_guidance_interval_enabled === "True";
       if (image.cfg_guidance_interval_sigma_max && Number.isFinite(Number(image.cfg_guidance_interval_sigma_max))) txt2imgParams.cfg_guidance_interval_sigma_max = Number(image.cfg_guidance_interval_sigma_max);
+      if (image.initial_noise_lowfreq_strength && Number.isFinite(Number(image.initial_noise_lowfreq_strength))) txt2imgParams.initial_noise_lowfreq_strength = Number(image.initial_noise_lowfreq_strength);
+      if (image.initial_noise_lowfreq_grid && Number.isFinite(Number(image.initial_noise_lowfreq_grid))) txt2imgParams.initial_noise_lowfreq_grid = Number(image.initial_noise_lowfreq_grid);
       if (image.cfg_schedule_type) {
         txt2imgParams.cfg_schedule_type = image.cfg_schedule_type;
       }
@@ -1492,6 +1494,9 @@ export default function ImageGrid() {
                     </div>
                   )}
                   {/* NAG parameters */}
+                  {Number(selectedImage.initial_noise_lowfreq_strength ?? 0) > 0 && <div>
+                    <span className="text-gray-400">Initial noise low-frequency field:</span> {selectedImage.initial_noise_lowfreq_strength} (grid {selectedImage.initial_noise_lowfreq_grid})
+                  </div>}
                   {selectedImage.cfg_guidance_interval_enabled === 'True' && <div>
                     <span className="text-gray-400">CFG guidance interval:</span> sigma ≤ {selectedImage.cfg_guidance_interval_sigma_max}
                   </div>}

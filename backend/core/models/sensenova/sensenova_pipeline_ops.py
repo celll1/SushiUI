@@ -1264,6 +1264,8 @@ def denoise_loop(
     noise_scale = compute_noise_scale(transformer, prefix.grid_h, prefix.grid_w, prefix.merge_size)
     x = prepare_noise(gen_h, gen_w, device, dtype, seed, noise_scale,
                       batch_size=prefix.batch_size, channels=geometry.channels)
+    from core.inference.initial_noise import perturb
+    x = perturb(x, scale=noise_scale)
     ts = torch.linspace(0.0, 1.0, num_inference_steps + 1, device=device)
     ts = transformer._apply_time_schedule(ts, prefix.token_h * prefix.token_w, timestep_shift)
     with _t_eps_override(transformer, t_eps):

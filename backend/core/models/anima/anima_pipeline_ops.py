@@ -753,6 +753,8 @@ def sample_txt2img(
         (1, latent_channels, 1, latent_h, latent_w), generator=generator,
         device=device, dtype=torch.float32,
     )
+    from core.inference.initial_noise import perturb
+    latents = perturb(latents)
 
     padding_mask = _prepare_padding_mask(1, latent_h, latent_w, torch.device(device), dtype)
 

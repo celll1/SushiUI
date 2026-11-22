@@ -630,6 +630,8 @@ class GenerationParams(BaseModel):
     cfg_initial_update_sigma_min: float = Field(default=GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False)
     cfg_guidance_interval_enabled: bool = Field(default=GENERATION_DEFAULTS["cfg_guidance_interval_enabled"])
     cfg_guidance_interval_sigma_max: float = Field(default=GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False)
+    initial_noise_lowfreq_strength: float = Field(default=GENERATION_DEFAULTS["initial_noise_lowfreq_strength"], ge=0, allow_inf_nan=False)
+    initial_noise_lowfreq_grid: int = Field(default=GENERATION_DEFAULTS["initial_noise_lowfreq_grid"], ge=1, le=16)
     # Dynamic thresholding
     dynamic_threshold_percentile: float = 0.0  # 0.0 = disabled, 99.5 = typical
     dynamic_threshold_mimic_scale: float = 7.0  # Clamp value for static threshold
@@ -1413,6 +1415,8 @@ async def generate_txt2img(
     cfg_initial_update_sigma_min: float = Form(GENERATION_DEFAULTS["cfg_initial_update_sigma_min"], ge=0, le=1, allow_inf_nan=False),
     cfg_guidance_interval_enabled: bool = Form(GENERATION_DEFAULTS["cfg_guidance_interval_enabled"]),
     cfg_guidance_interval_sigma_max: float = Form(GENERATION_DEFAULTS["cfg_guidance_interval_sigma_max"], gt=0, le=1, allow_inf_nan=False),
+    initial_noise_lowfreq_strength: float = Form(GENERATION_DEFAULTS["initial_noise_lowfreq_strength"], ge=0, allow_inf_nan=False),
+    initial_noise_lowfreq_grid: int = Form(GENERATION_DEFAULTS["initial_noise_lowfreq_grid"], ge=1, le=16),
     dynamic_threshold_percentile: float = Form(0.0),
     dynamic_threshold_mimic_scale: float = Form(7.0),
     nag_enable: bool = Form(False),
@@ -1658,6 +1662,8 @@ async def generate_txt2img(
             "cfg_initial_update_sigma_min": cfg_initial_update_sigma_min,
             "cfg_guidance_interval_enabled": cfg_guidance_interval_enabled,
             "cfg_guidance_interval_sigma_max": cfg_guidance_interval_sigma_max,
+            "initial_noise_lowfreq_strength": initial_noise_lowfreq_strength,
+            "initial_noise_lowfreq_grid": initial_noise_lowfreq_grid,
             "dynamic_threshold_percentile": dynamic_threshold_percentile,
             "dynamic_threshold_mimic_scale": dynamic_threshold_mimic_scale,
             "nag_enable": nag_enable,

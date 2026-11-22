@@ -22750,6 +22750,23 @@ components:
           exclusiveMinimum: true
           maximum: 1
           description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
+        initial_noise_lowfreq_strength:
+          type: number
+          default: 0.0
+          minimum: 0
+          example: 1.5
+          description: |
+            txt2img only. Adds a seeded smooth per-channel field to the starting noise, changing the large-scale color
+            and brightness the sampler starts from. The unit is the starting noise's own amplitude at this grid scale
+            (grid / sqrt(spatial elements)). 0 disables it. Image architectures only (not LTX-2.3, ACE-Step,
+            MiniMax-H3, MiniMax Music 3 or YuE).
+        initial_noise_lowfreq_grid:
+          type: integer
+          default: 3
+          minimum: 1
+          maximum: 16
+          example: 3
+          description: Control points per side of the smooth field (1 = one constant offset per channel).
         cfg_rescale_snr_alpha:
           type: number
           default: 0.0
@@ -29969,6 +29986,12 @@ components:
         cfg_guidance_interval_sigma_max:
           type: string
           description: Apply CFG at absolute sigma less than or equal to this value, including partial denoise trajectories. Range (0, 1]; 1 applies CFG on every step.
+        initial_noise_lowfreq_strength:
+          type: string
+          description: Starting-noise low-frequency field strength (txt2img). Stringified number.
+        initial_noise_lowfreq_grid:
+          type: string
+          description: Starting-noise low-frequency field grid (txt2img). Stringified integer.
         cfg_rescale_snr_alpha:
           type: string
           description: CFG rescale SNR alpha. Stringified number.

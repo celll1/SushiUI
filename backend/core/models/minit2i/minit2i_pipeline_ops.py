@@ -489,6 +489,8 @@ def denoise_loop(transformer, text, mask, height, width, num_inference_steps, cf
     Latent: channels=C, noise_scale=1, height/width = latent dims, clamp_output=False.
     """
     x = prepare_noise(height, width, device, dtype, seed, channels=channels, noise_scale=noise_scale)
+    from core.inference.initial_noise import perturb
+    x = perturb(x, scale=noise_scale)
     ts = torch.linspace(0.0, 1.0, num_inference_steps + 1, device=device, dtype=dtype)
     return _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cfg_interval,
                       progress_callback=progress_callback, clamp_output=clamp_output, spectrum_params=spectrum_params,

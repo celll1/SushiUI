@@ -1094,6 +1094,8 @@ class Ideogram4Mixin:
                 cfg["grid_h"], cfg["grid_w"], dtype=torch.float32, device=device, seed=cfg["seed"],
                 packed_channels=cfg["packed_channels"],
             )
+            from core.inference.initial_noise import perturb_tokens
+            latents = perturb_tokens(latents, cfg["grid_h"], cfg["grid_w"], subpixels=4, channel_major=False)
 
             print("[Ideogram4] Stage 3: Denoising (dual-branch)...")
             if is_resident(self, "transformer", _kh_model_key):

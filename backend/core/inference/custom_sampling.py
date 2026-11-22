@@ -2254,6 +2254,8 @@ def custom_sampling_loop(
             device=device,
             dtype=dtype
         )
+        from core.inference.initial_noise import perturb
+        latents = perturb(latents)
         latents = latents * scheduler.init_noise_sigma
 
     initialize_noise_tracking(unet,scheduler,latents,generator)

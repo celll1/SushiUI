@@ -68,6 +68,7 @@ FEATURE_PARAMS: Dict[str, List[str]] = {
     "vae_drift_correction": ["vae_drift_correction"],
     "inpaint_fill": ["inpaint_fill_mode", "inpaint_fill_strength", "inpaint_blur_strength"],
     "inpaint_soft_edge": ["inpaint_soft_edge"],
+    "initial_noise_lowfreq": ["initial_noise_lowfreq_strength"],
     "outpaint_reference": ["outpaint_reference_strength"],
     "outpaint_commit_front": ["outpaint_commit_strength","outpaint_commit_near","outpaint_commit_far","outpaint_commit_distance"],
     "outpaint_resampling": ["outpaint_resample_count","outpaint_jump_length"],
@@ -187,6 +188,7 @@ FEATURE_LABELS: Dict[str, str] = {
     "outpaint_commit_front": "outpaint commitment front",
     "outpaint_reference": "outpaint B3 known-image reference",
     "boundary_relax": "boundary determinism relaxation",
+    "initial_noise_lowfreq": "low-frequency starting-noise field (initial_noise_lowfreq_*)",
     "seam_structure": "seam structure continuity",
     "regional_prompt": "generated-region additional prompts (region_*)",
     "flatten_in_loop": "flatten_in_loop (in-loop hard background flatten)",
@@ -1001,7 +1003,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill"}:
+    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill", "initial_noise_lowfreq"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1121,6 +1123,9 @@ for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
 
 for _a in [a for a in _ALL_ARCHS if a != "anima"]:
     _add(_a, "inpaint_soft_edge", "the inpaint soft edge is only wired for Anima")
+
+for _a in ("ltx2", "acestep", "minimax_h3", "minimax_music3", "yue2"):
+    _add(_a, "initial_noise_lowfreq", "the low-frequency starting-noise field is wired for image architectures only")
 
 for _a in [a for a in _ALL_ARCHS if a not in {"sd15", "sdxl", "moss_image"}]:
     _add(_a, "regional_prompt", "generated-region additional prompts are not wired for this architecture")

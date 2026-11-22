@@ -870,6 +870,9 @@ GENERATION_DEFAULTS: Dict[str, Any] = {
     "img2img_fix_steps": True,
     "resize_mode": "image",
     "resampling_method": "lanczos",
+    # txt2img only: smooth per-channel field added to the starting noise (0 = off)
+    "initial_noise_lowfreq_strength": 0.0,
+    "initial_noise_lowfreq_grid": 3,
     # inpaint only
     "mask_blur": 4,
     "inpaint_full_res": False,
@@ -1031,6 +1034,8 @@ def image_defaults_for_arch(arch: Optional[str],
     return resolved
 
 
+# Keys present only in txt2img: they shape the pure-noise start that img2img/inpaint do not have
+_TXT2IMG_ONLY = frozenset({"initial_noise_lowfreq_strength", "initial_noise_lowfreq_grid"})
 # Keys present only in img2img/inpaint (not txt2img)
 _IMG2IMG_ONLY = frozenset({
     "denoising_strength", "img2img_fix_steps", "resize_mode", "resampling_method",
@@ -1067,9 +1072,11 @@ TXT2IMG_DEFAULTS: Dict[str, Any] = {
 }
 IMG2IMG_DEFAULTS: Dict[str, Any] = {
     k: v for k, v in GENERATION_DEFAULTS.items()
-    if k not in _INPAINT_ONLY
+    if k not in _INPAINT_ONLY and k not in _TXT2IMG_ONLY
 }
-INPAINT_DEFAULTS: Dict[str, Any] = dict(GENERATION_DEFAULTS)
+INPAINT_DEFAULTS: Dict[str, Any] = {
+    k: v for k, v in GENERATION_DEFAULTS.items() if k not in _TXT2IMG_ONLY
+}
 
 # ---------------------------------------------------------------------------
 # Outpaint (POST /generate/outpaint)

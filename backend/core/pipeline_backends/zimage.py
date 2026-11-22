@@ -2282,6 +2282,8 @@ class ZImageMixin:
             print(f"[Z-Image] Starting from noised input image latents (img2img)")
         else:
             latents = torch.randn(shape, generator=generator, device=device, dtype=torch.float32)
+            from core.inference.initial_noise import perturb
+            latents = perturb(latents)
             print(f"[Z-Image] Starting from random latents (txt2img)")
         exposure_noise = latents.detach().clone() if init_latents is None else init_noise
         from core.models.zimage_vae_alignment import noise_kwargs

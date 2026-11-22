@@ -1092,6 +1092,8 @@ class Flux2Mixin:
 
             latent_shape = (1, num_channels_latents * 4, latent_height // 2, latent_width // 2)
             latents = torch.randn(latent_shape, generator=generator, device=self.device, dtype=prompt_embeds.dtype)
+            from core.inference.initial_noise import perturb
+            latents = perturb(latents, subpixels=4)
 
             latent_ids = self._flux2_prepare_latent_ids(latents).to(self.device)
 

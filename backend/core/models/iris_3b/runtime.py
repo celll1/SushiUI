@@ -141,6 +141,8 @@ def sample(model, cfg, positive, negative, *, height, width, steps, cfg_scale, s
                            cfg_scale=cfg_scale, prediction=cfg.flow.prediction, controls=controls)
     noise = torch.randn(shape, generator=torch.Generator(device=device).manual_seed(seed),
                         device=device, dtype=torch.float32)
+    from core.inference.initial_noise import perturb
+    noise = perturb(noise)
     shift = resolution_shift(height * width // patch**2, cfg.flow.shift_law,
                              cfg.flow.shift, cfg.flow.shift_base_tokens)
     schedule_steps = (max(steps, int(steps / max(strength, .001)))

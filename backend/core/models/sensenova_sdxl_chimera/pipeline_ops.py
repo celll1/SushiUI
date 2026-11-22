@@ -1174,6 +1174,8 @@ def sample_txt2img_latents(
     generator = torch.Generator(device=device).manual_seed(int(seed))
     sample = torch.randn((1, channels, height // scale, width // scale),
                          generator=generator, device=device, dtype=dtype)
+    from core.inference.initial_noise import perturb
+    sample = perturb(sample)
     times = shifted_timesteps(steps, timestep_shift, device=device)
     original_height = int(original_height or height)
     original_width = int(original_width or width)

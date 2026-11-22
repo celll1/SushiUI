@@ -914,6 +914,9 @@ class LensMixin:
             latents = prepare_latents(
                 height, width, dtype=dtype, device=device, seed=seed,
                 channels=int(vae.config.latent_channels),vae=vae)
+            from core.inference.initial_noise import perturb_tokens
+            from core.models.lens.lens_pipeline_ops import token_stride
+            latents = perturb_tokens(latents, height // token_stride(vae), width // token_stride(vae), subpixels=4)
 
             # Training-free reference-style transfer setup (no-op / None when no style
             # reference is attached -- byte-identical default path below). VAE-encodes

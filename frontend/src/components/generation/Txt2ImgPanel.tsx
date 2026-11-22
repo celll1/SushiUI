@@ -159,6 +159,8 @@ const DEFAULT_PARAMS: GenerationParams = {
   loras: [],
   prompt_chunking_mode: "a1111",
   max_prompt_chunks: 0,
+  initial_noise_lowfreq_strength: 0,
+  initial_noise_lowfreq_grid: 3,
   controlnets: [],
   cfg_schedule_type: "constant",
   cfg_schedule_min: 1.0,
@@ -279,6 +281,7 @@ const DEFAULT_PARAMS: GenerationParams = {
 // generation vs video/audio, gated by !isVideo && !isAudio at the call site).
 type Txt2ImgOptionsTabId =
   | "cfg"
+  | "initial_noise"
   | "acceleration"
   | "post_process"
   | "prompt_chunking"
@@ -286,6 +289,7 @@ type Txt2ImgOptionsTabId =
 
 const TXT2IMG_OPTIONS_TABS: { id: Txt2ImgOptionsTabId; label: string }[] = [
   { id: "cfg", label: "CFG / NAG" },
+  { id: "initial_noise", label: "Initial Noise" },
   { id: "acceleration", label: "Acceleration（高速化）" },
   { id: "post_process", label: "Post-process（色補正）" },
   { id: "prompt_chunking", label: "Prompt Chunking" },
@@ -344,6 +348,10 @@ const TXT2IMG_OPTIONS_TAB_KEYS: Record<Txt2ImgOptionsTabId, (keyof GenerationPar
     "prompt_chunking_mode",
     "max_prompt_chunks",
   ],
+  initial_noise: [
+    "initial_noise_lowfreq_strength",
+    "initial_noise_lowfreq_grid",
+  ],
   environment: [
     "unet_quantization",
     "quantized_gemm_mode",
@@ -377,6 +385,8 @@ function isTxt2ImgOptionsTabActive(tabId: Txt2ImgOptionsTabId, params: Generatio
         (params.original_size_w ?? 0) > 0 ||
         (params.original_size_scale ?? 1.0) !== 1.0
       );
+    case "initial_noise":
+      return (params.initial_noise_lowfreq_strength ?? 0) > 0;
     case "acceleration":
       return !!params.spectrum_enable || !!params.fbcache_enable;
     case "post_process":
@@ -3079,6 +3089,39 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
           </div>
         )}
         </div>
+      </div>
+    ),
+
+    initial_noise: () => (
+      <div className="space-y-3">
+        {archSupportsFeature(archCapabilities, loadedArch, "initial_noise_lowfreq") ? (
+          <>
+            <p className="text-xs text-gray-500">
+              Adds a seeded smooth color/brightness field to the starting noise. Unit: the starting noise&apos;s own
+              amplitude at this grid scale. 0 = off.
+            </p>
+            <Slider
+              label="Low-Frequency Strength"
+              min={0}
+              max={4}
+              step={0.1}
+              value={params.initial_noise_lowfreq_strength ?? DEFAULT_PARAMS.initial_noise_lowfreq_strength}
+              onChange={(e) => setParams({ ...params, initial_noise_lowfreq_strength: parseFloat(e.target.value) })}
+            />
+            {(params.initial_noise_lowfreq_strength ?? 0) > 0 && (
+              <Slider
+                label="Field Grid"
+                min={1}
+                max={16}
+                step={1}
+                value={params.initial_noise_lowfreq_grid ?? DEFAULT_PARAMS.initial_noise_lowfreq_grid}
+                onChange={(e) => setParams({ ...params, initial_noise_lowfreq_grid: parseInt(e.target.value) })}
+              />
+            )}
+          </>
+        ) : (
+          <p className="text-xs text-gray-500">Not available for this architecture.</p>
+        )}
       </div>
     ),
 

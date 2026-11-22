@@ -103,6 +103,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
     elif mask is not None or strength is not None or initial_source is not None:
         raise ValueError('MOSS mask/strength/initial_source requires source latents')
     noise=randn_tensor(shape,generator=generator,device=device,dtype=torch.float32)
+    if source is None:
+        from core.inference.initial_noise import perturb
+        # latent_geometry is always channel-major 2x2 patches of the codec grid.
+        noise=perturb(noise,subpixels=4)
     start,edit_schedule=prepare_edit_schedule(scheduler,steps,device,schedule_type,
         strength=None if source is None else strength,fix_steps=fix_steps)
     times=scheduler.timesteps[start:]

@@ -835,6 +835,9 @@ export interface GenerationParams {
   cfg_initial_update_sigma_min?: number;
   cfg_guidance_interval_enabled?: boolean;
   cfg_guidance_interval_sigma_max?: number;
+  // txt2img starting-noise low-frequency field (0 = off)
+  initial_noise_lowfreq_strength?: number;
+  initial_noise_lowfreq_grid?: number;
   // Dynamic thresholding
   dynamic_threshold_percentile?: number;
   dynamic_threshold_mimic_scale?: number;
@@ -1590,6 +1593,8 @@ export interface GeneratedImage {
   cfg_initial_update_sigma_min?: string;
   cfg_guidance_interval_enabled?: string;
   cfg_guidance_interval_sigma_max?: string;
+  initial_noise_lowfreq_strength?: string;
+  initial_noise_lowfreq_grid?: string;
   dynamic_threshold_percentile?: string;
   dynamic_threshold_mimic_scale?: string;
   // NAG parameters
@@ -3022,6 +3027,8 @@ export const generateTxt2Img = async (params: GenerationParams, requestOptions?:
   appendGenerationScalar(formData, paramsWithImages, "cfg_initial_update_sigma_min");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_enabled");
   appendGenerationScalar(formData, paramsWithImages, "cfg_guidance_interval_sigma_max");
+  appendGenerationScalar(formData, paramsWithImages, "initial_noise_lowfreq_strength");
+  appendGenerationScalar(formData, paramsWithImages, "initial_noise_lowfreq_grid");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_percentile");
   appendGenerationScalar(formData, paramsWithImages, "dynamic_threshold_mimic_scale");
   appendGenerationScalar(formData, paramsWithImages, "nag_enable");

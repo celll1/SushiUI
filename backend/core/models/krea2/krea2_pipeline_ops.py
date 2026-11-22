@@ -191,7 +191,8 @@ def prepare_latents_txt2img(
     if seed is not None and seed >= 0:
         generator = torch.Generator(device=device).manual_seed(seed)
     latents = randn_tensor(shape, generator=generator, device=device, dtype=dtype)
-    return pack_latents(latents, patch_size)
+    from core.inference.initial_noise import perturb
+    return pack_latents(perturb(latents), patch_size)
 
 
 # ---------------------------------------------------------------------------

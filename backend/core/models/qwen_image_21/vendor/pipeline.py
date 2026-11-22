@@ -481,6 +481,8 @@ class QwenImage21Pipeline(DiffusionPipeline, QwenImageLoraLoaderMixin):
         if latents is None:
             shape = (batch_size, 1, num_channels_latents, height, width)
             latents = randn_tensor(shape, generator=generator, device=device, dtype=dtype)
+            from core.inference.initial_noise import perturb
+            latents = perturb(latents, channel_dim=2)
             latents = self._pack_latents(latents, batch_size, num_channels_latents, height, width)
         else:
             latents = latents.to(device=device, dtype=dtype)

@@ -533,6 +533,8 @@ export default function GenerationQueueProcessor() {
       cfg_initial_update_sigma_min: p.cfg_initial_update_sigma_min,
       cfg_guidance_interval_enabled: p.cfg_guidance_interval_enabled,
       cfg_guidance_interval_sigma_max: p.cfg_guidance_interval_sigma_max,
+      initial_noise_lowfreq_strength: p.initial_noise_lowfreq_strength,
+      initial_noise_lowfreq_grid: p.initial_noise_lowfreq_grid,
       dynamic_threshold_percentile: p.dynamic_threshold_percentile,
       dynamic_threshold_mimic_scale: p.dynamic_threshold_mimic_scale,
       nag_enable: p.nag_enable,

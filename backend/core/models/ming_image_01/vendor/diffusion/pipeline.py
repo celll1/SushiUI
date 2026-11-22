@@ -280,6 +280,8 @@ class ImageGenerationPipeline(DiffusionPipeline):
 
         if latents is None:
             latents = randn_tensor(shape, generator=generator, device=device, dtype=dtype)
+            from core.inference.initial_noise import perturb
+            latents = perturb(latents)
         else:
             if latents.shape != shape:
                 raise ValueError(f"Unexpected latents shape, got {latents.shape}, expected {shape}")

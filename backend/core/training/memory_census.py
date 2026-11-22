@@ -1,6 +1,7 @@
 """One-shot census of live host-side tensors/arrays, triggered by a request file in the run directory."""
 from collections import Counter, defaultdict
 import gc
+import sys
 import json
 from pathlib import Path
 
@@ -75,6 +76,13 @@ def census(step):
                 for value in child.values():
                     visit(value)
     types = Counter(type(obj).__name__ for obj in objects)
+    families = []
+    fusion = sys.modules.get("core.models.anima.training_pointwise")
+    if fusion is not None:
+        # The lru_cache wrapper reports its cache dict as a referent; keys are (kind, signature).
+        for cache in gc.get_referents(fusion._compiled):
+            if type(cache) is dict and not all(type(key) is str for key in cache):
+                families = [repr(tuple(key)) for key in cache]
     info = psutil.Process().memory_info()
     rows = sorted(groups.items(), key=lambda item: -item[1][1])
     return {
@@ -86,4 +94,5 @@ def census(step):
         "groups": [{"kind": k[0], "dtype": k[1], "memory": k[2], "shape": list(k[3]), "count": v[0],
                     "gib": v[1] / 2**30} for k, v in rows[:200]],
         "object_types": types.most_common(60),
+        "fusion_families": families,
     }

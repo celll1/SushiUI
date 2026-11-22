@@ -121,9 +121,12 @@ def _call(kind, *args):
 
 
 def _layout_signature(value):
-    expected, layout = 1, []
+    expected, layout, dynamic = 1, [], False
     for axis in sorted(range(value.ndim), key=lambda axis: (value.stride(axis), axis)):
-        layout.append((axis, *divmod(value.stride(axis), expected)))
+        step = divmod(value.stride(axis), expected)
+        # Strides outside the token axis scale with token length; only their density is structural.
+        layout.append((axis, step == (1, 0)) if dynamic else (axis, *step))
+        dynamic = dynamic or (value.ndim == 3 and axis == 1 and value.shape[1] != 1)
         expected *= max(1, value.shape[axis])
     return tuple(layout)
 

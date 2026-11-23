@@ -15712,15 +15712,21 @@ class BaseTrainer(ABC):
         if refused:
             raise ValueError("concept_batch_order.exposure_resolution_mode=vary is not supported with "
                              + ", ".join(refused))
-        if len(bucket_manager.base_resolutions) < 2:
-            print(f"{self.log_prefix} WARNING: exposure_resolution_mode=vary has one base resolution; "
+        extra = concept.exposure_resolution_extra_resolutions
+        overlap = sorted(set(extra) & {int(value) for value in bucket_manager.base_resolutions})
+        if overlap:
+            raise ValueError(f"concept_batch_order.exposure_resolution_extra_resolutions {overlap} are already "
+                             "base_resolutions")
+        if len(bucket_manager.base_resolutions) + len(extra) < 2:
+            print(f"{self.log_prefix} WARNING: exposure_resolution_mode=vary has one resolution; "
                   "every exposure keeps its bucket")
         exposure_resolution.install(exposure_resolution.ExposureResolutions(
             bucket_manager, concept.exposure_resolution_scale_min,
-            concept.exposure_resolution_scale_max, concept.exposure_resolution_bias))
+            concept.exposure_resolution_scale_max, concept.exposure_resolution_bias, extra))
         print(f"{self.log_prefix} [ConceptOrder] repeated exposures vary resolution within "
               f"[{concept.exposure_resolution_scale_min}, {concept.exposure_resolution_scale_max}] "
-              f"of each item's bucket, bias={concept.exposure_resolution_bias}")
+              f"of each item's bucket, bias={concept.exposure_resolution_bias}"
+              + (f", repeat-only resolutions {list(extra)}" if extra else ""))
 
     def _arch_pixel_align(self) -> int:
         """The multiple every STILL canvas dimension must be a multiple of.

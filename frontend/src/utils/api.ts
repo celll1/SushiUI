@@ -8000,6 +8000,7 @@ export interface ConceptBatchOrderConfig {
   exposure_resolution_scale_min?: number;
   exposure_resolution_scale_max?: number;
   exposure_resolution_bias?: ExposureResolutionBias;
+  exposure_resolution_extra_resolutions?: number[];
 }
 
 export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down" | "prefer_up";
@@ -8007,7 +8008,8 @@ export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down
 export interface ExposureResolutionPreviewRow {
   reference: number;
   bucket: [number, number];
-  candidates: { resolution: number; bucket: [number, number]; scale: number; probability: number }[];
+  source: number;
+  candidates: { resolution: number; bucket: [number, number]; scale: number; probability: number; extra: boolean }[];
 }
 
 export const previewExposureResolution = async (request: {
@@ -8016,6 +8018,7 @@ export const previewExposureResolution = async (request: {
   scale_max: number;
   bias: ExposureResolutionBias;
   divisibility?: number;
+  extra_resolutions?: number[];
 }): Promise<ExposureResolutionPreviewRow[]> =>
   (await api.post("/training/concept-order/exposure-resolution-preview", request)).data.rows;
 

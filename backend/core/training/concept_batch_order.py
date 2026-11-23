@@ -81,6 +81,8 @@ class ConceptOrderConfig:
     exposure_resolution_scale_min: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_scale_min"]
     exposure_resolution_scale_max: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_scale_max"]
     exposure_resolution_bias: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_bias"]
+    exposure_resolution_extra_resolutions: tuple[int, ...] = tuple(
+        TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_extra_resolutions"])
 
     @property
     def varies_resolution(self):
@@ -164,7 +166,8 @@ class ConceptOrderConfig:
             raise ValueError("Concept exposure priority cannot migrate remaining packed batches; use epoch_boundary")
         from .exposure_resolution import validate as validate_exposure_resolution
         validate_exposure_resolution(data["exposure_resolution_mode"], data["exposure_resolution_scale_min"],
-                                     data["exposure_resolution_scale_max"], data["exposure_resolution_bias"])
+                                     data["exposure_resolution_scale_max"], data["exposure_resolution_bias"],
+                                     data["exposure_resolution_extra_resolutions"])
         if data["exposure_resolution_mode"] == "vary" and not (
                 data["batch_multiplier"] > 1 if data["batch_multiplier_mode"] == "fixed"
                 else data["batch_multiplier_max"] > 1):
@@ -195,7 +198,7 @@ class ConceptOrderConfig:
                    data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"],
                    float(data["exposure_priority_share"]), data["exposure_resolution_mode"],
                    float(data["exposure_resolution_scale_min"]), float(data["exposure_resolution_scale_max"]),
-                   data["exposure_resolution_bias"])
+                   data["exposure_resolution_bias"], tuple(sorted(data["exposure_resolution_extra_resolutions"])))
 
     def fingerprint(self) -> str:
         data = asdict(self)
@@ -210,6 +213,8 @@ class ConceptOrderConfig:
             data.pop("exposure_priority")
         if not self.varies_resolution:
             data = {key: value for key, value in data.items() if not key.startswith("exposure_resolution_")}
+        elif not self.exposure_resolution_extra_resolutions:
+            data.pop("exposure_resolution_extra_resolutions")
         if not self.packed:
             data = {key: value for key, value in data.items() if not key.startswith("tail_packing_")}
         if not self.multiplied:

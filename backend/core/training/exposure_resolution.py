@@ -26,7 +26,7 @@ def for_config(config):
     return _INSTALLED
 
 
-def validate(mode, scale_min, scale_max, bias):
+def validate(mode, scale_min, scale_max, bias, extra=()):
     if mode not in ("off", "vary"):
         raise ValueError("concept_batch_order.exposure_resolution_mode must be off or vary")
     for name, value in (("scale_min", scale_min), ("scale_max", scale_max)):
@@ -36,6 +36,10 @@ def validate(mode, scale_min, scale_max, bias):
         raise ValueError("concept_batch_order exposure resolution range must satisfy 0.25 <= min <= 1 <= max <= 4")
     if bias not in BIASES:
         raise ValueError(f"concept_batch_order.exposure_resolution_bias must be one of {', '.join(BIASES)}")
+    if (not isinstance(extra, (list, tuple)) or len(extra) > 8 or len(set(extra)) != len(extra)
+            or any(type(value) is not int or not 256 <= value <= 8192 for value in extra)):
+        raise ValueError("concept_batch_order.exposure_resolution_extra_resolutions must be up to 8 distinct "
+                         "integers in [256, 8192]")
 
 
 def weight(scale, bias):
@@ -46,23 +50,27 @@ def weight(scale, bias):
     return math.exp((1 if bias == "prefer_up" else -1) * math.log(scale) / _BIAS_STEP)
 
 
-def candidates(width, height, reference, bucket_lists, divisibility, scale_min, scale_max):
+def candidates(width, height, reference, bucket_lists, divisibility, scale_min, scale_max, extra_lists=None):
     """(bucket, scale) per base resolution: scale is the side ratio to the reference bucket.
 
     The reference bucket is always a candidate. Others must lie in the scale range and
     never enlarge the source image beyond scale_max; a reference that already enlarges
-    the source admits no larger candidate.
+    the source admits no larger candidate. Extra (repeat-only) resolutions are offered
+    only when the source fills their bucket without enlargement.
     """
     from .bucketing import get_bucket_for_image_size
     enlarged = max(reference.width / width, reference.height / height) > 1 + 1e-6
     result, seen = [(reference, 1.0)], {(reference.width, reference.height)}
-    for resolution in sorted(bucket_lists):
-        bucket = get_bucket_for_image_size(width, height, bucket_lists[resolution], divisibility=divisibility)
+    options = [(buckets, False) for buckets in bucket_lists.values()]
+    options += [(buckets, True) for buckets in (extra_lists or {}).values()]
+    for buckets, extra in options:
+        bucket = get_bucket_for_image_size(width, height, buckets, divisibility=divisibility)
         if (bucket.width, bucket.height) in seen:
             continue
         scale = math.sqrt(bucket.area / reference.area)
         source_scale = max(bucket.width / width, bucket.height / height)
-        if (scale_min - 1e-9 <= scale <= scale_max + 1e-9 and source_scale <= scale_max + 1e-9
+        if (scale_min - 1e-9 <= scale <= scale_max + 1e-9
+                and source_scale <= (1.0 if extra else scale_max) + 1e-9
                 and not (enlarged and scale > 1)):
             seen.add((bucket.width, bucket.height))
             result.append((bucket, scale))
@@ -82,9 +90,13 @@ class ExposureResolutions:
     from the manager's records; an item without one keeps its bucket.
     """
 
-    def __init__(self, manager, scale_min, scale_max, bias):
+    def __init__(self, manager, scale_min, scale_max, bias, extra_resolutions=()):
+        from .bucketing import BucketManager
         self.manager = manager
         self.scale_min, self.scale_max, self.bias = scale_min, scale_max, bias
+        # Same bucket generator as the run's manager, never used to assign an item's own bucket.
+        self.extra_lists = (BucketManager(sorted(extra_resolutions), divisibility=manager.divisibility).bucket_lists
+                            if extra_resolutions else {})
         self._sources = None
         self._cache = {}
 
@@ -108,7 +120,7 @@ class ExposureResolutions:
         key = (*source, reference.width, reference.height)
         if key not in self._cache:
             found = candidates(*source, reference, self.manager.bucket_lists, self.manager.divisibility,
-                               self.scale_min, self.scale_max)
+                               self.scale_min, self.scale_max, self.extra_lists)
             self._cache[key] = found, probabilities(found, self.bias)
         return self._cache[key]
 
@@ -124,9 +136,10 @@ class ExposureResolutions:
         import json
         self._source(({}, None))
         lists = {str(key): [(b.width, b.height) for b in values] for key, values in sorted(self.manager.bucket_lists.items())}
+        extra = {str(key): [(b.width, b.height) for b in values] for key, values in sorted(self.extra_lists.items())}
         sources = hashlib.sha256(json.dumps(sorted(self._sources.items())).encode()).hexdigest()
-        return dict(bucket_lists=lists, divisibility=self.manager.divisibility, scale=[self.scale_min, self.scale_max],
-                    bias=self.bias, sources=sources)
+        return dict(bucket_lists=lists, extra_bucket_lists=extra, divisibility=self.manager.divisibility,
+                    scale=[self.scale_min, self.scale_max], bias=self.bias, sources=sources)
 
     def all_buckets(self):
         """Every bucket a repeated exposure of a bucketed item can be moved to."""
@@ -136,6 +149,6 @@ class ExposureResolutions:
             for info in infos:
                 found = candidates(int(info["original_width"]), int(info["original_height"]), reference,
                                    self.manager.bucket_lists, self.manager.divisibility,
-                                   self.scale_min, self.scale_max)
+                                   self.scale_min, self.scale_max, self.extra_lists)
                 result.update(bucket for bucket, _ in found)
         return result

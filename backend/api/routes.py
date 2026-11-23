@@ -15706,6 +15706,8 @@ class ConceptBatchOrderRequest(BaseModel):
     exposure_resolution_scale_min: float = Field(default=_CONCEPT_DEFAULTS["exposure_resolution_scale_min"], ge=0.25, le=1, allow_inf_nan=False)
     exposure_resolution_scale_max: float = Field(default=_CONCEPT_DEFAULTS["exposure_resolution_scale_max"], ge=1, le=4, allow_inf_nan=False)
     exposure_resolution_bias: Literal["near_reference", "uniform", "prefer_down", "prefer_up"] = _CONCEPT_DEFAULTS["exposure_resolution_bias"]
+    exposure_resolution_extra_resolutions: List[int] = Field(
+        default_factory=lambda: list(_CONCEPT_DEFAULTS["exposure_resolution_extra_resolutions"]), max_length=8)
 
     @model_validator(mode="after")
     def _multiplier_range(self):
@@ -15722,31 +15724,51 @@ class ExposureResolutionPreviewRequest(BaseModel):
     scale_max: float = Field(default=_CONCEPT_DEFAULTS["exposure_resolution_scale_max"], ge=1, le=4, allow_inf_nan=False)
     bias: Literal["near_reference", "uniform", "prefer_down", "prefer_up"] = _CONCEPT_DEFAULTS["exposure_resolution_bias"]
     divisibility: int = Field(default=32, ge=8, le=256)
+    extra_resolutions: List[int] = Field(default_factory=list, max_length=8)
 
     @model_validator(mode="after")
     def _resolutions(self):
         if any(not 64 <= value <= 8192 for value in self.base_resolutions):
             raise ValueError("base_resolutions must lie in [64, 8192]")
+        from core.training.exposure_resolution import validate
+        validate("vary", self.scale_min, self.scale_max, self.bias, self.extra_resolutions)
+        if set(self.extra_resolutions) & set(self.base_resolutions):
+            raise ValueError("extra_resolutions must not repeat base_resolutions")
         return self
 
 
 @router.post("/training/concept-order/exposure-resolution-preview")
 async def preview_exposure_resolution(request: ExposureResolutionPreviewRequest):
-    """Candidate buckets and probabilities per base resolution, from the trainer's own choice function."""
-    from core.training.bucketing import BucketManager
+    """Candidate buckets and probabilities per base resolution, from the trainer's own choice function.
+
+    A row's square source fills its own bucket; repeat-only resolutions additionally need a
+    source that fills them, so they appear for the larger ``source`` given per row.
+    """
+    from core.training.bucketing import BucketManager, get_bucket_for_image_size
     from core.training.exposure_resolution import candidates, probabilities
     manager = BucketManager(sorted(set(request.base_resolutions)), divisibility=request.divisibility)
+    extra = BucketManager(sorted(set(request.extra_resolutions)), divisibility=request.divisibility).bucket_lists         if request.extra_resolutions else {}
+    names = {}
+    for resolution, buckets in [*manager.bucket_lists.items(), *extra.items()]:
+        names[resolution] = buckets
     rows = []
     for resolution in manager.base_resolutions:
         reference = manager.select_bucket(resolution, resolution, target_resolution=resolution)
-        found = candidates(reference.width, reference.height, reference, manager.bucket_lists,
-                           manager.divisibility, request.scale_min, request.scale_max)
-        by_bucket = {(bucket.width, bucket.height): resolution_ for resolution_ in manager.base_resolutions
-                     for bucket in [manager.select_bucket(reference.width, reference.height, target_resolution=resolution_)]}
-        rows.append(dict(reference=resolution, bucket=[reference.width, reference.height], candidates=[
-            dict(resolution=by_bucket.get((bucket.width, bucket.height), resolution), bucket=[bucket.width, bucket.height],
-                 scale=round(scale, 4), probability=round(probability, 4))
-            for (bucket, scale), probability in zip(found, probabilities(found, request.bias))]))
+        # The largest source that still lands in this bucket, so repeat-only sizes can show.
+        larger = [value for value in manager.base_resolutions if value > resolution]
+        source = (larger[0] - request.divisibility if larger else max([resolution, *request.extra_resolutions]))
+        source = max(source, resolution)
+        found = candidates(source, source, reference, manager.bucket_lists, manager.divisibility,
+                           request.scale_min, request.scale_max, extra)
+        label = {}
+        for value, buckets in names.items():
+            bucket = get_bucket_for_image_size(source, source, buckets, divisibility=request.divisibility)
+            label.setdefault((bucket.width, bucket.height), value)
+        rows.append(dict(reference=resolution, bucket=[reference.width, reference.height], source=source,
+            candidates=[dict(resolution=label.get((bucket.width, bucket.height), resolution),
+                             bucket=[bucket.width, bucket.height], scale=round(scale, 4),
+                             probability=round(probability, 4), extra=label.get((bucket.width, bucket.height)) in extra)
+                        for (bucket, scale), probability in zip(found, probabilities(found, request.bias))]))
     return dict(rows=rows)
 
 

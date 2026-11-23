@@ -7590,8 +7590,8 @@ paths:
       summary: Preview repeated-exposure resolution choices
       description: |
         Candidate buckets and selection probabilities for concept_batch_order exposure_resolution_mode=vary, computed
-        by the same function the trainer uses. Each row is a square source image that fills one base resolution's
-        square bucket exactly, so its source-enlargement equals the side ratio.
+        by the same function the trainer uses. Each row is a square source image, the largest that still lands in that
+        base resolution's square bucket (reported as source), so repeat-only resolutions it fills appear.
       requestBody:
         required: true
         content:
@@ -7604,6 +7604,7 @@ paths:
               scale_max: 1.4
               bias: near_reference
               divisibility: 32
+              extra_resolutions: [2560]
       responses:
         '200':
           description: One row per base resolution
@@ -7613,11 +7614,13 @@ paths:
                 $ref: '#/components/schemas/ExposureResolutionPreviewResponse'
               example:
                 rows:
-                - reference: 1536
-                  bucket: [1536, 1536]
+                - reference: 2048
+                  bucket: [2048, 2048]
+                  source: 2560
                   candidates:
-                  - {resolution: 1024, bucket: [1024, 1024], scale: 0.667, probability: 0.06}
-                  - {resolution: 1536, bucket: [1536, 1536], scale: 1.0, probability: 0.64}
+                  - {resolution: 1536, bucket: [1536, 1536], scale: 0.75, probability: 0.1209, extra: false}
+                  - {resolution: 2048, bucket: [2048, 2048], scale: 1.0, probability: 0.6372, extra: false}
+                  - {resolution: 2560, bucket: [2560, 2560], scale: 1.25, probability: 0.2344, extra: true}
         '422':
           description: Invalid range, bias or resolutions
           content:
@@ -31974,6 +31977,13 @@ components:
           default: 32
           description: Bucket dimension multiple of the target architecture.
           example: 32
+        extra_resolutions:
+          type: array
+          maxItems: 8
+          items: {type: integer, minimum: 256, maximum: 8192}
+          default: []
+          description: Repeat-only resolutions, as concept_batch_order.exposure_resolution_extra_resolutions.
+          example: [2560]
     ExposureResolutionPreviewResponse:
       type: object
       required: [rows]
@@ -31982,16 +31992,18 @@ components:
           type: array
           items:
             type: object
-            required: [reference, bucket, candidates]
+            required: [reference, bucket, source, candidates]
             properties:
               reference: {type: integer, example: 1536}
               bucket: {type: array, items: {type: integer}, example: [1536, 1536]}
+              source: {type: integer, description: Side of the square source image this row assumes., example: 2016}
               candidates:
                 type: array
                 items:
                   type: object
-                  required: [resolution, bucket, scale, probability]
+                  required: [resolution, bucket, scale, probability, extra]
                   properties:
+                    extra: {type: boolean, description: Whether this is a repeat-only resolution., example: false}
                     resolution: {type: integer, example: 2048}
                     bucket: {type: array, items: {type: integer}, example: [2048, 2048]}
                     scale: {type: number, example: 1.333}
@@ -37870,6 +37882,16 @@ components:
             Candidate weights by side ratio s. near_reference exp(-(ln s / ln 1.25)^2); uniform equal;
             prefer_down s^(-1/ln 1.25); prefer_up s^(1/ln 1.25).
           example: near_reference
+        exposure_resolution_extra_resolutions:
+          type: array
+          maxItems: 8
+          items: {type: integer, minimum: 256, maximum: 8192}
+          default: []
+          description: |
+            Repeat-only resolutions. They never assign an item's own bucket; a repeated exposure may use one when its
+            bucket is within the scale range and the source fills it without enlargement. Must not repeat
+            base_resolutions.
+          example: [2560]
     TrainingRunCreateRequest:
       description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4
         or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional

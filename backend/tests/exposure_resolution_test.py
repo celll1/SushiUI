@@ -124,3 +124,35 @@ def test_resume_ledger_rebuilds_moved_exposures(setup):
     resolved = resolve_suffix(ledger, 0, [[pair] for pair in pairs])
     assert [[(i["image_path"], i["width"]) for i, _ in b] for b in resolved] == \
         [[(i["image_path"], i["width"]) for i, _ in b] for b in plan.batches]
+
+
+def test_repeat_only_resolutions_need_a_source_that_fills_them():
+    manager = BucketManager(RES, divisibility=32)
+    extra = BucketManager([2560], divisibility=32).bucket_lists
+    reference = manager.select_bucket(4096, 4096)
+    found = E.candidates(4096, 4096, reference, manager.bucket_lists, 32, 0.6, 1.4, extra)
+    assert (2560, 2560) in [(b.width, b.height) for b, _ in found]
+    # 2200 px lands in 2048 but would be enlarged into 2560; base candidates may enlarge, extras may not.
+    reference = manager.select_bucket(2200, 2200)
+    found = E.candidates(2200, 2200, reference, manager.bucket_lists, 32, 0.6, 1.4, extra)
+    assert 2560 not in [b.width for b, _ in found]
+
+
+def test_repeat_only_resolutions_never_set_the_first_exposure(setup):
+    manager, pairs = setup
+    E.install(E.ExposureResolutions(manager, 0.6, 1.4, "prefer_up", (2560,)))
+    current = config(exposure_resolution_mode="vary", exposure_resolution_bias="prefer_up",
+                     exposure_resolution_extra_resolutions=[2560])
+    plan = build_concept_batch_plan(pairs, 4, current, 1, 7)
+    widths = {(item["_sample_occurrence"]["kind"], item["width"]) for batch in plan.batches for item, _ in batch}
+    assert ("multiplier", 2560) in widths and ("base", 2560) not in widths
+    assert _count_concept_batches(pairs, 4, current, 1, 7) == len(plan.batches)
+
+
+def test_empty_repeat_only_list_keeps_the_vary_fingerprint():
+    assert config(exposure_resolution_mode="vary").fingerprint() == \
+        config(exposure_resolution_mode="vary", exposure_resolution_extra_resolutions=[]).fingerprint()
+    assert config(exposure_resolution_mode="vary").fingerprint() != \
+        config(exposure_resolution_mode="vary", exposure_resolution_extra_resolutions=[2560]).fingerprint()
+    with pytest.raises(ValueError, match="extra_resolutions"):
+        config(exposure_resolution_mode="vary", exposure_resolution_extra_resolutions=[2560, 2560])

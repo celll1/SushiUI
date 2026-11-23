@@ -2703,6 +2703,9 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "exposure_resolution_scale_min": 0.6,
         "exposure_resolution_scale_max": 1.4,
         "exposure_resolution_bias": "near_reference",
+        # Resolutions only repeated exposures may use, never an item's own bucket; they
+        # are offered only to items whose source fills them without enlargement.
+        "exposure_resolution_extra_resolutions": [],
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

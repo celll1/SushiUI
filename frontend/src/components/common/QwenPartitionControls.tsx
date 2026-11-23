@@ -24,8 +24,10 @@ export default function QwenPartitionControls({ value, onChange, width, height, 
   const stagewise = geometry?.execution === "stagewise_v1";
   const multiple = geometry?.grid_multiple ?? (architecture === "anima" || architecture === "sd" ? 1 : 2);
   const stride = geometry?.pixel_token_stride ?? pixelStride;
-  const w = Math.max(multiple, Math.floor((width ?? stride * multiple) / stride));
-  const h = Math.max(multiple, Math.floor((height ?? stride * multiple) / stride));
+  // Anima generation snaps the canvas to whole pooled U-Net cells (generation_canvas_stride).
+  const snap = architecture === "anima" ? multiple : 1;
+  const w = Math.max(multiple, Math.floor((width ?? stride * multiple) / (stride * snap)) * snap);
+  const h = Math.max(multiple, Math.floor((height ?? stride * multiple) / (stride * snap)) * snap);
   const tokenScale = targetFrames * (geometry?.token_multiplier ?? 1);
   const actualHalo = Math.max(config.halo_tokens, geometry?.minimum_halo_tokens ?? 0);
   const change = (patch: Partial<QwenPartitionConfig>) => onChange({ ...config, ...patch });

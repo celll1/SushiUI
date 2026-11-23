@@ -81,6 +81,10 @@ class OccurrenceItem(dict):
     def __init__(self, item, dataset, exposure):
         super().__init__(item)
         self["_sample_occurrence"] = exposure
+        if exposure.get("bucket"):
+            # Bucketing stores the bucket in width/height; encoders read those first.
+            self["bucket_width"], self["bucket_height"] = exposure["bucket"]
+            self["width"], self["height"] = exposure["bucket"]
         self._dataset = dataset
 
     def __getitem__(self, key):
@@ -94,12 +98,21 @@ class OccurrenceItem(dict):
         return self[key] if key == "caption" or key in self else default
 
 
-def make_occurrence(pair, *, epoch, seed, segment, index, kind):
+def make_occurrence(pair, *, epoch, seed, segment, index, kind, bucket=None):
     item, dataset = pair
     source = [str(dataset.unique_id), str(source_identity(item))]
     exposure = {"source": source, "epoch": epoch, "seed": seed, "segment": segment,
                 "index": index, "kind": kind, "id": f"{kind}:{index}"}
+    if bucket is not None and (bucket.width, bucket.height) != (
+            item.get("bucket_width") or item.get("width"), item.get("bucket_height") or item.get("height")):
+        exposure["bucket"] = [bucket.width, bucket.height]
     return OccurrenceItem(item, dataset, exposure), dataset
+
+
+def latent_buffer_key(item):
+    """An exposure moved to another bucket needs its own latent; others keep the source key."""
+    bucket = (item.get("_sample_occurrence") or {}).get("bucket")
+    return source_identity(item) if not bucket else f"{source_identity(item)}#{bucket[0]}x{bucket[1]}"
 
 
 def text_buffer_key(item):

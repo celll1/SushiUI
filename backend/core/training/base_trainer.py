@@ -49,7 +49,7 @@ from core.attention import (
 )
 from core.training import training_control_rpc as control_rpc
 from core.training.debug_decode_residency import DebugDecodeRestorationError
-from core.training.sample_occurrence import text_buffer_key, occurrence_batches, source_identity
+from core.training.sample_occurrence import text_buffer_key, latent_buffer_key, occurrence_batches, source_identity
 from utils.latent_dataset_source import capture_debug_sources, publish_debug_sources
 from core.training.encoder_reuse import (
     reuse_vae_posterior, reuse_caption_encoding, reuse_caption_batch, log_reuse,
@@ -15701,6 +15701,27 @@ class BaseTrainer(ABC):
         """Token for the arch's clip-record audio preprocessing chain (cache key)."""
         return getattr(getattr(self, "arch", None), "clip_audio_prep_version", None)
 
+    def _install_exposure_resolutions(self, bucket_manager, bucket_strategy, concept):
+        """Bind repeated-exposure resolution choice to this run's static resize buckets."""
+        from core.training import exposure_resolution
+        refused = [name for name, active in (
+            ("bucket_strategy other than resize", bucket_strategy != "resize"),
+            ("crop_augment_enable", self.config.get("crop_augment_enable", _TRAINING_DEFAULTS["crop_augment_enable"])),
+            ("res_curriculum_enable", self.config.get("res_curriculum_enable", _TRAINING_DEFAULTS["res_curriculum_enable"])),
+            ("MOSS-Image", getattr(self, "is_moss_image", False))) if active]
+        if refused:
+            raise ValueError("concept_batch_order.exposure_resolution_mode=vary is not supported with "
+                             + ", ".join(refused))
+        if len(bucket_manager.base_resolutions) < 2:
+            print(f"{self.log_prefix} WARNING: exposure_resolution_mode=vary has one base resolution; "
+                  "every exposure keeps its bucket")
+        exposure_resolution.install(exposure_resolution.ExposureResolutions(
+            bucket_manager, concept.exposure_resolution_scale_min,
+            concept.exposure_resolution_scale_max, concept.exposure_resolution_bias))
+        print(f"{self.log_prefix} [ConceptOrder] repeated exposures vary resolution within "
+              f"[{concept.exposure_resolution_scale_min}, {concept.exposure_resolution_scale_max}] "
+              f"of each item's bucket, bias={concept.exposure_resolution_bias}")
+
     def _arch_pixel_align(self) -> int:
         """The multiple every STILL canvas dimension must be a multiple of.
 
@@ -16998,11 +17019,15 @@ class BaseTrainer(ABC):
                 separate_by_reference=separate_by_reference
             )
             print(f"{self.log_prefix} Bucketing enabled: base_resolutions={base_resolutions}, strategy={bucket_strategy}, mode={multi_resolution_mode}, divisibility={_bucket_align}")
+            if concept_config is not None and concept_config.varies_resolution:
+                self._install_exposure_resolutions(bucket_manager, bucket_strategy, concept_config)
             if separate_by_reference:
                 print(f"{self.log_prefix} Reference separation enabled: batches will be separated by reference image availability")
         else:
             bucket_manager = None
             print(f"{self.log_prefix} Bucketing disabled")
+            if concept_config is not None and concept_config.varies_resolution:
+                raise ValueError("concept_batch_order.exposure_resolution_mode=vary requires enable_bucketing")
 
         # VIDEO items: route through VideoBucketManager to attach
         # clip_length/stride/bucket dims/fps BEFORE the image bucketing loop below
@@ -19647,7 +19672,7 @@ class BaseTrainer(ABC):
                                         # latent via the LTX video VAE instead of Image.open.
                                         if self._temporal_spec() is not None and item.get("item_type") == "video":
                                             latent = self._encode_video_clip(item)
-                                            latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                            latent_swap_buffer[latent_buffer_key(item)] = (latent.cpu(), caption)
                                             if self.debug_vram and idx % 50 == 0:
                                                 _vramdiag(f"prefill_item_{idx}")
                                             if progress_callback and idx % 10 == 0:
@@ -19673,7 +19698,7 @@ class BaseTrainer(ABC):
                                             bucket_strategy=bucket_strategy
                                         )
                                         # Logical source keys survive moving owned online media.
-                                        latent_swap_buffer[source_identity(item)] = (
+                                        latent_swap_buffer[latent_buffer_key(item)] = (
                                             latent.cpu(),
                                             caption,  # String (CPU memory, minimal overhead)
                                         )
@@ -20173,7 +20198,7 @@ class BaseTrainer(ABC):
                                     # LTX video VAE (Image.open cannot read .webm).
                                     if self._temporal_spec() is not None and item.get("item_type") == "video":
                                         latent = self._encode_video_clip(item)
-                                        latent_swap_buffer[source_identity(item)] = (latent.cpu(), caption)
+                                        latent_swap_buffer[latent_buffer_key(item)] = (latent.cpu(), caption)
                                         if progress_callback and idx % 10 == 0:
                                             progress_callback(
                                                 phase="latent_cache",
@@ -20197,7 +20222,7 @@ class BaseTrainer(ABC):
                                         bucket_strategy=bucket_strategy
                                     )
                                     # Store CPU latents by logical source identity.
-                                    latent_swap_buffer[source_identity(item)] = (
+                                    latent_swap_buffer[latent_buffer_key(item)] = (
                                         latent.cpu(),
                                         caption,  # String (CPU memory, minimal overhead)
                                     )
@@ -20399,8 +20424,8 @@ class BaseTrainer(ABC):
                             _repa_bucketed_image = None
 
                         if latent_encoding_mode == "swap_onthefly":
-                            if source_identity(item) in latent_swap_buffer:
-                                latent_cpu, buffer_caption = latent_swap_buffer[source_identity(item)]
+                            if latent_buffer_key(item) in latent_swap_buffer:
+                                latent_cpu, buffer_caption = latent_swap_buffer[latent_buffer_key(item)]
                                 # Transfer to GPU
                                 latent = latent_cpu.to(self.device, non_blocking=True)
                                 latents_list.append(latent)

@@ -7996,7 +7996,28 @@ export interface ConceptBatchOrderConfig {
   tail_packing_window_batches: number;
   tail_packing_max_focus_boundaries: number | null;
   tail_packing_resume_policy: "epoch_boundary" | "remaining";
+  exposure_resolution_mode?: "off" | "vary";
+  exposure_resolution_scale_min?: number;
+  exposure_resolution_scale_max?: number;
+  exposure_resolution_bias?: ExposureResolutionBias;
 }
+
+export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down" | "prefer_up";
+
+export interface ExposureResolutionPreviewRow {
+  reference: number;
+  bucket: [number, number];
+  candidates: { resolution: number; bucket: [number, number]; scale: number; probability: number }[];
+}
+
+export const previewExposureResolution = async (request: {
+  base_resolutions: number[];
+  scale_min: number;
+  scale_max: number;
+  bias: ExposureResolutionBias;
+  divisibility?: number;
+}): Promise<ExposureResolutionPreviewRow[]> =>
+  (await api.post("/training/concept-order/exposure-resolution-preview", request)).data.rows;
 
 export interface TrainingRunListResponse {
   runs: TrainingRun[];

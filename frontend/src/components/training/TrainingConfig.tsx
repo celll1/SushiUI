@@ -14,6 +14,7 @@ import TextareaWithTagSuggestions from "../common/TextareaWithTagSuggestions";
 import NumberInput from "../common/NumberInput";
 import MultiscaleEpsilonInput from "./MultiscaleEpsilonInput";
 import MultiscaleCoarseScaleInput from "./MultiscaleCoarseScaleInput";
+import ExposureResolutionControls from "./ExposureResolutionControls";
 import { ANIMA_FUSION_KEYS, resolveAnimaFusionSettings } from "./animaFusionSettings";
 import VisionEncoderSelector from "../common/VisionEncoderSelector";
 import OrderedSampleReferences from "./OrderedSampleReferences";
@@ -9250,6 +9251,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                     <p>Each sample draws {conceptOrder.batch_multiplier_min}–{conceptOrder.batch_multiplier_max} total exposures;
                       expected mean {(conceptOrder.batch_multiplier_min + conceptOrder.batch_multiplier_max) / 2}.</p>
                   )}
+                  <ExposureResolutionControls settings={conceptOrder} defaults={conceptDefaults ?? undefined}
+                    baseResolutions={baseResolutions} bucketingEnabled={!!(params.enable_bucketing ?? schemaTrainingDefaults?.enable_bucketing)}
+                    onChange={updateConceptOrder} />
                 </div>
               )}
               <div className="rounded border border-gray-700 p-3 space-y-2">

@@ -7583,6 +7583,47 @@ paths:
                     training_method: null
                     current_step: null
                     is_running: false
+  /training/concept-order/exposure-resolution-preview:
+    post:
+      tags:
+      - training
+      summary: Preview repeated-exposure resolution choices
+      description: |
+        Candidate buckets and selection probabilities for concept_batch_order exposure_resolution_mode=vary, computed
+        by the same function the trainer uses. Each row is a square source image that fills one base resolution's
+        square bucket exactly, so its source-enlargement equals the side ratio.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExposureResolutionPreviewRequest'
+            example:
+              base_resolutions: [1024, 1280, 1536, 2048]
+              scale_min: 0.6
+              scale_max: 1.4
+              bias: near_reference
+              divisibility: 32
+      responses:
+        '200':
+          description: One row per base resolution
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ExposureResolutionPreviewResponse'
+              example:
+                rows:
+                - reference: 1536
+                  bucket: [1536, 1536]
+                  candidates:
+                  - {resolution: 1024, bucket: [1024, 1024], scale: 0.667, probability: 0.06}
+                  - {resolution: 1536, bucket: [1536, 1536], scale: 1.0, probability: 0.64}
+        '422':
+          description: Invalid range, bias or resolutions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /training/runs:
     post:
       tags:
@@ -31908,6 +31949,53 @@ components:
           additionalProperties: true
         components:
           $ref: '#/components/schemas/CurrentComponentsResponse'
+    ExposureResolutionPreviewRequest:
+      type: object
+      required: [base_resolutions]
+      properties:
+        base_resolutions:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: {type: integer, minimum: 64, maximum: 8192}
+          description: Configured bucketing base resolutions.
+          example: [1024, 1280, 1536, 2048]
+        scale_min: {type: number, minimum: 0.25, maximum: 1, default: 0.6, example: 0.6}
+        scale_max: {type: number, minimum: 1, maximum: 4, default: 1.4, example: 1.4}
+        bias:
+          type: string
+          enum: [near_reference, uniform, prefer_down, prefer_up]
+          default: near_reference
+          example: near_reference
+        divisibility:
+          type: integer
+          minimum: 8
+          maximum: 256
+          default: 32
+          description: Bucket dimension multiple of the target architecture.
+          example: 32
+    ExposureResolutionPreviewResponse:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          items:
+            type: object
+            required: [reference, bucket, candidates]
+            properties:
+              reference: {type: integer, example: 1536}
+              bucket: {type: array, items: {type: integer}, example: [1536, 1536]}
+              candidates:
+                type: array
+                items:
+                  type: object
+                  required: [resolution, bucket, scale, probability]
+                  properties:
+                    resolution: {type: integer, example: 2048}
+                    bucket: {type: array, items: {type: integer}, example: [2048, 2048]}
+                    scale: {type: number, example: 1.333}
+                    probability: {type: number, example: 0.3}
     ErrorResponse:
       type: object
       required:
@@ -37743,6 +37831,45 @@ components:
           description: Explicit remaining-suffix enablement requires identical source settings and completed GAS1/MNT boundaries.
             No optimizer-state reset or LR scaling.
           example: remaining
+        exposure_resolution_mode:
+          type: string
+          enum:
+          - 'off'
+          - vary
+          default: 'off'
+          description: |
+            vary moves repeated batch-multiplier exposures (not the first exposure, not replay batches) to another
+            configured base resolution whose bucket lies within [scale_min, scale_max] of the item's own bucket (side
+            ratio). Candidates never enlarge the source image beyond scale_max, and an item whose bucket already
+            enlarges its source gets no larger candidate. Requires a batch multiplier above 1, enable_bucketing with
+            bucket_strategy resize, and no crop augmentation, resolution curriculum or MOSS-Image.
+          example: vary
+        exposure_resolution_scale_min:
+          type: number
+          minimum: 0.25
+          maximum: 1
+          default: 0.6
+          description: Smallest candidate bucket side relative to the item's own bucket.
+          example: 0.6
+        exposure_resolution_scale_max:
+          type: number
+          minimum: 1
+          maximum: 4
+          default: 1.4
+          description: Largest candidate bucket side relative to the item's own bucket; also caps enlargement of the source image.
+          example: 1.4
+        exposure_resolution_bias:
+          type: string
+          enum:
+          - near_reference
+          - uniform
+          - prefer_down
+          - prefer_up
+          default: near_reference
+          description: |
+            Candidate weights by side ratio s. near_reference exp(-(ln s / ln 1.25)^2); uniform equal;
+            prefer_down s^(-1/ln 1.25); prefer_up s^(1/ln 1.25).
+          example: near_reference
     TrainingRunCreateRequest:
       description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4
         or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional

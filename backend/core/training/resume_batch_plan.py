@@ -277,11 +277,12 @@ def resolve_suffix(plan: dict, cursor: int, candidate_batches: list) -> list:
             key = dataset_id, path
             if key not in lookup:
                 raise ValueError(f"Cannot resume batch plan: missing current item {key}")
-            if _batch_key(lookup[key][0]) != batch_key:
-                raise ValueError(f"Cannot resume batch plan: item conditions changed for {key}")
             pair = lookup[key]
             if len(entry) > 6 and entry[6] is not None:
                 pair = OccurrenceItem(pair[0], pair[1], entry[6]), pair[1]
+            # A recorded exposure bucket is part of the item conditions it was planned with.
+            if _batch_key(pair[0]) != batch_key:
+                raise ValueError(f"Cannot resume batch plan: item conditions changed for {key}")
             if len(entry) > 7:
                 pair[0]["_concept_tail_provenance"] = entry[7]
             resolved.append(pair)

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter, defaultdict, deque
+from collections import ChainMap, Counter, defaultdict, deque
 from collections.abc import Sized
 from dataclasses import asdict, dataclass, is_dataclass, replace
 from hashlib import sha256
@@ -16,6 +16,7 @@ from typing import Any
 from api.param_defaults import TRAINING_DEFAULTS
 from .sample_occurrence import CAPTION_RNG_VERSION, make_occurrence, stable_seed, source_identity
 from .concept_support import concept_batch_key
+from .exposure_resolution import for_config
 from .concept_plan_progress import report as report_plan_progress, track as track_plan_progress
 from .startup_timing import timed_startup
 
@@ -76,6 +77,14 @@ class ConceptOrderConfig:
     caption_auto_discover: bool = TRAINING_DEFAULTS["concept_batch_order"]["caption_auto_discover"]
     exposure_priority: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority"]
     exposure_priority_share: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority_share"]
+    exposure_resolution_mode: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_mode"]
+    exposure_resolution_scale_min: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_scale_min"]
+    exposure_resolution_scale_max: float = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_scale_max"]
+    exposure_resolution_bias: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_bias"]
+
+    @property
+    def varies_resolution(self):
+        return self.exposure_resolution_mode == "vary"
 
     @property
     def packed(self):
@@ -153,6 +162,14 @@ class ConceptOrderConfig:
         if (data["exposure_priority"] != "off" and data["tail_packing_mode"] != "off"
                 and data["tail_packing_resume_policy"] == "remaining"):
             raise ValueError("Concept exposure priority cannot migrate remaining packed batches; use epoch_boundary")
+        from .exposure_resolution import validate as validate_exposure_resolution
+        validate_exposure_resolution(data["exposure_resolution_mode"], data["exposure_resolution_scale_min"],
+                                     data["exposure_resolution_scale_max"], data["exposure_resolution_bias"])
+        if data["exposure_resolution_mode"] == "vary" and not (
+                data["batch_multiplier"] > 1 if data["batch_multiplier_mode"] == "fixed"
+                else data["batch_multiplier_max"] > 1):
+            raise ValueError("concept_batch_order.exposure_resolution_mode=vary moves repeated multiplier "
+                             "exposures; it requires a batch multiplier above 1")
         if not isinstance(data["include"], list) or not isinstance(data["exclude"], list):
             raise ValueError("concept_batch_order include/exclude must be lists")
         if not isinstance(data["caption_aliases"], dict):
@@ -176,7 +193,9 @@ class ConceptOrderConfig:
                    data["tail_packing_mode"], data["tail_packing_window_batches"],
                    data["tail_packing_max_focus_boundaries"], data["tail_packing_resume_policy"],
                    data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"],
-                   float(data["exposure_priority_share"]))
+                   float(data["exposure_priority_share"]), data["exposure_resolution_mode"],
+                   float(data["exposure_resolution_scale_min"]), float(data["exposure_resolution_scale_max"]),
+                   data["exposure_resolution_bias"])
 
     def fingerprint(self) -> str:
         data = asdict(self)
@@ -189,6 +208,8 @@ class ConceptOrderConfig:
             data.pop("caption_auto_discover")
         if self.exposure_priority == "off":
             data.pop("exposure_priority")
+        if not self.varies_resolution:
+            data = {key: value for key, value in data.items() if not key.startswith("exposure_resolution_")}
         if not self.packed:
             data = {key: value for key, value in data.items() if not key.startswith("tail_packing_")}
         if not self.multiplied:
@@ -417,6 +438,18 @@ def _source_schedule(items, batch_size, config, epoch, seed, *, fingerprint=True
             missing_includes, background_batches, segments)
 
 
+def _exposure_bucket(resolutions, pair, epoch, seed, exposure_index):
+    if resolutions is None:
+        return None
+    return resolutions.choose(pair, stable_seed(seed, epoch, *_item_id(pair), exposure_index, "exposure-resolution-v1"))
+
+
+def _exposure_key(resolutions, pair, epoch, seed, exposure_index):
+    bucket = _exposure_bucket(resolutions, pair, epoch, seed, exposure_index)
+    return _bucket_key(ChainMap({"bucket_width": bucket.width, "bucket_height": bucket.height,
+                                 "width": bucket.width, "height": bucket.height}, pair[0]))
+
+
 def _segment_multiplicities(members, config, epoch, seed):
     if config.batch_multiplier_mode == "fixed":
         return {_item_id(pair): config.batch_multiplier for pair in members}
@@ -442,6 +475,16 @@ def _count_concept_batches(items, batch_size, config, epoch, seed, *, classifica
     (*_, background_batches, segments) = _source_schedule(
         items, batch_size, config, epoch, seed, fingerprint=False, classification=classification)
     count = len(background_batches) + sum(len(segment) for _, segment in segments)
+    resolutions = for_config(config)
+    if resolutions is not None:
+        for _, segment in segments:
+            members = [pair for batch in segment for pair in batch]
+            multiplicities = _segment_multiplicities(members, config, epoch, seed)
+            for exposure_index in range(1, max(multiplicities.values())):
+                active = Counter(_exposure_key(resolutions, pair, epoch, seed, exposure_index)
+                                 for pair in members if multiplicities[_item_id(pair)] > exposure_index)
+                count += sum((size + batch_size - 1) // batch_size for size in active.values())
+        return count
     if config.batch_multiplier_mode == "fixed":
         return len(background_batches) + config.batch_multiplier * sum(len(segment) for _, segment in segments)
     if config.multiplied:
@@ -489,6 +532,7 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
     (rng, groups, background, classification_hash, missing, uncategorized,
      missing_includes, background_batches, segments) = _source_schedule(
         items, batch_size, config, epoch, seed)
+    resolutions = for_config(config)
 
     report_plan_progress("Arranging focus and background batches")
     focus_batches = [batch for _, segment in segments for batch in segment]
@@ -535,7 +579,8 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
             multiplicities = _segment_multiplicities(members, config, epoch, seed)
             for exposure_index in range(1, max(multiplicities.values())):
                 repeated = [make_occurrence(pair, epoch=epoch, seed=seed, segment=sid,
-                                            index=exposure_index, kind="multiplier")
+                                            index=exposure_index, kind="multiplier",
+                                            bucket=_exposure_bucket(resolutions, pair, epoch, seed, exposure_index))
                             for pair in members if multiplicities[_item_id(pair)] > exposure_index]
                 round_batches = _make_batches(repeated, batch_size, random.Random(
                     stable_seed(seed, epoch, sid, exposure_index, "rebatch-v2")))

@@ -145,6 +145,9 @@ def _root(owner,config):
 def _key(items,batch_size,config,seed,context,compute):
     if not 0<len(items)<=MAX_ITEMS or batch_size<1:raise Unsupported('Input cardinality')
     inputs=_inputs(items);tags=_tag_dependency(items)
+    from .exposure_resolution import for_config
+    resolutions=for_config(config)
+    if resolutions is not None:context=dict(context,exposure_resolution=resolutions.signature())
     return sha256(_json([VERSION,_runtime_identity(),_function_code(compute),
         inputs,tags,batch_size,config.fingerprint(),seed,_scalar(context)])).hexdigest()
 
@@ -238,7 +241,8 @@ def _encode_plan(plan,items,config,epoch,seed):
             index=lookup[_item_id(pair)];exposure=pair[0].get('_sample_occurrence')
             if config.occurrences:
                 if exposure['epoch']!=epoch or exposure['seed']!=seed:raise Unsupported('Exposure source')
-                cells.append([index,exposure['segment'],exposure['index'],exposure['kind']])
+                cells.append([index,exposure['segment'],exposure['index'],exposure['kind'],
+                              *([exposure['bucket']] if exposure.get('bucket') else [])])
             else:cells.append([index])
         refs+=len(cells)
         if refs>MAX_REFS:raise Unsupported('Too many references')
@@ -268,14 +272,20 @@ def _restore_plan(saved,items,config,epoch,seed,batch_size):
         if not isinstance(batch,list) or not 0<len(batch)<=batch_size:raise Unsupported('Batch size')
         members=[]
         for cell in batch:
-            if not isinstance(cell,list) or len(cell)!=(4 if config.occurrences else 1):raise Unsupported('Member schema')
+            if not isinstance(cell,list) or len(cell) not in ((4,5) if config.occurrences else (1,)):raise Unsupported('Member schema')
             index=cell[0]
             if type(index) is not int or not 0<=index<len(items):raise Unsupported('Source index')
             seen.add(index)
             if config.occurrences:
                 if not isinstance(cell[1],str) or type(cell[2]) is not int or cell[2]<0 or cell[3] not in ('base','multiplier','replay'):raise Unsupported('Exposure')
             pair=items[index]
-            if config.occurrences:pair=make_occurrence(pair,epoch=epoch,seed=seed,segment=cell[1],index=cell[2],kind=cell[3])
+            bucket=None
+            if len(cell)==5:
+                if (not isinstance(cell[4],list) or len(cell[4])!=2 or any(type(v) is not int or v<1 for v in cell[4])
+                        or not config.varies_resolution):raise Unsupported('Exposure bucket')
+                from .bucketing import BucketResolution
+                bucket=BucketResolution(*cell[4])
+            if config.occurrences:pair=make_occurrence(pair,epoch=epoch,seed=seed,segment=cell[1],index=cell[2],kind=cell[3],bucket=bucket)
             members.append(pair)
         refs+=len(members)
         if refs>MAX_REFS:raise Unsupported('Reference budget')

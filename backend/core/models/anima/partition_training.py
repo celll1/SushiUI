@@ -181,6 +181,9 @@ def preflight_tile_buckets(trainer, manager):
     stride = generation_token_stride(model)
     buckets = {key[0] if isinstance(key, tuple) else key
                for key, items in manager.buckets.items() if items}
+    from core.training.exposure_resolution import installed
+    if installed() is not None:
+        buckets |= installed().all_buckets()
     catalog = {}
     for bucket in sorted(buckets, key=lambda value: (value.height, value.width)):
         if bucket.height % stride or bucket.width % stride:

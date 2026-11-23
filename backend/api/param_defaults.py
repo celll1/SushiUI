@@ -2697,6 +2697,12 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "tail_packing_window_batches": 64,
         "tail_packing_max_focus_boundaries": 4,
         "tail_packing_resume_policy": "epoch_boundary",
+        # Repeated exposures (batch multiplier / replay) may move to another base
+        # resolution within [scale_min, scale_max] of the item's own bucket.
+        "exposure_resolution_mode": "off",
+        "exposure_resolution_scale_min": 0.6,
+        "exposure_resolution_scale_max": 1.4,
+        "exposure_resolution_bias": "near_reference",
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

@@ -40146,6 +40146,13 @@ components:
           minimum: 0
           default: 50
           description: Debug-latent dump interval in steps. 0 = never dump.
+        debug_latents_keep_recent_steps:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 5000
+          description: Thin older debug/step_* folders when a new one is written. Keeps every folder within N steps, every
+            N/5 steps back to 10N, and every 2N steps beyond. 0 keeps all folders.
         qwen_debug_latent_view:
           type: string
           enum:

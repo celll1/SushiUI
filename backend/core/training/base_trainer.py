@@ -21418,6 +21418,10 @@ class BaseTrainer(ABC):
                                 else:
                                     save_step = next_debug_step
                                 debug_save_path = debug_dir / f"step_{save_step:06d}"
+                                from core.training.latent_snapshot_retention import thin
+                                thin(debug_dir, save_step, int(self.config.get(
+                                    "debug_latents_keep_recent_steps",
+                                    _TRAINING_DEFAULTS["debug_latents_keep_recent_steps"]) or 0))
 
                         debug_sources = capture_debug_sources(debug_save_path, batch, self.log_prefix)
 

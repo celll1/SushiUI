@@ -2894,6 +2894,9 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     # Debug
     "debug_latents": False,
     "debug_latents_every": 50,
+    # Thin older debug/step_* folders: keep all within N steps, every N/5 back to 10N,
+    # every 2N beyond. 0 = keep everything.
+    "debug_latents_keep_recent_steps": 0,
     "qwen_debug_latent_view": "latent",
     # Convergence Diagnostics (Phase 1)
     "convergence_diagnostics_enable": False,

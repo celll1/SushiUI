@@ -209,6 +209,7 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   sample_seed: -1,
   debug_latents: false,
   debug_latents_every: 50,
+  debug_latents_keep_recent_steps: 0,
   convergence_diagnostics_enable: false,
   convergence_diagnostics_interval: 100,
   crop_decode_loss_enable: false,

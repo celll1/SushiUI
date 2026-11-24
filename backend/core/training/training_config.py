@@ -854,6 +854,8 @@ def _build_train_section(
 
     train["debug_latents"] = p.get("debug_latents", TRAINING_DEFAULTS["debug_latents"])
     train["debug_latents_every"] = p.get("debug_latents_every", TRAINING_DEFAULTS["debug_latents_every"])
+    train["debug_latents_keep_recent_steps"] = p.get(
+        "debug_latents_keep_recent_steps", TRAINING_DEFAULTS["debug_latents_keep_recent_steps"])
     train["qwen_debug_latent_view"] = p.get(
         "qwen_debug_latent_view", TRAINING_DEFAULTS["qwen_debug_latent_view"])
     train["convergence_diagnostics_enable"] = bool(

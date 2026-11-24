@@ -16028,6 +16028,7 @@ class TrainingRunCreateRequest(BaseModel):
     # Debug
     debug_latents: bool = TRAINING_DEFAULTS["debug_latents"]
     debug_latents_every: int = Field(default=TRAINING_DEFAULTS["debug_latents_every"], ge=0)
+    debug_latents_keep_recent_steps: int = Field(default=TRAINING_DEFAULTS["debug_latents_keep_recent_steps"], ge=0)
     qwen_debug_latent_view: Literal["latent", "pixel"] = TRAINING_DEFAULTS[
         "qwen_debug_latent_view"
     ]

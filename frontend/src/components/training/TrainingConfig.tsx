@@ -437,6 +437,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
   const convergenceDiagnosticsInterval = params.convergence_diagnostics_interval ?? schemaTrainingDefaults?.convergence_diagnostics_interval;
   const debugLatents = params.debug_latents ?? schemaTrainingDefaults?.debug_latents;
   const debugLatentsEvery = params.debug_latents_every ?? schemaTrainingDefaults?.debug_latents_every;
+  const debugLatentsKeepRecent = params.debug_latents_keep_recent_steps ?? schemaTrainingDefaults?.debug_latents_keep_recent_steps ?? 0;
 
   // Reference image conditioning — Phase 3k: migrated to params
   const useReferenceImages = params.use_reference_images ?? false;
@@ -10370,6 +10371,18 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               />
               <p className="text-xs text-gray-500 mt-1">
                 Saves noisy latents, predicted latents, and timestep info to debug/ folder for debugging training issues
+              </p>
+              <label className="block text-sm text-gray-400 mb-1.5 mt-3">Keep All Debug Folders Within (steps, 0 = keep all)</label>
+              <input
+                type="number"
+                min="0"
+                value={debugLatentsKeepRecent}
+                onChange={(e) => updateParam("debug_latents_keep_recent_steps", Math.max(0, parseInt(e.target.value) || 0))}
+                className="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded text-sm focus:outline-none focus:border-blue-500"
+                placeholder="e.g., 5000"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Older folders are thinned when a new one is written: every N/5 steps back to 10N, then every 2N steps.
               </p>
             </div>
           )}

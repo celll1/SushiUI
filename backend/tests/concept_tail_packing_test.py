@@ -166,3 +166,11 @@ def test_public_recipe_validation_roundtrip_and_defaults():
             ConceptBatchOrderRequest(tail_packing_window_batches=value)
         with pytest.raises(ValueError):
             config(tail_packing_window_batches=value)
+
+
+def test_packed_plan_state_survives_the_checkpoint_json_round_trip():
+    _, pairs = sources()
+    current = config(batch_multiplier=3)
+    state = build_concept_batch_plan(pairs, 4, current, 1, 9).state(current, 9, None)
+    assert state["tail_packing"]["bs_counts"]
+    assert json.loads(json.dumps(state)) == state

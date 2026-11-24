@@ -109,7 +109,8 @@ def pack_tails(batches, labels, replay, batch_size, window, max_boundaries, *, s
              "execution_batches": len(output), "sample_count": len(atoms),
              "mean_bs": len(atoms) / len(output) if output else 0,
              "moved_samples": moved, "mixed_batches": mixed, "mixed_samples": mixed_samples,
-             "bs_counts": dict(sorted(sizes.items()))}
+             # String keys: the plan state is compared after a JSON round trip on resume.
+             "bs_counts": {str(size): count for size, count in sorted(sizes.items())}}
     return output, member_labels, member_replay, provenance, stats
 
 

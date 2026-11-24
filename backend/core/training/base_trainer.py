@@ -1606,6 +1606,27 @@ def activation_dispatch_batch_reduction_enabled(trainer) -> bool:
 ACTIVATION_HOST_RESERVE_FRACTION = 0.10
 
 
+def host_memory_headroom_gb():
+    """(free physical RAM after the reserve, uncommitted RAM plus page file) in GiB."""
+    import psutil
+    memory = psutil.virtual_memory()
+    physical = (memory.available - ACTIVATION_HOST_RESERVE_FRACTION * memory.total) / 1024 ** 3
+    if sys.platform == "win32":
+        import ctypes
+
+        class Status(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+                (name, ctypes.c_ulonglong) for name in ("total_phys", "avail_phys", "total_commit",
+                                                         "avail_commit", "total_virtual", "avail_virtual",
+                                                         "avail_extended")]
+        status = Status(length=ctypes.sizeof(Status))
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        commit = status.avail_commit / 1024 ** 3
+    else:
+        commit = (memory.available + psutil.swap_memory().free) / 1024 ** 3
+    return physical, commit
+
+
 def activation_dispatch_can_microbatch(trainer) -> bool:
     """Whether this execution path may safely split one logical batch."""
     return (
@@ -12274,23 +12295,25 @@ class BaseTrainer(ABC):
             mode = "fast"
 
         # Offloaded activations sit in pageable host RAM until their chunk's backward
-        # frees them, so the rows offloaded at once must fit the free physical RAM.
-        host_rows = None
+        # frees them: split rows to stay in free physical RAM, page only when even one
+        # row does not fit, and stop only when the commit limit itself would be exceeded.
+        host_rows = host_warning = None
         if mode in ("offload", "escalate"):
-            import psutil
-            memory = psutil.virtual_memory()
-            host_budget_gb = (memory.available - ACTIVATION_HOST_RESERVE_FRACTION * memory.total) / GB
+            physical_gb, commit_gb = host_memory_headroom_gb()
             row_offload_gb = disp.predicted_offloadable(lh, lw, bs, lt=lt) / max(1, bs)
-            if row_offload_gb * bs > host_budget_gb:
-                host_rows = int(host_budget_gb // row_offload_gb) if host_budget_gb > 0 else 0
-                if host_rows < 1 or not activation_dispatch_can_microbatch(self):
-                    raise RuntimeError(
-                        f"[ActDispatch] {bs} rows of {lw}x{lh} would offload ~{row_offload_gb * bs:.1f}GB "
-                        f"to host RAM with ~{max(0., host_budget_gb):.1f}GB available after the reserve; "
-                        + ("a single row does not fit" if host_rows < 1 else
-                           "enable activation_dispatch_allow_batch_reduction to split the batch")
-                        + " (refusing to page activations to disk)")
-                mode = "escalate"
+            if row_offload_gb * bs > commit_gb:
+                raise RuntimeError(
+                    f"[ActDispatch] {bs} rows of {lw}x{lh} would offload ~{row_offload_gb * bs:.1f}GB, beyond the "
+                    f"~{commit_gb:.1f}GB of uncommitted RAM and page file")
+            if row_offload_gb * bs > physical_gb:
+                if activation_dispatch_can_microbatch(self):
+                    host_rows = max(1, int(physical_gb // row_offload_gb))
+                    if host_rows < bs:
+                        mode = "escalate"
+                if host_rows is None or host_rows * row_offload_gb > physical_gb:
+                    host_warning = (f"{self.log_prefix} [ActDispatch] WARNING: bucket {lw}x{lh} offloads "
+                                    f"~{row_offload_gb * (host_rows or bs):.1f}GB per chunk with ~{max(0., physical_gb):.1f}GB "
+                                    "free physical RAM after the reserve; the system may page")
 
         # Log label for the bucket. The temporal extent is shown only when there
         # is one, so image-arch log lines are byte-identical to before.
@@ -12311,6 +12334,8 @@ class BaseTrainer(ABC):
             if key not in self._actdispatch_logged:
                 self._actdispatch_logged.add(key)
                 print(msg)
+        if host_warning:
+            _log_once((family, lh, lw, lt, bs, "host_ram"), host_warning)
 
         # Escalate: even offload won't fit the full batch -> plan a micro-batch
         # split (gradient accumulation keeps the effective batch). Only escalate
@@ -12345,10 +12370,6 @@ class BaseTrainer(ABC):
                     if host_rows is not None:
                         planned_rows = min(planned_rows, host_rows)
                     planned = workload.primary_microbatch_size(planned_rows)
-                    if host_rows is not None and workload.microbatch_rows(planned) > host_rows:
-                        raise RuntimeError(
-                            f"[ActDispatch] one sample of {lw}x{lh} needs {workload.microbatch_rows(planned)} "
-                            f"rows but host RAM fits {host_rows} (refusing to page activations to disk)")
                     if workload.microbatch_rows(planned) > planned_rows:
                         step_threshold = max(256 * 1024, disp.threshold_bytes // 16)
                 else:

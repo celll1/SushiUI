@@ -177,34 +177,36 @@ def test_real_partition_chunks_preserve_cfg_jitter_loss_gradients_and_draws(micr
         torch.testing.assert_close(whole, chunked, rtol=3e-6, atol=3e-6)
 
 
-def host(monkeypatch, available_gb, offload_gb=4.):
-    gb = 1024 ** 3
-    import psutil
-    from types import SimpleNamespace
-    monkeypatch.setattr(psutil, 'virtual_memory', lambda: SimpleNamespace(total=100 * gb, available=available_gb * gb))
+def host(monkeypatch, physical_gb, commit_gb=200., offload_gb=4.):
+    import core.training.base_trainer as trainer_module
+    monkeypatch.setattr(trainer_module, 'host_memory_headroom_gb', lambda: (physical_gb, commit_gb))
     monkeypatch.setattr(ActivationDispatcher, 'predicted_offloadable', lambda self, *a, **k: offload_gb)
 
 
-@pytest.mark.parametrize('available,expected', [(15., [4, 'offload', None]), (12.5, [4, 'escalate', 2])])
-def test_offload_splits_rows_to_fit_free_host_ram(monkeypatch, available, expected):
+def begin(monkeypatch, physical, commit=200., **options):
     telemetry(monkeypatch, free=5.)
-    host(monkeypatch, available)
-    current = owner()
-    current.arch.activation_dispatch_workload = lambda *a: workload((1, 1, 1, 1))
-    cm, info = BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))
-    assert info[2:5] == expected
-    cm.__exit__(None, None, None)
-
-
-@pytest.mark.parametrize('available,options,match', [
-    (12.5, dict(activation_dispatch_allow_batch_reduction=False), 'allow_batch_reduction'),
-    (10.5, {}, 'single row'),
-])
-def test_offload_beyond_host_ram_is_refused(monkeypatch, available, options, match):
-    telemetry(monkeypatch, free=5.)
-    host(monkeypatch, available)
+    host(monkeypatch, physical, commit)
     current = owner()
     vars(current).update(options)
     current.arch.activation_dispatch_workload = lambda *a: workload((1, 1, 1, 1))
-    with pytest.raises(RuntimeError, match=match):
-        BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))
+    return BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))
+
+
+@pytest.mark.parametrize('physical,expected', [(5., [4, 'offload', None]), (2.5, [4, 'escalate', 2]),
+                                               (0.5, [4, 'escalate', 1])])
+def test_offload_splits_rows_to_fit_free_host_ram(monkeypatch, capsys, physical, expected):
+    cm, info = begin(monkeypatch, physical)
+    assert info[2:5] == expected
+    assert ('may page' in capsys.readouterr().out) == (physical < 1)
+    cm.__exit__(None, None, None)
+
+
+def test_disabled_split_pages_instead_of_stopping(monkeypatch, capsys):
+    cm, info = begin(monkeypatch, 2.5, activation_dispatch_allow_batch_reduction=False)
+    assert info[3] == 'offload' and 'may page' in capsys.readouterr().out
+    cm.__exit__(None, None, None)
+
+
+def test_offload_beyond_the_commit_limit_is_refused(monkeypatch):
+    with pytest.raises(RuntimeError, match='page file'):
+        begin(monkeypatch, 0.5, commit=3.)

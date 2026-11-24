@@ -210,3 +210,13 @@ def test_disabled_split_pages_instead_of_stopping(monkeypatch, capsys):
 def test_offload_beyond_the_commit_limit_is_refused(monkeypatch):
     with pytest.raises(RuntimeError, match='page file'):
         begin(monkeypatch, 0.5, commit=3.)
+
+
+def test_nothing_to_offload_skips_the_host_check_even_when_ram_is_exhausted(monkeypatch):
+    telemetry(monkeypatch, free=5.)
+    host(monkeypatch, -3., offload_gb=0.)
+    current = owner()
+    current.arch.activation_dispatch_workload = lambda *a: workload((1, 1, 1, 1))
+    cm, info = BaseTrainer._activation_dispatch_begin(current, torch.zeros(4, 3, 32, 48))
+    assert info[2] == 4
+    cm.__exit__(None, None, None)

@@ -12298,9 +12298,10 @@ class BaseTrainer(ABC):
         # frees them: split rows to stay in free physical RAM, page only when even one
         # row does not fit, and stop only when the commit limit itself would be exceeded.
         host_rows = host_warning = None
-        if mode in ("offload", "escalate"):
+        row_offload_gb = (disp.predicted_offloadable(lh, lw, bs, lt=lt) / max(1, bs)
+                          if mode in ("offload", "escalate") else 0.)
+        if row_offload_gb > 0:
             physical_gb, commit_gb = host_memory_headroom_gb()
-            row_offload_gb = disp.predicted_offloadable(lh, lw, bs, lt=lt) / max(1, bs)
             if row_offload_gb * bs > commit_gb:
                 raise RuntimeError(
                     f"[ActDispatch] {bs} rows of {lw}x{lh} would offload ~{row_offload_gb * bs:.1f}GB, beyond the "

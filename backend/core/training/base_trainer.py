@@ -18151,7 +18151,9 @@ class BaseTrainer(ABC):
             _transition_dataset_changed = bool(_saved_dataset) and self._check_dataset_fingerprint_changed(
                 _saved_dataset, self._dataset_fingerprint)
             _dataset_config_boundary = (
-                _transition_dataset_changed and not _moss_online_concept and not concept_config.packed
+                # A new epoch from batch zero is the boundary epoch_boundary packing waits for.
+                _transition_dataset_changed and not _moss_online_concept
+                and (not concept_config.packed or concept_config.tail_packing_resume_policy == "epoch_boundary")
                 and _saved_plan.get("version") in (1, 2)
                 and getattr(self, "_pending_training_runtime", None) is None
                 and type(_saved_count) is int

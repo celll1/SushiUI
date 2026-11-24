@@ -49,7 +49,8 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                 batches_per_epoch=17683 if changed else 24, actual_total_steps=88415,
                 start_epoch=4, resume_batch_idx=24, lr_scheduler_type="constant",
                 total_steps=None, num_epochs=5, steps_per_epoch=17683,
-                resolve_concept_resume_seed=resolve_concept_resume_seed, gradient_accumulation_steps=1)
+                resolve_concept_resume_seed=resolve_concept_resume_seed, gradient_accumulation_steps=1,
+                progress_callback=None)
 
 
 @pytest.mark.parametrize("concept", [False, True])
@@ -89,7 +90,7 @@ def test_explicit_packing_keeps_unprocessed_source_cursor_and_optimizer(guard, t
     saved["concept_batch_plan"].update(version=2, config_hash=c.source_config().fingerprint(), batch_count=24)
     scope["self"]._concept_packing_starts = {}
     scope["self"]._reanchor_lr_schedule_total = lambda total, step: None
-    scope["_preview_concept_counts"] = lambda seed: [22]*5
+    scope["_preview_concept_counts"] = lambda seed, report_progress=None: [22]*5
     scope["self"]._concept_multiplier_active = True
     optimizer = scope["self"].optimizer
     exec(guard, scope)
@@ -147,7 +148,7 @@ def boundary_context(tmp_path):
     scope["concept_config"].fingerprint = lambda: "new"
     scope["concept_config"].plan_version = 2
     scope["concept_config"].multiplied = True
-    scope["_preview_concept_counts"] = lambda seed: [90 + epoch for epoch in range(10)]
+    scope["_preview_concept_counts"] = lambda seed, report_progress=None: [90 + epoch for epoch in range(10)]
     scope["self"]._reanchor_lr_schedule_total = lambda total, step: None
     return scope
 
@@ -257,6 +258,17 @@ def test_dataset_addition_can_activate_concepts_at_clean_update_seam(guard, tmp_
     tracker = scope["self"]._concept_exposure
     assert tracker.counts["hero"] == 73 and tracker.item_history_start_step == 116
     assert scope["self"]._concept_order_seed == 123
+
+
+def test_dataset_change_can_enable_epoch_boundary_packing_in_the_new_epoch(guard, tmp_path):
+    scope = changed_recipe_context(tmp_path)
+    scope["concept_config"].packed = True
+    scope["concept_config"].tail_packing_resume_policy = "epoch_boundary"
+    scope["self"]._concept_packing_starts = {}
+    exec(guard, scope)
+    assert scope["resume_training_state"] is None
+    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
+    assert scope["self"]._concept_packing_starts[4] == 0
 
 
 @pytest.mark.parametrize("damage", ["unchanged", "strict", "gas", "mnt", "gradients", "ledger",

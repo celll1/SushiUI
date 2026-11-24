@@ -213,6 +213,27 @@ def debug_image_sources(data: dict[str, Any], latent_file: Path) -> dict[str, Pa
     return sources
 
 
+def debug_original_resolution(provenance: dict[str, Any] | None) -> dict[str, int] | None:
+    """Source image size of the shown sample, read from the file header (before bucket resizing)."""
+    if not provenance:
+        return None
+    samples = provenance.get("samples") or []
+    index = provenance.get("sample_index", 0)
+    if not isinstance(index, int) or not 0 <= index < len(samples):
+        return None
+    path = samples[index].get("image_path")
+    if samples[index].get("source_kind") != "dataset" or not path or not Path(path).is_file():
+        return None
+    from PIL import Image
+
+    try:
+        with Image.open(path) as image:
+            width, height = image.size
+    except OSError:
+        return None
+    return {"width": width, "height": height}
+
+
 def debug_display_resolution(data: dict[str, Any], latent_file: Path) -> dict[str, Any] | None:
     """Report the target source dimensions before the monitor resizes its preview."""
     decoded = _decoded_webp_path(latent_file, "target")

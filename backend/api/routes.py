@@ -19561,8 +19561,9 @@ async def visualize_debug_latent(
         if _k in data:
             result[_k] = data[_k]
 
-    from api.training_media import debug_display_resolution, debug_image_urls
+    from api.training_media import debug_display_resolution, debug_image_urls, debug_original_resolution
     result["display_resolution"] = debug_display_resolution(data, latent_file)
+    result["original_resolution"] = debug_original_resolution(result["dataset_provenance"])
     result["image_urls"] = debug_image_urls(
         run_id, step, data, latent_file
     )

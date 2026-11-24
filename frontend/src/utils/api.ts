@@ -9213,6 +9213,7 @@ export interface DebugLatentDatasetProvenance {
 
 export interface DebugLatentVisualization {
   dataset_provenance?: DebugLatentDatasetProvenance | null;
+  original_resolution?: { width: number; height: number } | null;
   native_frame_count?: number;
   frame_roles?: string[];
   frame_weights?: number[];

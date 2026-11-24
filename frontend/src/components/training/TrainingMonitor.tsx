@@ -1828,6 +1828,12 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                               {debugVisualization.display_resolution.width}×{debugVisualization.display_resolution.height}
                             </div>
                           )}
+                          {debugVisualization.original_resolution && (
+                            <div title="Source image size before bucket resizing">
+                              <span className="text-gray-400">Original image size (W×H):</span>{" "}
+                              {debugVisualization.original_resolution.width}×{debugVisualization.original_resolution.height}
+                            </div>
+                          )}
                           {debugVisualization.frame_roles && (
                             <div><span className="text-gray-400">Frames, left to right:</span>{" "}
                               {debugVisualization.frame_roles.join(" → ")}

@@ -9874,7 +9874,8 @@ paths:
       responses:
         '200':
           description: Scalar manifest with display_resolution (unscaled target image or latent preview width, height, and
-            space), optional partition_count, partition_grid_size and partition_regions (actual Qwen or Ming filmstrip core
+            space), original_resolution (the shown dataset sample's source image width and height before bucket resizing,
+            null for online or missing sources), optional partition_count, partition_grid_size and partition_regions (actual Qwen or Ming filmstrip core
             bounds), and optional legacy base64 images. Ming includes native_frame_count, ordered frame_roles, frame_weights,
             native_model_time, timestep_convention (sigma) and velocity_sign (clean_minus_noise); decoded frame strips preserve
             RGBA. Qwen/Ming guidance-loss debug files optionally include uncond_prediction_status (computed or not_selected),

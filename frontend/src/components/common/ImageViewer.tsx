@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, SlidersHorizontal } from "lucide-react";
+import { Copy, Download, SlidersHorizontal } from "lucide-react";
 import { PostEditState, isNeutral, applyPostEdit, buildFilterString, editedFilename } from "@/utils/postEdit";
 import PostEditControls from "./PostEditControls";
 import PartitionImage from "./PartitionImage";
@@ -76,7 +76,9 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
   const [mediaFailed, setMediaFailed] = useState(false);
   const [decodedFullUrl, setDecodedFullUrl] = useState<string | null>(null);
   const [fullDecodeFailed, setFullDecodeFailed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const pointerTypeRef = useRef("mouse");
   const instanceIdRef = useRef(Symbol("image-viewer"));
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -171,6 +173,41 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
       alert('Download failed. Please try again.');
     }
   };
+  // Copies the same image the download button saves: the full-size original, or the
+  // baked edit when an adjustment is active. Clipboard images must be PNG.
+  const handleCopy = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const show = (message: string) => {
+      setCopyStatus(message);
+      window.setTimeout(() => setCopyStatus(null), 2000);
+    };
+    if (!window.isSecureContext || !navigator.clipboard?.write || typeof ClipboardItem === "undefined") {
+      show("Copy needs localhost or HTTPS; use right-click instead");
+      return;
+    }
+    try {
+      const response = await fetch(imageUrl);
+      if (!response.ok) throw new Error(response.statusText);
+      let blob = await response.blob();
+      if (postEdit && !isNeutral(postEdit)) blob = await applyPostEdit(blob, postEdit);
+      if (blob.type !== "image/png") {
+        const bitmap = await createImageBitmap(blob);
+        const canvas = document.createElement("canvas");
+        canvas.width = bitmap.width;
+        canvas.height = bitmap.height;
+        canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+        bitmap.close();
+        blob = await new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob((png) => (png ? resolve(png) : reject(new Error("PNG encode failed"))), "image/png"));
+      }
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      show("Copied");
+    } catch (error) {
+      console.error("Copy failed:", error);
+      show("Copy failed");
+    }
+  };
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -192,9 +229,14 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
 
   if (typeof document === "undefined") return null;
 
+  const isInteractive = (target: EventTarget | null) =>
+    target instanceof Element && Boolean(target.closest('[data-image-viewer-interactive="true"]'));
+
   const handleViewerPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
-    const target = event.target;
-    if (target instanceof Element && target.closest('[data-image-viewer-interactive="true"]')) {
+    pointerTypeRef.current = event.pointerType;
+    // Right and middle buttons keep the viewer so the browser menu (copy, open,
+    // save) works; touch closes on tap below so a long press reaches its menu.
+    if (isInteractive(event.target) || event.pointerType !== "mouse" || event.button !== 0) {
       return;
     }
     // Dismiss in capture phase.  A decoded image can cover almost the entire
@@ -209,6 +251,9 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
       className="fixed inset-0 isolate overflow-hidden bg-black bg-opacity-90 pointer-events-auto"
       style={{ zIndex: 2147483647, overscrollBehavior: "contain" }}
       onPointerDownCapture={handleViewerPointerDown}
+      onClick={(event) => {
+        if (pointerTypeRef.current !== "mouse" && !isInteractive(event.target)) onClose();
+      }}
       role="dialog"
       aria-modal="true"
       aria-label="Full size media preview"
@@ -320,7 +365,7 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
               e.stopPropagation();
               setPostEditExpanded((prev) => !prev);
             }}
-            className={`absolute top-4 right-36 text-white bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-12 h-12 flex items-center justify-center ${
+            className={`absolute top-4 right-52 text-white bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-12 h-12 flex items-center justify-center ${
               postEditExpanded ? "ring-2 ring-blue-500" : ""
             }`}
             title="Adjust brightness/saturation"
@@ -343,6 +388,20 @@ export default function ImageViewer({ imageUrl, previewUrl, partition, kind = "i
           >
             <Download className="h-6 w-6" />
           </button>
+        )}
+
+        {kind === "image" && (
+          <button
+            data-image-viewer-interactive="true"
+            onClick={handleCopy}
+            className="absolute top-4 right-36 text-white bg-black bg-opacity-50 hover:bg-opacity-70 rounded-full w-12 h-12 flex items-center justify-center"
+            title="Copy full-size image"
+          >
+            <Copy className="h-5 w-5" />
+          </button>
+        )}
+        {copyStatus && (
+          <div className="absolute top-20 right-4 rounded bg-black/80 px-3 py-1 text-xs text-white">{copyStatus}</div>
         )}
 
         {/* Close button */}

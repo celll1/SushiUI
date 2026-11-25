@@ -196,7 +196,11 @@ interface CachedIndex {
   index: unknown;
   timestamp: number;
   fileModTime?: number; // File modification timestamp from server (ms)
+  indexVersion?: number;
 }
+
+// 2: buckets also hold each tag under the prefix of every later word.
+const TAG_INDEX_VERSION = 2;
 
 function restoreTagIndex(value: unknown): NonNullable<TagCategory["index"]> | null {
   if (!Array.isArray(value)) return null;
@@ -357,13 +361,20 @@ function buildIndex(tags: TagData, categoryName: string): Map<string, Array<{ ta
 
   for (const [tag, count] of Object.entries(tags)) {
     const normalized = normalizeTag(tag);
-    const prefix = normalized.substring(0, Math.min(2, normalized.length));
-
-    if (!index.has(prefix)) {
-      index.set(prefix, []);
+    const entry = { tag, normalizedTag: normalized, count };
+    // Every word start is a key, so "hair" finds "long hair" (prefix of the whole tag first).
+    const keys = new Set<string>();
+    let wordStart = 0;
+    for (const word of normalized.split(" ")) {
+      if (word) keys.add(normalized.substring(wordStart, wordStart + Math.min(2, word.length)));
+      wordStart += word.length + 1;
     }
-
-    index.get(prefix)!.push({ tag, normalizedTag: normalized, count });
+    for (const key of keys) {
+      if (!index.has(key)) {
+        index.set(key, []);
+      }
+      index.get(key)!.push(entry);
+    }
   }
 
   // Pre-sort each bucket by count descending to avoid O(n log n) sort on every searchTags call
@@ -408,7 +419,8 @@ async function loadCategory(category: keyof typeof categories, fileTimestamps?: 
     const restoredIndex = cached && restoreTagIndex(cached.index);
 
     // If cache exists and file hasn't been modified, use cache without fetching
-    if (cached && restoredIndex && fileModTime && cached.fileModTime === fileModTime) {
+    if (cached && restoredIndex && fileModTime && cached.fileModTime === fileModTime
+        && cached.indexVersion === TAG_INDEX_VERSION) {
       console.log(`[TagSuggestions] Using cached index for ${category} (file unchanged, ${fileModTime})`);
       const index = restoredIndex;
 
@@ -452,7 +464,8 @@ async function loadCategory(category: keyof typeof categories, fileTimestamps?: 
       hash: dataHash,
       index: serializedIndex,
       timestamp: Date.now(),
-      fileModTime: fileModTime || Date.now()
+      fileModTime: fileModTime || Date.now(),
+      indexVersion: TAG_INDEX_VERSION,
     });
     console.log(`[TagSuggestions] Cached index saved for ${category} (mtime: ${fileModTime})`);
 
@@ -717,8 +730,10 @@ export async function searchTags(
   // Ensure tags are loaded
   await loadAllTags();
 
-  const normalizedInput = normalizeTag(input);
+  // A trailing space or underscore asks for the word to end there: "long " finds "long hair", not "longcat".
+  const normalizedInput = normalizeTag(input) + (/[ _]$/.test(input) ? " " : "");
   const searchStartTime = performance.now();
+  const wordMatches = new Set<string>();
   const results: Array<{ tag: string; count: number; category: string; alias?: string }> = [];
 
   const shouldIncludeSpecialTags = filterMode === 'all' || filterMode === 'categories_only';
@@ -770,7 +785,10 @@ export async function searchTags(
         // Use pre-stored normalizedTag; fallback for entries loaded from old IndexedDB caches
         const normalizedTag = nt ?? normalizeTag(tag);
 
-        if (normalizedTag.startsWith(normalizedInput)) {
+        const wordMatch = !normalizedTag.startsWith(normalizedInput)
+          && normalizedTag.includes(" " + normalizedInput);
+        if (normalizedTag.startsWith(normalizedInput) || wordMatch) {
+          if (wordMatch) wordMatches.add(tag);
           // Check if tag already exists in results from a different category
           const existing = tagMap.get(tag);
 
@@ -861,6 +879,11 @@ export async function searchTags(
     if (a.count !== -1 && b.count === -1) return 1;
     if (a.count === -1 && b.count === -1) return 0;
 
+    // An exact tag precedes everything else that matched.
+    const aExact = normalizeTag(a.tag) === normalizedInput.trim();
+    const bExact = normalizeTag(b.tag) === normalizedInput.trim();
+    if (aExact !== bExact) return aExact ? -1 : 1;
+
     // Recent tags come next (maintain their order from history)
     const aIsRecent = recentTagsSet.has(a.tag);
     const bIsRecent = recentTagsSet.has(b.tag);
@@ -871,6 +894,11 @@ export async function searchTags(
       // Both are recent, sort by recency (earlier in array = more recent)
       return recentTags.indexOf(a.tag) - recentTags.indexOf(b.tag);
     }
+
+    // Whole-tag prefixes before matches that start at a later word
+    const aWord = wordMatches.has(a.tag);
+    const bWord = wordMatches.has(b.tag);
+    if (aWord !== bWord) return aWord ? 1 : -1;
 
     // Otherwise sort by count
     return b.count - a.count;
@@ -1004,8 +1032,28 @@ export function getCurrentTag(text: string, cursorPos: number): string {
   if (cursorPos >= trimmedStart && cursorPos <= trimmedEnd) {
     return currentTag;
   }
+  // Spaces just typed after the tag ("long |") keep it current when nothing but a
+  // delimiter follows; the trailing space narrows the search to word boundaries.
+  if (cursorPos > trimmedEnd && cursorPos <= end && text.substring(trimmedEnd, cursorPos).trim() === "") {
+    return text.substring(trimmedStart, cursorPos);
+  }
 
   return "";
+}
+
+/** Normalized tags already in a prompt, ignoring weight syntax such as "(tag:1.2)". */
+export function getPromptTagKeys(text: string, skip?: { start: number; end: number }): Set<string> {
+  const keys = new Set<string>();
+  for (const { start, end, tag } of getAllTags(text)) {
+    if (skip && start <= skip.end && end >= skip.start) continue;
+    // Only brackets opened at the start are weight syntax; "nero (fate)" keeps its own.
+    const lead = /^[([{]+/.exec(tag)?.[0].length ?? 0;
+    const bare = lead === 0 ? tag : tag.slice(lead)
+      .replace(new RegExp(`(?<!\\\\)[)\\]}]{1,${lead}}$`), "")
+      .replace(/:\s*-?[\d.]+\s*$/, "");
+    if (bare) keys.add(normalizeTag(bare));
+  }
+  return keys;
 }
 
 /**
@@ -1066,18 +1114,23 @@ export function replaceCurrentTag(
   // Format the tag for display
   const formattedTag = formatTagForDisplay(newTag);
 
-  const trimmedBefore = beforeTag.trimEnd();
-  const trimmedAfter = afterTag.trimStart();
+  // Only spaces and tabs are trimmed: newlines the user placed between tags stay.
+  const trimmedBefore = beforeTag.replace(/[ \t]+$/, "");
+  const trimmedAfter = afterTag.replace(/^[ \t]+/, "");
 
   const needsSpaceBefore = trimmedBefore.length > 0 && !trimmedBefore.endsWith(",") && !trimmedBefore.endsWith("\n");
   const prefix = needsSpaceBefore ? trimmedBefore + ", " : trimmedBefore + (trimmedBefore.length > 0 && trimmedBefore.endsWith(",") ? " " : "");
 
   // Always add comma after tag for consistency (even at end of string)
   const needsCommaAfter = trimmedAfter.length > 0 && !trimmedAfter.startsWith(",") && !trimmedAfter.startsWith("\n");
-  const suffix = needsCommaAfter ? ", " + trimmedAfter : (trimmedAfter.length === 0 ? ", " : trimmedAfter);
+  // Before a line break the comma ends the line and the cursor stays on it.
+  const beforeBreak = trimmedAfter.startsWith("\n");
+  const suffix = needsCommaAfter ? ", " + trimmedAfter
+    : beforeBreak ? "," + trimmedAfter
+    : (trimmedAfter.length === 0 ? ", " : trimmedAfter);
 
   const newText = prefix + formattedTag + suffix;
-  const newCursorPos = prefix.length + formattedTag.length + 2; // Always position after ", "
+  const newCursorPos = prefix.length + formattedTag.length + (beforeBreak ? 1 : 2);
 
   return {
     text: newText,

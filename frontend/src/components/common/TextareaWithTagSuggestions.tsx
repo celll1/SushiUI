@@ -16,6 +16,8 @@ import {
   TagFilterMode,
   getNextFilterMode,
   getPreviousFilterMode,
+  getPromptTagKeys,
+  normalizeTagForMatching,
 } from "@/utils/tagSuggestions";
 import { readH3PromptEditingMode } from "@/utils/h3PromptAssist";
 import type { H3PromptEditingMode } from "@/utils/h3PromptAssist";
@@ -54,9 +56,14 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
   tagSeparator = "comma",
   suggestionMode = "tags",
   onKeyDown: externalOnKeyDown,
+  onMouseDown: externalOnMouseDown,
   ...props
 }, forwardedRef) => {
   const [suggestions, setSuggestions] = useState<TagSuggestion[]>([]);
+  // Which suggestions are already tags in the prompt; shown, never refused.
+  const [presentInPrompt, setPresentInPrompt] = useState<boolean[]>([]);
+  // Start offset of the tag whose suggestions were dismissed with Escape.
+  const dismissedTagStartRef = useRef<number | null>(null);
   const [selectedIndex, setSelectedIndex] = useState(-1);
   const [suggestionsPosition, setSuggestionsPosition] = useState({ top: 0, left: 0 });
   const [filterMode, setFilterMode] = useState<TagFilterMode>('all');
@@ -111,12 +118,8 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
         setSelectedIndex(-1);
       }
     } else if (selectedIndex >= suggestions.length) {
-      // If selectedIndex is out of bounds, reset to first item
-      console.log('[TagSuggestions] selectedIndex out of bounds, resetting to 0');
-      setSelectedIndex(0);
-    } else if (selectedIndex < 0 && suggestions.length > 0) {
-      // If no selection but have suggestions, select first item
-      setSelectedIndex(0);
+      // Nothing is preselected: Enter keeps its newline until a suggestion is chosen.
+      setSelectedIndex(-1);
     }
   }, [suggestions, selectedIndex]);
 
@@ -173,6 +176,24 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
     };
   };
 
+  const tagStartAt = (text: string, cursorPos: number) => {
+    let start = cursorPos;
+    while (start > 0 && text[start - 1] !== ',' && text[start - 1] !== '\n') start--;
+    return start;
+  };
+
+  const markPresent = (results: TagSuggestion[], text: string, cursorPos: number) => {
+    const keys = getPromptTagKeys(text, { start: tagStartAt(text, cursorPos), end: cursorPos });
+    setPresentInPrompt(results.map((result) => keys.has(normalizeTagForMatching(result.tag))));
+  };
+
+  const closeSuggestions = () => {
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    setSuggestions([]);
+    setSelectedIndex(-1);
+    setFilterMode('all');
+  };
+
   // Search for tag suggestions
   const updateSuggestions = async (text: string, cursorPos: number) => {
     // Clear previous timeout immediately
@@ -185,11 +206,20 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
     console.log('[TagSuggestions] Current tag:', currentTag, 'at position:', cursorPos);
 
     // If no tag or tag too short, clear suggestions immediately
-    if (currentTag.length < 2) {
+    if (currentTag.trim().length < 2) {
       setSuggestions([]);
       setSelectedIndex(-1);
       return;
     }
+
+    // Escape keeps this tag's suggestions closed until typing moves to another tag.
+    const tagStart = tagStartAt(text, cursorPos);
+    if (dismissedTagStartRef.current === tagStart) {
+      setSuggestions([]);
+      setSelectedIndex(-1);
+      return;
+    }
+    dismissedTagStartRef.current = null;
 
     // Debounce search with 150ms delay (optimized with indexed search)
     searchTimeoutRef.current = setTimeout(async () => {
@@ -214,7 +244,8 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
           } else {
             console.log('[TagSuggestions] Showing suggestions:', results.length);
             setSuggestions(results);
-            setSelectedIndex(results.length > 0 ? 0 : -1);
+            markPresent(results, textarea.value, textarea.selectionStart);
+            setSelectedIndex(-1);
 
             if (results.length > 0) {
               const coords = getCursorCoordinates(textarea, cursorPos);
@@ -408,7 +439,8 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
       // Found results, update state
       setFilterMode(newFilterMode);
       setSuggestions(results);
-      setSelectedIndex(results.length > 0 ? 0 : -1);
+      markPresent(results, textarea.value, textarea.selectionStart);
+      setSelectedIndex(-1);
     }
   };
 
@@ -588,23 +620,22 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
     if (suggestions.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        setSelectedIndex((prev) => {
-          // Ensure prev is within bounds
-          const validPrev = Math.max(0, Math.min(prev, suggestions.length - 1));
-          return validPrev < suggestions.length - 1 ? validPrev + 1 : 0;
-        });
+        setSelectedIndex((prev) => (prev < 0 || prev >= suggestions.length - 1 ? 0 : prev + 1));
       } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        setSelectedIndex((prev) => {
-          // Ensure prev is within bounds
-          const validPrev = Math.max(0, Math.min(prev, suggestions.length - 1));
-          return validPrev > 0 ? validPrev - 1 : suggestions.length - 1;
-        });
-      } else if (e.key === "Enter" || e.key === "Tab") {
+        setSelectedIndex((prev) => (prev <= 0 ? suggestions.length - 1 : prev - 1));
+      } else if (e.key === "Enter") {
+        // Only an explicitly chosen suggestion takes Enter; otherwise it stays a newline.
         if (selectedIndex >= 0 && selectedIndex < suggestions.length) {
           e.preventDefault();
           acceptSuggestion(suggestions[selectedIndex].tag);
         }
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        acceptSuggestion(suggestions[selectedIndex >= 0 && selectedIndex < suggestions.length ? selectedIndex : 0].tag);
+      } else if (["ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"].includes(e.key)) {
+        // Moving the caret means the user left this tag; close without consuming the key.
+        closeSuggestions();
       } else if (e.key === "Delete") {
         if (selectedIndex >= 0 && selectedIndex < suggestions.length) {
           e.preventDefault();
@@ -618,9 +649,9 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
           }
         }
       } else if (e.key === "Escape") {
-        setSuggestions([]);
-        setSelectedIndex(-1);
-        setFilterMode('all'); // Reset filter when suggestions are dismissed
+        const textarea = e.currentTarget;
+        dismissedTagStartRef.current = tagStartAt(textarea.value, textarea.selectionStart);
+        closeSuggestions();
       }
     }
   };
@@ -688,6 +719,11 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
+        onMouseDown={(e) => {
+          // A click moves the caret elsewhere; the open list belongs to the old position.
+          closeSuggestions();
+          externalOnMouseDown?.(e);
+        }}
         onBlur={handleBlur}
         enableWeightControl={enableWeightControl}
         rows={rows}
@@ -697,6 +733,7 @@ const TextareaWithTagSuggestions = forwardRef<HTMLTextAreaElement, TextareaWithT
       {tagFeaturesEnabled && suggestions.length > 0 && (
         <TagSuggestions
           suggestions={suggestions}
+          presentInPrompt={presentInPrompt}
           selectedIndex={selectedIndex}
           onSelect={acceptSuggestion}
           position={suggestionsPosition}

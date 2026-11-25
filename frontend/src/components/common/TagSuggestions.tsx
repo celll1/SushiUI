@@ -12,6 +12,7 @@ interface TagSuggestion {
 
 interface TagSuggestionsProps {
   suggestions: TagSuggestion[];
+  presentInPrompt?: boolean[];
   selectedIndex: number;
   onSelect: (tag: string) => void;
   position: { top: number; left: number };
@@ -37,6 +38,7 @@ const CATEGORY_COLORS: Record<string, string> = {
  */
 export default function TagSuggestions({
   suggestions,
+  presentInPrompt = [],
   selectedIndex,
   onSelect,
   position,
@@ -200,6 +202,10 @@ export default function TagSuggestions({
               >
                 {suggestion.alias ? `${suggestion.tag.replace(/_/g, " ")} < ${suggestion.alias}` : suggestion.tag.replace(/_/g, " ")}
               </span>
+              {presentInPrompt[index] && (
+                <span className={`text-xs flex-shrink-0 rounded px-1 ${index === selectedIndex ? 'bg-blue-500 text-white' : 'bg-emerald-900 text-emerald-300'}`}
+                  title="Already in the prompt">✓ in prompt</span>
+              )}
               <span className={`text-xs flex-shrink-0 ${index === selectedIndex ? 'text-blue-200' : 'text-gray-400'}`}>
                 {isSpecialTag ? suggestion.category : suggestion.count.toLocaleString()}
               </span>

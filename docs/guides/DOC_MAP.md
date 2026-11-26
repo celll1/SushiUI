@@ -204,6 +204,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/plans/CONCEPT_BATCH_ORDER_DESIGN_2026-09.md](../plans/CONCEPT_BATCH_ORDER_DESIGN_2026-09.md) | Character/Artist concept batch ordering, caption matching, replay, and resume contract. |
 | [CONCEPT_SAMPLE_EXPOSURES.md](CONCEPT_SAMPLE_EXPOSURES.md) | Local sample exposure multipliers, caption/buffer ownership, versioned resume and GAS persistence. |
 | [docs/plans/RESUME_DATASET_REBASE_DESIGN_2026-09.md](../plans/RESUME_DATASET_REBASE_DESIGN_2026-09.md) | Proposed mid-epoch batch-plan revision after adding or deselecting training datasets. |
+| [docs/plans/TEXT_RENDERING_DESIGN_2026-11.md](../plans/TEXT_RENDERING_DESIGN_2026-11.md) | In-image text rendering: failure causes, measured masked reference-guide injection, training/architecture proposals, text annotation format (Japanese). |
 | [docs/plans/STYLE_EMBEDDING_DESIGN_2026-09.md](../plans/STYLE_EMBEDDING_DESIGN_2026-09.md) | Standalone artist-supervised style encoder: training, HSIC comparison, UI, and CPU inference; generation conditioning remains planned. |
 | [docs/decisions/TRAINING_RUN_STORAGE_V2.md](../decisions/TRAINING_RUN_STORAGE_V2.md) | Central catalogue and per-run database contract. |
 | [docs/guides/INT8_CONVROT_TRAINING_DESIGN.md](INT8_CONVROT_TRAINING_DESIGN.md) | INT8 ConvRot investigation and measurements. |

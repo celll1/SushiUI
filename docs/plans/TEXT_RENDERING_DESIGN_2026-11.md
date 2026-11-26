@@ -176,40 +176,36 @@ state      = state + m·(guided - state)
 
 ## 7. データセットの形式 [提案]
 
-キャプションとは別に、画像ごとに文字インスタンスの一覧を持たせる。キャプション側の存在タグ（`english text` など）は、そのまま残す。
+学習で使うのは「何が書いてあるか」と「どこにあるか」なので、まとまり（吹き出し1つ、看板1枚、擬音1つ）ごとに文字列と矩形だけを持たせる。既存の JSON サイドカー（`<name>.json`）にフィールドを1つ足す。キャプション側の存在タグ（`english text` など）は、そのまま残す。
 
 ```json
 {
-  "annotation_scope": "complete",
-  "instances": [
-    {
-      "polygon": [[0.12, 0.08], [0.31, 0.08], [0.31, 0.22], [0.12, 0.22]],
-      "text": "<文字列>",
-      "lang": "ja",
-      "direction": "vertical",
-      "kind": "speech",
-      "legibility": "clear",
-      "style_hint": "gothic",
-      "source": "manual",
-      "confidence": 1.0
-    }
+  "tags": "<既存のタグ>",
+  "text_regions": [
+    {"text": "<文字列>", "box": [0.12, 0.08, 0.31, 0.22], "vertical": true},
+    {"text": "<文字列>", "box": [0.60, 0.40, 0.72, 0.55]},
+    {"text": null, "box": [0.05, 0.85, 0.30, 0.95]}
   ]
 }
 ```
 
-| フィールド | 意味 |
-|---|---|
-| `polygon` | 元画像に対する 0〜1 の比率の座標。バケットのリサイズやクロップの後もそのまま使える |
-| `annotation_scope` | `complete` / `partial` / `none`。画像内の文字をすべて注釈したかどうか。注釈されていない文字がある画像を学習時に区別する |
-| `kind` | `speech` / `sfx` / `title` / `sign` / `caption` / `signature` / `watermark` / `ui` / `other`。用途ごとの重み付けや除外に使う |
-| `direction` | `horizontal` / `vertical` |
-| `legibility` | `clear` / `stylized` / `illegible` |
-| `source`, `confidence` | 人手の注釈と OCR による自動注釈（例: `ocr:<engine>@<version>`）を区別し、混ぜて使えるようにする |
+| 項目 | 必須 | 意味 |
+|---|---|---|
+| `text` | ○ | まとまりの文字列。改行は `
+`。読めない・崩れた文字は `null`（文字はあるが内容は不明） |
+| `box` | ○ | 元画像に対する 0〜1 の比率の矩形 `[x0, y0, x1, y1]`。リサイズやクロップの後もそのまま使える |
+| `vertical` | 任意 | 縦書きなら `true`。省略時は横書き。複数行の横書きと矩形の縦横比だけでは区別できないため持つ |
 
-保存は、画像の隣に置くサイドカー（`<name>.text.json`）を正とし、データセットのスキャン時に DB の専用テーブル（例: `dataset_text_annotations`）へ取り込む。サイドカーは持ち運びやすく、既存のキャプションの仕組みとも並べて扱える。
+運用ルール:
+
+- `text_regions` を書くときは、画像内の文字をすべて書く。フィールドがない画像は「未注釈」、空リストは「文字なし」を意味する。
+- 注釈の出どころはキー名で区別する。人手は `text_regions`、OCR などの自動注釈は `text_regions_ocr`。学習時は既存の dataset_configs の `caption_types` で使うキーを選ぶ。
+- 言語は Unicode の文字種から判定できるので持たない。多角形・種別・書体・確信度も最初の学習には不要なので持たない。
+
+取り込み: スキャン時に、`text_regions*` を `DatasetCaption` の1行（caption_type はキー名、内容は JSON 文字列）として保存する。新しいテーブルは作らない。現在のスキャナ（`backend/utils/caption_detector.py` の `_scan_json_fields_internal`）はリスト型のフィールドを読み飛ばすため、このキーだけを JSON 文字列として保存する分岐が必要になる。
 
 ## 8. 進め方
 
-1. 生成側: C'（マスク付き Reference Guide、4.5）を実装する。画風へのなじませがさらに必要なら、C の弱い inpaint を後段の任意オプションにする。
+1. 生成側: マスク付きの注入（C'）は、文字を正確に出せるが、ほかの文字や吹き出しの抑制と画風へのなじませが課題として残った（4章）。いったん保留し、学習側を優先する。
 2. 学習側: 5-a（文字領域の損失の重み付け）を小さく試す。5-b は実施中。
-3. 文字注釈が一定数集まったら、6-(3) の control を学習する。注釈は 7 の形式で集めておけば、OCR による補完と組み合わせられる。
+3. 文字注釈が一定数集まったら、6-(3) の control を学習する。注釈は 7 の形式（OCR は `text_regions_ocr`）で集めておけば、OCR による補完と組み合わせられる。

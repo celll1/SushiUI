@@ -16741,6 +16741,8 @@ class BaseTrainer(ABC):
         from core.training.concept_batch_order import ConceptOrderConfig
         concept_config = ConceptOrderConfig.parse(concept_batch_order)
         _moss_online_concept = bool(self.is_moss_image and concept_config and self.config.get('danbooru_aug_enable'))
+        if _moss_online_concept and concept_config.refreshed:
+            raise ValueError("Concept refresh is not available with MOSS online concept collection")
         if _moss_online_concept:self.config['concept_batch_order']=concept_batch_order
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.occurrences)
@@ -19234,8 +19236,16 @@ class BaseTrainer(ABC):
                         raise ValueError("Cannot resume concept exposure priority without its epoch decision")
                     _priority_started = time.perf_counter()
                     with startup_stage("concept_exposure_priority"):
+                        # Refresh renumbers batches after the permutation, so a share rebase cannot
+                        # map the resume cursor; prioritize_plan refuses that change without it.
                         concept_plan = prioritize_plan(concept_plan, self._concept_exposure, concept_config, epoch, saved=_priority_saved,
-                                                       resume_position=resume_batch_idx if _priority_saved is not None else None)
+                                                       resume_position=(resume_batch_idx if _priority_saved is not None
+                                                                        and not concept_config.refreshed else None))
+                    if concept_config.refreshed and concept_config.exposure_priority != "off":
+                        from core.training.concept_refresh import apply as apply_refresh
+                        apply_refresh(concept_plan, batch_size, concept_config, epoch, self._concept_order_seed,
+                                      getattr(self, "_concept_refresh_carry", {}).get(epoch),
+                                      pool=[pair for pair in _concept_items if pair[0].get("_concept_refresh_only")])
                     batches = concept_plan.batches
                     if concept_config.exposure_priority != "off":
                         _priority_order = concept_plan.exposure_priority["permutation"]

@@ -105,7 +105,11 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
         if rank > last_seen.get(group, -10**12):
             last_seen[group] = rank
 
-    def place(member, bucket, rank, source):
+    def holds(target, group):
+        return (any(alive[target][i] and group in _groups(item) for i, (item, _) in enumerate(batches[target]))
+                or any(group in _groups(member[0]) for member in added.get(target, ())))
+
+    def place(member, bucket, rank, source, group):
         nonlocal filled, new_batches
         ranks = room.get(bucket, [])
         start = bisect_right(ranks, rank - 1)
@@ -113,7 +117,8 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
             target = ranks[position]
             if target >= rank + window:
                 break
-            if sizes[target] >= batch_size or replay_batch[target] or source in sources[target]:
+            if (sizes[target] >= batch_size or replay_batch[target] or source in sources[target]
+                    or holds(target, group)):
                 continue
             added[target].append(member)
             sizes[target] += 1
@@ -148,7 +153,7 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
         member = make_occurrence((raw, dataset), epoch=epoch, seed=seed, segment=f"refresh:{group}",
                                  index=moves, kind="refresh")
         member[0]["_concept_refresh"] = {"concept": group, "pool": True}
-        target = place(member, concept_batch_key(item), rank, _source(pair))
+        target = place(member, concept_batch_key(item), rank, _source(pair), group)
         rows.append((group, "pool", target))
         seen(group, target)
         pool_used += 1
@@ -169,7 +174,7 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
             position = bisect_right(ranks, source_rank)
             if not ranks or ranks[position - 1] != source_rank:
                 ranks.insert(position, source_rank)
-        target = place(member, bucket, rank, source)
+        target = place(member, bucket, rank, source, group)
         rows.append((group, source_rank, target))
         for other in _groups(original[0]):
             seen(other, target)
@@ -195,6 +200,11 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
             served = False
             pool = candidates.get(group, ())
             lo = bisect_right(pool, (rank, len(batches[rank])))
+            upcoming = next((entry[0] for entry in pool[lo:] if alive[entry[0]][entry[1]]), None)
+            if upcoming is not None and upcoming - rank <= window:
+                # Its own exposure arrives within the window anyway; the walk reaches it there.
+                heapq.heappush(heap, (upcoming + gap, group))
+                continue
             # ``pool`` here is the concept's movable dataset exposures, not the refresh pool.
             draw = random.Random(stable_seed(seed, epoch, "concept-refresh-v1", group, rank))
             for _sample in range(config.refresh_samples):

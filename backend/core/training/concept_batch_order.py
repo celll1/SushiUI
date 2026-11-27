@@ -194,8 +194,6 @@ class ConceptOrderConfig:
         if (isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share)
                 or not 0 < share <= 1):
             raise ValueError("concept_batch_order.refresh_max_share must be a number in (0, 1]")
-        if data["refresh_mode"] == "on" and data["exposure_priority"] != "off":
-            raise ValueError("Concept refresh cannot be combined with concept exposure priority")
         if (data["refresh_mode"] == "on" and data["tail_packing_mode"] != "off"
                 and data["tail_packing_resume_policy"] == "remaining"):
             raise ValueError("Concept refresh cannot pack remaining batches mid-epoch; use epoch_boundary")
@@ -737,7 +735,9 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         plan.tail_packing = {**stats, "source_state": source_state,
                              "provenance_digest": _digest(provenance)}
         plan.digest = _digest([_batch_digest(packed, plan.labels, plan.replay), provenance])
-    if config.refreshed:
+    if config.refreshed and config.exposure_priority == "off":
+        # With exposure priority the trainer refreshes after the priority permutation,
+        # so absence is measured in the order batches actually run.
         report_plan_progress("Refreshing long-absent concepts")
         from .concept_refresh import apply as apply_refresh
         pool = [pair for pair in items if pair[0].get("_concept_refresh_only")]

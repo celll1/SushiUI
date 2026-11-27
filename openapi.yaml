@@ -38322,8 +38322,9 @@ components:
           description: Concept refresh. A concept unseen for refresh_gap_batches gets refresh_samples of its later base
             exposures in the epoch moved to that point, into a same-bucket batch with room within refresh_window_batches or
             a new batch, capped at refresh_max_share of the epoch's samples. Deterministic in the plan, seed and the gaps
-            carried from the previous epoch. Refused with exposure_priority, tail_packing_resume_policy=remaining and
-            resume_dataset_change_policy=rebase_remaining.
+            carried from the previous epoch. With exposure_priority it runs after the priority permutation, so absence
+            is measured in run order; a mid-epoch share change is then refused. Refused with
+            tail_packing_resume_policy=remaining, resume_dataset_change_policy=rebase_remaining and MOSS online concepts.
           example: 'on'
         refresh_gap_batches:
           type: integer

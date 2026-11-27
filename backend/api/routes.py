@@ -15736,7 +15736,6 @@ class ConceptSupplementRequest(BaseModel):
     exclude_tags: List[str] = Field(default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["exclude_tags"]))
     sources: List[Literal["danbooru"]] = Field(
         default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["sources"]), min_length=1, max_length=1)
-    cache_dir: str = _SUPPLEMENT_DEFAULTS["cache_dir"]
     max_cache_gb: float = Field(default=_SUPPLEMENT_DEFAULTS["max_cache_gb"], gt=0, allow_inf_nan=False)
     api_interval: float = Field(default=_SUPPLEMENT_DEFAULTS["api_interval"], ge=1.4, allow_inf_nan=False)
     dl_speed_kbps: int = Field(default=_SUPPLEMENT_DEFAULTS["dl_speed_kbps"], ge=0, strict=True)
@@ -16285,6 +16284,7 @@ class TrainingRunCreateRequest(BaseModel):
     danbooru_aug_max_posts_per_query: int = TRAINING_DEFAULTS["danbooru_aug_max_posts_per_query"]
     danbooru_aug_api_interval: float = TRAINING_DEFAULTS["danbooru_aug_api_interval"]
     danbooru_aug_dl_speed_kbps: int = TRAINING_DEFAULTS["danbooru_aug_dl_speed_kbps"]
+    danbooru_cache_dir: str = Field(default=TRAINING_DEFAULTS["danbooru_cache_dir"], description="Disk location of Danbooru images kept for replay (concept supplement, MOSS online sources); empty keeps them in the run directory. Missing files are re-downloaded and checked against the recorded digest.")
     danbooru_speed_check_enable: bool = TRAINING_DEFAULTS["danbooru_speed_check_enable"]
     danbooru_speed_degraded_kbps: int = TRAINING_DEFAULTS["danbooru_speed_degraded_kbps"]
     danbooru_speed_min_slow_streak: int = TRAINING_DEFAULTS["danbooru_speed_min_slow_streak"]

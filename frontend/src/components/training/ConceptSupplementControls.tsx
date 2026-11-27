@@ -48,10 +48,12 @@ interface SettingsProps {
   category: ConceptCategory;
   runId?: number | null;
   onChange: (next: ConceptSupplementConfig) => void;
+  cacheDir: string;
+  onCacheDirChange: (value: string) => void;
 }
 
 /** Concept supplement settings, shown inside the concept batch order section. */
-export function ConceptSupplementSettings({ settings, defaults, category, runId, onChange }: SettingsProps) {
+export function ConceptSupplementSettings({ settings, defaults, category, runId, onChange, cacheDir, onCacheDirChange }: SettingsProps) {
   if (!defaults) return null;
   const cfg: ConceptSupplementConfig = { ...defaults, ...settings };
   const set = (patch: Partial<ConceptSupplementConfig>) => onChange({ ...cfg, ...patch });
@@ -118,9 +120,7 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
             <ListInput label="Skip posts with tags (comma separated)" value={cfg.exclude_tags}
               onCommit={v => set({ exclude_tags: v })} />
           </div>
-          <label>Cache directory (blank = run directory)
-            <input className={inputClass} value={cfg.cache_dir} onChange={e => set({ cache_dir: e.target.value })} />
-          </label>
+          <DanbooruCacheDirInput value={cacheDir} onChange={onCacheDirChange} />
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={cfg.build_during_training}
               onChange={e => set({ build_during_training: e.target.checked })} />
@@ -130,6 +130,16 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
         </>
       )}
     </div>
+  );
+}
+
+/** Shared by every feature that keeps Danbooru images on disk (concept supplement, MOSS online sources). */
+export function DanbooruCacheDirInput({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="block text-xs">Danbooru image cache directory (blank = run directory)
+      <input className={inputClass} value={value} onChange={e => onChange(e.target.value)} />
+      <span className="text-gray-400">Files there are a cache: missing ones are re-downloaded and checked against the recorded digest.</span>
+    </label>
   );
 }
 

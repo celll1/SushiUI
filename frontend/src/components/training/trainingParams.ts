@@ -92,6 +92,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "danbooru_aug_injection_ratio", "danbooru_aug_min_score",
   "danbooru_aug_max_posts_per_query", "danbooru_aug_api_interval",
   "danbooru_aug_dl_speed_kbps",
+  "danbooru_cache_dir",
   "danbooru_speed_check_enable", "danbooru_speed_degraded_kbps",
   "danbooru_speed_min_slow_streak", "danbooru_speed_min_slow_seconds",
   "danbooru_speed_cooldown_seconds",

@@ -528,6 +528,26 @@ class DanbooruImageCollector:
                              quality_attach_negative=self._quality_tag_attach_negative)
 
 
+def cache_root(config) -> Optional[str]:
+    """Configured Danbooru image cache root, or None for the run-directory default."""
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    value = config.get("danbooru_cache_dir", D["danbooru_cache_dir"])
+    if not isinstance(value, str):
+        raise ValueError("danbooru_cache_dir must be a string")
+    return value or None
+
+
+def fetch_post_bytes(post_id: int, *, api_interval: float, dl_speed_kbps: int) -> Optional[bytes]:
+    """Original file bytes of a Danbooru post, or None when the post or its file is unavailable."""
+    from core.tagger.danbooru_client import DanbooruClient
+    client = DanbooruClient(api_interval=api_interval, dl_speed_kbps=dl_speed_kbps)
+    post = next((p for p in client.fetch_posts(f"id:{int(post_id)}") if int(p.get("id", -1)) == int(post_id)), None)
+    if post is None:
+        return None
+    got = client.download_inmemory(post)
+    return got[0] if got else None
+
+
 def caption_tag_options(config) -> Dict[str, Any]:
     """post_tag_data() keyword arguments from the danbooru_aug_* caption keys."""
     from api.param_defaults import TRAINING_DEFAULTS as D

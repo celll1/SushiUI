@@ -64,13 +64,14 @@ def settings(train_config: dict) -> dict | None:
     for key in ("manual_concepts", "exclude_concepts", "exclude_tags"):
         if not isinstance(cfg[key], list) or not all(isinstance(x, str) for x in cfg[key]):
             raise ValueError(f"concept_supplement.{key} must be a list of strings")
-    if not isinstance(cfg["cache_dir"], str) or type(cfg["build_during_training"]) is not bool:
-        raise ValueError("concept_supplement cache_dir/build_during_training have invalid types")
+    if type(cfg["build_during_training"]) is not bool:
+        raise ValueError("concept_supplement.build_during_training must be a boolean")
+    from core.training.danbooru_image_augment import cache_root
     category = concept.get("category", TRAINING_DEFAULTS["concept_batch_order"]["category"])
     if category not in SOURCE_CATEGORIES:
         raise ValueError(f"concept_supplement supports categories {', '.join(SOURCE_CATEGORIES)}; "
                          f"Danbooru has no {category} tag category")
-    return {**cfg, "category": category,
+    return {**cfg, "category": category, "cache_root": cache_root(train_config),
             "concept_include": list(concept.get("include") or []),
             "concept_exclude": list(concept.get("exclude") or [])}
 
@@ -80,7 +81,8 @@ def store_dir(output_dir) -> Path:
 
 
 def cache_dir(output_dir, cfg) -> Path:
-    return Path(cfg["cache_dir"]) if cfg["cache_dir"] else store_dir(output_dir) / "cache"
+    """Shared across runs under danbooru_cache_dir: files are named by post id and md5-checked."""
+    return Path(cfg["cache_root"]) / "concept_supplement" if cfg["cache_root"] else store_dir(output_dir) / "cache"
 
 
 def _name(value: str) -> str:

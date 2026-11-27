@@ -803,6 +803,7 @@ def _build_train_section(
     train["danbooru_aug_max_posts_per_query"] = p.get("danbooru_aug_max_posts_per_query", 200)
     train["danbooru_aug_api_interval"] = p.get("danbooru_aug_api_interval", 1.4)
     train["danbooru_aug_dl_speed_kbps"] = p.get("danbooru_aug_dl_speed_kbps", 500)
+    train["danbooru_cache_dir"] = p.get("danbooru_cache_dir", TRAINING_DEFAULTS["danbooru_cache_dir"])
     train["danbooru_speed_check_enable"] = p.get("danbooru_speed_check_enable", True)
     train["danbooru_speed_degraded_kbps"] = p.get("danbooru_speed_degraded_kbps", 250)
     train["danbooru_speed_min_slow_streak"] = p.get("danbooru_speed_min_slow_streak", 8)

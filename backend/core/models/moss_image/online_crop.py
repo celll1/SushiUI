@@ -98,6 +98,13 @@ def _base_records(batches):
 
 
 def _objects(trainer):
+    from core.training.danbooru_image_augment import cache_root
+    configured=cache_root(trainer.config)
+    if configured:
+        # Per run: prune() deletes objects this run no longer references.
+        folder=Path(configured)/'moss-online'/Path(trainer.output_dir).resolve().name
+        folder.mkdir(parents=True,exist_ok=True)
+        return folder
     folder=root(trainer)/'objects'
     if not folder.resolve().is_relative_to(root(trainer)):raise ValueError('MOSS online media directory escapes its journal')
     folder.mkdir(exist_ok=True)
@@ -114,12 +121,20 @@ def _object(trainer,data):
     return sha
 
 
-def _path(trainer,sha):
+def _path(trainer,sha,post_id=None):
+    """Owned object for ``sha``; a missing or corrupted file is re-downloaded by post id when known."""
     if not isinstance(sha,str) or re.fullmatch('[0-9a-f]{64}',sha) is None:raise ValueError('Invalid MOSS online media identity')
     path=_objects(trainer)/(sha+'.image')
-    if path.is_symlink() or not path.is_file() or digest(path.read_bytes())!=sha:
-        raise ValueError('MOSS online media is missing or corrupted')
-    return path
+    if path.is_symlink():raise ValueError('MOSS online media must be an owned regular file')
+    if path.is_file() and digest(path.read_bytes())==sha:return path
+    if post_id is not None:
+        from core.training.danbooru_image_augment import fetch_post_bytes
+        data=fetch_post_bytes(int(post_id),api_interval=float(trainer.config.get('danbooru_aug_api_interval',D['danbooru_aug_api_interval'])),
+            dl_speed_kbps=int(trainer.config.get('danbooru_aug_dl_speed_kbps',D['danbooru_aug_dl_speed_kbps'])))
+        if data is not None and digest(data)==sha:
+            atomic(path,data)
+            return path
+    raise ValueError('MOSS online media is missing or corrupted')
 
 
 def _record(trainer,ready,epoch):
@@ -136,7 +151,7 @@ def _record(trainer,ready,epoch):
 def _item(trainer,row,epoch):
     raw=dict(row['crop']);raw['crop_box']=tuple(raw['crop_box']);raw['time_ids']=tuple(raw['time_ids'])
     spec=CropSpec(**raw)
-    path=_path(trainer,row['sha256'])
+    path=_path(trainer,row['sha256'],row['post_id'])
     with Image.open(path) as image:
         if image.size!=(spec.time_ids[1],spec.time_ids[0]):raise ValueError('MOSS online source dimensions differ from its crop')
     if row['identity']!=f"danbooru://{row['post_id']}/{row['sha256']}":raise ValueError('MOSS online image identity differs')

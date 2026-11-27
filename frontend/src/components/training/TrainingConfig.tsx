@@ -9329,7 +9329,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
               )}
               <ConceptSupplementSettings settings={params.concept_supplement}
                 defaults={schemaTrainingDefaults?.concept_supplement} category={conceptOrder.category}
-                runId={editRunId} onChange={next => updateParam("concept_supplement", next)} />
+                runId={editRunId} onChange={next => updateParam("concept_supplement", next)}
+                cacheDir={params.danbooru_cache_dir ?? schemaTrainingDefaults?.danbooru_cache_dir ?? ""}
+                onCacheDirChange={value => updateParam("danbooru_cache_dir", value)} />
               {priorityEnabled && priorityText.trim() &&
                 <p className="text-yellow-400">Disable Priority Training to use concept ordering.</p>}
             </div>

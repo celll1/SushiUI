@@ -2725,7 +2725,6 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "ratings": ["g", "s", "q", "e"],
         "exclude_tags": [],
         "sources": ["danbooru"],
-        "cache_dir": "",
         "max_cache_gb": 50.0,
         "api_interval": 2.0,
         "dl_speed_kbps": 500,
@@ -3700,6 +3699,11 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "danbooru_aug_tag_dropout_keep_first_n": 0,  # keep first N tags fixed (no dropout)
     "danbooru_aug_caption_dropout_rate": 0.0,    # probability to drop the whole caption (0-1)
     "danbooru_aug_keep_tokens": 0,               # first N category-ordered tags protected from tag dropout
+    # Disk location of Danbooru images kept for replay (concept supplement and MOSS
+    # online sources). "" keeps them in the run directory. Files there are a cache:
+    # missing ones are re-downloaded and checked against the recorded digest.
+    # Named outside the danbooru_aug_ prefix so MOSS online policy proofs ignore it.
+    "danbooru_cache_dir": "",
 }
 
 # Every consuming architecture mixes the dual loss normalized since e742e4c6 --

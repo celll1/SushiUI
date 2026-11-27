@@ -115,7 +115,7 @@ def record(trainer,ready,epoch,dataset):
 
 def _source(trainer,row):
     from .online_crop import _path
-    path=_path(trainer,row['sha256'])
+    path=_path(trainer,row['sha256'],row['post_id'])
     with Image.open(path) as image:
         if list(image.size)!=row['size']:raise ValueError('MOSS online source dimensions changed')
     if row['identity']!=f"danbooru://{row['post_id']}/{row['sha256']}":raise ValueError('MOSS online source identity differs')

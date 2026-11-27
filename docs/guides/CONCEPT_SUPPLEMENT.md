@@ -63,8 +63,8 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 
 - At start, the journal entries present become one extra dataset with id
   `concept_supplement`.
-- Cache files live in `cache_dir`, or by default
-  `<output_dir>/concept_supplement/cache`. They are disposable: a missing or
+- Cache files live in `<danbooru_cache_dir>/concept_supplement`, which may be shared
+  across runs, or by default `<output_dir>/concept_supplement/cache`. They are disposable: a missing or
   size-mismatched file is re-downloaded and md5-verified. An entry that cannot
   be restored is skipped.
 - Captions are built at that point from the stored post fields with the current

@@ -12,7 +12,7 @@ def regular(policy):return policy is not None and policy.get('geometry',{}).get(
 
 
 def geometry(trainer,row,epoch,manager):
-    value=dict(image_path=str(online._path(trainer,row['sha256'])),width=row['size'][0],height=row['size'][1])
+    value=dict(image_path=str(online._path(trainer,row['sha256'],row['post_id'])),width=row['size'][0],height=row['size'][1])
     grid=(trainer._rc_warmup_res if trainer._rc_active and trainer._rc_current_phase=='warmup' else trainer._rc_normal_res)
     if manager is None:
         trainer._fit_items_to_base_area([value],grid)
@@ -33,7 +33,7 @@ def record(trainer,ready,epoch,manager):
 
 
 def item(trainer,row,epoch,manager):
-    path=online._path(trainer,row['sha256'])
+    path=online._path(trainer,row['sha256'],row['post_id'])
     with Image.open(path) as image:
         if list(image.size)!=row['size']:raise ValueError('MOSS online reference source dimensions changed')
     if row['identity']!=f"danbooru://{row['post_id']}/{row['sha256']}":raise ValueError('MOSS online reference identity differs')

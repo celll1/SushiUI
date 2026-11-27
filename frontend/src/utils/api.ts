@@ -7692,6 +7692,7 @@ export interface TrainingRunCreateRequest {
   danbooru_aug_max_posts_per_query?: number;
   danbooru_aug_api_interval?: number;
   danbooru_aug_dl_speed_kbps?: number;
+  danbooru_cache_dir?: string;
   danbooru_speed_check_enable?: boolean;
   danbooru_speed_degraded_kbps?: number;
   danbooru_speed_min_slow_streak?: number;
@@ -8024,7 +8025,6 @@ export interface ConceptSupplementConfig {
   ratings: SupplementRating[];
   exclude_tags: string[];
   sources: "danbooru"[];
-  cache_dir: string;
   max_cache_gb: number;
   api_interval: number;
   dl_speed_kbps: number;

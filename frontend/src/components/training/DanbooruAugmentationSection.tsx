@@ -2,6 +2,7 @@
 
 import type { TrainingRunCreateRequest } from "@/utils/api";
 import { NumField } from "./trainingConfigDefinitions";
+import { DanbooruCacheDirInput } from "./ConceptSupplementControls";
 
 type UpdateParam = <K extends keyof TrainingRunCreateRequest>(
   key: K,
@@ -38,13 +39,13 @@ export default function DanbooruAugmentationSection({
       <p className="text-xs text-gray-500">
         Fetch extra training images from Danbooru during training and inject them as samples
         (interrupt-batch). No vocabulary expansion. {journaledCrops || journaledConcept
-          ? (journaledCrops ? "MOSS epoch crops encode latents on the fly. " : "MOSS online concepts use ordinary bucket or area-fit geometry and on-the-fly latents. Control accepts resize, center-crop or random-crop pixel fitting. ") + " Ready images are captured during epoch planning; later arrivals wait for a later epoch. Compressed source images and epoch plans are saved with the run for replay. Keep the .moss-online folder when moving training checkpoints. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup counts recorded complete-epoch batches; future step totals are estimates until collection. Concept ordering uses ordinary plus captured sources for classification, replay and exposure multipliers. Collection intervals count ordinary-only concept batches; regrouping can increase or decrease the final batch count."
+          ? (journaledCrops ? "MOSS epoch crops encode latents on the fly. " : "MOSS online concepts use ordinary bucket or area-fit geometry and on-the-fly latents. Control accepts resize, center-crop or random-crop pixel fitting. ") + " Ready images are captured during epoch planning; later arrivals wait for a later epoch. Epoch plans are saved with the run for replay; keep the .moss-online folder when moving training checkpoints. Compressed source images are kept in the Danbooru image cache directory (the run folder when blank) and are re-downloaded and digest-checked when missing. Past entries follow checkpoint retention; unrecorded future epochs collect new images. Control needs generated conditions or outpaint. Resolution warmup counts recorded complete-epoch batches; future step totals are estimates until collection. Concept ordering uses ordinary plus captured sources for classification, replay and exposure multipliers. Collection intervals count ordinary-only concept batches; regrouping can increase or decrease the final batch count."
           : "Requires Latent Encoding Mode swap_onthefly or onthefly_gpu."}
       </p>
       {params.danbooru_aug_enable && params.repa_enable && params.latent_encoding_mode === "swap_onthefly" && (
         <p className="text-xs text-gray-400">
           {journaledCrops || journaledConcept
-            ? "REPA reads the saved online source images. Keep .moss-online with checkpoints when moving the run."
+            ? "REPA reads the cached online source images. Keep .moss-online with checkpoints when moving the run."
             : retainedPixels
               ? "Outpaint keeps source pixels available for REPA until conditioning is built. Online scheduling remains volatile without a journal."
               : "Ephemeral injected images train without REPA in buffered latent mode; ordinary dataset images retain REPA."}
@@ -112,6 +113,12 @@ export default function DanbooruAugmentationSection({
               onChange={(v) => updateParam("danbooru_aug_api_interval", v)} step={0.1} />
             <NumField label="DL cap (KiB/s; 0=off)" value={params.danbooru_aug_dl_speed_kbps}
               onChange={(v) => updateParam("danbooru_aug_dl_speed_kbps", v)} step={1} />
+            <div className="col-span-full">
+              <DanbooruCacheDirInput value={params.danbooru_cache_dir ?? ""}
+                onChange={(v) => updateParam("danbooru_cache_dir", v)} />
+              <p className="text-xs text-gray-500">Used by MOSS online sources and the concept supplement; other online
+                augmentation keeps images in memory only.</p>
+            </div>
             <div>
               <label className="block text-xs text-gray-400 mb-1">Buffer size (blank=auto)</label>
               <input

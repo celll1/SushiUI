@@ -37896,11 +37896,6 @@ components:
           - danbooru
           example:
           - danbooru
-        cache_dir:
-          type: string
-          default: ''
-          description: Image cache directory; empty uses <output_dir>/concept_supplement/cache. Safe to delete.
-          example: ''
         max_cache_gb:
           type: number
           exclusiveMinimum: 0
@@ -41911,6 +41906,15 @@ components:
           type: integer
           default: 500
           description: Download bandwidth cap in KiB/s; zero disables this client-side cap. MOSS requires a nonnegative integer.
+        danbooru_cache_dir:
+          type: string
+          default: ''
+          description: Disk location of Danbooru images kept for replay. Empty keeps them in the run directory
+            (<output_dir>/concept_supplement/cache and <output_dir>/.moss-online/objects). When set, the concept
+            supplement uses <dir>/concept_supplement (shareable across runs; files named by post id) and MOSS
+            online sources use <dir>/moss-online/<run folder name>. Files are a cache; missing ones are
+            re-downloaded and checked against the recorded md5 or sha256. Not part of the MOSS online policy proof.
+          example: <CACHE_ROOT>
         danbooru_speed_check_enable:
           type: boolean
           default: true

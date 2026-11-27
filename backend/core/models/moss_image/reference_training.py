@@ -195,7 +195,8 @@ def _online_source(trainer,item):
     identity=item.get('_moss_online_identity')
     if not isinstance(identity,str) or not identity.startswith('danbooru://'):raise ValueError('Invalid MOSS online reference identity')
     from .online_crop import _path
-    expected=_path(trainer,identity.rsplit('/',1)[-1])
+    post,sha=identity[len('danbooru://'):].split('/',1)
+    expected=_path(trainer,sha,int(post))
     if expected.resolve()!=Path(item['image_path']).resolve():raise ValueError('MOSS online reference item differs from its owned media')
 
 

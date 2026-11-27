@@ -523,32 +523,57 @@ class DanbooruImageCollector:
         Copyright/Artist/Meta/Rating) so the training loop can run the same
         per-category shuffle / dropout via process_caption_with_tag_data().
         """
-        tag_data: List[Dict[str, str]] = []
-        flat: List[str] = []
-        if self._include_rating_tag:
-            rating_short = post.get("rating")
-            if rating_short in _RATING_MAP:
-                _r = _RATING_MAP[rating_short]
-                tag_data.append({"tag": _r, "category": "Rating"})
-                flat.append(_r)
-        for cat_code, field in _CAPTION_CATEGORY_FIELDS:
-            cname = _CATEGORY_CODE_TO_NAME.get(cat_code, "General")
-            for tok in (post.get(field) or "").split():
-                t = tok.replace("_", " ")
-                tag_data.append({"tag": t, "category": cname})
-                flat.append(t)
-        if self._max_caption_tags > 0 and len(tag_data) > self._max_caption_tags:
-            tag_data = tag_data[: self._max_caption_tags]
-            flat = flat[: self._max_caption_tags]
-        # Append quality after the caption cap and outside the shuffle groups.
-        if self._quality_tag_enable:
-            from core.tagger.quality_score import score_to_quality_tag
-            qtag = score_to_quality_tag(
-                post.get("score"),
-                thresholds=self._quality_thresholds,
-                attach_negative=self._quality_tag_attach_negative,
-            )
-            if qtag:
-                tag_data.append({"tag": qtag, "category": "Quality"})
-                flat.append(qtag)
-        return tag_data, flat
+        return post_tag_data(post, include_rating=self._include_rating_tag, max_tags=self._max_caption_tags,
+                             quality_thresholds=self._quality_thresholds if self._quality_tag_enable else None,
+                             quality_attach_negative=self._quality_tag_attach_negative)
+
+
+def caption_tag_options(config) -> Dict[str, Any]:
+    """post_tag_data() keyword arguments from the danbooru_aug_* caption keys."""
+    from api.param_defaults import TRAINING_DEFAULTS as D
+    def option(key): return config.get(key, D[key])
+    thresholds = None
+    if option("danbooru_quality_tag_enable"):
+        from core.tagger.quality_score import parse_quality_thresholds
+        thresholds = parse_quality_thresholds(option("danbooru_quality_tag_thresholds") or "")
+    return dict(include_rating=bool(option("danbooru_aug_include_rating_tag")),
+                max_tags=max(0, int(option("danbooru_aug_max_caption_tags"))),
+                quality_thresholds=thresholds,
+                quality_attach_negative=bool(option("danbooru_quality_tag_attach_negative")))
+
+
+def post_tag_data(post: dict, *, include_rating: bool, max_tags: int, quality_thresholds,
+                  quality_attach_negative: bool) -> Tuple[List[Dict[str, str]], List[str]]:
+    """Per-category tag_data ([{"tag","category"}]) and the flat name list of a post.
+
+    Category names match the dataset convention (General/Character/Copyright/
+    Artist/Meta/Rating) so process_caption_with_tag_data() applies the same
+    per-category shuffle / dropout. ``quality_thresholds`` None disables the
+    score-derived quality tag.
+    """
+    tag_data: List[Dict[str, str]] = []
+    flat: List[str] = []
+    if include_rating:
+        rating_short = post.get("rating")
+        if rating_short in _RATING_MAP:
+            _r = _RATING_MAP[rating_short]
+            tag_data.append({"tag": _r, "category": "Rating"})
+            flat.append(_r)
+    for cat_code, field in _CAPTION_CATEGORY_FIELDS:
+        cname = _CATEGORY_CODE_TO_NAME.get(cat_code, "General")
+        for tok in (post.get(field) or "").split():
+            t = tok.replace("_", " ")
+            tag_data.append({"tag": t, "category": cname})
+            flat.append(t)
+    if max_tags > 0 and len(tag_data) > max_tags:
+        tag_data = tag_data[:max_tags]
+        flat = flat[:max_tags]
+    # Append quality after the caption cap and outside the shuffle groups.
+    if quality_thresholds is not None:
+        from core.tagger.quality_score import score_to_quality_tag
+        qtag = score_to_quality_tag(post.get("score"), thresholds=quality_thresholds,
+                                    attach_negative=quality_attach_negative)
+        if qtag:
+            tag_data.append({"tag": qtag, "category": "Quality"})
+            flat.append(qtag)
+    return tag_data, flat

@@ -7963,6 +7963,7 @@ export interface TrainingRunCreateRequest {
     timing?: "epoch_start";
   } | null;
   concept_batch_order?: ConceptBatchOrderConfig;
+  concept_supplement?: ConceptSupplementConfig;
   tread_enable?: boolean;
   tread_drop_ratio?: number;
   tread_start_block?: number;
@@ -8005,6 +8006,58 @@ export interface ConceptBatchOrderConfig {
 }
 
 export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down" | "prefer_up";
+
+export type SupplementRating = "g" | "s" | "q" | "e";
+
+export interface ConceptSupplementConfig {
+  enabled: boolean;
+  target_count: number;
+  min_dataset_count: number;
+  min_source_posts: number;
+  manual_concepts: string[];
+  exclude_concepts: string[];
+  max_concepts: number;
+  ratings: SupplementRating[];
+  exclude_tags: string[];
+  sources: "danbooru"[];
+  cache_dir: string;
+  max_cache_gb: number;
+  api_interval: number;
+  dl_speed_kbps: number;
+  max_pages_per_concept: number;
+  build_during_training: boolean;
+}
+
+export type ConceptSupplementState = "reached" | "exhausted" | "partial" | "cache_full" | "unresolved" | "rare";
+
+export interface ConceptSupplementStatus {
+  enabled: boolean;
+  category: string | null;
+  target_count: number | null;
+  entries: number;
+  cache_bytes: number;
+  concepts: Record<string, { dataset_count: number; collected: number; state: ConceptSupplementState;
+    source_posts?: number; target_count?: number }>;
+  concept_states: Partial<Record<ConceptSupplementState, number>>;
+  builder: { owner: string; pid: number; heartbeat: number; concept?: string; index?: number; total?: number;
+    cooldown?: boolean } | null;
+  updated_at: string | null;
+}
+
+export const getConceptSupplementStatus = async (runId: number): Promise<ConceptSupplementStatus> => {
+  const response = await api.get(`/training/runs/${runId}/concept-supplement`);
+  return response.data;
+};
+
+export const startConceptSupplementBuild = async (runId: number): Promise<{ started: boolean }> => {
+  const response = await api.post(`/training/runs/${runId}/concept-supplement/build`);
+  return response.data;
+};
+
+export const stopConceptSupplementBuild = async (runId: number): Promise<{ stop_requested: boolean }> => {
+  const response = await api.post(`/training/runs/${runId}/concept-supplement/stop`);
+  return response.data;
+};
 
 export interface ExposureResolutionPreviewRow {
   reference: number;

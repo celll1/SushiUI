@@ -32,6 +32,7 @@ import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, res
 import GpuSelect from "./GpuSelect";
 import HubUploadOptions from "./HubUploadOptions";
 import { ConceptHistoryOptions, ConceptCaptionOptions } from "./ConceptOrderEnhancements";
+import { ConceptSupplementSettings } from "./ConceptSupplementControls";
 import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
 import { trainingRequestError } from "./trainingRequestError";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -2706,6 +2707,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       requestData.concept_batch_order.caption_aliases = JSON.parse(conceptAliasText);
       requestData.concept_batch_order.include = conceptIncludeText.split(",").map(s => s.trim()).filter(Boolean);
       requestData.concept_batch_order.exclude = conceptExcludeText.split(",").map(s => s.trim()).filter(Boolean);
+    } else if (requestData.concept_supplement?.enabled) {
+      // The supplement selects concepts through concept ordering and is refused without it.
+      requestData.concept_supplement = { ...requestData.concept_supplement, enabled: false };
     }
 
     console.log("[TrainingConfig] Request data:", requestData);
@@ -9317,6 +9321,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 </div>
               )}
+              <ConceptSupplementSettings settings={params.concept_supplement}
+                defaults={schemaTrainingDefaults?.concept_supplement} category={conceptOrder.category}
+                runId={editRunId} onChange={next => updateParam("concept_supplement", next)} />
               {priorityEnabled && priorityText.trim() &&
                 <p className="text-yellow-400">Disable Priority Training to use concept ordering.</p>}
             </div>

@@ -15717,6 +15717,32 @@ class ConceptBatchOrderRequest(BaseModel):
         ConceptOrderConfig.parse(self.model_dump())
         return self
 
+_SUPPLEMENT_DEFAULTS = TRAINING_DEFAULTS["concept_supplement"]
+
+
+class ConceptSupplementRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    enabled: bool = _SUPPLEMENT_DEFAULTS["enabled"]
+    target_count: int = Field(default=_SUPPLEMENT_DEFAULTS["target_count"], ge=1, strict=True)
+    min_dataset_count: int = Field(default=_SUPPLEMENT_DEFAULTS["min_dataset_count"], ge=0, strict=True)
+    min_source_posts: int = Field(default=_SUPPLEMENT_DEFAULTS["min_source_posts"], ge=0, strict=True)
+    manual_concepts: List[str] = Field(default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["manual_concepts"]))
+    exclude_concepts: List[str] = Field(default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["exclude_concepts"]))
+    max_concepts: int = Field(default=_SUPPLEMENT_DEFAULTS["max_concepts"], ge=0, strict=True)
+    ratings: List[Literal["g", "s", "q", "e"]] = Field(
+        default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["ratings"]), min_length=1)
+    exclude_tags: List[str] = Field(default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["exclude_tags"]))
+    sources: List[Literal["danbooru"]] = Field(
+        default_factory=lambda: list(_SUPPLEMENT_DEFAULTS["sources"]), min_length=1, max_length=1)
+    cache_dir: str = _SUPPLEMENT_DEFAULTS["cache_dir"]
+    max_cache_gb: float = Field(default=_SUPPLEMENT_DEFAULTS["max_cache_gb"], gt=0, allow_inf_nan=False)
+    api_interval: float = Field(default=_SUPPLEMENT_DEFAULTS["api_interval"], ge=1.4, allow_inf_nan=False)
+    dl_speed_kbps: int = Field(default=_SUPPLEMENT_DEFAULTS["dl_speed_kbps"], ge=0, strict=True)
+    max_pages_per_concept: int = Field(default=_SUPPLEMENT_DEFAULTS["max_pages_per_concept"], ge=1, le=1000, strict=True)
+    build_during_training: bool = _SUPPLEMENT_DEFAULTS["build_during_training"]
+
+
 class ExposureResolutionPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     base_resolutions: List[int] = Field(min_length=1, max_length=16)
@@ -16919,12 +16945,15 @@ class TrainingRunCreateRequest(BaseModel):
     # Priority training
     priority_training: Optional[Dict[str, Any]] = Field(default=TRAINING_DEFAULTS["priority_training"], description="Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.")
     concept_batch_order: ConceptBatchOrderRequest = Field(default_factory=ConceptBatchOrderRequest)
+    concept_supplement: ConceptSupplementRequest = Field(default_factory=ConceptSupplementRequest)
 
     @model_validator(mode="after")
     def _concept_batch_order_compatible(self):
         if (self.training_method == "vae_decoder"
                 and self.resume_dataset_change_policy != TRAINING_DEFAULTS["resume_dataset_change_policy"]):
             raise ValueError("resume_dataset_change_policy requires image generation training")
+        if self.concept_supplement.enabled and not self.concept_batch_order.enabled:
+            raise ValueError("concept_supplement requires concept_batch_order")
         if self.concept_batch_order.enabled:
             if self.priority_training:
                 raise ValueError("concept_batch_order and priority_training cannot be combined")
@@ -17635,6 +17664,81 @@ async def get_training_danbooru_metrics(run_id: int, db: Session = Depends(get_t
         return {"enabled": False, "error": str(e)}
 
 
+def _run_train_section(run) -> dict:
+    import yaml
+    root = yaml.safe_load(run.config_yaml or "") or {}
+    root = root.get("config", root)
+    process = root.get("process") or [{}]
+    return (process[0] or {}).get("train") or {}
+
+
+def _supplement_run(run_id: int, db: Session):
+    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
+    if run is None:
+        raise NotFoundError("Training run not found", detail=f"run_id={run_id}")
+    if not run.output_dir:
+        raise CustomValidationError("Training run has no output directory", detail=f"run_id={run_id}")
+    return run, _run_train_section(run)
+
+
+_SUPPLEMENT_BUILDERS: Dict[int, Any] = {}
+
+
+@router.get("/training/runs/{run_id}/concept-supplement")
+async def get_concept_supplement(run_id: int, db: Session = Depends(get_training_db)):
+    """Journal summary, per-concept progress and builder state of a run's concept supplement."""
+    from core.training import concept_supplement
+    run, train = _supplement_run(run_id, db)
+    return concept_supplement.status(run.output_dir, train)
+
+
+@router.post("/training/runs/{run_id}/concept-supplement/build")
+async def start_concept_supplement_build(run_id: int, db: Session = Depends(get_training_db)):
+    """Start the supplement builder in the backend (network and disk only, no GPU).
+
+    Refused while another builder (the training process or a previous request) holds the run.
+    """
+    import threading
+    from core.training import concept_supplement
+    run, train = _supplement_run(run_id, db)
+    cfg = concept_supplement.settings(train)
+    if cfg is None:
+        raise CustomValidationError("Concept supplement is not enabled for this run",
+                              detail="Enable concept_batch_order and concept_supplement first")
+    if run_id in _SUPPLEMENT_BUILDERS or concept_supplement.read_lock(run.output_dir):
+        raise HTTPException(status_code=409, detail="A concept supplement builder is already running for this run")
+    dataset_ids = [row["dataset_id"] for row in (run.dataset_configs or [])]
+    output_dir = run.output_dir
+
+    def worker():
+        from database import get_datasets_db
+        gen = get_datasets_db()
+        session = next(gen)
+        try:
+            counts, keys = concept_supplement.dataset_concept_counts(session, dataset_ids, cfg["category"])
+            session.close()
+            concept_supplement.build(output_dir, cfg, counts, keys, owner=f"api:{run_id}:{os.getpid()}")
+        except Exception as exc:  # noqa: BLE001 - reported through the status endpoint log line
+            print(f"[ConceptSupplement] Backend builder for run {run_id} stopped: {exc}")
+        finally:
+            session.close()
+            _SUPPLEMENT_BUILDERS.pop(run_id, None)
+
+    thread = threading.Thread(target=worker, name=f"concept-supplement-{run_id}", daemon=True)
+    _SUPPLEMENT_BUILDERS[run_id] = thread
+    thread.start()
+    return {"started": True}
+
+
+@router.post("/training/runs/{run_id}/concept-supplement/stop")
+async def stop_concept_supplement_build(run_id: int, db: Session = Depends(get_training_db)):
+    """Ask the active builder (backend or training process) to stop after its current download."""
+    from core.training import concept_supplement
+    run, _ = _supplement_run(run_id, db)
+    concept_supplement.request_stop(run.output_dir)
+    return {"stop_requested": True}
+
+
 def _write_danbooru_resume(output_dir: str) -> None:
     """Write the manual-resume control file the collection worker polls
     ({output_dir}/danbooru_control.json). Atomic (tmp -> replace) so the worker
@@ -17859,7 +17963,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             # Default: look up in train section with same name
             value = train.get(field_name, default)
 
-        if field_name == "concept_batch_order" and isinstance(value, dict):
+        if field_name in ("concept_batch_order", "concept_supplement") and isinstance(value, dict):
             # Legacy recipes omit exposure fields; preserve every saved value.
             value = {**default, **value}
 

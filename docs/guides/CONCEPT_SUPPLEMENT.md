@@ -1,0 +1,68 @@
+# Concept supplement
+
+`concept_supplement` tops up concepts of `concept_batch_order.category`
+(character or artist) that have fewer than `target_count` dataset images with
+Danbooru posts. It exists because fine-tuning overwrites concepts the base model
+knew but the run's dataset covers thinly. It requires `concept_batch_order`, is
+off by default, and changes nothing for runs that do not enable it.
+
+Implementation: `backend/core/training/concept_supplement.py`. Defaults:
+`TRAINING_DEFAULTS["concept_supplement"]` in `backend/api/param_defaults.py`.
+
+## Selection
+
+- Dataset counts follow the concept planner's tag path: `tag_data` categories,
+  else the shared tag-group resolver over a tags-format caption.
+- Candidates are concepts with `min_dataset_count <= count < target_count` that
+  Danbooru lists with at least `min_source_posts` posts. They are ranked by
+  Danbooru post count as a stand-in for base-model familiarity.
+  `manual_concepts` are always selected first, regardless of either threshold.
+- `concept_batch_order.include/exclude` and `exclude_concepts` apply.
+  `max_concepts` caps the list.
+- The tag listing is fetched once per (category, `min_source_posts`) and stored
+  in the journal.
+
+## Builder
+
+- A builder appends posts to `<output_dir>/concept_supplement/journal.json`.
+  The journal is append-only and is the authoritative record.
+- It runs in the training process when `build_during_training` is true, or in
+  the backend through `POST /training/runs/{run_id}/concept-supplement/build`.
+  Either way it uses network and disk only. A heartbeat lock allows one builder
+  per run, and `.../stop` ends it after the current download.
+- Accepted posts must meet all of these:
+  - rating in `ratings`
+  - none of `exclude_tags`
+  - a jpg/png/webp original with an md5
+  - md5, post id or pixiv id not matching a dataset file name, or an earlier entry
+- A post counts toward every selected concept it is tagged with. Solo is not
+  required.
+- Per-concept states:
+
+  | State | Meaning |
+  |---|---|
+  | `reached` | Dataset plus supplement reached `target_count` |
+  | `exhausted` | Source pages ran out first |
+  | `partial` | Stopped mid-concept |
+  | `cache_full` | `max_cache_gb` was reached |
+  | `unresolved` | Tag lookup failed or the tag is unknown |
+  | `rare` | Fewer than `min_source_posts` posts |
+
+  `reached` and `exhausted` concepts are skipped by later builds with the same
+  `target_count`.
+- The builder honours the shared download-speed cooldown, `api_interval` (at
+  least 1.4 s) and `dl_speed_kbps`.
+
+## Training
+
+- At start, the journal entries present become one extra dataset with id
+  `concept_supplement`.
+- Cache files live in `cache_dir`, or by default
+  `<output_dir>/concept_supplement/cache`. They are disposable: a missing or
+  size-mismatched file is re-downloaded and md5-verified. An entry that cannot
+  be restored is skipped.
+- Captions are built at that point from the stored post fields with the current
+  `danbooru_aug_*` caption settings. They are then reprocessed per epoch like a
+  cached dataset.
+- Entries added while training runs enter at the next start. The dataset
+  fingerprint then changes and `resume_dataset_change_policy` applies.

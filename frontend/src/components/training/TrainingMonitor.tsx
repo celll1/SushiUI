@@ -9,6 +9,7 @@ import { TrainingMetricsProvider, useTrainingMetrics } from "./TrainingMetricsCo
 import TrainingMetricsChart from "./TrainingMetricsChart";
 import ResizableChartRow, { ChartPaneCount, useChartLayout } from "./ResizableChartRow";
 import DanbooruImageMetricsPanel from "./DanbooruImageMetricsPanel";
+import { ConceptSupplementStatusPanel } from "./ConceptSupplementControls";
 import ConceptExposurePanel from "./ConceptExposurePanel";
 import CheckpointList from "./CheckpointList";
 import HubUploadStatus, { hubUploadInProgress } from "./HubUploadStatus";
@@ -1217,6 +1218,7 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                 <div className="mt-2 grid grid-cols-1 gap-3 min-[1800px]:grid-cols-2 [&>*]:min-w-0">
                 <DanbooruImageMetricsPanel runId={currentRun.id} active={currentRun.status === "running"} />
                 <ConceptExposurePanel runId={currentRun.id} active={currentRun.status === "running"} />
+                <ConceptSupplementStatusPanel runId={currentRun.id} active={currentRun.status === "running"} />
               </div>
               </details>
             </>

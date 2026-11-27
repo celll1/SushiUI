@@ -9605,6 +9605,120 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/concept-supplement:
+    get:
+      tags:
+      - training
+      summary: Get the concept supplement journal summary of a run
+      description: |
+        Per-concept progress of the run's concept supplement (dataset count, collected
+        posts, state), journal size, cache bytes and the active builder, if any.
+
+        Concept states: `reached` (dataset plus supplement reached target_count),
+        `exhausted` (source pages ran out before the target), `partial` (stopped
+        mid-concept), `cache_full` (max_cache_gb reached), `unresolved` (source tag
+        lookup failed or the tag is unknown), `rare` (fewer than min_source_posts).
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Supplement status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConceptSupplementStatus'
+        '400':
+          description: Run has no output directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/concept-supplement/build:
+    post:
+      tags:
+      - training
+      summary: Start the concept supplement builder in the backend
+      description: |
+        Starts a background builder (network and disk only, no GPU) that appends
+        source posts for the run's under-represented concepts to the journal.
+        Resumable; entries enter training at the next start of the run. Refused
+        while another builder (the training process or an earlier request) holds the run.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Builder started
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  started:
+                    type: boolean
+              example:
+                started: true
+        '400':
+          description: Concept supplement is not enabled for the run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: A builder is already running for the run
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/concept-supplement/stop:
+    post:
+      tags:
+      - training
+      summary: Ask the active concept supplement builder to stop
+      description: The builder stops after its current download; the journal keeps every completed entry.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Stop requested
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  stop_requested:
+                    type: boolean
+              example:
+                stop_requested: true
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /training/runs/{run_id}/danbooru/resume:
     post:
       tags:
@@ -37682,6 +37796,202 @@ components:
             $ref: '#/components/schemas/SenseNovaTaskView'
           default: []
           description: Explicit SenseNova objectives eligible for each item. Empty keeps the legacy image-generation behavior.
+    ConceptSupplementRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Tops up concepts of concept_batch_order.category that have fewer than target_count
+        dataset images with Danbooru posts. Requires concept_batch_order. A builder appends
+        posts to an append-only journal in the run directory (during training when
+        build_during_training is true, or through the build endpoint); image files are a
+        disposable cache, re-downloaded and md5-verified when missing. Training registers the
+        journal entries present at start as one extra dataset, so later entries enter on the
+        next restart through resume_dataset_change_policy. Candidates are concepts present in
+        the dataset (min_dataset_count) that the source lists with at least min_source_posts
+        posts, ranked by source post count; manual_concepts are always included. Posts whose
+        md5, post id or pixiv id matches a dataset file name are skipped. Captions follow the
+        danbooru_aug_* caption keys at training time.
+      properties:
+        enabled:
+          type: boolean
+          default: false
+          example: true
+        target_count:
+          type: integer
+          minimum: 1
+          default: 300
+          description: Dataset plus supplement images each selected concept is topped up to.
+          example: 300
+        min_dataset_count:
+          type: integer
+          minimum: 0
+          default: 1
+          description: Minimum dataset images for a concept to be selected automatically.
+          example: 1
+        min_source_posts:
+          type: integer
+          minimum: 0
+          default: 100
+          description: Minimum source posts for automatic selection.
+          example: 100
+        manual_concepts:
+          type: array
+          items:
+            type: string
+          default: []
+          description: Concepts always selected first, regardless of min_dataset_count and min_source_posts.
+          example:
+          - kurosaki mea
+        exclude_concepts:
+          type: array
+          items:
+            type: string
+          default: []
+          example: []
+        max_concepts:
+          type: integer
+          minimum: 0
+          default: 0
+          description: Cap on selected concepts; 0 selects all.
+          example: 0
+        ratings:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum:
+            - g
+            - s
+            - q
+            - e
+          default:
+          - g
+          - s
+          example:
+          - g
+          - s
+        exclude_tags:
+          type: array
+          items:
+            type: string
+          default: []
+          description: Posts carrying any of these source tags are skipped.
+          example:
+          - comic
+        sources:
+          type: array
+          minItems: 1
+          maxItems: 1
+          items:
+            type: string
+            enum:
+            - danbooru
+          default:
+          - danbooru
+          example:
+          - danbooru
+        cache_dir:
+          type: string
+          default: ''
+          description: Image cache directory; empty uses <output_dir>/concept_supplement/cache. Safe to delete.
+          example: ''
+        max_cache_gb:
+          type: number
+          exclusiveMinimum: 0
+          default: 50.0
+          example: 50.0
+        api_interval:
+          type: number
+          minimum: 1.4
+          default: 2.0
+          description: Seconds between source API requests.
+          example: 2.0
+        dl_speed_kbps:
+          type: integer
+          minimum: 0
+          default: 500
+          description: Download bandwidth cap in KB/s; 0 is unlimited.
+          example: 500
+        max_pages_per_concept:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 10
+          description: Source result pages (200 posts each) read per concept.
+          example: 10
+        build_during_training:
+          type: boolean
+          default: true
+          description: Run the builder in the training process while training proceeds.
+          example: true
+    ConceptSupplementStatus:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        category:
+          type: string
+          nullable: true
+        target_count:
+          type: integer
+          nullable: true
+        entries:
+          type: integer
+          description: Journal entries (accepted posts).
+        cache_bytes:
+          type: integer
+        concepts:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              dataset_count:
+                type: integer
+              collected:
+                type: integer
+              state:
+                type: string
+                enum:
+                - reached
+                - exhausted
+                - partial
+                - cache_full
+                - unresolved
+                - rare
+              source_posts:
+                type: integer
+              target_count:
+                type: integer
+        concept_states:
+          type: object
+          additionalProperties:
+            type: integer
+        builder:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: Active builder heartbeat (owner, pid, current concept), or null.
+        updated_at:
+          type: string
+          nullable: true
+      example:
+        enabled: true
+        category: character
+        target_count: 300
+        entries: 1520
+        cache_bytes: 3912000000
+        concepts:
+          kurosaki mea:
+            dataset_count: 42
+            collected: 258
+            state: reached
+            source_posts: 384
+            target_count: 300
+        concept_states:
+          reached: 6
+          exhausted: 2
+        builder: null
+        updated_at: '2026-11-27T00:09:36Z'
     ConceptBatchOrderRequest:
       type: object
       additionalProperties: false
@@ -43024,6 +43334,8 @@ components:
             setting through the real runner and preserves its resume ordering identity.
         concept_batch_order:
           $ref: '#/components/schemas/ConceptBatchOrderRequest'
+        concept_supplement:
+          $ref: '#/components/schemas/ConceptSupplementRequest'
         controlnet_type:
           type: string
           default: standard

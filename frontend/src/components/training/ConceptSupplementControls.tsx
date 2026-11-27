@@ -1,0 +1,205 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import {
+  ConceptSupplementConfig, ConceptSupplementState, ConceptSupplementStatus, SupplementRating,
+  getConceptSupplementStatus, startConceptSupplementBuild, stopConceptSupplementBuild,
+} from "@/utils/api";
+
+const RATINGS: { value: SupplementRating; label: string }[] = [
+  { value: "g", label: "general" }, { value: "s", label: "sensitive" },
+  { value: "q", label: "questionable" }, { value: "e", label: "explicit" },
+];
+
+const STATE_LABELS: Record<ConceptSupplementState, string> = {
+  reached: "Reached", exhausted: "Source exhausted", partial: "Stopped mid-concept",
+  cache_full: "Cache cap", unresolved: "Tag lookup failed", rare: "Below min source posts",
+};
+
+const inputClass = "block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white";
+
+function ListInput({ label, value, onCommit }: { label: string; value: string[]; onCommit: (v: string[]) => void }) {
+  const [text, setText] = useState(value.join(", "));
+  const key = value.join("\u0000");
+  useEffect(() => setText(value.join(", ")), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <label>{label}
+      <input className={inputClass} value={text} onChange={e => setText(e.target.value)}
+        onBlur={() => onCommit(text.split(",").map(s => s.trim()).filter(Boolean))} />
+    </label>
+  );
+}
+
+function NumberInput({ label, value, min, step, onChange }: {
+  label: string; value: number; min: number; step?: number; onChange: (v: number) => void;
+}) {
+  return (
+    <label>{label}
+      <input type="number" min={min} step={step ?? 1} className={inputClass} value={value}
+        onChange={e => onChange(Number(e.target.value))} />
+    </label>
+  );
+}
+
+interface SettingsProps {
+  settings: Partial<ConceptSupplementConfig> | undefined;
+  defaults: ConceptSupplementConfig | undefined;
+  category: "character" | "artist";
+  runId?: number | null;
+  onChange: (next: ConceptSupplementConfig) => void;
+}
+
+/** Concept supplement settings, shown inside the concept batch order section. */
+export function ConceptSupplementSettings({ settings, defaults, category, runId, onChange }: SettingsProps) {
+  if (!defaults) return null;
+  const cfg: ConceptSupplementConfig = { ...defaults, ...settings };
+  const set = (patch: Partial<ConceptSupplementConfig>) => onChange({ ...cfg, ...patch });
+  return (
+    <div className="rounded border border-gray-700 p-3 space-y-2 text-xs">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={cfg.enabled} onChange={e => set({ enabled: e.target.checked })} />
+        Supplement {category} concepts from Danbooru
+      </label>
+      <p className="text-gray-400">
+        Concepts with fewer than the target number of dataset images are topped up with Danbooru posts, in order of
+        Danbooru post count. Posts are recorded in a journal in the run directory; downloaded files are a cache that
+        may be deleted and is re-downloaded (md5-checked) when needed. Entries join training at the next start of the run.
+        Captions use the Danbooru augmentation caption settings.
+      </p>
+      {cfg.enabled && (
+        <>
+          <div className="grid grid-cols-3 gap-3">
+            <NumberInput label="Target images per concept" value={cfg.target_count} min={1}
+              onChange={v => set({ target_count: v })} />
+            <NumberInput label="Min dataset images to select" value={cfg.min_dataset_count} min={0}
+              onChange={v => set({ min_dataset_count: v })} />
+            <NumberInput label="Min Danbooru posts to select" value={cfg.min_source_posts} min={0}
+              onChange={v => set({ min_source_posts: v })} />
+            <NumberInput label="Max concepts (0 = all)" value={cfg.max_concepts} min={0}
+              onChange={v => set({ max_concepts: v })} />
+            <NumberInput label="Pages per concept (200 posts each)" value={cfg.max_pages_per_concept} min={1}
+              onChange={v => set({ max_pages_per_concept: v })} />
+            <NumberInput label="Cache cap (GB)" value={cfg.max_cache_gb} min={0.1} step={0.1}
+              onChange={v => set({ max_cache_gb: v })} />
+            <NumberInput label="API interval (s, min 1.4)" value={cfg.api_interval} min={1.4} step={0.1}
+              onChange={v => set({ api_interval: v })} />
+            <NumberInput label="Download limit (KB/s, 0 = none)" value={cfg.dl_speed_kbps} min={0}
+              onChange={v => set({ dl_speed_kbps: v })} />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <span>Ratings</span>
+            {RATINGS.map(r => (
+              <label key={r.value} className="flex items-center gap-1">
+                <input type="checkbox" checked={cfg.ratings.includes(r.value)}
+                  onChange={e => {
+                    const next = e.target.checked ? [...cfg.ratings, r.value] : cfg.ratings.filter(x => x !== r.value);
+                    if (next.length) set({ ratings: RATINGS.map(x => x.value).filter(x => next.includes(x)) });
+                  }} />
+                {r.label}
+              </label>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <ListInput label="Always include (comma separated)" value={cfg.manual_concepts}
+              onCommit={v => set({ manual_concepts: v })} />
+            <ListInput label="Never include (comma separated)" value={cfg.exclude_concepts}
+              onCommit={v => set({ exclude_concepts: v })} />
+            <ListInput label="Skip posts with tags (comma separated)" value={cfg.exclude_tags}
+              onCommit={v => set({ exclude_tags: v })} />
+          </div>
+          <label>Cache directory (blank = run directory)
+            <input className={inputClass} value={cfg.cache_dir} onChange={e => set({ cache_dir: e.target.value })} />
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={cfg.build_during_training}
+              onChange={e => set({ build_during_training: e.target.checked })} />
+            Collect while training runs (network and disk only)
+          </label>
+          {runId != null && <ConceptSupplementStatusPanel runId={runId} active={false} />}
+        </>
+      )}
+    </div>
+  );
+}
+
+function formatBytes(n: number) {
+  return n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(2)} GB` : `${(n / 1024 ** 2).toFixed(1)} MB`;
+}
+
+/** Journal progress with build / stop controls. Renders nothing for runs without a supplement. */
+export function ConceptSupplementStatusPanel({ runId, active }: { runId: number; active: boolean }) {
+  const [status, setStatus] = useState<ConceptSupplementStatus | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [showConcepts, setShowConcepts] = useState(false);
+
+  const refresh = async () => {
+    try {
+      setStatus(await getConceptSupplementStatus(runId));
+    } catch {
+      /* keep the last status */
+    }
+  };
+  useEffect(() => {
+    refresh();
+    const timer = setInterval(refresh, active ? 10000 : 30000);
+    return () => clearInterval(timer);
+  }, [runId, active]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (!status || (!status.enabled && status.entries === 0)) return null;
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    try {
+      await action();
+      setMessage(done);
+      refresh();
+    } catch (error: unknown) {
+      const detail = (error as { response?: { data?: { detail?: string; error?: string } } }).response?.data;
+      setMessage(detail?.detail || detail?.error || "Request failed");
+    }
+  };
+  const builder = status.builder;
+  const rows = Object.entries(status.concepts)
+    .sort(([, a], [, b]) => (a.dataset_count + a.collected) - (b.dataset_count + b.collected));
+  return (
+    <div className="rounded border border-gray-700 p-2 space-y-2 text-xs">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="font-semibold">Concept supplement</span>
+        <span>{status.entries} posts · {formatBytes(status.cache_bytes)}</span>
+        {Object.entries(status.concept_states).map(([state, count]) => (
+          <span key={state} className="text-gray-300">{STATE_LABELS[state as ConceptSupplementState] ?? state}: {count}</span>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        {builder ? (
+          <span className="text-gray-300">
+            Collecting{builder.concept ? ` ${builder.concept}` : ""}
+            {builder.total ? ` (${(builder.index ?? 0) + 1}/${builder.total})` : ""}
+            {builder.cooldown ? " · paused by download-speed cooldown" : ""} · {builder.owner.split(":")[0]}
+          </span>
+        ) : <span className="text-gray-400">Not collecting</span>}
+        <button type="button" className="rounded bg-gray-700 px-2 py-1 disabled:opacity-50" disabled={!!builder || !status.enabled}
+          onClick={() => run(() => startConceptSupplementBuild(runId), "Collection started")}>Collect now</button>
+        <button type="button" className="rounded bg-gray-700 px-2 py-1 disabled:opacity-50" disabled={!builder}
+          onClick={() => run(() => stopConceptSupplementBuild(runId), "Stop requested")}>Stop</button>
+        <button type="button" className="rounded bg-gray-700 px-2 py-1" onClick={() => setShowConcepts(v => !v)}>
+          {showConcepts ? "Hide concepts" : `Concepts (${rows.length})`}
+        </button>
+        {message && <span className="text-gray-400">{message}</span>}
+      </div>
+      {showConcepts && (
+        <div className="max-h-64 overflow-auto">
+          <table className="w-full text-left">
+            <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Danbooru posts</th><th>State</th></tr></thead>
+            <tbody>
+              {rows.map(([name, row]) => (
+                <tr key={name}>
+                  <td>{name}</td><td>{row.dataset_count}</td><td>{row.collected}</td>
+                  <td>{row.source_posts ?? "-"}</td><td>{STATE_LABELS[row.state] ?? row.state}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

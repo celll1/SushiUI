@@ -1,0 +1,493 @@
+"""Per-run booru supplement for concepts with too few dataset images.
+
+The journal (<output_dir>/concept_supplement/journal.json) is the authoritative,
+append-only record of accepted posts. Image files live in a disposable cache and
+are re-downloaded and md5-verified when missing, so deleting the cache never
+changes what a resumed run trains on. Training registers the journal entries
+present at start as one extra dataset; entries added later enter on the next
+restart through the ordinary dataset-change resume policy.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import datetime, timezone
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import threading
+import time
+from typing import Any, Callable, Iterable
+
+from api.param_defaults import TRAINING_DEFAULTS
+
+FORMAT = "concept-supplement-v1"
+DATASET_ID = "concept_supplement"
+_ALLOWED_EXT = {"jpg", "jpeg", "png", "webp"}
+_RATINGS = {"g", "s", "q", "e"}
+_HEARTBEAT_STALE_SECONDS = 120
+_MD5_STEM = re.compile(r"^[0-9a-f]{32}$")
+_PIXIV_STEM = re.compile(r"^(\d+)_p\d+$")
+_DIGIT_STEM = re.compile(r"^\d+$")
+# Caption fields kept verbatim so captions follow the caption settings at training time.
+_POST_FIELDS = ("tag_string_general", "tag_string_character", "tag_string_copyright",
+                "tag_string_artist", "tag_string_meta", "rating", "score")
+
+
+def settings(train_config: dict) -> dict | None:
+    """Validated supplement settings, or None when disabled or without concept order."""
+    raw = train_config.get("concept_supplement")
+    concept = train_config.get("concept_batch_order") or {}
+    if not isinstance(raw, dict) or not raw.get("enabled") or not concept.get("enabled"):
+        return None
+    defaults = TRAINING_DEFAULTS["concept_supplement"]
+    unknown = set(raw) - set(defaults)
+    if unknown:
+        raise ValueError(f"Unknown concept_supplement fields: {sorted(unknown)}")
+    cfg = {**defaults, **raw}
+    for key, low in (("target_count", 1), ("min_dataset_count", 0), ("min_source_posts", 0),
+                     ("max_concepts", 0), ("max_pages_per_concept", 1), ("dl_speed_kbps", 0)):
+        if type(cfg[key]) is not int or cfg[key] < low:
+            raise ValueError(f"concept_supplement.{key} must be an integer >= {low}")
+    for key in ("max_cache_gb", "api_interval"):
+        value = cfg[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
+            raise ValueError(f"concept_supplement.{key} must be a positive number")
+    if not cfg["ratings"] or not set(cfg["ratings"]) <= _RATINGS:
+        raise ValueError("concept_supplement.ratings must be a nonempty subset of g/s/q/e")
+    if cfg["sources"] != ["danbooru"]:
+        raise ValueError("concept_supplement.sources currently supports only ['danbooru']")
+    for key in ("manual_concepts", "exclude_concepts", "exclude_tags"):
+        if not isinstance(cfg[key], list) or not all(isinstance(x, str) for x in cfg[key]):
+            raise ValueError(f"concept_supplement.{key} must be a list of strings")
+    if not isinstance(cfg["cache_dir"], str) or type(cfg["build_during_training"]) is not bool:
+        raise ValueError("concept_supplement cache_dir/build_during_training have invalid types")
+    category = concept.get("category", TRAINING_DEFAULTS["concept_batch_order"]["category"])
+    return {**cfg, "category": category,
+            "concept_include": list(concept.get("include") or []),
+            "concept_exclude": list(concept.get("exclude") or [])}
+
+
+def store_dir(output_dir) -> Path:
+    return Path(output_dir) / "concept_supplement"
+
+
+def cache_dir(output_dir, cfg) -> Path:
+    return Path(cfg["cache_dir"]) if cfg["cache_dir"] else store_dir(output_dir) / "cache"
+
+
+def _name(value: str) -> str:
+    from .concept_matching import normalize_name
+    return normalize_name(value)
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+def load_journal(output_dir) -> dict:
+    path = store_dir(output_dir) / "journal.json"
+    if not path.exists():
+        return {"format": FORMAT, "entries": [], "concepts": {}}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("format") != FORMAT or not isinstance(data.get("entries"), list):
+        raise ValueError(f"Unsupported concept supplement journal: {path}")
+    return data
+
+
+def save_journal(output_dir, journal: dict) -> None:
+    root = store_dir(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    tmp = root / "journal.json.tmp"
+    tmp.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.replace(tmp, root / "journal.json")
+
+
+# ---------------------------------------------------------------------------
+# Dataset side: concept counts and duplicate keys
+# ---------------------------------------------------------------------------
+
+def dataset_concept_counts(db, dataset_ids: Iterable[int], category: str) -> tuple[Counter, set]:
+    """Items per concept of ``category`` from tag_data, plus duplicate keys of the dataset files.
+
+    Mirrors the concept planner's tag path: tag_data categories when present,
+    otherwise the shared tag-group resolver over a tags-format caption. An item
+    counts once per concept; natural-language caption matching is not counted.
+    """
+    from database.models import DatasetCaption, DatasetItem
+    from core.training.tag_group_utils import get_tag_group_manager
+    resolver = get_tag_group_manager()
+    counts: Counter = Counter()
+    keys: set = set()
+    ids = list(dataset_ids)
+    rows = (db.query(DatasetItem.id, DatasetItem.image_path, DatasetCaption.content, DatasetCaption.tag_data,
+                     DatasetCaption.is_tags_format)
+            .outerjoin(DatasetCaption, DatasetCaption.item_id == DatasetItem.id)
+            .filter(DatasetItem.dataset_id.in_(ids)).order_by(DatasetItem.id).yield_per(2048))
+    current, names = None, set()
+    for item_id, image_path, content, tag_data, is_tags in rows:
+        if item_id != current:
+            counts.update(names)
+            current, names = item_id, set()
+            keys.update(file_keys(image_path))
+        data = None
+        if tag_data:
+            try:
+                data = json.loads(tag_data) if isinstance(tag_data, str) else tag_data
+            except ValueError:
+                data = None
+        if isinstance(data, list):
+            names.update(_name(t["tag"]) for t in data if isinstance(t, dict) and t.get("tag")
+                         and str(t.get("category", "")).casefold() == category)
+        elif is_tags and content:
+            names.update(_name(t) for t in (x.strip() for x in content.split(","))
+                         if t and str(resolver.get_tag_group(t) or "").casefold() == category)
+    counts.update(names)
+    return counts, keys
+
+
+def file_keys(path: str) -> set:
+    stem = Path(str(path)).stem.lower()
+    if _MD5_STEM.match(stem):
+        return {("md5", stem)}
+    match = _PIXIV_STEM.match(stem)
+    if match:
+        return {("pixiv", int(match.group(1)))}
+    if _DIGIT_STEM.match(stem):
+        return {("post", int(stem)), ("pixiv", int(stem))}
+    return set()
+
+
+def post_keys(post: dict) -> set:
+    keys = {("post", int(post["id"]))}
+    if post.get("md5"):
+        keys.add(("md5", str(post["md5"]).lower()))
+    if post.get("pixiv_id"):
+        keys.add(("pixiv", int(post["pixiv_id"])))
+    return keys
+
+
+def select_targets(counts: Counter, popularity: dict, cfg: dict) -> list[tuple[str, int]]:
+    """(concept, dataset count) below target, most source posts first.
+
+    ``popularity`` maps normalized source tag names to post counts and holds only
+    tags at or above min_source_posts, so it doubles as that filter. Source post
+    count stands in for how well the base model knows a concept; manual concepts
+    are kept regardless and ranked first.
+    """
+    include = {_name(x) for x in cfg["concept_include"]}
+    exclude = {_name(x) for x in (*cfg["concept_exclude"], *cfg["exclude_concepts"])}
+    manual = {_name(x) for x in cfg["manual_concepts"]} - {""}
+    names = {n for n, c in counts.items()
+             if cfg["min_dataset_count"] <= c < cfg["target_count"] and n in popularity}
+    names |= {n for n in manual if counts[n] < cfg["target_count"]}
+    if include:
+        names &= include | manual
+    names -= exclude
+    names.discard("")
+    ranked = sorted(names, key=lambda n: (n not in manual, -popularity.get(n, 0), n))
+    if cfg["max_concepts"]:
+        ranked = ranked[:cfg["max_concepts"]]
+    return [(n, counts[n]) for n in ranked]
+
+
+# ---------------------------------------------------------------------------
+# Source
+# ---------------------------------------------------------------------------
+
+class DanbooruSource:
+    name = "danbooru"
+
+    def __init__(self, cfg: dict):
+        from core.tagger.danbooru_client import DanbooruClient
+        self.client = DanbooruClient(api_interval=float(cfg["api_interval"]), dl_speed_kbps=int(cfg["dl_speed_kbps"]))
+
+    @staticmethod
+    def query(concept: str) -> str:
+        return concept.replace(" ", "_")
+
+    def popularity(self, category: str, min_posts: int, stop: threading.Event) -> dict | None:
+        """Normalized tag name -> post count for tags of ``category`` with at least min_posts posts.
+
+        None when a page failed before the listing ended (an error is not an empty page).
+        """
+        code = {"character": 4, "artist": 1}[category]
+        result, page = {}, 1
+        while not stop.is_set():
+            rows = self.client.fetch_tags("2000-01-01", max(1, min_posts), code, page=page)
+            if not rows:
+                return None
+            result.update((_name(r["name"]), int(r.get("post_count") or 0)) for r in rows)
+            if len(rows) < 200:
+                return result
+            page += 1
+        return None
+
+    def post_count(self, concept: str) -> int | None:
+        """None when the tag is unknown or the request failed (the client cannot tell them apart)."""
+        tag = self.query(concept)
+        for row in self.client.fetch_tags_by_name(tag, limit=5):
+            if row.get("name") == tag:
+                return int(row.get("post_count") or 0)
+        return None
+
+    def posts(self, concept: str, page: int) -> list[dict]:
+        return self.client.fetch_posts(self.query(concept), page=page)
+
+    def download(self, entry: dict) -> bytes | None:
+        post = {"id": entry["id"], "file_url": entry["file_url"], "file_ext": entry["ext"]}
+        got = self.client.download_inmemory(post)
+        if not got:
+            return None
+        data = got[0]
+        return data if hashlib.md5(data).hexdigest() == entry["md5"] else None
+
+
+def make_source(cfg: dict):
+    return DanbooruSource(cfg)
+
+
+# ---------------------------------------------------------------------------
+# Builder
+# ---------------------------------------------------------------------------
+
+class _Lock:
+    """Single builder per run directory, with a heartbeat so a dead holder expires."""
+
+    def __init__(self, output_dir, owner: str):
+        self.path = store_dir(output_dir) / "builder.lock"
+        self.owner = owner
+
+    def acquire(self) -> bool:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        holder = read_lock(self.path.parent.parent)
+        if holder and holder.get("owner") != self.owner:
+            return False
+        self.beat()
+        return True
+
+    def beat(self, **extra) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"owner": self.owner, "pid": os.getpid(), "heartbeat": time.time(), **extra}),
+                       encoding="utf-8")
+        os.replace(tmp, self.path)
+
+    def release(self) -> None:
+        holder = read_lock(self.path.parent.parent)
+        if holder and holder.get("owner") == self.owner:
+            self.path.unlink(missing_ok=True)
+
+
+def read_lock(output_dir) -> dict | None:
+    path = store_dir(output_dir) / "builder.lock"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if time.time() - float(data.get("heartbeat", 0)) < _HEARTBEAT_STALE_SECONDS else None
+
+
+def request_stop(output_dir) -> None:
+    root = store_dir(output_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "stop").write_text(_now(), encoding="utf-8")
+
+
+def _cache_bytes(entries: list[dict]) -> int:
+    return sum(int(e.get("bytes", 0)) for e in entries)
+
+
+def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: str,
+          stop: threading.Event | None = None, log: Callable[[str], None] = print) -> dict:
+    """Append posts for every target concept until reached, exhausted, or the cache cap.
+
+    Resumable: posts already in the journal are skipped and concept progress is
+    recomputed from the journal, so an interrupted build continues where it left off.
+    """
+    from core.tagger.download_speed_monitor import get_speed_monitor
+    lock = _Lock(output_dir, owner)
+    if not lock.acquire():
+        raise RuntimeError("Another concept supplement builder holds this run")
+    stop_file = store_dir(output_dir) / "stop"
+    stop_file.unlink(missing_ok=True)
+    stop = stop or threading.Event()
+    monitor = get_speed_monitor()
+    source = make_source(cfg)
+    files = cache_dir(output_dir, cfg)
+    files.mkdir(parents=True, exist_ok=True)
+    journal = load_journal(output_dir)
+    journal.update(category=cfg["category"], target_count=cfg["target_count"], source=source.name)
+    pop = journal.get("popularity") or {}
+    if pop.get("min_posts") != cfg["min_source_posts"] or pop.get("category") != cfg["category"]:
+        log(f"[ConceptSupplement] Listing {cfg['category']} tags with >= {cfg['min_source_posts']} source posts")
+        listing = source.popularity(cfg["category"], cfg["min_source_posts"], stop)
+        if listing is None:
+            lock.release()
+            raise RuntimeError("Source tag listing failed or was stopped; nothing was selected")
+        pop = {"category": cfg["category"], "min_posts": cfg["min_source_posts"], "tags": listing, "fetched_at": _now()}
+        journal["popularity"] = pop
+        save_journal(output_dir, journal)
+    popularity = pop["tags"]
+    known = {e["id"] for e in journal["entries"]}
+    taken = set(dataset_keys)
+    for e in journal["entries"]:
+        taken |= post_keys(e)
+    total_bytes = _cache_bytes(journal["entries"])
+    collected = Counter(c for e in journal["entries"] for c in e["concepts"])
+    targets = select_targets(counts, popularity, cfg)
+    log(f"[ConceptSupplement] {len(targets)} concept(s) below {cfg['target_count']} images selected")
+    target_names = {n for n, _ in targets}
+    manual = {_name(x) for x in cfg["manual_concepts"]}
+    cap = int(cfg["max_cache_gb"] * 1024 ** 3)
+    excluded_tags = {t.replace(" ", "_") for t in cfg["exclude_tags"]}
+
+    def halted() -> bool:
+        if stop_file.exists():
+            stop.set()
+        return stop.is_set()
+
+    def summary(name, state, **extra):
+        row = journal["concepts"].setdefault(name, {})
+        row.update(dataset_count=counts[name], collected=collected[name], state=state, **extra)
+
+    try:
+        for index, (concept, have) in enumerate(targets):
+            if halted():
+                break
+            row = journal["concepts"].get(concept, {})
+            if row.get("state") in ("reached", "exhausted") and row.get("target_count") == cfg["target_count"]:
+                continue
+            need = cfg["target_count"] - have - collected[concept]
+            if need <= 0:
+                summary(concept, "reached", target_count=cfg["target_count"])
+                continue
+            lock.beat(concept=concept, index=index, total=len(targets))
+            posts_total = popularity.get(concept, row.get("source_posts"))
+            if posts_total is None:
+                posts_total = source.post_count(concept)
+            if posts_total is None:
+                summary(concept, "unresolved", target_count=cfg["target_count"])
+                save_journal(output_dir, journal)
+                continue
+            if posts_total < cfg["min_source_posts"] and concept not in manual:
+                summary(concept, "rare", source_posts=posts_total, target_count=cfg["target_count"])
+                save_journal(output_dir, journal)
+                continue
+            pages = min(cfg["max_pages_per_concept"], max(1, math.ceil(posts_total / 200)))
+            state = "exhausted"
+            for page in range(1, pages + 1):
+                if halted():
+                    state = "partial"
+                    break
+                posts = source.posts(concept, page)
+                if not posts:
+                    break
+                for post in posts:
+                    while monitor.is_in_cooldown() and not halted():
+                        stop.wait(5.0)
+                        lock.beat(concept=concept, index=index, total=len(targets), cooldown=True)
+                    if halted():
+                        state = "partial"
+                        break
+                    if collected[concept] + have >= cfg["target_count"]:
+                        state = "reached"
+                        break
+                    if total_bytes >= cap:
+                        state = "cache_full"
+                        break
+                    ext = (post.get("file_ext") or "").lower()
+                    tags = set((post.get("tag_string") or "").split())
+                    if (post.get("id") in known or ext not in _ALLOWED_EXT or post.get("rating") not in cfg["ratings"]
+                            or not post.get("file_url") or not post.get("md5") or tags & excluded_tags
+                            or post_keys(post) & taken or not post.get("image_width")):
+                        continue
+                    entry = {"id": int(post["id"]), "md5": str(post["md5"]).lower(), "ext": ext,
+                             "file_url": post["file_url"], "width": int(post["image_width"]),
+                             "height": int(post["image_height"]), "rating": post.get("rating"),
+                             "pixiv_id": int(post["pixiv_id"]) if post.get("pixiv_id") else None}
+                    data = source.download(entry)
+                    if data is None:
+                        continue
+                    (files / f"{entry['id']}.{ext}").write_bytes(data)
+                    characters = {_name(t) for t in (post.get(f"tag_string_{cfg['category']}") or "").split()}
+                    entry.update(bytes=len(data), post={k: post.get(k) for k in _POST_FIELDS}, added_at=_now(),
+                                 concepts=sorted(characters & target_names | {concept}))
+                    journal["entries"].append(entry)
+                    known.add(entry["id"])
+                    taken |= post_keys(entry)
+                    total_bytes += len(data)
+                    collected.update(entry["concepts"])
+                    lock.beat(concept=concept, index=index, total=len(targets))
+                    if len(journal["entries"]) % 20 == 0:
+                        save_journal(output_dir, journal)
+                if state in ("reached", "partial", "cache_full"):
+                    break
+            if collected[concept] + have >= cfg["target_count"]:
+                state = "reached"
+            summary(concept, state, source_posts=posts_total, target_count=cfg["target_count"])
+            save_journal(output_dir, journal)
+            log(f"[ConceptSupplement] {concept}: dataset {have} + supplement {collected[concept]} "
+                f"({state}, {posts_total} source posts)")
+            if state == "cache_full":
+                log("[ConceptSupplement] Cache size cap reached; stopping the build")
+                break
+    finally:
+        journal["updated_at"] = _now()
+        save_journal(output_dir, journal)
+        lock.release()
+    return journal
+
+
+# ---------------------------------------------------------------------------
+# Training side
+# ---------------------------------------------------------------------------
+
+def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callable[[str], None] = print,
+                       check_stop: Callable[[], None] | None = None) -> list[dict]:
+    """Raw dataset items for the journal entries present now; restores missing cache files.
+
+    tag_data is built here from the stored post fields with the current
+    danbooru_aug_* caption settings.
+    """
+    from core.training.danbooru_image_augment import caption_tag_options, post_tag_data
+    caption = caption_tag_options(train_config)
+    journal = load_journal(output_dir)
+    files = cache_dir(output_dir, cfg)
+    files.mkdir(parents=True, exist_ok=True)
+    source = None
+    items, dropped, restored = [], 0, 0
+    for entry in journal["entries"]:
+        if check_stop is not None:
+            check_stop()
+        path = files / f"{entry['id']}.{entry['ext']}"
+        if not path.exists() or path.stat().st_size != entry["bytes"]:
+            source = source or make_source(cfg)
+            data = source.download(entry)
+            if data is None:
+                dropped += 1
+                continue
+            path.write_bytes(data)
+            restored += 1
+        tag_data, flat = post_tag_data(entry["post"], **caption)
+        items.append({"image_path": str(path),
+                      "raw_caption": ", ".join(flat),
+                      "tag_data": json.dumps(tag_data, ensure_ascii=False),
+                      "is_tags_format": True, "width": entry["width"], "height": entry["height"],
+                      "related_images": None})
+    if restored or dropped:
+        log(f"[ConceptSupplement] Cache restored {restored} file(s); {dropped} entry(ies) unavailable and skipped")
+    return items
+
+
+def status(output_dir, train_config: dict | None) -> dict:
+    journal = load_journal(output_dir)
+    cfg = settings(train_config or {}) if train_config else None
+    concepts = journal.get("concepts", {})
+    states = Counter(row.get("state") for row in concepts.values())
+    return {"enabled": cfg is not None, "category": journal.get("category"),
+            "target_count": journal.get("target_count"),
+            "entries": len(journal["entries"]), "cache_bytes": _cache_bytes(journal["entries"]),
+            "concepts": concepts, "concept_states": dict(states),
+            "builder": read_lock(output_dir), "updated_at": journal.get("updated_at")}

@@ -3496,6 +3496,58 @@ def main():
             if data["config"] is not None
         ]
 
+        from core.training import concept_supplement
+        _supplement_cfg = None if skip_captions else concept_supplement.settings(train_config)
+        if _supplement_cfg is not None:
+            from core.training.danbooru_image_augment import caption_processing_config
+            _supplement_raw = concept_supplement.training_raw_items(
+                training_output_dir, _supplement_cfg, train_config, check_stop=lambda: _check_init_stop(run.output_dir))
+
+            class SupplementDataset(TrainRunnerDataset):
+                """Journal entries as one dataset; captions reprocessed per epoch like a cached dataset."""
+
+                def __init__(self, raw_items, caption_config):
+                    self._raw_items = raw_items
+                    self._caption_config = caption_config
+                    super().__init__(concept_supplement.DATASET_ID, self._process(start_epoch),
+                                     {"dataset_id": None}, output_dir=training_output_dir,
+                                     initial_epoch=start_epoch, dataset_name="Concept supplement")
+
+                def _process(self, epoch_num):
+                    items = _process_cached_items(self._raw_items, epoch_num, self._caption_config)
+                    for item in items:
+                        item["dataset_unique_id"] = concept_supplement.DATASET_ID
+                    return items
+
+                def reload_for_epoch(self, epoch_num, run_id):
+                    if not self._has_been_reloaded and epoch_num == self._initial_load_epoch:
+                        self._has_been_reloaded = True
+                        return None
+                    self._has_been_reloaded = True
+                    return self._process(epoch_num)
+
+            if _supplement_raw:
+                training_datasets.append(SupplementDataset(_supplement_raw, caption_processing_config(train_config)))
+            print(f"[TrainRunner] Concept supplement: {len(_supplement_raw)} journal item(s) registered")
+            if _supplement_cfg["build_during_training"]:
+                import threading
+
+                def _build_supplement():
+                    session_gen = get_datasets_db()
+                    session = next(session_gen)
+                    try:
+                        counts, keys = concept_supplement.dataset_concept_counts(
+                            session, [c["dataset_id"] for c in dataset_configs], _supplement_cfg["category"])
+                        session.close()
+                        concept_supplement.build(training_output_dir, _supplement_cfg, counts, keys,
+                                                 owner=f"training:{os.getpid()}")
+                    except Exception as exc:  # noqa: BLE001 - the build must never stop training
+                        print(f"[ConceptSupplement] Builder stopped: {exc}")
+                    finally:
+                        session.close()
+
+                threading.Thread(target=_build_supplement, name="concept-supplement", daemon=True).start()
+
         print(f"[TrainRunner] Created {len(training_datasets)} dataset wrapper(s) (initial_epoch={start_epoch})")
         for ds in training_datasets:
             print(f"  Dataset {ds.unique_id}: {len(ds.items)} items")

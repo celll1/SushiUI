@@ -2707,6 +2707,31 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         # are offered only to items whose source fills them without enlargement.
         "exposure_resolution_extra_resolutions": [],
     },
+    # Tops up concepts of concept_batch_order.category that have fewer than
+    # target_count dataset images with booru posts. A builder appends posts to
+    # an append-only journal in the run directory; image files are a disposable
+    # cache re-fetched (md5-verified) when missing. Training registers the
+    # journal as one extra dataset at start, so later additions enter on the
+    # next restart through the dataset-change resume policy. Captions follow
+    # the danbooru_aug_* caption keys.
+    "concept_supplement": {
+        "enabled": False,
+        "target_count": 300,
+        "min_dataset_count": 1,
+        "min_source_posts": 100,
+        "manual_concepts": [],
+        "exclude_concepts": [],
+        "max_concepts": 0,
+        "ratings": ["g", "s"],
+        "exclude_tags": [],
+        "sources": ["danbooru"],
+        "cache_dir": "",
+        "max_cache_gb": 50.0,
+        "api_interval": 2.0,
+        "dl_speed_kbps": 500,
+        "max_pages_per_concept": 10,
+        "build_during_training": True,
+    },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.
     # On ordinary steps it runs before the independent global-norm clip.

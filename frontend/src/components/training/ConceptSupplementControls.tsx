@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  ConceptCategory, ConceptSupplementConfig, ConceptSupplementState, ConceptSupplementStatus, SUPPLEMENT_CATEGORIES,
+  ConceptCategory, ConceptSupplementConfig, ConceptSupplementOrder, ConceptSupplementState, ConceptSupplementStatus,
+  SUPPLEMENT_CATEGORIES,
   SupplementRating,
   getConceptSupplementStatus, startConceptSupplementBuild, stopConceptSupplementBuild,
 } from "@/utils/api";
@@ -13,7 +14,7 @@ const RATINGS: { value: SupplementRating; label: string }[] = [
 ];
 
 const STATE_LABELS: Record<ConceptSupplementState, string> = {
-  reached: "Reached", exhausted: "Source exhausted", partial: "Stopped mid-concept",
+  collecting: "Collecting", reached: "Reached", exhausted: "Source exhausted", partial: "Stopped mid-concept",
   cache_full: "Cache cap", unresolved: "Tag lookup failed", rare: "Below min source posts",
 };
 
@@ -152,10 +153,13 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
   const [status, setStatus] = useState<ConceptSupplementStatus | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [showConcepts, setShowConcepts] = useState(false);
+  const [order, setOrder] = useState<ConceptSupplementOrder>("latest");
+  const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(50);
 
   const refresh = async () => {
     try {
-      setStatus(await getConceptSupplementStatus(runId));
+      setStatus(await getConceptSupplementStatus(runId, { order, limit, q: search.trim() }));
     } catch {
       /* keep the last status */
     }
@@ -164,7 +168,7 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
     refresh();
     const timer = setInterval(refresh, active ? 10000 : 30000);
     return () => clearInterval(timer);
-  }, [runId, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [runId, active, order, limit, search]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!status || (!status.enabled && status.entries === 0)) return null;
   const run = async (action: () => Promise<unknown>, done: string) => {
@@ -178,8 +182,7 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
     }
   };
   const builder = status.builder;
-  const rows = Object.entries(status.concepts)
-    .sort(([, a], [, b]) => (a.dataset_count + a.collected) - (b.dataset_count + b.collected));
+  const rows = status.rows ?? [];
   return (
     <div className="rounded border border-gray-700 p-2 space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-3">
@@ -202,23 +205,43 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
         <button type="button" className="rounded bg-gray-700 px-2 py-1 disabled:opacity-50" disabled={!builder}
           onClick={() => run(() => stopConceptSupplementBuild(runId), "Stop requested")}>Stop</button>
         <button type="button" className="rounded bg-gray-700 px-2 py-1" onClick={() => setShowConcepts(v => !v)}>
-          {showConcepts ? "Hide concepts" : `Concepts (${rows.length})`}
+          {showConcepts ? "Hide concepts" : `Concepts (${status.total_concepts ?? rows.length})`}
         </button>
         {message && <span className="text-gray-400">{message}</span>}
       </div>
       {showConcepts && (
-        <div className="max-h-64 overflow-auto">
-          <table className="w-full text-left">
-            <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Danbooru posts</th><th>State</th></tr></thead>
-            <tbody>
-              {rows.map(([name, row]) => (
-                <tr key={name}>
-                  <td>{name}</td><td>{row.dataset_count}</td><td>{row.collected}</td>
-                  <td>{row.source_posts ?? "-"}</td><td>{STATE_LABELS[row.state] ?? row.state}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <select className="bg-gray-800 rounded p-1" value={order} aria-label="Concept supplement order"
+              onChange={e => setOrder(e.target.value as ConceptSupplementOrder)}>
+              <option value="latest">Latest first</option>
+              <option value="remaining">Largest shortfall</option>
+              <option value="collected">Most added</option>
+            </select>
+            <input type="search" value={search} maxLength={256} placeholder="Search concepts…"
+              aria-label="Search concept supplement" className="bg-gray-800 rounded p-1"
+              onChange={e => setSearch(e.target.value)} />
+            <select className="bg-gray-800 rounded p-1" value={limit} aria-label="Concept supplement rows"
+              onChange={e => setLimit(Number(e.target.value))}>
+              {[25, 50, 100, 200].map(n => <option key={n} value={n}>{n} rows</option>)}
+            </select>
+            <span className="text-gray-400">
+              {rows.length.toLocaleString()} of {(status.matched_concepts ?? rows.length).toLocaleString()} shown
+            </span>
+          </div>
+          <div className="max-h-64 overflow-auto">
+            <table className="w-full text-left">
+              <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Danbooru posts</th><th>State</th></tr></thead>
+              <tbody>
+                {rows.map(row => (
+                  <tr key={row.name}>
+                    <td>{row.name}</td><td>{row.dataset_count ?? "-"}</td><td>{row.collected}</td>
+                    <td>{row.source_posts ?? "-"}</td><td>{STATE_LABELS[row.state] ?? row.state}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>

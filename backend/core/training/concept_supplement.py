@@ -96,11 +96,23 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _replace(tmp: Path, path: Path) -> None:
+    # Windows refuses the replace while a reader (the status endpoint) has the target open.
+    for attempt in range(10):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if attempt == 9:
+                raise
+            time.sleep(0.1 * (attempt + 1))
+
+
 def _atomic_json(path: Path, value) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    os.replace(tmp, path)
+    _replace(tmp, path)
 
 
 def _read_entries(path: Path) -> list[dict]:
@@ -326,7 +338,7 @@ class _Lock:
         tmp = self.path.with_suffix(".tmp")
         tmp.write_text(json.dumps({"owner": self.owner, "pid": os.getpid(), "heartbeat": time.time(), **extra}),
                        encoding="utf-8")
-        os.replace(tmp, self.path)
+        _replace(tmp, self.path)
 
     def release(self) -> None:
         holder = read_lock(self.path.parent.parent)
@@ -408,7 +420,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
 
     def summary(name, state, **extra):
         row = journal["concepts"].setdefault(name, {})
-        row.update(dataset_count=counts[name], collected=collected[name], state=state, **extra)
+        row.update(dataset_count=counts[name], collected=collected[name], state=state, updated_at=_now(), **extra)
 
     try:
         for index, (concept, have) in enumerate(targets):
@@ -421,7 +433,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
             if need <= 0:
                 summary(concept, "reached", target_count=cfg["target_count"])
                 continue
-            lock.beat(concept=concept, index=index, total=len(targets))
+            lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have)
             posts_total = popularity.get(concept, row.get("source_posts"))
             if posts_total is None:
                 posts_total = source.post_count(concept)
@@ -445,7 +457,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
                 for post in posts:
                     while monitor.is_in_cooldown() and not halted():
                         stop.wait(5.0)
-                        lock.beat(concept=concept, index=index, total=len(targets), cooldown=True)
+                        lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have, cooldown=True)
                     if halted():
                         state = "partial"
                         break
@@ -478,7 +490,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
                     taken |= post_keys(entry)
                     total_bytes += len(data)
                     collected.update(entry["concepts"])
-                    lock.beat(concept=concept, index=index, total=len(targets))
+                    lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have)
                 if state in ("reached", "partial", "cache_full"):
                     break
             if collected[concept] + have >= cfg["target_count"]:
@@ -538,13 +550,50 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     return items
 
 
-def status(output_dir, train_config: dict | None) -> dict:
+STATUS_ORDERS = ("latest", "remaining", "collected")
+
+
+def status(output_dir, train_config: dict | None, *, order: str = "latest", limit: int = 50, q: str = "") -> dict:
+    """Journal summary with one page of concept rows.
+
+    Collected counts come from the entry log, so the concept being collected shows
+    its progress before its summary row is written. ``latest`` puts that concept
+    first, then the most recently finished; ``remaining`` the largest shortfall;
+    ``collected`` the most supplement posts.
+    """
+    if order not in STATUS_ORDERS:
+        raise ValueError(f"order must be one of {', '.join(STATUS_ORDERS)}")
     journal = load_journal(output_dir)
     cfg = settings(train_config or {}) if train_config else None
-    concepts = journal.get("concepts", {})
-    states = Counter(row.get("state") for row in concepts.values())
-    return {"enabled": cfg is not None, "category": journal.get("category"),
-            "target_count": journal.get("target_count"),
+    target = journal.get("target_count") or (cfg or {}).get("target_count")
+    collected = Counter(c for e in journal["entries"] for c in e["concepts"])
+    rows = {name: {**row, "name": name, "collected": collected[name]}
+            for name, row in journal.get("concepts", {}).items()}
+    builder = read_lock(output_dir)
+    current = (builder or {}).get("concept")
+    if current:
+        row = rows.setdefault(current, {"name": current, "state": "collecting", "updated_at": None,
+                                        "dataset_count": builder.get("dataset_count"), "collected": collected[current]})
+        row["state"] = "collecting"
+    states = Counter(row.get("state") for row in rows.values())
+    needle = _name(q) if q else ""
+    matched = [row for name, row in rows.items() if not needle or needle in name]
+
+    def remaining(row):
+        return (target or 0) - (row.get("dataset_count") or 0) - row["collected"]
+
+    if order == "latest":
+        latest = sorted((r for r in matched if r["state"] != "collecting" and r.get("updated_at")),
+                        key=lambda r: r["updated_at"], reverse=True)
+        matched = ([r for r in matched if r["state"] == "collecting"] + latest
+                   + sorted((r for r in matched if r["state"] != "collecting" and not r.get("updated_at")),
+                            key=lambda r: r["name"]))
+    elif order == "remaining":
+        matched.sort(key=lambda r: (-remaining(r), r["name"]))
+    else:
+        matched.sort(key=lambda r: (-r["collected"], r["name"]))
+    return {"enabled": cfg is not None, "category": journal.get("category"), "target_count": target,
             "entries": len(journal["entries"]), "cache_bytes": _cache_bytes(journal["entries"]),
-            "concepts": concepts, "concept_states": dict(states),
-            "builder": read_lock(output_dir), "updated_at": journal.get("updated_at")}
+            "total_concepts": len(rows), "matched_concepts": len(matched), "order": order, "query": q.strip(),
+            "rows": matched[:limit], "concept_states": dict(states),
+            "builder": builder, "updated_at": journal.get("updated_at")}

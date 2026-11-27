@@ -9614,16 +9614,48 @@ paths:
         Per-concept progress of the run's concept supplement (dataset count, collected
         posts, state), journal size, cache bytes and the active builder, if any.
 
-        Concept states: `reached` (dataset plus supplement reached target_count),
-        `exhausted` (source pages ran out before the target), `partial` (stopped
-        mid-concept), `cache_full` (max_cache_gb reached), `unresolved` (source tag
-        lookup failed or the tag is unknown), `rare` (fewer than min_source_posts).
+        Concept states: `collecting` (the concept the builder is on), `reached`
+        (dataset plus supplement reached target_count), `exhausted` (source pages ran
+        out before the target), `partial` (stopped mid-concept), `cache_full`
+        (max_cache_gb reached), `unresolved` (source tag lookup failed or the tag is
+        unknown), `rare` (fewer than min_source_posts).
+
+        Rows are one page: `latest` lists the collecting concept first, then the most
+        recently finished; `remaining` the largest shortfall to target_count;
+        `collected` the most supplement posts. Collected counts come from the entry
+        log, so the collecting concept shows its progress.
       parameters:
       - name: run_id
         in: path
         required: true
         schema:
           type: integer
+      - name: order
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - latest
+          - remaining
+          - collected
+          default: latest
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 50
+      - name: q
+        in: query
+        required: false
+        description: Substring of the normalized concept name.
+        schema:
+          type: string
+          maxLength: 256
+          default: ''
       responses:
         '200':
           description: Supplement status
@@ -37964,18 +37996,34 @@ components:
           description: Journal entries (accepted posts).
         cache_bytes:
           type: integer
-        concepts:
-          type: object
-          additionalProperties:
+        total_concepts:
+          type: integer
+        matched_concepts:
+          type: integer
+        order:
+          type: string
+          enum:
+          - latest
+          - remaining
+          - collected
+        query:
+          type: string
+        rows:
+          type: array
+          items:
             type: object
             properties:
+              name:
+                type: string
               dataset_count:
                 type: integer
+                nullable: true
               collected:
                 type: integer
               state:
                 type: string
                 enum:
+                - collecting
                 - reached
                 - exhausted
                 - partial
@@ -37986,6 +38034,9 @@ components:
                 type: integer
               target_count:
                 type: integer
+              updated_at:
+                type: string
+                nullable: true
         concept_states:
           type: object
           additionalProperties:
@@ -38004,13 +38055,18 @@ components:
         target_count: 300
         entries: 1520
         cache_bytes: 3912000000
-        concepts:
-          kurosaki mea:
-            dataset_count: 42
-            collected: 258
-            state: reached
-            source_posts: 384
-            target_count: 300
+        total_concepts: 8
+        matched_concepts: 8
+        order: latest
+        query: ''
+        rows:
+        - name: kurosaki mea
+          dataset_count: 42
+          collected: 258
+          state: reached
+          source_posts: 384
+          target_count: 300
+          updated_at: '2026-11-27T00:09:36Z'
         concept_states:
           reached: 6
           exhausted: 2

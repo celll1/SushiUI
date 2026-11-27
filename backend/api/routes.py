@@ -17690,11 +17690,17 @@ _SUPPLEMENT_BUILDERS: Dict[int, Any] = {}
 
 
 @router.get("/training/runs/{run_id}/concept-supplement")
-async def get_concept_supplement(run_id: int, db: Session = Depends(get_training_db)):
-    """Journal summary, per-concept progress and builder state of a run's concept supplement."""
+def get_concept_supplement(
+    run_id: int,
+    order: Literal["latest", "remaining", "collected"] = "latest",
+    limit: int = Query(50, ge=1, le=200),
+    q: str = Query("", max_length=256),
+    db: Session = Depends(get_training_db),
+):
+    """Journal summary, one page of per-concept progress and the builder state of a run's concept supplement."""
     from core.training import concept_supplement
     run, train = _supplement_run(run_id, db)
-    return concept_supplement.status(run.output_dir, train)
+    return concept_supplement.status(run.output_dir, train, order=order, limit=limit, q=q)
 
 
 @router.post("/training/runs/{run_id}/concept-supplement/build")

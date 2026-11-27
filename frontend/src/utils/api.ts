@@ -8032,7 +8032,8 @@ export interface ConceptSupplementConfig {
   build_during_training: boolean;
 }
 
-export type ConceptSupplementState = "reached" | "exhausted" | "partial" | "cache_full" | "unresolved" | "rare";
+export type ConceptSupplementState = "collecting" | "reached" | "exhausted" | "partial" | "cache_full" | "unresolved" | "rare";
+export type ConceptSupplementOrder = "latest" | "remaining" | "collected";
 
 export interface ConceptSupplementStatus {
   enabled: boolean;
@@ -8040,16 +8041,22 @@ export interface ConceptSupplementStatus {
   target_count: number | null;
   entries: number;
   cache_bytes: number;
-  concepts: Record<string, { dataset_count: number; collected: number; state: ConceptSupplementState;
-    source_posts?: number; target_count?: number }>;
+  total_concepts: number;
+  matched_concepts: number;
+  order: ConceptSupplementOrder;
+  query: string;
+  rows: { name: string; dataset_count: number | null; collected: number; state: ConceptSupplementState;
+    source_posts?: number; target_count?: number; updated_at?: string | null }[];
   concept_states: Partial<Record<ConceptSupplementState, number>>;
   builder: { owner: string; pid: number; heartbeat: number; concept?: string; index?: number; total?: number;
     cooldown?: boolean } | null;
   updated_at: string | null;
 }
 
-export const getConceptSupplementStatus = async (runId: number): Promise<ConceptSupplementStatus> => {
-  const response = await api.get(`/training/runs/${runId}/concept-supplement`);
+export const getConceptSupplementStatus = async (
+  runId: number, options: { order?: ConceptSupplementOrder; limit?: number; q?: string } = {},
+): Promise<ConceptSupplementStatus> => {
+  const response = await api.get(`/training/runs/${runId}/concept-supplement`, { params: options });
   return response.data;
 };
 

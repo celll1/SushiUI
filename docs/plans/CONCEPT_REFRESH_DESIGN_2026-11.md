@@ -34,7 +34,7 @@ concept refresh は、しばらく出ていない concept に少数の画像を�
 | `refresh_max_share` | 0.01 | 差し込み数がエポックの全サンプル数に占める上限 |
 
 - `refresh_mode` が `off` のときは、fingerprint から refresh の設定をすべて外す。既存の run の設定ハッシュは変わらない。
-- `on` にすると、計画のバージョンを上げる。設定の変更は concept 設定の変更として扱い、既存の resume 方針（エポック境界で切り替える）に従う。
+- `on` にすると設定ハッシュが変わる（計画のバージョンは変えない）。設定の変更は concept 設定の変更として扱い、既存の resume 方針（エポック境界で切り替える）に従う。
 
 Danbooru 差し込み用プール（`concept_supplement` 内）:
 
@@ -64,7 +64,7 @@ Danbooru 差し込み用プール（`concept_supplement` 内）:
 
 - refresh は計画の一部で、シード、設定、入力（アイテムと引き継ぎ値）から決まる。計画のダイジェストと要約に含まれるので、resume 時は既存の照合（`concept_batch_plan` の状態比較）で一致を確認する。
 - 引き継ぎ値は、エポックの計画を作るときに前のエポックの計画の要約から取り、その計画の状態の一部として training state に保存する。エポックの途中で再開するときは、保存した値を使う。そのため、前のエポックの計画を作り直す必要はない。
-- 計画キャッシュの鍵には、引き継ぎ値と、差し込み用プールの内容（journal エントリのダイジェスト）を含める。
+- refresh を有効にした計画は、tail packing と同じく計画キャッシュの対象外にする（毎回作り直す）。
 - `tail_packing_resume_policy=remaining`（途中から packing を有効にする方針）との組み合わせは初版では拒否する。`epoch_boundary` は可。
 
 ## 5. Danbooru 差し込み用プール

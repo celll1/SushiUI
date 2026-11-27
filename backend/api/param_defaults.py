@@ -2722,7 +2722,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "manual_concepts": [],
         "exclude_concepts": [],
         "max_concepts": 0,
-        "ratings": ["g", "s"],
+        "ratings": ["g", "s", "q", "e"],
         "exclude_tags": [],
         "sources": ["danbooru"],
         "cache_dir": "",

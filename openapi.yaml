@@ -37867,9 +37867,13 @@ components:
           default:
           - g
           - s
+          - q
+          - e
           example:
           - g
           - s
+          - q
+          - e
         exclude_tags:
           type: array
           items:

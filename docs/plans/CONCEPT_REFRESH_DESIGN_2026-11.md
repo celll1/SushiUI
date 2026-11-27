@@ -66,7 +66,7 @@ Danbooru 差し込み用プール（`concept_supplement` 内）:
 
 - refresh は計画の一部で、シード、設定、入力（アイテムと引き継ぎ値）から決まる。計画のダイジェストと要約に含まれるので、resume 時は既存の照合（`concept_batch_plan` の状態比較）で一致を確認する。
 - 引き継ぎ値は、エポックの計画を作るときに前のエポックの計画の要約から取り、その計画の状態の一部として training state に保存する。エポックの途中で再開するときは、保存した値を使う。そのため、前のエポックの計画を作り直す必要はない。
-- refresh を有効にした計画は、tail packing と同じく計画キャッシュの対象外にする（毎回作り直す）。
+- 計画キャッシュには refresh 前の計画を保存する。refresh は起動ごとに、その時点の carry を使って保存済みの計画に適用する。
 - `tail_packing_resume_policy=remaining`（途中から packing を有効にする方針）との組み合わせは初版では拒否する。`epoch_boundary` は可。
 - exposure priority と併用するときは、計画の作成では refresh を行わず、学習側で優先度の並べ替えの後に refresh を適用する。不在の判定は実際に流れる順番で行われる。resume では、保存した並べ替えを再現した後に同じ refresh を適用するので、計画の状態が一致する。並べ替えの後に refresh がバッチ番号を変えるため、エポック途中での `exposure_priority_share` の変更は拒否する。
 - 期限切れになった concept でも、その concept 自身の露出が `refresh_window_batches` 以内に来る場合は差し込まない。差し込み先も、同じ concept を既に含むバッチは避ける。

@@ -14,7 +14,9 @@
 | 結果 | 保存形式 | 復元後の処理 |
 |---|---|---|
 | 固定geometryの件数preview | epoch列に対応する整数件数 | 既存のstep数・LR計画処理へ返す |
-| 非packedのepoch全体計画 | 入力source番号、exposure記述、label/replay、分類groupとplan metadata | 現在のitem/datasetへ再結合し、必要なlazy caption viewを作る |
+| epoch全体計画（tail packingを含む） | 入力source番号、exposure記述、label/replay、分類groupとplan metadata。packed計画は、packing前バッチごとの件数・label・replayと、各memberのpacking前の位置 | 現在のitem/datasetへ再結合し、必要なlazy caption viewとpacking provenanceを作る |
+
+concept refreshは保存した計画に適用する。refreshは前epochから引き継いだ不在期間に依存するため保存せず、起動ごとに現在のcarryで適用する。exposure priorityが有効な場合は、priorityの並べ替えの後に学習側が適用する。refresh専用の補充itemは入力キーに含まれ、計画のbatchには含まれない。
 
 重み・optimizer・encoder出力・pixel・RNGやcheckpoint cursorは保存しない。
 元のcheckpoint admission、plan digest比較、cursorによる残り区間の選択、
@@ -33,7 +35,7 @@ tag_dataがない場合は、今回のraw captionから使うtagの**現在の�
 無関係な約172万tagの全表を毎回hashする必要はない。captionが変われば入力キーが変わる。
 独自のclassifier、bucket selectorや動的objectは安全に共有できないので対象外にする。
 
-Python・plan/caption RNG版と、現在実行している関連関数のcodeをキーに含める。
+Python・plan/caption RNG版と、現在実行している関連関数のcodeをキーに含める。plannerのmoduleは計画作成中に遅延importされるため、キー計算の前にimportする。こうしないと、同じ入力でも呼び出し順でキーが変わる。
 ファイルだけが更新され、古いworkerが動いている場合も区別する。
 対応する永続schema変更時はcache VERSIONも更新する。コード変更で保守的なmissが起きても再計算で継続する。
 
@@ -49,8 +51,8 @@ Python・plan/caption RNG版と、現在実行している関連関数のcodeを
 | Anima、SD1.5/SDXL、Z-Image、Flux2、Lens、Krea2、Qwen2.1、Ideogram4、MiniT2I、SenseNova/Chimera、Ming、Irisの既存concept経路 | 共有`concept_plan_cache.py`とBaseTrainerのbucketあり/なし両経路 | scalar metadataからの派生計画という契約が共通。各モデルの学習・tensor計算は変更しない。全公式モデルのGPU承認ではない |
 | 件数preview | 標準BucketManager・cropなし・mode=maxだけ共有 | global RNGを消費するrandom geometry、動的crop、bucketなし、独自selectorは従来どおり計算 |
 | epoch計画 | 準備済みの実geometryを共有キーに含める | geometry準備は省略しないため、そのRNG消費とcrop選択を維持する |
-| replay / multiplier | 非packedなら共有 | exposureと分類groupを保存し、現在のlazy viewへ復元。更新・caption・buffer keyをCPU照合済み |
-| tail packing | 既存plannerへ個別委譲 | provenance/member labelとremaining cursorの追加契約を今回のschemaに取り込まない |
+| replay / multiplier / tail packing | 共有 | exposure・分類group・packing provenanceを保存し、現在のlazy viewへ復元。packing開始位置はキーに含める |
+| concept refresh | 保存した計画に毎回適用 | 前epochからのcarryに依存するため保存しない |
 | MOSS | 既存native count/journal/curriculumへ個別委譲 | online注入とgeometry ownerの継続契約を共有memoで迂回しない。offlineも今回は保守的に対象外 |
 | 重複source、既存OccurrenceItem、online画像bytes、非scalar参照 | 保存せず既存planner | 現在のsourceと単純な番号を一意・安全に結合できない |
 | 動画/音声・YuE2、独立VAE/tagger/style trainer | 追加適用なし | 画像concept機能の非対応境界を広げない |
@@ -58,7 +60,7 @@ Python・plan/caption RNG版と、現在実行している関連関数のcodeを
 ## I/O・計時・保守
 
 gzip/JSONの版・key・payload checksum・構造・source番号・件数を検査する。
-読み書きは64MiB payload上限、保存はtemp+atomic replace。最大8件/128MiBの
+読み書きは512MiB payload上限、保存はtemp+atomic replace。最大8件/1GiBの
 LRUで、専用directoryの`counts-<sha>.gz` / `epoch-<sha>.gz`だけを整理する。
 モデル・設定・ログ・画像は対象外。derived cache自体もconcept名を含むのでprivateに扱う。
 pickleや任意objectの復元は使わない。missing/破損/古い版/上限超過/書込不可は再計算へ戻る。

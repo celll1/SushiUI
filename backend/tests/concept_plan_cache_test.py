@@ -38,7 +38,8 @@ def signature(plan,cfg,seed):
         batches=[[(item['image_path'],item.get('_sample_occurrence'),item.get('_concept_exposure_groups'),text_buffer_key(item)) for item,_ in batch] for batch in plan.batches])
 
 
-@pytest.mark.parametrize('extra',[{},dict(batch_multiplier=3),dict(batch_multiplier_mode='uniform_int',batch_multiplier_min=1,batch_multiplier_max=3),dict(batch_multiplier=2,replay_interval=1),dict(replay_interval=1,background_placement='spread')])
+@pytest.mark.parametrize('extra',[{},dict(batch_multiplier=3),dict(batch_multiplier_mode='uniform_int',batch_multiplier_min=1,batch_multiplier_max=3),dict(batch_multiplier=2,replay_interval=1),dict(replay_interval=1,background_placement='spread'),
+    dict(tail_packing_mode='bounded_window',tail_packing_window_batches=4),dict(batch_multiplier=3,replay_interval=2,tail_packing_mode='bounded_window',tail_packing_window_batches=2)])
 def test_cold_warm_plan_matches_original_and_rebinds_current_data(tmp_path,extra):
     cfg=config(**extra);pairs=fixture();expected=order.build_concept_batch_plan(deepcopy(pairs),3,cfg,0,185);calls=[]
     def build(*a,**kw):calls.append(1);return order.build_concept_batch_plan(*a,**kw)
@@ -163,11 +164,10 @@ def test_actual_bucketed_and_sequential_epoch_calls_restore_current_plan(tmp_pat
 def compute_reference(pairs,cfg):return order.count_concept_epochs(lambda epoch:deepcopy(pairs),range(3),4,cfg,185,reuse_geometry=True)
 
 
-@pytest.mark.parametrize('case',['packed','moss','duplicate','bytes','object','occurrence','suppressed'])
+@pytest.mark.parametrize('case',['moss','duplicate','bytes','object','occurrence','suppressed'])
 def test_unsupported_paths_compute_without_persistence(tmp_path,case):
     pairs=fixture();cfg=config();own=owner(tmp_path);calls=[]
-    if case=='packed':cfg=config(tail_packing_mode='bounded_window')
-    elif case=='moss':own.is_moss_image=True
+    if case=='moss':own.is_moss_image=True
     elif case=='duplicate':pairs.append(pairs[0])
     elif case=='bytes':pairs[0][0]['_danbooru_image_bytes']=b'synthetic'
     elif case=='object':pairs[0][0]['reference_images']=[object()]
@@ -177,6 +177,24 @@ def test_unsupported_paths_compute_without_persistence(tmp_path,case):
         with cache.suppressed():assert cache.cached_epoch_plan(own,pairs,4,cfg,0,185,build=build)=='original'
     else:assert cache.cached_epoch_plan(own,pairs,4,cfg,0,185,build=build)=='original'
     assert calls==[1] and not list(tmp_path.rglob('*.gz'))
+
+
+@pytest.mark.parametrize('priority',['off','least_mean'])
+def test_refresh_runs_on_the_memoized_plan_with_the_current_carry(tmp_path,priority):
+    cfg=config(batch_multiplier=2,tail_packing_mode='bounded_window',refresh_mode='on',refresh_gap_batches=2,
+               refresh_window_batches=2,refresh_max_share=0.5,exposure_priority=priority)
+    def pairs():
+        data=fixture();pool=deepcopy(data[0]);pool[0].update(image_path='synthetic/pool.png',_concept_refresh_only=True,_concept_refresh_concept='hero 0')
+        return data+[pool]
+    calls=[]
+    def build(*a,**kw):calls.append(kw.get('refresh'));return order.build_concept_batch_plan(*a,**kw)
+    carries=[None,{'hero 1':40}]
+    for carry in carries+carries:
+        plan=cache.cached_epoch_plan(owner(tmp_path),pairs(),3,cfg,0,185,build=build,refresh_carry=carry)
+        expected=order.build_concept_batch_plan(pairs(),3,cfg,0,185,refresh_carry=carry)
+        assert (plan.refresh is None)==(priority!='off')
+        assert signature(plan,cfg,185)==signature(expected,cfg,185)
+    assert calls==[False]
 
 
 @pytest.mark.parametrize('damage',['truncated','checksum','schema','index','oversized'])

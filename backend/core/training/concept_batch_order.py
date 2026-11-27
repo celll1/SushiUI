@@ -568,7 +568,7 @@ def count_concept_epochs(prepare, epochs, batch_size, config, seed, *,
 def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
                              config: ConceptOrderConfig, epoch: int,
                              seed: int, *, packing_start_batch: int = 0,
-                             refresh_carry: dict | None = None) -> ConceptBatchPlan:
+                             refresh_carry: dict | None = None, refresh: bool = True) -> ConceptBatchPlan:
     (rng, groups, background, classification_hash, missing, uncategorized,
      missing_includes, background_batches, segments) = _source_schedule(
         items, batch_size, config, epoch, seed)
@@ -735,11 +735,15 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         plan.tail_packing = {**stats, "source_state": source_state,
                              "provenance_digest": _digest(provenance)}
         plan.digest = _digest([_batch_digest(packed, plan.labels, plan.replay), provenance])
-    if config.refreshed and config.exposure_priority == "off":
+    if refresh and config.refreshed and config.exposure_priority == "off":
         # With exposure priority the trainer refreshes after the priority permutation,
         # so absence is measured in the order batches actually run.
-        report_plan_progress("Refreshing long-absent concepts")
-        from .concept_refresh import apply as apply_refresh
-        pool = [pair for pair in items if pair[0].get("_concept_refresh_only")]
-        apply_refresh(plan, batch_size, config, epoch, seed, refresh_carry, pool=pool)
+        refresh_concept_plan(plan, items, batch_size, config, epoch, seed, refresh_carry)
     return plan
+
+
+def refresh_concept_plan(plan, items, batch_size, config, epoch, seed, carry=None):
+    report_plan_progress("Refreshing long-absent concepts")
+    from .concept_refresh import apply as apply_refresh
+    apply_refresh(plan, batch_size, config, epoch, seed, carry,
+                  pool=[pair for pair in items if pair[0].get("_concept_refresh_only")])

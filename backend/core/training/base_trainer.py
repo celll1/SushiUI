@@ -19242,10 +19242,9 @@ class BaseTrainer(ABC):
                                                        resume_position=(resume_batch_idx if _priority_saved is not None
                                                                         and not concept_config.refreshed else None))
                     if concept_config.refreshed and concept_config.exposure_priority != "off":
-                        from core.training.concept_refresh import apply as apply_refresh
-                        apply_refresh(concept_plan, batch_size, concept_config, epoch, self._concept_order_seed,
-                                      getattr(self, "_concept_refresh_carry", {}).get(epoch),
-                                      pool=[pair for pair in _concept_items if pair[0].get("_concept_refresh_only")])
+                        from core.training.concept_batch_order import refresh_concept_plan
+                        refresh_concept_plan(concept_plan, _concept_items, batch_size, concept_config, epoch,
+                                             self._concept_order_seed, getattr(self, "_concept_refresh_carry", {}).get(epoch))
                     batches = concept_plan.batches
                     if concept_config.exposure_priority != "off":
                         _priority_order = concept_plan.exposure_priority["permutation"]

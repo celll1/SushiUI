@@ -37980,6 +37980,21 @@ components:
           default: true
           description: Run the builder in the training process while training proceeds.
           example: true
+        refresh_posts_per_concept:
+          type: integer
+          minimum: 0
+          default: 10
+          description: Refresh-pool posts collected per concept already at target_count, when
+            concept_batch_order.refresh_mode is on. Pool posts are used only by the refresh pass, never in focus or
+            background batches.
+          example: 10
+        refresh_download_share:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.2
+          description: Upper share of collected posts that go to the refresh pool; the rest tops up concepts below target.
+          example: 0.2
     ConceptSupplementStatus:
       type: object
       properties:
@@ -37994,6 +38009,9 @@ components:
         entries:
           type: integer
           description: Journal entries (accepted posts).
+        refresh_entries:
+          type: integer
+          description: Journal entries collected for the refresh pool.
         cache_bytes:
           type: integer
         total_concepts:
@@ -38034,6 +38052,9 @@ components:
                 type: integer
               target_count:
                 type: integer
+              refresh_pool:
+                type: integer
+                description: Refresh-pool posts collected for the concept.
               updated_at:
                 type: string
                 nullable: true

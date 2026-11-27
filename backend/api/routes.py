@@ -15746,6 +15746,8 @@ class ConceptSupplementRequest(BaseModel):
     dl_speed_kbps: int = Field(default=_SUPPLEMENT_DEFAULTS["dl_speed_kbps"], ge=0, strict=True)
     max_pages_per_concept: int = Field(default=_SUPPLEMENT_DEFAULTS["max_pages_per_concept"], ge=1, le=1000, strict=True)
     build_during_training: bool = _SUPPLEMENT_DEFAULTS["build_during_training"]
+    refresh_posts_per_concept: int = Field(default=_SUPPLEMENT_DEFAULTS["refresh_posts_per_concept"], ge=0, strict=True)
+    refresh_download_share: float = Field(default=_SUPPLEMENT_DEFAULTS["refresh_download_share"], ge=0, le=1, allow_inf_nan=False)
 
 
 class ExposureResolutionPreviewRequest(BaseModel):

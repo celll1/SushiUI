@@ -75,3 +75,14 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
   cached dataset.
 - Entries added while training runs enter at the next start. The dataset
   fingerprint then changes and `resume_dataset_change_policy` applies.
+
+## Refresh pool
+
+With `concept_batch_order.refresh_mode: on`, the builder also collects
+`refresh_posts_per_concept` posts for each listed concept already at
+`target_count`, interleaved so that refresh-pool entries stay within
+`refresh_download_share` of collected entries. Pool entries carry
+`role: "refresh"`; at training they are marked `_concept_refresh_only`, kept
+out of concept classification, focus and background batches, and used only by
+the refresh pass (see `docs/plans/CONCEPT_REFRESH_DESIGN_2026-11.md`), before
+any dataset exposure is moved.

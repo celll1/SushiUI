@@ -52,13 +52,17 @@ def settings(train_config: dict) -> dict | None:
         raise ValueError(f"Unknown concept_supplement fields: {sorted(unknown)}")
     cfg = {**defaults, **raw}
     for key, low in (("target_count", 1), ("min_dataset_count", 0), ("min_source_posts", 0),
-                     ("max_concepts", 0), ("max_pages_per_concept", 1), ("dl_speed_kbps", 0)):
+                     ("max_concepts", 0), ("max_pages_per_concept", 1), ("dl_speed_kbps", 0),
+                     ("refresh_posts_per_concept", 0)):
         if type(cfg[key]) is not int or cfg[key] < low:
             raise ValueError(f"concept_supplement.{key} must be an integer >= {low}")
     for key in ("max_cache_gb", "api_interval"):
         value = cfg[key]
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
             raise ValueError(f"concept_supplement.{key} must be a positive number")
+    share = cfg["refresh_download_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share) or not 0 <= share <= 1:
+        raise ValueError("concept_supplement.refresh_download_share must be a number in [0, 1]")
     if not cfg["ratings"] or not set(cfg["ratings"]) <= _RATINGS:
         raise ValueError("concept_supplement.ratings must be a nonempty subset of g/s/q/e")
     if cfg["sources"] != ["danbooru"]:
@@ -73,7 +77,9 @@ def settings(train_config: dict) -> dict | None:
     if category not in SOURCE_CATEGORIES:
         raise ValueError(f"concept_supplement supports categories {', '.join(SOURCE_CATEGORIES)}; "
                          f"Danbooru has no {category} tag category")
-    return {**cfg, "category": category, "cache_root": cache_root(train_config),
+    refresh_pool = (concept.get("refresh_mode") == "on" and cfg["refresh_posts_per_concept"] > 0
+                    and cfg["refresh_download_share"] > 0)
+    return {**cfg, "category": category, "cache_root": cache_root(train_config), "refresh_pool": refresh_pool,
             "concept_include": list(concept.get("include") or []),
             "concept_exclude": list(concept.get("exclude") or [])}
 
@@ -405,13 +411,24 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
     for e in journal["entries"]:
         taken |= post_keys(e)
     total_bytes = _cache_bytes(journal["entries"])
-    collected = Counter(c for e in journal["entries"] for c in e["concepts"])
+    collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
+    pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
+    role_counts = Counter(e.get("role", "supplement") for e in journal["entries"])
     targets = select_targets(counts, popularity, cfg)
     log(f"[ConceptSupplement] {len(targets)} concept(s) below {cfg['target_count']} images selected")
     target_names = {n for n, _ in targets}
     manual = {_name(x) for x in cfg["manual_concepts"]}
     cap = int(cfg["max_cache_gb"] * 1024 ** 3)
     excluded_tags = {t.replace(" ", "_") for t in cfg["exclude_tags"]}
+    exclude = {_name(x) for x in (*cfg["concept_exclude"], *cfg["exclude_concepts"])}
+    include = {_name(x) for x in cfg["concept_include"]}
+    # Refresh pool candidates: listed concepts already at target, most source posts first.
+    refresh_queue = [] if not cfg["refresh_pool"] else sorted(
+        (n for n in popularity if counts[n] + collected[n] >= cfg["target_count"] and counts[n] >= 1
+         and n not in exclude and (not include or n in include)
+         and pooled[n] < cfg["refresh_posts_per_concept"]),
+        key=lambda n: (-popularity[n], n))
+    full = {"value": False}
 
     def halted() -> bool:
         if stop_file.exists():
@@ -422,86 +439,117 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
         row = journal["concepts"].setdefault(name, {})
         row.update(dataset_count=counts[name], collected=collected[name], state=state, updated_at=_now(), **extra)
 
-    try:
-        for index, (concept, have) in enumerate(targets):
+    def collect(concept, have, index, total, role, posts_total, satisfied):
+        """Download posts of ``concept`` until ``satisfied()``; returns the end state."""
+        nonlocal total_bytes, taken
+        pages = min(cfg["max_pages_per_concept"], max(1, math.ceil(posts_total / 200)))
+        beat = dict(concept=concept, index=index, total=total, dataset_count=have, role=role)
+        for page in range(1, pages + 1):
             if halted():
+                return "partial"
+            posts = source.posts(concept, page)
+            if not posts:
                 break
-            row = journal["concepts"].get(concept, {})
-            if row.get("state") in ("reached", "exhausted") and row.get("target_count") == cfg["target_count"]:
-                continue
-            need = cfg["target_count"] - have - collected[concept]
-            if need <= 0:
-                summary(concept, "reached", target_count=cfg["target_count"])
-                continue
-            lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have)
-            posts_total = popularity.get(concept, row.get("source_posts"))
-            if posts_total is None:
-                posts_total = source.post_count(concept)
-            if posts_total is None:
-                summary(concept, "unresolved", target_count=cfg["target_count"])
-                save_journal(output_dir, journal)
-                continue
-            if posts_total < cfg["min_source_posts"] and concept not in manual:
-                summary(concept, "rare", source_posts=posts_total, target_count=cfg["target_count"])
-                save_journal(output_dir, journal)
-                continue
-            pages = min(cfg["max_pages_per_concept"], max(1, math.ceil(posts_total / 200)))
-            state = "exhausted"
-            for page in range(1, pages + 1):
+            for post in posts:
+                while monitor.is_in_cooldown() and not halted():
+                    stop.wait(5.0)
+                    lock.beat(**beat, cooldown=True)
                 if halted():
-                    state = "partial"
-                    break
-                posts = source.posts(concept, page)
-                if not posts:
-                    break
-                for post in posts:
-                    while monitor.is_in_cooldown() and not halted():
-                        stop.wait(5.0)
-                        lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have, cooldown=True)
-                    if halted():
-                        state = "partial"
-                        break
-                    if collected[concept] + have >= cfg["target_count"]:
-                        state = "reached"
-                        break
-                    if total_bytes >= cap:
-                        state = "cache_full"
-                        break
-                    ext = (post.get("file_ext") or "").lower()
-                    tags = set((post.get("tag_string") or "").split())
-                    if (post.get("id") in known or ext not in _ALLOWED_EXT or post.get("rating") not in cfg["ratings"]
-                            or not post.get("file_url") or not post.get("md5") or tags & excluded_tags
-                            or post_keys(post) & taken or not post.get("image_width")):
-                        continue
-                    entry = {"id": int(post["id"]), "md5": str(post["md5"]).lower(), "ext": ext,
-                             "file_url": post["file_url"], "width": int(post["image_width"]),
-                             "height": int(post["image_height"]), "rating": post.get("rating"),
-                             "pixiv_id": int(post["pixiv_id"]) if post.get("pixiv_id") else None}
-                    data = source.download(entry)
-                    if data is None:
-                        continue
-                    (files / f"{entry['id']}.{ext}").write_bytes(data)
+                    return "partial"
+                if satisfied():
+                    return "reached"
+                if total_bytes >= cap:
+                    full["value"] = True
+                    return "cache_full"
+                ext = (post.get("file_ext") or "").lower()
+                tags = set((post.get("tag_string") or "").split())
+                if (post.get("id") in known or ext not in _ALLOWED_EXT or post.get("rating") not in cfg["ratings"]
+                        or not post.get("file_url") or not post.get("md5") or tags & excluded_tags
+                        or post_keys(post) & taken or not post.get("image_width")):
+                    continue
+                entry = {"id": int(post["id"]), "md5": str(post["md5"]).lower(), "ext": ext,
+                         "file_url": post["file_url"], "width": int(post["image_width"]),
+                         "height": int(post["image_height"]), "rating": post.get("rating"),
+                         "pixiv_id": int(post["pixiv_id"]) if post.get("pixiv_id") else None}
+                data = source.download(entry)
+                if data is None:
+                    continue
+                (files / f"{entry['id']}.{ext}").write_bytes(data)
+                if role == "refresh":
+                    concepts = [concept]
+                else:
                     characters = {_name(t) for t in (post.get(f"tag_string_{cfg['category']}") or "").split()}
-                    entry.update(bytes=len(data), post={k: post.get(k) for k in _POST_FIELDS}, added_at=_now(),
-                                 concepts=sorted(characters & target_names | {concept}))
-                    append_entry(output_dir, entry)
-                    journal["entries"].append(entry)
-                    known.add(entry["id"])
-                    taken |= post_keys(entry)
-                    total_bytes += len(data)
-                    collected.update(entry["concepts"])
-                    lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have)
-                if state in ("reached", "partial", "cache_full"):
-                    break
-            if collected[concept] + have >= cfg["target_count"]:
-                state = "reached"
-            summary(concept, state, source_posts=posts_total, target_count=cfg["target_count"])
+                    concepts = sorted(characters & target_names | {concept})
+                entry.update(bytes=len(data), post={k: post.get(k) for k in _POST_FIELDS}, added_at=_now(),
+                             concepts=concepts, role=role)
+                append_entry(output_dir, entry)
+                journal["entries"].append(entry)
+                known.add(entry["id"])
+                taken |= post_keys(entry)
+                total_bytes += len(data)
+                role_counts[role] += 1
+                (pooled if role == "refresh" else collected).update(concepts)
+                lock.beat(**beat)
+        return "reached" if satisfied() else "exhausted"
+
+    def resolve_posts(concept, row):
+        posts_total = popularity.get(concept, row.get("source_posts"))
+        return source.post_count(concept) if posts_total is None else posts_total
+
+    def run_deficit(index, concept, have):
+        row = journal["concepts"].get(concept, {})
+        if row.get("state") in ("reached", "exhausted") and row.get("target_count") == cfg["target_count"]:
+            return
+        if cfg["target_count"] - have - collected[concept] <= 0:
+            summary(concept, "reached", target_count=cfg["target_count"])
+            return
+        lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have, role="supplement")
+        posts_total = resolve_posts(concept, row)
+        if posts_total is None:
+            summary(concept, "unresolved", target_count=cfg["target_count"])
             save_journal(output_dir, journal)
-            log(f"[ConceptSupplement] {concept}: dataset {have} + supplement {collected[concept]} "
-                f"({state}, {posts_total} source posts)")
-            if state == "cache_full":
-                log("[ConceptSupplement] Cache size cap reached; stopping the build")
-                break
+            return
+        if posts_total < cfg["min_source_posts"] and concept not in manual:
+            summary(concept, "rare", source_posts=posts_total, target_count=cfg["target_count"])
+            save_journal(output_dir, journal)
+            return
+        state = collect(concept, have, index, len(targets), "supplement", posts_total,
+                        lambda: collected[concept] + have >= cfg["target_count"])
+        summary(concept, state, source_posts=posts_total, target_count=cfg["target_count"])
+        save_journal(output_dir, journal)
+        log(f"[ConceptSupplement] {concept}: dataset {have} + supplement {collected[concept]} "
+            f"({state}, {posts_total} source posts)")
+        if (cfg["refresh_pool"] and state == "reached" and concept not in refresh_queue
+                and pooled[concept] < cfg["refresh_posts_per_concept"]):
+            refresh_queue.append(concept)
+
+    def run_refresh(concept):
+        row = journal["concepts"].get(concept, {})
+        posts_total = resolve_posts(concept, row)
+        if not posts_total:
+            return
+        lock.beat(concept=concept, index=0, total=len(refresh_queue) + 1, dataset_count=counts[concept], role="refresh")
+        state = collect(concept, counts[concept], 0, len(refresh_queue) + 1, "refresh", posts_total,
+                        lambda: pooled[concept] >= cfg["refresh_posts_per_concept"])
+        row = journal["concepts"].setdefault(concept, {"dataset_count": counts[concept], "collected": collected[concept],
+                                                       "state": "reached"})
+        row.update(refresh_pool=pooled[concept], refresh_state=state, source_posts=posts_total, updated_at=_now())
+        save_journal(output_dir, journal)
+        log(f"[ConceptSupplement] {concept}: refresh pool {pooled[concept]} ({state})")
+
+    try:
+        deficits = list(enumerate(targets))
+        while (deficits or refresh_queue) and not halted() and not full["value"]:
+            taken_total = role_counts["supplement"] + role_counts["refresh"]
+            want_refresh = bool(refresh_queue) and (
+                not deficits or role_counts["refresh"] < cfg["refresh_download_share"] * (taken_total + 1))
+            if want_refresh:
+                run_refresh(refresh_queue.pop(0))
+            else:
+                index, (concept, have) = deficits.pop(0)
+                run_deficit(index, concept, have)
+        if full["value"]:
+            log("[ConceptSupplement] Cache size cap reached; stopping the build")
     finally:
         journal["updated_at"] = _now()
         save_journal(output_dir, journal)
@@ -540,11 +588,14 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
             path.write_bytes(data)
             restored += 1
         tag_data, flat = post_tag_data(entry["post"], **caption)
-        items.append({"image_path": str(path),
-                      "raw_caption": ", ".join(flat),
-                      "tag_data": json.dumps(tag_data, ensure_ascii=False),
-                      "is_tags_format": True, "width": entry["width"], "height": entry["height"],
-                      "related_images": None})
+        item = {"image_path": str(path),
+                "raw_caption": ", ".join(flat),
+                "tag_data": json.dumps(tag_data, ensure_ascii=False),
+                "is_tags_format": True, "width": entry["width"], "height": entry["height"],
+                "related_images": None}
+        if entry.get("role") == "refresh":
+            item.update(_concept_refresh_only=True, _concept_refresh_concept=entry["concepts"][0])
+        items.append(item)
     if restored or dropped:
         log(f"[ConceptSupplement] Cache restored {restored} file(s); {dropped} entry(ies) unavailable and skipped")
     return items
@@ -566,14 +617,16 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     journal = load_journal(output_dir)
     cfg = settings(train_config or {}) if train_config else None
     target = journal.get("target_count") or (cfg or {}).get("target_count")
-    collected = Counter(c for e in journal["entries"] for c in e["concepts"])
-    rows = {name: {**row, "name": name, "collected": collected[name]}
+    collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
+    pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
+    rows = {name: {**row, "name": name, "collected": collected[name], "refresh_pool": pooled[name]}
             for name, row in journal.get("concepts", {}).items()}
     builder = read_lock(output_dir)
     current = (builder or {}).get("concept")
     if current:
         row = rows.setdefault(current, {"name": current, "state": "collecting", "updated_at": None,
-                                        "dataset_count": builder.get("dataset_count"), "collected": collected[current]})
+                                        "dataset_count": builder.get("dataset_count"), "collected": collected[current],
+                                        "refresh_pool": pooled[current]})
         row["state"] = "collecting"
     states = Counter(row.get("state") for row in rows.values())
     needle = _name(q) if q else ""
@@ -594,6 +647,7 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
         matched.sort(key=lambda r: (-r["collected"], r["name"]))
     return {"enabled": cfg is not None, "category": journal.get("category"), "target_count": target,
             "entries": len(journal["entries"]), "cache_bytes": _cache_bytes(journal["entries"]),
+            "refresh_entries": sum(pooled.values()),
             "total_concepts": len(rows), "matched_concepts": len(matched), "order": order, "query": q.strip(),
             "rows": matched[:limit], "concept_states": dict(states),
             "builder": builder, "updated_at": journal.get("updated_at")}

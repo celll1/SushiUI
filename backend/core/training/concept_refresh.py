@@ -37,8 +37,13 @@ def _raw(item):
             if key not in ("_sample_occurrence", "_concept_tail_provenance", "_concept_refresh")}
 
 
-def apply(plan, batch_size, config, epoch, seed, carry_in=None):
-    """Mutates ``plan`` (batches, labels, replay, member metadata, statistics, digest)."""
+def apply(plan, batch_size, config, epoch, seed, carry_in=None, *, pool=()):
+    """Mutates ``plan`` (batches, labels, replay, member metadata, statistics, digest).
+
+    ``pool`` holds refresh-only items (marked ``_concept_refresh_concept``). They are
+    used first for their concept, in a per-epoch rotation of a seeded order, and add
+    an exposure rather than moving one.
+    """
     batches = [list(batch) for batch in plan.batches]
     n = len(batches)
     member_labels = (plan.member_labels if plan.member_labels is not None
@@ -76,11 +81,20 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None):
     opened = defaultdict(list)    # rank -> new refresh batches opened after that rank
     open_by_bucket = {}           # bucket -> (rank, batch list) of the newest open refresh batch
 
+    pools = defaultdict(list)
+    for pair in pool:
+        pools[pair[0]["_concept_refresh_concept"]].append(pair)
+    rotation = {}
+    for group, members in pools.items():
+        members.sort(key=lambda pair: stable_seed(seed, "concept-refresh-pool-v1", group, *_source(pair)))
+        rotation[group] = stable_seed(seed, epoch, "concept-refresh-pool-v1", group) % len(members)
+    pool_used = 0
+
     last_seen = {}
     for group, behind in (carry_in or {}).items():
         last_seen[group] = -int(behind)
     heap = []
-    for group in candidates:
+    for group in set(candidates) | set(pools):
         last_seen.setdefault(group, 0)
         heapq.heappush(heap, (last_seen[group] + gap, group))
     moves, rows = 0, []
@@ -116,6 +130,29 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None):
         open_by_bucket[bucket] = (rank, fresh)
         new_batches += 1
         return rank
+
+    def _from_pool(group, rank, moves):
+        """Next pool item of ``group`` placed at ``rank``; None when the pool is spent this epoch."""
+        nonlocal pool_used
+        members = pools.get(group)
+        if not members or rotation.get(group) is None:
+            return None
+        start = rotation[group]
+        pair = members[start]
+        following = (start + 1) % len(members)
+        rotation[group] = None if following == stable_seed(seed, epoch, "concept-refresh-pool-v1", group) % len(members) \
+            else following
+        item, dataset = pair
+        raw = dict(item)
+        raw["_concept_exposure_groups"] = (group,)
+        member = make_occurrence((raw, dataset), epoch=epoch, seed=seed, segment=f"refresh:{group}",
+                                 index=moves, kind="refresh")
+        member[0]["_concept_refresh"] = {"concept": group, "pool": True}
+        target = place(member, concept_batch_key(item), rank, _source(pair))
+        rows.append((group, "pool", target))
+        seen(group, target)
+        pool_used += 1
+        return moves + 1
 
     def _move(source_rank, source_index, group, rank, moves):
         original = batches[source_rank][source_index]
@@ -158,10 +195,15 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None):
             served = False
             pool = candidates.get(group, ())
             lo = bisect_right(pool, (rank, len(batches[rank])))
+            # ``pool`` here is the concept's movable dataset exposures, not the refresh pool.
             draw = random.Random(stable_seed(seed, epoch, "concept-refresh-v1", group, rank))
             for _sample in range(config.refresh_samples):
                 if moves >= cap:
                     break
+                used = _from_pool(group, rank, moves)
+                if used is not None:
+                    moves, served = used, True
+                    continue
                 choices = [entry for entry in pool[lo:] if alive[entry[0]][entry[1]]]
                 if not choices:
                     break
@@ -191,7 +233,7 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None):
             out_batches.append(fresh)
             out_labels.append([pair[0]["_concept_refresh"]["concept"] for pair in fresh])
             out_replay.append([False] * len(fresh))
-    carry_out = {group: n - 1 - rank for group, rank in last_seen.items() if group in candidates}
+    carry_out = {group: n - 1 - rank for group, rank in last_seen.items() if group in candidates or group in pools}
     plan.batches = out_batches
     plan.member_labels, plan.member_replay = out_labels, out_replay
     plan.labels = [group[0] if len(set(group)) == 1 else tuple(group) for group in out_labels]
@@ -199,7 +241,8 @@ def apply(plan, batch_size, config, epoch, seed, carry_in=None):
     plan.partial_batches = sum(len(batch) < batch_size for batch in out_batches)
     provenance = sha256(json.dumps(rows, ensure_ascii=False, separators=(",", ":")).encode()).hexdigest()
     plan.refresh = {"version": REFRESH_VERSION, "gap_batches": gap, "window_batches": window,
-                    "max_share": config.refresh_max_share, "cap": cap, "moved_samples": moves,
+                    "max_share": config.refresh_max_share, "cap": cap, "moved_samples": moves - pool_used,
+                    "pool_samples": pool_used, "pool_items": sum(map(len, pools.values())),
                     "filled_slots": filled, "new_batches": new_batches, "unserved_due": unserved,
                     "concepts_refreshed": len({row[0] for row in rows}),
                     "carry_in": dict(carry_in or {}), "carry_out": carry_out, "provenance_digest": provenance}

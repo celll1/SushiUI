@@ -135,7 +135,13 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
               onChange={v => set({ api_interval: v })} />
             <NumberInput label="Download limit (KB/s, 0 = none)" value={cfg.dl_speed_kbps} min={0}
               onChange={v => set({ dl_speed_kbps: v })} />
+            <NumberInput label="Refresh pool posts per concept at target" value={cfg.refresh_posts_per_concept} min={0}
+              onChange={v => set({ refresh_posts_per_concept: v })} />
+            <NumberInput label="Refresh pool share of downloads" value={cfg.refresh_download_share} min={0} step={0.05}
+              onChange={v => set({ refresh_download_share: v })} />
           </div>
+          <p className="text-gray-400">The refresh pool is collected only when refresh of long-absent concepts is on;
+            its posts are used only by refresh, never in the batches of their own concept.</p>
           <div className="flex flex-wrap items-center gap-3">
             <span>Ratings</span>
             {RATINGS.map(r => (
@@ -223,7 +229,7 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
     <div className="rounded border border-gray-700 p-2 space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-semibold">Concept supplement</span>
-        <span>{status.entries} posts · {formatBytes(status.cache_bytes)}</span>
+        <span>{status.entries} posts{status.refresh_entries ? ` (${status.refresh_entries} refresh pool)` : ""} · {formatBytes(status.cache_bytes)}</span>
         {Object.entries(status.concept_states).map(([state, count]) => (
           <span key={state} className="text-gray-300">{STATE_LABELS[state as ConceptSupplementState] ?? state}: {count}</span>
         ))}
@@ -267,11 +273,11 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
           </div>
           <div className="max-h-64 overflow-auto">
             <table className="w-full text-left">
-              <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Danbooru posts</th><th>State</th></tr></thead>
+              <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Refresh pool</th><th>Danbooru posts</th><th>State</th></tr></thead>
               <tbody>
                 {rows.map(row => (
                   <tr key={row.name}>
-                    <td>{row.name}</td><td>{row.dataset_count ?? "-"}</td><td>{row.collected}</td>
+                    <td>{row.name}</td><td>{row.dataset_count ?? "-"}</td><td>{row.collected}</td><td>{row.refresh_pool ?? 0}</td>
                     <td>{row.source_posts ?? "-"}</td><td>{STATE_LABELS[row.state] ?? row.state}</td>
                   </tr>
                 ))}

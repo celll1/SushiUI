@@ -8035,6 +8035,8 @@ export interface ConceptSupplementConfig {
   dl_speed_kbps: number;
   max_pages_per_concept: number;
   build_during_training: boolean;
+  refresh_posts_per_concept: number;
+  refresh_download_share: number;
 }
 
 export type ConceptSupplementState = "collecting" | "reached" | "exhausted" | "partial" | "cache_full" | "unresolved" | "rare";
@@ -8046,12 +8048,13 @@ export interface ConceptSupplementStatus {
   target_count: number | null;
   entries: number;
   cache_bytes: number;
+  refresh_entries?: number;
   total_concepts: number;
   matched_concepts: number;
   order: ConceptSupplementOrder;
   query: string;
   rows: { name: string; dataset_count: number | null; collected: number; state: ConceptSupplementState;
-    source_posts?: number; target_count?: number; updated_at?: string | null }[];
+    source_posts?: number; target_count?: number; refresh_pool?: number; updated_at?: string | null }[];
   concept_states: Partial<Record<ConceptSupplementState, number>>;
   builder: { owner: string; pid: number; heartbeat: number; concept?: string; index?: number; total?: number;
     cooldown?: boolean } | null;

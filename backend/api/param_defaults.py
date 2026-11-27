@@ -2739,6 +2739,12 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "dl_speed_kbps": 500,
         "max_pages_per_concept": 10,
         "build_during_training": True,
+        # Refresh pool for concept_batch_order.refresh_mode: posts for concepts
+        # already at target_count, used only by the refresh pass (never in
+        # focus or background batches). refresh_download_share caps their share
+        # of collected posts.
+        "refresh_posts_per_concept": 10,
+        "refresh_download_share": 0.2,
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

@@ -3515,8 +3515,12 @@ def main():
 
                 def _process(self, epoch_num):
                     items = _process_cached_items(self._raw_items, epoch_num, self._caption_config)
-                    for item in items:
+                    if len(items) != len(self._raw_items):
+                        raise ValueError("Concept supplement caption processing changed the item count")
+                    for raw, item in zip(self._raw_items, items):
                         item["dataset_unique_id"] = concept_supplement.DATASET_ID
+                        # Refresh-pool marks survive the caption pass, which rebuilds each item.
+                        item.update({key: value for key, value in raw.items() if key.startswith("_concept_refresh")})
                     return items
 
                 def reload_for_epoch(self, epoch_num, run_id):

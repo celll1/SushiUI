@@ -356,7 +356,8 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
         matcher = CaptionMatcher(names, script_aware=config.caption_match_mode == "script_aware")
     names_by_id: dict[tuple[str, str], set[str]] = {}
     missing, uncategorized = 0, 0
-    ordered = sorted(items, key=_item_id)
+    # Refresh-pool items are reachable only through the refresh pass.
+    ordered = sorted((pair for pair in items if not pair[0].get("_concept_refresh_only")), key=_item_id)
     classification_digest = sha256()
     for pair in track_plan_progress(ordered, "Matching captions and tags"):
         item, _ = pair
@@ -739,5 +740,6 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
     if config.refreshed:
         report_plan_progress("Refreshing long-absent concepts")
         from .concept_refresh import apply as apply_refresh
-        apply_refresh(plan, batch_size, config, epoch, seed, refresh_carry)
+        pool = [pair for pair in items if pair[0].get("_concept_refresh_only")]
+        apply_refresh(plan, batch_size, config, epoch, seed, refresh_carry, pool=pool)
     return plan

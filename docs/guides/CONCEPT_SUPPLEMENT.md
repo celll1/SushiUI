@@ -14,13 +14,17 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 - Dataset counts follow the concept planner's tag path: `tag_data` categories,
   else the shared tag-group resolver over a tags-format caption.
 - Candidates are concepts with `min_dataset_count <= count < target_count` that
-  Danbooru lists with at least `min_source_posts` posts. They are ranked by
+  Danbooru lists with at least `min_source_posts` posts. `min_dataset_count` 0
+  also selects listed concepts the dataset does not contain. They are ranked by
   Danbooru post count as a stand-in for base-model familiarity.
   `manual_concepts` are always selected first, regardless of either threshold.
 - `concept_batch_order.include/exclude` and `exclude_concepts` apply.
   `max_concepts` caps the list.
 - The tag listing is fetched once per (category, `min_source_posts`) and stored
-  in the journal.
+  in the journal. An empty listing is not stored, because the client cannot
+  tell it apart from a failed request; that build selects only manual concepts.
+- Categories follow `concept_batch_order.category`, which accepts `character` and
+  `artist`.
 
 ## Builder
 

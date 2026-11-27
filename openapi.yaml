@@ -37826,13 +37826,14 @@ components:
           type: integer
           minimum: 0
           default: 1
-          description: Minimum dataset images for a concept to be selected automatically.
+          description: Minimum dataset images for a concept to be selected automatically; 0 also selects listed concepts
+            the dataset does not contain.
           example: 1
         min_source_posts:
           type: integer
           minimum: 0
           default: 100
-          description: Minimum source posts for automatic selection.
+          description: Minimum source posts for automatic selection; it is also the threshold of the source tag listing.
           example: 100
         manual_concepts:
           type: array

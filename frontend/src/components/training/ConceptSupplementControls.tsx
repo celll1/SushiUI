@@ -71,7 +71,7 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
           <div className="grid grid-cols-3 gap-3">
             <NumberInput label="Target images per concept" value={cfg.target_count} min={1}
               onChange={v => set({ target_count: v })} />
-            <NumberInput label="Min dataset images to select" value={cfg.min_dataset_count} min={0}
+            <NumberInput label="Min dataset images to select (0 = include absent)" value={cfg.min_dataset_count} min={0}
               onChange={v => set({ min_dataset_count: v })} />
             <NumberInput label="Min Danbooru posts to select" value={cfg.min_source_posts} min={0}
               onChange={v => set({ min_source_posts: v })} />

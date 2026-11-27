@@ -180,8 +180,9 @@ def select_targets(counts: Counter, popularity: dict, cfg: dict) -> list[tuple[s
     include = {_name(x) for x in cfg["concept_include"]}
     exclude = {_name(x) for x in (*cfg["concept_exclude"], *cfg["exclude_concepts"])}
     manual = {_name(x) for x in cfg["manual_concepts"]} - {""}
-    names = {n for n, c in counts.items()
-             if cfg["min_dataset_count"] <= c < cfg["target_count"] and n in popularity}
+    # Every listed source tag is a candidate, so min_dataset_count 0 also selects
+    # concepts the dataset does not contain.
+    names = {n for n in popularity if cfg["min_dataset_count"] <= counts[n] < cfg["target_count"]}
     names |= {n for n in manual if counts[n] < cfg["target_count"]}
     if include:
         names &= include | manual
@@ -211,14 +212,16 @@ class DanbooruSource:
     def popularity(self, category: str, min_posts: int, stop: threading.Event) -> dict | None:
         """Normalized tag name -> post count for tags of ``category`` with at least min_posts posts.
 
-        None when a page failed before the listing ended (an error is not an empty page).
+        An empty first page is returned as an empty listing (the client reports
+        errors and empty results alike); None when a later page fails or the
+        build is stopped.
         """
         code = {"character": 4, "artist": 1}[category]
         result, page = {}, 1
         while not stop.is_set():
             rows = self.client.fetch_tags("2000-01-01", max(1, min_posts), code, page=page)
             if not rows:
-                return None
+                return None if page > 1 else result
             result.update((_name(r["name"]), int(r.get("post_count") or 0)) for r in rows)
             if len(rows) < 200:
                 return result
@@ -327,8 +330,12 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
             lock.release()
             raise RuntimeError("Source tag listing failed or was stopped; nothing was selected")
         pop = {"category": cfg["category"], "min_posts": cfg["min_source_posts"], "tags": listing, "fetched_at": _now()}
-        journal["popularity"] = pop
-        save_journal(output_dir, journal)
+        if listing:
+            journal["popularity"] = pop
+            save_journal(output_dir, journal)
+        else:
+            # Not stored: an empty answer may be a failed request, so the next build asks again.
+            log("[ConceptSupplement] Source listed no tags at this threshold; only manual concepts are selected")
     popularity = pop["tags"]
     known = {e["id"] for e in journal["entries"]}
     taken = set(dataset_keys)

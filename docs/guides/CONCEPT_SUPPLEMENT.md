@@ -30,8 +30,11 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 
 ## Builder
 
-- A builder appends posts to `<output_dir>/concept_supplement/journal.json`.
-  The journal is append-only and is the authoritative record.
+- A builder appends one JSON line per accepted post to
+  `<output_dir>/concept_supplement/entries.jsonl`, the authoritative record. The
+  per-concept summary (`journal.json`) is rewritten when a concept finishes, and
+  the source tag listing (`popularity.json`) once per listing, so writes stay
+  small as the journal grows. A line cut short by a crash is dropped on load.
 - It runs in the training process when `build_during_training` is true, or in
   the backend through `POST /training/runs/{run_id}/concept-supplement/build`.
   Either way it uses network and disk only. A heartbeat lock allows one builder

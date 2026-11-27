@@ -1,7 +1,9 @@
 """Per-run booru supplement for concepts with too few dataset images.
 
-The journal (<output_dir>/concept_supplement/journal.json) is the authoritative,
-append-only record of accepted posts. Image files live in a disposable cache and
+The journal is the authoritative, append-only record of accepted posts: one JSON
+line per post in <output_dir>/concept_supplement/entries.jsonl, with the per-concept
+summary in journal.json and the source tag listing in popularity.json, so each
+write stays small however large the journal grows. Image files live in a disposable cache and
 are re-downloaded and md5-verified when missing, so deleting the cache never
 changes what a resumed run trains on. Training registers the journal entries
 present at start as one extra dataset; entries added later enter on the next
@@ -23,7 +25,7 @@ from typing import Any, Callable, Iterable
 
 from api.param_defaults import TRAINING_DEFAULTS
 
-FORMAT = "concept-supplement-v1"
+FORMAT = "concept-supplement-v2"
 DATASET_ID = "concept_supplement"
 _ALLOWED_EXT = {"jpg", "jpeg", "png", "webp"}
 _RATINGS = {"g", "s", "q", "e"}
@@ -94,22 +96,64 @@ def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def load_journal(output_dir) -> dict:
-    path = store_dir(output_dir) / "journal.json"
+def _atomic_json(path: Path, value) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(value, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _read_entries(path: Path) -> list[dict]:
+    """Entries of the append-only log; a line cut short by a crash is dropped from the file."""
     if not path.exists():
-        return {"format": FORMAT, "entries": [], "concepts": {}}
-    data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("format") != FORMAT or not isinstance(data.get("entries"), list):
-        raise ValueError(f"Unsupported concept supplement journal: {path}")
+        return []
+    raw = path.read_bytes()
+    entries, good = [], 0
+    for line in raw.split(b"\n"):
+        if not line.strip():
+            good += len(line) + 1
+            continue
+        try:
+            entries.append(json.loads(line))
+        except ValueError:
+            break
+        good += len(line) + 1
+    good = min(good, len(raw))
+    if good < len(raw):
+        with path.open("r+b") as stream:
+            stream.truncate(good)
+    return entries
+
+
+def load_journal(output_dir) -> dict:
+    root = store_dir(output_dir)
+    path = root / "journal.json"
+    data = {"format": FORMAT, "concepts": {}}
+    if path.exists():
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("format") != FORMAT:
+            raise ValueError(f"Unsupported concept supplement journal: {path}")
+    data["entries"] = _read_entries(root / "entries.jsonl")
+    popularity = root / "popularity.json"
+    data["popularity"] = json.loads(popularity.read_text(encoding="utf-8")) if popularity.exists() else None
     return data
 
 
 def save_journal(output_dir, journal: dict) -> None:
-    root = store_dir(output_dir)
-    root.mkdir(parents=True, exist_ok=True)
-    tmp = root / "journal.json.tmp"
-    tmp.write_text(json.dumps(journal, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.replace(tmp, root / "journal.json")
+    """Writes the summary only; entries are appended one by one and the listing is stored once."""
+    _atomic_json(store_dir(output_dir) / "journal.json",
+                 {k: v for k, v in journal.items() if k not in ("entries", "popularity")})
+
+
+def save_popularity(output_dir, popularity: dict) -> None:
+    _atomic_json(store_dir(output_dir) / "popularity.json", popularity)
+
+
+def append_entry(output_dir, entry: dict) -> None:
+    path = store_dir(output_dir) / "entries.jsonl"
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
+        stream.flush()
 
 
 # ---------------------------------------------------------------------------
@@ -339,7 +383,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
         pop = {"category": cfg["category"], "min_posts": cfg["min_source_posts"], "tags": listing, "fetched_at": _now()}
         if listing:
             journal["popularity"] = pop
-            save_journal(output_dir, journal)
+            save_popularity(output_dir, pop)
         else:
             # Not stored: an empty answer may be a failed request, so the next build asks again.
             log("[ConceptSupplement] Source listed no tags at this threshold; only manual concepts are selected")
@@ -428,14 +472,13 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
                     characters = {_name(t) for t in (post.get(f"tag_string_{cfg['category']}") or "").split()}
                     entry.update(bytes=len(data), post={k: post.get(k) for k in _POST_FIELDS}, added_at=_now(),
                                  concepts=sorted(characters & target_names | {concept}))
+                    append_entry(output_dir, entry)
                     journal["entries"].append(entry)
                     known.add(entry["id"])
                     taken |= post_keys(entry)
                     total_bytes += len(data)
                     collected.update(entry["concepts"])
                     lock.beat(concept=concept, index=index, total=len(targets))
-                    if len(journal["entries"]) % 20 == 0:
-                        save_journal(output_dir, journal)
                 if state in ("reached", "partial", "cache_full"):
                     break
             if collected[concept] + have >= cfg["target_count"]:

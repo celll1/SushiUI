@@ -19383,15 +19383,38 @@ class BaseTrainer(ABC):
                         self._batches_per_epoch = len(batches)
                         print(f"{self.log_prefix} [ConceptTailPacking] Preserving completed source prefix "
                               f"{resume_batch_idx}; packing only unprocessed occurrences, optimizer unchanged")
+                    _reclassified = False
                     if saved_plan != self._concept_batch_plan_state or len(batches) != saved_plan["batch_count"]:
                         changed = sorted(key for key in set(saved_plan) | set(self._concept_batch_plan_state)
                                          if saved_plan.get(key) != self._concept_batch_plan_state.get(key))
-                        raise ValueError("Cannot resume concept batch order: batch plan changed "
-                                         f"({', '.join(changed) or 'batch count'})")
-                    if not 0 <= resume_batch_idx <= len(batches):
-                        raise ValueError("Cannot resume concept batch order: batch cursor out of range")
-                    batches = batches[resume_batch_idx:]
-                    self._epoch_batch_offset = resume_batch_idx
+                        # Same images and settings classified differently (edited captions or tag
+                        # lists) is a data change: like a dataset change under the existing policy,
+                        # restart this epoch's order at batch 0 at a clean update seam.
+                        _reclassified = (
+                            "classification_hash" in changed
+                            and set(changed) <= {"classification_hash", "digest", "batch_count", "tail_packing",
+                                                 "sample_count", "multiplier_samples", "exposure_priority"}
+                            and resume_dataset_change_policy == "existing" and not _concept_packing_transition
+                            and not _moss_online_concept and self.crop_planner is None
+                            and gradient_accumulation_steps == 1
+                            and resume_training_state.get("gradient_accumulation_steps") == 1
+                            and resume_training_state.get("multi_noise_timesteps") == multi_noise_timesteps
+                            and not resume_training_state.get("resume_batch_plan")
+                            and not resume_training_state.get("occurrence_gradients"))
+                        if not _reclassified:
+                            raise ValueError("Cannot resume concept batch order: batch plan changed "
+                                             f"({', '.join(changed) or 'batch count'})")
+                        print(f"{self.log_prefix} [ConceptOrder] Concept classification changed with unchanged images "
+                              f"and settings ({', '.join(changed)}); existing policy restarts this epoch's order at "
+                              f"batch 0 (was {resume_batch_idx}), keeping step, optimizer and exposure history.")
+                        self._resume_structure_changed = True
+                    if _reclassified:
+                        self._epoch_batch_offset = 0
+                    else:
+                        if not 0 <= resume_batch_idx <= len(batches):
+                            raise ValueError("Cannot resume concept batch order: batch cursor out of range")
+                        batches = batches[resume_batch_idx:]
+                        self._epoch_batch_offset = resume_batch_idx
                     resume_training_state = None
 
                 if _ledger_resume:

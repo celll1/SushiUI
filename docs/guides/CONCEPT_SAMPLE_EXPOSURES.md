@@ -168,6 +168,11 @@ after the saved step, including when an old unmultiplied run is extended.
 If the dataset also changed at that boundary, `existing` resets dataset epoch
 bookkeeping to epoch 1, as it does for dataset-only changes; it keeps completed
 global steps and optimizer and plans the configured epoch target on the new data.
+When only the concept classification changed mid-epoch (same images and
+settings, but edited captions or tag lists), `existing` restarts that epoch's
+order at batch 0 under the new classification, keeping step, optimizer and
+exposure history, under the same clean-seam conditions (GAS 1, matching MNT, no
+batch ledger, pending gradients, crop planner or online journal).
 
 Inside GAS, shared trainers save named pending gradients and GradScaler state in
 an atomic `_gradients.pt` sidecar referenced by the checkpoint state. This can

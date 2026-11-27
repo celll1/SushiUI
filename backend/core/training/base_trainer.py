@@ -21327,6 +21327,7 @@ class BaseTrainer(ABC):
                     # break below can leave iteration 0 before the loop body
                     # assigns it, and the post-loop del would then raise.
                     mnt_sensenova_prefix = None
+                    _exposure_images_pending = True
 
                     for mnt_idx in range(multi_noise_timesteps):
                         if self.is_sensenova_sdxl_chimera:
@@ -21930,7 +21931,9 @@ class BaseTrainer(ABC):
                                     losses=(self._concept_sample_loss_chunks
                                             if len(self._concept_sample_loss_chunks) == len(_exposure_items)
                                             else None),
+                                    count_images=_exposure_images_pending,
                                 )
+                                _exposure_images_pending = False
                         else:
                             self._mnt_iterations_oom_skipped += 1
 

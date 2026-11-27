@@ -20084,9 +20084,13 @@ def get_training_concept_exposure(
         except ValueError as exc:
             raise HTTPException(status_code=503, detail=str(exc))
         loss_recorded = sum(loss_counts)
+        image_exposures = int(data.get("image_exposures", {}).get(key, 0))
+        distinct = int(data.get("distinct_images", {}).get(key, 0))
         rows.append({"key": key, "name": name,
                      "sample_passes": int(count), "target_images": target,
                      "mean_passes_per_image": count / target if target else 0,
+                     "image_exposures": image_exposures, "distinct_images": distinct,
+                     "mean_exposures_per_image": image_exposures / distinct if distinct else 0,
                      "last_step": int(data.get("last_step", {}).get(key, 0)),
                      "timestep_counts": bins, "timestep_recorded_passes": recorded,
                      "timestep_unknown_passes": max(0, int(count) - recorded),
@@ -20106,6 +20110,7 @@ def get_training_concept_exposure(
                 (lambda row: (row["sample_passes"], row["last_step"])))
     rows.sort(key=sort_key, reverse=True)
     return {"enabled": True, "mode": data.get("mode"), "total_groups": len(counts),
+            "distinct_start_step": data.get("distinct_start_step"),
             "matched_groups": len(rows), "query": q.strip(),
             "order": order, "timestep_bin_edges": edges, "rows": rows[:limit]}
 

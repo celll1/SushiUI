@@ -142,8 +142,9 @@ export default function ConceptExposurePanel({ runId, active }: Props) {
                 title={`${(row.timestep_unknown_passes ?? row.sample_passes).toLocaleString()} passes have no recorded timestep; loss recorded for ${(row.timestep_loss_recorded_passes ?? 0).toLocaleString()}/${row.sample_passes.toLocaleString()} passes`}>
                 t recorded: {(row.timestep_recorded_passes ?? 0).toLocaleString()}
               </span>
-              <span className="whitespace-nowrap text-right tabular-nums text-gray-400" title={`${row.target_images.toLocaleString()} target images; last step ${row.last_step.toLocaleString()}`}>
-                {row.sample_passes.toLocaleString()} passes · {row.mean_passes_per_image.toFixed(2)}×/image
+              <span className="whitespace-nowrap text-right tabular-nums text-gray-400"
+                title={`Since step ${(data.distinct_start_step ?? 0).toLocaleString()}: ${(row.distinct_images ?? 0).toLocaleString()} different images trained, ${(row.image_exposures ?? 0).toLocaleString()} image exposures (once per sample per step). ${row.target_images.toLocaleString()} images in the current epoch plan. ${row.sample_passes.toLocaleString()} passes including multi-noise passes (${row.mean_passes_per_image.toFixed(2)} per current-epoch image). Last step ${row.last_step.toLocaleString()}.`}>
+                {(row.distinct_images ?? 0).toLocaleString()} images · {(row.image_exposures ?? 0).toLocaleString()} exposures · {(row.mean_exposures_per_image ?? 0).toFixed(2)}×/image
               </span>
             </div>
           ))}

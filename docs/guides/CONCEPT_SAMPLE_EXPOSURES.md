@@ -183,8 +183,24 @@ Actual batch counts are planned for every epoch when multiplication is active,
 including random counts and partial buckets. Epoch totals are not extrapolated
 from the first epoch. Resume re-plans counts with the checkpoint's effective seed.
 Iterations equal actual batches × MNT; optimizer updates and scheduler advances
-continue on their own existing axes. Exposure statistics retain unique target
-sample counts as their denominator and record successful repeated sample passes.
+continue on their own existing axes. Exposure statistics keep three counts per
+group:
+
+- `sample_passes`: every completed pass, multi-noise passes included.
+  `mean_passes_per_image` divides it by the current epoch's planned images, so it
+  mixes periods after a dataset change and exceeds per-image exposures when MNT
+  is above 1.
+- `image_exposures`: each sample once per step. Multiplier and replay repeats
+  count; multi-noise passes do not.
+- `distinct_images`: different images trained at least once.
+  `mean_exposures_per_image` is `image_exposures / distinct_images`.
+
+Distinct images are tracked as 48-bit identity hashes (about 8 bytes per image,
+roughly 40 MB at five million images). They are saved in the training state at
+checkpoint saves and left out of the periodically published snapshot.
+`distinct_start_step` marks where image counting began: the run start, or the
+first resume of a run whose saved history had no image identities. An image
+removed from the dataset stays counted.
 
 The training panel exposes fixed/random controls and an explicitly illustrative
 rebatching diagram. Actual counts and plan digest are logged when the epoch plan

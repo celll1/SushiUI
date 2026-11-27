@@ -18528,6 +18528,12 @@ components:
           - priority
         total_groups:
           type: integer
+        distinct_start_step:
+          type: integer
+          nullable: true
+          description: Step from which image exposures and distinct images are counted (the run start, or the first
+            resume of a run whose saved history had no image identities).
+          example: 0
         order:
           type: string
           enum:
@@ -18566,8 +18572,25 @@ components:
                 type: integer
               target_images:
                 type: integer
+                description: Images of the group in the current epoch plan, each counted once.
               mean_passes_per_image:
                 type: number
+                description: Cumulative sample_passes divided by the current epoch's target_images. Passes count each
+                  multi-noise-timestep pass, so this exceeds per-image exposures when MNT is above 1, and it mixes periods
+                  after a dataset change.
+              image_exposures:
+                type: integer
+                description: Times an image of the group was trained, counted once per sample per step (multiplier and
+                  replay repeats included, multi-noise passes not), since distinct_start_step.
+                example: 1840
+              distinct_images:
+                type: integer
+                description: Different images of the group trained at least once since distinct_start_step.
+                example: 412
+              mean_exposures_per_image:
+                type: number
+                description: image_exposures divided by distinct_images; 0 when no image has been trained.
+                example: 4.47
               last_step:
                 type: integer
               timestep_counts:

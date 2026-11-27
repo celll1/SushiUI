@@ -8429,6 +8429,9 @@ export interface ConceptExposureRow {
   sample_passes: number;
   target_images: number;
   mean_passes_per_image: number;
+  image_exposures?: number;
+  distinct_images?: number;
+  mean_exposures_per_image?: number;
   last_step: number;
   timestep_counts?: number[];
   timestep_recorded_passes?: number;
@@ -8447,6 +8450,7 @@ export interface ConceptExposureResponse {
   enabled: boolean;
   mode?: "concept" | "priority";
   total_groups?: number;
+  distinct_start_step?: number | null;
   matched_groups?: number;
   query?: string;
   order?: "latest" | "top";

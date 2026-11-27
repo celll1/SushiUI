@@ -54,6 +54,75 @@ def loss_moments(saved, key, loss_counts):
     return counts, means, m2s
 
 
+class SeenImages:
+    """Every image identity that has completed a training pass, as 48-bit hashes.
+
+    Kept as a sorted array plus a small pending set. Serialized as zlib-compressed
+    gaps of the sorted hashes; 48 bits keep the expected number of colliding
+    pairs near 0.04 at five million images.
+    """
+
+    VERSION = 1
+    _MERGE_AT = 4096
+
+    def __init__(self, saved: dict | None = None):
+        import numpy as np
+        self._sorted = np.zeros(0, dtype=np.uint64)
+        self._pending = set()
+        if saved is not None:
+            if (not isinstance(saved, dict) or saved.get("version") != self.VERSION
+                    or type(saved.get("count")) is not int or not isinstance(saved.get("data"), str)):
+                raise ValueError("Invalid concept seen-image record")
+            self._sorted = self._decode(saved)
+
+    @staticmethod
+    def key(item, dataset) -> int:
+        from .concept_priority import history_item_key
+        return int(history_item_key(item, dataset)[:12], 16)
+
+    def add(self, key: int) -> bool:
+        """True when ``key`` was not seen before."""
+        import numpy as np
+        if key in self._pending:
+            return False
+        # A Python int against uint64 would promote and copy the whole array.
+        index = int(np.searchsorted(self._sorted, np.uint64(key)))
+        if index < len(self._sorted) and int(self._sorted[index]) == key:
+            return False
+        self._pending.add(key)
+        if len(self._pending) >= self._MERGE_AT:
+            self._merge()
+        return True
+
+    def __len__(self):
+        return len(self._sorted) + len(self._pending)
+
+    def _merge(self):
+        import numpy as np
+        if self._pending:
+            pending = np.sort(np.fromiter(self._pending, dtype=np.uint64, count=len(self._pending)))
+            self._sorted = np.insert(self._sorted, np.searchsorted(self._sorted, pending), pending)
+            self._pending.clear()
+
+    def state(self) -> dict:
+        import base64, zlib
+        import numpy as np
+        self._merge()
+        gaps = np.diff(self._sorted, prepend=np.uint64(0)).astype("<u8")
+        return {"version": self.VERSION, "count": len(self._sorted),
+                "data": base64.b64encode(zlib.compress(gaps.tobytes(), 6)).decode("ascii")}
+
+    @classmethod
+    def _decode(cls, saved):
+        import base64, zlib
+        import numpy as np
+        gaps = np.frombuffer(zlib.decompress(base64.b64decode(saved["data"])), dtype="<u8")
+        values = np.cumsum(gaps, dtype=np.uint64)
+        if len(values) != saved["count"] or (len(values) > 1 and not (np.diff(values) > 0).all()):
+            raise ValueError("Invalid concept seen-image record")
+        return values
+
+
 def item_key(item, dataset):
     return (str(getattr(dataset, "unique_id", item.get("dataset_unique_id", ""))),
             str(item["image_path"]))
@@ -127,6 +196,17 @@ class ConceptExposure:
             if type(start_step) is not int or start_step < 0:
                 raise ValueError("Invalid concept sample history start step")
             self.item_history_start_step = start_step
+        # Image exposures count each sample once per training step, so the
+        # multi-noise passes above stay separate from how often an image is shown.
+        self.image_exposures = Counter((saved or {}).get("image_exposures", {}))
+        self.distinct_images = Counter((saved or {}).get("distinct_images", {}))
+        seen = (saved or {}).get("seen_images")
+        self.seen = SeenImages(seen)
+        self.distinct_start_step = (saved or {}).get("distinct_start_step", start_step if seen is None else None)
+        if seen is None and saved is not None:
+            # Earlier histories have no image identities; distinct counts start here.
+            self.image_exposures.clear()
+            self.distinct_images.clear()
         self.completed_batches = 0
         self._writer = None
 
@@ -138,9 +218,24 @@ class ConceptExposure:
         self.target_items = dict.fromkeys(self.target_items, 0)
         self.target_items.update(target_items)
 
-    def record(self, batch, step: int, passes: int, timesteps=None, *, convention="t0", losses=None):
+    def record(self, batch, step: int, passes: int, timesteps=None, *, convention="t0", losses=None,
+               count_images=True):
+        """``count_images`` is True for the first recorded pass of a batch within its step."""
         if passes <= 0:
             return
+        if count_images:
+            for item, dataset in batch:
+                groups = item.get("_concept_exposure_groups")
+                if groups is None:
+                    group = item.get("_concept_exposure_group")
+                    groups = (group,) if group is not None else ()
+                if not groups:
+                    continue
+                new = self.seen.add(SeenImages.key(item, dataset))
+                for group in groups:
+                    self.image_exposures[group] += 1
+                    if new:
+                        self.distinct_images[group] += 1
         if timesteps is not None and len(timesteps) != len(batch):
             raise ValueError("Exposure timesteps must match the completed sample batch")
         if losses is not None and len(losses) != len(batch):
@@ -192,8 +287,12 @@ class ConceptExposure:
         if self.completed_batches % 25 == 0:
             self.publish()
 
-    def state(self):
+    def state(self, *, include_seen=True):
+        """``include_seen`` False leaves out the image identities (tens of MB), for the published snapshot."""
         state = {"mode": self.mode, "counts": dict(self.counts),
+                "image_exposures": dict(self.image_exposures),
+                "distinct_images": dict(self.distinct_images),
+                "distinct_start_step": self.distinct_start_step,
                 "last_step": dict(self.last_step),
                 "target_items": dict(self.target_items),
                 "names": dict(self.names),
@@ -210,6 +309,8 @@ class ConceptExposure:
                                          counts=dict(self.item_counts))
             if self.item_history_category is not None:
                 state["item_history"]["category"] = self.item_history_category
+        if include_seen:
+            state["seen_images"] = self.seen.state()
         return state
 
     def publish(self, *, wait: bool = False):
@@ -217,7 +318,7 @@ class ConceptExposure:
             if not wait:
                 return
             self._writer.join()
-        payload = {"version": 4, **self.state()}
+        payload = {"version": 4, **self.state(include_seen=False)}
         def write():
             pending = self.path.with_suffix(".json.tmp")
             pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")

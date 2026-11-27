@@ -2706,6 +2706,15 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         # Resolutions only repeated exposures may use, never an item's own bucket; they
         # are offered only to items whose source fills them without enlargement.
         "exposure_resolution_extra_resolutions": [],
+        # Concept refresh: a concept unseen for refresh_gap_batches gets
+        # refresh_samples of its later base exposures moved to that point, into a
+        # same-bucket batch with room within refresh_window_batches or a new batch.
+        # Moves are capped at refresh_max_share of the epoch's samples.
+        "refresh_mode": "off",
+        "refresh_gap_batches": 50000,
+        "refresh_samples": 1,
+        "refresh_window_batches": 64,
+        "refresh_max_share": 0.01,
     },
     # Tops up concepts of concept_batch_order.category that have fewer than
     # target_count dataset images with booru posts. A builder appends posts to

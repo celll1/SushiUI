@@ -16745,6 +16745,7 @@ class BaseTrainer(ABC):
         self._concept_batch_plan_state = None
         self._concept_multiplier_active = bool(concept_config and concept_config.occurrences)
         self._concept_packing_starts = {}
+        self._concept_refresh_carry = {}
         self._occurrence_pending_gradients = None
         self._iris_pending_stochastic_rng = None
         self._concept_order_seed = self.run_seed
@@ -18166,6 +18167,11 @@ class BaseTrainer(ABC):
                     ledger=_ledger_resume or resume_dataset_change_policy == "strict",
                     crop=self.crop_planner is not None)
                 self._concept_packing_starts[resume_training_state["epoch"]] = _packing_start
+            _saved_refresh = _saved_plan.get("refresh")
+            if isinstance(_saved_refresh, dict) and type(resume_training_state.get("epoch")) is int:
+                # The resumed epoch replays its own carried-in gaps; the next epoch starts from its carry-out.
+                self._concept_refresh_carry[resume_training_state["epoch"]] = _saved_refresh.get("carry_in") or {}
+                self._concept_refresh_carry[resume_training_state["epoch"] + 1] = _saved_refresh.get("carry_out") or {}
             _concept_changed = (_saved_plan.get("version") != concept_config.plan_version
                                 or _saved_plan.get("config_hash") != concept_config.fingerprint())
             _saved_count = _saved_plan.get("batch_count")
@@ -19084,7 +19090,8 @@ class BaseTrainer(ABC):
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
+                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan,
+                                refresh_carry=getattr(self, "_concept_refresh_carry", {}).get(epoch))
                         batches = concept_plan.batches
                     elif self.is_iris_3b and priority_config and priority_config.entries:
                         from core.training.priority_training import build_bucketed_priority_epoch
@@ -19187,7 +19194,8 @@ class BaseTrainer(ABC):
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
-                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan)
+                                packing_start_batch=self._concept_packing_starts.get(epoch, 0), build=build_concept_batch_plan,
+                                refresh_carry=getattr(self, "_concept_refresh_carry", {}).get(epoch))
                         batches = concept_plan.batches
                     elif priority_config and priority_config.entries:
                         priority_items, normal_items = classify_items(_image_all_items, priority_config)
@@ -19249,7 +19257,7 @@ class BaseTrainer(ABC):
                                 concept_plan.batches, concept_plan.labels, concept_plan.replay):
                             for item, _dataset in group_batch:
                                 if (not item.get("_concept_tail_provenance", {}).get("replay", repeated)
-                                        and item.get("_sample_occurrence", {}).get("kind", "base") == "base"):
+                                        and item.get("_sample_occurrence", {}).get("kind", "base") in ("base", "refresh")):
                                     target_items.update(item.get("_concept_exposure_groups", ()))
                         names = {name: name for name in target_items}
                     elif priority_config and priority_config.entries:
@@ -19279,6 +19287,10 @@ class BaseTrainer(ABC):
                     self._concept_batch_plan_state = concept_plan.state(
                         concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
                     self._batches_per_epoch = len(batches)
+                    if concept_plan.refresh is not None:
+                        from core.training.concept_refresh import summary as refresh_summary
+                        self._concept_refresh_carry[epoch + 1] = concept_plan.refresh["carry_out"]
+                        print(f"{self.log_prefix} [ConceptRefresh] {refresh_summary(concept_plan.refresh)}")
                     if concept_plan.tail_packing:
                         print(f"{self.log_prefix} [ConceptTailPacking] {concept_plan.tail_packing}")
                     print(f"{self.log_prefix} [ConceptOrder] epoch={epoch + 1} "
@@ -19393,7 +19405,7 @@ class BaseTrainer(ABC):
                         _reclassified = (
                             "classification_hash" in changed
                             and set(changed) <= {"classification_hash", "digest", "batch_count", "tail_packing",
-                                                 "sample_count", "multiplier_samples", "exposure_priority"}
+                                                 "sample_count", "multiplier_samples", "exposure_priority", "refresh"}
                             and resume_dataset_change_policy == "existing" and not _concept_packing_transition
                             and not _moss_online_concept and self.crop_planner is None
                             and gradient_accumulation_steps == 1

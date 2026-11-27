@@ -31,6 +31,8 @@ def validate_concept_resume(config, policy):
     if (getattr(config, "exposure_priority", TRAINING_DEFAULTS["concept_batch_order"]["exposure_priority"]) != "off"
             and policy == "rebase_remaining"):
         raise ValueError("Concept exposure priority cannot combine rebase_remaining; use existing or strict")
+    if getattr(config, "refresh_mode", "off") == "on" and policy == "rebase_remaining":
+        raise ValueError("Concept refresh cannot combine rebase_remaining; use existing or strict")
 
 
 def validate_concept_order(arch, config, *, text_encoding_mode, datasets=(), dataset_configs=(), training_method=None,

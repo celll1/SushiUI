@@ -85,6 +85,15 @@ class ConceptOrderConfig:
     exposure_resolution_bias: str = TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_bias"]
     exposure_resolution_extra_resolutions: tuple[int, ...] = tuple(
         TRAINING_DEFAULTS["concept_batch_order"]["exposure_resolution_extra_resolutions"])
+    refresh_mode: str = TRAINING_DEFAULTS["concept_batch_order"]["refresh_mode"]
+    refresh_gap_batches: int = TRAINING_DEFAULTS["concept_batch_order"]["refresh_gap_batches"]
+    refresh_samples: int = TRAINING_DEFAULTS["concept_batch_order"]["refresh_samples"]
+    refresh_window_batches: int = TRAINING_DEFAULTS["concept_batch_order"]["refresh_window_batches"]
+    refresh_max_share: float = TRAINING_DEFAULTS["concept_batch_order"]["refresh_max_share"]
+
+    @property
+    def refreshed(self):
+        return self.refresh_mode == "on"
 
     @property
     def varies_resolution(self):
@@ -96,7 +105,7 @@ class ConceptOrderConfig:
 
     @property
     def occurrences(self):
-        return self.multiplied or self.packed
+        return self.multiplied or self.packed or self.refreshed
 
     def source_config(self):
         return replace(self, tail_packing_mode="off")
@@ -175,6 +184,21 @@ class ConceptOrderConfig:
                 else data["batch_multiplier_max"] > 1):
             raise ValueError("concept_batch_order.exposure_resolution_mode=vary moves repeated multiplier "
                              "exposures; it requires a batch multiplier above 1")
+        if data["refresh_mode"] not in ("off", "on"):
+            raise ValueError("Invalid concept_batch_order refresh_mode")
+        for key, low, high in (("refresh_gap_batches", 1, 10_000_000), ("refresh_samples", 1, 64),
+                               ("refresh_window_batches", 1, 4096)):
+            if type(data[key]) is not int or not low <= data[key] <= high:
+                raise ValueError(f"concept_batch_order.{key} must be an integer in [{low}, {high}]")
+        share = data["refresh_max_share"]
+        if (isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share)
+                or not 0 < share <= 1):
+            raise ValueError("concept_batch_order.refresh_max_share must be a number in (0, 1]")
+        if data["refresh_mode"] == "on" and data["exposure_priority"] != "off":
+            raise ValueError("Concept refresh cannot be combined with concept exposure priority")
+        if (data["refresh_mode"] == "on" and data["tail_packing_mode"] != "off"
+                and data["tail_packing_resume_policy"] == "remaining"):
+            raise ValueError("Concept refresh cannot pack remaining batches mid-epoch; use epoch_boundary")
         if not isinstance(data["include"], list) or not isinstance(data["exclude"], list):
             raise ValueError("concept_batch_order include/exclude must be lists")
         if not isinstance(data["caption_aliases"], dict):
@@ -200,7 +224,10 @@ class ConceptOrderConfig:
                    data["caption_match_mode"], data["caption_auto_discover"], data["exposure_priority"],
                    float(data["exposure_priority_share"]), data["exposure_resolution_mode"],
                    float(data["exposure_resolution_scale_min"]), float(data["exposure_resolution_scale_max"]),
-                   data["exposure_resolution_bias"], tuple(sorted(data["exposure_resolution_extra_resolutions"])))
+                   data["exposure_resolution_bias"], tuple(sorted(data["exposure_resolution_extra_resolutions"])),
+                   refresh_mode=data["refresh_mode"], refresh_gap_batches=data["refresh_gap_batches"],
+                   refresh_samples=data["refresh_samples"], refresh_window_batches=data["refresh_window_batches"],
+                   refresh_max_share=float(data["refresh_max_share"]))
 
     def fingerprint(self) -> str:
         data = asdict(self)
@@ -219,6 +246,8 @@ class ConceptOrderConfig:
             data.pop("exposure_resolution_extra_resolutions")
         if not self.packed:
             data = {key: value for key, value in data.items() if not key.startswith("tail_packing_")}
+        if not self.refreshed:
+            data = {key: value for key, value in data.items() if not key.startswith("refresh_")}
         if not self.multiplied:
             data = {key: value for key, value in data.items() if not key.startswith("batch_multiplier")}
         elif self.batch_multiplier_mode == "fixed":
@@ -247,6 +276,7 @@ class ConceptBatchPlan:
     member_labels: list | None = None
     member_replay: list | None = None
     exposure_priority: dict | None = None
+    refresh: dict | None = None
 
     def state(self, config: ConceptOrderConfig, seed: int, crop_fingerprint: str | None) -> dict:
         state = {"version": config.plan_version, "seed": seed,
@@ -266,6 +296,8 @@ class ConceptBatchPlan:
         if self.tail_packing is not None:
             state["tail_packing"] = {**self.tail_packing, "source_state": {
                 **self.tail_packing["source_state"], "crop_plan_fingerprint": crop_fingerprint}}
+        if self.refresh is not None:
+            state["refresh"] = self.refresh
         return state
 
 
@@ -471,8 +503,9 @@ def _segment_multiplicities(members, config, epoch, seed):
 
 def count_concept_batches(items, batch_size, config, epoch, seed, *, packing_start_batch=0):
     """Count exact unmerged exposures without allocating caption views or digests."""
-    # Replay and packing depend on member order; retain their complete planner.
-    if config.replay_interval or config.packed:
+    # Replay, packing and refresh depend on member order; retain their complete planner.
+    # Refresh counts here start without carried-in gaps, so later epochs are estimates.
+    if config.replay_interval or config.packed or config.refreshed:
         return len(build_concept_batch_plan(items, batch_size, config, epoch, seed,
                                            packing_start_batch=packing_start_batch).batches)
     return _count_concept_batches(items, batch_size, config, epoch, seed)
@@ -535,7 +568,8 @@ def count_concept_epochs(prepare, epochs, batch_size, config, seed, *,
 @timed_startup("concept_execution_plan")
 def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
                              config: ConceptOrderConfig, epoch: int,
-                             seed: int, *, packing_start_batch: int = 0) -> ConceptBatchPlan:
+                             seed: int, *, packing_start_batch: int = 0,
+                             refresh_carry: dict | None = None) -> ConceptBatchPlan:
     (rng, groups, background, classification_hash, missing, uncategorized,
      missing_includes, background_batches, segments) = _source_schedule(
         items, batch_size, config, epoch, seed)
@@ -702,4 +736,8 @@ def build_concept_batch_plan(items: list[tuple[dict, Any]], batch_size: int,
         plan.tail_packing = {**stats, "source_state": source_state,
                              "provenance_digest": _digest(provenance)}
         plan.digest = _digest([_batch_digest(packed, plan.labels, plan.replay), provenance])
+    if config.refreshed:
+        report_plan_progress("Refreshing long-absent concepts")
+        from .concept_refresh import apply as apply_refresh
+        apply_refresh(plan, batch_size, config, epoch, seed, refresh_carry)
     return plan

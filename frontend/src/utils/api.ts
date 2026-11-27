@@ -8008,6 +8008,11 @@ export interface ConceptBatchOrderConfig {
   exposure_resolution_scale_max?: number;
   exposure_resolution_bias?: ExposureResolutionBias;
   exposure_resolution_extra_resolutions?: number[];
+  refresh_mode?: "off" | "on";
+  refresh_gap_batches?: number;
+  refresh_samples?: number;
+  refresh_window_batches?: number;
+  refresh_max_share?: number;
 }
 
 export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down" | "prefer_up";

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  ConceptCategory, ConceptSupplementConfig, ConceptSupplementOrder, ConceptSupplementState, ConceptSupplementStatus,
+  ConceptBatchOrderConfig, ConceptCategory, ConceptSupplementConfig, ConceptSupplementOrder, ConceptSupplementState, ConceptSupplementStatus,
   SUPPLEMENT_CATEGORIES,
   SupplementRating,
   getConceptSupplementStatus, startConceptSupplementBuild, stopConceptSupplementBuild,
@@ -40,6 +40,42 @@ function NumberInput({ label, value, min, step, onChange }: {
       <input type="number" min={min} step={step ?? 1} className={inputClass} value={value}
         onChange={e => onChange(Number(e.target.value))} />
     </label>
+  );
+}
+
+type RefreshKeys = "refresh_mode" | "refresh_gap_batches" | "refresh_samples" | "refresh_window_batches" | "refresh_max_share";
+type RefreshSettings = Pick<ConceptBatchOrderConfig, RefreshKeys>;
+
+/** Concept refresh: long-absent concepts get later exposures of the epoch moved forward. */
+export function ConceptRefreshSettings({ config, defaults, onChange }: {
+  config: Partial<RefreshSettings>; defaults: Partial<RefreshSettings> | undefined; onChange: (patch: Partial<RefreshSettings>) => void;
+}) {
+  const value = <K extends RefreshKeys>(key: K) => (config[key] ?? defaults?.[key]) as RefreshSettings[K];
+  const on = value("refresh_mode") === "on";
+  return (
+    <div className="rounded border border-gray-700 p-3 space-y-2 text-xs">
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={on} onChange={e => onChange({ refresh_mode: e.target.checked ? "on" : "off" })} />
+        Refresh long-absent concepts
+      </label>
+      <p className="text-gray-400">
+        When a concept has not appeared for the set number of batches, later exposures of it in the same epoch are moved
+        to that point one sample at a time, into a same-bucket batch with room or a new batch. Exposure counts per epoch
+        stay the same; moved samples are capped at the set share of the epoch.
+      </p>
+      {on && (
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          <NumberInput label="Absence before refresh (batches)" value={value("refresh_gap_batches") ?? 50000} min={1}
+            onChange={v => onChange({ refresh_gap_batches: v })} />
+          <NumberInput label="Samples per refresh" value={value("refresh_samples") ?? 1} min={1}
+            onChange={v => onChange({ refresh_samples: v })} />
+          <NumberInput label="Search window for room (batches)" value={value("refresh_window_batches") ?? 64} min={1}
+            onChange={v => onChange({ refresh_window_batches: v })} />
+          <NumberInput label="Cap (share of epoch samples)" value={value("refresh_max_share") ?? 0.01} min={0.001} step={0.001}
+            onChange={v => onChange({ refresh_max_share: v })} />
+        </div>
+      )}
+    </div>
   );
 }
 

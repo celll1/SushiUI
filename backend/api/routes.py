@@ -15709,6 +15709,11 @@ class ConceptBatchOrderRequest(BaseModel):
     exposure_resolution_bias: Literal["near_reference", "uniform", "prefer_down", "prefer_up"] = _CONCEPT_DEFAULTS["exposure_resolution_bias"]
     exposure_resolution_extra_resolutions: List[int] = Field(
         default_factory=lambda: list(_CONCEPT_DEFAULTS["exposure_resolution_extra_resolutions"]), max_length=8)
+    refresh_mode: Literal["off", "on"] = _CONCEPT_DEFAULTS["refresh_mode"]
+    refresh_gap_batches: int = Field(default=_CONCEPT_DEFAULTS["refresh_gap_batches"], ge=1, le=10_000_000, strict=True)
+    refresh_samples: int = Field(default=_CONCEPT_DEFAULTS["refresh_samples"], ge=1, le=64, strict=True)
+    refresh_window_batches: int = Field(default=_CONCEPT_DEFAULTS["refresh_window_batches"], ge=1, le=4096, strict=True)
+    refresh_max_share: float = Field(default=_CONCEPT_DEFAULTS["refresh_max_share"], gt=0, le=1, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _multiplier_range(self):

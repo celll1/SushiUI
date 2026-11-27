@@ -38292,6 +38292,42 @@ components:
             bucket is within the scale range and the source fills it without enlargement. Must not repeat
             base_resolutions.
           example: [2560]
+        refresh_mode:
+          type: string
+          enum:
+          - 'off'
+          - 'on'
+          default: 'off'
+          description: Concept refresh. A concept unseen for refresh_gap_batches gets refresh_samples of its later base
+            exposures in the epoch moved to that point, into a same-bucket batch with room within refresh_window_batches or
+            a new batch, capped at refresh_max_share of the epoch's samples. Deterministic in the plan, seed and the gaps
+            carried from the previous epoch. Refused with exposure_priority, tail_packing_resume_policy=remaining and
+            resume_dataset_change_policy=rebase_remaining.
+          example: 'on'
+        refresh_gap_batches:
+          type: integer
+          minimum: 1
+          maximum: 10000000
+          default: 50000
+          example: 50000
+        refresh_samples:
+          type: integer
+          minimum: 1
+          maximum: 64
+          default: 1
+          example: 1
+        refresh_window_batches:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          default: 64
+          example: 64
+        refresh_max_share:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 1
+          default: 0.01
+          example: 0.01
     TrainingRunCreateRequest:
       description: MOSS-Image supports native complete-coverage partition training with centered full-canvas RoPE, fixed 2/4
         or token-threshold plans, halo and deterministic split controls, independent partition checkpoint limits and optional

@@ -136,7 +136,7 @@ def _event(kind,status):
 
 def _root(owner,config):
     output=getattr(owner,'output_dir',None)
-    if (_suppressed.get() or output is None or config.packed or getattr(owner,'is_moss_image',False)):
+    if (_suppressed.get() or output is None or config.packed or config.refreshed or getattr(owner,'is_moss_image',False)):
         return None
     return Path(output)/'.startup_plan_cache'/f'v{VERSION}'
 
@@ -296,9 +296,11 @@ def _restore_plan(saved,items,config,epoch,seed,batch_size):
     return ConceptBatchPlan(batches,labels,replay,**meta)
 
 
-def cached_epoch_plan(owner,items,batch_size,config,epoch,seed,*,packing_start_batch=0,build):
+def cached_epoch_plan(owner,items,batch_size,config,epoch,seed,*,packing_start_batch=0,build,refresh_carry=None):
     root=_root(owner,config)
-    if root is None:return build(items,batch_size,config,epoch,seed,packing_start_batch=packing_start_batch)
+    if root is None:
+        extra=dict(refresh_carry=refresh_carry) if config.refreshed else {}
+        return build(items,batch_size,config,epoch,seed,packing_start_batch=packing_start_batch,**extra)
     compute=lambda:build(items,batch_size,config,epoch,seed,packing_start_batch=packing_start_batch)
     try:key=_key(items,batch_size,config,seed,dict(epoch=epoch,packing_start=packing_start_batch),build)
     except (Unsupported,TypeError,ValueError,RuntimeError):return compute()

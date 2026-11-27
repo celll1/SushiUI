@@ -32,7 +32,7 @@ import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, res
 import GpuSelect from "./GpuSelect";
 import HubUploadOptions from "./HubUploadOptions";
 import { ConceptHistoryOptions, ConceptCaptionOptions } from "./ConceptOrderEnhancements";
-import { ConceptSupplementSettings } from "./ConceptSupplementControls";
+import { ConceptRefreshSettings, ConceptSupplementSettings } from "./ConceptSupplementControls";
 import type { ConceptCategory } from "@/utils/api";
 
 const CONCEPT_CATEGORY_OPTIONS: [ConceptCategory, string][] = [
@@ -9327,6 +9327,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 </label>
                 </div>
               )}
+              <ConceptRefreshSettings config={conceptOrder} defaults={conceptDefaults ?? undefined}
+                onChange={updateConceptOrder} />
               <ConceptSupplementSettings settings={params.concept_supplement}
                 defaults={schemaTrainingDefaults?.concept_supplement} category={conceptOrder.category}
                 runId={editRunId} onChange={next => updateParam("concept_supplement", next)}

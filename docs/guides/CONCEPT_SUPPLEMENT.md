@@ -1,7 +1,7 @@
 # Concept supplement
 
 `concept_supplement` tops up concepts of `concept_batch_order.category`
-(character or artist) that have fewer than `target_count` dataset images with
+that have fewer than `target_count` dataset images with
 Danbooru posts. It exists because fine-tuning overwrites concepts the base model
 knew but the run's dataset covers thinly. It requires `concept_batch_order`, is
 off by default, and changes nothing for runs that do not enable it.
@@ -23,8 +23,10 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 - The tag listing is fetched once per (category, `min_source_posts`) and stored
   in the journal. An empty listing is not stored, because the client cannot
   tell it apart from a failed request; that build selects only manual concepts.
-- Categories follow `concept_batch_order.category`, which accepts `character` and
-  `artist`.
+- Categories follow `concept_batch_order.category`. Concept ordering accepts every
+  canonical tag category; the supplement supports the ones Danbooru has
+  (character, artist, copyright, general, meta) and refuses model, rating and
+  quality.
 
 ## Builder
 

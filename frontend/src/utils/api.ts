@@ -7973,9 +7973,13 @@ export interface TrainingRunCreateRequest {
   block_skip_protect_end?: number;
 }
 
+export type ConceptCategory = "character" | "artist" | "copyright" | "general" | "meta" | "model" | "rating" | "quality";
+/** Categories Danbooru has, and so the concept supplement can fetch. */
+export const SUPPLEMENT_CATEGORIES: ConceptCategory[] = ["character", "artist", "copyright", "general", "meta"];
+
 export interface ConceptBatchOrderConfig {
   enabled: boolean;
-  category: "character" | "artist";
+  category: ConceptCategory;
   min_items_per_concept: number;
   include: string[];
   exclude: string[];

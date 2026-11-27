@@ -22,6 +22,8 @@ from .startup_timing import timed_startup
 
 
 PLAN_VERSION = 1
+# Canonical tag categories, lowercase; matched against tag_data categories and the shared resolver.
+CONCEPT_CATEGORIES = ("character", "artist", "copyright", "general", "meta", "model", "rating", "quality")
 
 
 def _digest(value: Any) -> str:
@@ -123,8 +125,8 @@ class ConceptOrderConfig:
         data = {**defaults, **value}
         if data["enabled"] is not True:
             return None
-        if data["category"] not in ("character", "artist"):
-            raise ValueError("concept_batch_order.category must be character or artist")
+        if data["category"] not in CONCEPT_CATEGORIES:
+            raise ValueError(f"concept_batch_order.category must be one of {', '.join(CONCEPT_CATEGORIES)}")
         if data["background_placement"] not in ("front", "spread"):
             raise ValueError("concept_batch_order.background_placement must be front or spread")
         for key, minimum in (("min_items_per_concept", 1), ("focus_batches", 0),

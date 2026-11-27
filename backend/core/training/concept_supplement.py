@@ -27,6 +27,8 @@ FORMAT = "concept-supplement-v1"
 DATASET_ID = "concept_supplement"
 _ALLOWED_EXT = {"jpg", "jpeg", "png", "webp"}
 _RATINGS = {"g", "s", "q", "e"}
+# Danbooru tag category codes; model, rating and quality have no Danbooru tag category.
+SOURCE_CATEGORIES = {"general": 0, "artist": 1, "copyright": 3, "character": 4, "meta": 5}
 _HEARTBEAT_STALE_SECONDS = 120
 _MD5_STEM = re.compile(r"^[0-9a-f]{32}$")
 _PIXIV_STEM = re.compile(r"^(\d+)_p\d+$")
@@ -65,6 +67,9 @@ def settings(train_config: dict) -> dict | None:
     if not isinstance(cfg["cache_dir"], str) or type(cfg["build_during_training"]) is not bool:
         raise ValueError("concept_supplement cache_dir/build_during_training have invalid types")
     category = concept.get("category", TRAINING_DEFAULTS["concept_batch_order"]["category"])
+    if category not in SOURCE_CATEGORIES:
+        raise ValueError(f"concept_supplement supports categories {', '.join(SOURCE_CATEGORIES)}; "
+                         f"Danbooru has no {category} tag category")
     return {**cfg, "category": category,
             "concept_include": list(concept.get("include") or []),
             "concept_exclude": list(concept.get("exclude") or [])}
@@ -216,7 +221,7 @@ class DanbooruSource:
         errors and empty results alike); None when a later page fails or the
         build is stopped.
         """
-        code = {"character": 4, "artist": 1}[category]
+        code = SOURCE_CATEGORIES[category]
         result, page = {}, 1
         while not stop.is_set():
             rows = self.client.fetch_tags("2000-01-01", max(1, min_posts), code, page=page)

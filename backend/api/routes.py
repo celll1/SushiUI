@@ -15672,13 +15672,14 @@ class DatasetConfigItem(BaseModel):
     task_views: List[SenseNovaTaskView] = Field(default_factory=list)
 
 _CONCEPT_DEFAULTS = TRAINING_DEFAULTS["concept_batch_order"]
+from core.training.concept_batch_order import CONCEPT_CATEGORIES as _CONCEPT_CATEGORIES
 
 
 class ConceptBatchOrderRequest(BaseModel):
     model_config = {"extra": "forbid"}
 
     enabled: bool = _CONCEPT_DEFAULTS["enabled"]
-    category: Literal["character", "artist"] = _CONCEPT_DEFAULTS["category"]
+    category: Literal[_CONCEPT_CATEGORIES] = _CONCEPT_DEFAULTS["category"]
     min_items_per_concept: int = Field(default=_CONCEPT_DEFAULTS["min_items_per_concept"], ge=1)
     include: List[str] = Field(default_factory=lambda: list(_CONCEPT_DEFAULTS["include"]))
     exclude: List[str] = Field(default_factory=lambda: list(_CONCEPT_DEFAULTS["exclude"]))
@@ -16954,6 +16955,10 @@ class TrainingRunCreateRequest(BaseModel):
             raise ValueError("resume_dataset_change_policy requires image generation training")
         if self.concept_supplement.enabled and not self.concept_batch_order.enabled:
             raise ValueError("concept_supplement requires concept_batch_order")
+        if self.concept_supplement.enabled:
+            from core.training.concept_supplement import SOURCE_CATEGORIES
+            if self.concept_batch_order.category not in SOURCE_CATEGORIES:
+                raise ValueError(f"concept_supplement supports categories {', '.join(SOURCE_CATEGORIES)}")
         if self.concept_batch_order.enabled:
             if self.priority_training:
                 raise ValueError("concept_batch_order and priority_training cannot be combined")

@@ -30,7 +30,7 @@ API の `concept_batch_order` は省略時に `enabled=false` の object を使�
 | フィールド | 既定値 | 意味 |
 |---|---:|---|
 | `enabled` | `false` | 機能の有効化 |
-| `category` | `character` | `character` / `artist`。両カテゴリ同時巡回は初版の対象外 |
+| `category` | `character` | 正規タグカテゴリのいずれか（`character` / `artist` / `copyright` / `general` / `meta` / `model` / `rating` / `quality`）。複数カテゴリの同時巡回は対象外 |
 | `min_items_per_concept` | `8` | 所属画像がこれ未満のタグは通常プールへ戻す |
 | `include` / `exclude` | `[]` | 正規化済みタグ名による対象制限。`include=[]` は該当カテゴリ全体 |
 | `focus_batches` | `8` | 同じコンセプトを続ける最大バッチ数。残りは次の巡回で扱う。`0` はそのコンセプトを最後まで扱う |

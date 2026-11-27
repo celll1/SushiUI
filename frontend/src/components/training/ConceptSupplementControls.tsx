@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import {
-  ConceptSupplementConfig, ConceptSupplementState, ConceptSupplementStatus, SupplementRating,
+  ConceptCategory, ConceptSupplementConfig, ConceptSupplementState, ConceptSupplementStatus, SUPPLEMENT_CATEGORIES,
+  SupplementRating,
   getConceptSupplementStatus, startConceptSupplementBuild, stopConceptSupplementBuild,
 } from "@/utils/api";
 
@@ -44,7 +45,7 @@ function NumberInput({ label, value, min, step, onChange }: {
 interface SettingsProps {
   settings: Partial<ConceptSupplementConfig> | undefined;
   defaults: ConceptSupplementConfig | undefined;
-  category: "character" | "artist";
+  category: ConceptCategory;
   runId?: number | null;
   onChange: (next: ConceptSupplementConfig) => void;
 }
@@ -54,6 +55,16 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
   if (!defaults) return null;
   const cfg: ConceptSupplementConfig = { ...defaults, ...settings };
   const set = (patch: Partial<ConceptSupplementConfig>) => onChange({ ...cfg, ...patch });
+  if (!SUPPLEMENT_CATEGORIES.includes(category)) {
+    return (
+      <p className="text-xs text-gray-400">
+        Danbooru supplement is unavailable for the {category} category (Danbooru has no such tag category).
+        {cfg.enabled && (
+          <button type="button" className="ml-2 underline" onClick={() => set({ enabled: false })}>Turn it off</button>
+        )}
+      </p>
+    );
+  }
   return (
     <div className="rounded border border-gray-700 p-3 space-y-2 text-xs">
       <label className="flex items-center gap-2 text-sm">

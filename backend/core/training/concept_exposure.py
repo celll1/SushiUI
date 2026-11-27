@@ -115,7 +115,8 @@ class ConceptExposure:
                            or type(count) is not int or count < 0 for key, count in history["counts"].items())):
                 raise ValueError("Invalid concept sample exposure history")
             saved_category = history.get("category")
-            if saved_category is not None and saved_category not in ("character", "artist"):
+            from .concept_batch_order import CONCEPT_CATEGORIES
+            if saved_category is not None and saved_category not in CONCEPT_CATEGORIES:
                 raise ValueError("Invalid concept sample history category")
             if category is not None and saved_category is not None and category != saved_category:
                 raise ValueError("Cannot resume concept sample history after changing category")

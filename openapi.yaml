@@ -37808,7 +37808,8 @@ components:
         journal entries present at start as one extra dataset, so later entries enter on the
         next restart through resume_dataset_change_policy. Candidates are concepts present in
         the dataset (min_dataset_count) that the source lists with at least min_source_posts
-        posts, ranked by source post count; manual_concepts are always included. Posts whose
+        posts, ranked by source post count; manual_concepts are always included. Supported for the
+        concept categories Danbooru has (character, artist, copyright, general, meta). Posts whose
         md5, post id or pixiv id matches a dataset file name are skipped. Captions follow the
         danbooru_aug_* caption keys at training time.
       properties:
@@ -38000,7 +38001,7 @@ components:
     ConceptBatchOrderRequest:
       type: object
       additionalProperties: false
-      description: Deterministic Character or Artist batch ordering for image generation training. Supported on all image
+      description: Deterministic concept batch ordering over one tag category for image generation training. Supported on all image
         training architectures, including MOSS LoRA/Full/ReLoRA/native Control and ordinary SenseNova image generation. Incompatible
         with priority training, SenseNova explicit task_views, video/audio, YuE2 token-native training, and online Danbooru
         injection. Resolution curriculum is supported on MOSS with or without epoch crop augmentation; other architectures
@@ -38017,10 +38018,19 @@ components:
           default: false
         category:
           type: string
+          description: Tag category whose tags form the concepts, matched against tag_data categories and the shared
+            tag-group resolver.
           enum:
           - character
           - artist
+          - copyright
+          - general
+          - meta
+          - model
+          - rating
+          - quality
           default: character
+          example: character
         min_items_per_concept:
           type: integer
           minimum: 1

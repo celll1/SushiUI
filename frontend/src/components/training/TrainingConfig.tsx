@@ -33,6 +33,12 @@ import GpuSelect from "./GpuSelect";
 import HubUploadOptions from "./HubUploadOptions";
 import { ConceptHistoryOptions, ConceptCaptionOptions } from "./ConceptOrderEnhancements";
 import { ConceptSupplementSettings } from "./ConceptSupplementControls";
+import type { ConceptCategory } from "@/utils/api";
+
+const CONCEPT_CATEGORY_OPTIONS: [ConceptCategory, string][] = [
+  ["character", "Character"], ["artist", "Artist"], ["copyright", "Copyright"], ["general", "General"],
+  ["meta", "Meta"], ["model", "Model"], ["rating", "Rating"], ["quality", "Quality"],
+];
 import { unsupportedOptimizerFlags, disabledOptimizerFlags } from "./optimizerModeOptions";
 import { trainingRequestError } from "./trainingRequestError";
 import VaeSwapSourceSelector from "./VaeSwapSourceSelector";
@@ -9167,8 +9173,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <label>Category
                   <select className="block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white"
                     value={conceptOrder.category}
-                    onChange={e => updateConceptOrder({ category: e.target.value as "character" | "artist" })}>
-                    <option value="character">Character</option><option value="artist">Artist</option>
+                    onChange={e => updateConceptOrder({ category: e.target.value as ConceptCategory })}>
+                    {CONCEPT_CATEGORY_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
                   </select>
                 </label>
                 <label>Minimum images per concept

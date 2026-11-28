@@ -5806,6 +5806,44 @@ class BaseTrainer(ABC):
                 continue
             self._fast_forward_one_lr_scheduler(scheduler, position)
 
+    def _append_live_supplement(self, plan, datasets, bucket_manager, config, epoch, batch_size, cursor):
+        """Insert supplement entries collected since the last round at or after plan position ``cursor``.
+
+        Returns the round record, or None when nothing new arrived. The caller keeps
+        its iterated batch list, step totals and LR schedule in step with the plan.
+        """
+        from core.training import concept_append
+        from core.training.concept_supplement import DATASET_ID
+        dataset = next((d for d in datasets if str(d.unique_id) == DATASET_ID), None)
+        if dataset is None or not hasattr(dataset, "load_new_entries"):
+            return None
+        items = dataset.load_new_entries(epoch)
+        if not items:
+            return None
+        pairs = []
+        for item in items:
+            _, info = bucket_manager.assign_image_to_bucket(
+                image_path=item["image_path"], width=item.get("width", 1024), height=item.get("height", 1024),
+                caption=item.get("caption", ""), dataset_unique_id=dataset.unique_id,
+                item_metadata=self._sensenova_bucket_metadata(item))
+            item["width"], item["height"] = info["bucket_width"], info["bucket_height"]
+            item.update(info)
+            if (item["bucket_width"], item["bucket_height"]) not in self._unfittable_buckets:
+                pairs.append((item, dataset))
+        rounds = plan.append["rounds"]
+        lower = rounds[-1]["upto"] if rounds else plan.append["base_entries"]
+        upto = concept_append.entry_count([(item, dataset) for item in dataset.items])
+        record = concept_append.add_round(plan, pairs, lower, upto, cursor, batch_size, config, epoch,
+                                          self._concept_order_seed)
+        self._concept_supplement_entries = upto
+        self._dataset_fingerprint = self._compute_dataset_fingerprint(datasets)
+        if self._concept_exposure is not None:
+            for item, _ in pairs:
+                if not item.get("_concept_refresh_only"):
+                    for group in item.get("_concept_exposure_groups") or ():
+                        self._concept_exposure.target_items[group] = self._concept_exposure.target_items.get(group, 0) + 1
+        return record
+
     def _reanchor_lr_schedule_total(self, total_steps: int,
                                    global_step: Optional[int] = None) -> None:
         """Record a new ``total_steps`` from the CURRENT position (§7.2).
@@ -20115,6 +20153,18 @@ class BaseTrainer(ABC):
                     from core.models.moss_image.control_conditions import prepare_epoch
                     prepare_epoch(self, batches, epoch, progress_callback)
 
+                # Live supplement rounds need the iterated list to mirror the plan's tail and both
+                # encoders to read by window, so an insertion past the window is encoded when reached.
+                _live_offset0 = int(getattr(self, "_epoch_batch_offset", 0) or 0)
+                _live_append = bool(
+                    concept_config and getattr(self, "_concept_append_enabled", False) and not _moss_online_concept
+                    and getattr(concept_plan, "append", None) is not None
+                    and bucket_manager is not None and self.crop_planner is None
+                    and text_encoding_mode == "swap_onthefly" and swap_buffer is not None
+                    and latent_encoding_mode == "swap_onthefly" and latent_swap_buffer is not None
+                    and te_prefetcher is None and chimera_prefix_prefetcher is None
+                    and len(batches) == len(concept_plan.batches) - _live_offset0
+                    and all(a is b for a, b in zip(batches, concept_plan.batches[_live_offset0:])))
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
@@ -20284,6 +20334,27 @@ class BaseTrainer(ABC):
                             swap_buffer.clear()
                             swap_buffer.update(payload)
                             next_swap_at_step = pulled_idx + 1
+
+                    # Entries collected since the last round join the plan where neither
+                    # encoder buffer has read yet: just before both refill this window.
+                    if (_live_append and batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step):
+                        _live_offset = int(getattr(self, "_epoch_batch_offset", 0) or 0)
+                        _live_round = self._append_live_supplement(
+                            concept_plan, datasets, bucket_manager, concept_config, epoch, batch_size,
+                            _live_offset + batch_idx + 1)
+                        if _live_round is not None:
+                            batches[batch_idx + 1:] = concept_plan.batches[_live_offset + batch_idx + 1:]
+                            self._concept_batch_plan_state = concept_plan.state(
+                                concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
+                            self._batches_per_epoch = len(concept_plan.batches)
+                            epoch_steps += _live_round["batches"] * multi_noise_timesteps
+                            if total_steps is None:
+                                actual_total_steps += _live_round["batches"] * multi_noise_timesteps
+                                self._reanchor_lr_schedule_total(actual_total_steps, global_step)
+                                if update_total_steps_callback:
+                                    update_total_steps_callback(actual_total_steps)
+                            print(f"{self.log_prefix} [ConceptAppend] live epoch={epoch + 1} {_live_round}; "
+                                  f"total_steps={actual_total_steps}")
 
                     # Coordinate coincident text/latent refills so the main model
                     # stays on CPU between them instead of making two round trips.

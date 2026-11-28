@@ -3531,6 +3531,22 @@ def main():
                     self._has_been_reloaded = True
                     return self._process(epoch_num)
 
+                def load_new_entries(self, epoch_num):
+                    """Items of journal entries added since this dataset was built, processed for ``epoch_num``."""
+                    start = max((raw["_concept_supplement_seq"] for raw in self._raw_items), default=-1) + 1
+                    new_raw = concept_supplement.training_raw_items(
+                        training_output_dir, _supplement_cfg, train_config, start=start)
+                    if not new_raw:
+                        return []
+                    previous = self._raw_items
+                    self._raw_items = new_raw
+                    try:
+                        items = self._process(epoch_num)
+                    finally:
+                        self._raw_items = previous + new_raw
+                    self.items.extend(items)
+                    return items
+
             if _supplement_raw:
                 training_datasets.append(SupplementDataset(_supplement_raw, caption_processing_config(train_config)))
             print(f"[TrainRunner] Concept supplement: {len(_supplement_raw)} journal item(s) registered")

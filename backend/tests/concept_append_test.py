@@ -159,3 +159,48 @@ def test_other_dataset_changes_still_restart_the_epoch(guard, tmp_path):
     assert scope["resume_training_state"] is None
     assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
     assert scope["self"]._concept_append_admitted == {}
+
+
+class LiveSupplement:
+    """Journal stand-in: entries arrive while the epoch runs."""
+    unique_id = "concept_supplement"
+
+    def __init__(self, entries, loaded):
+        self.entries, self.items = entries, [dict(row) for row in entries[:loaded]]
+
+    def load_new_entries(self, epoch):
+        new = [dict(row) for row in self.entries[len(self.items):]]
+        self.items.extend(new)
+        return new
+
+
+def test_live_round_replays_at_restart():
+    from core.training.bucketing import BucketManager
+    cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, batch_multiplier=2,
+                                        tail_packing_mode="bounded_window", tail_packing_window_batches=4))
+    local = [(item(f"local/{i}.png", i % 4, 512), Local()) for i in range(40)]
+    entries = [item(f"supp/{i}.png", i % 5, seq=i) for i in range(12)]
+    supplement = LiveSupplement(entries, 4)
+    owner = SimpleNamespace(_unfittable_buckets=set(), _concept_order_seed=11, _concept_supplement_entries=4,
+                            _concept_exposure=None, log_prefix="[Test]",
+                            _sensenova_bucket_metadata=BaseTrainer._sensenova_bucket_metadata)
+    owner._compute_dataset_fingerprint = BaseTrainer._compute_dataset_fingerprint.__get__(owner)
+    datasets = [SimpleNamespace(unique_id="local", items=[p[0] for p in local]), supplement]
+    plan = build_concept_batch_plan(local + [(row, supplement) for row in supplement.items], 4, cfg, 0, 11)
+    concept_append.start(plan, 4)
+    before = [[i["image_path"] for i, _ in b] for b in plan.batches]
+    record = BaseTrainer._append_live_supplement(owner, plan, datasets, BucketManager([512]), cfg, 0, 4, 6)
+    assert record["upto"] == 12 and record["cursor"] == 6 and owner._concept_supplement_entries == 12
+    after = [[i["image_path"] for i, _ in b] for b in plan.batches]
+    assert after[:6] == before[:6] and len(after) == len(before) + record["batches"]
+    assert owner._dataset_fingerprint["total_item_count"] == 52
+    # A restart rebuilds from the first four entries and replays the recorded round.
+    fresh = [(dict(row), supplement) for row in entries]
+    base, late = concept_append.split(local + fresh, 4)
+    for pair in late:
+        pair[0].update(bucket_width=512, bucket_height=512)
+    again = build_concept_batch_plan(base, 4, cfg, 0, 11)
+    concept_append.start(again, 4)
+    concept_append.replay(again, late, deepcopy(plan.append), 4, cfg, 0, 11)
+    assert again.state(cfg, 11, None) == plan.state(cfg, 11, None)
+    assert [[i["image_path"] for i, _ in b] for b in again.batches] == after

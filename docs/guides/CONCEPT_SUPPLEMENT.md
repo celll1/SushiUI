@@ -34,7 +34,8 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
   `<output_dir>/concept_supplement/entries.jsonl`, the authoritative record. The
   per-concept summary (`journal.json`) is rewritten when a concept finishes, and
   the source tag listing (`popularity.json`) once per listing, so writes stay
-  small as the journal grows. A line cut short by a crash is dropped on load.
+  small as the journal grows. The builder drops a line cut short by a crash when it
+  starts; other readers stop before an incomplete line and leave the file alone.
 - It runs in the training process when `build_during_training` is true, or in
   the backend through `POST /training/runs/{run_id}/concept-supplement/build`.
   Either way it uses network and disk only. A heartbeat lock allows one builder
@@ -73,10 +74,23 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 - Captions are built at that point from the stored post fields with the current
   `danbooru_aug_*` caption settings. They are then reprocessed per epoch like a
   cached dataset.
-- Entries added while training runs enter at the next start. Each item carries
-  its journal position (`_concept_supplement_seq`).
+- Each item carries its journal position (`_concept_supplement_seq`). Entries
+  added while training runs join the running epoch (below) or the next start.
 
-### Entries added mid-epoch
+### Entries added during training
+
+With text and latent encoding both `swap_onthefly` and bucketing on, the trainer
+checks the journal at the start of every encoder window, before both buffers
+refill. New entries get a bucket, captions for the current epoch and the same
+exposures a planned item gets: the multiplier draw, varied resolutions, and
+per-exposure caption and timestep draws. They are inserted as a round (below)
+right after the current batch. The round is recorded in the plan state, the
+dataset fingerprint and concept targets are updated, and epoch-based
+`total_steps` and the LR schedule follow the inserted batches. Other encoding
+modes, crop plans, MOSS online concepts and reference-image batch splits keep
+new entries for the next start.
+
+### Restarts mid-epoch
 
 An epoch's concept plan is built from the journal prefix present when the epoch
 started (`append.base_entries` in the plan state). With
@@ -85,7 +99,7 @@ datasets differ only by later journal entries:
 
 1. rebuilds the plan from that prefix, so the startup plan cache and the count
    preview cache can hit;
-2. replays the recorded rounds of earlier restarts;
+2. replays the recorded rounds, from earlier restarts and from training;
 3. checks the result against the checkpoint's plan state, then resumes at the
    saved cursor;
 4. inserts the newer entries as new batches at or after the cursor, and records

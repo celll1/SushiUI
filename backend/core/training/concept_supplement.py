@@ -121,29 +121,30 @@ def _atomic_json(path: Path, value) -> None:
     _replace(tmp, path)
 
 
-def _read_entries(path: Path) -> list[dict]:
-    """Entries of the append-only log; a line cut short by a crash is dropped from the file."""
+def _read_entries(path: Path, *, repair: bool = False) -> list[dict]:
+    """Entries of the append-only log up to the first incomplete line.
+
+    Only the builder holding the lock repairs: it drops a line cut short by a crash.
+    Other readers may see a line still being written and must leave it alone.
+    """
     if not path.exists():
         return []
     raw = path.read_bytes()
     entries, good = [], 0
-    for line in raw.split(b"\n"):
-        if not line.strip():
-            good += len(line) + 1
-            continue
-        try:
-            entries.append(json.loads(line))
-        except ValueError:
-            break
+    for line in raw.split(b"\n")[:-1]:
+        if line.strip():
+            try:
+                entries.append(json.loads(line))
+            except ValueError:
+                break
         good += len(line) + 1
-    good = min(good, len(raw))
-    if good < len(raw):
+    if repair and good < len(raw):
         with path.open("r+b") as stream:
             stream.truncate(good)
     return entries
 
 
-def load_journal(output_dir) -> dict:
+def load_journal(output_dir, *, repair: bool = False) -> dict:
     root = store_dir(output_dir)
     path = root / "journal.json"
     data = {"format": FORMAT, "concepts": {}}
@@ -151,7 +152,7 @@ def load_journal(output_dir) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
         if data.get("format") != FORMAT:
             raise ValueError(f"Unsupported concept supplement journal: {path}")
-    data["entries"] = _read_entries(root / "entries.jsonl")
+    data["entries"] = _read_entries(root / "entries.jsonl", repair=repair)
     popularity = root / "popularity.json"
     data["popularity"] = json.loads(popularity.read_text(encoding="utf-8")) if popularity.exists() else None
     return _canonical_names(data)
@@ -410,7 +411,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
     source = make_source(cfg)
     files = cache_dir(output_dir, cfg)
     files.mkdir(parents=True, exist_ok=True)
-    journal = load_journal(output_dir)
+    journal = load_journal(output_dir, repair=True)
     journal.update(category=cfg["category"], target_count=cfg["target_count"], source=source.name)
     pop = journal.get("popularity") or {}
     if pop.get("min_posts") != cfg["min_source_posts"] or pop.get("category") != cfg["category"]:
@@ -583,8 +584,8 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
 # ---------------------------------------------------------------------------
 
 def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callable[[str], None] = print,
-                       check_stop: Callable[[], None] | None = None) -> list[dict]:
-    """Raw dataset items for the journal entries present now; restores missing cache files.
+                       check_stop: Callable[[], None] | None = None, start: int = 0) -> list[dict]:
+    """Raw dataset items for the journal entries from position ``start`` on; restores missing cache files.
 
     tag_data is built here from the stored post fields with the current
     danbooru_aug_* caption settings.
@@ -597,6 +598,8 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     source = None
     items, dropped, restored = [], 0, 0
     for seq, entry in enumerate(journal["entries"]):
+        if seq < start:
+            continue
         if check_stop is not None:
             check_stop()
         path = files / f"{entry['id']}.{entry['ext']}"

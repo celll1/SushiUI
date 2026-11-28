@@ -13,12 +13,27 @@ def normalize_name(value):
     return " ".join(unicodedata.normalize("NFKC", str(value)).casefold().replace("_", " ").split())
 
 
+def concept_name(value):
+    """Concept key in caption tag form: parentheses escaped as ``normalize_tag_for_output`` writes them.
+
+    Prompt emphasis uses bare parentheses, so only the escaped form names a tag unambiguously.
+    """
+    from .tag_group_utils import normalize_tag_for_output
+    name = normalize_name(value)
+    return normalize_tag_for_output(name) if name else name
+
+
+def caption_text(value):
+    """A name or caption as natural-language text writes it: parentheses unescaped."""
+    return normalize_name(str(value).replace("\\(", "(").replace("\\)", ")"))
+
+
 _PUNCTUATION = str.maketrans({char: " " for char in "-‐‑‒–—﹘﹣"} | {
     char: "'" for char in "‘’ʼ＇"})
 
 
 def _text(value, script_aware):
-    value = normalize_name(value)
+    value = caption_text(value)
     return " ".join(value.translate(_PUNCTUATION).split()) if script_aware else value
 
 

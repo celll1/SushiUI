@@ -9,9 +9,9 @@ from core.training import concept_batch_order as order
 
 
 def _legacy_match(caption, aliases):
-    text = order._name(caption)
+    text = order.caption_text(caption)
     return any(phrase and re.search(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)", text)
-               for alias in aliases if (phrase := order._name(alias)))
+               for alias in aliases if (phrase := order.caption_text(alias)))
 
 
 def test_unicode_boundaries_and_auxiliary_captions_preserve_complete_plan(monkeypatch):
@@ -47,12 +47,12 @@ def test_unicode_boundaries_and_auxiliary_captions_preserve_complete_plan(monkey
 
 def test_alias_normalization_happens_once_per_plan_and_caption(monkeypatch):
     calls = []
-    original = order._name
+    original = order.caption_text
     config = order.ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1,
         match_natural_language=True, caption_aliases={f"concept{i}": [f"alias{i}"] for i in range(50)}))
     dataset = SimpleNamespace(unique_id="synthetic")
     items = [({"image_path": str(i), "raw_caption": f"text {i}", "is_tags_format": False}, dataset) for i in range(20)]
-    monkeypatch.setattr(order, "_name", lambda value: (calls.append(value), original(value))[1])
+    monkeypatch.setattr(order, "caption_text", lambda value: (calls.append(value), original(value))[1])
     order._classification(items, config, 7)
     assert len(calls) == 50 * 2 + 20
     calls.clear()

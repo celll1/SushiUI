@@ -99,6 +99,11 @@ global step・optimizer・既存concept履歴とseedを保持し、旧cursor/per
 ## 自然言語の照合
 
 標準の正規化はUnicode NFKC、casefold、underscore→空白、連続空白の整理。
+concept名（tag由来のkey）は、さらに括弧をcaptionと同じエスケープ形式にそろえる（`normalize_tag_for_output`、
+例: `haruna \(kancolle\)`）。生成時の強調構文がエスケープなしの括弧を使うため、エスケープ形式だけがtagを
+一意に表す。`haruna_(kancolle)` や `haruna (kancolle)` と書かれたtagも同じconceptになる。
+自然言語captionとの照合では、名前とcaptionの両方のエスケープを外して比べ、エスケープ形式のkeyを返す。
+エスケープなしの名前で記録した以前のexposure履歴と補充journalは、読み込み時にエスケープ形式へ統合する。
 従来の `word`＋自動発見offの経路とplan digestは維持する。
 新しい索引経路はcaptionの各開始文字から名前trieを検索し、全別名を毎caption走査しない。
 

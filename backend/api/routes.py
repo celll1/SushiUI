@@ -20066,8 +20066,7 @@ def get_training_concept_exposure(
         raise HTTPException(status_code=422, detail="limit must be between 1 and 50")
     if len(q) > 256:
         raise HTTPException(status_code=422, detail="q must be at most 256 characters")
-    def search_text(value):
-        return " ".join(str(value).casefold().replace("_", " ").split())
+    from core.training.concept_matching import caption_text as search_text
     needle = search_text(q)
     path = Path(run.output_dir) / "concept_exposure.json"
     try:

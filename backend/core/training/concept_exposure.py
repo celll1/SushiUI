@@ -128,10 +128,71 @@ def item_key(item, dataset):
             str(item["image_path"]))
 
 
+_SUMMED = ("counts", "image_exposures", "distinct_images", "target_items")
+_BINNED = ("timestep_counts", "timestep_loss_sums", "timestep_loss_counts")
+_MOMENTS = ("timestep_loss_variance_counts", "timestep_loss_variance_means", "timestep_loss_m2")
+
+
+def canonical_concept_history(saved: dict) -> dict:
+    """Concept keys in their current form, merging rows recorded under an earlier form.
+
+    Counts and histograms add, the last step is the later one, and loss moments
+    combine as parallel variances.
+    """
+    from .concept_matching import concept_name
+    fields = (*_SUMMED, *_BINNED, *_MOMENTS, "last_step", "names")
+    rename = {key: concept_name(key) for field in fields for key in saved.get(field, {})}
+    rename = {key: name for key, name in rename.items() if name != key}
+    if not rename:
+        return saved
+    out = dict(saved)
+
+    def merge(field, combine):
+        values = {}
+        for key, value in saved.get(field, {}).items():
+            key = rename.get(key, key)
+            values[key] = combine(values[key], value) if key in values else value
+        return values
+
+    for field in _SUMMED:
+        out[field] = merge(field, lambda a, b: a + b)
+    for field in _BINNED:
+        out[field] = merge(field, lambda a, b: [x + y for x, y in zip(a, b)])
+    out["last_step"] = merge("last_step", max)
+    out["names"] = {rename.get(key, key): rename.get(key, value) for key, value in saved.get("names", {}).items()}
+    moments = {}
+    first = saved.get(_MOMENTS[0], {})
+    for original, counts in first.items():
+        means = saved.get(_MOMENTS[1], {}).get(original)
+        m2s = saved.get(_MOMENTS[2], {}).get(original)
+        if means is None or m2s is None:
+            raise ValueError("Incomplete concept exposure loss moments")
+        key = rename.get(original, original)
+        if key not in moments:
+            moments[key] = [list(counts), list(means), list(m2s)]
+            continue
+        merged = moments[key]
+        for index, (n_b, mean_b, m2_b) in enumerate(zip(counts, means, m2s)):
+            n_a, mean_a, m2_a = merged[0][index], merged[1][index], merged[2][index]
+            total = n_a + n_b
+            if n_b == 0:
+                continue
+            delta = mean_b - mean_a
+            merged[0][index] = total
+            merged[1][index] = mean_a + delta * n_b / total
+            merged[2][index] = m2_a + m2_b + delta * delta * n_a * n_b / total
+    if moments:
+        for position, field in enumerate(_MOMENTS):
+            out[field] = {key: values[position] for key, values in moments.items()}
+    return out
+
+
 class ConceptExposure:
     def __init__(self, output_dir: Path, mode: str, saved: dict | None = None, *, track_items=False, start_step=0, category=None):
         if saved is not None and saved.get("mode") != mode:
             raise ValueError("Cannot resume exposure counts after changing training mode")
+        if saved is not None and mode == "concept":
+            saved = canonical_concept_history(saved)
         self.path = Path(output_dir) / "concept_exposure.json"
         self.mode = mode
         self.counts = Counter((saved or {}).get("counts", {}))

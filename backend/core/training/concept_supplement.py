@@ -94,8 +94,8 @@ def cache_dir(output_dir, cfg) -> Path:
 
 
 def _name(value: str) -> str:
-    from .concept_matching import normalize_name
-    return normalize_name(value)
+    from .concept_matching import concept_name
+    return concept_name(value)
 
 
 def _now() -> str:
@@ -154,6 +154,26 @@ def load_journal(output_dir) -> dict:
     data["entries"] = _read_entries(root / "entries.jsonl")
     popularity = root / "popularity.json"
     data["popularity"] = json.loads(popularity.read_text(encoding="utf-8")) if popularity.exists() else None
+    return _canonical_names(data)
+
+
+def _canonical_names(data: dict) -> dict:
+    """Concept keys in their current form; earlier journals stored unescaped parentheses.
+
+    Two rows of one concept keep the later one; listings keep the larger post count.
+    """
+    rows = {}
+    for name, row in sorted(data.get("concepts", {}).items(), key=lambda pair: str(pair[1].get("updated_at", ""))):
+        rows[_name(name)] = row
+    data["concepts"] = rows
+    for entry in data["entries"]:
+        entry["concepts"] = sorted({_name(name) for name in entry.get("concepts", ())})
+    if data.get("popularity") and isinstance(data["popularity"].get("tags"), dict):
+        tags = {}
+        for name, count in data["popularity"]["tags"].items():
+            key = _name(name)
+            tags[key] = max(count, tags.get(key, 0))
+        data["popularity"]["tags"] = tags
     return data
 
 
@@ -276,7 +296,8 @@ class DanbooruSource:
 
     @staticmethod
     def query(concept: str) -> str:
-        return concept.replace(" ", "_")
+        """Danbooru tag of a concept key: parentheses unescaped, spaces as underscores."""
+        return concept.replace("\\(", "(").replace("\\)", ")").replace(" ", "_")
 
     def popularity(self, category: str, min_posts: int, stop: threading.Event) -> dict | None:
         """Normalized tag name -> post count for tags of ``category`` with at least min_posts posts.
@@ -631,8 +652,9 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
                                         "refresh_pool": pooled[current]})
         row["state"] = "collecting"
     states = Counter(row.get("state") for row in rows.values())
-    needle = _name(q) if q else ""
-    matched = [row for name, row in rows.items() if not needle or needle in name]
+    from .concept_matching import caption_text
+    needle = caption_text(q) if q else ""
+    matched = [row for name, row in rows.items() if not needle or needle in caption_text(name)]
 
     def remaining(row):
         return (target or 0) - (row.get("dataset_count") or 0) - row["collected"]

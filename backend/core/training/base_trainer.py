@@ -18200,8 +18200,11 @@ class BaseTrainer(ABC):
             _saved_refresh = _saved_plan.get("refresh")
             if isinstance(_saved_refresh, dict) and type(resume_training_state.get("epoch")) is int:
                 # The resumed epoch replays its own carried-in gaps; the next epoch starts from its carry-out.
-                self._concept_refresh_carry[resume_training_state["epoch"]] = _saved_refresh.get("carry_in") or {}
-                self._concept_refresh_carry[resume_training_state["epoch"] + 1] = _saved_refresh.get("carry_out") or {}
+                from core.training.concept_matching import concept_name
+                for _offset, _carry_key in ((0, "carry_in"), (1, "carry_out")):
+                    # Concept keys in their current form; earlier plans stored unescaped parentheses.
+                    self._concept_refresh_carry[resume_training_state["epoch"] + _offset] = {
+                        concept_name(name): behind for name, behind in (_saved_refresh.get(_carry_key) or {}).items()}
             _concept_changed = (_saved_plan.get("version") != concept_config.plan_version
                                 or _saved_plan.get("config_hash") != concept_config.fingerprint())
             _saved_count = _saved_plan.get("batch_count")

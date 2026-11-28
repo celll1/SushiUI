@@ -10,7 +10,7 @@ import json
 import math
 import random
 import re
-from .concept_matching import normalize_name
+from .concept_matching import caption_text, concept_name
 from typing import Any
 
 from api.param_defaults import TRAINING_DEFAULTS
@@ -32,7 +32,7 @@ def _digest(value: Any) -> str:
 
 
 def _name(value: str) -> str:
-    return normalize_name(value)
+    return concept_name(value)
 
 
 def _item_id(pair: tuple[dict, Any]) -> tuple[str, str]:
@@ -48,7 +48,7 @@ def _caption_patterns(config):
     """Compile once per plan; no process-wide cache of user captions or aliases."""
     return {
         name: tuple(re.compile(r"(?<!\w)" + re.escape(phrase) + r"(?!\w)")
-                    for alias in (name, *aliases) if (phrase := _name(alias)))
+                    for alias in (name, *aliases) if (phrase := caption_text(alias)))
         for name, aliases in config.caption_aliases.items()
     } if config.match_natural_language else {}
 
@@ -342,7 +342,7 @@ def _item_names(item, config, tag_manager, matcher, caption_patterns, row=None):
             for caption in captions:
                 tags.update(matcher.match(caption))
         else:
-            normalized_captions = tuple(_name(caption) for caption in captions)
+            normalized_captions = tuple(caption_text(caption) for caption in captions)
             for name, patterns in caption_patterns.items():
                 if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
                     tags.add(name)

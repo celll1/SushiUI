@@ -73,8 +73,37 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
 - Captions are built at that point from the stored post fields with the current
   `danbooru_aug_*` caption settings. They are then reprocessed per epoch like a
   cached dataset.
-- Entries added while training runs enter at the next start. The dataset
-  fingerprint then changes and `resume_dataset_change_policy` applies.
+- Entries added while training runs enter at the next start. Each item carries
+  its journal position (`_concept_supplement_seq`).
+
+### Entries added mid-epoch
+
+An epoch's concept plan is built from the journal prefix present when the epoch
+started (`append.base_entries` in the plan state). With
+`resume_dataset_change_policy: existing`, a restart in the same epoch whose
+datasets differ only by later journal entries:
+
+1. rebuilds the plan from that prefix, so the startup plan cache and the count
+   preview cache can hit;
+2. replays the recorded rounds of earlier restarts;
+3. checks the result against the checkpoint's plan state, then resumes at the
+   saved cursor;
+4. inserts the newer entries as new batches at or after the cursor, and records
+   the round (`upto`, `cursor`, `items`, `samples`, `batches`).
+
+A concept's inserted batches follow its first run of batches after the
+cursor. A concept with no batch left in the epoch goes to a seeded position in
+the remaining range, as do background items. A concept absent from the plan
+qualifies when the new entries alone reach `min_items_per_concept`. Exposures
+follow the multiplier rules; with tail packing, each concept's inserted block
+is packed. Refresh-pool entries are not inserted, and the refresh pass uses the
+prefix only. Epoch-based `total_steps` grows by the inserted batches. The next
+epoch is planned from all entries.
+
+Any other dataset change, other resume policies, crop plans and MOSS online
+concepts fall back to the previous behavior: the fingerprint changes and
+`resume_dataset_change_policy` applies. The same fallback applies to the first
+restart from a checkpoint saved before this mechanism existed.
 
 ## Refresh pool
 

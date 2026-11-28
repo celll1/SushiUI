@@ -3519,8 +3519,9 @@ def main():
                         raise ValueError("Concept supplement caption processing changed the item count")
                     for raw, item in zip(self._raw_items, items):
                         item["dataset_unique_id"] = concept_supplement.DATASET_ID
-                        # Refresh-pool marks survive the caption pass, which rebuilds each item.
-                        item.update({key: value for key, value in raw.items() if key.startswith("_concept_refresh")})
+                        # Refresh-pool marks and the journal position survive the caption pass, which rebuilds each item.
+                        item.update({key: value for key, value in raw.items()
+                                     if key.startswith("_concept_refresh") or key == "_concept_supplement_seq"})
                     return items
 
                 def reload_for_epoch(self, epoch_num, run_id):

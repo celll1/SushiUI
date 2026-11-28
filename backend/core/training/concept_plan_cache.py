@@ -237,7 +237,7 @@ _META=('classification_hash','digest','concept_count','focus_items','background_
 
 def _encode_plan(plan,items,config,epoch,seed):
     from .concept_batch_order import _item_id
-    if plan.refresh is not None or plan.exposure_priority is not None:raise Unsupported('Post-build pass')
+    if plan.refresh is not None or plan.exposure_priority is not None or plan.append is not None:raise Unsupported('Post-build pass')
     packed=plan.tail_packing is not None;strings={}
     def text(value):
         if value is None:return -1

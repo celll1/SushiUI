@@ -575,7 +575,7 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     files.mkdir(parents=True, exist_ok=True)
     source = None
     items, dropped, restored = [], 0, 0
-    for entry in journal["entries"]:
+    for seq, entry in enumerate(journal["entries"]):
         if check_stop is not None:
             check_stop()
         path = files / f"{entry['id']}.{entry['ext']}"
@@ -592,7 +592,9 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
                 "raw_caption": ", ".join(flat),
                 "tag_data": json.dumps(tag_data, ensure_ascii=False),
                 "is_tags_format": True, "width": entry["width"], "height": entry["height"],
-                "related_images": None}
+                "related_images": None,
+                # Journal position: the plan of a running epoch covers a prefix of the journal.
+                "_concept_supplement_seq": seq}
         if entry.get("role") == "refresh":
             item.update(_concept_refresh_only=True, _concept_refresh_concept=entry["concepts"][0])
         items.append(item)

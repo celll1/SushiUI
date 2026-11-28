@@ -275,6 +275,7 @@ class ConceptBatchPlan:
     member_replay: list | None = None
     exposure_priority: dict | None = None
     refresh: dict | None = None
+    append: dict | None = None
 
     def state(self, config: ConceptOrderConfig, seed: int, crop_fingerprint: str | None) -> dict:
         state = {"version": config.plan_version, "seed": seed,
@@ -296,6 +297,8 @@ class ConceptBatchPlan:
                 **self.tail_packing["source_state"], "crop_plan_fingerprint": crop_fingerprint}}
         if self.refresh is not None:
             state["refresh"] = self.refresh
+        if self.append is not None:
+            state["append"] = self.append
         return state
 
 
@@ -323,6 +326,61 @@ def _candidate_tags(item: dict, category: str, tag_manager: Any) -> tuple[set[st
     result = {_name(t) for t in tags if
               str(tag_manager.get_tag_group(t) or "").casefold() == category}
     return result, True, not bool(result)
+
+
+def _item_names(item, config, tag_manager, matcher, caption_patterns, row=None):
+    tags, was_missing, was_uncategorized = row or _candidate_tags(item, config.category, tag_manager)
+    tags = set(tags)
+    if config.match_natural_language:
+        captions = []
+        if not item.get("is_tags_format", False):
+            captions.append(item.get("raw_caption") or "")
+        aux = (item.get("_captions_by_type") or {}).get("natural_language")
+        if aux:
+            captions.append(aux.get("content") or "")
+        if matcher is not None:
+            for caption in captions:
+                tags.update(matcher.match(caption))
+        else:
+            normalized_captions = tuple(_name(caption) for caption in captions)
+            for name, patterns in caption_patterns.items():
+                if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
+                    tags.add(name)
+    if config.include:
+        tags.intersection_update(config.include)
+    tags.difference_update(config.exclude)
+    return tags, was_missing, was_uncategorized
+
+
+def classify_late_items(items, config, eligible, seed):
+    """Concept of items arriving after an epoch was planned; ``eligible`` holds that plan's concepts.
+
+    A concept outside the plan qualifies when the late items alone reach
+    ``min_items_per_concept``. Sets ``_concept_exposure_groups`` like the planner and
+    returns ``[(pair, name or None)]``.
+    """
+    tag_manager = None
+    if any(item.get("is_tags_format", False) and not item.get("tag_data") for item, _ in items):
+        from core.training.tag_group_utils import get_tag_group_manager
+        tag_manager = get_tag_group_manager()
+    indexed = config.match_natural_language and (config.caption_auto_discover or config.caption_match_mode != "word")
+    caption_patterns = {} if indexed else _caption_patterns(config)
+    matcher = None
+    if indexed:
+        from .concept_matching import CaptionMatcher
+        names = {name: () for name in sorted(eligible)}
+        names.update(config.caption_aliases)
+        matcher = CaptionMatcher(names, script_aware=config.caption_match_mode == "script_aware")
+    names = [_item_names(pair[0], config, tag_manager, matcher, caption_patterns)[0] for pair in items]
+    counts = Counter(name for row in names for name in row)
+    eligible = set(eligible) | {name for name, count in counts.items() if count >= config.min_items_per_concept}
+    result = []
+    for pair, row in zip(items, names):
+        choices = row & eligible
+        pair[0]["_concept_exposure_groups"] = tuple(sorted(choices))
+        name = min(choices, key=lambda n: _digest((seed, _item_id(pair), n))) if choices else None
+        result.append((pair, name))
+    return result
 
 
 def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
@@ -363,29 +421,11 @@ def _classification(items: list[tuple[dict, Any]], config: ConceptOrderConfig,
             if tag_manager is None:
                 from core.training.tag_group_utils import get_tag_group_manager
                 tag_manager = get_tag_group_manager()
-        tags, was_missing, was_uncategorized = (preclassified[_item_id(pair)] if preclassified else _candidate_tags(
-            item, config.category, tag_manager))
-        tags = set(tags)
+        tags, was_missing, was_uncategorized = _item_names(
+            item, config, tag_manager, matcher, caption_patterns,
+            preclassified[_item_id(pair)] if preclassified else None)
         missing += int(was_missing)
         uncategorized += int(was_uncategorized)
-        if config.match_natural_language:
-            captions = []
-            if not item.get("is_tags_format", False):
-                captions.append(item.get("raw_caption") or "")
-            aux = (item.get("_captions_by_type") or {}).get("natural_language")
-            if aux:
-                captions.append(aux.get("content") or "")
-            if matcher is not None:
-                for caption in captions:
-                    tags.update(matcher.match(caption))
-            else:
-                normalized_captions = tuple(_name(caption) for caption in captions)
-                for name, patterns in caption_patterns.items():
-                    if any(pattern.search(caption) for caption in normalized_captions for pattern in patterns):
-                        tags.add(name)
-        if config.include:
-            tags.intersection_update(config.include)
-        tags.difference_update(config.exclude)
         names_by_id[_item_id(pair)] = tags
         if fingerprint:
             classification_digest.update(json.dumps(

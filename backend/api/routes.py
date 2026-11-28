@@ -15751,6 +15751,10 @@ class ConceptSupplementRequest(BaseModel):
     stream_share: float = Field(default=_SUPPLEMENT_DEFAULTS["stream_share"], gt=0, lt=1, allow_inf_nan=False)
     pending_limit: int = Field(default=_SUPPLEMENT_DEFAULTS["pending_limit"], ge=1, strict=True)
     insert_horizon_batches: int = Field(default=_SUPPLEMENT_DEFAULTS["insert_horizon_batches"], ge=1, strict=True)
+    caption_processing: Dict[str, Any] = Field(default_factory=lambda: dict(_SUPPLEMENT_DEFAULTS["caption_processing"]))
+    quality_tag_mode: Literal["off", "score"] = _SUPPLEMENT_DEFAULTS["quality_tag_mode"]
+    quality_tag_thresholds: str = _SUPPLEMENT_DEFAULTS["quality_tag_thresholds"]
+    quality_tag_attach_negative: bool = _SUPPLEMENT_DEFAULTS["quality_tag_attach_negative"]
 
 
 class ExposureResolutionPreviewRequest(BaseModel):

@@ -38018,6 +38018,38 @@ components:
           description: Batches after the cursor a streaming round places entries in, filling vacancies of
             matching buckets first and inserting new batches for the rest.
           example: 512
+        caption_processing:
+          type: object
+          additionalProperties: true
+          default: {}
+          description: Caption processing of supplement entries in the dataset caption_processing format
+            (normalize_tags, category_order, shuffle and dropout keys; no caption_types). Empty uses the dataset
+            default. Each exposure redraws shuffle and dropout.
+          example:
+            shuffle_tokens: true
+            shuffle_tag_groups: [General, Copyright, Character, Artist, Meta]
+            shuffle_keep_first_n: 3
+            tag_dropout_rate: 0.1
+            category_order: [Rating, Quality, Character, Copyright, General, Artist, Meta, Model]
+        quality_tag_mode:
+          type: string
+          enum: ["off", score]
+          default: "off"
+          description: Quality tag of supplement entries. score derives it from the Danbooru score with
+            quality_tag_thresholds.
+          example: "off"
+        quality_tag_thresholds:
+          type: string
+          default: ""
+          description: Score rules (one "<min_score> <tag>" per line or comma) for quality_tag_mode score; empty uses
+            the built-in rules.
+          example: "150 masterpiece, 50 best quality"
+        quality_tag_attach_negative:
+          type: boolean
+          default: false
+          description: With quality_tag_mode score, also attach tags of tiers whose minimum score is negative
+            (for example low or worst quality).
+          example: false
     ConceptSupplementStatus:
       type: object
       properties:

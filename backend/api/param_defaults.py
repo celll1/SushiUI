@@ -2751,6 +2751,14 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "stream_share": 0.25,
         "pending_limit": 1500,
         "insert_horizon_batches": 512,
+        # Caption processing of supplement entries, in the dataset caption_processing
+        # format; empty means the dataset default.
+        "caption_processing": {},
+        # Quality tag of supplement entries: "off", or "score" (Danbooru score with
+        # quality_tag_thresholds, as danbooru_quality_tag_thresholds reads them).
+        "quality_tag_mode": "off",
+        "quality_tag_thresholds": "",
+        "quality_tag_attach_negative": False,
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

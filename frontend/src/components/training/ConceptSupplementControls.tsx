@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import CaptionProcessingSettings from "../datasets/CaptionProcessingSettings";
 import {
   ConceptBatchOrderConfig, ConceptCategory, ConceptSupplementConfig, ConceptSupplementOrder, ConceptSupplementState, ConceptSupplementStatus,
+  CaptionProcessingConfig, Dataset,
   SUPPLEMENT_CATEGORIES,
   SupplementRating,
   getConceptSupplementStatus, startConceptSupplementBuild, stopConceptSupplementBuild,
@@ -79,6 +81,67 @@ export function ConceptRefreshSettings({ config, defaults, onChange }: {
   );
 }
 
+function SupplementCaptionSettings({ cfg, set, datasets }: {
+  cfg: ConceptSupplementConfig; set: (patch: Partial<ConceptSupplementConfig>) => void; datasets: Dataset[];
+}) {
+  const [open, setOpen] = useState(false);
+  const copyable = datasets.filter(ds => ds.caption_processing && Object.keys(ds.caption_processing).length);
+  const withoutCaptionTypes = (config: CaptionProcessingConfig): CaptionProcessingConfig => {
+    const { caption_types: _captionTypes, ...rest } = config;
+    return rest;
+  };
+  return (
+    <div className="space-y-2">
+      <button type="button" className="underline" onClick={() => setOpen(v => !v)}>
+        {open ? "Hide caption processing" : "Caption processing"}
+      </button>
+      {open && (
+        <div className="space-y-2 rounded border border-gray-700 p-2">
+          <p className="text-gray-400">Applied to supplement captions like a dataset&apos;s caption processing; shuffle and
+            dropout are drawn again for every exposure. Empty uses the dataset default.</p>
+          {copyable.length > 0 && (
+            <label className="flex items-center gap-2">
+              Copy from dataset
+              <select className="bg-gray-800 rounded p-1" value="" aria-label="Copy caption processing from dataset"
+                onChange={e => {
+                  const source = copyable.find(ds => String(ds.id) === e.target.value);
+                  if (source?.caption_processing) set({ caption_processing: withoutCaptionTypes(source.caption_processing) });
+                }}>
+                <option value="">Select a dataset</option>
+                {copyable.map(ds => <option key={ds.id} value={ds.id}>{ds.name}</option>)}
+              </select>
+            </label>
+          )}
+          <CaptionProcessingSettings config={cfg.caption_processing ?? {}}
+            onChange={next => set({ caption_processing: withoutCaptionTypes(next) })} />
+          <label className="flex items-center gap-2">
+            Quality tag
+            <select className="bg-gray-800 rounded p-1" value={cfg.quality_tag_mode}
+              onChange={e => set({ quality_tag_mode: e.target.value as ConceptSupplementConfig["quality_tag_mode"] })}>
+              <option value="off">None</option>
+              <option value="score">From the Danbooru score</option>
+            </select>
+          </label>
+          {cfg.quality_tag_mode === "score" && (
+            <div className="space-y-1">
+              <label className="block">
+                Score rules, one &quot;min score tag&quot; per line (empty uses the built-in rules)
+                <textarea className="mt-1 w-full bg-gray-800 rounded p-1" rows={3} value={cfg.quality_tag_thresholds}
+                  onChange={e => set({ quality_tag_thresholds: e.target.value })} />
+              </label>
+              <label className="flex items-center gap-2">
+                <input type="checkbox" checked={cfg.quality_tag_attach_negative}
+                  onChange={e => set({ quality_tag_attach_negative: e.target.checked })} />
+                Also tag tiers with a negative minimum score
+              </label>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 interface SettingsProps {
   settings: Partial<ConceptSupplementConfig> | undefined;
   defaults: ConceptSupplementConfig | undefined;
@@ -87,10 +150,11 @@ interface SettingsProps {
   onChange: (next: ConceptSupplementConfig) => void;
   cacheDir: string;
   onCacheDirChange: (value: string) => void;
+  datasets?: Dataset[];
 }
 
 /** Concept supplement settings, shown inside the concept batch order section. */
-export function ConceptSupplementSettings({ settings, defaults, category, runId, onChange, cacheDir, onCacheDirChange }: SettingsProps) {
+export function ConceptSupplementSettings({ settings, defaults, category, runId, onChange, cacheDir, onCacheDirChange, datasets = [] }: SettingsProps) {
   if (!defaults) return null;
   const cfg: ConceptSupplementConfig = { ...defaults, ...settings };
   const set = (patch: Partial<ConceptSupplementConfig>) => onChange({ ...cfg, ...patch });
@@ -113,8 +177,8 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
       <p className="text-gray-400">
         Concepts with fewer than the target number of dataset images are topped up with Danbooru posts, in order of
         Danbooru post count. Posts are recorded in a journal in the run directory; downloaded files are a cache that
-        may be deleted and is re-downloaded (md5-checked) when needed. Entries join training at the next start of the run.
-        Captions use the Danbooru augmentation caption settings.
+        may be deleted and is re-downloaded (md5-checked) when needed. Collected posts enter the running epoch and
+        are replaced once trained.
       </p>
       {cfg.enabled && (
         <>
@@ -170,6 +234,7 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
               onCommit={v => set({ exclude_tags: v })} />
           </div>
           <DanbooruCacheDirInput value={cacheDir} onChange={onCacheDirChange} />
+          <SupplementCaptionSettings cfg={cfg} set={set} datasets={datasets} />
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={cfg.build_during_training}
               onChange={e => set({ build_during_training: e.target.checked })} />

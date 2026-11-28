@@ -38,6 +38,14 @@ _DIGIT_STEM = re.compile(r"^\d+$")
 # Caption fields kept verbatim so captions follow the caption settings at training time.
 _POST_FIELDS = ("tag_string_general", "tag_string_character", "tag_string_copyright",
                 "tag_string_artist", "tag_string_meta", "rating", "score")
+# Dataset caption_processing keys that apply to supplement captions (no caption types:
+# entries carry one tags caption).
+CAPTION_KEYS = ("normalize_tags", "category_order", "caption_dropout_rate", "token_dropout_rate", "keep_tokens",
+                "shuffle_tokens", "shuffle_per_epoch", "shuffle_keep_first_n", "shuffle_tag_groups",
+                "shuffle_groups_together", "tag_group_dir", "exclude_person_count_from_shuffle", "tag_dropout_rate",
+                "tag_dropout_per_epoch", "tag_dropout_keep_first_n", "tag_dropout_category_rates",
+                "tag_dropout_exclude_person_count")
+QUALITY_TAG_MODES = ("off", "score")
 
 
 def settings(train_config: dict) -> dict | None:
@@ -75,6 +83,14 @@ def settings(train_config: dict) -> dict | None:
             raise ValueError(f"concept_supplement.{key} must be a list of strings")
     if type(cfg["build_during_training"]) is not bool:
         raise ValueError("concept_supplement.build_during_training must be a boolean")
+    captions = cfg["caption_processing"]
+    if not isinstance(captions, dict) or set(captions) - set(CAPTION_KEYS):
+        raise ValueError(f"concept_supplement.caption_processing accepts only {', '.join(CAPTION_KEYS)}")
+    if cfg["quality_tag_mode"] not in QUALITY_TAG_MODES:
+        raise ValueError(f"concept_supplement.quality_tag_mode must be one of {', '.join(QUALITY_TAG_MODES)}")
+    if not isinstance(cfg["quality_tag_thresholds"], str) or type(cfg["quality_tag_attach_negative"]) is not bool:
+        raise ValueError("concept_supplement.quality_tag_thresholds must be a string and "
+                         "quality_tag_attach_negative a boolean")
     from core.training.danbooru_image_augment import cache_root
     category = concept.get("category", TRAINING_DEFAULTS["concept_batch_order"]["category"])
     if category not in SOURCE_CATEGORIES:
@@ -85,6 +101,24 @@ def settings(train_config: dict) -> dict | None:
     return {**cfg, "category": category, "cache_root": cache_root(train_config), "refresh_pool": refresh_pool,
             "concept_include": list(concept.get("include") or []),
             "concept_exclude": list(concept.get("exclude") or [])}
+
+
+def caption_config(cfg: dict) -> dict:
+    """Caption processing of supplement entries; empty settings mean the dataset default."""
+    from core.training.caption_processor import get_default_caption_processing_config
+    return dict(cfg["caption_processing"]) or get_default_caption_processing_config()
+
+
+def _tag_options(cfg: dict, train_config: dict) -> dict:
+    """post_tag_data() options: rating and caption cap from danbooru_aug_*, quality from the supplement's own mode."""
+    from core.training.danbooru_image_augment import caption_tag_options
+    options = caption_tag_options(train_config)
+    thresholds = None
+    if cfg["quality_tag_mode"] == "score":
+        from core.tagger.quality_score import parse_quality_thresholds
+        thresholds = parse_quality_thresholds(cfg["quality_tag_thresholds"])
+    return {**options, "quality_thresholds": thresholds,
+            "quality_attach_negative": cfg["quality_tag_attach_negative"]}
 
 
 def store_dir(output_dir) -> Path:
@@ -675,8 +709,8 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     tag_data is built here from the stored post fields with the current
     danbooru_aug_* caption settings.
     """
-    from core.training.danbooru_image_augment import caption_tag_options, post_tag_data
-    caption = caption_tag_options(train_config)
+    from core.training.danbooru_image_augment import post_tag_data
+    caption = _tag_options(cfg, train_config)
     journal = load_journal(output_dir)
     files = cache_dir(output_dir, cfg)
     files.mkdir(parents=True, exist_ok=True)

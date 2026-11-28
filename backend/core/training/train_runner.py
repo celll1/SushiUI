@@ -3499,7 +3499,6 @@ def main():
         from core.training import concept_supplement
         _supplement_cfg = None if skip_captions else concept_supplement.settings(train_config)
         if _supplement_cfg is not None:
-            from core.training.danbooru_image_augment import caption_processing_config
             # Entries consumed before the saved epoch began are trained; only the refresh pool and later ones load.
             _supplement_raw = concept_supplement.training_raw_items(
                 training_output_dir, _supplement_cfg, train_config, check_stop=lambda: _check_init_stop(run.output_dir),
@@ -3551,7 +3550,7 @@ def main():
                     return items
 
             if _supplement_raw:
-                training_datasets.append(SupplementDataset(_supplement_raw, caption_processing_config(train_config)))
+                training_datasets.append(SupplementDataset(_supplement_raw, concept_supplement.caption_config(_supplement_cfg)))
             print(f"[TrainRunner] Concept supplement: {len(_supplement_raw)} journal item(s) registered")
             if _supplement_cfg["build_during_training"]:
                 import threading

@@ -8040,6 +8040,10 @@ export interface ConceptSupplementConfig {
   stream_share: number;
   pending_limit: number;
   insert_horizon_batches: number;
+  caption_processing: CaptionProcessingConfig;
+  quality_tag_mode: "off" | "score";
+  quality_tag_thresholds: string;
+  quality_tag_attach_negative: boolean;
 }
 
 export type ConceptSupplementState = "collecting" | "reached" | "exhausted" | "partial" | "cache_full" | "unresolved" | "rare";

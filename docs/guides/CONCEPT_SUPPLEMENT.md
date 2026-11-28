@@ -82,9 +82,14 @@ exposures of a planned item, then retired and replaced. Design record:
   across runs, or by default `<output_dir>/concept_supplement/cache`. A missing or
   size-mismatched file is re-downloaded and md5-verified unless the entry is
   retired. An entry that cannot be restored is skipped.
-- Captions are built from the stored post fields with the current
-  `danbooru_aug_*` caption settings and reprocessed per epoch. Each item carries
-  its journal position (`_concept_supplement_seq`).
+- Captions are built from the stored post fields. The rating tag and the tag
+  cap follow `danbooru_aug_include_rating_tag` and `danbooru_aug_max_caption_tags`.
+  A quality tag is added only with `quality_tag_mode: score` (Danbooru score with
+  `quality_tag_thresholds`; `off` by default). Shuffle, dropout, category order
+  and the other caption processing follow `concept_supplement.caption_processing`,
+  in the dataset `caption_processing` format without `caption_types`; empty
+  means the dataset default. Each exposure draws shuffle and dropout again. Each
+  item carries its journal position (`_concept_supplement_seq`).
 
 ### Streaming rounds
 

@@ -18233,7 +18233,10 @@ class BaseTrainer(ABC):
                 # A new epoch from batch zero is the boundary epoch_boundary packing waits for.
                 _transition_dataset_changed and not _moss_online_concept
                 and (not concept_config.packed or concept_config.tail_packing_resume_policy == "epoch_boundary")
-                and _saved_plan.get("version") in (1, 2)
+                # A packed plan owns a cursor only after a mid-epoch packing switch (start_batch > 0).
+                and (_saved_plan.get("version") in (1, 2)
+                     or _saved_plan.get("version") == 3
+                     and (_saved_plan.get("tail_packing") or {}).get("start_batch") == 0)
                 and getattr(self, "_pending_training_runtime", None) is None
                 and type(_saved_count) is int
                 and type(resume_training_state.get("batch_idx")) is int

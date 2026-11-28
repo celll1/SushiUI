@@ -292,6 +292,17 @@ def test_dataset_change_can_enable_epoch_boundary_packing_in_the_new_epoch(guard
     assert scope["self"]._concept_packing_starts[4] == 0
 
 
+def test_dataset_change_restarts_a_packed_epoch_that_owns_no_cursor(guard, tmp_path):
+    scope = changed_recipe_context(tmp_path)
+    scope["resume_training_state"]["concept_batch_plan"].update(version=3, tail_packing={"start_batch": 0})
+    scope["concept_config"].packed = True
+    scope["concept_config"].tail_packing_resume_policy = "epoch_boundary"
+    scope["self"]._concept_packing_starts = {}
+    exec(guard, scope)
+    assert scope["resume_training_state"] is None
+    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
+
+
 @pytest.mark.parametrize("damage", ["unchanged", "strict", "gas", "mnt", "gradients", "ledger",
                                     "online", "runtime", "packed", "unknown", "missing_fp", "bad_cursor"])
 def test_changed_dataset_recipe_never_bypasses_continuation_ownership(guard, tmp_path, damage):
@@ -305,7 +316,8 @@ def test_changed_dataset_recipe_never_bypasses_continuation_ownership(guard, tmp
     elif damage == "ledger":scope["resume_training_state"]["resume_batch_plan"] = {"version": 1}
     elif damage == "online":scope["_moss_online_concept"] = True
     elif damage == "runtime":scope["self"]._pending_training_runtime = {"pending": True}
-    elif damage == "packed":scope["resume_training_state"]["concept_batch_plan"]["version"] = 3
+    elif damage == "packed":scope["resume_training_state"]["concept_batch_plan"].update(
+        version=3, tail_packing={"start_batch": 7})
     elif damage == "unknown":scope["resume_training_state"]["concept_batch_plan"]["version"] = 99
     elif damage == "missing_fp":scope["resume_training_state"].pop("dataset_fingerprint")
     else:scope["resume_training_state"]["batch_idx"] = 25

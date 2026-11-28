@@ -3,11 +3,11 @@
 The journal is the authoritative, append-only record of accepted posts: one JSON
 line per post in <output_dir>/concept_supplement/entries.jsonl, with the per-concept
 summary in journal.json and the source tag listing in popularity.json, so each
-write stays small however large the journal grows. Image files live in a disposable cache and
-are re-downloaded and md5-verified when missing, so deleting the cache never
-changes what a resumed run trains on. Training registers the journal entries
-present at start as one extra dataset; entries added later enter on the next
-restart through the ordinary dataset-change resume policy.
+write stays small however large the journal grows. Training streams entries into
+the running epoch (``concept_append``) and records the position it consumed in
+stream.json and the entries it finished in retired.jsonl. Image files live in a
+disposable cache: missing ones are re-downloaded and md5-verified unless retired,
+and retired ones are deleted (evicted.jsonl) when the cache reaches its cap.
 """
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def settings(train_config: dict) -> dict | None:
     cfg = {**defaults, **raw}
     for key, low in (("target_count", 1), ("min_dataset_count", 0), ("min_source_posts", 0),
                      ("max_concepts", 0), ("max_pages_per_concept", 1), ("dl_speed_kbps", 0),
-                     ("refresh_posts_per_concept", 0)):
+                     ("refresh_posts_per_concept", 0), ("pending_limit", 1), ("insert_horizon_batches", 1)):
         if type(cfg[key]) is not int or cfg[key] < low:
             raise ValueError(f"concept_supplement.{key} must be an integer >= {low}")
     for key in ("max_cache_gb", "api_interval"):
@@ -63,6 +63,9 @@ def settings(train_config: dict) -> dict | None:
     share = cfg["refresh_download_share"]
     if isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share) or not 0 <= share <= 1:
         raise ValueError("concept_supplement.refresh_download_share must be a number in [0, 1]")
+    share = cfg["stream_share"]
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not math.isfinite(share) or not 0 < share < 1:
+        raise ValueError("concept_supplement.stream_share must be a number in (0, 1)")
     if not cfg["ratings"] or not set(cfg["ratings"]) <= _RATINGS:
         raise ValueError("concept_supplement.ratings must be a nonempty subset of g/s/q/e")
     if cfg["sources"] != ["danbooru"]:
@@ -186,6 +189,42 @@ def save_journal(output_dir, journal: dict) -> None:
 
 def save_popularity(output_dir, popularity: dict) -> None:
     _atomic_json(store_dir(output_dir) / "popularity.json", popularity)
+
+
+def read_stream(output_dir) -> dict:
+    """Trainer-written stream position: ``consumed`` (journal position fed to training) and ``epoch_start``."""
+    path = store_dir(output_dir) / "stream.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_stream(output_dir, **fields) -> None:
+    store_dir(output_dir).mkdir(parents=True, exist_ok=True)
+    _atomic_json(store_dir(output_dir) / "stream.json", {**read_stream(output_dir), **fields})
+
+
+def load_retired(output_dir) -> dict:
+    """Journal position -> global step of the checkpoint that recorded the entry as fully trained."""
+    return {row["seq"]: row["step"] for row in _read_entries(store_dir(output_dir) / "retired.jsonl")}
+
+
+def append_retired(output_dir, seqs, step: int) -> None:
+    path = store_dir(output_dir) / "retired.jsonl"
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("".join(json.dumps({"seq": seq, "step": step}, separators=(",", ":")) + "\n" for seq in seqs))
+        stream.flush()
+
+
+def load_evicted(output_dir) -> set:
+    return {row["seq"] for row in _read_entries(store_dir(output_dir) / "evicted.jsonl")}
+
+
+def append_evicted(output_dir, seq: int) -> None:
+    with (store_dir(output_dir) / "evicted.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps({"seq": seq}) + "\n")
+        stream.flush()
 
 
 def append_entry(output_dir, entry: dict) -> None:
@@ -389,16 +428,15 @@ def request_stop(output_dir) -> None:
     (root / "stop").write_text(_now(), encoding="utf-8")
 
 
-def _cache_bytes(entries: list[dict]) -> int:
-    return sum(int(e.get("bytes", 0)) for e in entries)
-
-
 def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: str,
           stop: threading.Event | None = None, log: Callable[[str], None] = print) -> dict:
-    """Append posts for every target concept until reached, exhausted, or the cache cap.
+    """Keep every target concept at ``target_count`` with posts training has not retired, until stopped.
 
-    Resumable: posts already in the journal are skipped and concept progress is
-    recomputed from the journal, so an interrupted build continues where it left off.
+    A concept counts its dataset images plus supplement entries not yet retired, so
+    retired entries are replaced by unused posts. Supplement downloads wait while
+    ``pending_limit`` entries are unconsumed; at ``max_cache_gb`` the files of the
+    earliest retired entries are deleted. Posts already in the journal are never
+    taken again, so an interrupted build continues where it left off.
     """
     from core.tagger.download_speed_monitor import get_speed_monitor
     lock = _Lock(output_dir, owner)
@@ -432,8 +470,20 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
     taken = set(dataset_keys)
     for e in journal["entries"]:
         taken |= post_keys(e)
-    total_bytes = _cache_bytes(journal["entries"])
+    evicted = load_evicted(output_dir)
+    total_bytes = sum(int(e.get("bytes", 0)) for seq, e in enumerate(journal["entries"]) if seq not in evicted)
     collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
+    retired, active = {}, Counter()
+
+    def refresh_retired():
+        """Reload what training has retired; ``active`` counts entries still to be trained."""
+        retired.clear()
+        retired.update(load_retired(output_dir))
+        active.clear()
+        active.update(c for seq, e in enumerate(journal["entries"])
+                      if e.get("role") != "refresh" and seq not in retired for c in e["concepts"])
+
+    refresh_retired()
     pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
     role_counts = Counter(e.get("role", "supplement") for e in journal["entries"])
     targets = select_targets(counts, popularity, cfg)
@@ -450,7 +500,6 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
          and n not in exclude and (not include or n in include)
          and pooled[n] < cfg["refresh_posts_per_concept"]),
         key=lambda n: (-popularity[n], n))
-    full = {"value": False}
 
     def halted() -> bool:
         if stop_file.exists():
@@ -460,6 +509,25 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
     def summary(name, state, **extra):
         row = journal["concepts"].setdefault(name, {})
         row.update(dataset_count=counts[name], collected=collected[name], state=state, updated_at=_now(), **extra)
+
+    def pending() -> int:
+        consumed = int(read_stream(output_dir).get("consumed", 0))
+        return sum(1 for e in journal["entries"][consumed:] if e.get("role") != "refresh")
+
+    def make_room() -> bool:
+        """Delete files of the earliest retired entries until the cache is below its cap."""
+        nonlocal total_bytes
+        for _, seq in sorted((step, seq) for seq, step in retired.items() if seq not in evicted):
+            if total_bytes < cap:
+                break
+            if seq >= len(journal["entries"]):
+                continue
+            entry = journal["entries"][seq]
+            (files / f"{entry['id']}.{entry['ext']}").unlink(missing_ok=True)
+            append_evicted(output_dir, seq)
+            evicted.add(seq)
+            total_bytes -= int(entry.get("bytes", 0))
+        return total_bytes < cap
 
     def collect(concept, have, index, total, role, posts_total, satisfied):
         """Download posts of ``concept`` until ``satisfied()``; returns the end state."""
@@ -480,9 +548,16 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
                     return "partial"
                 if satisfied():
                     return "reached"
-                if total_bytes >= cap:
-                    full["value"] = True
-                    return "cache_full"
+                while role != "refresh" and pending() >= cfg["pending_limit"] and not halted():
+                    lock.beat(**beat, waiting="pending_limit")
+                    stop.wait(30.0)
+                    refresh_retired()
+                while not make_room() and not halted():
+                    lock.beat(**beat, waiting="cache_full")
+                    stop.wait(60.0)
+                    refresh_retired()
+                if halted():
+                    return "partial"
                 ext = (post.get("file_ext") or "").lower()
                 tags = set((post.get("tag_string") or "").split())
                 if (post.get("id") in known or ext not in _ALLOWED_EXT or post.get("rating") not in cfg["ratings"]
@@ -511,6 +586,8 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
                 total_bytes += len(data)
                 role_counts[role] += 1
                 (pooled if role == "refresh" else collected).update(concepts)
+                if role != "refresh":
+                    active.update(concepts)
                 lock.beat(**beat)
         return "reached" if satisfied() else "exhausted"
 
@@ -520,10 +597,11 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
 
     def run_deficit(index, concept, have):
         row = journal["concepts"].get(concept, {})
-        if row.get("state") in ("reached", "exhausted") and row.get("target_count") == cfg["target_count"]:
+        if row.get("state") in ("exhausted", "rare", "unresolved") and row.get("target_count") == cfg["target_count"]:
             return
-        if cfg["target_count"] - have - collected[concept] <= 0:
-            summary(concept, "reached", target_count=cfg["target_count"])
+        if cfg["target_count"] - have - active[concept] <= 0:
+            if row.get("state") != "reached":
+                summary(concept, "reached", target_count=cfg["target_count"])
             return
         lock.beat(concept=concept, index=index, total=len(targets), dataset_count=have, role="supplement")
         posts_total = resolve_posts(concept, row)
@@ -536,7 +614,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
             save_journal(output_dir, journal)
             return
         state = collect(concept, have, index, len(targets), "supplement", posts_total,
-                        lambda: collected[concept] + have >= cfg["target_count"])
+                        lambda: active[concept] + have >= cfg["target_count"])
         summary(concept, state, source_posts=posts_total, target_count=cfg["target_count"])
         save_journal(output_dir, journal)
         log(f"[ConceptSupplement] {concept}: dataset {have} + supplement {collected[concept]} "
@@ -560,18 +638,21 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
         log(f"[ConceptSupplement] {concept}: refresh pool {pooled[concept]} ({state})")
 
     try:
-        deficits = list(enumerate(targets))
-        while (deficits or refresh_queue) and not halted() and not full["value"]:
-            taken_total = role_counts["supplement"] + role_counts["refresh"]
-            want_refresh = bool(refresh_queue) and (
-                not deficits or role_counts["refresh"] < cfg["refresh_download_share"] * (taken_total + 1))
-            if want_refresh:
-                run_refresh(refresh_queue.pop(0))
-            else:
-                index, (concept, have) = deficits.pop(0)
-                run_deficit(index, concept, have)
-        if full["value"]:
-            log("[ConceptSupplement] Cache size cap reached; stopping the build")
+        while not halted():
+            deficits = list(enumerate(targets))
+            while (deficits or refresh_queue) and not halted():
+                taken_total = role_counts["supplement"] + role_counts["refresh"]
+                want_refresh = bool(refresh_queue) and (
+                    not deficits or role_counts["refresh"] < cfg["refresh_download_share"] * (taken_total + 1))
+                if want_refresh:
+                    run_refresh(refresh_queue.pop(0))
+                else:
+                    index, (concept, have) = deficits.pop(0)
+                    run_deficit(index, concept, have)
+            # Concepts reopen as training retires their entries.
+            lock.beat(waiting="retirements")
+            stop.wait(60.0)
+            refresh_retired()
     finally:
         journal["updated_at"] = _now()
         save_journal(output_dir, journal)
@@ -584,8 +665,12 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
 # ---------------------------------------------------------------------------
 
 def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callable[[str], None] = print,
-                       check_stop: Callable[[], None] | None = None, start: int = 0) -> list[dict]:
-    """Raw dataset items for the journal entries from position ``start`` on; restores missing cache files.
+                       check_stop: Callable[[], None] | None = None, start: int = 0,
+                       retired=frozenset()) -> list[dict]:
+    """Raw dataset items for the journal entries from position ``start`` on, plus every refresh-pool entry.
+
+    Missing cache files are restored, except for ``retired`` positions: those are
+    fully trained and only their records are needed.
 
     tag_data is built here from the stored post fields with the current
     danbooru_aug_* caption settings.
@@ -598,12 +683,12 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     source = None
     items, dropped, restored = [], 0, 0
     for seq, entry in enumerate(journal["entries"]):
-        if seq < start:
+        if seq < start and entry.get("role") != "refresh":
             continue
         if check_stop is not None:
             check_stop()
         path = files / f"{entry['id']}.{entry['ext']}"
-        if not path.exists() or path.stat().st_size != entry["bytes"]:
+        if seq not in retired and (not path.exists() or path.stat().st_size != entry["bytes"]):
             source = source or make_source(cfg)
             data = source.download(entry)
             if data is None:
@@ -645,14 +730,19 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     target = journal.get("target_count") or (cfg or {}).get("target_count")
     collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
     pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
-    rows = {name: {**row, "name": name, "collected": collected[name], "refresh_pool": pooled[name]}
+    retired, evicted = load_retired(output_dir), load_evicted(output_dir)
+    active = Counter(c for seq, e in enumerate(journal["entries"])
+                     if e.get("role") != "refresh" and seq not in retired for c in e["concepts"])
+    consumed = int(read_stream(output_dir).get("consumed", 0))
+    rows = {name: {**row, "name": name, "collected": collected[name], "active": active[name],
+                   "refresh_pool": pooled[name]}
             for name, row in journal.get("concepts", {}).items()}
     builder = read_lock(output_dir)
     current = (builder or {}).get("concept")
     if current:
         row = rows.setdefault(current, {"name": current, "state": "collecting", "updated_at": None,
                                         "dataset_count": builder.get("dataset_count"), "collected": collected[current],
-                                        "refresh_pool": pooled[current]})
+                                        "active": active[current], "refresh_pool": pooled[current]})
         row["state"] = "collecting"
     states = Counter(row.get("state") for row in rows.values())
     from .concept_matching import caption_text
@@ -660,7 +750,7 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     matched = [row for name, row in rows.items() if not needle or needle in caption_text(name)]
 
     def remaining(row):
-        return (target or 0) - (row.get("dataset_count") or 0) - row["collected"]
+        return (target or 0) - (row.get("dataset_count") or 0) - row["active"]
 
     if order == "latest":
         latest = sorted((r for r in matched if r["state"] != "collecting" and r.get("updated_at")),
@@ -673,7 +763,11 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     else:
         matched.sort(key=lambda r: (-r["collected"], r["name"]))
     return {"enabled": cfg is not None, "category": journal.get("category"), "target_count": target,
-            "entries": len(journal["entries"]), "cache_bytes": _cache_bytes(journal["entries"]),
+            "entries": len(journal["entries"]),
+            "cache_bytes": sum(int(e.get("bytes", 0)) for seq, e in enumerate(journal["entries"]) if seq not in evicted),
+            "cache_limit_bytes": int(cfg["max_cache_gb"] * 1024 ** 3) if cfg else None,
+            "pending": sum(1 for e in journal["entries"][consumed:] if e.get("role") != "refresh"),
+            "retired": len(retired), "evicted": len(evicted),
             "refresh_entries": sum(pooled.values()),
             "total_concepts": len(rows), "matched_concepts": len(matched), "order": order, "query": q.strip(),
             "rows": matched[:limit], "concept_states": dict(states),

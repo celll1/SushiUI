@@ -3500,8 +3500,11 @@ def main():
         _supplement_cfg = None if skip_captions else concept_supplement.settings(train_config)
         if _supplement_cfg is not None:
             from core.training.danbooru_image_augment import caption_processing_config
+            # Entries consumed before the saved epoch began are trained; only the refresh pool and later ones load.
             _supplement_raw = concept_supplement.training_raw_items(
-                training_output_dir, _supplement_cfg, train_config, check_stop=lambda: _check_init_stop(run.output_dir))
+                training_output_dir, _supplement_cfg, train_config, check_stop=lambda: _check_init_stop(run.output_dir),
+                start=int(concept_supplement.read_stream(training_output_dir).get("epoch_start", 0)),
+                retired=set(concept_supplement.load_retired(training_output_dir)))
 
             class SupplementDataset(TrainRunnerDataset):
                 """Journal entries as one dataset; captions reprocessed per epoch like a cached dataset."""

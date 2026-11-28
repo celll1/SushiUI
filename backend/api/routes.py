@@ -15748,6 +15748,9 @@ class ConceptSupplementRequest(BaseModel):
     build_during_training: bool = _SUPPLEMENT_DEFAULTS["build_during_training"]
     refresh_posts_per_concept: int = Field(default=_SUPPLEMENT_DEFAULTS["refresh_posts_per_concept"], ge=0, strict=True)
     refresh_download_share: float = Field(default=_SUPPLEMENT_DEFAULTS["refresh_download_share"], ge=0, le=1, allow_inf_nan=False)
+    stream_share: float = Field(default=_SUPPLEMENT_DEFAULTS["stream_share"], gt=0, lt=1, allow_inf_nan=False)
+    pending_limit: int = Field(default=_SUPPLEMENT_DEFAULTS["pending_limit"], ge=1, strict=True)
+    insert_horizon_batches: int = Field(default=_SUPPLEMENT_DEFAULTS["insert_horizon_batches"], ge=1, strict=True)
 
 
 class ExposureResolutionPreviewRequest(BaseModel):

@@ -2745,6 +2745,12 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         # of collected posts.
         "refresh_posts_per_concept": 10,
         "refresh_download_share": 0.2,
+        # Streaming into the running epoch: largest share of training samples the
+        # supplement may take, unconsumed entries the builder may hold ahead, and
+        # how many batches past the cursor a round places entries in.
+        "stream_share": 0.25,
+        "pending_limit": 1500,
+        "insert_horizon_batches": 512,
     },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.

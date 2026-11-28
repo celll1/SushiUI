@@ -1,5 +1,5 @@
-"""Supplement entries collected after an epoch was planned: insertion, replay and resume admission."""
-from collections import Counter
+"""Supplement entries streamed into a running epoch: budget, vacancies, order, replay and resume."""
+from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 import sys
@@ -35,130 +35,103 @@ def item(path, hero, width=512, seq=None):
     return row
 
 
-def pairs(supplement=12):
-    local = [(item(f"local/{i}.png", i % 4, 512 + 256 * (i % 2)), Local()) for i in range(40)]
-    late = [(item(f"supp/{i}.png", i % 5, seq=i), Supplement()) for i in range(supplement)]
-    return local + late
+def local_items():
+    return [(item(f"local/{i}.png", i % 4, 512 + 256 * (i % 2)), Local()) for i in range(42)]
+
+
+def stream_items(count=20):
+    return [(item(f"supp/{i}.png", i % 5, 512 + 256 * (i % 2), seq=i), Supplement()) for i in range(count)]
 
 
 CONFIGS = [dict(),
            dict(batch_multiplier_mode="uniform_int", batch_multiplier_min=1, batch_multiplier_max=3),
-           dict(batch_multiplier=2, tail_packing_mode="bounded_window", tail_packing_window_batches=4,
-                refresh_mode="on", refresh_gap_batches=3, refresh_max_share=0.5)]
+           dict(batch_multiplier=2, tail_packing_mode="bounded_window", tail_packing_window_batches=4)]
 
 
-def plan_for(cfg, base, cursor=None, upto=None, saved=None):
-    items, late = concept_append.split(pairs(), base)
-    plan = build_concept_batch_plan(items, 4, cfg, 0, 11)
-    concept_append.start(plan, base)
+def config(**extra):
+    return ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, **extra))
+
+
+def plan_with(cfg, rounds=(), saved=None):
+    plan = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
+    stream = stream_items()
+    concept_append.start(plan, 0, 0)
     if saved is not None:
-        concept_append.replay(plan, late, saved, 4, cfg, 0, 11)
-    if cursor is not None:
-        lower = saved["rounds"][-1]["upto"] if saved and saved["rounds"] else base
-        concept_append.add_round(plan, late, lower, upto, cursor, 4, cfg, 0, 11)
+        concept_append.replay(plan, stream, saved, 4, cfg, 0, 11)
+    for available, cursor, share in rounds:
+        concept_append.add_round(plan, stream, available, cursor, 4, cfg, 0, 11, share=share, horizon=64)
     return plan
 
 
-def signature(plan, cfg):
-    return plan.state(cfg, 11, None), [[(i["image_path"], i.get("_sample_occurrence")) for i, _ in b] for b in plan.batches]
+def paths(plan):
+    return [[(i["image_path"], (i.get("_sample_occurrence") or {}).get("id")) for i, _ in b] for b in plan.batches]
 
 
 @pytest.mark.parametrize("extra", CONFIGS)
-def test_round_keeps_prefix_and_adds_every_late_exposure(extra):
-    cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, **extra))
-    before = plan_for(cfg, 4)
-    cursor = len(before.batches) // 2
-    after = plan_for(cfg, 4, cursor, 12)
-    assert signature(after, cfg)[1][:cursor] == signature(before, cfg)[1][:cursor]
-    added = Counter(i["image_path"] for b in after.batches for i, _ in b) - \
-        Counter(i["image_path"] for b in before.batches for i, _ in b)
-    assert set(added) == {f"supp/{i}.png" for i in range(4, 12)}
-    if cfg.multiplied:
-        assert max(added.values()) > 1
+def test_round_keeps_prefix_fills_vacancies_and_respects_the_share(extra):
+    cfg = config(**extra)
+    before = plan_with(cfg)
+    cursor = 3
+    after = plan_with(cfg, [(20, cursor, 0.3)])
+    record = after.append["rounds"][0]
+    assert paths(after)[:cursor] == paths(before)[:cursor]
+    assert record["items"] > 0 and record["filled"] > 0
+    end = cursor + 64 + record["batches"]
+    streamed = sum(1 for b in after.batches[cursor:end] for i, _ in b if i.get(SEQ) is not None)
+    local = sum(1 for b in after.batches[cursor:end] for i, _ in b if i.get(SEQ) is None)
+    assert streamed == record["samples"] and streamed <= 0.3 / 0.7 * local + 1e-9
     for batch in after.batches:
         assert 0 < len(batch) <= 4 and len({concept_batch_key(i) for i, _ in batch}) == 1
-    record = after.append["rounds"][0]
-    assert (record["upto"], record["cursor"], record["items"]) == (12, cursor, 8)
-    assert record["samples"] == sum(added.values())
-    assert len(after.batches) - len(before.batches) == record["batches"]
+        assert len({i["image_path"] for i, _ in batch}) == len(batch)
+    positions = defaultdict(list)
     for rank, batch in enumerate(after.batches):
-        late_here = [i for i, _ in batch if i.get(SEQ, -1) >= 4]
-        if late_here:
-            assert rank >= cursor
-            names = {n for i in late_here for n in i["_concept_exposure_groups"]}
-            assert after.labels[rank] in (names or {None})
+        for i, _ in batch:
+            if i.get(SEQ) is not None:
+                positions[i[SEQ]].append((rank, i["_sample_occurrence"]["index"]))
+    for rows in positions.values():
+        assert [index for _, index in sorted(rows)] == sorted(index for _, index in rows), "exposures keep their order"
+        assert all(rank >= cursor for rank, _ in rows)
+
+
+def test_oldest_entries_go_first_and_the_rest_wait():
+    cfg = config(batch_multiplier=2)
+    plan = plan_with(cfg, [(20, 0, 0.1)])
+    record = plan.append["rounds"][0]
+    taken = sorted({i[SEQ] for b in plan.batches for i, _ in b if i.get(SEQ) is not None})
+    assert taken == list(range(record["upto"])) and record["upto"] < 20
+    assert concept_append.consumed(plan.append) == record["upto"]
 
 
 @pytest.mark.parametrize("extra", CONFIGS)
 def test_saved_rounds_replay_to_the_same_plan(extra):
-    cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, **extra))
-    first = plan_for(cfg, 4, 3, 8)
-    second = plan_for(cfg, 4, 5, 12, saved=deepcopy(first.append))
-    replayed = plan_for(cfg, 4, saved=deepcopy(second.append))
-    assert signature(replayed, cfg) == signature(second, cfg)
-    assert [r["cursor"] for r in second.append["rounds"]] == [3, 5]
+    cfg = config(**extra)
+    first = plan_with(cfg, [(8, 2, 0.3), (20, 9, 0.3)])
+    replayed = plan_with(cfg, saved=deepcopy(first.append))
+    assert replayed.state(cfg, 11, None) == first.state(cfg, 11, None)
+    assert paths(replayed) == paths(first)
 
 
-def test_concept_new_to_the_epoch_needs_the_minimum_item_count():
-    for minimum, expected in ((2, "hero 4"), (3, None)):
-        cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=minimum))
-        plan = plan_for(cfg, 4, 0, 12)
-        labels = {plan.labels[r] for r, b in enumerate(plan.batches) for i, _ in b if i["image_path"] in ("supp/4.png", "supp/9.png")}
-        assert labels == {expected}
+def test_entries_retire_once_every_exposure_is_before_the_position():
+    cfg = config(batch_multiplier=2)
+    plan = plan_with(cfg, [(20, 0, 0.3)])
+    last = {}
+    for rank, batch in enumerate(plan.batches):
+        for i, _ in batch:
+            if i.get(SEQ) is not None:
+                last[i[SEQ]] = rank
+    middle = sorted(last.values())[len(last) // 2]
+    assert concept_append.trained(plan, middle) == sorted(seq for seq, rank in last.items() if rank < middle)
+    assert concept_append.trained(plan, len(plan.batches)) == sorted(last)
 
 
-def test_inserted_concept_batches_follow_its_remaining_run():
-    cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, focus_batches=8))
-    before = plan_for(cfg, 0)
-    after = plan_for(cfg, 0, 0, 12)
-    inserted = [any(i.get(SEQ) is not None for i, _ in b) for b in after.batches]
-    starts = [r for r, flag in enumerate(inserted) if flag and (r == 0 or not inserted[r - 1])]
-    # With the cursor at 0 every planned concept still has batches, so its block extends a run of it.
-    planned = [r for r in starts if after.labels[r] in set(before.labels)]
-    assert planned and all(r > 0 and after.labels[r - 1] == after.labels[r] for r in planned)
-    assert sum(inserted) == len(after.batches) - len(before.batches)
-
-
-def admission_scope(tmp_path, covered, current):
-    scope = context(tmp_path, changed=False)
-    owner = scope["self"]
-    local = SimpleNamespace(unique_id="local", items=[{"image_path": f"local/{i}.png"} for i in range(3)])
-    supplement = SimpleNamespace(unique_id="concept_supplement",
-                                 items=[{"image_path": f"supp/{i}.png", SEQ: i} for i in range(current)])
-    owner._compute_dataset_fingerprint = BaseTrainer._compute_dataset_fingerprint.__get__(owner)
-    saved_fp = owner._compute_dataset_fingerprint(concept_append.covered_datasets([local, supplement], covered))
-    owner._dataset_fingerprint = owner._compute_dataset_fingerprint([local, supplement])
-    owner._concept_append_enabled = True
-    owner._concept_supplement_entries = current
-    owner._concept_append_admitted = {}
-    owner._resume_dataset_fingerprint = None
-    owner._concept_preview_limit = None
-    state = scope["resume_training_state"]
-    state.update(dataset_fingerprint=saved_fp)
-    state["concept_batch_plan"]["append"] = {"version": 1, "base_entries": 2,
-                                             "rounds": [{"upto": covered, "cursor": 3}]}
-    scope.update(datasets=[local, supplement], batches_per_epoch=30)
-    return scope, state
-
-
-def test_supplement_growth_resumes_the_saved_cursor(guard, tmp_path):
-    scope, state = admission_scope(tmp_path, covered=4, current=9)
-    exec(guard, scope)
-    assert scope["resume_training_state"] is state
-    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (4, 24)
-    assert not scope["self"]._resume_structure_changed
-    assert scope["self"]._concept_append_admitted == {4: state["concept_batch_plan"]["append"]}
-    assert scope["self"]._concept_preview_limit == 2
-
-
-def test_other_dataset_changes_still_restart_the_epoch(guard, tmp_path):
-    scope, state = admission_scope(tmp_path, covered=4, current=9)
-    scope["datasets"][0].items.append({"image_path": "local/new.png"})
-    scope["self"]._dataset_fingerprint = scope["self"]._compute_dataset_fingerprint(scope["datasets"])
-    exec(guard, scope)
-    assert scope["resume_training_state"] is None
-    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
-    assert scope["self"]._concept_append_admitted == {}
+def test_split_plans_dataset_items_and_the_pool_but_streams_entries():
+    pool = item("supp/pool.png", 0, seq=5)
+    pool["_concept_refresh_only"] = True
+    late_pool = dict(pool, image_path="supp/pool2.png", **{SEQ: 9})
+    pairs = local_items()[:2] + [(pool, Supplement()), (late_pool, Supplement())] + stream_items(8)
+    planned, stream = concept_append.split(pairs, 8, 3)
+    assert [p[0]["image_path"] for p in planned] == ["local/0.png", "local/1.png", "supp/pool.png"]
+    assert [p[0][SEQ] for p in stream] == [3, 4, 5, 6, 7]
 
 
 class LiveSupplement:
@@ -174,33 +147,58 @@ class LiveSupplement:
         return new
 
 
-def test_live_round_replays_at_restart():
+def test_live_round_replays_at_restart(tmp_path):
     from core.training.bucketing import BucketManager
-    cfg = ConceptOrderConfig.parse(dict(enabled=True, min_items_per_concept=1, batch_multiplier=2,
-                                        tail_packing_mode="bounded_window", tail_packing_window_batches=4))
-    local = [(item(f"local/{i}.png", i % 4, 512), Local()) for i in range(40)]
-    entries = [item(f"supp/{i}.png", i % 5, seq=i) for i in range(12)]
-    supplement = LiveSupplement(entries, 4)
-    owner = SimpleNamespace(_unfittable_buckets=set(), _concept_order_seed=11, _concept_supplement_entries=4,
-                            _concept_exposure=None, log_prefix="[Test]",
+    cfg = config(batch_multiplier=2, tail_packing_mode="bounded_window", tail_packing_window_batches=4)
+    entries = [item(f"supp/{i}.png", i % 5, 512, seq=i) for i in range(12)]
+    supplement = LiveSupplement(entries, 0)
+    owner = SimpleNamespace(_unfittable_buckets=set(), _concept_order_seed=11, _concept_supplement_entries=0,
+                            _concept_exposure=None, _concept_stream_items=[], output_dir=tmp_path,
+                            _concept_stream={"stream_share": 0.3, "insert_horizon_batches": 64},
                             _sensenova_bucket_metadata=BaseTrainer._sensenova_bucket_metadata)
-    owner._compute_dataset_fingerprint = BaseTrainer._compute_dataset_fingerprint.__get__(owner)
-    datasets = [SimpleNamespace(unique_id="local", items=[p[0] for p in local]), supplement]
-    plan = build_concept_batch_plan(local + [(row, supplement) for row in supplement.items], 4, cfg, 0, 11)
-    concept_append.start(plan, 4)
-    before = [[i["image_path"] for i, _ in b] for b in plan.batches]
-    record = BaseTrainer._append_live_supplement(owner, plan, datasets, BucketManager([512]), cfg, 0, 4, 6)
-    assert record["upto"] == 12 and record["cursor"] == 6 and owner._concept_supplement_entries == 12
-    after = [[i["image_path"] for i, _ in b] for b in plan.batches]
-    assert after[:6] == before[:6] and len(after) == len(before) + record["batches"]
-    assert owner._dataset_fingerprint["total_item_count"] == 52
-    # A restart rebuilds from the first four entries and replays the recorded round.
-    fresh = [(dict(row), supplement) for row in entries]
-    base, late = concept_append.split(local + fresh, 4)
-    for pair in late:
-        pair[0].update(bucket_width=512, bucket_height=512)
-    again = build_concept_batch_plan(base, 4, cfg, 0, 11)
-    concept_append.start(again, 4)
-    concept_append.replay(again, late, deepcopy(plan.append), 4, cfg, 0, 11)
+    owner._stream_round = BaseTrainer._stream_round.__get__(owner)
+    plan = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
+    concept_append.start(plan, 0, 0)
+    before = paths(plan)
+    record = BaseTrainer._append_live_supplement(owner, plan, [supplement], BucketManager([512, 768]), cfg, 0, 4, 6)
+    assert record["cursor"] == 6 and owner._concept_supplement_entries == 12
+    assert paths(plan)[:6] == before[:6]
+    assert owner._concept_stream_start == record["upto"]
+    # A restart rebuilds the plan from the dataset and replays the recorded round.
+    again = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
+    concept_append.start(again, 0, 0)
+    stream = [(dict(row, bucket_width=512, bucket_height=512), supplement) for row in entries]
+    concept_append.replay(again, stream, deepcopy(plan.append), 4, cfg, 0, 11)
     assert again.state(cfg, 11, None) == plan.state(cfg, 11, None)
-    assert [[i["image_path"] for i, _ in b] for b in again.batches] == after
+    assert paths(again) == paths(plan)
+
+
+def admission_scope(tmp_path):
+    scope = context(tmp_path, changed=False)
+    owner = scope["self"]
+    owner._concept_append_enabled = True
+    owner._concept_append_admitted = {}
+    owner._concept_preview_limit = None
+    owner._concept_stream_start = 0
+    state = scope["resume_training_state"]
+    state["concept_batch_plan"]["append"] = {"version": 2, "pool_entries": 7, "start": 3,
+                                             "rounds": [{"upto": 9, "cursor": 3}]}
+    return scope, state
+
+
+def test_stream_resumes_the_saved_cursor(guard, tmp_path):
+    scope, state = admission_scope(tmp_path)
+    exec(guard, scope)
+    assert scope["resume_training_state"] is state
+    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (4, 24)
+    assert scope["self"]._concept_append_admitted == {4: state["concept_batch_plan"]["append"]}
+    assert scope["self"]._concept_preview_limit == 7 and scope["self"]._concept_stream_start == 9
+
+
+def test_local_dataset_changes_restart_the_epoch_and_keep_the_stream_position(guard, tmp_path):
+    scope, state = admission_scope(tmp_path)
+    scope["self"]._dataset_fingerprint = dict(total_item_count=99, image_paths_hash="other", dataset_ids=[1])
+    exec(guard, scope)
+    assert scope["resume_training_state"] is None
+    assert (scope["start_epoch"], scope["resume_batch_idx"]) == (0, 0)
+    assert scope["self"]._concept_append_admitted == {} and scope["self"]._concept_stream_start == 9

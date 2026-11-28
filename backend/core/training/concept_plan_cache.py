@@ -150,7 +150,7 @@ def _key(items,batch_size,config,seed,context,compute):
     inputs=_inputs(items);tags=_tag_dependency(items)
     from .exposure_resolution import for_config
     resolutions=for_config(config)
-    if resolutions is not None:context=dict(context,exposure_resolution=resolutions.signature())
+    if resolutions is not None:context=dict(context,exposure_resolution=resolutions.signature(items))
     return sha256(_json([VERSION,_runtime_identity(),_function_code(compute),
         inputs,tags,batch_size,config.fingerprint(),seed,_scalar(context)])).hexdigest()
 

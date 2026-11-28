@@ -139,7 +139,13 @@ export function ConceptSupplementSettings({ settings, defaults, category, runId,
               onChange={v => set({ refresh_posts_per_concept: v })} />
             <NumberInput label="Refresh pool share of downloads" value={cfg.refresh_download_share} min={0} step={0.05}
               onChange={v => set({ refresh_download_share: v })} />
+            <NumberInput label="Largest supplement share of training samples" value={cfg.stream_share} min={0.01} step={0.05}
+              onChange={v => set({ stream_share: v })} />
+            <NumberInput label="Posts collected ahead of training" value={cfg.pending_limit} min={1}
+              onChange={v => set({ pending_limit: v })} />
           </div>
+          <p className="text-gray-400">Collected posts enter the running epoch within this share and leave once trained;
+            their concepts are then topped up with unused posts. Trained posts&apos; files are deleted only at the cache cap.</p>
           <p className="text-gray-400">The refresh pool is collected only when refresh of long-absent concepts is on;
             its posts are used only by refresh, never in the batches of their own concept.</p>
           <div className="flex flex-wrap items-center gap-3">
@@ -229,7 +235,12 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
     <div className="rounded border border-gray-700 p-2 space-y-2 text-xs">
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-semibold">Concept supplement</span>
-        <span>{status.entries} posts{status.refresh_entries ? ` (${status.refresh_entries} refresh pool)` : ""} · {formatBytes(status.cache_bytes)}</span>
+        <span>{status.entries} posts{status.refresh_entries ? ` (${status.refresh_entries} refresh pool)` : ""} · {formatBytes(status.cache_bytes)}
+          {status.cache_limit_bytes ? ` of ${formatBytes(status.cache_limit_bytes)}` : ""}</span>
+        {status.pending !== undefined && (
+          <span className="text-gray-300">Waiting for training: {status.pending} · Trained: {status.retired ?? 0}
+            {status.evicted ? ` (${status.evicted} files deleted)` : ""}</span>
+        )}
         {Object.entries(status.concept_states).map(([state, count]) => (
           <span key={state} className="text-gray-300">{STATE_LABELS[state as ConceptSupplementState] ?? state}: {count}</span>
         ))}
@@ -239,7 +250,11 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
           <span className="text-gray-300">
             Collecting{builder.concept ? ` ${builder.concept}` : ""}
             {builder.total ? ` (${(builder.index ?? 0) + 1}/${builder.total})` : ""}
-            {builder.cooldown ? " · paused by download-speed cooldown" : ""} · {builder.owner.split(":")[0]}
+            {builder.cooldown ? " · paused by download-speed cooldown" : ""}
+            {builder.waiting === "pending_limit" ? " · waiting for training to take collected posts" : ""}
+            {builder.waiting === "cache_full" ? " · waiting for trained posts to free the cache" : ""}
+            {builder.waiting === "retirements" ? " · every concept at target; waiting for trained posts" : ""}
+            {" · "}{builder.owner.split(":")[0]}
           </span>
         ) : <span className="text-gray-400">Not collecting</span>}
         <button type="button" className="rounded bg-gray-700 px-2 py-1 disabled:opacity-50" disabled={!!builder || !status.enabled}
@@ -273,11 +288,11 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
           </div>
           <div className="max-h-64 overflow-auto">
             <table className="w-full text-left">
-              <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Refresh pool</th><th>Danbooru posts</th><th>State</th></tr></thead>
+              <thead><tr className="text-gray-400"><th>Concept</th><th>Dataset</th><th>Added</th><th>Not yet trained</th><th>Refresh pool</th><th>Danbooru posts</th><th>State</th></tr></thead>
               <tbody>
                 {rows.map(row => (
                   <tr key={row.name}>
-                    <td>{row.name}</td><td>{row.dataset_count ?? "-"}</td><td>{row.collected}</td><td>{row.refresh_pool ?? 0}</td>
+                    <td>{row.name}</td><td>{row.dataset_count ?? "-"}</td><td>{row.collected}</td><td>{row.active ?? "-"}</td><td>{row.refresh_pool ?? 0}</td>
                     <td>{row.source_posts ?? "-"}</td><td>{STATE_LABELS[row.state] ?? row.state}</td>
                   </tr>
                 ))}

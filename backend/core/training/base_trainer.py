@@ -5305,7 +5305,11 @@ class BaseTrainer(ABC):
         if explicit_tasks:
             from core.training.sensenova_tasks import eligible_task_views
 
+        from core.training.concept_supplement import DATASET_ID as _SUPPLEMENT_ID
         for dataset in datasets:
+            # Supplement entries stream into epochs; their record is the plan state's rounds.
+            if str(dataset.unique_id) == _SUPPLEMENT_ID:
+                continue
             dataset_ids.append(dataset.unique_id)
             for item in dataset.items:
                 # Only include image_path - captions are intentionally excluded
@@ -5649,6 +5653,7 @@ class BaseTrainer(ABC):
         os.replace(temporary_state, state_file)
 
         print(f"{self.log_prefix} Saved training state to {state_file.name}")
+        self._record_stream_retirements(step, batch_idx)
         if getattr(self, "_concept_exposure", None) is not None:
             try:
                 self._concept_exposure.publish(wait=True)
@@ -5807,42 +5812,68 @@ class BaseTrainer(ABC):
             self._fast_forward_one_lr_scheduler(scheduler, position)
 
     def _append_live_supplement(self, plan, datasets, bucket_manager, config, epoch, batch_size, cursor):
-        """Insert supplement entries collected since the last round at or after plan position ``cursor``.
+        """Take journal entries collected since the last look, then stream a round at plan position ``cursor``.
 
-        Returns the round record, or None when nothing new arrived. The caller keeps
+        Returns the round record, or None when nothing was placed. The caller keeps
         its iterated batch list, step totals and LR schedule in step with the plan.
         """
         from core.training import concept_append
         from core.training.concept_supplement import DATASET_ID
+        from core.training.exposure_resolution import for_config
         dataset = next((d for d in datasets if str(d.unique_id) == DATASET_ID), None)
         if dataset is None or not hasattr(dataset, "load_new_entries"):
             return None
         items = dataset.load_new_entries(epoch)
-        if not items:
+        if items:
+            for item in items:
+                _, info = bucket_manager.assign_image_to_bucket(
+                    image_path=item["image_path"], width=item.get("width", 1024), height=item.get("height", 1024),
+                    caption=item.get("caption", ""), dataset_unique_id=dataset.unique_id,
+                    item_metadata=self._sensenova_bucket_metadata(item))
+                item["width"], item["height"] = info["bucket_width"], info["bucket_height"]
+                item.update(info)
+                if ((item["bucket_width"], item["bucket_height"]) not in self._unfittable_buckets
+                        and not item.get("_concept_refresh_only")):
+                    self._concept_stream_items.append((item, dataset))
+            self._concept_supplement_entries = concept_append.entry_count([(item, dataset) for item in dataset.items])
+            resolutions = for_config(config)
+            if resolutions is not None:
+                # Exposure resolutions read source sizes from the bucket records, which just grew.
+                resolutions._sources = None
+        return self._stream_round(plan, config, epoch, batch_size, cursor)
+
+    def _stream_round(self, plan, config, epoch, batch_size, cursor):
+        from core.training import concept_append, concept_supplement
+        lower = concept_append.consumed(plan.append)
+        record = concept_append.add_round(
+            plan, self._concept_stream_items, self._concept_supplement_entries, cursor, batch_size, config, epoch,
+            self._concept_order_seed, share=self._concept_stream["stream_share"],
+            horizon=self._concept_stream["insert_horizon_batches"])
+        if record is None:
             return None
-        pairs = []
-        for item in items:
-            _, info = bucket_manager.assign_image_to_bucket(
-                image_path=item["image_path"], width=item.get("width", 1024), height=item.get("height", 1024),
-                caption=item.get("caption", ""), dataset_unique_id=dataset.unique_id,
-                item_metadata=self._sensenova_bucket_metadata(item))
-            item["width"], item["height"] = info["bucket_width"], info["bucket_height"]
-            item.update(info)
-            if (item["bucket_width"], item["bucket_height"]) not in self._unfittable_buckets:
-                pairs.append((item, dataset))
-        rounds = plan.append["rounds"]
-        lower = rounds[-1]["upto"] if rounds else plan.append["base_entries"]
-        upto = concept_append.entry_count([(item, dataset) for item in dataset.items])
-        record = concept_append.add_round(plan, pairs, lower, upto, cursor, batch_size, config, epoch,
-                                          self._concept_order_seed)
-        self._concept_supplement_entries = upto
-        self._dataset_fingerprint = self._compute_dataset_fingerprint(datasets)
         if self._concept_exposure is not None:
-            for item, _ in pairs:
-                if not item.get("_concept_refresh_only"):
+            for item, _ in self._concept_stream_items:
+                if lower <= item[concept_append.SEQ] < record["upto"]:
                     for group in item.get("_concept_exposure_groups") or ():
                         self._concept_exposure.target_items[group] = self._concept_exposure.target_items.get(group, 0) + 1
+        self._concept_stream_start = record["upto"]
+        self._concept_stream_items = [pair for pair in self._concept_stream_items
+                                      if pair[0][concept_append.SEQ] >= record["upto"]]
+        concept_supplement.write_stream(self.output_dir, consumed=record["upto"], epoch_start=plan.append["start"])
         return record
+
+    def _record_stream_retirements(self, step, position):
+        """Entries whose every exposure lies before the saved position are retired at this checkpoint."""
+        plan = getattr(self, "_concept_stream_plan", None)
+        if plan is None or getattr(plan, "append", None) is None:
+            return
+        from core.training import concept_append, concept_supplement
+        done = [seq for seq in concept_append.trained(plan, position) if seq not in self._concept_retired]
+        if done:
+            concept_supplement.append_retired(self.output_dir, done, step)
+            self._concept_retired.update(done)
+        concept_supplement.write_stream(self.output_dir, consumed=concept_append.consumed(plan.append),
+                                        epoch_start=plan.append["start"], step=step)
 
     def _reanchor_lr_schedule_total(self, total_steps: int,
                                    global_step: Optional[int] = None) -> None:
@@ -16764,16 +16795,24 @@ class BaseTrainer(ABC):
         # IMPORTANT: Only image paths are included - caption changes do NOT invalidate shuffle state
         self._dataset_fingerprint = self._compute_dataset_fingerprint(datasets)
         print(f"{self.log_prefix} Dataset fingerprint: {self._dataset_fingerprint['total_item_count']} items, hash={self._dataset_fingerprint['image_paths_hash'][:8]}...")
-        from core.training import concept_append
-        from core.training.concept_supplement import DATASET_ID as _SUPPLEMENT_ID
-        self._concept_append_enabled = any(str(dataset.unique_id) == _SUPPLEMENT_ID for dataset in datasets)
+        from core.training import concept_append, concept_supplement
+        self._concept_stream = concept_supplement.settings(self.config or {})
+        # Rounds are checked on resume by replaying them, which the existing policy owns.
+        self._concept_append_enabled = (self._concept_stream is not None and resume_dataset_change_policy == "existing"
+                                        and any(str(dataset.unique_id) == concept_supplement.DATASET_ID
+                                                for dataset in datasets))
         self._concept_supplement_entries = concept_append.entry_count(
-            [(item, dataset) for dataset in datasets if str(dataset.unique_id) == _SUPPLEMENT_ID for item in dataset.items])
-        # Epoch -> saved append block of a resumed epoch whose supplement grew; its plan uses the saved prefix.
+            [(item, dataset) for dataset in datasets if str(dataset.unique_id) == concept_supplement.DATASET_ID
+             for item in dataset.items])
+        # Epoch -> saved stream block of the resumed epoch; its plan replays the saved rounds.
         self._concept_append_admitted = {}
         self._concept_preview_limit = None
-        self._resume_dataset_fingerprint = None
         self._concept_resume_compare_state = None
+        self._concept_stream_start = 0
+        self._concept_stream_items = []
+        self._concept_stream_plan = None
+        self._concept_retired = (set(concept_supplement.load_retired(self.output_dir))
+                                 if self._concept_append_enabled else set())
 
         if self.is_iris_3b:
             selected = getattr(self.iris_3b_encoder, "_iris_training_vision_source", None)
@@ -17622,7 +17661,7 @@ class BaseTrainer(ABC):
                 from core.training.concept_append import split
                 _prepared = []
                 # A resumed epoch is counted on the supplement prefix its plan was built from.
-                for _item, _dataset in track(split(_preview_pairs, getattr(self, "_concept_preview_limit", None))[0],
+                for _item, _dataset in track(split(_preview_pairs, getattr(self, "_concept_preview_limit", None), 0)[0],
                                              "Preparing item geometry"):
                     _copy = dict(_item)
                     if self.crop_planner is not None:
@@ -17657,7 +17696,7 @@ class BaseTrainer(ABC):
                         packing_starts=self._concept_packing_starts)
                 with concept_plan_progress(report_progress, "Counting concept batches"):
                     from core.training.concept_append import split
-                    return cached_counts(self, split(_preview_pairs, getattr(self, "_concept_preview_limit", None))[0],
+                    return cached_counts(self, split(_preview_pairs, getattr(self, "_concept_preview_limit", None), 0)[0],
                         batch_size, concept_config,
                         plan_seed, epochs, bucket_manager, _compute_preview)
             # A resume with a drawn seed recounts every epoch with the checkpoint's seed, so this
@@ -18248,25 +18287,17 @@ class BaseTrainer(ABC):
             _saved_count = _saved_plan.get("batch_count")
             _saved_dataset = resume_training_state.get("dataset_fingerprint")
             _saved_append = _saved_plan.get("append")
-            if (isinstance(_saved_append, dict) and getattr(self, "_concept_append_enabled", False)
-                    and resume_dataset_change_policy == "existing" and not _moss_online_concept
-                    and self.crop_planner is None and type(resume_training_state.get("epoch")) is int):
+            if isinstance(_saved_append, dict) and _saved_append.get("version") == 2:
                 from core.training import concept_append
-                _covered = (_saved_append["rounds"][-1]["upto"] if _saved_append["rounds"]
-                            else _saved_append["base_entries"])
-                _covered_fingerprint = self._compute_dataset_fingerprint(
-                    concept_append.covered_datasets(datasets, _covered))
-                # Only supplement entries appended after the saved state may differ.
-                if (_saved_dataset and self._concept_supplement_entries >= _covered
-                        and not self._check_dataset_fingerprint_changed(_saved_dataset, _covered_fingerprint)):
+                # Streaming continues from the saved position even when this epoch is replanned.
+                self._concept_stream_start = concept_append.consumed(_saved_append)
+                if (getattr(self, "_concept_append_enabled", False) and resume_dataset_change_policy == "existing"
+                        and not _moss_online_concept and self.crop_planner is None
+                        and type(resume_training_state.get("epoch")) is int):
                     self._concept_append_admitted[resume_training_state["epoch"]] = _saved_append
-                    self._concept_preview_limit = _saved_append["base_entries"]
-                    self._resume_dataset_fingerprint = _covered_fingerprint
-                    print(f"{self.log_prefix} [ConceptAppend] Supplement entries {_covered} -> "
-                          f"{self._concept_supplement_entries}; resuming the saved plan and inserting the new entries "
-                          f"after batch {resume_training_state.get('batch_idx')}")
+                    self._concept_preview_limit = _saved_append["pool_entries"]
             _transition_dataset_changed = bool(_saved_dataset) and self._check_dataset_fingerprint_changed(
-                _saved_dataset, getattr(self, "_resume_dataset_fingerprint", None) or self._dataset_fingerprint)
+                _saved_dataset, self._dataset_fingerprint)
             _dataset_config_boundary = (
                 # A new epoch from batch zero is the boundary epoch_boundary packing waits for.
                 _transition_dataset_changed and not _moss_online_concept
@@ -18294,6 +18325,8 @@ class BaseTrainer(ABC):
                     and not resume_training_state.get("occurrence_gradients")
                     and self.crop_planner is None):
                 _concept_epoch_transition = True
+                getattr(self, "_concept_append_admitted", {}).clear()
+                self._concept_preview_limit = None
                 start_epoch = (0 if _transition_dataset_changed
                                else resume_training_state["epoch"] + 1)
                 resume_batch_idx = 0
@@ -18380,8 +18413,7 @@ class BaseTrainer(ABC):
                         or resume_training_state.get("resume_dataset_manifest") != self._resume_dataset_manifest):
                     raise ValueError("Cannot strictly resume: batch settings or dataset manifest changed")
             saved_fp = resume_training_state.get('dataset_fingerprint')
-            fp_changed = self._check_dataset_fingerprint_changed(
-                saved_fp, getattr(self, "_resume_dataset_fingerprint", None) or self._dataset_fingerprint)
+            fp_changed = self._check_dataset_fingerprint_changed(saved_fp, self._dataset_fingerprint)
             if _iris_priority_counts is not None and (self.crop_planner is not None or self._rc_active):
                 batches_per_epoch = _iris_priority_counts[min(start_epoch, len(_iris_priority_counts) - 1)]
                 self._batches_per_epoch = batches_per_epoch
@@ -18417,6 +18449,8 @@ class BaseTrainer(ABC):
                     start_epoch = 0
                     resume_batch_idx = 0
                     resume_training_state = None  # disarms MNT-recompute, in-loop restore, and batch truncation
+                    getattr(self, "_concept_append_admitted", {}).clear()
+                    self._concept_preview_limit = None
                 if not _ledger_resume and actual_total_steps <= global_step:
                     print(f"{self.log_prefix} WARNING: global_step ({global_step}) already >= total_steps "
                           f"({actual_total_steps}); increase `steps` in config to continue training.")
@@ -18988,8 +19022,7 @@ class BaseTrainer(ABC):
                     # Check if dataset has changed since checkpoint was saved
                     # If changed, the saved random_state is invalid and should NOT be restored
                     saved_fingerprint = resume_training_state.get('dataset_fingerprint')
-                    dataset_changed = self._check_dataset_fingerprint_changed(
-                        saved_fingerprint, getattr(self, "_resume_dataset_fingerprint", None) or self._dataset_fingerprint)
+                    dataset_changed = self._check_dataset_fingerprint_changed(saved_fingerprint, self._dataset_fingerprint)
 
                     # Crop-plan change also invalidates the saved shuffle/crop reproducibility.
                     saved_crop_fp = resume_training_state.get('crop_plan_fingerprint')
@@ -19199,8 +19232,11 @@ class BaseTrainer(ABC):
                                     _concept_items.append((_item, _dataset))
                         from core.training.concept_plan_cache import cached_epoch_plan
                         from core.training.concept_append import split as _split_concept_items
+                        _stream_saved = getattr(self, "_concept_append_admitted", {}).get(epoch)
                         _concept_items, _concept_late = _split_concept_items(
-                            _concept_items, (getattr(self, "_concept_append_admitted", {}).get(epoch) or {}).get("base_entries"))
+                            _concept_items,
+                            _stream_saved["pool_entries"] if _stream_saved else getattr(self, "_concept_supplement_entries", None),
+                            _stream_saved["start"] if _stream_saved else getattr(self, "_concept_stream_start", 0))
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
@@ -19306,8 +19342,11 @@ class BaseTrainer(ABC):
                                               not in self._unfittable_buckets)]
                         from core.training.concept_plan_cache import cached_epoch_plan
                         from core.training.concept_append import split as _split_concept_items
+                        _stream_saved = getattr(self, "_concept_append_admitted", {}).get(epoch)
                         _concept_items, _concept_late = _split_concept_items(
-                            _concept_items, (getattr(self, "_concept_append_admitted", {}).get(epoch) or {}).get("base_entries"))
+                            _concept_items,
+                            _stream_saved["pool_entries"] if _stream_saved else getattr(self, "_concept_supplement_entries", None),
+                            _stream_saved["start"] if _stream_saved else getattr(self, "_concept_stream_start", 0))
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
@@ -19363,19 +19402,34 @@ class BaseTrainer(ABC):
                     if getattr(self, "_concept_append_enabled", False) and not _moss_online_concept:
                         from core.training import concept_append
                         _append_saved = self._concept_append_admitted.get(epoch)
-                        concept_append.start(concept_plan, _append_saved["base_entries"] if _append_saved
-                                             else self._concept_supplement_entries)
+                        _resuming_here = epoch == start_epoch and resume_training_state is not None
+                        if _resuming_here and _append_saved is None:
+                            # The checkpoint recorded this epoch without a stream block.
+                            self._concept_resume_compare_state = concept_plan.state(
+                                concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
                         if _append_saved is not None:
-                            _append_from = concept_append.replay(concept_plan, _concept_late, _append_saved, batch_size,
-                                                                 concept_config, epoch, self._concept_order_seed)
+                            concept_append.start(concept_plan, _append_saved["pool_entries"], _append_saved["start"])
+                            if not concept_append.replay(concept_plan, _concept_late, _append_saved, batch_size,
+                                                         concept_config, epoch, self._concept_order_seed):
+                                print(f"{self.log_prefix} [ConceptStream] Saved rounds no longer replay; "
+                                      "the plan comparison decides how this epoch continues")
                             # The checkpoint recorded the plan before this restart's round.
                             self._concept_resume_compare_state = concept_plan.state(
                                 concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
-                            if self._concept_supplement_entries > _append_from:
-                                _append_round = concept_append.add_round(
-                                    concept_plan, _concept_late, _append_from, self._concept_supplement_entries,
-                                    resume_batch_idx, batch_size, concept_config, epoch, self._concept_order_seed)
-                                print(f"{self.log_prefix} [ConceptAppend] epoch={epoch + 1} {_append_round}")
+                        else:
+                            concept_append.start(concept_plan, self._concept_supplement_entries,
+                                                 self._concept_stream_start)
+                        if self._concept_stream_plan is not None and self._concept_stream_plan is not concept_plan:
+                            # The previous epoch ran to its end: all of its streamed entries are trained.
+                            self._record_stream_retirements(global_step, len(self._concept_stream_plan.batches))
+                        self._concept_stream_plan = concept_plan
+                        self._concept_stream_start = concept_append.consumed(concept_plan.append)
+                        self._concept_stream_items = [pair for pair in _concept_late
+                                                      if pair[0][concept_append.SEQ] >= self._concept_stream_start]
+                        _stream_round = self._stream_round(concept_plan, concept_config, epoch, batch_size,
+                                                           resume_batch_idx if _resuming_here else 0)
+                        if _stream_round is not None:
+                            print(f"{self.log_prefix} [ConceptStream] epoch={epoch + 1} {_stream_round}")
                     batches = concept_plan.batches
                     if concept_config.exposure_priority != "off":
                         _priority_order = concept_plan.exposure_priority["permutation"]
@@ -20158,6 +20212,7 @@ class BaseTrainer(ABC):
                 _live_offset0 = int(getattr(self, "_epoch_batch_offset", 0) or 0)
                 _live_append = bool(
                     concept_config and getattr(self, "_concept_append_enabled", False) and not _moss_online_concept
+                    and getattr(self, "_concept_stream_plan", None) is concept_plan
                     and getattr(concept_plan, "append", None) is not None
                     and bucket_manager is not None and self.crop_planner is None
                     and text_encoding_mode == "swap_onthefly" and swap_buffer is not None
@@ -20353,7 +20408,7 @@ class BaseTrainer(ABC):
                                 self._reanchor_lr_schedule_total(actual_total_steps, global_step)
                                 if update_total_steps_callback:
                                     update_total_steps_callback(actual_total_steps)
-                            print(f"{self.log_prefix} [ConceptAppend] live epoch={epoch + 1} {_live_round}; "
+                            print(f"{self.log_prefix} [ConceptStream] epoch={epoch + 1} {_live_round}; "
                                   f"total_steps={actual_total_steps}")
 
                     # Coordinate coincident text/latent refills so the main model

@@ -54,70 +54,81 @@ Implementation: `backend/core/training/concept_supplement.py`. Defaults:
   | `reached` | Dataset plus supplement reached `target_count` |
   | `exhausted` | Source pages ran out first |
   | `partial` | Stopped mid-concept |
-  | `cache_full` | `max_cache_gb` was reached |
+  | `cache_full` | `max_cache_gb` was reached (recorded by builds before cache eviction) |
   | `unresolved` | Tag lookup failed or the tag is unknown |
   | `rare` | Fewer than `min_source_posts` posts |
 
-  `reached` and `exhausted` concepts are skipped by later builds with the same
-  `target_count`.
+  `exhausted`, `rare` and `unresolved` concepts are skipped by later passes with the
+  same `target_count`; `reached` is checked again as entries retire.
 - The builder honours the shared download-speed cooldown, `api_interval` (at
   least 1.4 s) and `dl_speed_kbps`.
+- It keeps running: supplement downloads wait while `pending_limit` entries are
+  unconsumed by training; at `max_cache_gb` the files of the earliest retired
+  entries are deleted (`evicted.jsonl`), and it waits when none can be; after a
+  pass over the concepts it waits for retirements to reopen them.
 
 ## Training
 
-- At start, the journal entries present become one extra dataset with id
-  `concept_supplement`.
+Supplement entries stream through training: each is trained once with the
+exposures of a planned item, then retired and replaced. Design record:
+`docs/plans/CONCEPT_SUPPLEMENT_STREAM_DESIGN_2026-11.md`.
+
+- Supplement entries are one extra dataset with id `concept_supplement`, but they
+  never enter an epoch's planned (cached) batches or the count preview. Only
+  refresh-pool entries present when the epoch started do, for the refresh pass.
+  The dataset fingerprint leaves the supplement out, so collecting never forces a
+  replan.
 - Cache files live in `<danbooru_cache_dir>/concept_supplement`, which may be shared
-  across runs, or by default `<output_dir>/concept_supplement/cache`. They are disposable: a missing or
-  size-mismatched file is re-downloaded and md5-verified. An entry that cannot
-  be restored is skipped.
-- Captions are built at that point from the stored post fields with the current
-  `danbooru_aug_*` caption settings. They are then reprocessed per epoch like a
-  cached dataset.
-- Each item carries its journal position (`_concept_supplement_seq`). Entries
-  added while training runs join the running epoch (below) or the next start.
+  across runs, or by default `<output_dir>/concept_supplement/cache`. A missing or
+  size-mismatched file is re-downloaded and md5-verified unless the entry is
+  retired. An entry that cannot be restored is skipped.
+- Captions are built from the stored post fields with the current
+  `danbooru_aug_*` caption settings and reprocessed per epoch. Each item carries
+  its journal position (`_concept_supplement_seq`).
 
-### Entries added during training
+### Streaming rounds
 
-With text and latent encoding both `swap_onthefly` and bucketing on, the trainer
-checks the journal at the start of every encoder window, before both buffers
-refill. New entries get a bucket, captions for the current epoch and the same
-exposures a planned item gets: the multiplier draw, varied resolutions, and
-per-exposure caption and timestep draws. They are inserted as a round (below)
-right after the current batch. The round is recorded in the plan state, the
-dataset fingerprint and concept targets are updated, and epoch-based
-`total_steps` and the LR schedule follow the inserted batches. Other encoding
-modes, crop plans, MOSS online concepts and reference-image batch splits keep
-new entries for the next start.
+A round takes the oldest unconsumed entries and places them in the
+`insert_horizon_batches` after the cursor:
 
-### Restarts mid-epoch
+1. Budget: with L local and S supplement samples already in that range, the
+   round adds at most `floor(stream_share / (1 - stream_share) × L) − S` samples.
+   An entry costs its exposures: the multiplier draw for a concept, one for a
+   background item.
+2. Exposures get evenly spread target positions, with every base exposure before
+   the multiplier exposures. Each exposure takes the first vacancy at or after
+   its target in a batch of a matching bucket that does not already hold the
+   image. Base exposures use the image's bucket; multiplier exposures may use
+   any of their exposure resolutions.
+3. The rest become new batches of their bucket, inserted at their targets.
 
-An epoch's concept plan is built from the journal prefix present when the epoch
-started (`append.base_entries` in the plan state). With
-`resume_dataset_change_policy: existing`, a restart in the same epoch whose
-datasets differ only by later journal entries:
+Rounds run at the epoch's plan, at a restart's cursor, and during training at
+the start of every encoder window before the text and latent buffers refill.
+The last needs text and latent encoding `swap_onthefly` and bucketing; crop
+plans, MOSS online concepts and reference-image batch splits do not stream
+during training. Every round is recorded in the plan state (`append`, version 2:
+`pool_entries`, `start`, `rounds`). Concept targets, the epoch step count,
+epoch-based `total_steps` and the LR schedule follow the inserted batches. The
+consumed position is written to `concept_supplement/stream.json`.
 
-1. rebuilds the plan from that prefix, so the startup plan cache and the count
-   preview cache can hit;
-2. replays the recorded rounds, from earlier restarts and from training;
-3. checks the result against the checkpoint's plan state, then resumes at the
-   saved cursor;
-4. inserts the newer entries as new batches at or after the cursor, and records
-   the round (`upto`, `cursor`, `items`, `samples`, `batches`).
+### Restarts
 
-A concept's inserted batches follow its first run of batches after the
-cursor. A concept with no batch left in the epoch goes to a seeded position in
-the remaining range, as do background items. A concept absent from the plan
-qualifies when the new entries alone reach `min_items_per_concept`. Exposures
-follow the multiplier rules; with tail packing, each concept's inserted block
-is packed. Refresh-pool entries are not inserted, and the refresh pass uses the
-prefix only. Epoch-based `total_steps` grows by the inserted batches. The next
-epoch is planned from all entries.
+With `resume_dataset_change_policy: existing` and an unchanged local dataset, a
+restart restores the epoch's plan from the startup cache, replays the recorded
+rounds, checks the result against the checkpoint's plan state, resumes at the
+saved cursor and runs a round there. A local dataset change restarts the epoch
+under the existing policy and streaming continues from the saved consumed
+position.
 
-Any other dataset change, other resume policies, crop plans and MOSS online
-concepts fall back to the previous behavior: the fingerprint changes and
-`resume_dataset_change_policy` applies. The same fallback applies to the first
-restart from a checkpoint saved before this mechanism existed.
+### Retirement
+
+At every checkpoint, entries whose exposures all lie before the saved position
+are appended to `concept_supplement/retired.jsonl` with the step. A concept
+counts its dataset images plus entries not yet retired toward `target_count`,
+so retired entries are replaced by unused posts. Startup loads the refresh pool
+and the entries from the saved epoch's start; retired ones are not
+re-downloaded. Resuming an older checkpoint than the latest may need files that
+were deleted after it.
 
 ## Refresh pool
 

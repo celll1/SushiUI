@@ -1,19 +1,21 @@
-"""Supplement entries collected after an epoch was planned, inserted after the resume cursor.
+"""Concept supplement entries streamed into a running epoch.
 
-An epoch's plan is built from the supplement journal prefix present when it started
-(``base_entries``). A later restart inserts the entries collected since then as new
-batches after its cursor and records the round, so each restart replays earlier rounds
-exactly and the completed prefix never changes.
+Supplement entries never enter an epoch's planned (cached) batches; only the
+refresh pool below ``pool_entries`` does, for the refresh pass. Each round takes
+the oldest unconsumed entries within a sample budget, fills vacancies of batches
+after the cursor first and inserts new batches for the rest, all inside a horizon.
+Rounds are recorded in the plan state, so a restart replays them exactly.
 """
-from collections import defaultdict
-import random
+from collections import Counter, defaultdict
+import math
 
-from .concept_batch_order import (_digest, _exposure_bucket, _item_id, _make_batches,
-                                  _segment_multiplicities, classify_late_items)
+from .concept_batch_order import (_digest, _exposure_bucket, _item_id, _segment_multiplicities,
+                                  classify_late_items)
+from .concept_support import concept_batch_key
 from .exposure_resolution import for_config
-from .sample_occurrence import make_occurrence, stable_seed
+from .sample_occurrence import make_occurrence, source_identity
 
-APPEND_VERSION = 1
+APPEND_VERSION = 2
 SEQ = "_concept_supplement_seq"
 
 
@@ -22,129 +24,196 @@ def entry_count(pairs):
     return max((pair[0][SEQ] for pair in pairs if SEQ in pair[0]), default=-1) + 1
 
 
-def split(pairs, limit):
-    """Items below ``limit`` (and all non-supplement items) and the later supplement items."""
-    if limit is None:
-        return list(pairs), []
-    base, late = [], []
+def _streamed(item):
+    return SEQ in item and not item.get("_concept_refresh_only")
+
+
+def split(pairs, pool_entries, first):
+    """Planned items (dataset items and the refresh pool below ``pool_entries``) and streamed entries from ``first``."""
+    planned, stream = [], []
     for pair in pairs:
-        seq = pair[0].get(SEQ)
-        (base if seq is None or seq < limit else late).append(pair)
-    return base, late
+        item = pair[0]
+        if SEQ not in item:
+            planned.append(pair)
+        elif item.get("_concept_refresh_only"):
+            if pool_entries is None or item[SEQ] < pool_entries:
+                planned.append(pair)
+        elif item[SEQ] >= first:
+            stream.append(pair)
+    stream.sort(key=lambda pair: pair[0][SEQ])
+    return planned, stream
 
 
-class _Covered:
-    def __init__(self, dataset, items):
-        self.unique_id, self.items = dataset.unique_id, items
+def start(plan, pool_entries, first):
+    plan.append = {"version": APPEND_VERSION, "pool_entries": pool_entries, "start": first, "rounds": []}
 
 
-def covered_datasets(datasets, upto):
-    """``datasets`` as they were with only the first ``upto`` supplement entries."""
-    from .concept_supplement import DATASET_ID
-    result = []
-    for dataset in datasets:
-        if str(dataset.unique_id) != DATASET_ID:
-            result.append(dataset)
-            continue
-        items = [item for item in dataset.items if item.get(SEQ, upto) < upto]
-        if items:
-            result.append(_Covered(dataset, items))
-    return result
+def consumed(append):
+    """Journal position below which streamed entries are consumed."""
+    return append["rounds"][-1]["upto"] if append["rounds"] else append["start"]
 
 
-def start(plan, base_entries):
-    plan.append = {"version": APPEND_VERSION, "base_entries": base_entries, "rounds": []}
+def _ensure_members(plan):
+    if plan.member_labels is None:
+        plan.member_labels = [[label] * len(batch) for label, batch in zip(plan.labels, plan.batches)]
+    if plan.member_replay is None:
+        plan.member_replay = [[flag] * len(batch) for flag, batch in zip(plan.replay, plan.batches)]
 
 
-def _labels(plan, rank):
-    names = plan.member_labels[rank] if plan.member_labels is not None else [plan.labels[rank]]
-    return {name for name in names if isinstance(name, str)}
+def _source(pair):
+    return str(getattr(pair[1], "unique_id", "")), str(source_identity(pair[0]))
 
 
-def _exposures(pairs, name, segment, batch_size, config, epoch, seed, resolutions):
-    rng = lambda index: random.Random(stable_seed(seed, epoch, segment, index, "concept-append-batches-v1"))
-    if not config.occurrences:
-        return _make_batches(list(pairs), batch_size, rng(0))
-    base = [make_occurrence(pair, epoch=epoch, seed=seed, segment=segment, index=0, kind="base") for pair in pairs]
-    batches = _make_batches(base, batch_size, rng(0))
-    if config.multiplied and name is not None:
-        counts = _segment_multiplicities(pairs, config, epoch, seed)
-        for index in range(1, max(counts.values())):
-            repeated = [make_occurrence(pair, epoch=epoch, seed=seed, segment=segment, index=index, kind="multiplier",
-                                        bucket=_exposure_bucket(resolutions, pair, epoch, seed, index))
-                        for pair in pairs if counts[_item_id(pair)] > index]
-            batches.extend(_make_batches(repeated, batch_size, rng(index)))
-    if config.packed and name is not None and len(batches) > 1:
-        from .concept_tail_packing import pack_tails
-        packed = pack_tails(batches, [name] * len(batches), [False] * len(batches), batch_size,
-                            config.tail_packing_window_batches, None)[0]
-        # Provenance rows index the base plan's source batches; this block has none there.
-        for batch in packed:
-            for pair in batch:
-                dict.pop(pair[0], "_concept_tail_provenance", None)
-        batches = packed
-    return batches
+def add_round(plan, stream, available, cursor, batch_size, config, epoch, seed, *, share, horizon):
+    """Stream entries below ``available`` into [cursor, cursor + horizon); returns the record or None.
 
-
-def add_round(plan, late, lower, upto, cursor, batch_size, config, epoch, seed):
-    """Insert supplement items with ``lower <= seq < upto`` at or after ``cursor``.
-
-    A concept's batches go right after its first remaining run of batches, keeping its
-    focus segment contiguous; a concept with no batch left this epoch, and background
-    items, go to a seeded position in the remaining range. Refresh-pool items stay out.
+    The sample budget keeps streamed samples within ``share`` of the range. Exposures
+    (base, then multiplier draws) get evenly spread targets in the range; each goes to
+    the first vacancy at or after its target whose bucket fits one of its exposure
+    resolutions, else into a new batch inserted at its target.
     """
     if not 0 <= cursor <= len(plan.batches):
-        raise ValueError("Concept append cursor out of range")
-    members = sorted((pair for pair in late if lower <= pair[0][SEQ] < upto
-                      and not pair[0].get("_concept_refresh_only")), key=_item_id)
+        raise ValueError("Concept stream cursor out of range")
+    lower = consumed(plan.append)
+    pending = [pair for pair in stream if lower <= pair[0][SEQ] < available]
+    end = min(len(plan.batches), cursor + horizon)
+    if not pending or end <= cursor or not 0 < share < 1:
+        return None
+    local = streamed = 0
+    for batch in plan.batches[cursor:end]:
+        for item, _ in batch:
+            if _streamed(item):
+                streamed += 1
+            else:
+                local += 1
+    budget = math.floor(share / (1 - share) * local) - streamed
+    eligible = set()
+    for label in plan.labels:
+        eligible.update(name for name in (label if isinstance(label, tuple) else (label,)) if isinstance(name, str))
+    named = classify_late_items(pending, config, eligible, seed)
+    taken, upto = [], available
+    for pair, name in named:
+        count = (_segment_multiplicities([pair], config, epoch, seed)[_item_id(pair)]
+                 if config.multiplied and name is not None else 1)
+        if count > budget:
+            upto = pair[0][SEQ]
+            break
+        budget -= count
+        taken.append((pair, name, count))
+    if not taken:
+        return None
     index = len(plan.append["rounds"])
-    total = len(plan.batches)
-    first = {}
-    for rank in range(cursor, total):
-        for name in _labels(plan, rank):
-            first.setdefault(name, rank)
-    eligible = {name for rank in range(total) for name in _labels(plan, rank)}
-    groups = defaultdict(list)
-    for pair, name in classify_late_items(members, config, eligible, seed):
-        groups[name].append(pair)
+    segment = f"stream:{index}"
     resolutions = for_config(config)
-    inserts = []
-    for order, name in enumerate(sorted(groups, key=lambda value: (value is None, value or ""))):
-        segment = f"append:{index}:{'background' if name is None else name}"
-        batches = _exposures(groups[name], name, segment, batch_size, config, epoch, seed, resolutions)
-        if name in first:
-            rank = first[name]
-            while rank + 1 < total and name in _labels(plan, rank + 1):
-                rank += 1
-            position = rank + 1
+    width = end - cursor
+    exposures = [(k, entry) for k in range(max(count for _, _, count in taken))
+                 for entry, (_, _, count) in enumerate(taken) if k < count]
+    _ensure_members(plan)
+    batches = plan.batches
+    keys = {}
+    held = {}
+    # Entry -> doubled position of its latest exposure: existing batch p is 2p+1,
+    # a batch inserted before p is 2p, so later exposures stay after earlier ones.
+    after = {}
+    filled, leftovers, rows = 0, [], []
+    for order, (k, entry) in enumerate(exposures):
+        pair, name, _ = taken[entry]
+        options = [None]
+        if k and resolutions is not None:
+            chosen = _exposure_bucket(resolutions, pair, epoch, seed, k)
+            options = [chosen] + [bucket for bucket, _ in resolutions.choices(pair)[0] if bucket != chosen]
+        elif k:
+            options = [_exposure_bucket(resolutions, pair, epoch, seed, k)]
+        by_key = {}
+        for bucket in options:
+            member = make_occurrence(pair, epoch=epoch, seed=seed, segment=segment, index=k,
+                                     kind="multiplier" if k else "base", bucket=bucket)
+            by_key.setdefault(concept_batch_key(member[0]), member)
+        source = _source(pair)
+        target = cursor + order * width // len(exposures)
+        first = max(target, (after[entry] + 1) // 2 if entry in after else cursor)
+        placed = None
+        for position in range(first, end):
+            batch = batches[position]
+            if not batch or len(batch) >= batch_size:
+                continue
+            if position not in keys:
+                keys[position] = concept_batch_key(batch[0][0])
+                held[position] = {_source(member) for member in batch}
+            if keys[position] in by_key and source not in held[position]:
+                placed = position
+                break
+        if placed is not None:
+            batches[placed].append(by_key[keys[placed]])
+            held[placed].add(source)
+            plan.member_labels[placed].append(name)
+            plan.member_replay[placed].append(False)
+            after[entry] = 2 * placed + 1
+            filled += 1
+            rows.append(["fill", placed, list(_item_id(pair)), k])
         else:
-            position = cursor + stable_seed(seed, epoch, "concept-append-v1", segment) % (total - cursor + 1)
-        inserts.append((position, order, name, batches))
-    rows = []
-    for position, _order, name, batches in sorted(inserts, key=lambda row: (row[0], row[1]), reverse=True):
-        plan.batches[position:position] = batches
-        plan.labels[position:position] = [name] * len(batches)
-        plan.replay[position:position] = [False] * len(batches)
-        if plan.member_labels is not None:
-            plan.member_labels[position:position] = [[name] * len(batch) for batch in batches]
-        if plan.member_replay is not None:
-            plan.member_replay[position:position] = [[False] * len(batch) for batch in batches]
-        rows.append([position, name, [[list(_item_id(pair)), (pair[0].get("_sample_occurrence") or {}).get("id")]
-                                      for batch in batches for pair in batch]])
-    added = sum(len(row[2]) for row in rows)
-    plan.partial_batches = sum(len(batch) < batch_size for batch in plan.batches)
-    record = {"upto": upto, "cursor": cursor, "items": len(members), "samples": added,
-              "batches": len(plan.batches) - total, "concepts": sum(name is not None for name in groups),
-              "background_items": len(groups.get(None, ())), "digest": _digest(rows)}
+            lowest = (after[entry] + 2) // 2 if entry in after else cursor
+            position = max(target, lowest)
+            member = next(iter(by_key.values()))
+            leftovers.append((position, lowest, order, name, source, member))
+            after[entry] = 2 * position
+    groups = defaultdict(list)
+    for row in leftovers:
+        groups[concept_batch_key(row[5][0])].append(row)
+    new = []
+    for key in sorted(groups, key=str):
+        open_batches = []
+        # Join the latest batch of the bucket that is not before this exposure's earliest allowed position.
+        for position, lowest, order, name, source, member in groups[key]:
+            home = next((candidate for candidate in reversed(open_batches) if candidate[0] >= lowest
+                         and len(candidate[2]) < batch_size and source not in candidate[3]), None)
+            if home is None:
+                home = [position, order, [], set(), []]
+                open_batches.append(home)
+                new.append(home)
+            home[2].append(member)
+            home[3].add(source)
+            home[4].append(name)
+    for position, order, members, _, names in sorted(new, key=lambda row: (row[0], row[1]), reverse=True):
+        batches[position:position] = [members]
+        plan.member_labels[position:position] = [names]
+        plan.member_replay[position:position] = [[False] * len(members)]
+        plan.labels[position:position] = [None]
+        plan.replay[position:position] = [False]
+        rows.append(["batch", position, [list(_item_id(pair)) for pair in members]])
+    for position in range(cursor, end + len(new)):
+        names = plan.member_labels[position]
+        plan.labels[position] = names[0] if len(set(names)) == 1 else tuple(names)
+        plan.replay[position] = all(plan.member_replay[position])
+    plan.partial_batches = sum(len(batch) < batch_size for batch in batches)
+    record = {"available": available, "upto": upto, "cursor": cursor, "share": share, "horizon": horizon,
+              "items": len(taken), "samples": len(exposures), "filled": filled, "batches": len(new),
+              "concepts": len({name for _, name, _ in taken if name is not None}), "digest": _digest(rows)}
     plan.append["rounds"].append(record)
     plan.digest = _digest([plan.digest, "append", record])
     return record
 
 
-def replay(plan, late, saved, batch_size, config, epoch, seed):
-    """Re-apply the saved rounds; returns the supplement sequence they cover."""
-    lower = saved["base_entries"]
+def replay(plan, stream, saved, batch_size, config, epoch, seed):
+    """Re-apply the saved rounds with their recorded share and horizon; False at the first that differs.
+
+    The caller's plan-state comparison then decides how to continue.
+    """
     for record in saved["rounds"]:
-        add_round(plan, late, lower, record["upto"], record["cursor"], batch_size, config, epoch, seed)
-        lower = record["upto"]
-    return lower
+        again = add_round(plan, stream, record["available"], record["cursor"], batch_size, config, epoch, seed,
+                          share=record["share"], horizon=record["horizon"])
+        if again is None or again["digest"] != record["digest"]:
+            return False
+    return True
+
+
+def trained(plan, position):
+    """Streamed journal positions whose every exposure lies before ``position``."""
+    total, before = Counter(), Counter()
+    for rank, batch in enumerate(plan.batches):
+        for item, _ in batch:
+            if _streamed(item):
+                total[item[SEQ]] += 1
+                if rank < position:
+                    before[item[SEQ]] += 1
+    return sorted(seq for seq, count in total.items() if before[seq] == count)

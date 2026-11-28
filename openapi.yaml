@@ -37995,6 +37995,29 @@ components:
           default: 0.2
           description: Upper share of collected posts that go to the refresh pool; the rest tops up concepts below target.
           example: 0.2
+        stream_share:
+          type: number
+          exclusiveMinimum: true
+          minimum: 0
+          exclusiveMaximum: true
+          maximum: 1
+          default: 0.25
+          description: Largest share of training samples the supplement may take. Entries stream into the running
+            epoch as the oldest unconsumed ones fitting this budget within insert_horizon_batches after the cursor.
+          example: 0.25
+        pending_limit:
+          type: integer
+          minimum: 1
+          default: 1500
+          description: Unconsumed supplement entries the builder may hold; it waits while this many are pending.
+          example: 1500
+        insert_horizon_batches:
+          type: integer
+          minimum: 1
+          default: 512
+          description: Batches after the cursor a streaming round places entries in, filling vacancies of
+            matching buckets first and inserting new batches for the rest.
+          example: 512
     ConceptSupplementStatus:
       type: object
       properties:
@@ -38014,6 +38037,20 @@ components:
           description: Journal entries collected for the refresh pool.
         cache_bytes:
           type: integer
+          description: Bytes of cached files not yet deleted.
+        cache_limit_bytes:
+          type: integer
+          nullable: true
+          description: max_cache_gb in bytes.
+        pending:
+          type: integer
+          description: Supplement entries collected but not yet streamed into training.
+        retired:
+          type: integer
+          description: Entries whose every exposure was trained, as of the last checkpoint.
+        evicted:
+          type: integer
+          description: Retired entries whose cached file was deleted to stay under max_cache_gb.
         total_concepts:
           type: integer
         matched_concepts:
@@ -38038,6 +38075,9 @@ components:
                 nullable: true
               collected:
                 type: integer
+              active:
+                type: integer
+                description: Supplement entries of the concept not yet retired; counted toward target_count.
               state:
                 type: string
                 enum:

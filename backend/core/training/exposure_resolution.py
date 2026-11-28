@@ -130,14 +130,22 @@ class ExposureResolutions:
             return found[0][0]
         return random.Random(seed).choices([bucket for bucket, _ in found], weights)[0]
 
-    def signature(self):
-        """Everything a cached plan's exposure buckets depend on besides the items."""
+    def signature(self, items=None):
+        """Everything a cached plan's exposure buckets depend on besides the items.
+
+        With ``items``, only their source sizes count: records of other items cannot move them.
+        """
         import hashlib
         import json
         self._source(({}, None))
         lists = {str(key): [(b.width, b.height) for b in values] for key, values in sorted(self.manager.bucket_lists.items())}
         extra = {str(key): [(b.width, b.height) for b in values] for key, values in sorted(self.extra_lists.items())}
-        sources = hashlib.sha256(json.dumps(sorted(self._sources.items())).encode()).hexdigest()
+        recorded = self._sources
+        if items is not None:
+            keys = {(str(getattr(dataset, "unique_id", item.get("dataset_unique_id"))), str(item.get("image_path")))
+                    for item, dataset in items}
+            recorded = {key: value for key, value in recorded.items() if key in keys}
+        sources = hashlib.sha256(json.dumps(sorted(recorded.items())).encode()).hexdigest()
         return dict(bucket_lists=lists, extra_bucket_lists=extra, divisibility=self.manager.divisibility,
                     scale=[self.scale_min, self.scale_max], bias=self.bias, sources=sources)
 

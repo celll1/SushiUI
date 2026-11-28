@@ -41,7 +41,9 @@ Python・plan/caption RNG版と、現在実行している関連関数のcodeを
 
 `seed=-1`では、admission前の一時seedによる最初のpreviewは毎回missし得る。
 未検証sidecarから先にseedを採用しない。通常のadmission後、元seedへ戻ったpreviewと
-同じepoch計画でhitを利用する。この制約があるため、初期化全体を省略できるわけではない。
+同じepoch計画でhitを利用する。checkpointから再開する場合、最初のpreviewはLR scheduleを
+作るための暫定値として使うだけなので、epoch 0だけを数えて全epochの件数として使う。
+再開時の再計算が行われなかった場合は、学習開始前に全epochを数え直してLR scheduleを再設定する。この制約があるため、初期化全体を省略できるわけではない。
 初回起動・設定変更・新epochの計画には計算と保存が必要になる。
 
 ## 共有と個別処理

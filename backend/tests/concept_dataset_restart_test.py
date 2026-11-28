@@ -50,7 +50,7 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                 start_epoch=4, resume_batch_idx=24, lr_scheduler_type="constant",
                 total_steps=None, num_epochs=5, steps_per_epoch=17683,
                 resolve_concept_resume_seed=resolve_concept_resume_seed, gradient_accumulation_steps=1,
-                progress_callback=None)
+                progress_callback=None, _concept_preview_provisional=False)
 
 
 @pytest.mark.parametrize("concept", [False, True])
@@ -100,6 +100,27 @@ def test_explicit_packing_keeps_unprocessed_source_cursor_and_optimizer(guard, t
     assert scope["self"]._concept_packing_starts == {4: 7}
     assert scope["self"].optimizer is optimizer
     assert scope["actual_total_steps"] == 116 + 22 - 7
+
+
+@pytest.mark.parametrize("with_state", [True, False])
+def test_provisional_preview_is_recounted_once(guard, tmp_path, with_state):
+    scope = context(tmp_path, changed=False)
+    calls = []
+    scope["self"]._concept_multiplier_active = True
+    scope["self"]._reanchor_lr_schedule_total = lambda total, step: calls.append(("reanchor", total))
+    scope["concept_config"] = ConceptFixture(fingerprint=lambda: "same", multiplied=True, plan_version=1)
+    scope.update(_concept_preview_provisional=True, update_total_steps_callback=None,
+                 _preview_concept_counts=lambda seed, report_progress=None: calls.append(("count", seed)) or [24] * 5)
+    scope["resume_training_state"]["gradient_accumulation_steps"] = 1
+    if not with_state:
+        scope.update(resume_training_state=None, resume_from_checkpoint=None, global_step=0,
+                     start_epoch=0, resume_batch_idx=0)
+    exec(guard, scope)
+    assert not scope["_concept_preview_provisional"]
+    assert [call for call in calls if call[0] == "count"] == [("count", 123 if with_state else 456)]
+    # Resumed at the end of epoch 5 of 5: nothing remains after step 116.
+    expected = 116 if with_state else 24 * 5
+    assert scope["actual_total_steps"] == expected and ("reanchor", expected) in calls
 
 
 def test_batch_count_only_change_restarts_concept_epoch(guard, tmp_path):

@@ -17570,6 +17570,7 @@ class BaseTrainer(ABC):
                     actual_total_steps = steps_per_epoch * num_epochs
                 print(f"{self.log_prefix} [PriorityTraining] Planned batch counts: {_iris_priority_counts[:8]}")
 
+        _concept_preview_provisional = False
         if concept_config:
             from core.training.concept_batch_order import count_concept_epochs
             from core.training.concept_plan_progress import concept_plan_progress
@@ -17602,7 +17603,7 @@ class BaseTrainer(ABC):
                 return _prepared
 
             @timed_startup("concept_count_preview")
-            def _preview_concept_counts(plan_seed, report_progress=None):
+            def _preview_concept_counts(plan_seed, report_progress=None, epochs=None):
                 from core.training.concept_plan_progress import concept_plan_progress
                 if _moss_online_concept and self._moss_crop_curriculum is not None:
                     return list(self.crop_planner._batches_per_epoch)
@@ -17611,16 +17612,27 @@ class BaseTrainer(ABC):
                 fixed_geometry = (self.crop_planner is None and (bucket_manager is None
                     or bucket_manager.multi_resolution_mode == "max"))
                 from core.training.concept_plan_cache import cached_counts
+                epochs = _preview_epochs if epochs is None else epochs
                 def _compute_preview():
-                    return count_concept_epochs(_prepare_concept_preview, _preview_epochs,
+                    return count_concept_epochs(_prepare_concept_preview, epochs,
                         batch_size, concept_config, plan_seed, reuse_geometry=fixed_geometry,
                         packing_starts=self._concept_packing_starts)
                 with concept_plan_progress(report_progress, "Counting concept batches"):
                     from core.training.concept_append import split
                     return cached_counts(self, split(_preview_pairs, getattr(self, "_concept_preview_limit", None))[0],
                         batch_size, concept_config,
-                        plan_seed, _preview_epochs, bucket_manager, _compute_preview)
-            _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
+                        plan_seed, epochs, bucket_manager, _compute_preview)
+            # A resume with a drawn seed recounts every epoch with the checkpoint's seed, so this
+            # count only sizes the LR schedule until then; epoch 0 stands in for every epoch.
+            _concept_preview_provisional = bool(
+                concept_config.occurrences and self.run_seed_drawn and getattr(self, "_loaded_checkpoint_path", None)
+                and self.crop_planner is None and self._moss_crop_curriculum is None
+                and self._moss_concept_resolution is None and not _moss_online_concept and len(_preview_epochs) > 1)
+            if _concept_preview_provisional:
+                _preview_counts = _preview_concept_counts(
+                    self._concept_order_seed, progress_callback, epochs=range(1)) * len(_preview_epochs)
+            else:
+                _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
             if self.crop_planner is not None:
                 self.crop_planner._batches_per_epoch = _preview_counts
                 self._crop_step_offsets = self.crop_planner.step_offsets(multi_noise_timesteps)
@@ -18163,6 +18175,7 @@ class BaseTrainer(ABC):
             start_epoch = resume_batch_idx = 0
             if concept_config and concept_config.occurrences:
                 _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
+                _concept_preview_provisional = False
                 batches_per_epoch = _preview_counts[0]
                 self._batches_per_epoch = batches_per_epoch
                 steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -18287,6 +18300,7 @@ class BaseTrainer(ABC):
                 self.run_seed = saved_seed
                 if concept_config.occurrences or self._moss_crop_curriculum is not None or self._moss_concept_resolution is not None:
                     _preview_counts = _preview_concept_counts(saved_seed, progress_callback)
+                    _concept_preview_provisional = False
                     batches_per_epoch = _preview_counts[start_epoch] if start_epoch < len(_preview_counts) else _preview_counts[0]
                     self._batches_per_epoch = batches_per_epoch
                     steps_per_epoch = batches_per_epoch * multi_noise_timesteps
@@ -18368,6 +18382,19 @@ class BaseTrainer(ABC):
                 if not _ledger_resume and getattr(self, '_rc_active', False):
                     print(f"{self.log_prefix} WARNING: res-curriculum epoch counter resets to 0; warmup would re-run. "
                           f"Curriculum + dataset swap is unsupported.")
+        if _concept_preview_provisional:
+            # No resume recount replaced the stand-in; count every epoch with this run's seed.
+            _preview_counts = _preview_concept_counts(self._concept_order_seed, progress_callback)
+            _concept_preview_provisional = False
+            batches_per_epoch = _preview_counts[min(start_epoch, len(_preview_counts) - 1)]
+            self._batches_per_epoch = batches_per_epoch
+            steps_per_epoch = batches_per_epoch * multi_noise_timesteps
+            if total_steps is None:
+                actual_total_steps = global_step + max(
+                    0, sum(_preview_counts[start_epoch:]) - resume_batch_idx) * multi_noise_timesteps
+                self._reanchor_lr_schedule_total(actual_total_steps, global_step)
+                if update_total_steps_callback:
+                    update_total_steps_callback(actual_total_steps)
         if _concept_epoch_transition:
             if not concept_config.multiplied and total_steps is None:
                 actual_total_steps = global_step + max(0, num_epochs - start_epoch) * steps_per_epoch

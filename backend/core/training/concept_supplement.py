@@ -765,9 +765,12 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
     pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
     retired, evicted = load_retired(output_dir), load_evicted(output_dir)
+    stream = read_stream(output_dir)
+    # Trained since the last checkpoint counts here too; the builder waits for the checkpoint record.
+    trained = set(retired) | set(stream.get("trained", ()))
     active = Counter(c for seq, e in enumerate(journal["entries"])
-                     if e.get("role") != "refresh" and seq not in retired for c in e["concepts"])
-    consumed = int(read_stream(output_dir).get("consumed", 0))
+                     if e.get("role") != "refresh" and seq not in trained for c in e["concepts"])
+    consumed = int(stream.get("consumed", 0))
     rows = {name: {**row, "name": name, "collected": collected[name], "active": active[name],
                    "refresh_pool": pooled[name]}
             for name, row in journal.get("concepts", {}).items()}
@@ -801,7 +804,7 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
             "cache_bytes": sum(int(e.get("bytes", 0)) for seq, e in enumerate(journal["entries"]) if seq not in evicted),
             "cache_limit_bytes": int(cfg["max_cache_gb"] * 1024 ** 3) if cfg else None,
             "pending": sum(1 for e in journal["entries"][consumed:] if e.get("role") != "refresh"),
-            "retired": len(retired), "evicted": len(evicted),
+            "retired": len(retired), "trained": len(trained), "evicted": len(evicted),
             "refresh_entries": sum(pooled.values()),
             "total_concepts": len(rows), "matched_concepts": len(matched), "order": order, "query": q.strip(),
             "rows": matched[:limit], "concept_states": dict(states),

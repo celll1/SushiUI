@@ -303,7 +303,7 @@ export function ConceptSupplementStatusPanel({ runId, active }: { runId: number;
         <span>{status.entries} posts{status.refresh_entries ? ` (${status.refresh_entries} refresh pool)` : ""} · {formatBytes(status.cache_bytes)}
           {status.cache_limit_bytes ? ` of ${formatBytes(status.cache_limit_bytes)}` : ""}</span>
         {status.pending !== undefined && (
-          <span className="text-gray-300">Waiting for training: {status.pending} · Trained: {status.retired ?? 0}
+          <span className="text-gray-300">Waiting for training: {status.pending} · Trained: {status.trained ?? status.retired ?? 0}
             {status.evicted ? ` (${status.evicted} files deleted)` : ""}</span>
         )}
         {Object.entries(status.concept_states).map(([state, count]) => (

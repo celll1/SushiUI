@@ -153,7 +153,7 @@ def test_live_round_replays_at_restart(tmp_path):
     entries = [item(f"supp/{i}.png", i % 5, 512, seq=i) for i in range(12)]
     supplement = LiveSupplement(entries, 0)
     owner = SimpleNamespace(_unfittable_buckets=set(), _concept_order_seed=11, _concept_supplement_entries=0,
-                            _concept_exposure=None, _concept_stream_items=[], output_dir=tmp_path,
+                            _concept_exposure=None, _concept_stream_items=[], output_dir=tmp_path, _concept_retired=set(),
                             _concept_stream={"stream_share": 0.3, "insert_horizon_batches": 64},
                             _sensenova_bucket_metadata=BaseTrainer._sensenova_bucket_metadata)
     owner._stream_round = BaseTrainer._stream_round.__get__(owner)
@@ -164,6 +164,8 @@ def test_live_round_replays_at_restart(tmp_path):
     assert record["cursor"] == 6 and owner._concept_supplement_entries == 12
     assert paths(plan)[:6] == before[:6]
     assert owner._concept_stream_start == record["upto"]
+    from core.training import concept_supplement
+    assert concept_supplement.read_stream(tmp_path)["trained"] == []  # nothing before the cursor yet
     # A restart rebuilds the plan from the dataset and replays the recorded round.
     again = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
     concept_append.start(again, 0, 0)

@@ -5844,6 +5844,9 @@ class BaseTrainer(ABC):
 
     def _stream_round(self, plan, config, epoch, batch_size, cursor):
         from core.training import concept_append, concept_supplement
+        # For display only: retirement itself waits for a checkpoint, which eviction relies on.
+        concept_supplement.write_stream(self.output_dir, trained=[
+            seq for seq in concept_append.trained(plan, cursor) if seq not in self._concept_retired])
         lower = concept_append.consumed(plan.append)
         record = concept_append.add_round(
             plan, self._concept_stream_items, self._concept_supplement_entries, cursor, batch_size, config, epoch,

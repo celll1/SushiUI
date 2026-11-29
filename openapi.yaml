@@ -38080,6 +38080,9 @@ components:
         retired:
           type: integer
           description: Entries whose every exposure was trained, as of the last checkpoint.
+        trained:
+          type: integer
+          description: Entries whose every exposure was trained, as of the last streaming round.
         evicted:
           type: integer
           description: Retired entries whose cached file was deleted to stay under max_cache_gb.
@@ -38109,7 +38112,7 @@ components:
                 type: integer
               active:
                 type: integer
-                description: Supplement entries of the concept not yet retired; counted toward target_count.
+                description: Supplement entries of the concept not yet trained, as of the last streaming round.
               state:
                 type: string
                 enum:

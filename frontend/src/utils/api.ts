@@ -8058,6 +8058,7 @@ export interface ConceptSupplementStatus {
   cache_limit_bytes?: number | null;
   pending?: number;
   retired?: number;
+  trained?: number;
   evicted?: number;
   refresh_entries?: number;
   total_concepts: number;

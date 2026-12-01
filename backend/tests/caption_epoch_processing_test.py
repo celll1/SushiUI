@@ -126,3 +126,22 @@ def test_non_per_epoch_shuffle_keeps_using_the_global_random_stream():
     )
 
     assert random.getstate() != state_before
+
+
+def test_category_rates_without_global_rate_do_not_drop_on_either_path(monkeypatch):
+    from core.training import tag_group_utils
+
+    class _GeneralManager:
+        def get_tag_group(self, tag):
+            return "General"
+
+    monkeypatch.setattr(tag_group_utils, "get_tag_group_manager", lambda *a, **k: _GeneralManager())
+    config = {"tag_dropout_category_rates": {"General": 1.0}}
+    raw_caption = ", ".join(item["tag"] for item in TAG_DATA)
+
+    fast = process_caption_with_tag_data(TAG_DATA, 0, "sample.png", config)
+    legacy = process_caption(raw_caption, epoch_num=0, item_path="sample.png",
+                             tag_dropout_category_rates=config["tag_dropout_category_rates"])
+
+    assert fast == raw_caption
+    assert legacy == raw_caption

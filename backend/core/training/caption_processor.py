@@ -168,7 +168,8 @@ def process_caption(
         token_list = new_token_list
 
     # Tag-level dropout (タグ単位でのドロップアウト)
-    if tag_dropout_rate > 0 or tag_dropout_category_rates:
+    # Category rates only override the global rate; a zero global rate disables tag dropout.
+    if tag_dropout_rate > 0:
         tag_manager = None
         if tag_dropout_category_rates:
             from core.training.tag_group_utils import get_tag_group_manager
@@ -209,7 +210,7 @@ def process_caption(
                 rand = caption_random().random()
 
             # ドロップアウト確率に基づいて保持/削除
-            if rand > dropout_rate:
+            if rand >= dropout_rate:
                 new_token_list.append(token)
 
         token_list = new_token_list

@@ -203,6 +203,7 @@ Shared training memory/iteration audit and equivalent snapshot fixes:
 | [docs/guides/TAGGER.md](TAGGER.md) | Legacy WD and trainable SigLIP2 tagger ownership, safety, and resume contracts. |
 | [docs/plans/COMPACT_CAPTIONER_DESIGN_2026-10.md](../plans/COMPACT_CAPTIONER_DESIGN_2026-10.md) | SigLIP2 captioner foundation and remaining training/API/quality gates; FoveaTag integration remains a future plan after main integration. |
 | [docs/plans/CONCEPT_BATCH_ORDER_DESIGN_2026-09.md](../plans/CONCEPT_BATCH_ORDER_DESIGN_2026-09.md) | Concept batch ordering over any tag category, caption matching, replay, and resume contract. |
+| [docs/plans/IMPLIED_TAG_DROPOUT_DESIGN_2026-12.md](../plans/IMPLIED_TAG_DROPOUT_DESIGN_2026-12.md) | Run-wide co-occurrence-conditioned tag dropout (stochastic Maruzen method): statistics, probabilities, ordering with per-dataset dropout, phases (Japanese). |
 | [CONCEPT_SAMPLE_EXPOSURES.md](CONCEPT_SAMPLE_EXPOSURES.md) | Local sample exposure multipliers, caption/buffer ownership, versioned resume and GAS persistence. |
 | [docs/plans/RESUME_DATASET_REBASE_DESIGN_2026-09.md](../plans/RESUME_DATASET_REBASE_DESIGN_2026-09.md) | Proposed mid-epoch batch-plan revision after adding or deselecting training datasets. |
 | [docs/plans/TEXT_RENDERING_DESIGN_2026-11.md](../plans/TEXT_RENDERING_DESIGN_2026-11.md) | In-image text rendering: failure causes, measured masked reference-guide injection, training/architecture proposals, text annotation format (Japanese). |

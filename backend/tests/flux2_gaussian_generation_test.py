@@ -40,14 +40,16 @@ class Owner(backend.Flux2Mixin):
     def _flux2_rewiring_metadata(self, *args): pass
     def _flux2_te_quantization_with_lora(self, value): return value
     def _flux2_runtime_int8(self, params, transformer, **kwargs): return transformer
-    def _flux2_negpip_eligible(self, *args): return False
     def _flux2_build_fbcache(self, *args, **kwargs): return None
     def _flux2_cleanup(self, *args, **kwargs): pass
     def _apply_vae_tiling(self, *args): pass
 
     def _flux2_encode_conditioning(self, *args):
-        text = torch.randn(1, 3, 12)
+        text = torch.full((1, 3, 12), float(len(args[2])))
         return (text, ids(1, 3), text.clone(), ids(1, 3), None, None), False, False, ""
+
+    def _build_flux2_negpip_weights(self, *args):
+        return torch.full((2, 3), -1.)
 
     def encode_flux2_image_refs(self, *args, **kwargs):
         return torch.full((1, 4, 20), .4), ids(2, 2, 10)
@@ -86,6 +88,37 @@ def test_production_loop_keeps_target_noise_and_cleans_context(route, cfg, refer
         import numpy as np
         assert np.unique(np.asarray(result[0])).tolist() == [159]
     assert _contexts.get() == ()
+
+
+@pytest.mark.parametrize("route", ["txt2img", "img2img", "inpaint"])
+def test_flux2_generation_switches_text_and_signed_weights(route):
+    owner = Owner()
+    seen = []
+
+    def record(driver, noise, **kwargs):
+        processors = [module.processor for module in owner.flux2_components["transformer"].modules()
+                      if hasattr(getattr(module, "processor", None), "token_weights")]
+        assert processors
+        seen.append((kwargs["encoder_hidden_states"][0, 0, 0].item(), processors[0].token_weights))
+        return (torch.zeros_like(kwargs["hidden_states"]),)
+
+    params = dict(prompt="[a:(term:-1):1]", height=64, width=96, steps=4, cfg_scale=2.,
+                  seed=7, ancestral_seed=7, denoising_strength=.5, attention_type="native")
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(backend, "_aligned_forward", side_effect=record))
+        stack.enter_context(patch.object(backend, "set_flux2_attention_backend"))
+        for name in ("_vae_normalize", "_vae_denormalize"):
+            stack.enter_context(patch.object(backend, name, side_effect=lambda x, vae: x))
+        stack.enter_context(patch("core.vram_optimization.move_flux2_transformer_to_gpu",
+                                  side_effect=lambda model, *a, **kw: model))
+        args = [] if route == "txt2img" else [Image.new("RGB", (96, 64))]
+        if route == "inpaint":
+            args.append(Image.new("L", (96, 64), 255))
+        getattr(owner, "_generate_" + route + "_flux2")(params, *args)
+    assert len(seen) == (4 if route == "txt2img" else 2)
+    assert seen[0] == (1., None)
+    assert all(value == 9. and torch.equal(weights, torch.full((2, 3), -1.))
+               for value, weights in seen[1:])
 
 
 @pytest.mark.parametrize("multi", [False, True])

@@ -24,7 +24,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.callback_utils import callback_requests
@@ -922,6 +922,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        nag_wrapper = negpip_wrapper = None
 
         try:
             import numpy as np
@@ -1005,35 +1006,17 @@ class Flux2Mixin:
             text_encoder_quantization = self._flux2_te_quantization_with_lora(text_encoder_quantization)
 
             print("[FLUX.2] Stage 1: Text encoding...")
-            conditioning, _kh_keep_te, nag_active, nag_neg_prompt = \
-                self._flux2_encode_conditioning(
-                    text_encoder, tokenizer, prompt, negative_prompt,
-                    max_sequence_length, do_classifier_free_guidance, params,
-                    _kh_model_key, _kh_keep_te, text_encoder_quantization,
-                )
-            (
-                prompt_embeds, text_ids,
-                negative_prompt_embeds, negative_text_ids,
-                nag_negative_prompt_embeds, nag_negative_text_ids,
-            ) = conditioning
-            nag_wrapper = None
+            count = 1 + (num_inference_steps - 1) * scheduler.order
+            conditioning, _kh_keep_te, nag_active = self._flux2_encode_schedule(
+                count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
+                do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
+            )
+            embeds, negpip_weights = conditioning.values[0]
+            (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+             nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            cursor = conditioning.cursor()
 
-            # NegPip: auto-activate on a negative emphasis weight (e.g. (worst:-1)) in
-            # either prompt. Signed per-token V weighting; positive-only prompts skip
-            # this entirely (byte-identical default path). Builds a [txt_b, seq] signed
-            # weight tensor aligned to the Qwen3 chat-template token sequence, per CFG
-            # context (and nag_neg row when NAG is active).
-            negpip_active = self._flux2_negpip_eligible(prompt, negative_prompt)
-            negpip_weights = None
-            negpip_wrapper = None
-            if negpip_active:
-                negpip_weights = self._build_flux2_negpip_weights(
-                    prompt, negative_prompt, tokenizer, prompt_embeds,
-                    prompt_embeds.dtype, do_classifier_free_guidance, nag_active,
-                    nag_neg_prompt, max_sequence_length,
-                )
-                print(f"[FLUX.2] NegPip auto-activated (negative emphasis weight detected); "
-                      f"weights {tuple(negpip_weights.shape)}")
 
             # ============================================================
             # Stage 1.5: Encode Reference Images (Image Edit)
@@ -1389,6 +1372,13 @@ class Flux2Mixin:
                         block_offloader.cleanup()
                     raise GenerationCancelled("Generation cancelled by user")
 
+                if cursor.advance(i, spectrum, fbcache):
+                    embeds, weights = cursor.current
+                    (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+                     nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+                    if negpip_active:
+                        (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
                     from core.inference.custom_sampling import calculate_dynamic_cfg
@@ -1605,9 +1595,11 @@ class Flux2Mixin:
                 block_offloader.cleanup()
                 self._flux2_active_block_offloader = None
             if nag_wrapper is not None:
-                nag_wrapper.restore()  # restore original attention processors
+                nag_wrapper.restore()
+                nag_wrapper = None
             if negpip_wrapper is not None:
-                negpip_wrapper.restore()  # restore original attention processors
+                negpip_wrapper.restore()
+                negpip_wrapper = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)
@@ -1673,6 +1665,9 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 generation failed: {str(e)}")
         finally:
+            for wrapper in (negpip_wrapper, nag_wrapper):
+                if wrapper is not None:
+                    wrapper.restore()
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:
@@ -1695,17 +1690,39 @@ class Flux2Mixin:
                 keep_vae=_kh_keep_vae,
             )
 
-    def _flux2_negpip_eligible(self, prompt: str, negative_prompt: str) -> bool:
-        """Auto-activate NegPip iff either prompt carries a negative emphasis weight.
+    @staticmethod
+    def _flux2_edit_start(steps, strength):
+        return min(max(int(steps * (1 - strength)), 1), steps - 1)
 
-        Positive-only prompts return False so the default path is byte-identical.
-        """
-        try:
-            from core.prompts.prompt_parser import prompt_has_negative_weight
-        except Exception:
-            return False
-        return bool(prompt_has_negative_weight(prompt) or
-                    prompt_has_negative_weight(negative_prompt or ""))
+    def _flux2_encode_schedule(
+        self, steps, text_encoder, tokenizer, prompt, negative_prompt, max_length,
+        do_cfg, params, model_key, keep_encoder, quantization,
+    ):
+        from core.inference.cancellation import raise_if_cancelled
+
+        use_nag = bool(params.get("nag_enable")) and float(params.get("nag_scale", 5.0)) > 1.0
+        nag_text = (params.get("nag_negative_prompt") or negative_prompt or "") if use_nag else ""
+        schedule = build_prompt_schedule(steps, prompt, negative_prompt or "", nag_text)
+        kept = keep_encoder
+
+        def encode(texts):
+            nonlocal kept
+            raise_if_cancelled()
+            local_params = {**params, "_resolved_nag_prompt": texts.nag_negative}
+            embeds, kept, nag_on, _ = self._flux2_encode_conditioning(
+                text_encoder, tokenizer, texts.positive, texts.negative, max_length, do_cfg,
+                local_params, model_key, keep_encoder, quantization,
+            )
+            weights = None
+            if PromptTexts(texts.positive, texts.negative if do_cfg else "", texts.nag_negative).has_negative_weight:
+                weights = self._build_flux2_negpip_weights(
+                    texts.positive, texts.negative, tokenizer, embeds[0], embeds[0].dtype,
+                    do_cfg, nag_on, texts.nag_negative, max_length,
+                )
+            return embeds, weights
+
+        encoded = schedule.map(encode)
+        return encoded, kept, use_nag
 
     def _build_flux2_negpip_weights(self, prompt, negative_prompt, tokenizer,
                                     prompt_embeds, dtype, do_cfg, nag_active,
@@ -1743,7 +1760,9 @@ class Flux2Mixin:
 
         nag_active = bool(params.get("nag_enable", False)) \
             and float(params.get("nag_scale", 5.0)) > 1.0
-        nag_neg_prompt = params.get("nag_negative_prompt", "") or negative_prompt or ""
+        nag_neg_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt") or negative_prompt or "")
+        use_negpip = PromptTexts(prompt, (negative_prompt or "") if do_classifier_free_guidance else "",
+                                 nag_neg_prompt if nag_active else "").has_negative_weight
         encoder_dtype = getattr(text_encoder, "dtype", None)
         if encoder_dtype is None:
             encoder_dtype = next(text_encoder.parameters()).dtype
@@ -1753,7 +1772,7 @@ class Flux2Mixin:
             negative_prompt if do_classifier_free_guidance else None,
             nag_neg_prompt if nag_active else None,
             do_classifier_free_guidance,
-            nag_active,
+            nag_active, use_negpip,
             int(max_sequence_length),
             (9, 18, 27),
             str(text_encoder_quantization),
@@ -1779,17 +1798,17 @@ class Flux2Mixin:
             )
 
         prompt_embeds, text_ids = self._flux2_encode_prompt(
-            text_encoder, tokenizer, prompt, max_sequence_length,
+            text_encoder, tokenizer, prompt, max_sequence_length, skip_emphasis=use_negpip,
         )
         negative_prompt_embeds = negative_text_ids = None
         if do_classifier_free_guidance:
             negative_prompt_embeds, negative_text_ids = self._flux2_encode_prompt(
-                text_encoder, tokenizer, negative_prompt, max_sequence_length,
+                text_encoder, tokenizer, negative_prompt, max_sequence_length, skip_emphasis=use_negpip,
             )
         nag_negative_prompt_embeds = nag_negative_text_ids = None
         if nag_active:
             nag_negative_prompt_embeds, nag_negative_text_ids = self._flux2_encode_prompt(
-                text_encoder, tokenizer, nag_neg_prompt, max_sequence_length,
+                text_encoder, tokenizer, nag_neg_prompt, max_sequence_length, skip_emphasis=use_negpip,
             )
         result = (
             prompt_embeds,
@@ -1815,6 +1834,7 @@ class Flux2Mixin:
         prompt: str,
         max_sequence_length: int = 512,
         hidden_states_layers: tuple = (9, 18, 27),
+        *, skip_emphasis=False,
     ):
         """Encode prompt using Qwen3 text encoder
 
@@ -1838,7 +1858,11 @@ class Flux2Mixin:
 
         print(f"[FLUX.2] FP8 weight detection: has_fp8_weights = {has_fp8_weights}, output dtype = {dtype}")
 
-        messages = [{"role": "user", "content": prompt}]
+        from core.prompts.prompt_parser import parse_prompt_attention
+
+        parse_weights = any(char in prompt for char in "()[]\\")
+        clean = "".join(text for text, _ in parse_prompt_attention(prompt)) if parse_weights else prompt
+        messages = [{"role": "user", "content": clean}]
         text = tokenizer.apply_chat_template(
             messages,
             tokenize=False,
@@ -1884,6 +1908,12 @@ class Flux2Mixin:
         batch_size, num_channels, seq_len, hidden_dim = out.shape
         prompt_embeds = out.permute(0, 2, 1, 3).reshape(batch_size, seq_len, num_channels * hidden_dim)
 
+        if parse_weights and not skip_emphasis:
+            from core.inference.negpip_flux2 import build_flux2_signed_weight_vector
+            weights = build_flux2_signed_weight_vector(
+                prompt, seq_len, tokenizer, device, dtype, max_length=max_sequence_length,
+            )
+            prompt_embeds = prompt_embeds * weights[None, :, None]
         text_ids = self._flux2_prepare_text_ids(prompt_embeds).to(device)
 
         generation_timer.add("text_encode", _time.perf_counter() - _t_phase)
@@ -2540,6 +2570,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        nag_wrapper = negpip_wrapper = None
 
         try:
             import numpy as np
@@ -2625,31 +2656,18 @@ class Flux2Mixin:
                 params.get("text_encoder_quantization"))
 
             print("[FLUX.2] Stage 1: Text encoding...")
-            conditioning, _kh_keep_te, nag_active, nag_neg_prompt = \
-                self._flux2_encode_conditioning(
-                    text_encoder, tokenizer, prompt, negative_prompt,
-                    max_sequence_length, do_classifier_free_guidance, params,
-                    _kh_model_key, _kh_keep_te, text_encoder_quantization,
-                )
-            (
-                prompt_embeds, text_ids,
-                negative_prompt_embeds, negative_text_ids,
-                nag_negative_prompt_embeds, nag_negative_text_ids,
-            ) = conditioning
-            nag_wrapper = None
+            count = 1 + (num_inference_steps - 1) * scheduler.order
+            count -= self._flux2_edit_start(count, denoising_strength)
+            conditioning, _kh_keep_te, nag_active = self._flux2_encode_schedule(
+                count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
+                do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
+            )
+            embeds, negpip_weights = conditioning.values[0]
+            (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+             nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            cursor = conditioning.cursor()
 
-            # NegPip: auto-activate on a negative emphasis weight in either prompt.
-            negpip_active = self._flux2_negpip_eligible(prompt, negative_prompt)
-            negpip_weights = None
-            negpip_wrapper = None
-            if negpip_active:
-                negpip_weights = self._build_flux2_negpip_weights(
-                    prompt, negative_prompt, tokenizer, prompt_embeds,
-                    prompt_embeds.dtype, do_classifier_free_guidance, nag_active,
-                    nag_neg_prompt, max_sequence_length,
-                )
-                print(f"[FLUX.2] NegPip auto-activated (negative emphasis weight detected); "
-                      f"weights {tuple(negpip_weights.shape)}")
 
             # ============================================================
             # Stage 1.5: Encode Reference Images (Image Edit)
@@ -2726,7 +2744,7 @@ class Flux2Mixin:
             prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
             timesteps = scheduler.timesteps
 
-            t_start = max(int(len(timesteps) * (1 - denoising_strength)), 1)
+            t_start = self._flux2_edit_start(len(timesteps), denoising_strength)
             timesteps = timesteps[t_start:]
             timestep_scalars = snapshot_schedule_scalars(timesteps)
 
@@ -3009,6 +3027,13 @@ class Flux2Mixin:
                         block_offloader.cleanup()
                     raise GenerationCancelled("Generation cancelled by user")
 
+                if cursor.advance(i, spectrum, fbcache):
+                    embeds, weights = cursor.current
+                    (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+                     nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+                    if negpip_active:
+                        (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
                     from core.inference.custom_sampling import calculate_dynamic_cfg
@@ -3200,9 +3225,11 @@ class Flux2Mixin:
                 block_offloader.cleanup()
                 self._flux2_active_block_offloader = None
             if nag_wrapper is not None:
-                nag_wrapper.restore()  # restore original attention processors
+                nag_wrapper.restore()
+                nag_wrapper = None
             if negpip_wrapper is not None:
-                negpip_wrapper.restore()  # restore original attention processors
+                negpip_wrapper.restore()
+                negpip_wrapper = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)
@@ -3263,6 +3290,9 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 img2img failed: {str(e)}")
         finally:
+            for wrapper in (negpip_wrapper, nag_wrapper):
+                if wrapper is not None:
+                    wrapper.restore()
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:
@@ -3358,6 +3388,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        nag_wrapper = negpip_wrapper = None
 
         try:
             import numpy as np
@@ -3448,31 +3479,18 @@ class Flux2Mixin:
                 params.get("text_encoder_quantization"))
 
             print("[FLUX.2] Stage 1: Text encoding...")
-            conditioning, _kh_keep_te, nag_active, nag_neg_prompt = \
-                self._flux2_encode_conditioning(
-                    text_encoder, tokenizer, prompt, negative_prompt,
-                    max_sequence_length, do_classifier_free_guidance, params,
-                    _kh_model_key, _kh_keep_te, text_encoder_quantization,
-                )
-            (
-                prompt_embeds, text_ids,
-                negative_prompt_embeds, negative_text_ids,
-                nag_negative_prompt_embeds, nag_negative_text_ids,
-            ) = conditioning
-            nag_wrapper = None
+            count = 1 + (num_inference_steps - 1) * scheduler.order
+            count -= self._flux2_edit_start(count, denoising_strength)
+            conditioning, _kh_keep_te, nag_active = self._flux2_encode_schedule(
+                count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
+                do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
+            )
+            embeds, negpip_weights = conditioning.values[0]
+            (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+             nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+            negpip_active = any(weights is not None for _, weights in conditioning.values)
+            cursor = conditioning.cursor()
 
-            # NegPip: auto-activate on a negative emphasis weight in either prompt.
-            negpip_active = self._flux2_negpip_eligible(prompt, negative_prompt)
-            negpip_weights = None
-            negpip_wrapper = None
-            if negpip_active:
-                negpip_weights = self._build_flux2_negpip_weights(
-                    prompt, negative_prompt, tokenizer, prompt_embeds,
-                    prompt_embeds.dtype, do_classifier_free_guidance, nag_active,
-                    nag_neg_prompt, max_sequence_length,
-                )
-                print(f"[FLUX.2] NegPip auto-activated (negative emphasis weight detected); "
-                      f"weights {tuple(negpip_weights.shape)}")
 
             # ============================================================
             # Stage 1.5: Encode Reference Images (Image Edit)
@@ -3571,7 +3589,7 @@ class Flux2Mixin:
             prepare_schedule(scheduler, num_inference_steps, image_seq_len, self.device)
             timesteps = scheduler.timesteps
 
-            t_start = max(int(len(timesteps) * (1 - denoising_strength)), 1)
+            t_start = self._flux2_edit_start(len(timesteps), denoising_strength)
             timesteps = timesteps[t_start:]
             timestep_scalars = snapshot_schedule_scalars(timesteps)
 
@@ -3854,6 +3872,13 @@ class Flux2Mixin:
                         block_offloader.cleanup()
                     raise GenerationCancelled("Generation cancelled by user")
 
+                if cursor.advance(i, spectrum, fbcache):
+                    embeds, weights = cursor.current
+                    (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
+                     nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
+                    if negpip_active:
+                        (negpip_wrapper or nag_wrapper).set_token_weights(weights)
+
                 current_guidance_scale = guidance_scale
                 if do_classifier_free_guidance:
                     from core.inference.custom_sampling import calculate_dynamic_cfg
@@ -4058,9 +4083,11 @@ class Flux2Mixin:
                 block_offloader.cleanup()
                 self._flux2_active_block_offloader = None
             if nag_wrapper is not None:
-                nag_wrapper.restore()  # restore original attention processors
+                nag_wrapper.restore()
+                nag_wrapper = None
             if negpip_wrapper is not None:
-                negpip_wrapper.restore()  # restore original attention processors
+                negpip_wrapper.restore()
+                negpip_wrapper = None
             if style_saved_processors:
                 from core.inference.style_flux2 import restore_flux2_style_processors
                 restore_flux2_style_processors(style_saved_processors)
@@ -4121,6 +4148,9 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 inpaint failed: {str(e)}")
         finally:
+            for wrapper in (negpip_wrapper, nag_wrapper):
+                if wrapper is not None:
+                    wrapper.restore()
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:

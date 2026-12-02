@@ -186,7 +186,7 @@ def test_flux2_cache_owns_all_text_variants_and_truthful_residency(monkeypatch):
         lambda module, *_args, **_kwargs: stages.append(module) or module,
     )
 
-    def encode(_encoder, _tokenizer, prompt, _max_length):
+    def encode(_encoder, _tokenizer, prompt, _max_length, **_kwargs):
         forwards.append(prompt)
         value = torch.full((1, 2, 2), len(prompt), dtype=torch.float32)
         return value, torch.arange(8).reshape(1, 2, 4)

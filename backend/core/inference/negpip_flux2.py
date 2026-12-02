@@ -108,10 +108,12 @@ def build_flux2_signed_weight_vector(prompt: str, embed_seq_len: int, tokenizer,
     if not parsed or all(abs(w - 1.0) < 1e-6 for _, w in parsed):
         return out
 
+    clean_prompt = "".join(text for text, _ in parsed)
+
     # Template token length with an EMPTY body -> gives (prefix + suffix) length.
     empty_len = _template_token_len(tokenizer, "", max_length)
     # Full body token length (prompt content only, = full - (prefix+suffix)).
-    full_len = _template_token_len(tokenizer, prompt, max_length)
+    full_len = _template_token_len(tokenizer, clean_prompt, max_length)
     body_tokens = max(full_len - empty_len, 0)
     if body_tokens == 0:
         return out
@@ -132,7 +134,7 @@ def build_flux2_signed_weight_vector(prompt: str, embed_seq_len: int, tokenizer,
     # sits AFTER the body, template(cumulative)_len - suffix_len - prefix_len =
     # cumulative_body_len. We eliminate the unknowns by referencing deltas against the
     # empty render and clamping into the known body window.
-    prefix_len = empty_len - _suffix_len(tokenizer, prompt, max_length, empty_len, full_len)
+    prefix_len = empty_len - _suffix_len(tokenizer, clean_prompt)
     if prefix_len < 0:
         prefix_len = 0
 
@@ -157,7 +159,7 @@ def build_flux2_signed_weight_vector(prompt: str, embed_seq_len: int, tokenizer,
     return out
 
 
-def _suffix_len(tokenizer, prompt, max_length, empty_len, full_len):
+def _suffix_len(tokenizer, prompt):
     """Estimate the template suffix (generation-prompt) token length.
 
     Rendered as: PREFIX + body + SUFFIX. With an empty body the render is
@@ -168,10 +170,8 @@ def _suffix_len(tokenizer, prompt, max_length, empty_len, full_len):
     """
     try:
         empty_ids = tokenizer(_render_template(tokenizer, ""), padding=False,
-                              truncation=True, max_length=max_length,
                               return_tensors="pt")["input_ids"][0].tolist()
         probe_ids = tokenizer(_render_template(tokenizer, prompt), padding=False,
-                              truncation=True, max_length=max_length,
                               return_tensors="pt")["input_ids"][0].tolist()
         # Count shared trailing tokens between the two renders (the suffix).
         s = 0
@@ -179,11 +179,6 @@ def _suffix_len(tokenizer, prompt, max_length, empty_len, full_len):
                and empty_ids[-1 - s] == probe_ids[-1 - s]):
             s += 1
         # Suffix cannot exceed empty_len; body must be non-negative.
-        s = min(s, empty_len)
-        # Body length implied by this suffix estimate:
-        implied_prefix = empty_len - s
-        if implied_prefix < 0:
-            s = empty_len
         return s
     except Exception:
         # Conservative fallback: no suffix (body ends at full_len). This still lands
@@ -512,7 +507,13 @@ def set_negpip_nag_flux2_processors(transformer, nag_scale, nag_tau, nag_alpha, 
 
 
 
-class Flux2NegPipWrapper(nn.Module):
+class _ScheduledWeights:
+    def set_token_weights(self, weights):
+        for name in self._originals:
+            self.transformer.get_submodule(name).processor.token_weights = weights
+
+
+class Flux2NegPipWrapper(_ScheduledWeights, nn.Module):
     """Thin NegPip helper: installs the standalone NegPip attention processors and
     delegates the forward to the unified ``Flux2BlockSwapWrapper``.
 
@@ -556,7 +557,7 @@ class Flux2NegPipWrapper(nn.Module):
             return getattr(self.transformer, name)
 
 
-class Flux2NegPipNAGWrapper(Flux2NAGWrapper):
+class Flux2NegPipNAGWrapper(_ScheduledWeights, Flux2NAGWrapper):
     """NAG + NegPip: reuses the NAG wrapper's forward (batch expansion, per-context
     image reduce) but installs NAG processors that ALSO apply the signed text-V.
 

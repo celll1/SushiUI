@@ -15774,6 +15774,7 @@ class ImpliedTagDropoutRequest(BaseModel):
     share_cap: float = Field(default=_IMPLIED_DEFAULTS["share_cap"], ge=0, lt=1, allow_inf_nan=False)
     min_support: int = Field(default=_IMPLIED_DEFAULTS["min_support"], ge=1, strict=True)
     confidence_z: float = Field(default=_IMPLIED_DEFAULTS["confidence_z"], ge=0, le=5, allow_inf_nan=False)
+    evidence_unit: Literal["artist", "image"] = _IMPLIED_DEFAULTS["evidence_unit"]
     anchor_categories: List[_ImpliedAnchorCategory] = Field(
         default_factory=lambda: list(_IMPLIED_DEFAULTS["anchor_categories"]), min_length=1)
     general_anchor_max_share: float = Field(

@@ -31,6 +31,7 @@ def _samples():
 
 
 def _pairs(**params):
+    params = {"evidence_unit": "image", **params}
     counts = CooccurrenceCounts(ImpliedDropoutParams.from_dict(params)).count(_samples())
     return {(pair.anchor, pair.target): pair for pair in build_pairs(counts)}
 
@@ -57,20 +58,28 @@ def test_share_cap_targets_the_capped_share_after_dropout():
     assert kept / (kept + pair.target_count - pair.pair_count) == pytest.approx(0.25)
 
 
-def test_incremental_add_matches_batch_count_for_character_pairs():
-    params = ImpliedDropoutParams()
-    batch = CooccurrenceCounts(params).count(_samples())
-    incremental = CooccurrenceCounts(params)
-    for tag_data, weight in _samples():
-        incremental.add(tag_data, weight)
+def test_artist_unit_keeps_one_artists_habit_but_implies_shared_traits():
+    def sample(artist, *extra):
+        return (_tags(("anchor_girl", "Character"), ("shared_trait", "General"), (artist, "Artist"),
+                      *[(tag, "General") for tag in extra]), 1.0, "ds")
+    data = ([sample("prolific", "habit")] * 18 + [sample(f"artist_{i}") for i in range(11)]
+            + [(BACKGROUND, 1.0, "ds")] * 200)
 
-    assert incremental.pair_counts == batch.pair_counts
-    assert incremental.tag_counts == batch.tag_counts
+    def targets(unit):
+        params = ImpliedDropoutParams.from_dict({"evidence_unit": unit, "confidence_z": 0})
+        return {pair.target: pair for pair in build_pairs(CooccurrenceCounts(params).count(data))
+                if pair.anchor == "anchor girl"}
+
+    image, artist = targets("image"), targets("artist")
+    assert "habit" in image and "shared trait" in image
+    assert "habit" not in artist and "shared trait" in artist
+    assert artist["shared trait"].anchor_artists == 12
+    assert artist["shared trait"].artist_conditional == pytest.approx(1.0)
 
 
 def test_evidence_counts_images_not_multiplier_weight():
     few = [(SAILOR, 4.0)] * 5 + [(BACKGROUND, 1.0)] * 160
-    counts = CooccurrenceCounts(ImpliedDropoutParams()).count(few)
+    counts = CooccurrenceCounts(ImpliedDropoutParams(evidence_unit="image")).count(few)
 
     assert counts.tag_counts["sailor moon"] == 20 and counts.image_counts["sailor moon"] == 5
     assert not [pair for pair in build_pairs(counts) if pair.anchor == "sailor moon"]
@@ -86,7 +95,7 @@ def test_quality_tag_stored_as_general_is_never_dropped():
 
 def test_general_anchor_selected_by_share_window():
     counts = CooccurrenceCounts(ImpliedDropoutParams.from_dict(
-        {"anchor_categories": ["Character", "Copyright", "General"],
+        {"anchor_categories": ["Character", "Copyright", "General"], "evidence_unit": "image",
          "general_anchor_max_share": 0.12})).count(_samples())
 
     assert counts.general_anchors == {"circlet"}
@@ -157,8 +166,9 @@ def test_unregistered_digest_fails_loudly():
 def test_preview_rows_filter_sort_and_reject_counting_field_changes():
     from core.training.implied_tag_dropout import preview_rows
 
-    counts = CooccurrenceCounts(ImpliedDropoutParams()).count(_samples())
-    rows, summary = preview_rows(counts, ImpliedDropoutParams(), "leotard", "probability")
+    params = ImpliedDropoutParams(evidence_unit="image")
+    counts = CooccurrenceCounts(params).count(_samples())
+    rows, summary = preview_rows(counts, params, "leotard", "probability")
 
     assert rows and all("leotard" in row["anchor"] or "leotard" in row["target"] for row in rows)
     assert [row["probability"] for row in rows] == sorted((row["probability"] for row in rows), reverse=True)
@@ -166,4 +176,4 @@ def test_preview_rows_filter_sort_and_reject_counting_field_changes():
     assert sailor["anchor_category"] == "Character" and sailor["target_category"] == "General"
     assert summary["pairs"] > len(rows)
     with pytest.raises(ValueError):
-        preview_rows(counts, ImpliedDropoutParams.from_dict({"min_support": 5}))
+        preview_rows(counts, ImpliedDropoutParams.from_dict({"min_support": 5, "evidence_unit": "image"}))

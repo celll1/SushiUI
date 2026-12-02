@@ -2773,6 +2773,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "share_cap": 0.0,
         "min_support": 10,
         "confidence_z": 1.96,
+        "evidence_unit": "artist",
         "anchor_categories": ["Character", "Copyright"],
         "general_anchor_max_share": 0.0,
         "target_categories": ["Copyright", "General"],

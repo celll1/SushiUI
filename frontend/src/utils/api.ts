@@ -8034,6 +8034,7 @@ export interface ImpliedTagDropoutConfig {
   share_cap: number;
   min_support: number;
   confidence_z: number;
+  evidence_unit: "artist" | "image";
   anchor_categories: ImpliedAnchorCategory[];
   general_anchor_max_share: number;
   target_categories: ImpliedTargetCategory[];
@@ -8098,12 +8099,14 @@ export interface ImpliedTagDropoutPreviewRow {
   anchor: string;
   anchor_category: string;
   anchor_images: number;
+  anchor_artists: number;
   target: string;
   target_category: string;
   anchor_count: number;
   pair_count: number;
   target_count: number;
   conditional: number;
+  artist_conditional: number;
   conditional_lower: number;
   lift: number;
   share: number;

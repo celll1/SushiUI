@@ -105,8 +105,9 @@ function ImpliedTagDropoutPreviewPanel({ settings, datasetIds, conceptOrder }: {
               <thead className="sticky top-0 bg-gray-900 text-gray-400">
                 <tr>
                   <th className="p-1">Anchor A</th><th className="p-1">Implied tag B</th>
-                  <th className="p-1 text-right">A images</th><th className="p-1 text-right">A samples</th>
-                  <th className="p-1 text-right">P(B|A)</th><th className="p-1 text-right">Lower bound</th>
+                  <th className="p-1 text-right">A images</th><th className="p-1 text-right">A artists</th>
+                  <th className="p-1 text-right">P(B|A)</th><th className="p-1 text-right">Per-artist P(B|A)</th>
+                  <th className="p-1 text-right">Lower bound</th>
                   <th className="p-1 text-right">Lift</th><th className="p-1 text-right">P(A|B)</th>
                   <th className="p-1 text-right">Drop probability</th>
                 </tr>
@@ -117,8 +118,9 @@ function ImpliedTagDropoutPreviewPanel({ settings, datasetIds, conceptOrder }: {
                     <td className="p-1">{row.anchor} <span className="text-gray-500">{row.anchor_category}</span></td>
                     <td className="p-1">{row.target} <span className="text-gray-500">{row.target_category}</span></td>
                     <td className="p-1 text-right">{row.anchor_images.toLocaleString()}</td>
-                    <td className="p-1 text-right">{Math.round(row.anchor_count).toLocaleString()}</td>
+                    <td className="p-1 text-right">{row.anchor_artists.toLocaleString()}</td>
                     <td className="p-1 text-right">{num(row.conditional)}</td>
+                    <td className="p-1 text-right">{num(row.artist_conditional)}</td>
                     <td className="p-1 text-right">{num(row.conditional_lower)}</td>
                     <td className="p-1 text-right">{num(row.lift, 1)}</td>
                     <td className="p-1 text-right">{num(row.share)}</td>
@@ -159,8 +161,9 @@ export function ImpliedTagDropoutSettings({ settings, defaults, onChange, datase
         Co-occurrence is counted over all datasets of the run. When tag B appears with anchor A in at least the
         minimum share of A&apos;s samples, and B is at least the lift multiple more frequent with A than overall, B is
         dropped from captions that still contain A with a probability that rises from 0 at the minimum share to the
-        strength at 100%. The share used for the probability is the lower confidence bound over A&apos;s distinct
-        images, so anchors with few images get less dropout. Anchors rank Character &gt; Copyright &gt; General; only lower-ranked tags are dropped.
+        strength at 100%. The share used for the probability is the lower confidence bound over A&apos;s artists
+        (or images), so anchors with few artists get less dropout and tags from one artist&apos;s habits are kept.
+        Images without an artist tag count as one artist per dataset. Anchors rank Character &gt; Copyright &gt; General; only lower-ranked tags are dropped.
         Rating, Quality and person-count tags are kept. The table is saved in the run directory and reused until
         these settings or dataset tags change. Datasets can opt out in their caption processing settings.
       </p>
@@ -173,6 +176,14 @@ export function ImpliedTagDropoutSettings({ settings, defaults, onChange, datase
               <option value="off">Independent</option>
               <option value="protect">Never drop anchors that have implied tags</option>
               <option value="cascade">When an anchor is dropped, drop its implied tags too</option>
+            </select>
+          </label>
+          <label className="block">Evidence unit
+            <select className="block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white"
+              value={cfg.evidence_unit}
+              onChange={e => set({ evidence_unit: e.target.value as ImpliedTagDropoutConfig["evidence_unit"] })}>
+              <option value="artist">Artists (mean over the anchor&apos;s artists; n = artist count)</option>
+              <option value="image">Images</option>
             </select>
           </label>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">

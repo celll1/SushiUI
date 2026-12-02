@@ -19,7 +19,8 @@ from api.param_defaults import TRAINING_DEFAULTS
 from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching, special_tag_group
 
 ANCHOR_RANK = {"Character": 3, "Copyright": 2, "General": 1}
-TABLE_VERSION = 2
+EVIDENCE_UNITS = ("artist", "image")
+TABLE_VERSION = 3
 _D = TRAINING_DEFAULTS["implied_tag_dropout"]
 
 
@@ -31,8 +32,10 @@ class ImpliedDropoutParams:
     max_probability: float = _D["max_probability"]
     share_cap: float = _D["share_cap"]
     min_support: int = _D["min_support"]
-    # Wilson lower bound on P(B|A) over A's distinct images; 0 uses the point estimate.
+    # Wilson lower bound on P(B|A) over the evidence units; 0 uses the point estimate.
     confidence_z: float = _D["confidence_z"]
+    # "artist": P(B|A) is the mean over A's artist groups and n is the group count; "image": over images.
+    evidence_unit: str = _D["evidence_unit"]
     anchor_categories: tuple[str, ...] = tuple(_D["anchor_categories"])
     # General anchors are tags in at most this fraction of the weighted samples; 0 disables them.
     general_anchor_max_share: float = _D["general_anchor_max_share"]
@@ -52,6 +55,8 @@ class ImpliedDropoutParams:
             raise ValueError("implied dropout min_conditional must be in [0, 1)")
         if not 0.0 <= params.share_cap < 1.0:
             raise ValueError("implied dropout share_cap must be in [0, 1)")
+        if params.evidence_unit not in EVIDENCE_UNITS:
+            raise ValueError(f"Invalid implied dropout evidence_unit: {params.evidence_unit}")
         if params.confidence_z < 0:
             raise ValueError("implied dropout confidence_z must be >= 0")
         if not 0.0 <= params.max_probability <= 1.0 or not 0.0 <= params.strength <= 1.0:
@@ -63,7 +68,7 @@ class ImpliedDropoutParams:
 
 
 # Fields that decide what is counted; the rest only filter pairs and can change without a recount.
-COUNT_FIELDS = ("anchor_categories", "general_anchor_max_share", "min_support")
+COUNT_FIELDS = ("anchor_categories", "general_anchor_max_share", "min_support", "evidence_unit")
 
 
 @lru_cache(maxsize=None)
@@ -79,14 +84,21 @@ def _accumulate(counter: Counter, keys: Iterable[str], weight: float) -> None:
             counter[key] += weight
 
 
+def _unpack(sample) -> tuple[Sequence[Mapping], float, str]:
+    return sample[0], sample[1], str(sample[2]) if len(sample) > 2 else ""
+
+
 class CooccurrenceCounts:
     """Weighted tag counts plus anchor x co-tag counts, and unweighted image counts per tag.
 
     Weights (expected exposures) set the probabilities; image counts measure the evidence.
+    ``count`` takes ``(tag_data, weight[, source])``; ``source`` groups images without an
+    artist tag (one group per source) for the artist evidence unit.
 
-    Character/Copyright pairs are counted in the first pass. General anchors need the
-    global counts first, so ``count`` makes a second pass only when General anchors are
-    enabled; ``add`` (incremental) counts pairs only for anchors already known.
+    Pass 1 counts Character/Copyright pairs. General anchors need the global counts, so a
+    second pass counts their pairs when they are enabled. The artist unit adds a last pass
+    that counts each anchor's co-tags with weight 1 / (images of the anchor in that artist
+    group), so a co-tag's sum over the group count is the mean over the anchor's groups.
     """
 
     def __init__(self, params: ImpliedDropoutParams):
@@ -97,6 +109,8 @@ class CooccurrenceCounts:
         self.categories: dict[str, str] = {}
         self.pair_counts: dict[str, Counter] = {}
         self.general_anchors: frozenset[str] = frozenset()
+        self.anchor_groups: dict[str, Counter] = {}
+        self.group_pairs: dict[str, Counter] = {}
 
     def _sample_keys(self, tag_data: Sequence[Mapping]) -> dict[str, str]:
         keys: dict[str, str] = {}
@@ -115,17 +129,25 @@ class CooccurrenceCounts:
                 # Rating/Quality special tags win over stored categories, as in the shared resolver.
                 self.categories[key] = special_tag_group(key) or category
 
-    def _is_anchor(self, key: str, category: str, general: bool) -> bool:
-        rank = self.params.anchor_rank(category)
-        if rank == 1:
-            return general and key in self.general_anchors
-        return rank > 1 and not general
+    def _anchors(self, keys: Mapping[str, str], general: bool) -> list[str]:
+        anchors = []
+        for key, category in keys.items():
+            rank = self.params.anchor_rank(category)
+            if (rank == 1 and general and key in self.general_anchors) or (rank > 1 and not general):
+                anchors.append(key)
+        return anchors
 
-    def _add_pairs(self, keys: Mapping[str, str], weight: float, *, general: bool) -> None:
-        anchors = [key for key, category in keys.items() if self._is_anchor(key, category, general)]
+    @staticmethod
+    def _group(keys: Mapping[str, str], source: str) -> str:
+        artists = sorted(key for key, category in keys.items() if category == "Artist")
+        return "|".join(artists) if artists else f"?{source}"
+
+    def _add_pairs(self, keys: Mapping[str, str], weight: float, anchors: list[str], group: str) -> None:
         for anchor in anchors:
             _accumulate(self.pair_counts.setdefault(anchor, Counter()),
                         (key for key in keys if key != anchor), weight)
+            if self.params.evidence_unit == "artist":
+                self.anchor_groups.setdefault(anchor, Counter())[group] += 1
 
     def _select_general_anchors(self) -> None:
         limit = self.params.general_anchor_max_share * self.total
@@ -139,23 +161,28 @@ class CooccurrenceCounts:
             and key not in PERSON_COUNT_TAGS
         )
 
-    def count(self, samples: Iterable[tuple[Sequence[Mapping], float]]) -> "CooccurrenceCounts":
-        """Two-pass count over ``(tag_data, weight)``; ``samples`` must be re-iterable."""
-        for tag_data, weight in samples:
+    def count(self, samples: Iterable) -> "CooccurrenceCounts":
+        """Count over ``(tag_data, weight[, source])``; ``samples`` must be re-iterable."""
+        for sample in samples:
+            tag_data, weight, source = _unpack(sample)
             keys = self._sample_keys(tag_data)
             self._add_singles(keys, weight)
-            self._add_pairs(keys, weight, general=False)
+            self._add_pairs(keys, weight, self._anchors(keys, False), self._group(keys, source))
         self._select_general_anchors()
         if self.general_anchors:
-            for tag_data, weight in samples:
-                self._add_pairs(self._sample_keys(tag_data), weight, general=True)
+            for sample in samples:
+                tag_data, weight, source = _unpack(sample)
+                keys = self._sample_keys(tag_data)
+                self._add_pairs(keys, weight, self._anchors(keys, True), self._group(keys, source))
+        if self.params.evidence_unit == "artist":
+            for sample in samples:
+                tag_data, _, source = _unpack(sample)
+                keys = self._sample_keys(tag_data)
+                group = self._group(keys, source)
+                for anchor in self._anchors(keys, False) + self._anchors(keys, True):
+                    _accumulate(self.group_pairs.setdefault(anchor, Counter()),
+                                (key for key in keys if key != anchor), 1.0 / self.anchor_groups[anchor][group])
         return self
-
-    def add(self, tag_data: Sequence[Mapping], weight: float = 1.0) -> None:
-        keys = self._sample_keys(tag_data)
-        self._add_singles(keys, weight)
-        self._add_pairs(keys, weight, general=False)
-        self._add_pairs(keys, weight, general=True)
 
 
 @dataclass(frozen=True)
@@ -163,10 +190,12 @@ class ImpliedPair:
     anchor: str
     target: str
     anchor_images: int
+    anchor_artists: int
     anchor_count: float
     pair_count: float
     target_count: float
     conditional: float
+    artist_conditional: float
     conditional_lower: float
     lift: float
     share: float
@@ -209,6 +238,9 @@ def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None 
         anchor_rank = ANCHOR_RANK.get(counts.categories.get(anchor, "Unknown"), 0)
         if anchor_rank == 0:
             continue
+        artist_unit = params.evidence_unit == "artist"
+        groups = len(counts.anchor_groups.get(anchor, ())) if artist_unit else 0
+        group_pairs = counts.group_pairs.get(anchor, {}) if artist_unit else {}
         for target, n_ab in co_counts.items():
             category = counts.categories.get(target, "Unknown")
             if (category not in params.target_categories or target in excluded
@@ -222,11 +254,13 @@ def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None 
             lift = conditional / (n_b / counts.total)
             if lift < params.min_lift:
                 continue
-            lower = _wilson_lower(conditional, images, params.confidence_z)
+            artist_conditional = group_pairs.get(target, 0.0) / groups if groups else 0.0
+            lower = (_wilson_lower(artist_conditional, groups, params.confidence_z) if artist_unit
+                     else _wilson_lower(conditional, images, params.confidence_z))
             probability = _pair_probability(params, n_a, n_ab, n_b, lower)
             if probability > 0:
-                pairs.append(ImpliedPair(anchor, target, images, n_a, n_ab, n_b, conditional, lower, lift,
-                                         n_ab / n_b, probability))
+                pairs.append(ImpliedPair(anchor, target, images, groups, n_a, n_ab, n_b, conditional,
+                                         artist_conditional, lower, lift, n_ab / n_b, probability))
     pairs.sort(key=lambda pair: (pair.anchor, -pair.probability, pair.target))
     return pairs
 
@@ -276,7 +310,7 @@ CACHE_NAME = "implied_tag_dropout.json"
 
 
 class TrainingSamples:
-    """``(tag_data, weight)`` over training ``(item, dataset)`` pairs, re-iterable for two-pass counting.
+    """``(tag_data, weight, dataset id)`` over training ``(item, dataset)`` pairs, re-iterable for counting.
 
     Weights are the expected concept multiplier exposures, computed on first iteration so a
     cached table skips the concept classification.
@@ -293,10 +327,10 @@ class TrainingSamples:
         if self._weights is None:
             from core.training.concept_batch_order import expected_multiplicities
             self._weights = expected_multiplicities(self.pairs, self.concept) if self.concept else {}
-        for item, _ in self.tagged:
+        for item, ds in self.tagged:
             tag_data = item["tag_data"]
             yield (json.loads(tag_data) if isinstance(tag_data, str) else tag_data,
-                   self._weights.get(id(item), 1.0))
+                   self._weights.get(id(item), 1.0), ds.unique_id)
 
 
 def run_settings(train_config: Mapping | None) -> tuple[ImpliedDropoutParams, str] | None:

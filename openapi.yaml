@@ -7668,13 +7668,15 @@ paths:
                 - anchor: sailor moon
                   anchor_category: Character
                   anchor_images: 160
+                  anchor_artists: 41
                   target: sailor senshi uniform
                   target_category: General
                   anchor_count: 582.0
                   pair_count: 535.0
                   target_count: 2210.0
                   conditional: 0.92
-                  conditional_lower: 0.87
+                  artist_conditional: 0.88
+                  conditional_lower: 0.79
                   lift: 101.5
                   share: 0.24
                   probability: 0.39
@@ -38123,7 +38125,8 @@ components:
         A in at least min_support distinct images, B is dropped from captions that still contain A after
         the dataset tag dropout, with probability
         min(max_probability, max(strength * (L - min_conditional) / (1 - min_conditional), p_share)),
-        where L is the Wilson lower bound of P(B|A) (confidence_z) over A's distinct images.
+        where L is the Wilson lower bound of P(B|A) (confidence_z) over A's artist groups or images
+        (evidence_unit).
         p_share (share_cap > 0) is the probability that brings A's share of B's samples down to share_cap.
         B must rank below A (Character > Copyright > General); within a rank B must be in more samples.
         Rating, Quality and person-count tags are never dropped. The table is cached in the run
@@ -38189,9 +38192,18 @@ components:
           minimum: 0
           maximum: 5
           default: 1.96
-          description: The drop probability uses the Wilson lower bound of P(B|A) at this z over the anchor's
-            distinct images, so pairs from few images get less dropout. 0 uses the point estimate.
+          description: The drop probability uses the Wilson lower bound of P(B|A) at this z over the evidence
+            units (evidence_unit), so pairs with little evidence get less dropout. 0 uses the point estimate.
           example: 1.96
+        evidence_unit:
+          type: string
+          enum: [artist, image]
+          default: artist
+          description: artist estimates P(B|A) as the mean over the anchor's artist groups (images grouped by
+            their artist tags; images without one form one group per dataset) and uses the group count as n, so
+            co-tags that come from one artist's or source's habits do not count as implied. image uses the
+            anchor's images.
+          example: artist
         anchor_categories:
           type: array
           minItems: 1
@@ -38304,12 +38316,14 @@ components:
               anchor: {type: string}
               anchor_category: {type: string}
               anchor_images: {type: integer, description: "Distinct images with the anchor."}
+              anchor_artists: {type: integer, description: "Artist groups of the anchor (0 with evidence_unit image)."}
               target: {type: string}
               target_category: {type: string}
               anchor_count: {type: number, description: "Weighted samples with the anchor."}
               pair_count: {type: number, description: "Weighted samples with both tags."}
               target_count: {type: number, description: "Weighted samples with the target."}
-              conditional: {type: number, description: "P(target | anchor)."}
+              conditional: {type: number, description: "P(target | anchor) over weighted images."}
+              artist_conditional: {type: number, description: "Mean over the anchor's artist groups of P(target | anchor) (0 with evidence_unit image)."}
               conditional_lower: {type: number, description: "Wilson lower bound of P(target | anchor) used for the probability."}
               lift: {type: number, description: "P(target | anchor) / P(target)."}
               share: {type: number, description: "P(anchor | target)."}

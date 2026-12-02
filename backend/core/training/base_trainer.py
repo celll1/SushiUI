@@ -19420,6 +19420,16 @@ class BaseTrainer(ABC):
                     if (resume_training_state is not None and epoch == start_epoch
                             and concept_config.exposure_priority != "off" and _priority_saved is None):
                         raise ValueError("Cannot resume concept exposure priority without its epoch decision")
+                    _saved_concept_plan = (resume_training_state or {}).get("concept_batch_plan") or {}
+                    if (isinstance(_priority_saved, dict) and _priority_saved.get("input_digest") != concept_plan.digest
+                            and resume_dataset_change_policy == "existing"
+                            and (epoch in getattr(self, "_concept_append_admitted", {})
+                                 or _saved_concept_plan.get("classification_hash") != concept_plan.classification_hash)):
+                        # Captions or classification changed under an admitted data change: decide the priority
+                        # afresh; the plan comparison below restarts this epoch's order or refuses the resume.
+                        print(f"{self.log_prefix} [ConceptPriority] Plan input changed since the checkpoint; "
+                              "deciding this epoch's exposure priority afresh")
+                        _priority_saved = None
                     _priority_started = time.perf_counter()
                     with startup_stage("concept_exposure_priority"):
                         # Refresh renumbers batches after the permutation, so a share rebase cannot

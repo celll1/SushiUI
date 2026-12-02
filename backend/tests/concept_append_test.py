@@ -157,6 +157,7 @@ def test_live_round_replays_at_restart(tmp_path):
                             _concept_stream={"stream_share": 0.3, "insert_horizon_batches": 64},
                             _sensenova_bucket_metadata=BaseTrainer._sensenova_bucket_metadata)
     owner._stream_round = BaseTrainer._stream_round.__get__(owner)
+    owner._ensure_stream_files = BaseTrainer._ensure_stream_files.__get__(owner)
     plan = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
     concept_append.start(plan, 0, 0)
     before = paths(plan)

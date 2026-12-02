@@ -240,25 +240,73 @@ def write_stream(output_dir, **fields) -> None:
 
 
 def load_retired(output_dir) -> dict:
-    """Journal position -> global step of the checkpoint that recorded the entry as fully trained."""
-    return {row["seq"]: row["step"] for row in _read_entries(store_dir(output_dir) / "retired.jsonl")}
+    """Journal position -> global step of the checkpoint that recorded the entry as fully trained.
+
+    A row with step null withdraws an earlier retirement (the entry is planned for training again).
+    """
+    retired = {}
+    for row in _read_entries(store_dir(output_dir) / "retired.jsonl"):
+        if row["step"] is None:
+            retired.pop(row["seq"], None)
+        else:
+            retired[row["seq"]] = row["step"]
+    return retired
+
+
+def _append_retired_rows(output_dir, rows) -> None:
+    path = store_dir(output_dir) / "retired.jsonl"
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write("".join(json.dumps(row, separators=(",", ":")) + "\n" for row in rows))
+        stream.flush()
 
 
 def append_retired(output_dir, seqs, step: int) -> None:
-    path = store_dir(output_dir) / "retired.jsonl"
-    with path.open("a", encoding="utf-8") as stream:
-        stream.write("".join(json.dumps({"seq": seq, "step": step}, separators=(",", ":")) + "\n" for seq in seqs))
-        stream.flush()
+    _append_retired_rows(output_dir, [{"seq": seq, "step": step} for seq in seqs])
+
+
+def unretire(output_dir, seqs) -> None:
+    """Withdraw retirements so the builder keeps these entries' files until they are trained again."""
+    _append_retired_rows(output_dir, [{"seq": seq, "step": None} for seq in seqs])
 
 
 def load_evicted(output_dir) -> set:
-    return {row["seq"] for row in _read_entries(store_dir(output_dir) / "evicted.jsonl")}
+    """Journal positions whose cache files were deleted and not restored since."""
+    evicted = set()
+    for row in _read_entries(store_dir(output_dir) / "evicted.jsonl"):
+        if row.get("restored"):
+            evicted.discard(row["seq"])
+        else:
+            evicted.add(row["seq"])
+    return evicted
 
 
-def append_evicted(output_dir, seq: int) -> None:
+def append_evicted(output_dir, seq: int, *, restored: bool = False) -> None:
     with (store_dir(output_dir) / "evicted.jsonl").open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps({"seq": seq}) + "\n")
+        stream.write(json.dumps({"seq": seq, "restored": True} if restored else {"seq": seq}) + "\n")
         stream.flush()
+
+
+def restore_files(output_dir, cfg: dict, seqs, *, log: Callable[[str], None] = print) -> list[int]:
+    """Download the missing cache files of journal entries ``seqs`` (md5-checked); returns those unavailable."""
+    journal = load_journal(output_dir)["entries"]
+    files = cache_dir(output_dir, cfg)
+    files.mkdir(parents=True, exist_ok=True)
+    source, unavailable, restored = None, [], 0
+    for seq in sorted(set(seqs)):
+        entry = journal[seq]
+        path = files / f"{entry['id']}.{entry['ext']}"
+        if path.exists() and path.stat().st_size == entry["bytes"]:
+            continue
+        source = source or make_source(cfg)
+        data = source.download(entry)
+        if data is None:
+            unavailable.append(seq)
+            continue
+        path.write_bytes(data)
+        append_evicted(output_dir, seq, restored=True)
+        restored += 1
+    log(f"[ConceptSupplement] Restored {restored} cache file(s); {len(unavailable)} unavailable")
+    return unavailable
 
 
 def append_entry(output_dir, entry: dict) -> None:

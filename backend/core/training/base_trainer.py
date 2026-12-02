@@ -5859,6 +5859,36 @@ class BaseTrainer(ABC):
             for item, new in zip(items, _process_cached_items(items, epoch, items[0]["_caption_processing_config"])):
                 item["caption"] = new["caption"]
 
+    def _ensure_stream_files(self, items):
+        """Supplement entries planned for training again keep (or regain) their cache files.
+
+        A restarted epoch order, or a stream position behind the saved one, re-plans entries that
+        were already retired, and the builder deletes retired files once the cache reaches its cap.
+        Their retirement is withdrawn so the builder keeps the files until they are trained again,
+        and missing files are downloaded (md5-checked).
+        """
+        from pathlib import Path
+        from core.training import concept_append, concept_supplement
+        again = [item for item in items
+                 if concept_append.SEQ in item and not item.get("_concept_refresh_only")
+                 and item[concept_append.SEQ] in self._concept_retired]
+        if not again:
+            return
+        seqs = {item[concept_append.SEQ] for item in again}
+        concept_supplement.unretire(self.output_dir, sorted(seqs))
+        self._concept_retired -= seqs
+        missing = {item[concept_append.SEQ] for item in again if not Path(item["image_path"]).exists()}
+        if not missing:
+            return
+        unavailable = concept_supplement.restore_files(
+            self.output_dir, self._concept_stream, missing,
+            log=lambda message: print(f"{self.log_prefix} {message}"))
+        if unavailable:
+            emit_training_warning(
+                f"{len(unavailable)} concept supplement image(s) planned for training again could not be "
+                f"downloaded; batches holding them are skipped as unreadable.",
+                code="concept_supplement_file_unavailable", prefix=self.log_prefix)
+
     def _stream_round(self, plan, config, epoch, batch_size, cursor):
         from core.training import concept_append, concept_supplement
         # For display only: retirement itself waits for a checkpoint, which eviction relies on.
@@ -5876,6 +5906,8 @@ class BaseTrainer(ABC):
                 if lower <= item[concept_append.SEQ] < record["upto"]:
                     for group in item.get("_concept_exposure_groups") or ():
                         self._concept_exposure.target_items[group] = self._concept_exposure.target_items.get(group, 0) + 1
+        self._ensure_stream_files(item for item, _ in self._concept_stream_items
+                                  if lower <= item[concept_append.SEQ] < record["upto"])
         self._concept_stream_start = record["upto"]
         self._concept_stream_items = [pair for pair in self._concept_stream_items
                                       if pair[0][concept_append.SEQ] >= record["upto"]]
@@ -19674,6 +19706,9 @@ class BaseTrainer(ABC):
                         self._resume_structure_changed = True
                     if _reclassified:
                         self._epoch_batch_offset = 0
+                        if getattr(self, "_concept_append_enabled", False):
+                            # Streamed entries before the old cursor are trained again from batch 0.
+                            self._ensure_stream_files(item for batch in batches for item, _ in batch)
                     else:
                         if not 0 <= resume_batch_idx <= len(batches):
                             raise ValueError("Cannot resume concept batch order: batch cursor out of range")

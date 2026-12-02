@@ -13,6 +13,7 @@ from .concept_batch_order import (_digest, _exposure_bucket, _item_id, _segment_
                                   classify_late_items)
 from .concept_support import concept_batch_key
 from .exposure_resolution import for_config
+from .implied_tag_dropout import attach_position
 from .sample_occurrence import make_occurrence, source_identity
 
 APPEND_VERSION = 2
@@ -102,6 +103,9 @@ def add_round(plan, stream, available, cursor, batch_size, config, epoch, seed, 
         taken.append((pair, name, count))
     if not taken:
         return None
+    # Implied-tag dropout of streamed entries uses the table for the journal entries this round sees;
+    # ``available`` is recorded, so a replayed round resolves the same table.
+    attach_position([pair[0] for pair, _, _ in taken], available)
     index = len(plan.append["rounds"])
     segment = f"stream:{index}"
     resolutions = for_config(config)

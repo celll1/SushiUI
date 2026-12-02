@@ -2723,8 +2723,8 @@ def _process_cached_items(
 
 def _prepare_implied_tag_dropout(training_datasets, train_config: dict, output_dir, epoch_num: int) -> None:
     """Build (or reuse) the run-wide implied-tag dropout table, activate it and redo the loaded captions."""
-    from core.training import implied_tag_dropout
-    from core.training.concept_batch_order import ConceptOrderConfig
+    from core.training import concept_supplement, implied_tag_dropout
+    from core.training.concept_batch_order import ConceptOrderConfig, mean_multiplicity
     from core.training.concept_supplement import DATASET_ID as SUPPLEMENT_ID
 
     settings = implied_tag_dropout.run_settings(train_config)
@@ -2736,22 +2736,34 @@ def _prepare_implied_tag_dropout(training_datasets, train_config: dict, output_d
               "tag dropout does not vary between epochs")
 
     concept = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))
+    # Supplement entries come from the journal by position (PositionalTables), not from the base counts.
     samples = implied_tag_dropout.TrainingSamples(
-        [(item, ds) for ds in training_datasets for item in ds.items], concept)
-
-    # Supplement entries stream in during training; leaving them out keeps the table stable across restarts.
+        [(item, ds) for ds in training_datasets if str(ds.unique_id) != SUPPLEMENT_ID for item in ds.items],
+        concept)
     fingerprint = hashlib.sha256(json.dumps(concept.fingerprint() if concept else None).encode())
     for row in sorted((str(ds.unique_id), str(item["image_path"]), str(item["tag_data"]))
-                      for item, ds in samples.tagged if str(ds.unique_id) != SUPPLEMENT_ID):
+                      for item, ds in samples.tagged):
         fingerprint.update(json.dumps(row, ensure_ascii=False).encode("utf-8"))
         fingerprint.update(b"\n")
 
-    table, summary, cached = implied_tag_dropout.load_or_build(
-        output_dir, params, fingerprint.hexdigest(), samples)
-    entry = implied_tag_dropout.activate(table, protection)
-    print(f"[ImpliedTagDropout] {'Reused' if cached else 'Built'} table {entry['digest']}: "
+    supplement = concept_supplement.settings(train_config)
+    base, cached = implied_tag_dropout.load_or_build(
+        output_dir, params, fingerprint.hexdigest(), samples,
+        detail_below=supplement["target_count"] if supplement else 0)
+    journal = None
+    if supplement:
+        concept_weight = mean_multiplicity(concept)
+
+        def journal(start):
+            return concept_supplement.journal_tag_data(output_dir, supplement, train_config, start=start,
+                                                       concept_weight=concept_weight)
+    entry = implied_tag_dropout.activate(
+        implied_tag_dropout.PositionalTables(base, journal, source_id=SUPPLEMENT_ID), protection)
+    summary = base.summary
+    print(f"[ImpliedTagDropout] {'Reused' if cached else 'Built'} base table {entry['digest']}: "
           f"{summary['anchors']} anchors, {summary['pairs']} pairs over {summary['samples']:.0f} weighted samples "
-          f"(anchor_protection={protection})")
+          f"(anchor_protection={protection}"
+          f"{f', supplement anchors below {base.detail_below} images follow the journal' if supplement else ''})")
 
     for ds in training_datasets:
         if not ds.items or "_caption_processing_config" not in ds.items[0]:

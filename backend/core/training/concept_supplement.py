@@ -746,6 +746,18 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     return items
 
 
+def journal_tag_data(output_dir, cfg: dict, train_config: dict, *, start: int = 0,
+                     concept_weight: float = 1.0) -> list[tuple[list, float]]:
+    """``(tag_data, weight)`` of the journal entries from ``start`` on, built as training_raw_items builds them.
+
+    Entries with concepts weigh ``concept_weight`` (their expected exposures).
+    """
+    from core.training.danbooru_image_augment import post_tag_data
+    caption = _tag_options(cfg, train_config)
+    return [(post_tag_data(entry["post"], **caption)[0], concept_weight if entry.get("concepts") else 1.0)
+            for entry in load_journal(output_dir)["entries"][start:]]
+
+
 STATUS_ORDERS = ("latest", "remaining", "collected")
 
 

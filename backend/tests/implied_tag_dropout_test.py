@@ -112,8 +112,8 @@ def test_table_takes_max_over_anchors_and_round_trips():
 def active(monkeypatch):
     from core.training import implied_tag_dropout
 
-    monkeypatch.setattr(implied_tag_dropout, "_REGISTRY", {})
-    monkeypatch.setattr(implied_tag_dropout, "_ACTIVE", None)
+    monkeypatch.setattr(implied_tag_dropout, "_TABLES", None)
+    monkeypatch.setattr(implied_tag_dropout, "_PROTECTION", None)
 
     def _activate(entries, protection="off"):
         return implied_tag_dropout.activate(ImpliedDropoutTable(entries), protection)
@@ -177,3 +177,56 @@ def test_preview_rows_filter_sort_and_reject_counting_field_changes():
     assert summary["pairs"] > len(rows)
     with pytest.raises(ValueError):
         preview_rows(counts, ImpliedDropoutParams.from_dict({"min_support": 5, "evidence_unit": "image"}))
+
+
+def _positional(journal_entries):
+    from core.training.implied_tag_dropout import BaseSummary, PositionalTables
+
+    params = ImpliedDropoutParams(evidence_unit="artist")
+    base = [(OTHER_LEOTARD + _tags((f"artist_{i}", "Artist")), 1.0, "ds") for i in range(20)]
+    base += [(_tags(("rare_girl", "Character"), ("1girl", "General"), ("rare_hat", "General"),
+                    (f"artist_{i}", "Artist")), 1.0, "ds") for i in range(3)]
+    base += [(BACKGROUND, 1.0, "ds")] * 200
+    summary = BaseSummary.from_counts(CooccurrenceCounts(params, detail_below=10).count(base))
+    return PositionalTables(summary, lambda start: journal_entries[start:], source_id="supp")
+
+
+RARE_POSTS = [(_tags(("rare_girl", "Character"), ("rare_hat", "General"), ("1girl", "General"),
+                     (f"supp_artist_{i}", "Artist")), 1.0) for i in range(30)]
+
+
+def test_journal_entries_grow_rare_anchor_tables_and_leave_big_anchors():
+    tables = _positional(RARE_POSTS)
+    t0, digest0 = tables.table(0)
+
+    assert digest0 == tables.base.table.digest()
+    assert "rare girl" not in t0.entries
+    t30, _ = tables.table(30)
+    assert t30.entries["rare girl"]["rare hat"] > 0
+    assert t30.entries["other girl"] == t0.entries["other girl"]
+
+
+def test_positional_tables_do_not_depend_on_build_order():
+    walked = _positional(RARE_POSTS)
+    walked.table(25)
+    walked.table(5)
+    fresh = _positional(RARE_POSTS)
+
+    assert walked.table(12)[1] == fresh.table(12)[1]
+    assert walked.table(5)[1] == fresh.table(5)[1]
+
+
+def test_attach_position_moves_items_to_the_journal_table(active, monkeypatch):
+    from core.training import implied_tag_dropout
+
+    implied_tag_dropout.activate(_positional(RARE_POSTS), "off")
+    config = attach({})
+    items = [{"_caption_processing_config": config}, {"_caption_processing_config": config}]
+
+    changed = implied_tag_dropout.attach_position(items, 30)
+    entry = items[0]["_caption_processing_config"]["implied_tag_dropout"]
+    assert changed == items and items[0]["_caption_processing_config"] is items[1]["_caption_processing_config"]
+    assert entry["position"] == 30 and entry["digest"] == implied_tag_dropout._TABLES.table(30)[1]
+    assert implied_tag_dropout.AppliedDropout(entry).table.entries["rare girl"]
+    with pytest.raises(RuntimeError):
+        implied_tag_dropout.AppliedDropout({**entry, "digest": "stale"})

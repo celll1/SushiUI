@@ -5842,6 +5842,23 @@ class BaseTrainer(ABC):
                 resolutions._sources = None
         return self._stream_round(plan, config, epoch, batch_size, cursor)
 
+    def _attach_implied_position(self, pairs, position, epoch, *, eager):
+        """Planned items of an epoch use the implied-tag dropout table at its journal position.
+
+        Captions resolved per exposure read the config; ``eager`` captions are redone here.
+        """
+        from core.training.implied_tag_dropout import attach_position
+        changed = attach_position([item for item, _ in pairs], position)
+        if not (eager and changed):
+            return
+        from core.training.train_runner import _process_cached_items
+        by_config = {}
+        for item in changed:
+            by_config.setdefault(id(item["_caption_processing_config"]), []).append(item)
+        for items in by_config.values():
+            for item, new in zip(items, _process_cached_items(items, epoch, items[0]["_caption_processing_config"])):
+                item["caption"] = new["caption"]
+
     def _stream_round(self, plan, config, epoch, batch_size, cursor):
         from core.training import concept_append, concept_supplement
         # For display only: retirement itself waits for a checkpoint, which eviction relies on.
@@ -17680,6 +17697,11 @@ class BaseTrainer(ABC):
                     if (_copy.get("bucket_width"), _copy.get("bucket_height")) in self._unfittable_buckets:
                         continue
                     _prepared.append((_copy, _dataset))
+                # Same implied-dropout position as the epoch plan, so the shared plan cache keys match.
+                from core.training.implied_tag_dropout import attach_position
+                _limit = getattr(self, "_concept_preview_limit", None)
+                attach_position([_copy for _copy, _ in _prepared],
+                                (_limit if _limit is not None else getattr(self, "_concept_supplement_entries", None)) or 0)
                 return _prepared
 
             @timed_startup("concept_count_preview")
@@ -19237,10 +19259,13 @@ class BaseTrainer(ABC):
                         from core.training.concept_plan_cache import cached_epoch_plan
                         from core.training.concept_append import split as _split_concept_items
                         _stream_saved = getattr(self, "_concept_append_admitted", {}).get(epoch)
+                        _pool_entries = (_stream_saved["pool_entries"] if _stream_saved
+                                         else getattr(self, "_concept_supplement_entries", None))
                         _concept_items, _concept_late = _split_concept_items(
-                            _concept_items,
-                            _stream_saved["pool_entries"] if _stream_saved else getattr(self, "_concept_supplement_entries", None),
+                            _concept_items, _pool_entries,
                             _stream_saved["start"] if _stream_saved else getattr(self, "_concept_stream_start", 0))
+                        self._attach_implied_position(_concept_items, _pool_entries or 0, epoch,
+                                                      eager=not concept_config.occurrences)
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,
@@ -19347,10 +19372,13 @@ class BaseTrainer(ABC):
                         from core.training.concept_plan_cache import cached_epoch_plan
                         from core.training.concept_append import split as _split_concept_items
                         _stream_saved = getattr(self, "_concept_append_admitted", {}).get(epoch)
+                        _pool_entries = (_stream_saved["pool_entries"] if _stream_saved
+                                         else getattr(self, "_concept_supplement_entries", None))
                         _concept_items, _concept_late = _split_concept_items(
-                            _concept_items,
-                            _stream_saved["pool_entries"] if _stream_saved else getattr(self, "_concept_supplement_entries", None),
+                            _concept_items, _pool_entries,
                             _stream_saved["start"] if _stream_saved else getattr(self, "_concept_stream_start", 0))
+                        self._attach_implied_position(_concept_items, _pool_entries or 0, epoch,
+                                                      eager=not concept_config.occurrences)
                         with concept_plan_progress(progress_callback, f"Building epoch {epoch + 1} batch order"):
                             concept_plan = cached_epoch_plan(
                                 self, _concept_items, batch_size, concept_config, epoch, self._concept_order_seed,

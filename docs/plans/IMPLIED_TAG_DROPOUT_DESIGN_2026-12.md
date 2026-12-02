@@ -102,7 +102,7 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 | P4 | プレビュー API と UI（完了）: `POST /training/implied-tag-dropout/preview`。学習開始時と同じスナップショット（`core/datasets/training_snapshot.py`）と concept 重みで数え、検索・並び替え・ページング付きの表を返す。計数は直近のキーで保持し、閾値等の変更では再計数しない |
 | P5（任意） | 小規模データ向けに Danbooru 全体の共起を事前分布として使う（既存クライアント再利用） |
 | P6 | 作家単位の根拠（完了）: `evidence_unit: artist`（既定）。P(B|A) をアンカーの作家グループごとの出現率の平均とし、Wilson 下限の n を作家グループ数にする |
-| P7 | concept supplement への適応（設計確定、未実装）: 表を journal の位置 k で定義し、計画済みアイテムは T(pool_entries)、差し込みエントリは T(round.upto) |
+| P7 | concept supplement への適応（完了）: 表を journal の位置 k で定義し、計画済みアイテムは T(pool_entries)、差し込みエントリはラウンド開始時の T(available) |
 
 検証は単体テスト（確率式、処理順、決定性、保護）とプレビュー表の実データ目視に限る。収束確認の学習はしない。
 
@@ -235,3 +235,38 @@ T(k) = 本体データセット + journal の先頭 k 件から作る表。journ
   計画済みアイテムは差が小さい（0.98 → 1.05）→ エポック単位で足りる
 - 近似: 本体 300 枚以上の 139 アンカーを据え置いた場合、確率が変わるのは 312 ペア（平均 |Δp| 0.012、最大 0.146）、
   エントリの落ちるタグ数の誤差は平均 0.007。正確な再計数は 1 回約 20 秒で、ラウンドごとには行えない
+
+### 実装メモ（P7）
+
+- 差し込みエントリの位置は、シミュレーションで仮定した `upto` ではなく、ラウンド記録の `available`（そのラウンドが
+  読み込み済みの journal 件数）にした。`upto` は取り込むエントリが決まってから確定するが、露出のコピーはその前に
+  作られる。`available` は記録済みで、再生時にも同じ値になる。取り込むエントリ（seq < upto ≤ available）は
+  自身を含む prefix の表を使う
+- `implied_tag_dropout.BaseSummary`: 本体の表・タグ全体の件数・本体の画像が target_count 未満のアンカーの
+  画像ごとの (作家グループ, 重み, タグ) を保持し、`output_dir/implied_tag_dropout.pkl` にキャッシュ
+- `PositionalTables.table(k)`: 本体の表をコピーし、journal の先頭 k 件に現れる低頻度アンカーだけを
+  (アンカー, 取り込み件数) 単位で再計算した結果に置き換える。再計算は本体のそのアンカーの画像・本体の総数・
+  そのアンカーの journal エントリだけから決まるので、T(k) は構築順に依存しない。lift / share の n_B と総数は
+  「本体 + そのアンカーの journal エントリ分」
+- キャプション設定は `{position, digest, anchor_protection}`。表は位置から作り直し、digest の一致を確認する
+- 計画済みアイテムの位置付けは `BaseTrainer._attach_implied_position`（即時キャプションなら作り直す）。
+  件数プレビューのコピーにも同じ位置を付け、計画キャッシュのキーを揃える
+- 本体の統計から supplement データセットを除いた（以前は含めていて、キャッシュのキーと食い違っていた）
+
+run185 での確認: 本体要約の構築 55 秒、pickle 80.8 MiB（再読み込み 0.4 秒）、詳細を持つアンカー 31,755（画像 353,948）。
+journal の位置 400 件ごとの表構築は中央値 0.28 秒・最大 0.97 秒。順に作った表と新規に作った表の digest が一致。
+T(全件) と正確な再計数の差は journal エントリで平均 0.008 タグ、本体サンプルで平均 0.006 タグ。
+
+### 比較レビュー（P7）
+
+| 機能 | 旧実装 | 新実装 | 状態 |
+|---|---|---|---|
+| supplement 無効時の表 | 単一の表 | 位置 0 のみ（本体の表と同一） | ✅ 同等 |
+| キャプション設定 | `{digest, anchor_protection}` | `{position, digest, anchor_protection}` | ⚠️ 形式変更（有効化済みのランは無い） |
+| 表キャッシュ | `implied_tag_dropout.json`（表のみ） | `implied_tag_dropout.pkl`（本体要約） | ✅ キーが変わり再構築 |
+| ラウンドの記録・再生 | 変更なし | 取り込み時に位置を付けるのみ（digest の rows は item id のみ） | ✅ |
+| 本体統計への supplement 混入 | 含んでいた | 除外（journal で扱う） | ✅ 修正 |
+| 逐次加算 `add()` | P6 で削除済み | `PositionalTables` が担う | ✅ |
+
+既存テストの失敗: `concept_plan_cache_test`（他テストと同時実行時）と `concept_priority_integration_test`（5 件）が
+「CUDA 初期化済み」で失敗するが、HEAD の worktree でも同じ失敗であり、今回の変更とは無関係。

@@ -540,12 +540,19 @@ def _segment_multiplicities(members, config, epoch, seed):
     return multiplicities
 
 
+def mean_multiplicity(config) -> float:
+    """Mean exposures per epoch of a concept member."""
+    if config is None or not config.multiplied:
+        return 1.0
+    return (config.batch_multiplier if config.batch_multiplier_mode == "fixed"
+            else (config.batch_multiplier_min + config.batch_multiplier_max) / 2)
+
+
 def expected_multiplicities(items, config):
     """Mean exposures per epoch of each concept member, keyed by ``id(item)``; others expose once."""
     if not config.multiplied:
         return {}
-    mean = (config.batch_multiplier if config.batch_multiplier_mode == "fixed"
-            else (config.batch_multiplier_min + config.batch_multiplier_max) / 2)
+    mean = mean_multiplicity(config)
     groups = _classification(items, config, 0, fingerprint=False)[0]
     return {id(pair[0]): mean for members in groups.values() for pair in members}
 

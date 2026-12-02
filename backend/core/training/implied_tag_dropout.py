@@ -8,19 +8,21 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import pickle
 import threading
-from collections import Counter
-from dataclasses import asdict, dataclass, fields
+from bisect import bisect_left
+from collections import ChainMap, Counter, OrderedDict
+from dataclasses import asdict, dataclass, field, fields
 from functools import lru_cache
 from pathlib import Path
-from typing import Iterable, Mapping, Sequence
+from typing import Callable, Iterable, Mapping, Sequence
 
 from api.param_defaults import TRAINING_DEFAULTS
 from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching, special_tag_group
 
 ANCHOR_RANK = {"Character": 3, "Copyright": 2, "General": 1}
 EVIDENCE_UNITS = ("artist", "image")
-TABLE_VERSION = 3
+TABLE_VERSION = 4
 _D = TRAINING_DEFAULTS["implied_tag_dropout"]
 
 
@@ -99,10 +101,14 @@ class CooccurrenceCounts:
     second pass counts their pairs when they are enabled. The artist unit adds a last pass
     that counts each anchor's co-tags with weight 1 / (images of the anchor in that artist
     group), so a co-tag's sum over the group count is the mean over the anchor's groups.
+    That pass also keeps ``(group, weight, keys)`` of every image of an anchor with fewer
+    than ``detail_below`` images, for recomputing it with concept supplement entries.
     """
 
-    def __init__(self, params: ImpliedDropoutParams):
+    def __init__(self, params: ImpliedDropoutParams, detail_below: int = 0):
         self.params = params
+        self.detail_below = detail_below
+        self.detail: dict[str, list] = {}
         self.total = 0.0
         self.tag_counts: Counter = Counter()
         self.image_counts: Counter = Counter()
@@ -174,14 +180,18 @@ class CooccurrenceCounts:
                 tag_data, weight, source = _unpack(sample)
                 keys = self._sample_keys(tag_data)
                 self._add_pairs(keys, weight, self._anchors(keys, True), self._group(keys, source))
-        if self.params.evidence_unit == "artist":
+        artist = self.params.evidence_unit == "artist"
+        if artist or self.detail_below > 0:
             for sample in samples:
-                tag_data, _, source = _unpack(sample)
+                tag_data, weight, source = _unpack(sample)
                 keys = self._sample_keys(tag_data)
                 group = self._group(keys, source)
                 for anchor in self._anchors(keys, False) + self._anchors(keys, True):
-                    _accumulate(self.group_pairs.setdefault(anchor, Counter()),
-                                (key for key in keys if key != anchor), 1.0 / self.anchor_groups[anchor][group])
+                    if artist:
+                        _accumulate(self.group_pairs.setdefault(anchor, Counter()),
+                                    (key for key in keys if key != anchor), 1.0 / self.anchor_groups[anchor][group])
+                    if self.image_counts[anchor] < self.detail_below:
+                        self.detail.setdefault(anchor, []).append((group, weight, tuple(keys)))
         return self
 
 
@@ -223,44 +233,52 @@ def _pair_probability(params: ImpliedDropoutParams, n_a: float, n_ab: float, n_b
     return min(params.max_probability, max(p_absorb, p_share))
 
 
+def _anchor_pairs(params: ImpliedDropoutParams, excluded: set, anchor: str, *, category: str, n_a: float,
+                  images: int, groups: int, pair_counts: Mapping[str, float], group_pairs: Mapping[str, float],
+                  tag_count: Callable[[str], float], total: float, categories: Mapping[str, str]) -> list[ImpliedPair]:
+    anchor_rank = ANCHOR_RANK.get(category, 0)
+    if images < params.min_support or anchor in excluded or anchor_rank == 0:
+        return []
+    artist_unit = params.evidence_unit == "artist"
+    pairs = []
+    for target, n_ab in pair_counts.items():
+        target_category = categories.get(target, "Unknown")
+        if (target_category not in params.target_categories or target in excluded
+                or target in PERSON_COUNT_TAGS):
+            continue
+        n_b = tag_count(target)
+        target_rank = ANCHOR_RANK.get(target_category, 0)
+        if target_rank > anchor_rank or (target_rank == anchor_rank and n_b <= n_a):
+            continue
+        conditional = n_ab / n_a
+        lift = conditional / (n_b / total)
+        if lift < params.min_lift:
+            continue
+        artist_conditional = group_pairs.get(target, 0.0) / groups if groups else 0.0
+        lower = (_wilson_lower(artist_conditional, groups, params.confidence_z) if artist_unit
+                 else _wilson_lower(conditional, images, params.confidence_z))
+        probability = _pair_probability(params, n_a, n_ab, n_b, lower)
+        if probability > 0:
+            pairs.append(ImpliedPair(anchor, target, images, groups, n_a, n_ab, n_b, conditional,
+                                     artist_conditional, lower, lift, n_ab / n_b, probability))
+    return pairs
+
+
 def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None = None) -> list[ImpliedPair]:
     """Pairs under ``params`` (default: the counting params); fields in COUNT_FIELDS must match the counts."""
     params = params or counts.params
     if any(getattr(params, name) != getattr(counts.params, name) for name in COUNT_FIELDS):
         raise ValueError("build_pairs params differ from the counting params in a counted field")
     excluded = {_key(tag) for tag in params.exclude_tags}
+    artist_unit = params.evidence_unit == "artist"
     pairs: list[ImpliedPair] = []
     for anchor, co_counts in counts.pair_counts.items():
-        n_a = counts.tag_counts[anchor]
-        images = counts.image_counts[anchor]
-        if images < params.min_support or anchor in excluded:
-            continue
-        anchor_rank = ANCHOR_RANK.get(counts.categories.get(anchor, "Unknown"), 0)
-        if anchor_rank == 0:
-            continue
-        artist_unit = params.evidence_unit == "artist"
-        groups = len(counts.anchor_groups.get(anchor, ())) if artist_unit else 0
-        group_pairs = counts.group_pairs.get(anchor, {}) if artist_unit else {}
-        for target, n_ab in co_counts.items():
-            category = counts.categories.get(target, "Unknown")
-            if (category not in params.target_categories or target in excluded
-                    or target in PERSON_COUNT_TAGS):
-                continue
-            n_b = counts.tag_counts[target]
-            target_rank = ANCHOR_RANK.get(category, 0)
-            if target_rank > anchor_rank or (target_rank == anchor_rank and n_b <= n_a):
-                continue
-            conditional = n_ab / n_a
-            lift = conditional / (n_b / counts.total)
-            if lift < params.min_lift:
-                continue
-            artist_conditional = group_pairs.get(target, 0.0) / groups if groups else 0.0
-            lower = (_wilson_lower(artist_conditional, groups, params.confidence_z) if artist_unit
-                     else _wilson_lower(conditional, images, params.confidence_z))
-            probability = _pair_probability(params, n_a, n_ab, n_b, lower)
-            if probability > 0:
-                pairs.append(ImpliedPair(anchor, target, images, groups, n_a, n_ab, n_b, conditional,
-                                         artist_conditional, lower, lift, n_ab / n_b, probability))
+        pairs += _anchor_pairs(
+            params, excluded, anchor, category=counts.categories.get(anchor, "Unknown"),
+            n_a=counts.tag_counts[anchor], images=counts.image_counts[anchor],
+            groups=len(counts.anchor_groups.get(anchor, ())) if artist_unit else 0, pair_counts=co_counts,
+            group_pairs=counts.group_pairs.get(anchor, {}) if artist_unit else {},
+            tag_count=counts.tag_counts.__getitem__, total=counts.total, categories=counts.categories)
     pairs.sort(key=lambda pair: (pair.anchor, -pair.probability, pair.target))
     return pairs
 
@@ -306,7 +324,138 @@ def params_digest(params: ImpliedDropoutParams) -> str:
     return hashlib.sha256(encoded).hexdigest()[:16]
 
 
-CACHE_NAME = "implied_tag_dropout.json"
+CACHE_NAME = "implied_tag_dropout.pkl"
+
+
+@dataclass
+class BaseSummary:
+    """What the run keeps of the dataset counts: the base table, the totals, and the images of
+    the anchors below ``detail_below`` base images."""
+
+    params: ImpliedDropoutParams
+    table: ImpliedDropoutTable
+    summary: dict
+    total: float = 0.0
+    tag_counts: Counter = field(default_factory=Counter)
+    image_counts: Counter = field(default_factory=Counter)
+    categories: dict = field(default_factory=dict)
+    general_anchors: frozenset = frozenset()
+    detail_below: int = 0
+    detail: dict = field(default_factory=dict)
+
+    @classmethod
+    def from_counts(cls, counts: CooccurrenceCounts) -> "BaseSummary":
+        pairs = build_pairs(counts)
+        table = ImpliedDropoutTable.from_pairs(pairs)
+        summary = {"samples": counts.total, "anchors": len(table.entries), "pairs": len(pairs),
+                   "general_anchors": len(counts.general_anchors)}
+        return cls(counts.params, table, summary, counts.total, counts.tag_counts, counts.image_counts,
+                   counts.categories, counts.general_anchors, counts.detail_below, counts.detail)
+
+
+class PositionalTables:
+    """T(k): the base table with each anchor below ``detail_below`` base images that the first k
+    concept supplement journal entries carry recomputed from its base images plus those entries.
+
+    A recomputed anchor depends only on its own images, the base totals and its own journal
+    entries, so T(k) is the same whichever positions were built before (a resumed run rebuilds
+    the same tables). Anchors at or above ``detail_below`` keep their base statistics.
+    ``journal(start)`` returns ``(tag_data, weight)`` of the journal entries from ``start`` on.
+    """
+
+    KEEP = 16
+
+    def __init__(self, base: BaseSummary, journal: Callable[[int], list] | None = None, source_id: str = ""):
+        self.base = base
+        self._journal = journal
+        self._source_id = source_id
+        self._entries: list[tuple] = []
+        self._seqs: dict[str, list[int]] = {}
+        self._categories: dict[str, str] = {}
+        self._results: dict[tuple[str, int], dict] = {}
+        self._tables: OrderedDict = OrderedDict()
+        self._excluded = {_key(tag) for tag in base.params.exclude_tags}
+        self._lock = threading.Lock()
+
+    @classmethod
+    def static(cls, table: ImpliedDropoutTable) -> "PositionalTables":
+        return cls(BaseSummary(ImpliedDropoutParams(), table, {}))
+
+    def _load(self, position: int) -> None:
+        if position <= len(self._entries):
+            return
+        new = self._journal(len(self._entries)) if self._journal else []
+        if len(self._entries) + len(new) < position:
+            raise RuntimeError(f"Concept supplement journal has {len(self._entries) + len(new)} entries; "
+                               f"implied dropout position {position} needs more")
+        base, params = self.base, self.base.params
+        for tag_data, weight in new:
+            seq = len(self._entries)
+            keys: dict[str, str] = {}
+            for entry in tag_data:
+                key = _key(entry.get("tag", ""))
+                if key and key not in keys:
+                    keys[key] = base.categories.get(key) or self._categories.setdefault(
+                        key, special_tag_group(key) or entry.get("category") or "Unknown")
+            self._entries.append((CooccurrenceCounts._group(keys, self._source_id), weight, tuple(keys)))
+            for key, category in keys.items():
+                rank = params.anchor_rank(category)
+                if (base.image_counts[key] < base.detail_below
+                        and (rank > 1 or (rank == 1 and key in base.general_anchors))):
+                    self._seqs.setdefault(key, []).append(seq)
+
+    def _result(self, anchor: str, count: int) -> dict:
+        cached = self._results.get((anchor, count))
+        if cached is not None:
+            return cached
+        base, params = self.base, self.base.params
+        journal = [self._entries[seq] for seq in self._seqs[anchor][:count]]
+        samples = base.detail.get(anchor, []) + journal
+        n_a, pair_counts, groups = 0.0, Counter(), Counter()
+        for group, weight, keys in samples:
+            n_a += weight
+            _accumulate(pair_counts, (key for key in keys if key != anchor), weight)
+            groups[group] += 1
+        journal_pairs, journal_weight = Counter(), 0.0
+        for _, weight, keys in journal:
+            journal_weight += weight
+            _accumulate(journal_pairs, (key for key in keys if key != anchor), weight)
+        artist = params.evidence_unit == "artist"
+        group_pairs = Counter()
+        if artist:
+            for group, _, keys in samples:
+                _accumulate(group_pairs, (key for key in keys if key != anchor), 1.0 / groups[group])
+        categories = ChainMap(base.categories, self._categories)
+        pairs = _anchor_pairs(
+            params, self._excluded, anchor, category=categories.get(anchor, "Unknown"), n_a=n_a,
+            images=len(samples), groups=len(groups) if artist else 0, pair_counts=pair_counts,
+            group_pairs=group_pairs, tag_count=lambda tag: base.tag_counts[tag] + journal_pairs[tag],
+            total=base.total + journal_weight, categories=categories)
+        result = {pair.target: pair.probability for pair in pairs}
+        self._results[(anchor, count)] = result
+        return result
+
+    def table(self, position: int) -> tuple[ImpliedDropoutTable, str]:
+        """``(table, digest)`` of T(position)."""
+        with self._lock:
+            if position in self._tables:
+                self._tables.move_to_end(position)
+                return self._tables[position]
+            self._load(position)
+            entries = dict(self.base.table.entries)
+            for anchor, seqs in self._seqs.items():
+                count = bisect_left(seqs, position)
+                if count:
+                    result = self._result(anchor, count)
+                    if result:
+                        entries[anchor] = result
+                    else:
+                        entries.pop(anchor, None)
+            table = ImpliedDropoutTable(entries)
+            self._tables[position] = (table, table.digest())
+            while len(self._tables) > self.KEEP:
+                self._tables.popitem(last=False)
+            return self._tables[position]
 
 
 class TrainingSamples:
@@ -343,57 +492,86 @@ def run_settings(train_config: Mapping | None) -> tuple[ImpliedDropoutParams, st
     return ImpliedDropoutParams.from_dict(config), protection
 
 
-def load_or_build(output_dir, params: ImpliedDropoutParams, input_fingerprint: str,
-                  samples: Iterable[tuple[Sequence[Mapping], float]]) -> tuple[ImpliedDropoutTable, dict, bool]:
-    """Reuse the run's table while params and training inputs are unchanged, so restarts keep captions."""
+def load_or_build(output_dir, params: ImpliedDropoutParams, input_fingerprint: str, samples: Iterable,
+                  *, detail_below: int = 0) -> tuple[BaseSummary, bool]:
+    """Reuse the run's base summary while params and dataset inputs are unchanged, so restarts keep captions."""
     path = Path(output_dir) / CACHE_NAME
-    key = {"version": TABLE_VERSION, "params": params_digest(params), "input": input_fingerprint}
+    key = {"version": TABLE_VERSION, "params": params_digest(params), "input": input_fingerprint,
+           "detail_below": detail_below}
     try:
-        cached = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        with open(path, "rb") as handle:
+            cached = pickle.load(handle)
+    except (OSError, EOFError, AttributeError, ValueError, pickle.UnpicklingError):
         cached = None
     if isinstance(cached, dict) and cached.get("key") == key:
-        return ImpliedDropoutTable.from_json(cached["table"]), cached["summary"], True
-    counts = CooccurrenceCounts(params).count(samples)
-    pairs = build_pairs(counts)
-    table = ImpliedDropoutTable.from_pairs(pairs)
-    summary = {"samples": counts.total, "anchors": len(table.entries), "pairs": len(pairs),
-               "general_anchors": len(counts.general_anchors)}
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps({"key": key, "summary": summary, "table": table.to_json()},
-                              ensure_ascii=False), encoding="utf-8")
+        return cached["base"], True
+    base = BaseSummary.from_counts(CooccurrenceCounts(params, detail_below).count(samples))
+    tmp = path.with_suffix(".pkl.tmp")
+    with open(tmp, "wb") as handle:
+        pickle.dump({"key": key, "base": base}, handle, protocol=pickle.HIGHEST_PROTOCOL)
     os.replace(tmp, path)
-    return table, summary, False
+    return base, False
 
 
 ANCHOR_PROTECTION_MODES = ("off", "protect", "cascade")
-_REGISTRY: dict[str, ImpliedDropoutTable] = {}
-_ACTIVE: dict | None = None
+_TABLES: PositionalTables | None = None
+_PROTECTION: str | None = None
 
 
-def activate(table: ImpliedDropoutTable, anchor_protection: str = "off") -> dict:
-    """Register ``table`` for this process; caption configs attached afterwards carry its digest."""
-    global _ACTIVE
+def activate(tables: PositionalTables | ImpliedDropoutTable, anchor_protection: str = "off") -> dict:
+    """Use ``tables`` in this process; returns the caption config entry of position 0."""
+    global _TABLES, _PROTECTION
     if anchor_protection not in ANCHOR_PROTECTION_MODES:
         raise ValueError(f"Invalid implied dropout anchor_protection: {anchor_protection}")
-    digest = table.digest()
-    _REGISTRY[digest] = table
-    _ACTIVE = {"digest": digest, "anchor_protection": anchor_protection}
-    return dict(_ACTIVE)
+    _TABLES = tables if isinstance(tables, PositionalTables) else PositionalTables.static(tables)
+    _PROTECTION = anchor_protection
+    return entry_at(0)
+
+
+def entry_at(position: int) -> dict:
+    """Caption config entry for the table at concept supplement journal ``position``."""
+    return {"position": position, "digest": _TABLES.table(position)[1], "anchor_protection": _PROTECTION}
 
 
 def attach(caption_config: Mapping | None) -> dict:
+    """Copy of ``caption_config`` using the table at position 0 unless it already names one."""
     config = dict(caption_config or {})
-    if _ACTIVE is not None and not config.get("implied_tag_dropout_opt_out"):
-        config["implied_tag_dropout"] = dict(_ACTIVE)
+    if (_TABLES is not None and not config.get("implied_tag_dropout_opt_out")
+            and "implied_tag_dropout" not in config):
+        config["implied_tag_dropout"] = entry_at(0)
     return config
+
+
+def attach_position(items: Iterable[dict], position: int) -> list[dict]:
+    """Point the items' caption configs at the table for ``position``; returns the items changed.
+
+    Items sharing one config dict share the new one.
+    """
+    if _TABLES is None:
+        return []
+    changed, replaced = [], {}
+    for item in items:
+        config = item.get("_caption_processing_config")
+        entry = (config or {}).get("implied_tag_dropout")
+        if not entry or entry.get("position") == position:
+            continue
+        new = replaced.get(id(config))
+        if new is None:
+            new = replaced[id(config)] = {**config, "implied_tag_dropout": {
+                **entry, "position": position, "digest": _TABLES.table(position)[1]}}
+        item["_caption_processing_config"] = new
+        changed.append(item)
+    return changed
 
 
 class AppliedDropout:
     def __init__(self, entry: Mapping):
-        table = _REGISTRY.get(entry.get("digest"))
-        if table is None:
-            raise RuntimeError(f"Implied dropout table {entry.get('digest')} is not registered in this process")
+        if _TABLES is None or "position" not in entry:
+            raise RuntimeError("No implied dropout table is active in this process")
+        table, digest = _TABLES.table(entry["position"])
+        if digest != entry.get("digest"):
+            raise RuntimeError(f"Implied dropout table at journal position {entry['position']} is {digest}, "
+                               f"the caption config names {entry.get('digest')}")
         self.table = table
         self.protection = entry.get("anchor_protection", "off")
 

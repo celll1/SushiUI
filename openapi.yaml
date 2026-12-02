@@ -38131,6 +38131,9 @@ components:
         B must rank below A (Character > Copyright > General); within a rank B must be in more samples.
         Rating, Quality and person-count tags are never dropped. The table is cached in the run
         directory and reused while the settings and the non-supplement dataset tags are unchanged.
+        With concept_supplement, anchors with fewer dataset images than its target_count also count
+        the supplement journal entries: planned items use the journal prefix at the epoch start,
+        streamed entries the prefix their streaming round saw, so a resumed run rebuilds the same tables.
         A dataset with caption_processing.implied_tag_dropout_opt_out keeps its captions unchanged
         but still counts toward the statistics.
       properties:

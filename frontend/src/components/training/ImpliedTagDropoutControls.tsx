@@ -165,7 +165,9 @@ export function ImpliedTagDropoutSettings({ settings, defaults, onChange, datase
         (or images), so anchors with few artists get less dropout and tags from one artist&apos;s habits are kept.
         Images without an artist tag count as one artist per dataset. Anchors rank Character &gt; Copyright &gt; General; only lower-ranked tags are dropped.
         Rating, Quality and person-count tags are kept. The table is saved in the run directory and reused until
-        these settings or dataset tags change. Datasets can opt out in their caption processing settings.
+        these settings or dataset tags change. With the concept supplement, anchors below its target count also
+        count the collected Danbooru posts: dataset items use the posts collected at the epoch start, streamed
+        posts the ones collected when they were inserted. Datasets can opt out in their caption processing settings.
       </p>
       {cfg.enabled && (
         <>

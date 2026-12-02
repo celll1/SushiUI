@@ -90,7 +90,7 @@ def test_video_and_audio_latents_survive(tmp_path):
     They share ``latents/`` with the image records, so a sweep that only knows
     the image key scheme deletes every one of them on every drift check. The
     second video item stamps a ``video_path`` that differs from its
-    ``image_path``, which is what ``_apply_video_metadata`` prefers.
+    ``image_path``, which is what ``apply_media_metadata`` prefers.
     """
     video = str(tmp_path / "ds" / "clip.webm")
     probed = str(tmp_path / "ds" / "clip_transcoded.webm")

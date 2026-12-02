@@ -107,6 +107,7 @@ from core.training.caption_processor import (
     process_caption,
 )
 from core.training.base_trainer import DEFAULT_MAX_OPTIMIZER_SAVES_TO_KEEP
+from core.datasets.training_snapshot import read_training_snapshot
 from api.param_defaults import TRAINING_DEFAULTS, TRAINING_SAMPLE_DEFAULTS_BY_ARCH
 
 # Second half of the FP8 hard-off above. The env write only works while nothing
@@ -2405,173 +2406,24 @@ def _save_dataset_cache(cache_path: Path, cache_data: dict):
             pass
 
 
-def _apply_video_metadata(item_dict: dict, item_type, exif_data, image_path: str) -> None:
-    """Propagate LTX-2.3 video / ACE-Step audio metadata onto an item dict (in place).
-
-    For item_type=="video" (LTX-2.3 VIDEO datasets), spreads the probed metadata
-    stored in DatasetItem.exif_data ({video_path, fps, num_frames, duration,
-    width, height, codec} per P4a) so the trainer's video-clip encode guards
-    (item_type=="video") and VideoBucketManager see it.
-
-    For item_type=="audio" (ACE-Step datasets, Phase 8a), spreads the probed
-    metadata stored in DatasetItem.exif_data ({audio_path, sample_rate,
-    duration, channels} per ``dataset_scanner.probe_audio_metadata``) so the
-    trainer's audio-clip encode guard (item_type=="audio") and the
-    acestep_audio_batches grouping (keyed by duration) see it.
-
-    Image items get item_type="single" and are otherwise untouched.
-    """
-    if item_type == "video":
-        item_dict["item_type"] = "video"
-        meta = exif_data if isinstance(exif_data, dict) else {}
-        item_dict["video_path"] = meta.get("video_path") or image_path
-        if meta.get("fps") is not None:
-            item_dict["fps"] = meta.get("fps")
-        if meta.get("num_frames") is not None:
-            item_dict["num_frames"] = meta.get("num_frames")
-        if meta.get("duration") is not None:
-            item_dict["duration"] = meta.get("duration")
-        # Prefer probed spatial dims when the DB row lacks them.
-        if not item_dict.get("width") and meta.get("width"):
-            item_dict["width"] = meta.get("width")
-        if not item_dict.get("height") and meta.get("height"):
-            item_dict["height"] = meta.get("height")
-    elif item_type == "audio":
-        item_dict["item_type"] = "audio"
-        meta = exif_data if isinstance(exif_data, dict) else {}
-        item_dict["audio_path"] = meta.get("audio_path") or image_path
-        if meta.get("sample_rate") is not None:
-            item_dict["sample_rate"] = meta.get("sample_rate")
-        if meta.get("duration") is not None:
-            item_dict["duration"] = meta.get("duration")
-        if meta.get("channels") is not None:
-            item_dict["channels"] = meta.get("channels")
-    else:
-        item_dict["item_type"] = item_type or "single"
-
-
 @timed_startup("dataset_query")
 def get_dataset_items_fast(db: Session, dataset_id: int, caption_types: list = None,
                            auxiliary_caption_types: list = None,
                            run_id: int = None, output_dir=None,
                            skip_captions: bool = False) -> list:
     """Build the raw training snapshot from projected, streamed database rows."""
-    from core.datasets.caption_selection import select_training_caption
+    def on_progress(processed: int, total) -> None:
+        if total is None:
+            # Surface the streaming phase so large first-epoch reads do not look stalled.
+            _update_phase_progress(run_id, "initializing", 0.0, f"Reading dataset {dataset_id} from DB...")
+        elif run_id is not None:
+            _pct = (processed / total * 100.0) if total else 0.0
+            _update_phase_progress(run_id, "initializing", _pct,
+                                   f"Reading dataset {dataset_id}: {processed:,}/{total:,} items")
+        _check_init_stop(output_dir)
 
-    # Surface the streaming phase so large first-epoch reads do not look stalled.
-    _update_phase_progress(run_id, "initializing", 0.0,
-                           f"Reading dataset {dataset_id} from DB...")
-
-    _check_init_stop(output_dir)
-
-    item_columns = (
-        DatasetItem.id.label("item_id"),
-        DatasetItem.image_path,
-        DatasetItem.width,
-        DatasetItem.height,
-        DatasetItem.related_images,
-        DatasetItem.item_type,
-        DatasetItem.exif_data,
-    )
-    query = db.query(*item_columns).filter(DatasetItem.dataset_id == dataset_id)
-    if skip_captions:
-        query = query.order_by(DatasetItem.id)
-    else:
-        query = query.add_columns(
-            DatasetCaption.id.label("caption_id"),
-            DatasetCaption.caption_type,
-            DatasetCaption.content,
-            DatasetCaption.tag_data,
-            DatasetCaption.is_tags_format,
-            DatasetCaption.field_category,
-            DatasetCaption.source_field,
-        ).outerjoin(DatasetCaption, DatasetCaption.item_id == DatasetItem.id).order_by(
-            DatasetItem.id, DatasetCaption.id
-        )
-
-    # yield_per prevents SQLAlchemy from retaining both every ORM entity and
-    # the equivalent snapshot dictionaries while the cache is constructed.
-    rows = query.yield_per(512)
-    item_count = db.query(DatasetItem.id).filter(
-        DatasetItem.dataset_id == dataset_id
-    ).count()
-    dataset_items: list[dict] = []
-    skipped_missing = 0
-    _last_emit = 0.0
-
-    def emit_progress(processed: int) -> None:
-        nonlocal _last_emit
-        if run_id is not None:
-            _now = time.time()
-            if _now - _last_emit >= 0.5:
-                _last_emit = _now
-                _pct = (processed / item_count * 100.0) if item_count else 0.0
-                _update_phase_progress(
-                    run_id, "initializing", _pct,
-                    f"Reading dataset {dataset_id}: {processed:,}/{item_count:,} items",
-                )
-                _check_init_stop(output_dir)
-
-    def append_item(item_row, captions: list) -> None:
-        nonlocal skipped_missing
-        if not os.path.exists(item_row.image_path):
-            skipped_missing += 1
-            return
-
-        primary_caption = None
-        if not skip_captions:
-            primary_caption = select_training_caption(captions, caption_types)
-
-        item_dict = {
-            "image_path": item_row.image_path,
-            "raw_caption": primary_caption.content if primary_caption else "",
-            "tag_data": primary_caption.tag_data if primary_caption else None,
-            "is_tags_format": primary_caption.is_tags_format if primary_caption else True,
-            "width": item_row.width,
-            "height": item_row.height,
-            "related_images": item_row.related_images,
-        }
-        if auxiliary_caption_types:
-            wanted = set(auxiliary_caption_types)
-            item_dict["_captions_by_type"] = {
-                caption.caption_type: {
-                    "content": caption.content,
-                    "tag_data": caption.tag_data,
-                    "is_tags_format": caption.is_tags_format,
-                }
-                for caption in captions
-                if caption.caption_type in wanted
-            }
-        if item_row.item_type == "audio" and not skip_captions:
-            lyrics_caption = next((caption for caption in captions if caption.caption_type == "lyrics"), None)
-            item_dict["lyrics"] = lyrics_caption.content if lyrics_caption else ""
-        _apply_video_metadata(
-            item_dict, item_row.item_type, item_row.exif_data, item_row.image_path
-        )
-        dataset_items.append(item_dict)
-
-    current_row = None
-    current_captions: list = []
-    processed = 0
-    for row in rows:
-        if current_row is not None and row.item_id != current_row.item_id:
-            append_item(current_row, current_captions)
-            processed += 1
-            emit_progress(processed)
-            current_captions = []
-        current_row = row
-        if not skip_captions and row.caption_id is not None:
-            current_captions.append(row)
-    if current_row is not None:
-        append_item(current_row, current_captions)
-        processed += 1
-        emit_progress(processed)
-
-    if skipped_missing > 0:
-        print(f"[get_dataset_items_fast] WARNING: Skipped {skipped_missing} items whose image files no longer exist on disk. "
-              f"Re-scan the dataset to clean up stale records.")
-
-    return dataset_items
+    return read_training_snapshot(db, dataset_id, caption_types, auxiliary_caption_types,
+                                  skip_captions=skip_captions, on_progress=on_progress)
 
 
 @timed_startup("dataset_metadata")
@@ -2872,7 +2724,7 @@ def _process_cached_items(
 def _prepare_implied_tag_dropout(training_datasets, train_config: dict, output_dir, epoch_num: int) -> None:
     """Build (or reuse) the run-wide implied-tag dropout table, activate it and redo the loaded captions."""
     from core.training import implied_tag_dropout
-    from core.training.concept_batch_order import ConceptOrderConfig, expected_multiplicities
+    from core.training.concept_batch_order import ConceptOrderConfig
     from core.training.concept_supplement import DATASET_ID as SUPPLEMENT_ID
 
     settings = implied_tag_dropout.run_settings(train_config)
@@ -2883,28 +2735,19 @@ def _prepare_implied_tag_dropout(training_datasets, train_config: dict, output_d
         print("[ImpliedTagDropout] WARNING: text_encoding_mode=pre_encoded_cache encodes each caption once; "
               "tag dropout does not vary between epochs")
 
-    pairs = [(item, ds) for ds in training_datasets for item in ds.items
-             if not item.get("_concept_refresh_only")]
     concept = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))
-    weights = expected_multiplicities(pairs, concept) if concept else {}
-    tagged = [(item, ds) for item, ds in pairs if item.get("is_tags_format", True) and item.get("tag_data")]
+    samples = implied_tag_dropout.TrainingSamples(
+        [(item, ds) for ds in training_datasets for item in ds.items], concept)
 
     # Supplement entries stream in during training; leaving them out keeps the table stable across restarts.
     fingerprint = hashlib.sha256(json.dumps(concept.fingerprint() if concept else None).encode())
     for row in sorted((str(ds.unique_id), str(item["image_path"]), str(item["tag_data"]))
-                      for item, ds in tagged if str(ds.unique_id) != SUPPLEMENT_ID):
+                      for item, ds in samples.tagged if str(ds.unique_id) != SUPPLEMENT_ID):
         fingerprint.update(json.dumps(row, ensure_ascii=False).encode("utf-8"))
         fingerprint.update(b"\n")
 
-    class _Samples:
-        def __iter__(self):
-            for item, _ in tagged:
-                tag_data = item["tag_data"]
-                yield (json.loads(tag_data) if isinstance(tag_data, str) else tag_data,
-                       weights.get(id(item), 1.0))
-
     table, summary, cached = implied_tag_dropout.load_or_build(
-        output_dir, params, fingerprint.hexdigest(), _Samples())
+        output_dir, params, fingerprint.hexdigest(), samples)
     entry = implied_tag_dropout.activate(table, protection)
     print(f"[ImpliedTagDropout] {'Reused' if cached else 'Built'} table {entry['digest']}: "
           f"{summary['anchors']} anchors, {summary['pairs']} pairs over {summary['samples']:.0f} weighted samples "

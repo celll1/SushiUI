@@ -57,6 +57,10 @@ class ImpliedDropoutParams:
         return ANCHOR_RANK.get(category, 0) if category in self.anchor_categories else 0
 
 
+# Fields that decide what is counted; the rest only filter pairs and can change without a recount.
+COUNT_FIELDS = ("anchor_categories", "general_anchor_max_share", "min_support")
+
+
 @lru_cache(maxsize=None)
 def _key(tag: str) -> str:
     return normalize_tag_for_matching(tag)
@@ -169,8 +173,11 @@ def _pair_probability(params: ImpliedDropoutParams, n_a: float, n_ab: float, n_b
     return min(params.max_probability, max(p_absorb, p_share))
 
 
-def build_pairs(counts: CooccurrenceCounts) -> list[ImpliedPair]:
-    params = counts.params
+def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None = None) -> list[ImpliedPair]:
+    """Pairs under ``params`` (default: the counting params); fields in COUNT_FIELDS must match the counts."""
+    params = params or counts.params
+    if any(getattr(params, name) != getattr(counts.params, name) for name in COUNT_FIELDS):
+        raise ValueError("build_pairs params differ from the counting params in a counted field")
     excluded = {_key(tag) for tag in params.exclude_tags}
     pairs: list[ImpliedPair] = []
     for anchor, co_counts in counts.pair_counts.items():
@@ -243,6 +250,30 @@ def params_digest(params: ImpliedDropoutParams) -> str:
 
 
 CACHE_NAME = "implied_tag_dropout.json"
+
+
+class TrainingSamples:
+    """``(tag_data, weight)`` over training ``(item, dataset)`` pairs, re-iterable for two-pass counting.
+
+    Weights are the expected concept multiplier exposures, computed on first iteration so a
+    cached table skips the concept classification.
+    """
+
+    def __init__(self, pairs, concept_config=None):
+        self.pairs = [(item, ds) for item, ds in pairs if not item.get("_concept_refresh_only")]
+        self.tagged = [(item, ds) for item, ds in self.pairs
+                       if item.get("is_tags_format", True) and item.get("tag_data")]
+        self.concept = concept_config
+        self._weights = None
+
+    def __iter__(self):
+        if self._weights is None:
+            from core.training.concept_batch_order import expected_multiplicities
+            self._weights = expected_multiplicities(self.pairs, self.concept) if self.concept else {}
+        for item, _ in self.tagged:
+            tag_data = item["tag_data"]
+            yield (json.loads(tag_data) if isinstance(tag_data, str) else tag_data,
+                   self._weights.get(id(item), 1.0))
 
 
 def run_settings(train_config: Mapping | None) -> tuple[ImpliedDropoutParams, str] | None:

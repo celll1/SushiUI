@@ -455,7 +455,7 @@ def _live_source_paths(datasets_db, dataset_id: int) -> "Tuple[Set[str], Set[str
     name a file that nothing ever wrote.
 
     Video / audio items cache under the path in ``exif_data``, which
-    ``train_runner._apply_video_metadata`` prefers over ``image_path``, so both
+    ``training_snapshot.apply_media_metadata`` prefers over ``image_path``, so both
     are collected; the JSON column is only read for those rows.
     """
     from database.models import DatasetItem

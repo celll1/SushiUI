@@ -492,42 +492,49 @@ def _maybe_setup_nag(transformer, encoder_features, encoder_mask, nag_params):
 # NegPip (negative-emphasis prompting) setup
 # ---------------------------------------------------------------------------
 
-def _maybe_setup_negpip(transformer, encoder_features, encoder_mask, tokenizer,
-                        negpip_params, nag_active: bool):
-    """If NegPip is active, install the signed-V hook on every attention module.
-
-    negpip_params (or None) is a dict with keys: prompt, negative_prompt,
-    nag_negative_prompt, max_length. Returns the list of touched modules (for
-    restoration), or None when NegPip is inactive (default path byte-identical).
-
-    The signed weight batch is aligned to the CURRENT text batch order and the CURRENT
-    (post-NAG-padding) sequence length:
-        plain CFG  -> [positive, negative]
-        NAG active -> [positive, negative, nag_neg]   (nag_neg appended by build_nag_text_batch)
-    """
-    if not negpip_params:
+def _lens_negpip_weights(encoder_features, tokenizer, negpip_params, nag_active):
+    if negpip_params is None:
         return None
+    from core.inference.negpip_lens import build_lens_signed_weight_batch
 
-    from core.inference.negpip_lens import build_lens_signed_weight_batch, install_negpip
-
-    seq_txt = encoder_features[0].shape[1]
-    device = encoder_features[0].device
-    dtype = encoder_features[0].dtype
-    max_length = int(negpip_params.get("max_length", 512))
-
-    prompts = [
-        negpip_params.get("prompt", ""),
-        negpip_params.get("negative_prompt", ""),
-    ]
+    features = encoder_features[0]
+    prompts = [negpip_params["prompt"], negpip_params["negative_prompt"]]
     if nag_active:
-        prompts.append(negpip_params.get("nag_negative_prompt", "") or negpip_params.get("negative_prompt", ""))
-
-    weights = build_lens_signed_weight_batch(
-        prompts, tokenizer, seq_txt, device, dtype, max_length,
+        prompts.append(negpip_params["nag_negative_prompt"])
+    return build_lens_signed_weight_batch(
+        prompts, tokenizer, features.shape[1], features.device, features.dtype, negpip_params["max_length"],
     )
-    modules = install_negpip(transformer, weights)
-    print(f"[Lens] NegPip enabled: signed V on text tokens, batch={weights.shape[0]}, seq_txt={seq_txt}")
-    return modules
+
+
+def _lens_prompt_switch(transformer, features, mask, nag_params, tokenizer, negpip_params, schedule, style):
+    from core.inference.negpip_lens import install_negpip
+
+    if style:
+        nag_params = negpip_params = None
+    transformer, features, mask, nag = _maybe_setup_nag(transformer, features, mask, nag_params)
+    modules = None
+    if not style and (negpip_params is not None or (
+        schedule is not None and any(value[3] is not None for value in schedule.values)
+    )):
+        weights = _lens_negpip_weights(features, tokenizer, negpip_params, nag is not None)
+        modules = install_negpip(transformer, weights)
+    return transformer, features, mask, nag, modules
+
+
+def _lens_apply_conditioning(value, nag, modules, tokenizer):
+    features, mask, nag_params, negpip_params = value
+    if nag is not None:
+        from core.inference.nag_lens import build_nag_text_batch
+        features, mask = build_nag_text_batch(features, mask, nag_params["nag_features"], nag_params["nag_mask"])
+    if modules is not None:
+        weights = _lens_negpip_weights(features, tokenizer, negpip_params, nag is not None)
+        for module in modules:
+            module._negpip_weights = weights
+    return features, mask
+
+
+def edit_start_step(steps, strength):
+    return min(max(int(steps * (1.0 - strength)), 1), steps - 1)
 
 
 # ---------------------------------------------------------------------------
@@ -881,6 +888,7 @@ def denoise_loop(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
 ) -> torch.Tensor:
     """Flow-matching denoising loop for txt2img.
 
@@ -917,19 +925,12 @@ def denoise_loop(
     # reference always goes through the style_active path above instead, so
     # that code path stays byte-identical.
     style_multi_active = style_refs is not None and len(style_refs) > 1
-    if (style_active or style_multi_active) and (nag_params is not None or negpip_params is not None):
-        print("[Lens] Style transfer active: disabling NAG/NegPip for this generation "
-              "(both rewrite the attention-time token layout, same conflict as FBCache)")
-        nag_params = None
-        negpip_params = None
+    transformer, encoder_features, encoder_mask, _nag_wrapper, _negpip_modules = _lens_prompt_switch(
+        transformer, encoder_features, encoder_mask, nag_params, tokenizer, negpip_params,
+        conditioning_schedule, style_active or style_multi_active,
+    )
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
-    transformer, encoder_features, encoder_mask, _nag_wrapper = _maybe_setup_nag(
-        transformer, encoder_features, encoder_mask, nag_params,
-    )
-    _negpip_modules = _maybe_setup_negpip(
-        transformer, encoder_features, encoder_mask, tokenizer,
-        negpip_params, nag_active=_nag_wrapper is not None,
-    )
 
     spectrum = build_output_forecaster(spectrum_params or {}, len(scheduler.timesteps), "Lens")
     # FBCache: one instance for the batched-CFG forward. None when inactive/guarded.
@@ -940,6 +941,10 @@ def denoise_loop(
     try:
         for i, t in enumerate(scheduler.timesteps):
             raise_if_cancelled()
+            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+                encoder_features, encoder_mask = _lens_apply_conditioning(
+                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )
@@ -1044,6 +1049,7 @@ def denoise_loop_img2img(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
 ) -> torch.Tensor:
     """SDEdit-style img2img on flow-matching schedule.
 
@@ -1059,22 +1065,15 @@ def denoise_loop_img2img(
     validate_scheduler(_unwrap_transformer(transformer), scheduler)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     style_multi_active = style_refs is not None and len(style_refs) > 1
-    if (style_active or style_multi_active) and (nag_params is not None or negpip_params is not None):
-        print("[Lens] Style transfer active: disabling NAG/NegPip for this generation "
-              "(both rewrite the attention-time token layout, same conflict as FBCache)")
-        nag_params = None
-        negpip_params = None
+    transformer, encoder_features, encoder_mask, _nag_wrapper, _negpip_modules = _lens_prompt_switch(
+        transformer, encoder_features, encoder_mask, nag_params, tokenizer, negpip_params,
+        conditioning_schedule, style_active or style_multi_active,
+    )
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
-    transformer, encoder_features, encoder_mask, _nag_wrapper = _maybe_setup_nag(
-        transformer, encoder_features, encoder_mask, nag_params,
-    )
-    _negpip_modules = _maybe_setup_negpip(
-        transformer, encoder_features, encoder_mask, tokenizer,
-        negpip_params, nag_active=_nag_wrapper is not None,
-    )
 
     timesteps = scheduler.timesteps
-    start_step = max(int(len(timesteps) * (1.0 - denoising_strength)), 1)
+    start_step = edit_start_step(len(timesteps), denoising_strength)
     timesteps_to_use = timesteps[start_step:]
     timestep_scalars = snapshot_schedule_scalars(timesteps_to_use)
 
@@ -1100,6 +1099,10 @@ def denoise_loop_img2img(
     try:
         for i, t in enumerate(timesteps_to_use):
             raise_if_cancelled()
+            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+                encoder_features, encoder_mask = _lens_apply_conditioning(
+                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )
@@ -1204,6 +1207,7 @@ def denoise_loop_inpaint(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
 ) -> torch.Tensor:
     """Repaint-style inpaint on flow-matching schedule.
 
@@ -1222,22 +1226,15 @@ def denoise_loop_inpaint(
     validate_scheduler(_unwrap_transformer(transformer), scheduler)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     style_multi_active = style_refs is not None and len(style_refs) > 1
-    if (style_active or style_multi_active) and (nag_params is not None or negpip_params is not None):
-        print("[Lens] Style transfer active: disabling NAG/NegPip for this generation "
-              "(both rewrite the attention-time token layout, same conflict as FBCache)")
-        nag_params = None
-        negpip_params = None
+    transformer, encoder_features, encoder_mask, _nag_wrapper, _negpip_modules = _lens_prompt_switch(
+        transformer, encoder_features, encoder_mask, nag_params, tokenizer, negpip_params,
+        conditioning_schedule, style_active or style_multi_active,
+    )
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
-    transformer, encoder_features, encoder_mask, _nag_wrapper = _maybe_setup_nag(
-        transformer, encoder_features, encoder_mask, nag_params,
-    )
-    _negpip_modules = _maybe_setup_negpip(
-        transformer, encoder_features, encoder_mask, tokenizer,
-        negpip_params, nag_active=_nag_wrapper is not None,
-    )
 
     timesteps = scheduler.timesteps
-    start_step = max(int(len(timesteps) * (1.0 - denoising_strength)), 1)
+    start_step = edit_start_step(len(timesteps), denoising_strength)
     timesteps_to_use = timesteps[start_step:]
     timestep_scalars = snapshot_schedule_scalars(timesteps_to_use)
 
@@ -1267,6 +1264,10 @@ def denoise_loop_inpaint(
     try:
         for i, t in enumerate(timesteps_to_use):
             raise_if_cancelled()
+            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+                encoder_features, encoder_mask = _lens_apply_conditioning(
+                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
             )

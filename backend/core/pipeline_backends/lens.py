@@ -21,7 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 
@@ -353,7 +353,7 @@ class LensMixin:
             return None
         from core.models.lens.lens_pipeline_ops import encode_nag_negative
 
-        nag_neg_prompt = params.get("nag_negative_prompt", "") or negative_prompt or ""
+        nag_neg_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt") or negative_prompt or "")
         nag_features, nag_mask = encode_nag_negative(
             text_encoder, tokenizer, nag_neg_prompt,
             device=enc_device, dtype=dtype, max_length=max_sequence_length,
@@ -386,9 +386,40 @@ class LensMixin:
         return {
             "prompt": prompt or "",
             "negative_prompt": negative_prompt or "",
-            "nag_negative_prompt": nag_negative_prompt or negative_prompt or "",
+            "nag_negative_prompt": nag_negative_prompt or "",
             "max_length": max_sequence_length,
         }
+
+    def _lens_encode_schedule(self, steps, params, prompt, negative_prompt, *args):
+        from core.inference.cancellation import raise_if_cancelled
+
+        nag_enabled = bool(params.get("nag_enable")) and float(params.get("nag_scale", 5.0)) > 1.0
+        nag_text = (params.get("nag_negative_prompt") or negative_prompt or "") if nag_enabled else ""
+        schedule = build_prompt_schedule(steps, prompt, negative_prompt or "", nag_text)
+        multiple = len(schedule.values) > 1
+
+        def encode(texts):
+            raise_if_cancelled()
+            return self._lens_encode_conditioning(
+                {**params, "_resolved_nag_prompt": texts.nag_negative},
+                texts.positive, texts.negative, *args, release_encoder=not multiple,
+            )
+
+        try:
+            return schedule.map(encode)
+        finally:
+            if multiple:
+                self._lens_release_text_encoder()
+
+    def _lens_release_text_encoder(self):
+        import gc
+
+        if self.lens_components.get("text_encoder") is not None:
+            self._lens_move("text_encoder", "cpu")
+            self.lens_components["text_encoder"] = None
+            gc.collect()
+            if torch.cuda.is_available():
+                torch.cuda.empty_cache()
 
     def _lens_encode_conditioning(
         self,
@@ -402,6 +433,7 @@ class LensMixin:
         model_key,
         cpu_text_encoding,
         text_encoder_quantization,
+        *, release_encoder=True,
     ):
         """Own Lens text-encoder reload, all encodes and release."""
         from core.inference.prompt_embedding_cache import (
@@ -410,12 +442,12 @@ class LensMixin:
         from core.models.lens.lens_pipeline_ops import encode_prompt
 
         tokenizer = self.lens_components["tokenizer"]
-        nag_prompt = params.get("nag_negative_prompt", "") or negative_prompt or ""
-        negpip_params = self._lens_negpip_params(
-            prompt, negative_prompt, nag_prompt, max_sequence_length,
-        )
         nag_enabled = bool(params.get("nag_enable", False)) \
             and float(params.get("nag_scale", 5.0)) > 1.0
+        nag_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt") or negative_prompt or "")
+        negpip_params = self._lens_negpip_params(
+            prompt, negative_prompt, nag_prompt if nag_enabled else "", max_sequence_length,
+        )
         cache_key = conditioning_cache_key(
             "lens", model_key, tokenizer, enc_device, dtype,
             int(getattr(self, "model_revision", 0)),
@@ -455,15 +487,9 @@ class LensMixin:
         generation_prompt_cache.put(self, cache_key, result)
         if cpu_text_encoding:
             result = generation_prompt_cache.get(self, cache_key, output_device)[0]
-        else:
-            self._lens_move("text_encoder", "cpu")
-
-        import gc
-        self.lens_components["text_encoder"] = None
-        del text_encoder
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
+        if release_encoder:
+            del text_encoder
+            self._lens_release_text_encoder()
         return result
 
     def _reload_lens_text_encoder(self) -> None:
@@ -903,12 +929,13 @@ class LensMixin:
         try:
             # Stage 1: Text encoding
             print("[Lens] Stage 1: Text encoding...")
-            encoder_features, encoder_mask, nag_params, negpip_params = \
-                self._lens_encode_conditioning(
-                    params, prompt, negative_prompt, enc_device, device, dtype,
-                    max_sequence_length, _kh_model_key, cpu_text_encoding,
-                    text_encoder_quantization,
-                )
+            active_steps = num_inference_steps
+            conditioning = self._lens_encode_schedule(
+                active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
+                max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
+            )
+            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+
 
             # Stage 2: Prepare latents
             latents = prepare_latents(
@@ -951,6 +978,7 @@ class LensMixin:
                     spectrum_params=params,
                     nag_params=nag_params,
                     negpip_params=negpip_params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
@@ -1069,12 +1097,15 @@ class LensMixin:
         try:
             # Stage 1: Text encoding
             print("[Lens] Stage 1: Text encoding...")
-            encoder_features, encoder_mask, nag_params, negpip_params = \
-                self._lens_encode_conditioning(
-                    params, prompt, negative_prompt, enc_device, device, dtype,
-                    max_sequence_length, _kh_model_key, cpu_text_encoding,
-                    text_encoder_quantization,
-                )
+            active_steps = num_inference_steps
+            from core.models.lens.lens_pipeline_ops import edit_start_step
+            active_steps -= edit_start_step(num_inference_steps, denoising_strength)
+            conditioning = self._lens_encode_schedule(
+                active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
+                max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
+            )
+            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+
 
             # Stage 2: Encode init image
             print("[Lens] Stage 2: Encoding init image...")
@@ -1116,6 +1147,7 @@ class LensMixin:
                     spectrum_params=params,
                     nag_params=nag_params,
                     negpip_params=negpip_params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
@@ -1240,12 +1272,15 @@ class LensMixin:
         try:
             # Stage 1: Text encoding
             print("[Lens] Stage 1: Text encoding...")
-            encoder_features, encoder_mask, nag_params, negpip_params = \
-                self._lens_encode_conditioning(
-                    params, prompt, negative_prompt, enc_device, device, dtype,
-                    max_sequence_length, _kh_model_key, cpu_text_encoding,
-                    text_encoder_quantization,
-                )
+            active_steps = num_inference_steps
+            from core.models.lens.lens_pipeline_ops import edit_start_step
+            active_steps -= edit_start_step(num_inference_steps, denoising_strength)
+            conditioning = self._lens_encode_schedule(
+                active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
+                max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
+            )
+            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+
 
             # Stage 2: Encode init image + prepare mask
             print("[Lens] Stage 2: Encoding init image...")
@@ -1290,6 +1325,7 @@ class LensMixin:
                     spectrum_params=params,
                     nag_params=nag_params,
                     negpip_params=negpip_params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                     tokenizer=tokenizer,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,

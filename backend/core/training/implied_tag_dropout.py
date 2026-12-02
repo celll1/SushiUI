@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from collections import Counter
 from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
+from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching
@@ -69,9 +71,9 @@ def _accumulate(counter: Counter, keys: Iterable[str], weight: float) -> None:
 class CooccurrenceCounts:
     """Weighted tag counts plus anchor x co-tag counts.
 
-    Character/Copyright pairs are counted for every sample. General anchors need the
-    global counts first, so ``count`` runs two passes; ``add`` (incremental) counts
-    pairs only for anchors already known.
+    Character/Copyright pairs are counted in the first pass. General anchors need the
+    global counts first, so ``count`` makes a second pass only when General anchors are
+    enabled; ``add`` (incremental) counts pairs only for anchors already known.
     """
 
     def __init__(self, params: ImpliedDropoutParams):
@@ -97,14 +99,14 @@ class CooccurrenceCounts:
             if self.categories.get(key, "Unknown") == "Unknown":
                 self.categories[key] = category
 
-    def _is_anchor(self, key: str, category: str) -> bool:
+    def _is_anchor(self, key: str, category: str, general: bool) -> bool:
         rank = self.params.anchor_rank(category)
         if rank == 1:
-            return key in self.general_anchors
-        return rank > 1
+            return general and key in self.general_anchors
+        return rank > 1 and not general
 
-    def _add_pairs(self, keys: Mapping[str, str], weight: float) -> None:
-        anchors = [key for key, category in keys.items() if self._is_anchor(key, category)]
+    def _add_pairs(self, keys: Mapping[str, str], weight: float, *, general: bool) -> None:
+        anchors = [key for key, category in keys.items() if self._is_anchor(key, category, general)]
         for anchor in anchors:
             _accumulate(self.pair_counts.setdefault(anchor, Counter()),
                         (key for key in keys if key != anchor), weight)
@@ -124,16 +126,20 @@ class CooccurrenceCounts:
     def count(self, samples: Iterable[tuple[Sequence[Mapping], float]]) -> "CooccurrenceCounts":
         """Two-pass count over ``(tag_data, weight)``; ``samples`` must be re-iterable."""
         for tag_data, weight in samples:
-            self._add_singles(self._sample_keys(tag_data), weight)
+            keys = self._sample_keys(tag_data)
+            self._add_singles(keys, weight)
+            self._add_pairs(keys, weight, general=False)
         self._select_general_anchors()
-        for tag_data, weight in samples:
-            self._add_pairs(self._sample_keys(tag_data), weight)
+        if self.general_anchors:
+            for tag_data, weight in samples:
+                self._add_pairs(self._sample_keys(tag_data), weight, general=True)
         return self
 
     def add(self, tag_data: Sequence[Mapping], weight: float = 1.0) -> None:
         keys = self._sample_keys(tag_data)
         self._add_singles(keys, weight)
-        self._add_pairs(keys, weight)
+        self._add_pairs(keys, weight, general=False)
+        self._add_pairs(keys, weight, general=True)
 
 
 @dataclass(frozen=True)
@@ -232,3 +238,97 @@ class ImpliedDropoutTable:
 def params_digest(params: ImpliedDropoutParams) -> str:
     encoded = json.dumps(asdict(params), sort_keys=True).encode()
     return hashlib.sha256(encoded).hexdigest()[:16]
+
+
+CACHE_NAME = "implied_tag_dropout.json"
+
+
+def run_settings(train_config: Mapping | None) -> tuple[ImpliedDropoutParams, str] | None:
+    config = (train_config or {}).get("implied_tag_dropout") or {}
+    if not config.get("enabled"):
+        return None
+    protection = config.get("anchor_protection", "off")
+    if protection not in ANCHOR_PROTECTION_MODES:
+        raise ValueError(f"Invalid implied dropout anchor_protection: {protection}")
+    return ImpliedDropoutParams.from_dict(config), protection
+
+
+def load_or_build(output_dir, params: ImpliedDropoutParams, input_fingerprint: str,
+                  samples: Iterable[tuple[Sequence[Mapping], float]]) -> tuple[ImpliedDropoutTable, dict, bool]:
+    """Reuse the run's table while params and training inputs are unchanged, so restarts keep captions."""
+    path = Path(output_dir) / CACHE_NAME
+    key = {"version": TABLE_VERSION, "params": params_digest(params), "input": input_fingerprint}
+    try:
+        cached = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        cached = None
+    if isinstance(cached, dict) and cached.get("key") == key:
+        return ImpliedDropoutTable.from_json(cached["table"]), cached["summary"], True
+    counts = CooccurrenceCounts(params).count(samples)
+    pairs = build_pairs(counts)
+    table = ImpliedDropoutTable.from_pairs(pairs)
+    summary = {"samples": counts.total, "anchors": len(table.entries), "pairs": len(pairs),
+               "general_anchors": len(counts.general_anchors)}
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps({"key": key, "summary": summary, "table": table.to_json()},
+                              ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, path)
+    return table, summary, False
+
+
+ANCHOR_PROTECTION_MODES = ("off", "protect", "cascade")
+_REGISTRY: dict[str, ImpliedDropoutTable] = {}
+_ACTIVE: dict | None = None
+
+
+def activate(table: ImpliedDropoutTable, anchor_protection: str = "off") -> dict:
+    """Register ``table`` for this process; caption configs attached afterwards carry its digest."""
+    global _ACTIVE
+    if anchor_protection not in ANCHOR_PROTECTION_MODES:
+        raise ValueError(f"Invalid implied dropout anchor_protection: {anchor_protection}")
+    digest = table.digest()
+    _REGISTRY[digest] = table
+    _ACTIVE = {"digest": digest, "anchor_protection": anchor_protection}
+    return dict(_ACTIVE)
+
+
+def attach(caption_config: Mapping | None) -> dict:
+    config = dict(caption_config or {})
+    if _ACTIVE is not None and not config.get("implied_tag_dropout_opt_out"):
+        config["implied_tag_dropout"] = dict(_ACTIVE)
+    return config
+
+
+class AppliedDropout:
+    def __init__(self, entry: Mapping):
+        table = _REGISTRY.get(entry.get("digest"))
+        if table is None:
+            raise RuntimeError(f"Implied dropout table {entry.get('digest')} is not registered in this process")
+        self.table = table
+        self.protection = entry.get("anchor_protection", "off")
+
+    @classmethod
+    def from_config(cls, caption_config: Mapping | None) -> "AppliedDropout | None":
+        entry = (caption_config or {}).get("implied_tag_dropout")
+        return cls(entry) if entry else None
+
+    def protects(self, tag: str) -> bool:
+        return self.protection == "protect" and _key(tag) in self.table.entries
+
+    def apply(self, tags: list, tag_of, dropped: Iterable[str], rng) -> list:
+        """Drop targets of the anchors present in ``tags``; ``dropped`` are tags removed earlier."""
+        keys = [_key(tag_of(tag)) for tag in tags]
+        probabilities = self.table.target_probabilities(key for key in keys if key in self.table.entries)
+        cascaded: set[str] = set()
+        if self.protection == "cascade":
+            for tag in dropped:
+                cascaded.update(self.table.entries.get(_key(tag), ()))
+        kept = []
+        for tag, key in zip(tags, keys):
+            if key in cascaded:
+                continue
+            probability = probabilities.get(key, 0.0)
+            if probability > 0 and rng.random() < probability:
+                continue
+            kept.append(tag)
+        return kept

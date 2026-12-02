@@ -18835,7 +18835,8 @@ class BaseTrainer(ABC):
                     # (separate from per-dataset caption_processing). Consumed by
                     # process_caption_with_tag_data() at splice time, per-epoch.
                     from core.training.danbooru_image_augment import caption_processing_config
-                    self._danbooru_caption_config = caption_processing_config(self.config)
+                    from core.training.implied_tag_dropout import attach as _attach_implied
+                    self._danbooru_caption_config = _attach_implied(caption_processing_config(self.config))
                     _collector_rng_options = {}
                     if self.is_moss_image:
                         from core.models.moss_image.online_crop import collector_rng

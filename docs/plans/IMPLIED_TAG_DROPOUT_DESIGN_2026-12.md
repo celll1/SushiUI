@@ -96,9 +96,37 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 |---|---|
 | P0 | 高速経路と旧経路の不一致を修正（完了）: 全体率 0 のとき、高速経路は無効・旧経路はカテゴリ別率で有効だった。UI は全体率 > 0 のときだけカテゴリ別率を表示するため、旧経路を「全体率 0 = 無効」に揃えた。既存データセットに該当設定は無い |
 | P1 | 共起統計モジュール（完了、`core/training/implied_tag_dropout.py`）: 2 パス計数、アンカー選定、表構築、逐次加算、JSON 化と digest。重みは呼び出し側が渡す（P2 で concept multiplier の期待露出数を渡す）。run185 の 10 データセット 241,259 件で計数 12.5 秒、表構築 3.8 秒（CPU） |
-| P2 | caption_processor への適用: 処理順・保護・決定性、アンカー保護モード、エポックごとの実ドロップ件数ログ |
+| P2 | caption_processor への適用（完了）: 処理順・保護・決定性、アンカー保護モード。実ドロップ件数のエポック別ログは未実装（表構築時のサマリのみ） |
 | P3 | パラメータ配線: `param_defaults.py` → `openapi.yaml` → Pydantic → YAML → フロントエンド |
 | P4 | プレビュー API と UI: ランに含めるデータセット集合から表（A → B / P / lift / p）を返し検索表示 |
 | P5（任意） | 小規模データ向けに Danbooru 全体の共起を事前分布として使う（既存クライアント再利用） |
 
 検証は単体テスト（確率式、処理順、決定性、保護）とプレビュー表の実データ目視に限る。収束確認の学習はしない。
+
+## 実装メモ（P2）
+
+- 表は `output_dir/implied_tag_dropout.json` にキャッシュする。キーは params の digest と入力 fingerprint
+  （supplement 以外の (dataset, image_path, tag_data) と concept 設定の fingerprint）。supplement の増加では
+  作り直さない。concept 計画の digest は `_caption_processing_config` を含むため、表が変わると concept ラン
+  では再開時にエポック順序がバッチ 0 からやり直しになる。キャッシュはこれを再起動ごとに起こさないためのもの
+- 重み: concept multiplier が有効なら、concept メンバーに multiplier の期待値（fixed は m、uniform_int は
+  (min+max)/2）を掛ける。分類は `concept_batch_order._classification`（`expected_multiplicities`）を使う。
+  refresh 専用アイテムは統計から除外
+- 表の受け渡し: プロセス内レジストリに digest をキーとして登録し、caption_config には JSON の
+  `implied_tag_dropout: {digest, anchor_protection}` を付ける（`attach`）。付与は `_process_cached_items`
+  と Danbooru 増強（MOSS オンライン経路を含む）の設定生成箇所。未登録の digest はエラー
+- 初回読み込みのキャプションは表の構築前に作られるため、有効化後に作り直す
+- アンカーの判定は独立 dropout の後に残っているタグで行う。最も特定的なアンカーは他のアンカーの従属タグに
+  ならないので、implied dropout で落ちたタグの特徴は常に残るアンカーが受け持つ
+
+### 比較レビュー（P2）
+
+| 機能 | 旧実装 | 新実装 | 状態 |
+|---|---|---|---|
+| 機能無効時のキャプション | 現行 | `from_config` が None、`attach` は設定の複製を返すのみ | ✅ 同等 |
+| 独立 dropout | 現行 | protect 時のみアンカーを除外、落ちたタグを記録 | ✅ 同等（off 時） |
+| 露出ごとの遅延解決 | `_caption_processing_config` | 同じ経路、digest 付きの設定 | ✅ |
+| 旧経路（sample_occurrence） | シグネチャで引数を絞る | `implied_tag_dropout` 引数が自動で通る | ✅ |
+| Danbooru / MOSS 経路 | 独自 config | attach 済み config | ✅ |
+
+破壊的変更なし。リスク: 有効化した最初の再開で concept ランのエポック順序がやり直しになる（設計どおり）。

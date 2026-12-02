@@ -13,6 +13,7 @@ import hashlib
 from typing import List, Dict, Optional
 from pathlib import Path
 from .sample_occurrence import caption_random
+from .implied_tag_dropout import AppliedDropout
 
 # Debug flag: log reordered tokens only once
 _logged_reordered_tokens = False
@@ -62,6 +63,7 @@ def process_caption(
     tag_dropout_keep_first_n: int = 0,
     tag_dropout_category_rates: Optional[Dict[str, float]] = None,
     tag_dropout_exclude_person_count: bool = False,
+    implied_tag_dropout: Optional[Dict] = None,
 ) -> str:
     """
     Process a caption with tag normalization, category ordering, dropout, and shuffle operations.
@@ -92,6 +94,7 @@ def process_caption(
         tag_dropout_keep_first_n: Number of first tags to keep (immune to tag dropout)
         tag_dropout_category_rates: Per-category dropout rates (e.g., {"character": 0.1})
         tag_dropout_exclude_person_count: Exclude person count tags (1girl, 2boys, etc.) from dropout
+        implied_tag_dropout: Attached implied-tag dropout entry (see implied_tag_dropout.attach)
 
     Returns:
         Processed caption string
@@ -168,6 +171,9 @@ def process_caption(
         token_list = new_token_list
 
     # Tag-level dropout (タグ単位でのドロップアウト)
+    implied = AppliedDropout.from_config({"implied_tag_dropout": implied_tag_dropout})
+    dropped_tags = []
+
     # Category rates only override the global rate; a zero global rate disables tag dropout.
     if tag_dropout_rate > 0:
         tag_manager = None
@@ -193,6 +199,10 @@ def process_caption(
                     new_token_list.append(token)
                     continue
 
+            if implied and implied.protects(token):
+                new_token_list.append(token)
+                continue
+
             # カテゴリ別のドロップアウト確率を決定
             dropout_rate = tag_dropout_rate
 
@@ -212,8 +222,17 @@ def process_caption(
             # ドロップアウト確率に基づいて保持/削除
             if rand >= dropout_rate:
                 new_token_list.append(token)
+            else:
+                dropped_tags.append(token)
 
         token_list = new_token_list
+
+    if implied:
+        implied_rng = (
+            _caption_rng(item_path, epoch_num, "implied_dropout")
+            if tag_dropout_per_epoch else caption_random("implied_dropout")
+        )
+        token_list = implied.apply(token_list, lambda token: token, dropped_tags, implied_rng)
 
     # Token shuffle (トークンをシャッフル)
     if shuffle_tokens and len(token_list) > 1:
@@ -378,6 +397,9 @@ def process_caption_with_tag_data(
     tag_dropout_category_rates = caption_config.get("tag_dropout_category_rates", {})
     tag_dropout_exclude_person_count = caption_config.get("tag_dropout_exclude_person_count", False)
 
+    implied = AppliedDropout.from_config(caption_config)
+    dropped_tags = []
+
     if tag_dropout_rate > 0:
         tag_dropout_rng = (
             _caption_rng(item_path, epoch_num, "tag_dropout")
@@ -396,13 +418,27 @@ def process_caption_with_tag_data(
                 filtered_tags.append((tag, category))
                 continue
 
+            if implied and implied.protects(tag):
+                filtered_tags.append((tag, category))
+                continue
+
             # Category-specific dropout rate
             category_rate = tag_dropout_category_rates.get(category, tag_dropout_rate)
 
             if tag_dropout_rng.random() >= category_rate:
                 filtered_tags.append((tag, category))
+            else:
+                dropped_tags.append(tag)
 
         tags_with_categories = filtered_tags
+
+    if implied:
+        implied_rng = (
+            _caption_rng(item_path, epoch_num, "implied_dropout")
+            if tag_dropout_per_epoch else caption_random("implied_dropout")
+        )
+        tags_with_categories = implied.apply(
+            tags_with_categories, lambda pair: pair[0], dropped_tags, implied_rng)
 
     shuffle_tokens = caption_config.get("shuffle_tokens", False)
     shuffle_per_epoch = caption_config.get("shuffle_per_epoch", False)

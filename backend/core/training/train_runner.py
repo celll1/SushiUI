@@ -2733,6 +2733,8 @@ def _process_cached_items(
     Returns:
         List of processed items
     """
+    from core.training.implied_tag_dropout import attach
+    caption_config = attach(caption_config)
     total_items = len(raw_items)
     processed_items = []
 
@@ -2784,6 +2786,7 @@ def _process_cached_items(
                         tag_dropout_keep_first_n=caption_config.get("tag_dropout_keep_first_n", 0),
                         tag_dropout_category_rates=caption_config.get("tag_dropout_category_rates", {}),
                         tag_dropout_exclude_person_count=caption_config.get("tag_dropout_exclude_person_count", False),
+                        implied_tag_dropout=caption_config.get("implied_tag_dropout"),
                     )
             else:
                 # No tag_data, use legacy path
@@ -2808,6 +2811,7 @@ def _process_cached_items(
                     tag_dropout_keep_first_n=caption_config.get("tag_dropout_keep_first_n", 0),
                     tag_dropout_category_rates=caption_config.get("tag_dropout_category_rates", {}),
                     tag_dropout_exclude_person_count=caption_config.get("tag_dropout_exclude_person_count", False),
+                    implied_tag_dropout=caption_config.get("implied_tag_dropout"),
                 )
         else:
             # Whole-caption dropout is format-agnostic; token operations stay tag-only.
@@ -2863,6 +2867,56 @@ def _process_cached_items(
     _update_phase_progress(run_id, "initializing", 100.0, f"Processing captions: {total_items}/{total_items}")
 
     return processed_items
+
+
+def _prepare_implied_tag_dropout(training_datasets, train_config: dict, output_dir, epoch_num: int) -> None:
+    """Build (or reuse) the run-wide implied-tag dropout table, activate it and redo the loaded captions."""
+    from core.training import implied_tag_dropout
+    from core.training.concept_batch_order import ConceptOrderConfig, expected_multiplicities
+    from core.training.concept_supplement import DATASET_ID as SUPPLEMENT_ID
+
+    settings = implied_tag_dropout.run_settings(train_config)
+    if settings is None:
+        return
+    params, protection = settings
+    if train_config.get("text_encoding_mode") == "pre_encoded_cache":
+        print("[ImpliedTagDropout] WARNING: text_encoding_mode=pre_encoded_cache encodes each caption once; "
+              "tag dropout does not vary between epochs")
+
+    pairs = [(item, ds) for ds in training_datasets for item in ds.items
+             if not item.get("_concept_refresh_only")]
+    concept = ConceptOrderConfig.parse(train_config.get("concept_batch_order"))
+    weights = expected_multiplicities(pairs, concept) if concept else {}
+    tagged = [(item, ds) for item, ds in pairs if item.get("is_tags_format", True) and item.get("tag_data")]
+
+    # Supplement entries stream in during training; leaving them out keeps the table stable across restarts.
+    fingerprint = hashlib.sha256(json.dumps(concept.fingerprint() if concept else None).encode())
+    for row in sorted((str(ds.unique_id), str(item["image_path"]), str(item["tag_data"]))
+                      for item, ds in tagged if str(ds.unique_id) != SUPPLEMENT_ID):
+        fingerprint.update(json.dumps(row, ensure_ascii=False).encode("utf-8"))
+        fingerprint.update(b"\n")
+
+    class _Samples:
+        def __iter__(self):
+            for item, _ in tagged:
+                tag_data = item["tag_data"]
+                yield (json.loads(tag_data) if isinstance(tag_data, str) else tag_data,
+                       weights.get(id(item), 1.0))
+
+    table, summary, cached = implied_tag_dropout.load_or_build(
+        output_dir, params, fingerprint.hexdigest(), _Samples())
+    entry = implied_tag_dropout.activate(table, protection)
+    print(f"[ImpliedTagDropout] {'Reused' if cached else 'Built'} table {entry['digest']}: "
+          f"{summary['anchors']} anchors, {summary['pairs']} pairs over {summary['samples']:.0f} weighted samples "
+          f"(anchor_protection={protection})")
+
+    for ds in training_datasets:
+        if not ds.items or "_caption_processing_config" not in ds.items[0]:
+            continue
+        reprocessed = _process_cached_items(ds.items, epoch_num, ds.items[0]["_caption_processing_config"])
+        for item, new in zip(ds.items, reprocessed):
+            item["caption"] = new["caption"]
+            item["_caption_processing_config"] = new["_caption_processing_config"]
 
 
 def update_training_progress(
@@ -3574,6 +3628,8 @@ def main():
         print(f"[TrainRunner] Created {len(training_datasets)} dataset wrapper(s) (initial_epoch={start_epoch})")
         for ds in training_datasets:
             print(f"  Dataset {ds.unique_id}: {len(ds.items)} items")
+        if not skip_captions:
+            _prepare_implied_tag_dropout(training_datasets, train_config, training_output_dir, start_epoch)
 
 
         if network_type == 'lora':

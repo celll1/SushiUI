@@ -9,8 +9,9 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from core.training.caption_processor import process_caption, process_caption_with_tag_data
 from core.training.implied_tag_dropout import (
-    CooccurrenceCounts, ImpliedDropoutParams, ImpliedDropoutTable, build_pairs,
+    CooccurrenceCounts, ImpliedDropoutParams, ImpliedDropoutTable, attach, build_pairs,
 )
 
 
@@ -77,3 +78,58 @@ def test_table_takes_max_over_anchors_and_round_trips():
 
     assert table.target_probabilities(["a", "b"]) == {"x": 0.6, "y": 0.5}
     assert ImpliedDropoutTable.from_json(table.to_json()).digest() == table.digest()
+
+
+@pytest.fixture
+def active(monkeypatch):
+    from core.training import implied_tag_dropout
+
+    monkeypatch.setattr(implied_tag_dropout, "_REGISTRY", {})
+    monkeypatch.setattr(implied_tag_dropout, "_ACTIVE", None)
+
+    def _activate(entries, protection="off"):
+        return implied_tag_dropout.activate(ImpliedDropoutTable(entries), protection)
+    return _activate
+
+
+def _process(config, tag_data=SAILOR, epoch=0):
+    fast = process_caption_with_tag_data(tag_data, epoch, "x.png", config)
+    raw = ", ".join(entry["tag"] for entry in tag_data)
+    legacy = process_caption(raw, epoch_num=epoch, item_path="x.png", normalize_tags=True,
+                             tag_dropout_rate=config.get("tag_dropout_rate", 0.0),
+                             tag_dropout_per_epoch=config.get("tag_dropout_per_epoch", False),
+                             implied_tag_dropout=config.get("implied_tag_dropout"))
+    return fast, legacy
+
+
+def test_attached_table_drops_targets_on_both_paths(active):
+    active({"sailor moon": {"white leotard": 1.0}})
+    fast, legacy = _process(attach({"tag_dropout_per_epoch": True}))
+
+    assert "white leotard" not in fast and "white leotard" not in legacy
+    assert "sailor moon" in fast and "circlet" in fast
+
+
+def test_opted_out_dataset_is_not_attached(active):
+    active({"sailor moon": {"white leotard": 1.0}})
+
+    assert "implied_tag_dropout" not in attach({"implied_tag_dropout_opt_out": True})
+
+
+def test_protect_keeps_anchor_and_cascade_drops_its_targets(active):
+    active({"sailor moon": {"white leotard": 0.0001}}, "protect")
+    fast, legacy = _process(attach({"tag_dropout_rate": 1.0}))
+    assert fast == "sailor moon" and legacy == "sailor moon"
+
+    active({"sailor moon": {"white leotard": 0.0001}}, "cascade")
+    tag_data = SAILOR[:1] + SAILOR[3:4]
+    config = attach({"tag_dropout_rate": 0.5, "tag_dropout_per_epoch": True,
+                     "tag_dropout_category_rates": {"General": 0.0}})
+    epochs = [process_caption_with_tag_data(tag_data, epoch, "x.png", config) for epoch in range(32)]
+    assert "" in epochs
+    assert all(caption in ("", "sailor moon, white leotard") for caption in epochs)
+
+
+def test_unregistered_digest_fails_loudly():
+    with pytest.raises(RuntimeError):
+        process_caption_with_tag_data(SAILOR, 0, "x.png", {"implied_tag_dropout": {"digest": "missing"}})

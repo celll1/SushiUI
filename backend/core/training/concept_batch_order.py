@@ -540,6 +540,16 @@ def _segment_multiplicities(members, config, epoch, seed):
     return multiplicities
 
 
+def expected_multiplicities(items, config):
+    """Mean exposures per epoch of each concept member, keyed by ``id(item)``; others expose once."""
+    if not config.multiplied:
+        return {}
+    mean = (config.batch_multiplier if config.batch_multiplier_mode == "fixed"
+            else (config.batch_multiplier_min + config.batch_multiplier_max) / 2)
+    groups = _classification(items, config, 0, fingerprint=False)[0]
+    return {id(pair[0]): mean for members in groups.values() for pair in members}
+
+
 def count_concept_batches(items, batch_size, config, epoch, seed, *, packing_start_batch=0):
     """Count exact unmerged exposures without allocating caption views or digests."""
     # Replay, packing and refresh depend on member order; retain their complete planner.

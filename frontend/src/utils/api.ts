@@ -6687,6 +6687,7 @@ export interface CaptionProcessingConfig {
   tag_dropout_keep_first_n?: number;
   tag_dropout_category_rates?: Record<string, number>;  // Per-category dropout rates
   tag_dropout_exclude_person_count?: boolean;
+  implied_tag_dropout_opt_out?: boolean;  // Keep captions out of the run-level implied-tag dropout
 }
 
 export interface Dataset {
@@ -7965,6 +7966,7 @@ export interface TrainingRunCreateRequest {
   } | null;
   concept_batch_order?: ConceptBatchOrderConfig;
   concept_supplement?: ConceptSupplementConfig;
+  implied_tag_dropout?: ImpliedTagDropoutConfig;
   tread_enable?: boolean;
   tread_drop_ratio?: number;
   tread_start_block?: number;
@@ -8018,6 +8020,24 @@ export interface ConceptBatchOrderConfig {
 export type ExposureResolutionBias = "near_reference" | "uniform" | "prefer_down" | "prefer_up";
 
 export type SupplementRating = "g" | "s" | "q" | "e";
+
+export type ImpliedAnchorCategory = "Character" | "Copyright" | "General";
+export type ImpliedTargetCategory = "Character" | "Copyright" | "General" | "Artist" | "Meta" | "Model";
+
+export interface ImpliedTagDropoutConfig {
+  enabled: boolean;
+  anchor_protection: "off" | "protect" | "cascade";
+  min_conditional: number;
+  min_lift: number;
+  strength: number;
+  max_probability: number;
+  share_cap: number;
+  min_support: number;
+  anchor_categories: ImpliedAnchorCategory[];
+  general_anchor_max_share: number;
+  target_categories: ImpliedTargetCategory[];
+  exclude_tags: string[];
+}
 
 export interface ConceptSupplementConfig {
   enabled: boolean;

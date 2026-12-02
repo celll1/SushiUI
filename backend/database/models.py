@@ -488,7 +488,8 @@ class Dataset(DatasetBase):
     #   "tag_dropout_per_epoch": false,
     #   "tag_dropout_keep_first_n": 0,
     #   "tag_dropout_category_rates": {},
-    #   "tag_dropout_exclude_person_count": false
+    #   "tag_dropout_exclude_person_count": false,
+    #   "implied_tag_dropout_opt_out": false  (run-level implied-tag dropout)
     # }
 
     # Image pair settings
@@ -695,7 +696,8 @@ class CaptionProcessingPreset(DatasetBase):
     #   "tag_dropout_per_epoch": false,
     #   "tag_dropout_keep_first_n": 0,
     #   "tag_dropout_category_rates": {},
-    #   "tag_dropout_exclude_person_count": false
+    #   "tag_dropout_exclude_person_count": false,
+    #   "implied_tag_dropout_opt_out": false  (run-level implied-tag dropout)
     # }
 
     # Timestamps

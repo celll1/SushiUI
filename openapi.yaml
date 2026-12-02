@@ -38050,6 +38050,108 @@ components:
           description: With quality_tag_mode score, also attach tags of tiers whose minimum score is negative
             (for example low or worst quality).
           example: false
+    ImpliedTagDropoutRequest:
+      type: object
+      additionalProperties: false
+      description: |
+        Run-wide tag dropout conditioned on co-occurrence. Statistics are counted over all training
+        datasets (concept multiplier members weighted by the multiplier mean). For an anchor tag A and
+        a co-occurring tag B with P(B|A) >= min_conditional, lift P(B|A)/P(B) >= min_lift and
+        A at least min_support samples, B is dropped from captions that still contain A after the
+        dataset tag dropout, with probability
+        min(max_probability, max(strength * (P(B|A) - min_conditional) / (1 - min_conditional), p_share)).
+        p_share (share_cap > 0) is the probability that brings A's share of B's samples down to share_cap.
+        B must rank below A (Character > Copyright > General); within a rank B must be in more samples.
+        Rating, Quality and person-count tags are never dropped. The table is cached in the run
+        directory and reused while the settings and the non-supplement dataset tags are unchanged.
+        A dataset with caption_processing.implied_tag_dropout_opt_out keeps its captions unchanged
+        but still counts toward the statistics.
+      properties:
+        enabled:
+          type: boolean
+          default: false
+          example: true
+        anchor_protection:
+          type: string
+          enum: ["off", protect, cascade]
+          default: "off"
+          description: Interaction with the dataset tag dropout. protect never drops anchors that have implied
+            tags; cascade also drops the implied tags of an anchor the dataset tag dropout removed.
+          example: cascade
+        min_conditional:
+          type: number
+          minimum: 0
+          exclusiveMaximum: true
+          maximum: 1
+          default: 0.6
+          description: Smallest P(B|A) for B to count as implied by A.
+          example: 0.6
+        min_lift:
+          type: number
+          minimum: 0
+          default: 3.0
+          description: Smallest P(B|A) / P(B); excludes tags frequent across the whole training data.
+          example: 3.0
+        strength:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.5
+          description: Drop probability at P(B|A) = 1, ramping linearly from 0 at min_conditional.
+          example: 0.5
+        max_probability:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.8
+          description: Upper bound of a pair's drop probability.
+          example: 0.8
+        share_cap:
+          type: number
+          minimum: 0
+          exclusiveMaximum: true
+          maximum: 1
+          default: 0.0
+          description: Largest share of B's samples that may carry A after dropout; 0 disables this term.
+          example: 0.0
+        min_support:
+          type: integer
+          minimum: 1
+          default: 10
+          description: Smallest weighted sample count of an anchor.
+          example: 10
+        anchor_categories:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [Character, Copyright, General]
+          default: [Character, Copyright]
+          example: [Character, Copyright]
+        general_anchor_max_share:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.0
+          description: With General in anchor_categories, General tags in at most this share of the weighted samples
+            (and at least min_support) are anchors. 0 disables General anchors.
+          example: 0.001
+        target_categories:
+          type: array
+          minItems: 1
+          items:
+            type: string
+            enum: [Character, Copyright, General, Artist, Meta, Model]
+          default: [Copyright, General]
+          description: Categories of tags that may be dropped as implied tags.
+          example: [Copyright, General]
+        exclude_tags:
+          type: array
+          items:
+            type: string
+          default: []
+          description: Tags that are neither anchors nor dropped.
+          example: [blonde hair]
     ConceptSupplementStatus:
       type: object
       properties:
@@ -43567,6 +43669,8 @@ components:
           $ref: '#/components/schemas/ConceptBatchOrderRequest'
         concept_supplement:
           $ref: '#/components/schemas/ConceptSupplementRequest'
+        implied_tag_dropout:
+          $ref: '#/components/schemas/ImpliedTagDropoutRequest'
         controlnet_type:
           type: string
           default: standard

@@ -845,6 +845,21 @@ export default function CaptionProcessingSettings({
                   )}
                 </div>
               )}
+
+              <label className="flex items-center gap-2 mt-3 pt-3 border-t border-gray-700">
+                <input
+                  type="checkbox"
+                  checked={localConfig.implied_tag_dropout_opt_out || false}
+                  onChange={(e) => handleChange("implied_tag_dropout_opt_out", e.target.checked)}
+                  disabled={readOnly}
+                  className="rounded"
+                />
+                <span className="text-sm text-gray-300">Exclude from Implied Tag Dropout</span>
+              </label>
+              <p className="text-xs text-gray-500">
+                The run-level implied tag dropout leaves this dataset&apos;s captions unchanged. Its tags still count
+                toward the co-occurrence statistics.
+              </p>
             </div>
           </div>
         </>

@@ -15757,6 +15757,31 @@ class ConceptSupplementRequest(BaseModel):
     quality_tag_attach_negative: bool = _SUPPLEMENT_DEFAULTS["quality_tag_attach_negative"]
 
 
+_IMPLIED_DEFAULTS = TRAINING_DEFAULTS["implied_tag_dropout"]
+_ImpliedAnchorCategory = Literal["Character", "Copyright", "General"]
+_ImpliedTargetCategory = Literal["Character", "Copyright", "General", "Artist", "Meta", "Model"]
+
+
+class ImpliedTagDropoutRequest(BaseModel):
+    model_config = {"extra": "forbid"}
+
+    enabled: bool = _IMPLIED_DEFAULTS["enabled"]
+    anchor_protection: Literal["off", "protect", "cascade"] = _IMPLIED_DEFAULTS["anchor_protection"]
+    min_conditional: float = Field(default=_IMPLIED_DEFAULTS["min_conditional"], ge=0, lt=1, allow_inf_nan=False)
+    min_lift: float = Field(default=_IMPLIED_DEFAULTS["min_lift"], ge=0, allow_inf_nan=False)
+    strength: float = Field(default=_IMPLIED_DEFAULTS["strength"], ge=0, le=1, allow_inf_nan=False)
+    max_probability: float = Field(default=_IMPLIED_DEFAULTS["max_probability"], ge=0, le=1, allow_inf_nan=False)
+    share_cap: float = Field(default=_IMPLIED_DEFAULTS["share_cap"], ge=0, lt=1, allow_inf_nan=False)
+    min_support: int = Field(default=_IMPLIED_DEFAULTS["min_support"], ge=1, strict=True)
+    anchor_categories: List[_ImpliedAnchorCategory] = Field(
+        default_factory=lambda: list(_IMPLIED_DEFAULTS["anchor_categories"]), min_length=1)
+    general_anchor_max_share: float = Field(
+        default=_IMPLIED_DEFAULTS["general_anchor_max_share"], ge=0, le=1, allow_inf_nan=False)
+    target_categories: List[_ImpliedTargetCategory] = Field(
+        default_factory=lambda: list(_IMPLIED_DEFAULTS["target_categories"]), min_length=1)
+    exclude_tags: List[str] = Field(default_factory=lambda: list(_IMPLIED_DEFAULTS["exclude_tags"]))
+
+
 class ExposureResolutionPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     base_resolutions: List[int] = Field(min_length=1, max_length=16)
@@ -16961,9 +16986,12 @@ class TrainingRunCreateRequest(BaseModel):
     priority_training: Optional[Dict[str, Any]] = Field(default=TRAINING_DEFAULTS["priority_training"], description="Inline caption/tag priority entries and epoch-start repetition multiplier. Iris Control forwards this setting through the real runner and preserves its resume ordering identity.")
     concept_batch_order: ConceptBatchOrderRequest = Field(default_factory=ConceptBatchOrderRequest)
     concept_supplement: ConceptSupplementRequest = Field(default_factory=ConceptSupplementRequest)
+    implied_tag_dropout: ImpliedTagDropoutRequest = Field(default_factory=ImpliedTagDropoutRequest)
 
     @model_validator(mode="after")
     def _concept_batch_order_compatible(self):
+        if self.implied_tag_dropout.enabled and self.training_method == "vae_decoder":
+            raise ValueError("implied_tag_dropout requires caption-conditioned training")
         if (self.training_method == "vae_decoder"
                 and self.resume_dataset_change_policy != TRAINING_DEFAULTS["resume_dataset_change_policy"]):
             raise ValueError("resume_dataset_change_policy requires image generation training")
@@ -17988,7 +18016,7 @@ def _extract_request_params_from_yaml(process_config: dict, job: str) -> Dict[st
             # Default: look up in train section with same name
             value = train.get(field_name, default)
 
-        if field_name in ("concept_batch_order", "concept_supplement") and isinstance(value, dict):
+        if field_name in ("concept_batch_order", "concept_supplement", "implied_tag_dropout") and isinstance(value, dict):
             # Legacy recipes omit exposure fields; preserve every saved value.
             value = {**default, **value}
 

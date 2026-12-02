@@ -22,7 +22,7 @@ const STATE_LABELS: Record<ConceptSupplementState, string> = {
 
 const inputClass = "block w-full bg-gray-800 border border-gray-600 rounded p-1 text-white";
 
-function ListInput({ label, value, onCommit }: { label: string; value: string[]; onCommit: (v: string[]) => void }) {
+export function ListInput({ label, value, onCommit }: { label: string; value: string[]; onCommit: (v: string[]) => void }) {
   const [text, setText] = useState(value.join(", "));
   const key = value.join("\u0000");
   useEffect(() => setText(value.join(", ")), [key]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -34,7 +34,7 @@ function ListInput({ label, value, onCommit }: { label: string; value: string[];
   );
 }
 
-function NumberInput({ label, value, min, step, onChange }: {
+export function NumberInput({ label, value, min, step, onChange }: {
   label: string; value: number; min: number; step?: number; onChange: (v: number) => void;
 }) {
   return (

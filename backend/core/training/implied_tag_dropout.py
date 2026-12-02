@@ -14,25 +14,27 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
+from api.param_defaults import TRAINING_DEFAULTS
 from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching
 
 ANCHOR_RANK = {"Character": 3, "Copyright": 2, "General": 1}
 TABLE_VERSION = 1
+_D = TRAINING_DEFAULTS["implied_tag_dropout"]
 
 
 @dataclass(frozen=True)
 class ImpliedDropoutParams:
-    min_conditional: float = 0.6
-    min_lift: float = 3.0
-    strength: float = 0.5
-    max_probability: float = 0.8
-    share_cap: float = 0.0
-    min_support: int = 10
-    anchor_categories: tuple[str, ...] = ("Character", "Copyright")
+    min_conditional: float = _D["min_conditional"]
+    min_lift: float = _D["min_lift"]
+    strength: float = _D["strength"]
+    max_probability: float = _D["max_probability"]
+    share_cap: float = _D["share_cap"]
+    min_support: int = _D["min_support"]
+    anchor_categories: tuple[str, ...] = tuple(_D["anchor_categories"])
     # General anchors are tags in at most this fraction of the weighted samples; 0 disables them.
-    general_anchor_max_share: float = 0.0
-    target_categories: tuple[str, ...] = ("Copyright", "General")
-    exclude_tags: tuple[str, ...] = ()
+    general_anchor_max_share: float = _D["general_anchor_max_share"]
+    target_categories: tuple[str, ...] = tuple(_D["target_categories"])
+    exclude_tags: tuple[str, ...] = tuple(_D["exclude_tags"])
 
     @classmethod
     def from_dict(cls, data: Mapping | None) -> "ImpliedDropoutParams":
@@ -247,7 +249,7 @@ def run_settings(train_config: Mapping | None) -> tuple[ImpliedDropoutParams, st
     config = (train_config or {}).get("implied_tag_dropout") or {}
     if not config.get("enabled"):
         return None
-    protection = config.get("anchor_protection", "off")
+    protection = config.get("anchor_protection", _D["anchor_protection"])
     if protection not in ANCHOR_PROTECTION_MODES:
         raise ValueError(f"Invalid implied dropout anchor_protection: {protection}")
     return ImpliedDropoutParams.from_dict(config), protection

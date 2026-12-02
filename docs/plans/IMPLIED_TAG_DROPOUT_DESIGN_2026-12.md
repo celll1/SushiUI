@@ -81,13 +81,13 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 
 ## スケーラビリティとデータフロー
 
-- 2 パス: 単体件数でアンカー集合を確定し、「アンカー × その画像の他タグ」だけを数える。
-  O(Σ アンカー数 × タグ数)。全ペア計数はしない
-- 表はデータセット集合とパラメータのハッシュをキーに output_dir へキャッシュ
-- concept supplement のストリーミング追加、Danbooru 増強は件数を差分加算（件数は加法的）
+- 計数: Character / Copyright アンカーのペアは 1 パス目で数える。General アンカーを使うときだけ、
+  単体件数でアンカー集合を確定した後に 2 パス目を行う。O(Σ アンカー数 × タグ数)。全ペア計数はしない
+- 表は output_dir にキャッシュし、学習開始時に固定する（実装メモ参照）。学習中に streaming で入る
+  concept supplement と Danbooru 増強のサンプルは統計に加えず、固定した表で処理する
 - 適用口は `process_caption_with_tag_data`（と旧経路 `process_caption`）。本体、concept supplement、
   Danbooru 増強、`sample_occurrence` の全経路がここを通る
-- 表のハッシュを `resume_batch_plan` の caption_hash に含める
+- 表の digest は各データセットの caption_config に入るため、resume 計画と concept 計画のハッシュに含まれる
 - `text_encoding_mode = pre_encoded_cache` ではキャプションが固定されるため、有効化時に warning
 
 ## フェーズ
@@ -97,7 +97,7 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 | P0 | 高速経路と旧経路の不一致を修正（完了）: 全体率 0 のとき、高速経路は無効・旧経路はカテゴリ別率で有効だった。UI は全体率 > 0 のときだけカテゴリ別率を表示するため、旧経路を「全体率 0 = 無効」に揃えた。既存データセットに該当設定は無い |
 | P1 | 共起統計モジュール（完了、`core/training/implied_tag_dropout.py`）: 2 パス計数、アンカー選定、表構築、逐次加算、JSON 化と digest。重みは呼び出し側が渡す（P2 で concept multiplier の期待露出数を渡す）。run185 の 10 データセット 241,259 件で計数 12.5 秒、表構築 3.8 秒（CPU） |
 | P2 | caption_processor への適用（完了）: 処理順・保護・決定性、アンカー保護モード。実ドロップ件数のエポック別ログは未実装（表構築時のサマリのみ） |
-| P3 | パラメータ配線: `param_defaults.py` → `openapi.yaml` → Pydantic → YAML → フロントエンド |
+| P3 | パラメータ配線（完了）: `TRAINING_DEFAULTS.implied_tag_dropout` → `openapi.yaml`（`ImpliedTagDropoutRequest`）→ Pydantic → YAML の train 節 → フロントエンド（Training Config の Implied Tag Dropout 枠、データセットの caption processing に opt-out） |
 | P4 | プレビュー API と UI: ランに含めるデータセット集合から表（A → B / P / lift / p）を返し検索表示 |
 | P5（任意） | 小規模データ向けに Danbooru 全体の共起を事前分布として使う（既存クライアント再利用） |
 
@@ -130,3 +130,15 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 | Danbooru / MOSS 経路 | 独自 config | attach 済み config | ✅ |
 
 破壊的変更なし。リスク: 有効化した最初の再開で concept ランのエポック順序がやり直しになる（設計どおり）。
+
+### 比較レビュー（P3）
+
+| 機能 | 旧実装 | 新実装 | 状態 |
+|---|---|---|---|
+| 既存ランの YAML 読み戻し | キーなし | 既定値（enabled: false）でマージ | ✅ 互換 |
+| データセットの caption_processing | 既存キー | `implied_tag_dropout_opt_out` を追加（既定 false） | ✅ 互換 |
+| ConceptSupplementControls | 内部の入力部品 | `ListInput` / `NumberInput` を export のみ | ✅ 同等 |
+| 統計モジュールの既定値 | dataclass のリテラル | `TRAINING_DEFAULTS` を参照 | ✅ 値は同一 |
+
+検証: リクエスト → YAML → 読み戻し → 再検証の往復、params roundtrip / training schema / dataset defaults テスト、
+フロントエンドの型検査と本番ビルド。

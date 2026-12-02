@@ -33,6 +33,7 @@ import GpuSelect from "./GpuSelect";
 import HubUploadOptions from "./HubUploadOptions";
 import { ConceptHistoryOptions, ConceptCaptionOptions } from "./ConceptOrderEnhancements";
 import { ConceptRefreshSettings, ConceptSupplementSettings } from "./ConceptSupplementControls";
+import { ImpliedTagDropoutSettings } from "./ImpliedTagDropoutControls";
 import type { ConceptCategory } from "@/utils/api";
 
 const CONCEPT_CATEGORY_OPTIONS: [ConceptCategory, string][] = [
@@ -9338,6 +9339,12 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                 <p className="text-yellow-400">Disable Priority Training to use concept ordering.</p>}
             </div>
           )}
+        </div>
+        <div className="border border-gray-700 rounded p-4 space-y-3">
+          <h3 className="text-sm font-medium text-gray-300 mb-2">Implied Tag Dropout</h3>
+          <ImpliedTagDropoutSettings settings={params.implied_tag_dropout}
+            defaults={schemaTrainingDefaults?.implied_tag_dropout}
+            onChange={next => updateParam("implied_tag_dropout", next)} />
         </div>
         <div className="border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-2">Priority Training</h3>

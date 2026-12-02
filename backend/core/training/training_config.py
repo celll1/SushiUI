@@ -851,6 +851,8 @@ def _build_train_section(
         train["concept_batch_order"] = p["concept_batch_order"]
     if concept_order_allowed and p.get("concept_supplement") is not None:
         train["concept_supplement"] = p["concept_supplement"]
+    if p.get("implied_tag_dropout") is not None:
+        train["implied_tag_dropout"] = p["implied_tag_dropout"]
 
     train["latent_encoding_mode"] = p.get("latent_encoding_mode", "swap_onthefly")
     train["latent_encoding_swap_interval"] = p.get("latent_encoding_swap_interval", TRAINING_DEFAULTS["latent_encoding_swap_interval"])

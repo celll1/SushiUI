@@ -2760,6 +2760,23 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "quality_tag_thresholds": "",
         "quality_tag_attach_negative": False,
     },
+    # Run-wide co-occurrence-conditioned tag dropout; see
+    # docs/plans/IMPLIED_TAG_DROPOUT_DESIGN_2026-12.md. A dataset opts out with
+    # caption_processing.implied_tag_dropout_opt_out.
+    "implied_tag_dropout": {
+        "enabled": False,
+        "anchor_protection": "off",
+        "min_conditional": 0.6,
+        "min_lift": 3.0,
+        "strength": 0.5,
+        "max_probability": 0.8,
+        "share_cap": 0.0,
+        "min_support": 10,
+        "anchor_categories": ["Character", "Copyright"],
+        "general_anchor_max_share": 0.0,
+        "target_categories": ["Copyright", "General"],
+        "exclude_tags": [],
+    },
     "max_grad_norm": 1.0,
     # Per-parameter outlier clip on fused and ordinary optimizer paths.
     # On ordinary steps it runs before the independent global-norm clip.

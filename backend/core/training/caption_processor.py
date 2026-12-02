@@ -342,6 +342,7 @@ def get_default_caption_processing_config() -> Dict[str, any]:
         "tag_dropout_keep_first_n": 0,
         "tag_dropout_category_rates": {},
         "tag_dropout_exclude_person_count": False,
+        "implied_tag_dropout_opt_out": False,
     }
 
 

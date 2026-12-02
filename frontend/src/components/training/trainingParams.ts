@@ -196,6 +196,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "optimizer_reset_strategy", "optimizer_pruning_ratio",
   "concept_batch_order",
   "concept_supplement",
+  "implied_tag_dropout",
   "block_skip_rate", "block_skip_protect_start", "block_skip_protect_end",
   "tread_enable", "tread_drop_ratio", "tread_start_block", "tread_end_block",
 ];

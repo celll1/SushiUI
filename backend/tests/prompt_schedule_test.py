@@ -61,3 +61,28 @@ def test_unedited_and_non_changing_prompts_form_one_interval():
     assert build_prompt_schedule(5, "[quiet] (strong:1.2)", "neutral").ends == (5,)
     assert build_prompt_schedule(5, "[a:a:2]").values == (PromptTexts("a", "", ""),)
     assert build_prompt_schedule(0, "a").at_step(0).positive == "a"
+
+
+def test_segment_change_discards_both_prediction_caches():
+    import torch
+
+    from core.inference.fbcache import FirstBlockCache
+    from core.inference.spectrum_forecaster import SpectrumForecaster
+
+    cursor = build_prompt_schedule(8, "[a:b:2]").cursor()
+    spectrum = SpectrumForecaster(8, warmup_steps=1, window_size=6, flex_window=0)
+    fbcache = FirstBlockCache(threshold=0.1)
+    indicator = torch.ones(2)
+    assert not fbcache.use_cache(indicator, 0)
+    fbcache.store(indicator)
+    assert fbcache.use_cache(indicator, 1)
+    spectrum.record(1, indicator)
+    assert not spectrum.is_anchor(2)
+
+    assert cursor.advance(2, spectrum, fbcache)
+    assert spectrum.is_anchor(2)
+    assert fbcache.get() is None
+    assert not fbcache.use_cache(indicator, 2)
+    spectrum.record(2, -indicator)
+    torch.testing.assert_close(spectrum.forecast(4), -indicator, atol=0.1, rtol=0)
+    assert not cursor.advance(3, spectrum, fbcache)

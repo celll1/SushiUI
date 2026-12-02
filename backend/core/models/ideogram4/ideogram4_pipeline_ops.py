@@ -24,6 +24,7 @@ import numpy as np
 import torch
 from core.inference.generation_timing import time_phase
 from core.inference.callback_utils import callback_requests
+from core.inference.prompt_embedding_cache import move_conditioning
 from core.inference.schedule_utils import snapshot_schedule_scalars
 from diffusers.utils.torch_utils import randn_tensor
 from PIL import Image
@@ -1039,7 +1040,7 @@ def _run_loop(
     for i, t in enumerate(timesteps):
         raise_if_cancelled()
         if conditioning is not None and conditioning.advance(i, spectrum, fbcache_cond, fbcache_uncond):
-            cond, _, weights = conditioning.current
+            cond, _, weights = move_conditioning(conditioning.current, latents.device)
             for processor in negpip_processors:
                 processor.token_weights = weights
         collect_cfg_metrics = callback_requests(

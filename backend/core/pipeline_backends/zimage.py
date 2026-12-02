@@ -23,6 +23,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -719,6 +720,7 @@ class ZImageMixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        transformer = None
 
         try:
 
@@ -963,6 +965,8 @@ class ZImageMixin:
             traceback.print_exc()
             raise RuntimeError(f"Z-Image generation failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(transformer)
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:
@@ -1051,6 +1055,7 @@ class ZImageMixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        transformer = None
 
         try:
             transformer = self.zimage_components["transformer"]
@@ -1331,6 +1336,8 @@ class ZImageMixin:
             traceback.print_exc()
             raise RuntimeError(f"Z-Image img2img generation failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(transformer)
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:
@@ -1425,6 +1432,7 @@ class ZImageMixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
+        transformer = None
 
         try:
             text_encoder = self.zimage_components["text_encoder"]
@@ -1708,6 +1716,8 @@ class ZImageMixin:
             traceback.print_exc()
             raise RuntimeError(f"Z-Image inpaint generation failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(transformer)
             if not _kh_gen_succeeded:
                 clear_resident(self)
             else:
@@ -1736,8 +1746,8 @@ class ZImageMixin:
     ):
         from core.inference.cancellation import raise_if_cancelled
 
-        nag = params.get("nag_negative_prompt") or "" if params.get("nag_enable") else ""
-        if not isinstance(prompt, str):
+        nag = (params.get("nag_negative_prompt") or "") if params.get("nag_enable") else ""
+        if not isinstance(prompt, str) or (negative_prompt and not isinstance(negative_prompt, str)):
             result = self._zimage_encode_conditioning(
                 text_encoder, tokenizer, params, prompt, negative_prompt,
                 guidance_scale, max_length, quantization, model_key, keep_encoder,
@@ -1757,8 +1767,9 @@ class ZImageMixin:
             rows = self._zimage_negpip_rows(tokenizer, texts, pos, neg, nag_embeds)
             return pos, neg, cfg, nag_embeds, rows
 
-        encoded = schedule.map(encode)
-        return encoded, (*encoded.values[0][:4], text_encoder, kept)
+        encoded = encode_conditioning_schedule(schedule, encode)
+        first = move_conditioning(encoded.values[0], self.device)
+        return encoded, (*first[:4], text_encoder, kept)
 
     @staticmethod
     def _zimage_negpip_rows(tokenizer, texts, *groups):
@@ -2459,7 +2470,7 @@ class ZImageMixin:
             )
             negpip_on = rows is not None
         else:
-            rows = conditioning.current[4]
+            rows = move_conditioning(conditioning.current[4], device)
             negpip_on = any(value[4] is not None for value in conditioning_schedule.values)
         negpip_pos_rows, negpip_neg_rows, negpip_nag_rows = rows or (None, None, None)
         if hasattr(transformer, "_negpip_request"):
@@ -2488,7 +2499,7 @@ class ZImageMixin:
 
             if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
                 (prompt_embeds_list, negative_prompt_embeds_list, _,
-                 nag_negative_embeds_list, rows) = conditioning.current
+                 nag_negative_embeds_list, rows) = move_conditioning(conditioning.current, device)
                 negpip_pos_rows, negpip_neg_rows, negpip_nag_rows = rows or (None, None, None)
 
             normalized_step = int((i / len(timesteps)) * num_inference_steps)

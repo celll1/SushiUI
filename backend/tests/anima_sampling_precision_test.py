@@ -49,7 +49,7 @@ def test_sampler_switches_context_lengths_nag_and_signed_weights(route):
             kwargs.update(mask_latents=torch.ones(1, 1, 1, 4, 4))
     getattr(ops, "sample_" + route)(**kwargs)
     assert seen == [(2, None, None)] * 2 + [(3, -1, -2)] * 2
-    assert nag.neg_embeds is after
+    torch.testing.assert_close(nag.neg_embeds["prompt_embeds"], after["prompt_embeds"])
 
 
 @pytest.mark.parametrize("route,strength", [("txt2img",1.), ("img2img",1.),

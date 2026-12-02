@@ -27,6 +27,7 @@ from api.param_defaults import GENERATION_DEFAULTS
 from core.inference.cancellation import raise_if_cancelled
 from core.inference.callback_utils import callback_requests
 from core.inference.generation_timing import time_phase
+from core.inference.prompt_embedding_cache import move_conditioning
 from core.inference.schedule_utils import snapshot_schedule_scalars
 from core.inference.spectrum_forecaster import build_output_forecaster
 
@@ -796,7 +797,8 @@ def sample_txt2img(
         raise_if_cancelled()
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
-                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+                move_conditioning(conditioning.current, device), nag_wrapper,
+                negpip_cond_wrapper, negpip_uncond_transformer,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1087,7 +1089,8 @@ def sample_img2img(
         raise_if_cancelled()
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
-                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+                move_conditioning(conditioning.current, device), nag_wrapper,
+                negpip_cond_wrapper, negpip_uncond_transformer,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
@@ -1372,7 +1375,8 @@ def sample_inpaint(
         raise_if_cancelled()
         if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
             cond_embeds, uncond_embeds = _apply_prompt_conditioning(
-                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+                move_conditioning(conditioning.current, device), nag_wrapper,
+                negpip_cond_wrapper, negpip_uncond_transformer,
             )
             packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
                 do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,

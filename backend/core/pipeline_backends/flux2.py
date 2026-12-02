@@ -24,6 +24,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -922,7 +923,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
-        nag_wrapper = negpip_wrapper = None
+        nag_wrapper = negpip_wrapper = fbcache_target = None
 
         try:
             import numpy as np
@@ -1011,7 +1012,7 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = conditioning.values[0]
+            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
             negpip_active = any(weights is not None for _, weights in conditioning.values)
@@ -1373,7 +1374,7 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = cursor.current
+                    embeds, weights = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
@@ -1665,6 +1666,8 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 generation failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(fbcache_target)
             for wrapper in (negpip_wrapper, nag_wrapper):
                 if wrapper is not None:
                     wrapper.restore()
@@ -1721,7 +1724,7 @@ class Flux2Mixin:
                 )
             return embeds, weights
 
-        encoded = schedule.map(encode)
+        encoded = encode_conditioning_schedule(schedule, encode)
         return encoded, kept, use_nag
 
     def _build_flux2_negpip_weights(self, prompt, negative_prompt, tokenizer,
@@ -2570,7 +2573,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
-        nag_wrapper = negpip_wrapper = None
+        nag_wrapper = negpip_wrapper = fbcache_target = None
 
         try:
             import numpy as np
@@ -2662,7 +2665,7 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = conditioning.values[0]
+            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
             negpip_active = any(weights is not None for _, weights in conditioning.values)
@@ -3028,7 +3031,7 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = cursor.current
+                    embeds, weights = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
@@ -3290,6 +3293,8 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 img2img failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(fbcache_target)
             for wrapper in (negpip_wrapper, nag_wrapper):
                 if wrapper is not None:
                     wrapper.restore()
@@ -3388,7 +3393,7 @@ class Flux2Mixin:
         _kh_keep_transformer = _kh_requested and _kh_guard_ok and not _kh_has_loras and not _kh_is_block_swapped
         _kh_keep_vae = _kh_requested and _kh_guard_ok
         _kh_gen_succeeded = False
-        nag_wrapper = negpip_wrapper = None
+        nag_wrapper = negpip_wrapper = fbcache_target = None
 
         try:
             import numpy as np
@@ -3485,7 +3490,7 @@ class Flux2Mixin:
                 count, text_encoder, tokenizer, prompt, negative_prompt, max_sequence_length,
                 do_classifier_free_guidance, params, _kh_model_key, _kh_keep_te, text_encoder_quantization,
             )
-            embeds, negpip_weights = conditioning.values[0]
+            embeds, negpip_weights = move_conditioning(conditioning.values[0], self.device)
             (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
              nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
             negpip_active = any(weights is not None for _, weights in conditioning.values)
@@ -3873,7 +3878,7 @@ class Flux2Mixin:
                     raise GenerationCancelled("Generation cancelled by user")
 
                 if cursor.advance(i, spectrum, fbcache):
-                    embeds, weights = cursor.current
+                    embeds, weights = move_conditioning(cursor.current, self.device)
                     (prompt_embeds, text_ids, negative_prompt_embeds, negative_text_ids,
                      nag_negative_prompt_embeds, nag_negative_text_ids) = embeds
                     if negpip_active:
@@ -4148,6 +4153,8 @@ class Flux2Mixin:
             traceback.print_exc()
             raise RuntimeError(f"FLUX.2 inpaint failed: {str(e)}")
         finally:
+            from core.inference.fbcache import clear_model_fbcache
+            clear_model_fbcache(fbcache_target)
             for wrapper in (negpip_wrapper, nag_wrapper):
                 if wrapper is not None:
                     wrapper.restore()

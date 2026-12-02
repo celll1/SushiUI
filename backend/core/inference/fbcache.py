@@ -139,6 +139,13 @@ class FirstBlockCache:
         return self._cache
 
 
+def clear_model_fbcache(model) -> None:
+    if hasattr(model, "_fbcache"):
+        model._fbcache = None
+    if hasattr(model, "_fbcache_step"):
+        model._fbcache_step = None
+
+
 def fbcache_active(params) -> bool:
     """Whether FBCache should run: enabled with a positive threshold. Mutually
     exclusive with Spectrum -- the caller must not enable both (guarded upstream)."""

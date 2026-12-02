@@ -21,6 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -205,7 +206,7 @@ class MiniT2IMixin:
                 )
             return embeddings, weights
 
-        return schedule.map(encode)
+        return encode_conditioning_schedule(schedule, encode)
 
     def _minit2i_encode(self, prompt, negative_prompt, prompt_length, device, dtype,
                         nag_negative_prompt=None, model_key: Optional[str] = None,
@@ -406,7 +407,7 @@ class MiniT2IMixin:
     def _minit2i_prompt_drivers(self, params, transformer, conditioning, style_active):
         if style_active:
             return transformer, None, None
-        embeddings, initial = conditioning.values[0]
+        embeddings, initial = move_conditioning(conditioning.values[0], self.device)
         call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, *embeddings[4:])
         if not any(weights is not None for _, weights in conditioning.values):
             return call_target, nag_wrapper, None
@@ -1027,7 +1028,7 @@ class MiniT2IMixin:
             conditioning = self._minit2i_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
-            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
+            (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
             transformer = self._minit2i_stage_transformer(device, params, model_key=_kh_model_key)
             applied_lora = self._load_lora_minit2i(prepared_loras)
             style_cfg, style_ref_x0, style_eps_ref, style_refs, style_combine_mode = \
@@ -1115,7 +1116,7 @@ class MiniT2IMixin:
             conditioning = self._minit2i_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
-            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
+            (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):
@@ -1197,7 +1198,7 @@ class MiniT2IMixin:
             conditioning = self._minit2i_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
             )
-            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
+            (text, mask, neg_text, neg_mask, _, _), _ = move_conditioning(conditioning.values[0], device)
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):

@@ -22,6 +22,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -450,7 +451,7 @@ class AnimaMixin:
                 )
             return (*embeds, weights)
 
-        encoded = schedule.map(encode)
+        encoded = encode_conditioning_schedule(schedule, encode)
         return encoded, kept
 
     def _anima_encode_conditioning(
@@ -568,10 +569,10 @@ class AnimaMixin:
             nag_scale=nag_scale, nag_tau=nag_tau, nag_alpha=nag_alpha,
         )
 
-    def _anima_conditioning_drivers(self, params, transformer, conditioning):
+    def _anima_conditioning_drivers(self, params, transformer, conditioning, first):
         from core.inference.negpip_anima import AnimaNegPipWrapper
 
-        _, _, nag, (positive, negative, nag_weights) = conditioning.values[0]
+        _, _, nag, (positive, negative, nag_weights) = first
         nag_wrapper = self._anima_build_nag_wrapper(params, transformer, nag)
         if nag_wrapper is not None:
             nag_wrapper.neg_weights = nag_weights
@@ -758,8 +759,11 @@ class AnimaMixin:
 
     def _anima_unstage_transformer(self):
         """Tear down any block-swap offloader, then return the transformer to CPU."""
+        from core.inference.fbcache import clear_model_fbcache
+
         offloader = getattr(self, "_anima_offloader", None)
         transformer = (self.anima_components or {}).get("transformer")
+        clear_model_fbcache(transformer)
         if transformer is not None and hasattr(transformer, "_block_offloader"):
             try:
                 delattr(transformer, "_block_offloader")
@@ -992,7 +996,8 @@ class AnimaMixin:
                 enc_device, device, compute_dtype, _kh_model_key, _kh_keep_te,
                 cpu_text_encoding, text_encoder_quantization,
             )
-            cond, uncond, _, _ = conditioning.values[0]
+            first_conditioning = move_conditioning(conditioning.values[0], device)
+            cond, uncond, _, _ = first_conditioning
 
             # Stage 2: denoising
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1035,7 +1040,7 @@ class AnimaMixin:
                     torch.cuda.empty_cache()
 
             negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
-                params, transformer, conditioning,
+                params, transformer, conditioning, first_conditioning,
             )
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks
@@ -1259,7 +1264,8 @@ class AnimaMixin:
                 enc_device, device, compute_dtype, _kh_model_key, _kh_keep_te,
                 cpu_text_encoding, text_encoder_quantization,
             )
-            cond, uncond, _, _ = conditioning.values[0]
+            first_conditioning = move_conditioning(conditioning.values[0], device)
+            cond, uncond, _, _ = first_conditioning
 
             # Denoise
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1302,7 +1308,7 @@ class AnimaMixin:
                     torch.cuda.empty_cache()
 
             negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
-                params, transformer, conditioning,
+                params, transformer, conditioning, first_conditioning,
             )
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks
@@ -1545,7 +1551,8 @@ class AnimaMixin:
                 enc_device, device, compute_dtype, _kh_model_key, _kh_keep_te,
                 cpu_text_encoding, text_encoder_quantization,
             )
-            cond, uncond, _, _ = conditioning.values[0]
+            first_conditioning = move_conditioning(conditioning.values[0], device)
+            cond, uncond, _, _ = first_conditioning
 
             # Denoise
             reference_guides = self._anima_prepare_reference_guides(params, width, height, device, seed, _kh_keep_vae)
@@ -1588,7 +1595,7 @@ class AnimaMixin:
                     torch.cuda.empty_cache()
 
             negpip_cond, negpip_uncond, nag_wrapper = self._anima_conditioning_drivers(
-                params, transformer, conditioning,
+                params, transformer, conditioning, first_conditioning,
             )
             try:
                 from core.inference.callback_utils import compose_sampler_callbacks

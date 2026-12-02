@@ -19,6 +19,7 @@ from core.inference.cancellation import raise_if_cancelled
 from core.inference.callback_utils import callback_requests
 from core.inference.generation_timing import time_phase
 from core.inference.spectrum_forecaster import build_output_forecaster
+from core.inference.prompt_embedding_cache import move_conditioning
 from core.inference.schedule_utils import snapshot_schedule_scalars
 
 
@@ -943,7 +944,8 @@ def denoise_loop(
             raise_if_cancelled()
             if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                    move_conditioning(conditioning.current, latents.device),
+                    _nag_wrapper, _negpip_modules, tokenizer,
                 )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
@@ -1101,7 +1103,8 @@ def denoise_loop_img2img(
             raise_if_cancelled()
             if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                    move_conditioning(conditioning.current, latents.device),
+                    _nag_wrapper, _negpip_modules, tokenizer,
                 )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps
@@ -1266,7 +1269,8 @@ def denoise_loop_inpaint(
             raise_if_cancelled()
             if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
                 encoder_features, encoder_mask = _lens_apply_conditioning(
-                    conditioning.current, _nag_wrapper, _negpip_modules, tokenizer,
+                    move_conditioning(conditioning.current, latents.device),
+                    _nag_wrapper, _negpip_modules, tokenizer,
                 )
             collect_cfg_metrics = callback_requests(
                 progress_callback, "wants_cfg_metrics", i, total_steps

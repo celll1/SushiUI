@@ -21,6 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -578,7 +579,7 @@ class Ideogram4Mixin:
                 rows = torch.stack([weights["pos"], weights["nag_neg"]]) if use_nag else weights["pos"][None]
             return cond, nag_cfg, rows
 
-        encoded = schedule.map(encode)
+        encoded = encode_conditioning_schedule(schedule, encode)
         return encoded, kept
 
     @torch.no_grad()
@@ -915,6 +916,7 @@ class Ideogram4Mixin:
         ``keep_transformer`` gates offloading BOTH.
         """
         from core.keep_hot import mark_resident, discard_resident, clear_resident
+        from core.inference.fbcache import clear_model_fbcache
 
         # LoRA unwrap belongs HERE, not only in the denoise finally: the wrappers
         # are installed before NAG/NegPip/style setup, so an exception in any of
@@ -927,6 +929,7 @@ class Ideogram4Mixin:
         # Strip any leftover block-swap offloaders (e.g. if setup raised mid-way).
         for _comp in ("transformer", "unconditional_transformer"):
             t = (self.ideogram4_components or {}).get(_comp)
+            clear_model_fbcache(t)
             if t is not None and hasattr(t, "_block_offloader"):
                 try:
                     delattr(t, "_block_offloader")
@@ -1036,7 +1039,7 @@ class Ideogram4Mixin:
             conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
-            cond, nag_cfg, initial_weights = conditioning.values[0]
+            cond, nag_cfg, initial_weights = move_conditioning(conditioning.values[0], device)
 
 
             print("[Ideogram4] Stage 2: Prepare latents...")
@@ -1220,7 +1223,7 @@ class Ideogram4Mixin:
             conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
-            cond, nag_cfg, initial_weights = conditioning.values[0]
+            cond, nag_cfg, initial_weights = move_conditioning(conditioning.values[0], device)
 
 
             print("[Ideogram4] Stage 2: Encoding init image...")
@@ -1414,7 +1417,7 @@ class Ideogram4Mixin:
             conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
                 params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
-            cond, nag_cfg, initial_weights = conditioning.values[0]
+            cond, nag_cfg, initial_weights = move_conditioning(conditioning.values[0], device)
 
 
             print("[Ideogram4] Stage 2: Encoding init image + mask...")

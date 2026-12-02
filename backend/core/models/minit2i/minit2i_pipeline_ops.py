@@ -13,6 +13,7 @@ from typing import List, Optional
 
 import numpy as np
 import torch
+from core.inference.prompt_embedding_cache import move_conditioning
 from core.inference.schedule_utils import snapshot_schedule_scalars
 from core.inference.generation_timing import time_phase
 from core.inference.spectrum_forecaster import build_output_forecaster
@@ -419,7 +420,9 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
         for j, i in enumerate(range(start_idx, n)):
             raise_if_cancelled()
             if conditioning is not None and conditioning.advance(j, spectrum, fbcache):
-                (text, mask, neg_text, neg_mask, nag_text, nag_mask), weights = conditioning.current
+                (text, mask, neg_text, neg_mask, nag_text, nag_mask), weights = move_conditioning(
+                    conditioning.current, x.device,
+                )
                 if nag_wrapper is not None:
                     nag_wrapper.nag_neg_text, nag_wrapper.nag_neg_mask = nag_text, nag_mask
                 if negpip_wrapper is not None:

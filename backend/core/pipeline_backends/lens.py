@@ -21,6 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
+from core.inference.prompt_embedding_cache import encode_conditioning_schedule, move_conditioning
 from core.prompts.prompt_schedule import build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
@@ -406,7 +407,7 @@ class LensMixin:
             )
 
         try:
-            return schedule.map(encode)
+            return encode_conditioning_schedule(schedule, encode)
         finally:
             if multiple:
                 self._lens_release_text_encoder()
@@ -934,7 +935,9 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+                conditioning.values[0], device,
+            )
 
 
             # Stage 2: Prepare latents
@@ -1104,7 +1107,9 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+                conditioning.values[0], device,
+            )
 
 
             # Stage 2: Encode init image
@@ -1279,7 +1284,9 @@ class LensMixin:
                 active_steps, params, prompt, negative_prompt, enc_device, device, dtype,
                 max_sequence_length, _kh_model_key, cpu_text_encoding, text_encoder_quantization,
             )
-            encoder_features, encoder_mask, nag_params, negpip_params = conditioning.values[0]
+            encoder_features, encoder_mask, nag_params, negpip_params = move_conditioning(
+                conditioning.values[0], device,
+            )
 
 
             # Stage 2: Encode init image + prepare mask

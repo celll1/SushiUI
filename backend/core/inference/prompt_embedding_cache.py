@@ -10,16 +10,22 @@ import weakref
 import torch
 
 
-def _copy_tree(value: Any, device: str | torch.device) -> Any:
+def move_conditioning(value: Any, device: str | torch.device, *, copy=False) -> Any:
     if isinstance(value, torch.Tensor):
-        return value.detach().to(device=device, copy=True)
+        return value.detach().to(device=device, copy=copy)
     if isinstance(value, dict):
-        return {key: _copy_tree(item, device) for key, item in value.items()}
+        return {key: move_conditioning(item, device, copy=copy) for key, item in value.items()}
     if isinstance(value, tuple):
-        return tuple(_copy_tree(item, device) for item in value)
+        return tuple(move_conditioning(item, device, copy=copy) for item in value)
     if isinstance(value, list):
-        return [_copy_tree(item, device) for item in value]
+        return [move_conditioning(item, device, copy=copy) for item in value]
     return value
+
+
+def encode_conditioning_schedule(schedule, encode):
+    if len(schedule.values) == 1:
+        return schedule.map(encode)
+    return schedule.map(lambda texts: move_conditioning(encode(texts), "cpu"))
 
 
 class PromptEmbeddingCache:
@@ -55,7 +61,7 @@ class PromptEmbeddingCache:
                 del self._entries[entry_key]
                 return None, False
             self._entries.move_to_end(entry_key)
-            return _copy_tree(stored, device), True
+            return move_conditioning(stored, device, copy=True), True
 
     def contains(self, encoder: object, key: Hashable) -> bool:
         entry_key = (id(encoder), key)
@@ -71,7 +77,7 @@ class PromptEmbeddingCache:
 
     def put(self, encoder: object, key: Hashable, value: Any) -> None:
         entry_key = (id(encoder), key)
-        stored = _copy_tree(value, "cpu")
+        stored = move_conditioning(value, "cpu", copy=True)
         cache_ref = weakref.ref(self)
         def remove_dead_owner(dead_ref, owner_id=id(encoder)):
             cache = cache_ref()

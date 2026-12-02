@@ -21,7 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 
@@ -178,23 +178,43 @@ class MiniT2IMixin:
                     torch.cuda.empty_cache()
 
     @torch.no_grad()
+    def _minit2i_encode_schedule(self, params, cfg, steps, device, dtype, model_key, keep_te):
+        from core.inference.cancellation import raise_if_cancelled
+        from core.inference.nag_dit import nag_active
+        from core.inference.negpip_minit2i import build_signed_weight_vector_t5
+
+        nag = params.get("nag_negative_prompt") or ""
+        use_nag = nag_active(bool(params.get("nag_enable")), float(params.get("nag_scale", 1.0)), nag or None)
+        schedule = build_prompt_schedule(steps, cfg["prompt"], cfg["negative_prompt"] or "", nag if use_nag else "")
+        has_nag_text = any(texts.nag_negative.strip() for texts in schedule.values)
+        tokenizer = self.minit2i_components["tokenizer"]
+
+        def encode(texts):
+            raise_if_cancelled()
+            embeddings = self._minit2i_encode(
+                texts.positive, texts.negative, cfg["prompt_length"], device, dtype,
+                nag_negative_prompt=texts.nag_negative if has_nag_text else None,
+                model_key=model_key, keep_te=keep_te, encode_empty_nag=has_nag_text,
+            )
+            weights = None
+            if texts.has_negative_weight:
+                weights = tuple(
+                    build_signed_weight_vector_t5(text, tokenizer, embed.shape[1], device, dtype)
+                    if embed is not None else None
+                    for text, embed in zip(texts, embeddings[::2])
+                )
+            return embeddings, weights
+
+        return schedule.map(encode)
+
     def _minit2i_encode(self, prompt, negative_prompt, prompt_length, device, dtype,
                         nag_negative_prompt=None, model_key: Optional[str] = None,
-                        keep_te: bool = False):
+                        keep_te: bool = False, *, encode_empty_nag=False):
         """Return cached or freshly encoded positive, negative and NAG conditioning."""
         from core.models.minit2i.minit2i_pipeline_ops import encode_prompt
-        from core.inference.negpip_minit2i import negpip_eligible, clean_prompt
+        from core.inference.negpip_minit2i import build_signed_weight_vector_t5, clean_prompt
         from core.keep_hot import is_resident, mark_resident, discard_resident
-        # NegPip auto-activation: when a negative emphasis weight is present, strip the
-        # emphasis syntax so T5 encodes CLEAN text; the signed weights are carried on the
-        # attention value (V) instead. Positive-only prompts are left untouched (the
-        # default path stays byte-identical).
-        if negpip_eligible(prompt, negative_prompt):
-            enc_prompt = clean_prompt(prompt)
-            enc_negative = clean_prompt(negative_prompt) if (negative_prompt and negative_prompt.strip()) else negative_prompt
-            enc_nag = clean_prompt(nag_negative_prompt) if (nag_negative_prompt and str(nag_negative_prompt).strip()) else nag_negative_prompt
-        else:
-            enc_prompt, enc_negative, enc_nag = prompt, negative_prompt, nag_negative_prompt
+        use_negpip = PromptTexts(prompt, negative_prompt or "", nag_negative_prompt or "").has_negative_weight
         te = self.minit2i_components["text_encoder"]
         tok = self.minit2i_components["tokenizer"]
         from core.inference.prompt_embedding_cache import (
@@ -202,7 +222,7 @@ class MiniT2IMixin:
         )
         cache_key = conditioning_cache_key(
             "minit2i", model_key, tok, device, dtype,
-            enc_prompt, enc_negative, enc_nag, int(prompt_length),
+            prompt, negative_prompt, nag_negative_prompt, int(prompt_length), use_negpip, encode_empty_nag,
         )
         cached, cache_hit = generation_prompt_cache.get(te, cache_key, device)
         if cache_hit:
@@ -216,16 +236,23 @@ class MiniT2IMixin:
 
         if model_key is None or not is_resident(self, "text_encoder", model_key):
             self._minit2i_move("text_encoder", device)
-        text, mask = encode_prompt(te, tok, enc_prompt, prompt_length, device)
+        def encode(text):
+            syntax = any(char in text for char in "()[]\\")
+            enc, mask = encode_prompt(te, tok, clean_prompt(text) if syntax else text, prompt_length, device)
+            enc = enc.to(dtype)
+            if syntax and not use_negpip:
+                weights = build_signed_weight_vector_t5(text, tok, enc.shape[1], enc.device, dtype)
+                enc = enc * weights[None, :, None]
+            return enc, mask
+
+        text, mask = encode(prompt)
         neg_text = neg_mask = None
-        if enc_negative and enc_negative.strip():
-            neg_text, neg_mask = encode_prompt(te, tok, enc_negative, prompt_length, device)
-            neg_text = neg_text.to(dtype)
+        if negative_prompt and negative_prompt.strip():
+            neg_text, neg_mask = encode(negative_prompt)
         nag_text = nag_mask = None
-        if enc_nag is not None and str(enc_nag).strip():
-            nag_text, nag_mask = encode_prompt(te, tok, enc_nag, prompt_length, device)
-            nag_text = nag_text.to(dtype)
-        result = (text.to(dtype), mask, neg_text, neg_mask, nag_text, nag_mask)
+        if nag_negative_prompt is not None and (encode_empty_nag or nag_negative_prompt.strip()):
+            nag_text, nag_mask = encode(nag_negative_prompt)
+        result = (text, mask, neg_text, neg_mask, nag_text, nag_mask)
         generation_prompt_cache.put(te, cache_key, result)
         if keep_te and model_key is not None:
             mark_resident(self, "text_encoder", model_key)
@@ -376,38 +403,18 @@ class MiniT2IMixin:
               f"alpha={params.get('nag_alpha', 0.25)}")
         return wrapper, wrapper
 
-    def _minit2i_negpip_wrap(self, params, call_target, nag_wrapper, transformer,
-                             prompt, negative_prompt, seq_len, device, dtype):
-        """Install the MiniT2I NegPip wrapper when the prompt has a negative emphasis
-        weight (auto-activation). Returns (new_call_target, negpip_wrapper_or_None).
-
-        When eligible, NegPip wraps the current ``call_target`` (the NAG wrapper if NAG
-        is active, else the transformer). Signed per-token weight vectors are built for
-        the positive prompt, the negative prompt, and (if present) the NAG-negative prompt,
-        aligned to the FLAN-T5 token sequence. When NOT eligible the call target is
-        returned unchanged -> the positive-only default path is byte-identical to before.
-        """
-        from core.inference.negpip_minit2i import (
-            negpip_eligible, build_signed_weight_vector_t5, MiniT2INegPipWrapper,
-        )
-        if not negpip_eligible(prompt, negative_prompt):
-            return call_target, None
-        tokenizer = self.minit2i_components["tokenizer"]
-
-        def _wv(p):
-            return build_signed_weight_vector_t5(p, tokenizer, seq_len, device, dtype)
-
-        pos_w = _wv(prompt)
-        neg_w = _wv(negative_prompt) if (negative_prompt and negative_prompt.strip()) else None
-        nag_neg = params.get("nag_negative_prompt")
-        nag_w = _wv(nag_neg) if (nag_wrapper is not None and nag_neg and str(nag_neg).strip()) else None
-        wrapper = MiniT2INegPipWrapper(
-            transformer, pos_w, neg_weights=neg_w, nag_neg_weights=nag_w,
-            nag_wrapper=nag_wrapper,
-        )
-        print(f"[MiniT2I] NegPip active (negative emphasis weight detected): "
-              f"pos+neg{'+nag' if nag_w is not None else ''} signed V scaling, seq_len={seq_len}")
-        return wrapper, wrapper
+    def _minit2i_prompt_drivers(self, params, transformer, conditioning, style_active):
+        if style_active:
+            return transformer, None, None
+        embeddings, initial = conditioning.values[0]
+        call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, *embeddings[4:])
+        if not any(weights is not None for _, weights in conditioning.values):
+            return call_target, nag_wrapper, None
+        from core.inference.negpip_minit2i import MiniT2INegPipWrapper
+        pos, neg, nag = initial or (None, None, None)
+        wrapper = MiniT2INegPipWrapper(transformer, pos, neg_weights=neg, nag_neg_weights=nag,
+                                       nag_wrapper=nag_wrapper)
+        return wrapper, nag_wrapper, wrapper
 
     def _minit2i_setup_block_swap(self, transformer, blocks_to_swap: int,
                                   use_pinned_memory: bool, device: str,
@@ -1016,10 +1023,11 @@ class MiniT2IMixin:
             # The text-encoder half goes on BEFORE the encode below, which produces the
             # embeddings once: a TE wrapper installed after it would change nothing.
             self._apply_te_lora_minit2i(prepared_loras)
-            text, mask, neg_text, neg_mask, nag_text, nag_mask = self._minit2i_encode(
-                cfg["prompt"], cfg["negative_prompt"], cfg["prompt_length"], device, dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt"),
-                model_key=_kh_model_key, keep_te=_kh_keep_te)
+            steps = cfg["num_inference_steps"]
+            conditioning = self._minit2i_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
+            )
+            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
             transformer = self._minit2i_stage_transformer(device, params, model_key=_kh_model_key)
             applied_lora = self._load_lora_minit2i(prepared_loras)
             style_cfg, style_ref_x0, style_eps_ref, style_refs, style_combine_mode = \
@@ -1031,14 +1039,9 @@ class MiniT2IMixin:
             # DoubleStreamDiTBlock.forward (core.inference.style_minit2i), so installing
             # both would have one wrapper silently clobber the other's patch. Skip the
             # NAG/NegPip wrap entirely for a style-active generation.
-            if style_active:
-                call_target, nag_wrapper, negpip_wrapper = transformer, None, None
-                print("[MiniT2I] Style transfer active: NAG/NegPip wrapping skipped for this generation")
-            else:
-                call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, nag_text, nag_mask)
-                call_target, negpip_wrapper = self._minit2i_negpip_wrap(
-                    params, call_target, nag_wrapper, transformer,
-                    cfg["prompt"], cfg["negative_prompt"], text.shape[1], device, dtype)
+            call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
+                params, transformer, conditioning, style_active,
+            )
             try:
                 if cfg["is_latent"]:
                     # work in latent space: [1, C, H/vsf, W/vsf]
@@ -1049,6 +1052,8 @@ class MiniT2IMixin:
                         progress_callback=progress_callback,
                         channels=cfg["channels"], noise_scale=cfg["noise_scale"], clamp_output=False,
                         spectrum_params=params,
+                        conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
                         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                         style_refs=style_refs, style_combine_mode=style_combine_mode,
                     )
@@ -1059,6 +1064,8 @@ class MiniT2IMixin:
                         device, dtype, seed=cfg["seed"], neg_text=neg_text, neg_mask=neg_mask,
                         progress_callback=progress_callback,
                         spectrum_params=params,
+                        conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                        nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
                         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                         style_refs=style_refs, style_combine_mode=style_combine_mode,
                     )
@@ -1101,10 +1108,14 @@ class MiniT2IMixin:
             # The text-encoder half goes on BEFORE the encode below, which produces the
             # embeddings once: a TE wrapper installed after it would change nothing.
             self._apply_te_lora_minit2i(prepared_loras)
-            text, mask, neg_text, neg_mask, nag_text, nag_mask = self._minit2i_encode(
-                cfg["prompt"], cfg["negative_prompt"], cfg["prompt_length"], device, dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt"),
-                model_key=_kh_model_key, keep_te=_kh_keep_te)
+            steps = cfg["num_inference_steps"]
+            from core.models.minit2i.minit2i_pipeline_ops import edit_start_step
+            steps -= edit_start_step(torch.linspace(0.0, 1.0, steps + 1, device=device, dtype=dtype),
+                                     denoising_strength)
+            conditioning = self._minit2i_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
+            )
+            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):
@@ -1124,14 +1135,9 @@ class MiniT2IMixin:
                     params, cfg, device, dtype, model_key=_kh_model_key,
                     keep_vae=_kh_keep_vae)
             style_active = style_cfg is not None or style_refs is not None
-            if style_active:
-                call_target, nag_wrapper, negpip_wrapper = transformer, None, None
-                print("[MiniT2I] Style transfer active: NAG/NegPip wrapping skipped for this generation")
-            else:
-                call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, nag_text, nag_mask)
-                call_target, negpip_wrapper = self._minit2i_negpip_wrap(
-                    params, call_target, nag_wrapper, transformer,
-                    cfg["prompt"], cfg["negative_prompt"], text.shape[1], device, dtype)
+            call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
+                params, transformer, conditioning, style_active,
+            )
             try:
                 x = denoise_loop_img2img(
                     call_target, init_t, denoising_strength, text, mask,
@@ -1140,6 +1146,8 @@ class MiniT2IMixin:
                     progress_callback=progress_callback,
                     noise_scale=cfg["noise_scale"], clamp_output=not cfg["is_latent"],
                     spectrum_params=params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                 )
@@ -1182,10 +1190,14 @@ class MiniT2IMixin:
             # The text-encoder half goes on BEFORE the encode below, which produces the
             # embeddings once: a TE wrapper installed after it would change nothing.
             self._apply_te_lora_minit2i(prepared_loras)
-            text, mask, neg_text, neg_mask, nag_text, nag_mask = self._minit2i_encode(
-                cfg["prompt"], cfg["negative_prompt"], cfg["prompt_length"], device, dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt"),
-                model_key=_kh_model_key, keep_te=_kh_keep_te)
+            steps = cfg["num_inference_steps"]
+            from core.models.minit2i.minit2i_pipeline_ops import edit_start_step
+            steps -= edit_start_step(torch.linspace(0.0, 1.0, steps + 1, device=device, dtype=dtype),
+                                     denoising_strength)
+            conditioning = self._minit2i_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te,
+            )
+            (text, mask, neg_text, neg_mask, _, _), _ = conditioning.values[0]
             if cfg["is_latent"]:
                 from core.keep_hot import is_resident, discard_resident
                 if not is_resident(self, "vae", _kh_model_key):
@@ -1208,14 +1220,9 @@ class MiniT2IMixin:
                     params, cfg, device, dtype, model_key=_kh_model_key,
                     keep_vae=_kh_keep_vae)
             style_active = style_cfg is not None or style_refs is not None
-            if style_active:
-                call_target, nag_wrapper, negpip_wrapper = transformer, None, None
-                print("[MiniT2I] Style transfer active: NAG/NegPip wrapping skipped for this generation")
-            else:
-                call_target, nag_wrapper = self._minit2i_nag_wrap(params, transformer, nag_text, nag_mask)
-                call_target, negpip_wrapper = self._minit2i_negpip_wrap(
-                    params, call_target, nag_wrapper, transformer,
-                    cfg["prompt"], cfg["negative_prompt"], text.shape[1], device, dtype)
+            call_target, nag_wrapper, negpip_wrapper = self._minit2i_prompt_drivers(
+                params, transformer, conditioning, style_active,
+            )
             try:
                 x = denoise_loop_inpaint(
                     call_target, init_t, mask_latent, denoising_strength, text, mask,
@@ -1224,6 +1231,8 @@ class MiniT2IMixin:
                     progress_callback=progress_callback,
                     noise_scale=cfg["noise_scale"], clamp_output=not cfg["is_latent"],
                     spectrum_params=params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                    nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
                 )

@@ -100,14 +100,7 @@ def clean_prompt(prompt):
         parsed = parse_prompt_attention(prompt)
     except Exception:
         return prompt
-    return "".join(text for text, _ in parsed) or prompt
-
-
-def negpip_eligible(prompt, negative_prompt):
-    """Auto-activation gate: True iff either prompt carries a negative weight."""
-    from core.prompts.prompt_parser import prompt_has_negative_weight
-    return bool(prompt_has_negative_weight(prompt or "")
-                or prompt_has_negative_weight(negative_prompt or ""))
+    return "".join(text for text, _ in parsed)
 
 
 # ---------------------------------------------------------------------------
@@ -190,7 +183,7 @@ def _negpip_double_block_forward(block, x, txt, vec, grid_h: int, grid_w: int):
 class MiniT2INegPipWrapper:
     """Threads signed per-token text-V weights through the MiniT2I transformer.
 
-    Auto-activated only when the prompt has a negative weight (see negpip_eligible).
+    Activated when a prompt interval carries a negative weight.
     Presents the same call signature the euler loop uses -- ``wrapper(x, t, text, mask)``
     -> predicted x0 -- and, when NAG is also active, delegates the batch layout to the
     installed MiniT2INAGWrapper (whose patched forward is REPLACED here by the unified

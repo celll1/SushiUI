@@ -142,10 +142,6 @@ def test_minit2i_cache_covers_positive_negative_and_nag(monkeypatch):
     calls = []
     manager._minit2i_move = lambda name, device: moves.append((name, device))
     monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
-    monkeypatch.setattr(
-        "core.inference.negpip_minit2i.negpip_eligible", lambda *_args: False,
-    )
-
     def encode_prompt(_encoder, _tokenizer, prompt, _length, _device):
         calls.append(prompt)
         return torch.full((1, 2, 2), len(prompt), dtype=torch.float32), torch.ones(1, 2)

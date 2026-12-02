@@ -344,12 +344,19 @@ def _predict_x0_cfg(transformer, x, t, text, mask, neg_text, neg_mask, cfg_scale
     return uncond + (cond - uncond) * cfg_scale
 
 
+def edit_start_step(timesteps, strength):
+    t_start = max(0.0, min(1.0, 1.0 - float(strength)))
+    index = int((timesteps <= t_start).sum().item()) - 1
+    return max(0, min(index, len(timesteps) - 2))
+
+
 @torch.no_grad()
 def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cfg_interval,
                start_idx=0, progress_callback=None, mask_latent=None, init_image=None, fixed_noise=None,
                clamp_output=True, spectrum_params=None,
                style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-               style_refs=None, style_combine_mode="stack", alignment_noise=None):
+               style_refs=None, style_combine_mode="stack", alignment_noise=None,
+               conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
     """Shared Euler loop from ts[start_idx] -> 1.
 
     Returns the final tensor. clamp_output=True clamps to [-1,1] (pixel RGB);
@@ -405,11 +412,19 @@ def _euler_run(transformer, x, ts, text, mask, neg_text, neg_mask, cfg_scale, cf
             from core.inference.style_minit2i import install_minit2i_style_blocks
             _style_saved = install_minit2i_style_blocks(_fb_net)
 
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
     _noise_context = noise_scope(alignment_noise)
     _noise_context.__enter__()
     try:
         for j, i in enumerate(range(start_idx, n)):
             raise_if_cancelled()
+            if conditioning is not None and conditioning.advance(j, spectrum, fbcache):
+                (text, mask, neg_text, neg_mask, nag_text, nag_mask), weights = conditioning.current
+                if nag_wrapper is not None:
+                    nag_wrapper.nag_neg_text, nag_wrapper.nag_neg_mask = nag_text, nag_mask
+                if negpip_wrapper is not None:
+                    (negpip_wrapper.pos_weights, negpip_wrapper.neg_weights,
+                     negpip_wrapper.nag_neg_weights) = weights or (None, None, None)
             t0 = ts[i]
             t1 = ts[i + 1]
             t = t0.expand(1).to(x.dtype)
@@ -482,7 +497,8 @@ def denoise_loop(transformer, text, mask, height, width, num_inference_steps, cf
                  progress_callback=None, channels: int = 3, noise_scale: float = NOISE_SCALE,
                  clamp_output: bool = True, spectrum_params=None,
                  style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-                 style_refs=None, style_combine_mode="stack"):
+                 style_refs=None, style_combine_mode="stack",
+                 conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
     """txt2img: start from pure noise, integrate t:0->1.
 
     Pixel: channels=3, noise_scale=2, height/width = image dims, clamp_output=True.
@@ -496,7 +512,9 @@ def denoise_loop(transformer, text, mask, height, width, num_inference_steps, cf
                       progress_callback=progress_callback, clamp_output=clamp_output, spectrum_params=spectrum_params,
                       alignment_noise=x,
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
-                      style_refs=style_refs, style_combine_mode=style_combine_mode)
+                      style_refs=style_refs, style_combine_mode=style_combine_mode,
+                      conditioning_schedule=conditioning_schedule,
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)
 
 
 @torch.no_grad()
@@ -505,16 +523,15 @@ def denoise_loop_img2img(transformer, init_image, denoising_strength, text, mask
                          cfg_scale, cfg_interval, device, dtype, seed=None, neg_text=None, neg_mask=None,
                          progress_callback=None, noise_scale: float = NOISE_SCALE, clamp_output: bool = True, spectrum_params=None,
                          style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-                         style_refs=None, style_combine_mode="stack"):
+                         style_refs=None, style_combine_mode="stack",
+                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
     """img2img (SDEdit): start at t_start = 1 - strength with the noised init.
 
     init_image is the working tensor: pixel RGB [1,3,H,W] or (latent) a normalized
     VAE latent [1,C,h,w]. channels/noise scale follow init_image / noise_scale.
     """
     ts = torch.linspace(0.0, 1.0, num_inference_steps + 1, device=device, dtype=dtype)
-    t_start = max(0.0, min(1.0, 1.0 - float(denoising_strength)))
-    start_idx = int((ts <= t_start).sum().item()) - 1
-    start_idx = max(0, min(start_idx, num_inference_steps - 1))
+    start_idx = edit_start_step(ts, denoising_strength)
     noise = prepare_noise(init_image.shape[-2], init_image.shape[-1], device, dtype, seed,
                           channels=init_image.shape[1], noise_scale=noise_scale)
     ti = ts[start_idx]
@@ -523,7 +540,9 @@ def denoise_loop_img2img(transformer, init_image, denoising_strength, text, mask
                       start_idx=start_idx, progress_callback=progress_callback, clamp_output=clamp_output, spectrum_params=spectrum_params,
                       alignment_noise=noise,
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
-                      style_refs=style_refs, style_combine_mode=style_combine_mode)
+                      style_refs=style_refs, style_combine_mode=style_combine_mode,
+                      conditioning_schedule=conditioning_schedule,
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)
 
 
 def prepare_mask(mask_image: Image.Image, height, width, device, dtype) -> torch.Tensor:
@@ -540,16 +559,15 @@ def denoise_loop_inpaint(transformer, init_image, mask_latent, denoising_strengt
                          neg_text=None, neg_mask=None, progress_callback=None,
                          noise_scale: float = NOISE_SCALE, clamp_output: bool = True, spectrum_params=None,
                          style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-                         style_refs=None, style_combine_mode="stack"):
+                         style_refs=None, style_combine_mode="stack",
+                         conditioning_schedule=None, nag_wrapper=None, negpip_wrapper=None):
     """inpaint (repaint): keep non-masked pixels pinned to the noised init each step.
 
     init_image is the working tensor (pixel RGB or normalized VAE latent); mask_latent
     must be at the same spatial resolution (1 = regenerate, 0 = keep).
     """
     ts = torch.linspace(0.0, 1.0, num_inference_steps + 1, device=device, dtype=dtype)
-    t_start = max(0.0, min(1.0, 1.0 - float(denoising_strength)))
-    start_idx = int((ts <= t_start).sum().item()) - 1
-    start_idx = max(0, min(start_idx, num_inference_steps - 1))
+    start_idx = edit_start_step(ts, denoising_strength)
     fixed_noise = prepare_noise(init_image.shape[-2], init_image.shape[-1], device, dtype, seed,
                                 channels=init_image.shape[1], noise_scale=noise_scale)
     ti = ts[start_idx]
@@ -561,4 +579,6 @@ def denoise_loop_inpaint(transformer, init_image, mask_latent, denoising_strengt
                       alignment_noise=fixed_noise,
                       clamp_output=clamp_output, spectrum_params=spectrum_params,
                       style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
-                      style_refs=style_refs, style_combine_mode=style_combine_mode)
+                      style_refs=style_refs, style_combine_mode=style_combine_mode,
+                      conditioning_schedule=conditioning_schedule,
+                      nag_wrapper=nag_wrapper, negpip_wrapper=negpip_wrapper)

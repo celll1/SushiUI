@@ -90,87 +90,31 @@ def build_ideogram4_text_weights(
     if len(parsed) == 0:
         return out
 
-    def _chat_token_count(text: str) -> int:
+    def tokenize(text):
         messages = [{"role": "user", "content": [{"type": "text", "text": text}]}]
-        chat = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=False
-        )
-        toks = tokenizer(chat, return_tensors="pt", add_special_tokens=False)["input_ids"][0]
-        return int(toks.shape[0])
+        chat = tokenizer.apply_chat_template(messages, add_generation_prompt=True, tokenize=False)
+        return tokenizer(chat, return_tensors="pt", add_special_tokens=False)["input_ids"][0].tolist()
 
-    # Full (pre-truncation, pre-pad) chat token count, matching encode_prompt's tokenization
-    # (chat template + add_generation_prompt=True). Layout: [prefix][content][suffix].
-    full_count = _chat_token_count("".join(t for t, _ in parsed))
+    empty = tokenize("")
+    full = tokenize("".join(text for text, _ in parsed))
+    prefix = 0
+    while prefix < min(len(empty), len(full)) and empty[prefix] == full[prefix]:
+        prefix += 1
+    suffix = 0
+    while suffix < min(len(empty), len(full)) - prefix and empty[-1 - suffix] == full[-1 - suffix]:
+        suffix += 1
 
-    # All positions default to 1.0 (identity): the fixed template prefix, the generation-prompt
-    # suffix, and any token a fragment does not cover. Emphasized fragments overwrite their
-    # content tokens, which sit at [prefix_len : prefix_len + content_count].
-    full_weights = [1.0] * full_count
-    prefix_len = _chat_prefix_len(tokenizer)
-    cumulative_text = ""
-    prev_count = prefix_len
+    cursor = prefix
+    cumulative = ""
+    offset = max_sequence_length - len(full)
+    body_end = len(full) - suffix
     for text, weight in parsed:
-        if not text:
-            continue
-        cumulative_text += text
-        cur = prefix_len + _content_token_count(tokenizer, cumulative_text, prefix_len)
-        for pos in range(prev_count, cur):
-            if 0 <= pos < full_count:
-                full_weights[pos] = weight
-        prev_count = cur
-
-    # Truncate to the most-recent max_sequence_length tokens (encode_prompt behavior), then
-    # left-pad to max_sequence_length with 1.0.
-    n = full_count
-    if n > max_sequence_length:
-        full_weights = full_weights[-max_sequence_length:]
-        n = max_sequence_length
-    offset = max_sequence_length - n
-    for j, w in enumerate(full_weights):
-        out[offset + j] = w
+        cumulative += text
+        end = min(len(tokenize(cumulative)) - suffix, body_end)
+        start_pos, end_pos = max(0, cursor + offset), max(0, end + offset)
+        out[start_pos:end_pos] = weight
+        cursor = max(cursor, end)
     return out
-
-
-# Cache of chat-template prefix length per tokenizer instance (id-keyed) to avoid
-# re-tokenizing the fixed prefix on every fragment.
-_PREFIX_LEN_CACHE: Dict[int, int] = {}
-
-
-def _chat_prefix_len(tokenizer) -> int:
-    """Number of leading chat-template tokens that precede the user content.
-
-    Determined by tokenizing WITHOUT ``add_generation_prompt`` for empty content and taking
-    the token count; for the standard Qwen template this is the ``<|im_start|>user\\n`` prefix
-    (the content itself contributes 0 tokens for the empty string). This is a fixed prefix, so
-    fragment weights are written starting at this position.
-    """
-    key = id(tokenizer)
-    cached = _PREFIX_LEN_CACHE.get(key)
-    if cached is not None:
-        return cached
-    messages = [{"role": "user", "content": [{"type": "text", "text": ""}]}]
-    chat_no_gen = tokenizer.apply_chat_template(
-        messages, add_generation_prompt=False, tokenize=False
-    )
-    toks = tokenizer(chat_no_gen, return_tensors="pt", add_special_tokens=False)["input_ids"][0]
-    prefix = int(toks.shape[0])
-    _PREFIX_LEN_CACHE[key] = prefix
-    return prefix
-
-
-def _content_token_count(tokenizer, content_text: str, prefix_len: int) -> int:
-    """Number of tokens the given user content contributes, above the fixed prefix.
-
-    Tokenizes the chat template (without the generation-prompt suffix) for this content and
-    subtracts the fixed prefix length, giving a monotonically-growing content-token count
-    used to map cumulative prompt fragments onto token positions.
-    """
-    messages = [{"role": "user", "content": [{"type": "text", "text": content_text}]}]
-    chat = tokenizer.apply_chat_template(
-        messages, add_generation_prompt=False, tokenize=False
-    )
-    toks = tokenizer(chat, return_tensors="pt", add_special_tokens=False)["input_ids"][0]
-    return max(0, int(toks.shape[0]) - prefix_len)
 
 
 def build_ideogram4_negpip_weights(
@@ -382,7 +326,7 @@ def install_negpip(transformer, token_weights: torch.Tensor):
     is_wrapper = transformer.__class__.__name__ == "Ideogram4NAGWrapper"
 
     if not is_wrapper:
-        if token_weights.dim() == 1:
+        if token_weights is not None and token_weights.dim() == 1:
             token_weights = token_weights.unsqueeze(0)
         originals, procs = set_negpip_ideogram4_processors(transformer, token_weights)
 

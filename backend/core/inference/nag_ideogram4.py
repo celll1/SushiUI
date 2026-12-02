@@ -159,11 +159,13 @@ class Ideogram4NAGWrapper(nn.Module):
         indicator: torch.Tensor,
         attention_kwargs: dict = None,
         return_dict: bool = True,
+        nag_conditioning=None,
     ):
         # The caller passes the POSITIVE packed inputs (batch 1) plus the nag-negative text
         # region via ``nag_llm_features`` on the wrapper (set each step). Build the doubled
         # ``[pos; nag_neg]`` batch here so all vendored forward logic runs unchanged.
-        nag_llm = getattr(self, "_nag_llm_features", None)
+        nag_inputs = nag_conditioning or {}
+        nag_llm = nag_inputs.get("llm_features", getattr(self, "_nag_llm_features", None))
         b = hidden_states.shape[0]
         do_nag = self.nag_scale > 1.0 and nag_llm is not None and b == 1
 
@@ -179,16 +181,14 @@ class Ideogram4NAGWrapper(nn.Module):
             from diffusers.models.modeling_outputs import Transformer2DModelOutput
             return Transformer2DModelOutput(sample=out)
 
-        # Double every packed input; half 0 = positive text, half 1 = nag-negative text.
-        # Only the text (LLM) region of encoder_hidden_states differs between the halves;
-        # image latents, positions, segment ids, indicator and timestep are identical.
-        enc_pos = encoder_hidden_states
-        enc_neg = nag_llm.to(dtype=enc_pos.dtype, device=enc_pos.device)
-        enc = torch.cat([enc_pos, enc_neg], dim=0)
-        hs = hidden_states.repeat(2, *([1] * (hidden_states.ndim - 1)))
-        pos_ids = position_ids.repeat(2, *([1] * (position_ids.ndim - 1)))
-        seg = segment_ids.repeat(2, *([1] * (segment_ids.ndim - 1)))
-        ind = indicator.repeat(2, *([1] * (indicator.ndim - 1)))
+        def pair(value, key):
+            return torch.cat((value, nag_inputs.get(key, value).to(value)), dim=0)
+
+        enc = torch.cat((encoder_hidden_states, nag_llm.to(encoder_hidden_states)), dim=0)
+        hs = torch.cat((hidden_states, hidden_states), dim=0)
+        pos_ids = pair(position_ids, "position_ids")
+        seg = pair(segment_ids, "segment_ids")
+        ind = pair(indicator, "indicator")
         if timestep.dim() >= 1 and timestep.shape[0] == 1:
             ts = timestep.repeat(2)
         elif timestep.dim() >= 1:

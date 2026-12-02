@@ -21,7 +21,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import PromptTexts, build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 
@@ -551,32 +551,35 @@ class Ideogram4Mixin:
             "packed_channels": packed_channels,
         }
 
-    @staticmethod
-    def _ideogram4_negpip_clean_prompt(prompt: str, params: Dict[str, Any]) -> str:
-        """Return the emphasis-syntax-stripped prompt when NegPip will auto-activate, else the
-        prompt unchanged.
+    def _ideogram4_encode_schedule(self, params, cfg, steps, device, dtype, model_key, keep_encoder, style_active):
+        from core.inference.cancellation import raise_if_cancelled
+        from core.inference.negpip_ideogram4 import build_ideogram4_negpip_weights
 
-        NegPip carries ALL the signed emphasis weights via V scaling (like the SDXL
-        skip_emphasis clean-embeds path), so when a negative weight is present the CLEAN text
-        (parentheses/weights removed) must be fed to ``encode_prompt`` — otherwise Qwen3-VL
-        would tokenize the literal ``(worst quality:-1)`` characters. The clean text matches
-        the token->weight alignment in ``build_ideogram4_text_weights``. Positive-only prompts
-        return unchanged so the default encode path is byte-identical.
-        """
-        from core.prompts.prompt_parser import prompt_has_negative_weight, parse_prompt_attention
-        # NegPip is a GLOBAL decision (main prompt OR, with NAG, the nag-negative prompt has a
-        # negative weight). Once active, strip emphasis from ANY text fed to the encoder so V
-        # scaling carries all weights consistently.
-        main_prompt = params.get("prompt", "")
-        is_nag = bool(params.get("nag_enable", False)) and float(params.get("nag_scale", 5.0)) > 1.0
-        nag_neg = (params.get("nag_negative_prompt", "") or params.get("negative_prompt", "") or "")
-        negpip_active = prompt_has_negative_weight(main_prompt) or (
-            is_nag and prompt_has_negative_weight(nag_neg)
-        )
-        if not negpip_active:
-            return prompt
-        parsed = parse_prompt_attention(prompt) if prompt else []
-        return "".join(t for t, _ in parsed)
+        use_nag = not style_active and bool(params.get("nag_enable")) and float(params.get("nag_scale", 5.0)) > 1.0
+        nag = (params.get("nag_negative_prompt") or params.get("negative_prompt") or "") if use_nag else ""
+        schedule = build_prompt_schedule(steps, cfg["prompt"], nag_negative=nag)
+        tokenizer = self.ideogram4_components["tokenizer"]
+        kept = keep_encoder
+
+        def encode(texts):
+            nonlocal kept
+            raise_if_cancelled()
+            enc_cfg = {**cfg, "prompt": texts.positive}
+            enc_params = {**params, "_resolved_nag_prompt": texts.nag_negative}
+            cond, nag_cfg, kept = self._ideogram4_encode_conditioning(
+                enc_params, enc_cfg, device, dtype, model_key, keep_encoder, include_guidance=not style_active,
+            )
+            rows = None
+            if not style_active and texts.has_negative_weight:
+                weights = build_ideogram4_negpip_weights(
+                    texts.positive, tokenizer, cfg["max_sequence_length"], cfg["grid_h"], cfg["grid_w"],
+                    device, dtype, nag_negative_prompt=texts.nag_negative if use_nag else None,
+                )
+                rows = torch.stack([weights["pos"], weights["nag_neg"]]) if use_nag else weights["pos"][None]
+            return cond, nag_cfg, rows
+
+        encoded = schedule.map(encode)
+        return encoded, kept
 
     @torch.no_grad()
     def _ideogram4_encode_conditioning(
@@ -593,18 +596,16 @@ class Ideogram4Mixin:
         nag_enable = bool(params.get("nag_enable", False))
         nag_scale = float(params.get("nag_scale", 5.0))
         nag_active = include_guidance and nag_enable and nag_scale > 1.0
-        nag_neg_prompt = None
-        if nag_active:
-            raw_nag_prompt = params.get("nag_negative_prompt", "") \
-                or params.get("negative_prompt", "") or ""
-            nag_neg_prompt = self._ideogram4_negpip_clean_prompt(raw_nag_prompt, params)
+        nag_neg_prompt = params.get("_resolved_nag_prompt", params.get("nag_negative_prompt")
+                                    or params.get("negative_prompt") or "") if nag_active else None
+        use_negpip = include_guidance and PromptTexts(cfg["prompt"], "", nag_neg_prompt or "").has_negative_weight
 
         text_encoder = self.ideogram4_components["text_encoder"]
         tokenizer = self.ideogram4_components["tokenizer"]
         cache_key = conditioning_cache_key(
             "ideogram4", model_key, tokenizer, device, dtype,
             cfg["prompt"], cfg["grid_h"], cfg["grid_w"],
-            cfg["max_sequence_length"], nag_neg_prompt,
+            cfg["max_sequence_length"], nag_neg_prompt, use_negpip,
             nag_scale if nag_active else None,
             float(params.get("nag_tau", 2.5)) if nag_active else None,
             float(params.get("nag_alpha", 0.25)) if nag_active else None,
@@ -622,21 +623,31 @@ class Ideogram4Mixin:
 
         if not was_resident:
             self._ideogram4_move("text_encoder", device)
-        cond = encode_prompt(
-            text_encoder, tokenizer, cfg["prompt"],
-            grid_h=cfg["grid_h"], grid_w=cfg["grid_w"],
-            max_sequence_length=cfg["max_sequence_length"], device=device,
-        )
-        cond["llm_features"] = cond["llm_features"].to(dtype)
+        from core.inference.negpip_ideogram4 import build_ideogram4_text_weights
+        from core.prompts.prompt_parser import parse_prompt_attention
+
+        def encode(text):
+            has_syntax = any(char in text for char in "()[]\\")
+            clean = "".join(part for part, _ in parse_prompt_attention(text)) if has_syntax else text
+            value = encode_prompt(
+                text_encoder, tokenizer, clean, grid_h=cfg["grid_h"], grid_w=cfg["grid_w"],
+                max_sequence_length=cfg["max_sequence_length"], device=device,
+            )
+            value["llm_features"] = value["llm_features"].to(dtype)
+            if has_syntax and not use_negpip:
+                weights = build_ideogram4_text_weights(text, tokenizer, cfg["max_sequence_length"], device, dtype)
+                feature_length = value["llm_features"].shape[1]
+                weights = torch.nn.functional.pad(weights, (0, feature_length - weights.shape[0]), value=1)
+                value["llm_features"] = value["llm_features"] * weights[None, :, None]
+            return value
+
+        cond = encode(cfg["prompt"])
         cond["neg_llm_features"] = cond["neg_llm_features"].to(dtype)
         nag_cfg = None
         if nag_active:
-            nag_cond = encode_prompt(
-                text_encoder, tokenizer, nag_neg_prompt,
-                grid_h=cfg["grid_h"], grid_w=cfg["grid_w"],
-                max_sequence_length=cfg["max_sequence_length"], device=device,
-            )
-            cond["nag_llm_features"] = nag_cond["llm_features"].to(dtype)
+            nag_cond = encode(nag_neg_prompt)
+            cond["nag_conditioning"] = {key: nag_cond[key] for key in
+                                        ("llm_features", "position_ids", "segment_ids", "indicator")}
             nag_cfg = {
                 "nag_scale": nag_scale,
                 "nag_tau": float(params.get("nag_tau", 2.5)),
@@ -672,67 +683,6 @@ class Ideogram4Mixin:
             transformer.restore()
             return transformer.transformer
         return transformer
-
-    def _ideogram4_maybe_negpip(self, transformer, params, cfg, cond, device, dtype):
-        """Auto-activate NegPip on the conditional transformer when the prompt (or, with NAG,
-        the nag-negative prompt) carries a negative emphasis weight.
-
-        Returns a handle dict (with ``restore``) to undo the processor swap after denoising,
-        or ``None`` when NegPip is not active. Byte-identical (returns early) when the prompt
-        has no negative weight -- the positive-only default path never installs processors.
-
-        Ideogram 4 has no CLIP text encoder: the signed per-token weight vector is built with
-        the model's own tokenizer + chat template (matching ``encode_prompt``), aligned to the
-        left-padded ``[text][image]`` packed sequence. Because Ideogram 4's CFG is dual-branch
-        with a ZEROED-text unconditional branch, only the conditional branch's text V is
-        scaled (there is no unconditional text context to double-negate). When NAG is active
-        the doubled ``[pos; nag_neg]`` batch gets per-half weights so a negative weight in the
-        nag-negative prompt re-affirms.
-        """
-        from core.prompts.prompt_parser import prompt_has_negative_weight
-        from core.inference.negpip_ideogram4 import (
-            build_ideogram4_negpip_weights, install_negpip,
-        )
-
-        # Weights are built from the ORIGINAL prompt (with emphasis syntax); the CLEAN prompt
-        # was already fed to encode_prompt so the token positions line up.
-        prompt = cfg.get("negpip_prompt", cfg["prompt"])
-        is_nag = transformer.__class__.__name__ == "Ideogram4NAGWrapper"
-        nag_neg_prompt = None
-        if is_nag:
-            nag_neg_prompt = (
-                params.get("nag_negative_prompt", "")
-                or params.get("negative_prompt", "")
-                or ""
-            )
-
-        has_neg = prompt_has_negative_weight(prompt) or (
-            is_nag and prompt_has_negative_weight(nag_neg_prompt)
-        )
-        if not has_neg:
-            return None
-
-        tokenizer = self.ideogram4_components["tokenizer"]
-        weights = build_ideogram4_negpip_weights(
-            prompt=prompt,
-            tokenizer=tokenizer,
-            max_sequence_length=cfg["max_sequence_length"],
-            grid_h=cfg["grid_h"],
-            grid_w=cfg["grid_w"],
-            device=device,
-            dtype=dtype,
-            nag_negative_prompt=nag_neg_prompt if is_nag else None,
-        )
-
-        if is_nag:
-            import torch as _torch
-            token_weights = _torch.stack([weights["pos"], weights["nag_neg"]], dim=0)
-        else:
-            token_weights = weights["pos"].unsqueeze(0)
-
-        print(f"[NegPip/Ideogram4] Negative emphasis detected -> signed V scaling active "
-              f"(nag={'on' if is_nag else 'off'})")
-        return install_negpip(transformer, token_weights)
 
     def _ideogram4_style_triple(self, params: Dict[str, Any], style_dict: Dict[str, Any],
                                 height: int, width: int, device, dtype,
@@ -1035,8 +985,6 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, 1024, 1024)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
-        cfg["negpip_prompt"] = cfg["prompt"]  # original (with emphasis syntax) for weight build
-        cfg["prompt"] = self._ideogram4_negpip_clean_prompt(cfg["prompt"], params)
         scheduler = self.ideogram4_components["scheduler"]
         advanced_cfg = self._ideogram4_advanced_cfg(params)
 
@@ -1080,14 +1028,16 @@ class Ideogram4Mixin:
         _kh_gen_succeeded = False
 
         try:
-            style_active = bool(params.get("style_transfer") and params["style_transfer"].get("image"))
+            style_active = bool(params.get("style_transfers") or (params.get("style_transfer") or {}).get("image"))
             if style_active:
                 print("[Ideogram4] Style transfer active: disabling NAG/NegPip for this generation")
             print("[Ideogram4] Stage 1: Text encoding...")
-            cond, nag_cfg, _kh_keep_te = self._ideogram4_encode_conditioning(
-                params, cfg, device, dtype, _kh_model_key, _kh_keep_te,
-                include_guidance=not style_active,
+            steps = cfg["num_inference_steps"]
+            conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
+            cond, nag_cfg, initial_weights = conditioning.values[0]
+
 
             print("[Ideogram4] Stage 2: Prepare latents...")
             latents = prepare_latents(
@@ -1119,8 +1069,10 @@ class Ideogram4Mixin:
                       "(flash's cu_seqlens path cannot see the appended reference-K columns)")
             applied_lora = self._load_lora_ideogram4(params.get("loras") or [], parsed_files=prepared_loras)
             transformer = self._ideogram4_wrap_nag(transformer, nag_cfg)
-            negpip_handle = None if style_active else self._ideogram4_maybe_negpip(
-                transformer, params, cfg, cond, device, dtype)
+            negpip_handle = None
+            if any(weights is not None for _, _, weights in conditioning.values):
+                from core.inference.negpip_ideogram4 import install_negpip
+                negpip_handle = install_negpip(transformer, initial_weights)
 
             style_processors: List[Any] = []
             style_saved: List[Any] = []
@@ -1151,6 +1103,8 @@ class Ideogram4Mixin:
                     mu=cfg["mu"], std=cfg["std"],
                     progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     spectrum_params=params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                    negpip_processors=negpip_handle["procs"] if negpip_handle else (),
                     style_processors=style_processors, style_cfg=style_cfg,
                     style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
@@ -1213,8 +1167,6 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
-        cfg["negpip_prompt"] = cfg["prompt"]
-        cfg["prompt"] = self._ideogram4_negpip_clean_prompt(cfg["prompt"], params)
         denoising_strength = float(params.get("denoising_strength", 0.7))
         scheduler = self.ideogram4_components["scheduler"]
         advanced_cfg = self._ideogram4_advanced_cfg(params)
@@ -1258,14 +1210,18 @@ class Ideogram4Mixin:
         _kh_gen_succeeded = False
 
         try:
-            style_active = bool(params.get("style_transfer") and params["style_transfer"].get("image"))
+            style_active = bool(params.get("style_transfers") or (params.get("style_transfer") or {}).get("image"))
             if style_active:
                 print("[Ideogram4] Style transfer active: disabling NAG/NegPip for this generation")
             print("[Ideogram4] Stage 1: Text encoding...")
-            cond, nag_cfg, _kh_keep_te = self._ideogram4_encode_conditioning(
-                params, cfg, device, dtype, _kh_model_key, _kh_keep_te,
-                include_guidance=not style_active,
+            steps = cfg["num_inference_steps"]
+            from core.models.ideogram4.ideogram4_pipeline_ops import edit_start_step
+            steps -= edit_start_step(steps, denoising_strength)
+            conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
+            cond, nag_cfg, initial_weights = conditioning.values[0]
+
 
             print("[Ideogram4] Stage 2: Encoding init image...")
             # First use of the VAE this generation: the cross-generation entry point.
@@ -1298,8 +1254,10 @@ class Ideogram4Mixin:
                       "(flash's cu_seqlens path cannot see the appended reference-K columns)")
             applied_lora = self._load_lora_ideogram4(params.get("loras") or [], parsed_files=prepared_loras)
             transformer = self._ideogram4_wrap_nag(transformer, nag_cfg)
-            negpip_handle = None if style_active else self._ideogram4_maybe_negpip(
-                transformer, params, cfg, cond, device, dtype)
+            negpip_handle = None
+            if any(weights is not None for _, _, weights in conditioning.values):
+                from core.inference.negpip_ideogram4 import install_negpip
+                negpip_handle = install_negpip(transformer, initial_weights)
 
             style_processors: List[Any] = []
             style_saved: List[Any] = []
@@ -1328,6 +1286,8 @@ class Ideogram4Mixin:
                     mu=cfg["mu"], std=cfg["std"], seed=cfg["seed"],
                     progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     spectrum_params=params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                    negpip_processors=negpip_handle["procs"] if negpip_handle else (),
                     style_processors=style_processors, style_cfg=style_cfg,
                     style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
@@ -1391,8 +1351,6 @@ class Ideogram4Mixin:
         dtype = torch.bfloat16
         cfg = self._ideogram4_common_params(params, init_image.width, init_image.height)
         prepared_loras = self._ideogram4_rewiring_preflight(params, cfg)
-        cfg["negpip_prompt"] = cfg["prompt"]
-        cfg["prompt"] = self._ideogram4_negpip_clean_prompt(cfg["prompt"], params)
         denoising_strength = float(params.get("denoising_strength", 0.8))
         mask_blur = int(params.get("mask_blur", 4))
         scheduler = self.ideogram4_components["scheduler"]
@@ -1446,14 +1404,18 @@ class Ideogram4Mixin:
         _kh_gen_succeeded = False
 
         try:
-            style_active = bool(params.get("style_transfer") and params["style_transfer"].get("image"))
+            style_active = bool(params.get("style_transfers") or (params.get("style_transfer") or {}).get("image"))
             if style_active:
                 print("[Ideogram4] Style transfer active: disabling NAG/NegPip for this generation")
             print("[Ideogram4] Stage 1: Text encoding...")
-            cond, nag_cfg, _kh_keep_te = self._ideogram4_encode_conditioning(
-                params, cfg, device, dtype, _kh_model_key, _kh_keep_te,
-                include_guidance=not style_active,
+            steps = cfg["num_inference_steps"]
+            from core.models.ideogram4.ideogram4_pipeline_ops import edit_start_step
+            steps -= edit_start_step(steps, denoising_strength)
+            conditioning, _kh_keep_te = self._ideogram4_encode_schedule(
+                params, cfg, steps, device, dtype, _kh_model_key, _kh_keep_te, style_active,
             )
+            cond, nag_cfg, initial_weights = conditioning.values[0]
+
 
             print("[Ideogram4] Stage 2: Encoding init image + mask...")
             # First use of the VAE this generation: the cross-generation entry point.
@@ -1489,8 +1451,10 @@ class Ideogram4Mixin:
                       "(flash's cu_seqlens path cannot see the appended reference-K columns)")
             applied_lora = self._load_lora_ideogram4(params.get("loras") or [], parsed_files=prepared_loras)
             transformer = self._ideogram4_wrap_nag(transformer, nag_cfg)
-            negpip_handle = None if style_active else self._ideogram4_maybe_negpip(
-                transformer, params, cfg, cond, device, dtype)
+            negpip_handle = None
+            if any(weights is not None for _, _, weights in conditioning.values):
+                from core.inference.negpip_ideogram4 import install_negpip
+                negpip_handle = install_negpip(transformer, initial_weights)
 
             style_processors: List[Any] = []
             style_saved: List[Any] = []
@@ -1519,6 +1483,8 @@ class Ideogram4Mixin:
                     mu=cfg["mu"], std=cfg["std"], seed=cfg["seed"],
                     progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     spectrum_params=params,
+                    conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
+                    negpip_processors=negpip_handle["procs"] if negpip_handle else (),
                     style_processors=style_processors, style_cfg=style_cfg,
                     style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,

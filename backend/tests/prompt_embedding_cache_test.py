@@ -319,7 +319,9 @@ def test_ideogram4_cache_owns_main_and_nag_encodes(monkeypatch):
     def encode_prompt(_encoder, _tokenizer, prompt, **_kwargs):
         forwards.append(prompt)
         value = torch.full((1, 2, 2), len(prompt), dtype=torch.float32)
-        return {"llm_features": value, "neg_llm_features": -value}
+        return {"llm_features": value, "neg_llm_features": -value,
+                "position_ids": value.long(), "segment_ids": value[:, :, 0].long(),
+                "indicator": value[:, :, 0].long()}
 
     monkeypatch.setattr(ideogram4_pipeline_ops, "encode_prompt", encode_prompt)
     params = {
@@ -348,9 +350,12 @@ def test_ideogram4_cache_owns_main_and_nag_encodes(monkeypatch):
     ]
     assert not kept_first and not kept_second
     assert first_nag == second_nag == {"nag_scale": 2.0, "nag_tau": 2.5, "nag_alpha": 0.25}
-    for name in ("llm_features", "neg_llm_features", "nag_llm_features"):
+    for name in ("llm_features", "neg_llm_features"):
         assert torch.equal(first[name], second[name])
         assert first[name].data_ptr() != second[name].data_ptr()
+    for name, tensor in first["nag_conditioning"].items():
+        assert torch.equal(tensor, second["nag_conditioning"][name])
+        assert tensor.data_ptr() != second["nag_conditioning"][name].data_ptr()
 
     keep_args = args[:-1] + (True,)
     assert not manager._ideogram4_encode_conditioning(*keep_args)[2]

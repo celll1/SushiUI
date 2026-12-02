@@ -594,6 +594,7 @@ def _ideogram4_cond_pass(
         position_ids=cond["position_ids"],
         segment_ids=cond["segment_ids"],
         indicator=cond["indicator"],
+        **({"nag_conditioning": cond["nag_conditioning"]} if "nag_conditioning" in cond else {}),
         return_dict=False,
     )[0]
     return pos_out[:, max_text:].to(torch.float32)
@@ -957,6 +958,10 @@ def _cleanup_ideogram4_fbcache(real_cond, real_uncond, fbcache_cond, fbcache_unc
 # ---------------------------------------------------------------------------
 
 @torch.no_grad()
+def edit_start_step(steps, strength):
+    return min(max(int(steps * (1.0 - strength)), 1), steps - 1)
+
+
 def _run_loop(
     transformer,
     unconditional_transformer,
@@ -978,6 +983,8 @@ def _run_loop(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
+    negpip_processors=(),
 ) -> torch.Tensor:
     """Shared dual-branch flow-matching loop (txt2img / img2img / inpaint).
 
@@ -1028,8 +1035,13 @@ def _run_loop(
         real_uncond._fbcache = fbcache_uncond
 
     timestep_scalars = snapshot_schedule_scalars(timesteps)
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
     for i, t in enumerate(timesteps):
         raise_if_cancelled()
+        if conditioning is not None and conditioning.advance(i, spectrum, fbcache_cond, fbcache_uncond):
+            cond, _, weights = conditioning.current
+            for processor in negpip_processors:
+                processor.token_weights = weights
         collect_cfg_metrics = callback_requests(
             progress_callback, "wants_cfg_metrics", i, total_steps
         )
@@ -1132,6 +1144,8 @@ def denoise_loop(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
+    negpip_processors=(),
 ) -> torch.Tensor:
     """Flow-matching denoising loop for txt2img (dual-branch asymmetric CFG).
 
@@ -1151,6 +1165,7 @@ def denoise_loop(
         style_processors=style_processors, style_cfg=style_cfg,
         style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        conditioning_schedule=conditioning_schedule, negpip_processors=negpip_processors,
     )
 
 
@@ -1182,6 +1197,8 @@ def denoise_loop_img2img(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
+    negpip_processors=(),
 ) -> torch.Tensor:
     """SDEdit-style img2img on the flow-matching schedule.
 
@@ -1194,7 +1211,7 @@ def denoise_loop_img2img(
     full_guidance = resolve_guidance_schedule(num_inference_steps, guidance_scale, guidance_schedule)
     num_train_timesteps = scheduler.config.num_train_timesteps
 
-    start_step = max(int(len(all_timesteps) * (1.0 - denoising_strength)), 1)
+    start_step = edit_start_step(len(all_timesteps), denoising_strength)
     timesteps = all_timesteps[start_step:]
     guidance = full_guidance[start_step:]
 
@@ -1214,6 +1231,7 @@ def denoise_loop_img2img(
         style_processors=style_processors, style_cfg=style_cfg,
         style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        conditioning_schedule=conditioning_schedule, negpip_processors=negpip_processors,
     )
 
 
@@ -1246,6 +1264,8 @@ def denoise_loop_inpaint(
     style_eps_ref: Optional[torch.Tensor] = None,
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
+    conditioning_schedule=None,
+    negpip_processors=(),
 ) -> torch.Tensor:
     """Repaint-style inpaint on the flow-matching schedule.
 
@@ -1260,7 +1280,7 @@ def denoise_loop_inpaint(
     full_guidance = resolve_guidance_schedule(num_inference_steps, guidance_scale, guidance_schedule)
     num_train_timesteps = scheduler.config.num_train_timesteps
 
-    start_step = max(int(len(all_timesteps) * (1.0 - denoising_strength)), 1)
+    start_step = edit_start_step(len(all_timesteps), denoising_strength)
     timesteps = all_timesteps[start_step:]
     guidance = full_guidance[start_step:]
 
@@ -1282,4 +1302,5 @@ def denoise_loop_inpaint(
         style_processors=style_processors, style_cfg=style_cfg,
         style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        conditioning_schedule=conditioning_schedule, negpip_processors=negpip_processors,
     )

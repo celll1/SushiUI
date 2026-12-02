@@ -163,7 +163,7 @@ def test_backend_preflight_refuses_incompatible_paths_before_gpu_staging():
         with pytest.raises(ValidationError):
             mixin._anima_partition_preflight(dict(anima_partition=settings(), **extra))
     source = (Path(__file__).resolve().parents[1]/"core/pipeline_backends/anima.py").read_text(encoding="utf-8")
-    assert source.count("self._anima_partition_preflight(params)") == 3
+    assert source.count("self._anima_partition_preflight(params, prompt_schedule)") == 3
 
 
 def test_auto_replans_for_loop_canvas_and_preserves_installed_lora():

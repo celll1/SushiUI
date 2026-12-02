@@ -8,6 +8,7 @@ from PIL import Image
 
 from core.pipeline_backends.anima import AnimaMixin
 from core.models.anima import anima_pipeline_ops as ops
+from core.inference import negpip_anima
 
 
 @pytest.mark.parametrize("mode", ["txt2img", "img2img", "inpaint"])
@@ -25,11 +26,14 @@ def test_entry_dispatches_signed_prompt_without_foreign_local(monkeypatch, mode,
     owner._load_lora_anima = Mock(return_value=0)
     owner._unload_lora_anima = Mock(return_value=0)
     owner._anima_rewiring_metadata = Mock()
-    owner._anima_encode_conditioning = Mock(return_value=(({}, {}, None), False))
+    embeds = {"t5_input_ids": torch.zeros(1, 2, dtype=torch.long)}
+    owner._anima_encode_conditioning = Mock(return_value=((embeds, embeds, None), False))
     owner._anima_build_nag_wrapper = Mock(return_value=None)
     cond_wrapper = SimpleNamespace(restore=Mock())
     uncond_wrapper = SimpleNamespace(restore=Mock())
-    owner._anima_build_negpip = Mock(return_value=(cond_wrapper, uncond_wrapper))
+    build_wrapper = Mock(side_effect=[cond_wrapper, uncond_wrapper])
+    monkeypatch.setattr(negpip_anima, "AnimaNegPipWrapper", build_wrapper)
+    monkeypatch.setattr(negpip_anima, "build_anima_negpip_weights", lambda *a: torch.ones(2))
     owner._apply_vae_tiling = Mock()
     sampler = Mock(return_value=torch.zeros(1, 16, 1, 4, 4))
     monkeypatch.setattr(ops, "sample_" + mode, sampler)
@@ -44,7 +48,7 @@ def test_entry_dispatches_signed_prompt_without_foreign_local(monkeypatch, mode,
         args.append(Image.new("L", (32,32), 255))
     result = getattr(owner, "_generate_" + mode + "_anima")(params, *args)
     assert result[0] is image
-    assert owner._anima_build_negpip.call_count == int(signed)
+    assert build_wrapper.call_count == 2 * int(signed)
     kwargs = sampler.call_args.kwargs
     assert kwargs["nag_transformer"] is (cond_wrapper if signed else None)
     assert kwargs["negpip_uncond_transformer"] is (uncond_wrapper if signed else None)

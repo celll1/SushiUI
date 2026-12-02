@@ -52,12 +52,15 @@ class FirstBlockCache:
         )
         self.total_steps = None if total_steps is None else int(total_steps)
         self.tail_steps = int(tail_steps)
-        self._prev_indicator = None   # previous step's first-block residual
-        self._prev_guard_indicator = None
-        self._cache = None            # cached full residual (arch-defined object)
-        self._consecutive_hits = 0
+        self.invalidate()
         self.n_hits = 0
         self.n_miss = 0
+
+    def invalidate(self) -> None:
+        self._prev_indicator = None
+        self._prev_guard_indicator = None
+        self._cache = None
+        self._consecutive_hits = 0
 
     @staticmethod
     def _rel_l1(cur: torch.Tensor, prev: torch.Tensor) -> float:

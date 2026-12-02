@@ -47,6 +47,22 @@ def _unwrap_transformer(driver):
     return real
 
 
+def img2img_start_step(steps, strength):
+    return int(steps * (1.0 - strength))
+
+
+def _apply_prompt_conditioning(conditioning, nag_wrapper, cond_wrapper, uncond_wrapper):
+    cond, uncond, nag, (positive, negative, nag_weights) = conditioning
+    if nag_wrapper is not None:
+        nag_wrapper.neg_embeds = nag
+        nag_wrapper.neg_weights = nag_weights
+    if cond_wrapper is not None:
+        cond_wrapper.token_weights = positive
+    if uncond_wrapper is not None:
+        uncond_wrapper.token_weights = negative
+    return cond, uncond
+
+
 def _build_anima_fbcache(spectrum_params, spectrum, do_cfg):
     """Build FBCache instance(s) for the Anima denoise loop, or (None, None).
 
@@ -665,6 +681,9 @@ def sample_txt2img(
     spectrum_params=None,
     nag_transformer=None,
     negpip_uncond_transformer=None,
+    conditioning_schedule=None,
+    nag_wrapper=None,
+    negpip_cond_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -769,11 +788,19 @@ def sample_txt2img(
         do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
         reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
     sp_i = -1
     for i in range(num_inference_steps):
         sp_i += 1
         control_step(sp_i, num_inference_steps)
         raise_if_cancelled()
+        if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
+            cond_embeds, uncond_embeds = _apply_prompt_conditioning(
+                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+            )
+            packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+                do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+                reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i, num_inference_steps
         )
@@ -969,6 +996,9 @@ def sample_img2img(
     spectrum_params=None,
     nag_transformer=None,
     negpip_uncond_transformer=None,
+    conditioning_schedule=None,
+    nag_wrapper=None,
+    negpip_cond_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -1029,7 +1059,7 @@ def sample_img2img(
     sigma_max_f = sigma_scalars[0]
 
     # Pick starting step from denoising_strength
-    start_step = int(num_inference_steps * (1.0 - denoising_strength))
+    start_step = img2img_start_step(num_inference_steps, denoising_strength)
     start_step = max(0, min(start_step, num_inference_steps - 1))
 
     noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=torch.float32)
@@ -1049,11 +1079,19 @@ def sample_img2img(
         reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     total_style_steps = num_inference_steps - start_step
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
     sp_i = -1
     for i in range(start_step, num_inference_steps):
         sp_i += 1
         control_step(sp_i, total_style_steps)
         raise_if_cancelled()
+        if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
+            cond_embeds, uncond_embeds = _apply_prompt_conditioning(
+                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+            )
+            packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+                do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+                reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps
         )
@@ -1231,6 +1269,9 @@ def sample_inpaint(
     spectrum_params=None,
     nag_transformer=None,
     negpip_uncond_transformer=None,
+    conditioning_schedule=None,
+    nag_wrapper=None,
+    negpip_cond_wrapper=None,
     style_cfg=None,
     style_ref_x0: Optional[torch.Tensor] = None,
     style_eps_ref: Optional[torch.Tensor] = None,
@@ -1300,7 +1341,7 @@ def sample_inpaint(
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 
-    start_step = int(num_inference_steps * (1.0 - denoising_strength))
+    start_step = img2img_start_step(num_inference_steps, denoising_strength)
     start_step = max(0, min(start_step, num_inference_steps - 1))
 
     noise = torch.randn(init_latents.shape, generator=generator, device=device, dtype=torch.float32)
@@ -1323,11 +1364,19 @@ def sample_inpaint(
         reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     total_style_steps = num_inference_steps - start_step
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
     sp_i = -1
     for i in range(start_step, num_inference_steps):
         sp_i += 1
         control_step(sp_i, total_style_steps)
         raise_if_cancelled()
+        if conditioning is not None and conditioning.advance(sp_i, spectrum, fbcache_cond, fbcache_uncond):
+            cond_embeds, uncond_embeds = _apply_prompt_conditioning(
+                conditioning.current, nag_wrapper, negpip_cond_wrapper, negpip_uncond_transformer,
+            )
+            packed_cfg = cfg_pair(real_transformer, spectrum_params, cond_embeds, uncond_embeds,
+                do_cfg=do_cfg, wrapped=nag_transformer is not None or negpip_uncond_transformer is not None,
+                reference=style_cfg is not None or bool(style_refs), alignment=alignment_kwargs)
         collect_cfg_metrics = callback_requests(
             step_callback, "wants_cfg_metrics", i - start_step, total_style_steps
         )

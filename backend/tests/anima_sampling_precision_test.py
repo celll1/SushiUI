@@ -1,9 +1,55 @@
 """Euler accumulation and CFG retain small updates with reduced-precision DiTs."""
 import pytest
 import torch
+from types import SimpleNamespace
 
 from core.models.anima import anima_pipeline_ops as ops
 from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
+from core.prompts.prompt_schedule import StepSchedule
+
+
+@pytest.mark.parametrize("route", ["txt2img", "img2img", "inpaint"])
+def test_sampler_switches_context_lengths_nag_and_signed_weights(route):
+    nag, cond_driver = SimpleNamespace(), SimpleNamespace()
+    seen = []
+
+    class Denoiser:
+        in_channels = 4
+        patch_spatial = 2
+
+        def modules(self):
+            return ()
+
+        def __call__(self, *, x, context, **kwargs):
+            seen.append((context.numel(), getattr(cond_driver, "token_weights", None),
+                         getattr(nag, "neg_weights", None)))
+            return torch.zeros_like(x)
+
+    def embeds(length):
+        return dict(prompt_embeds=torch.ones(length), t5_input_ids=None,
+                    t5_attn_mask=None, source_mask=None)
+
+    before, after = embeds(2), embeds(3)
+    steps = 4 if route == "txt2img" else 8
+    denoiser = Denoiser()
+    kwargs = dict(transformer=denoiser, scheduler=AnimaFlowMatchScheduler(),
+                  cond_embeds=before, uncond_embeds=None, num_inference_steps=steps,
+                  guidance_scale=1., device="cpu", dtype=torch.float32, spectrum_params={},
+                  generator=torch.Generator().manual_seed(0),
+                  conditioning_schedule=StepSchedule((2, 4), (
+                      (before, None, before, (None, None, None)),
+                      (after, None, after, (-1, None, -2)),
+                  )),
+                  nag_wrapper=nag, negpip_cond_wrapper=cond_driver)
+    if route == "txt2img":
+        kwargs.update(height=32, width=32)
+    else:
+        kwargs.update(init_latents=torch.zeros(1, 4, 1, 4, 4), denoising_strength=.5)
+        if route == "inpaint":
+            kwargs.update(mask_latents=torch.ones(1, 1, 1, 4, 4))
+    getattr(ops, "sample_" + route)(**kwargs)
+    assert seen == [(2, None, None)] * 2 + [(3, -1, -2)] * 2
+    assert nag.neg_embeds is after
 
 
 @pytest.mark.parametrize("route,strength", [("txt2img",1.), ("img2img",1.),

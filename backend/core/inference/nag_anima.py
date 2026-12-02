@@ -108,10 +108,7 @@ def _patched_cross_attn_forward(self, x, attn_params, context=None, rope_emb=Non
             _, k_neg, v_neg = self.compute_qkv(x, neg_context, rope_emb=rope_emb)
             if q.dtype != v_neg.dtype and torch.is_autocast_enabled():
                 k_neg = k_neg.to(v_neg.dtype)
-            # NegPip also scales the NAG-negative context V. This uses the SAME
-            # per-context weight vector currently armed (the NAG cond pass runs
-            # with the positive prompt's signed weights).
-            v_neg = _apply_negpip_v(v_neg, negpip_w)
+            v_neg = _apply_negpip_v(v_neg, getattr(self, "_nag_neg_weights", None))
             q_neg = q
             z_neg = _attn.attention([q_neg, k_neg, v_neg], attn_params=attn_params)
             z_pos = nag_guidance(
@@ -136,6 +133,7 @@ class AnimaNAGWrapper(nn.Module):
         super().__init__()
         self.transformer = transformer
         self.neg_embeds = neg_embeds
+        self.neg_weights = None
         self.nag_scale = float(nag_scale)
         self.nag_tau = float(nag_tau)
         self.nag_alpha = float(nag_alpha)
@@ -161,7 +159,7 @@ class AnimaNAGWrapper(nn.Module):
             ca.forward = orig
             for attr in ("_nag_armed", "_nag_scale", "_nag_tau",
                          "_nag_alpha", "_nag_neg_context",
-                         "_negpip_weights", "_negpip_or_nag_patched"):
+                         "_nag_neg_weights", "_negpip_weights", "_negpip_or_nag_patched"):
                 if hasattr(ca, attr):
                     delattr(ca, attr)
 
@@ -188,6 +186,7 @@ class AnimaNAGWrapper(nn.Module):
         neg_context = self._compute_neg_context()
         for ca in self._cross_attns:
             ca._nag_neg_context = neg_context
+            ca._nag_neg_weights = self.neg_weights
             ca._nag_armed = True
         try:
             out = self.transformer(*args, **kwargs)
@@ -195,6 +194,7 @@ class AnimaNAGWrapper(nn.Module):
             for ca in self._cross_attns:
                 ca._nag_armed = False
                 ca._nag_neg_context = None
+                ca._nag_neg_weights = None
         return out
 
     def __getattr__(self, name):

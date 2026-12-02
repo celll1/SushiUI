@@ -163,11 +163,18 @@ class SpectrumForecaster:
         self._dtype = None
         self._device = None
         self._coeffs = None        # [M+1, F]
+        self._invalidated = False
         self._n_forecast = 0
         self._n_anchor = 0
 
     def is_anchor(self, step_idx: int) -> bool:
-        return step_idx in self.anchors
+        return step_idx in self.anchors or self._invalidated
+
+    def invalidate(self) -> None:
+        self._steps.clear()
+        self._H.clear()
+        self._coeffs = None
+        self._invalidated = True
 
     def _window_tau(self, step_idx: int) -> float:
         """Map a step index to [-1,1] using the CURRENT cache window [oldest, newest].
@@ -200,6 +207,7 @@ class SpectrumForecaster:
             self._H = self._H[drop:]
         self._n_anchor += 1
         self._refit()
+        self._invalidated = False
 
     def _refit(self):
         K = len(self._H)

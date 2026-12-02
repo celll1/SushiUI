@@ -44,7 +44,7 @@ def _parse(prompt: str, steps: int, boundaries: set[int]) -> tuple:
             ) else ""
             if opener == "[" and _WHEN.fullmatch(when):
                 value = Decimal(when.strip())
-                step = min(steps, int(value * steps if value < 1 else min(value, steps)))
+                step = int(value * steps if value < 1 else min(value, steps + 1))
                 boundaries.add(step)
                 before = tuple(parts[0]) if len(parts) == 3 else ()
                 stack[-1][1][-1].append(_Edit(step, before, tuple(parts[-2])))
@@ -133,11 +133,14 @@ class ConditioningCursor(Generic[T]):
     def current(self) -> T:
         return self.schedule.values[self.index]
 
-    def advance(self, step: int) -> bool:
+    def advance(self, step: int, *caches) -> bool:
         index = self.schedule._index(step)
         if self.index == index:
             return False
         self.index = index
+        for cache in caches:
+            if cache is not None:
+                cache.invalidate()
         return True
 
 

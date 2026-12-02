@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from collections import Counter
 from dataclasses import asdict, dataclass, fields
 from functools import lru_cache
@@ -365,3 +366,58 @@ class AppliedDropout:
                 continue
             kept.append(tag)
         return kept
+
+
+_PREVIEW_COUNTS: dict[str, tuple[CooccurrenceCounts, str]] = {}
+_PREVIEW_LOCK = threading.Lock()
+PREVIEW_SORTS = ("anchor", "probability", "share")
+
+
+def preview_counts(db, dataset_ids: Sequence[int], params: ImpliedDropoutParams,
+                   concept_batch_order: Mapping | None, *, recount: bool = False) -> tuple[CooccurrenceCounts, str, bool]:
+    """Counts over the datasets' training snapshots, kept for the last key so filter changes skip the reload."""
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+
+    from core.datasets.training_snapshot import read_training_snapshot
+    from core.training.concept_batch_order import ConceptOrderConfig
+    from core.training.concept_matching import auxiliary_caption_types
+    from database.models import Dataset
+
+    concept = ConceptOrderConfig.parse(dict(concept_batch_order) if concept_batch_order else None)
+    key = json.dumps([sorted(dataset_ids), [getattr(params, name) for name in COUNT_FIELDS],
+                      concept.fingerprint() if concept else None])
+    with _PREVIEW_LOCK:
+        if not recount and key in _PREVIEW_COUNTS:
+            return (*_PREVIEW_COUNTS[key], True)
+        pairs = []
+        for dataset_id in dataset_ids:
+            dataset = db.query(Dataset).filter(Dataset.id == dataset_id).first()
+            if dataset is None:
+                raise LookupError(f"Dataset {dataset_id} not found")
+            caption_types = list((dataset.caption_processing or {}).get("caption_types") or []) or None
+            items = read_training_snapshot(db, dataset_id, caption_types,
+                                           list(auxiliary_caption_types(concept_batch_order)))
+            source = SimpleNamespace(unique_id=dataset.unique_id)
+            pairs.extend((item, source) for item in items)
+        counts = CooccurrenceCounts(params).count(TrainingSamples(pairs, concept))
+        _PREVIEW_COUNTS.clear()
+        _PREVIEW_COUNTS[key] = (counts, datetime.now(timezone.utc).isoformat())
+        return (*_PREVIEW_COUNTS[key], False)
+
+
+def preview_rows(counts: CooccurrenceCounts, params: ImpliedDropoutParams, query: str = "",
+                 sort: str = "anchor") -> tuple[list[dict], dict]:
+    pairs = build_pairs(counts, params)
+    summary = {"samples": counts.total, "anchors": len({pair.anchor for pair in pairs}), "pairs": len(pairs),
+               "general_anchors": len(counts.general_anchors)}
+    needle = _key(query) if query.strip() else ""
+    if needle:
+        pairs = [pair for pair in pairs if needle in pair.anchor or needle in pair.target]
+    order = {"anchor": lambda pair: (-pair.anchor_count, pair.anchor, -pair.probability),
+             "probability": lambda pair: (-pair.probability, -pair.anchor_count),
+             "share": lambda pair: (-pair.share, -pair.anchor_count)}[sort]
+    pairs.sort(key=order)
+    rows = [{**asdict(pair), "anchor_category": counts.categories.get(pair.anchor, "Unknown"),
+             "target_category": counts.categories.get(pair.target, "Unknown")} for pair in pairs]
+    return rows, summary

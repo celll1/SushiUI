@@ -133,3 +133,18 @@ def test_protect_keeps_anchor_and_cascade_drops_its_targets(active):
 def test_unregistered_digest_fails_loudly():
     with pytest.raises(RuntimeError):
         process_caption_with_tag_data(SAILOR, 0, "x.png", {"implied_tag_dropout": {"digest": "missing"}})
+
+
+def test_preview_rows_filter_sort_and_reject_counting_field_changes():
+    from core.training.implied_tag_dropout import preview_rows
+
+    counts = CooccurrenceCounts(ImpliedDropoutParams()).count(_samples())
+    rows, summary = preview_rows(counts, ImpliedDropoutParams(), "leotard", "probability")
+
+    assert rows and all("leotard" in row["anchor"] or "leotard" in row["target"] for row in rows)
+    assert [row["probability"] for row in rows] == sorted((row["probability"] for row in rows), reverse=True)
+    sailor = next(row for row in rows if row["anchor"] == "sailor moon")
+    assert sailor["anchor_category"] == "Character" and sailor["target_category"] == "General"
+    assert summary["pairs"] > len(rows)
+    with pytest.raises(ValueError):
+        preview_rows(counts, ImpliedDropoutParams.from_dict({"min_support": 5}))

@@ -25,7 +25,7 @@ import MingConditionerTraining from "./MingConditionerTraining";
 import AdapterOptionsEditor from "./AdapterOptionsEditor";
 import DiTRewiringEditor from "./DiTRewiringEditor";
 import { irisBlockSwapLayerCount, irisHybridBlockSwapActive } from "./irisBlockSwap";
-import type { DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
+import type { ConceptBatchOrderConfig, DiTRewiringSpec, DiTRewiringModelInfo } from "@/utils/api";
 import { resolveLearningRateSettings, preserveLearningRateOverrides, learningRateText, parseLearningRate, parseComponentLearningRate, learningRateInputError,
   usesLearningRateSchedule, hasLearningRateDecay, learningRatePreviewQueries, LearningRatePreviewCurve, LearningRatePreviewQuery } from "./learningRateSettings";
 import { resolveCropAugmentationSettings, preserveCropAugmentationOverrides, resolveResolutionCurriculumSettings, preserveResolutionCurriculumOverrides } from "./cropAugmentationSettings";
@@ -9344,7 +9344,9 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
           <h3 className="text-sm font-medium text-gray-300 mb-2">Implied Tag Dropout</h3>
           <ImpliedTagDropoutSettings settings={params.implied_tag_dropout}
             defaults={schemaTrainingDefaults?.implied_tag_dropout}
-            onChange={next => updateParam("implied_tag_dropout", next)} />
+            onChange={next => updateParam("implied_tag_dropout", next)}
+            datasetIds={datasetConfigs.map(c => c.dataset_id).filter(id => id !== 0)}
+            conceptOrder={conceptOrder?.enabled ? conceptOrder as ConceptBatchOrderConfig : null} />
         </div>
         <div className="border border-gray-700 rounded p-4 space-y-3">
           <h3 className="text-sm font-medium text-gray-300 mb-2">Priority Training</h3>

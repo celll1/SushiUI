@@ -15782,6 +15782,36 @@ class ImpliedTagDropoutRequest(BaseModel):
     exclude_tags: List[str] = Field(default_factory=lambda: list(_IMPLIED_DEFAULTS["exclude_tags"]))
 
 
+class ImpliedTagDropoutPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_ids: List[int] = Field(min_length=1)
+    settings: ImpliedTagDropoutRequest = Field(default_factory=ImpliedTagDropoutRequest)
+    concept_batch_order: Optional[ConceptBatchOrderRequest] = None
+    query: str = ""
+    sort: Literal["anchor", "probability", "share"] = "anchor"
+    offset: int = Field(default=0, ge=0)
+    limit: int = Field(default=200, ge=1, le=2000)
+    recount: bool = False
+
+
+@router.post("/training/implied-tag-dropout/preview")
+def preview_implied_tag_dropout(request: ImpliedTagDropoutPreviewRequest,
+                                db: Session = Depends(get_datasets_db)):
+    """The implied-tag dropout table the given datasets and settings produce, from the training snapshot."""
+    from core.training import implied_tag_dropout
+    params = implied_tag_dropout.ImpliedDropoutParams.from_dict(request.settings.model_dump())
+    concept = request.concept_batch_order.model_dump() if request.concept_batch_order else None
+    try:
+        counts, counted_at, cached = implied_tag_dropout.preview_counts(
+            db, request.dataset_ids, params, concept, recount=request.recount)
+    except LookupError as exc:
+        raise NotFoundError("Dataset not found", detail=str(exc)) from exc
+    rows, summary = implied_tag_dropout.preview_rows(counts, params, request.query, request.sort)
+    return {"summary": summary, "counted_at": counted_at, "cached": cached, "total": len(rows),
+            "rows": rows[request.offset:request.offset + request.limit]}
+
+
 class ExposureResolutionPreviewRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     base_resolutions: List[int] = Field(min_length=1, max_length=16)

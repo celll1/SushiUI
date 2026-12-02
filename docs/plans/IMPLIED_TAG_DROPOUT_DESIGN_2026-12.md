@@ -98,7 +98,7 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 | P1 | 共起統計モジュール（完了、`core/training/implied_tag_dropout.py`）: 2 パス計数、アンカー選定、表構築、逐次加算、JSON 化と digest。重みは呼び出し側が渡す（P2 で concept multiplier の期待露出数を渡す）。run185 の 10 データセット 241,259 件で計数 12.5 秒、表構築 3.8 秒（CPU） |
 | P2 | caption_processor への適用（完了）: 処理順・保護・決定性、アンカー保護モード。実ドロップ件数のエポック別ログは未実装（表構築時のサマリのみ） |
 | P3 | パラメータ配線（完了）: `TRAINING_DEFAULTS.implied_tag_dropout` → `openapi.yaml`（`ImpliedTagDropoutRequest`）→ Pydantic → YAML の train 節 → フロントエンド（Training Config の Implied Tag Dropout 枠、データセットの caption processing に opt-out） |
-| P4 | プレビュー API と UI: ランに含めるデータセット集合から表（A → B / P / lift / p）を返し検索表示 |
+| P4 | プレビュー API と UI（完了）: `POST /training/implied-tag-dropout/preview`。学習開始時と同じスナップショット（`core/datasets/training_snapshot.py`）と concept 重みで数え、検索・並び替え・ページング付きの表を返す。計数は直近のキーで保持し、閾値等の変更では再計数しない |
 | P5（任意） | 小規模データ向けに Danbooru 全体の共起を事前分布として使う（既存クライアント再利用） |
 
 検証は単体テスト（確率式、処理順、決定性、保護）とプレビュー表の実データ目視に限る。収束確認の学習はしない。
@@ -142,3 +142,12 @@ Artist は既定で対象外。対象から外すタグの除外リストを持�
 
 検証: リクエスト → YAML → 読み戻し → 再検証の往復、params roundtrip / training schema / dataset defaults テスト、
 フロントエンドの型検査と本番ビルド。
+
+## 実装メモ（P4）
+
+- 学習用スナップショットの読み込みを `train_runner` から `core/datasets/training_snapshot.py` に移した。
+  `train_runner` は import 時に CUDA アロケータ設定と FP8 W8A8 無効化を行うため、API プロセスから import しない
+- 計数に効く項目は `COUNT_FIELDS`（anchor_categories、general_anchor_max_share、min_support）と concept 設定。
+  プレビューはこれとデータセット集合をキーに計数を 1 件保持する。`build_pairs` は計数と異なる COUNT_FIELDS を拒否する
+- 読み込みは 1 件あたり約 30µs（ファイル存在確認を含む）。concept（約 20 万件）で 6.7 秒
+- concept supplement の項目はプレビューに含まない（ラン外では journal が無いため）

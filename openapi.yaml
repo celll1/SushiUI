@@ -7627,6 +7627,67 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /training/implied-tag-dropout/preview:
+    post:
+      tags:
+      - training
+      summary: Preview the implied-tag dropout table
+      description: |
+        Reads the training snapshot of the given datasets (the same selected training caption and file
+        existence check as a training start), counts co-occurrence with concept multiplier weights when
+        concept_batch_order is given, and returns the anchor/target pairs the settings produce. Counts
+        are kept for the last dataset set and counting fields (anchor_categories, general_anchor_max_share,
+        min_support, concept_batch_order), so changing thresholds, strength, caps, target categories or
+        excluded tags reuses them; recount forces a reload. Concept supplement entries are not included.
+        Reading takes roughly as long as the dataset load at training start.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImpliedTagDropoutPreviewRequest'
+            example:
+              dataset_ids: [27, 45]
+              settings: {min_conditional: 0.6, min_lift: 3.0, strength: 0.5, max_probability: 0.8}
+              query: sailor moon
+              sort: anchor
+              limit: 50
+      responses:
+        '200':
+          description: Pairs matching the query, sorted and paged
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImpliedTagDropoutPreviewResponse'
+              example:
+                summary: {samples: 241259.0, anchors: 41327, pairs: 78587, general_anchors: 0}
+                counted_at: "2026-12-02T09:30:00+00:00"
+                cached: false
+                total: 1
+                rows:
+                - anchor: sailor moon
+                  anchor_category: Character
+                  target: sailor senshi uniform
+                  target_category: General
+                  anchor_count: 582.0
+                  pair_count: 535.0
+                  target_count: 2210.0
+                  conditional: 0.92
+                  lift: 101.5
+                  share: 0.24
+                  probability: 0.39
+        '404':
+          description: A dataset was not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Invalid settings
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /training/runs:
     post:
       tags:
@@ -38152,6 +38213,94 @@ components:
           default: []
           description: Tags that are neither anchors nor dropped.
           example: [blonde hair]
+    ImpliedTagDropoutPreviewRequest:
+      type: object
+      additionalProperties: false
+      required: [dataset_ids]
+      properties:
+        dataset_ids:
+          type: array
+          minItems: 1
+          items:
+            type: integer
+          example: [27, 45]
+        settings:
+          $ref: '#/components/schemas/ImpliedTagDropoutRequest'
+        concept_batch_order:
+          allOf:
+          - $ref: '#/components/schemas/ConceptBatchOrderRequest'
+          nullable: true
+          default: null
+          description: The run's concept order; with a batch multiplier, concept members are weighted by its mean.
+        query:
+          type: string
+          default: ""
+          description: Normalized substring matched against anchor and target tags.
+          example: sailor moon
+        sort:
+          type: string
+          enum: [anchor, probability, share]
+          default: anchor
+          description: anchor orders by anchor sample count, probability and share by those values (descending).
+          example: anchor
+        offset:
+          type: integer
+          minimum: 0
+          default: 0
+          example: 0
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 2000
+          default: 200
+          example: 200
+        recount:
+          type: boolean
+          default: false
+          description: Reload the datasets instead of reusing the kept counts.
+          example: false
+    ImpliedTagDropoutPreviewResponse:
+      type: object
+      required: [summary, counted_at, cached, total, rows]
+      properties:
+        summary:
+          type: object
+          properties:
+            samples:
+              type: number
+              description: Weighted tagged samples counted.
+            anchors:
+              type: integer
+              description: Anchors with at least one pair.
+            pairs:
+              type: integer
+            general_anchors:
+              type: integer
+        counted_at:
+          type: string
+          format: date-time
+        cached:
+          type: boolean
+          description: Whether the kept counts were reused.
+        total:
+          type: integer
+          description: Pairs matching the query before paging.
+        rows:
+          type: array
+          items:
+            type: object
+            properties:
+              anchor: {type: string}
+              anchor_category: {type: string}
+              target: {type: string}
+              target_category: {type: string}
+              anchor_count: {type: number, description: "Weighted samples with the anchor."}
+              pair_count: {type: number, description: "Weighted samples with both tags."}
+              target_count: {type: number, description: "Weighted samples with the target."}
+              conditional: {type: number, description: "P(target | anchor)."}
+              lift: {type: number, description: "P(target | anchor) / P(target)."}
+              share: {type: number, description: "P(anchor | target)."}
+              probability: {type: number, description: "Drop probability of the target when the anchor is present."}
     ConceptSupplementStatus:
       type: object
       properties:

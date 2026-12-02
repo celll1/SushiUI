@@ -8093,6 +8093,42 @@ export interface ConceptSupplementStatus {
   updated_at: string | null;
 }
 
+export interface ImpliedTagDropoutPreviewRow {
+  anchor: string;
+  anchor_category: string;
+  target: string;
+  target_category: string;
+  anchor_count: number;
+  pair_count: number;
+  target_count: number;
+  conditional: number;
+  lift: number;
+  share: number;
+  probability: number;
+}
+
+export interface ImpliedTagDropoutPreview {
+  summary: { samples: number; anchors: number; pairs: number; general_anchors: number };
+  counted_at: string;
+  cached: boolean;
+  total: number;
+  rows: ImpliedTagDropoutPreviewRow[];
+}
+
+export const previewImpliedTagDropout = async (request: {
+  dataset_ids: number[];
+  settings: ImpliedTagDropoutConfig;
+  concept_batch_order?: ConceptBatchOrderConfig | null;
+  query?: string;
+  sort?: "anchor" | "probability" | "share";
+  offset?: number;
+  limit?: number;
+  recount?: boolean;
+}): Promise<ImpliedTagDropoutPreview> => {
+  const response = await api.post("/training/implied-tag-dropout/preview", request);
+  return response.data;
+};
+
 export const getConceptSupplementStatus = async (
   runId: number, options: { order?: ConceptSupplementOrder; limit?: number; q?: string } = {},
 ): Promise<ConceptSupplementStatus> => {

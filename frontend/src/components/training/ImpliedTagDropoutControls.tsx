@@ -105,7 +105,8 @@ function ImpliedTagDropoutPreviewPanel({ settings, datasetIds, conceptOrder }: {
               <thead className="sticky top-0 bg-gray-900 text-gray-400">
                 <tr>
                   <th className="p-1">Anchor A</th><th className="p-1">Implied tag B</th>
-                  <th className="p-1 text-right">A samples</th><th className="p-1 text-right">P(B|A)</th>
+                  <th className="p-1 text-right">A images</th><th className="p-1 text-right">A samples</th>
+                  <th className="p-1 text-right">P(B|A)</th><th className="p-1 text-right">Lower bound</th>
                   <th className="p-1 text-right">Lift</th><th className="p-1 text-right">P(A|B)</th>
                   <th className="p-1 text-right">Drop probability</th>
                 </tr>
@@ -115,8 +116,10 @@ function ImpliedTagDropoutPreviewPanel({ settings, datasetIds, conceptOrder }: {
                   <tr key={`${row.anchor}|${row.target}`} className="border-t border-gray-800">
                     <td className="p-1">{row.anchor} <span className="text-gray-500">{row.anchor_category}</span></td>
                     <td className="p-1">{row.target} <span className="text-gray-500">{row.target_category}</span></td>
+                    <td className="p-1 text-right">{row.anchor_images.toLocaleString()}</td>
                     <td className="p-1 text-right">{Math.round(row.anchor_count).toLocaleString()}</td>
                     <td className="p-1 text-right">{num(row.conditional)}</td>
+                    <td className="p-1 text-right">{num(row.conditional_lower)}</td>
                     <td className="p-1 text-right">{num(row.lift, 1)}</td>
                     <td className="p-1 text-right">{num(row.share)}</td>
                     <td className="p-1 text-right">{num(row.probability)}</td>
@@ -156,7 +159,8 @@ export function ImpliedTagDropoutSettings({ settings, defaults, onChange, datase
         Co-occurrence is counted over all datasets of the run. When tag B appears with anchor A in at least the
         minimum share of A&apos;s samples, and B is at least the lift multiple more frequent with A than overall, B is
         dropped from captions that still contain A with a probability that rises from 0 at the minimum share to the
-        strength at 100%. Anchors rank Character &gt; Copyright &gt; General; only lower-ranked tags are dropped.
+        strength at 100%. The share used for the probability is the lower confidence bound over A&apos;s distinct
+        images, so anchors with few images get less dropout. Anchors rank Character &gt; Copyright &gt; General; only lower-ranked tags are dropped.
         Rating, Quality and person-count tags are kept. The table is saved in the run directory and reused until
         these settings or dataset tags change. Datasets can opt out in their caption processing settings.
       </p>
@@ -182,8 +186,10 @@ export function ImpliedTagDropoutSettings({ settings, defaults, onChange, datase
               onChange={v => set({ max_probability: v })} />
             <NumberInput label="Share cap of A in B (0 = off)" value={cfg.share_cap} min={0} step={0.05}
               onChange={v => set({ share_cap: v })} />
-            <NumberInput label="Minimum anchor samples" value={cfg.min_support} min={1}
+            <NumberInput label="Minimum anchor images" value={cfg.min_support} min={1}
               onChange={v => set({ min_support: v })} />
+            <NumberInput label="Confidence z (0 = point estimate)" value={cfg.confidence_z} min={0} step={0.1}
+              onChange={v => set({ confidence_z: v })} />
             <NumberInput label="General anchor max share (0 = off)" value={cfg.general_anchor_max_share} min={0} step={0.0005}
               onChange={v => set({ general_anchor_max_share: v })} />
           </div>

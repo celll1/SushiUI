@@ -2772,6 +2772,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
         "max_probability": 0.8,
         "share_cap": 0.0,
         "min_support": 10,
+        "confidence_z": 1.96,
         "anchor_categories": ["Character", "Copyright"],
         "general_anchor_max_share": 0.0,
         "target_categories": ["Copyright", "General"],

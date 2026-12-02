@@ -22,6 +22,28 @@ from utils.taglist_cache import taglist_cache
 from utils.tag_identity import suggestion_tag_key as normalize_tag_for_matching
 
 
+RATING_TAGS = frozenset({
+    'general', 'sensitive', 'questionable', 'explicit',
+    'rating:general', 'rating:sensitive', 'rating:questionable', 'rating:explicit'
+})
+# NOTE: Must stay aligned with SPECIAL_TAGS.quality in
+# frontend/src/utils/tagSuggestions.ts (see CLAUDE.md tag-category rule).
+QUALITY_TAGS = frozenset({
+    'best quality', 'high quality', 'great quality', 'amazing quality',
+    'masterpiece', 'normal quality', 'medium quality', 'low quality',
+    'bad quality', 'worst quality'
+})
+_SPECIAL_TAG_GROUPS = {
+    **{normalize_tag_for_matching(tag): 'Rating' for tag in RATING_TAGS},
+    **{normalize_tag_for_matching(tag): 'Quality' for tag in QUALITY_TAGS},
+}
+
+
+def special_tag_group(tag: str) -> Optional[str]:
+    """'Rating' or 'Quality' for the special tags the resolver checks before taglist categories."""
+    return _SPECIAL_TAG_GROUPS.get(normalize_tag_for_matching(tag))
+
+
 # Person count tags (for exclusion from General group shuffle/dropout)
 PERSON_COUNT_TAGS = {
     'no_humans', 'no humans',
@@ -200,17 +222,8 @@ class TagGroupManager:
         """
         print(f"[TagGroupManager] Loading tag groups via TaglistCache (no file reads)")
 
-        rating_tags = {
-            'general', 'sensitive', 'questionable', 'explicit',
-            'rating:general', 'rating:sensitive', 'rating:questionable', 'rating:explicit'
-        }
-        # NOTE: Must stay aligned with SPECIAL_TAGS.quality in
-        # frontend/src/utils/tagSuggestions.ts (see CLAUDE.md tag-category rule).
-        quality_tags = {
-            'best quality', 'high quality', 'great quality', 'amazing quality',
-            'masterpiece', 'normal quality', 'medium quality', 'low quality',
-            'bad quality', 'worst quality'
-        }
+        rating_tags = set(RATING_TAGS)
+        quality_tags = set(QUALITY_TAGS)
 
         self.tag_groups['Rating'] = rating_tags
         self.tag_groups['Quality'] = quality_tags

@@ -8033,6 +8033,7 @@ export interface ImpliedTagDropoutConfig {
   max_probability: number;
   share_cap: number;
   min_support: number;
+  confidence_z: number;
   anchor_categories: ImpliedAnchorCategory[];
   general_anchor_max_share: number;
   target_categories: ImpliedTargetCategory[];
@@ -8096,12 +8097,14 @@ export interface ConceptSupplementStatus {
 export interface ImpliedTagDropoutPreviewRow {
   anchor: string;
   anchor_category: string;
+  anchor_images: number;
   target: string;
   target_category: string;
   anchor_count: number;
   pair_count: number;
   target_count: number;
   conditional: number;
+  conditional_lower: number;
   lift: number;
   share: number;
   probability: number;

@@ -16,10 +16,10 @@ from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
 from api.param_defaults import TRAINING_DEFAULTS
-from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching
+from core.training.tag_group_utils import PERSON_COUNT_TAGS, normalize_tag_for_matching, special_tag_group
 
 ANCHOR_RANK = {"Character": 3, "Copyright": 2, "General": 1}
-TABLE_VERSION = 1
+TABLE_VERSION = 2
 _D = TRAINING_DEFAULTS["implied_tag_dropout"]
 
 
@@ -31,6 +31,8 @@ class ImpliedDropoutParams:
     max_probability: float = _D["max_probability"]
     share_cap: float = _D["share_cap"]
     min_support: int = _D["min_support"]
+    # Wilson lower bound on P(B|A) over A's distinct images; 0 uses the point estimate.
+    confidence_z: float = _D["confidence_z"]
     anchor_categories: tuple[str, ...] = tuple(_D["anchor_categories"])
     # General anchors are tags in at most this fraction of the weighted samples; 0 disables them.
     general_anchor_max_share: float = _D["general_anchor_max_share"]
@@ -50,6 +52,8 @@ class ImpliedDropoutParams:
             raise ValueError("implied dropout min_conditional must be in [0, 1)")
         if not 0.0 <= params.share_cap < 1.0:
             raise ValueError("implied dropout share_cap must be in [0, 1)")
+        if params.confidence_z < 0:
+            raise ValueError("implied dropout confidence_z must be >= 0")
         if not 0.0 <= params.max_probability <= 1.0 or not 0.0 <= params.strength <= 1.0:
             raise ValueError("implied dropout strength and max_probability must be in [0, 1]")
         return params
@@ -76,7 +80,9 @@ def _accumulate(counter: Counter, keys: Iterable[str], weight: float) -> None:
 
 
 class CooccurrenceCounts:
-    """Weighted tag counts plus anchor x co-tag counts.
+    """Weighted tag counts plus anchor x co-tag counts, and unweighted image counts per tag.
+
+    Weights (expected exposures) set the probabilities; image counts measure the evidence.
 
     Character/Copyright pairs are counted in the first pass. General anchors need the
     global counts first, so ``count`` makes a second pass only when General anchors are
@@ -87,6 +93,7 @@ class CooccurrenceCounts:
         self.params = params
         self.total = 0.0
         self.tag_counts: Counter = Counter()
+        self.image_counts: Counter = Counter()
         self.categories: dict[str, str] = {}
         self.pair_counts: dict[str, Counter] = {}
         self.general_anchors: frozenset[str] = frozenset()
@@ -102,9 +109,11 @@ class CooccurrenceCounts:
     def _add_singles(self, keys: Mapping[str, str], weight: float) -> None:
         self.total += weight
         _accumulate(self.tag_counts, keys.keys(), weight)
+        self.image_counts.update(keys.keys())
         for key, category in keys.items():
             if self.categories.get(key, "Unknown") == "Unknown":
-                self.categories[key] = category
+                # Rating/Quality special tags win over stored categories, as in the shared resolver.
+                self.categories[key] = special_tag_group(key) or category
 
     def _is_anchor(self, key: str, category: str, general: bool) -> bool:
         rank = self.params.anchor_rank(category)
@@ -126,7 +135,7 @@ class CooccurrenceCounts:
         self.general_anchors = frozenset(
             key for key, count in self.tag_counts.items()
             if self.categories.get(key) == "General"
-            and self.params.min_support <= count <= limit
+            and self.image_counts[key] >= self.params.min_support and count <= limit
             and key not in PERSON_COUNT_TAGS
         )
 
@@ -153,13 +162,24 @@ class CooccurrenceCounts:
 class ImpliedPair:
     anchor: str
     target: str
+    anchor_images: int
     anchor_count: float
     pair_count: float
     target_count: float
     conditional: float
+    conditional_lower: float
     lift: float
     share: float
     probability: float
+
+
+def _wilson_lower(p: float, n: int, z: float) -> float:
+    if z <= 0 or n <= 0:
+        return p
+    z2 = z * z
+    center = p + z2 / (2 * n)
+    spread = z * (p * (1 - p) / n + z2 / (4 * n * n)) ** 0.5
+    return max(0.0, (center - spread) / (1 + z2 / n))
 
 
 def _pair_probability(params: ImpliedDropoutParams, n_a: float, n_ab: float, n_b: float,
@@ -183,7 +203,8 @@ def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None 
     pairs: list[ImpliedPair] = []
     for anchor, co_counts in counts.pair_counts.items():
         n_a = counts.tag_counts[anchor]
-        if n_a < params.min_support or anchor in excluded:
+        images = counts.image_counts[anchor]
+        if images < params.min_support or anchor in excluded:
             continue
         anchor_rank = ANCHOR_RANK.get(counts.categories.get(anchor, "Unknown"), 0)
         if anchor_rank == 0:
@@ -201,9 +222,10 @@ def build_pairs(counts: CooccurrenceCounts, params: ImpliedDropoutParams | None 
             lift = conditional / (n_b / counts.total)
             if lift < params.min_lift:
                 continue
-            probability = _pair_probability(params, n_a, n_ab, n_b, conditional)
+            lower = _wilson_lower(conditional, images, params.confidence_z)
+            probability = _pair_probability(params, n_a, n_ab, n_b, lower)
             if probability > 0:
-                pairs.append(ImpliedPair(anchor, target, n_a, n_ab, n_b, conditional, lift,
+                pairs.append(ImpliedPair(anchor, target, images, n_a, n_ab, n_b, conditional, lower, lift,
                                          n_ab / n_b, probability))
     pairs.sort(key=lambda pair: (pair.anchor, -pair.probability, pair.target))
     return pairs

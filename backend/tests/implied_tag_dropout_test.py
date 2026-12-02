@@ -43,11 +43,14 @@ def test_character_implies_costume_and_copyright_but_not_common_tags():
     assert ("sailor moon", "bishoujo senshi sailor moon") in pairs
     assert ("sailor moon", "1girl") not in pairs
     assert ("bishoujo senshi sailor moon", "sailor moon") not in pairs
-    assert pairs[("sailor moon", "circlet")].probability == pytest.approx(0.5)
+    # Wilson lower bound over 20 images at z=1.96 is 0.839 -> 0.5 * (0.839 - 0.6) / 0.4.
+    assert pairs[("sailor moon", "circlet")].conditional_lower == pytest.approx(0.8389, abs=1e-3)
+    assert pairs[("sailor moon", "circlet")].probability == pytest.approx(0.2986, abs=1e-3)
+    assert _pairs(confidence_z=0)[("sailor moon", "circlet")].probability == pytest.approx(0.5)
 
 
 def test_share_cap_targets_the_capped_share_after_dropout():
-    pair = _pairs(share_cap=0.25, max_probability=1.0, min_conditional=0.99)[
+    pair = _pairs(share_cap=0.25, max_probability=1.0, min_conditional=0.99, confidence_z=0)[
         ("sailor moon", "white leotard")]
 
     kept = pair.pair_count * (1.0 - pair.probability)
@@ -63,6 +66,22 @@ def test_incremental_add_matches_batch_count_for_character_pairs():
 
     assert incremental.pair_counts == batch.pair_counts
     assert incremental.tag_counts == batch.tag_counts
+
+
+def test_evidence_counts_images_not_multiplier_weight():
+    few = [(SAILOR, 4.0)] * 5 + [(BACKGROUND, 1.0)] * 160
+    counts = CooccurrenceCounts(ImpliedDropoutParams()).count(few)
+
+    assert counts.tag_counts["sailor moon"] == 20 and counts.image_counts["sailor moon"] == 5
+    assert not [pair for pair in build_pairs(counts) if pair.anchor == "sailor moon"]
+
+
+def test_quality_tag_stored_as_general_is_never_dropped():
+    tagged = [(SAILOR + _tags(("normal_quality", "General")), 1.0)] * 20 + [(BACKGROUND, 1.0)] * 160
+    counts = CooccurrenceCounts(ImpliedDropoutParams()).count(tagged)
+
+    assert counts.categories["normal quality"] == "Quality"
+    assert all(pair.target != "normal quality" for pair in build_pairs(counts))
 
 
 def test_general_anchor_selected_by_share_window():

@@ -380,11 +380,11 @@ def test_zimage_cache_owns_cfg_and_nag_encodes(monkeypatch):
         lambda module: offloads.append(module),
     )
 
-    def encode_prompt(*_args):
+    def encode_prompt(*_args, **_kwargs):
         forwards.append("cfg")
         return [torch.ones(2, 3)], [torch.zeros(2, 3)], True
 
-    def encode_nag(*_args):
+    def encode_nag(*_args, **_kwargs):
         forwards.append("nag")
         return [torch.full((2, 3), 2.0)]
 

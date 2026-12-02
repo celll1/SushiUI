@@ -60,12 +60,15 @@ def set_flow_timesteps(scheduler, steps, *, device, mu=None):
     return scheduler.timesteps
 
 
-def edit_timesteps(scheduler, steps, strength):
-    """Select whole solver steps, including Heun's paired evaluations."""
+def flow_edit_steps(steps, strength):
     validate_steps(steps)
     if isinstance(strength, bool) or not math.isfinite(float(strength)) or not 0 < strength <= 1:
         raise ValueError('Flow edit strength must be finite and in (0,1]')
-    used = max(1, min(steps, int(steps * strength)))
-    start = (steps - used) * scheduler.order
+    return max(1, min(steps, int(steps * strength)))
+
+
+def edit_timesteps(scheduler, steps, strength):
+    """Select whole solver steps, including Heun's paired evaluations."""
+    start = (steps - flow_edit_steps(steps, strength)) * scheduler.order
     scheduler.set_begin_index(start)
     return scheduler.timesteps[start:]

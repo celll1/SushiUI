@@ -23,7 +23,7 @@ from diffusers import (
 from config.settings import settings
 from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import build_prompt_schedule
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.callback_utils import callback_requests
@@ -807,15 +807,15 @@ class ZImageMixin:
             transformer = self._zimage_runtime_int8(
                 params, progress_callback=progress_callback) or transformer
 
-            (
-                prompt_embeds_list, negative_prompt_embeds_list,
-                do_classifier_free_guidance, nag_negative_embeds_list,
-                text_encoder, _kh_keep_te,
-            ) = self._zimage_encode_conditioning(
+            solver_steps = num_inference_steps
+            conditioning, encoded = self._zimage_encode_schedule(
+                1 + (solver_steps - 1) * scheduler.order,
                 text_encoder, tokenizer, params, prompt, negative_prompt,
                 guidance_scale, max_sequence_length, text_encoder_quantization,
                 _kh_model_key, _kh_keep_te,
             )
+            (prompt_embeds_list, negative_prompt_embeds_list, do_classifier_free_guidance,
+             nag_negative_embeds_list, text_encoder, _kh_keep_te) = encoded
             log_device_status("Z-Image text conditioning ready", None, zimage_components={
                 "text_encoder": text_encoder,
                 "transformer": transformer,
@@ -913,7 +913,7 @@ class ZImageMixin:
                 generator, progress_callback, step_callback,
                 spectrum_params=params,
                 nag_negative_embeds_list=nag_negative_embeds_list,
-                nag_params=params,
+                nag_params=params, conditioning_schedule=conditioning,
                 style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                 style_refs=style_refs, style_combine_mode=style_combine_mode,
             )
@@ -1131,15 +1131,16 @@ class ZImageMixin:
             transformer = self._zimage_runtime_int8(
                 params, progress_callback=progress_callback) or transformer
 
-            (
-                prompt_embeds_list, negative_prompt_embeds_list,
-                do_classifier_free_guidance, nag_negative_embeds_list,
-                text_encoder, _kh_keep_te,
-            ) = self._zimage_encode_conditioning(
+            from core.inference.flow_schedules import flow_edit_steps
+            solver_steps = flow_edit_steps(num_inference_steps, denoising_strength)
+            conditioning, encoded = self._zimage_encode_schedule(
+                1 + (solver_steps - 1) * scheduler.order,
                 text_encoder, tokenizer, params, prompt, negative_prompt,
                 guidance_scale, max_sequence_length, text_encoder_quantization,
                 _kh_model_key, _kh_keep_te,
             )
+            (prompt_embeds_list, negative_prompt_embeds_list, do_classifier_free_guidance,
+             nag_negative_embeds_list, text_encoder, _kh_keep_te) = encoded
             log_device_status("Z-Image text conditioning ready", None, zimage_components={
                 "text_encoder": text_encoder,
                 "transformer": transformer,
@@ -1276,7 +1277,7 @@ class ZImageMixin:
                 timesteps_override=timesteps_img2img,
                 spectrum_params=params,
                 nag_negative_embeds_list=nag_negative_embeds_list,
-                nag_params=params,
+                nag_params=params, conditioning_schedule=conditioning,
                 style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                 style_refs=style_refs, style_combine_mode=style_combine_mode,
             )
@@ -1482,15 +1483,16 @@ class ZImageMixin:
             transformer = self._zimage_runtime_int8(
                 params, progress_callback=progress_callback) or transformer
 
-            (
-                prompt_embeds_list, negative_prompt_embeds_list,
-                do_classifier_free_guidance, nag_negative_embeds_list,
-                text_encoder, _kh_keep_te,
-            ) = self._zimage_encode_conditioning(
+            from core.inference.flow_schedules import flow_edit_steps
+            solver_steps = flow_edit_steps(num_inference_steps, denoising_strength)
+            conditioning, encoded = self._zimage_encode_schedule(
+                1 + (solver_steps - 1) * scheduler.order,
                 text_encoder, tokenizer, params, prompt, negative_prompt,
                 guidance_scale, max_sequence_length, text_encoder_quantization,
                 _kh_model_key, _kh_keep_te,
             )
+            (prompt_embeds_list, negative_prompt_embeds_list, do_classifier_free_guidance,
+             nag_negative_embeds_list, text_encoder, _kh_keep_te) = encoded
             log_device_status("Z-Image text conditioning ready", None, zimage_components={
                 "text_encoder": text_encoder,
                 "transformer": transformer,
@@ -1652,7 +1654,7 @@ class ZImageMixin:
                 original_latents=original_latents,
                 spectrum_params=params,
                 nag_negative_embeds_list=nag_negative_embeds_list,
-                nag_params=params,
+                nag_params=params, conditioning_schedule=conditioning,
                 style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                 style_refs=style_refs, style_combine_mode=style_combine_mode,
             )
@@ -1728,6 +1730,48 @@ class ZImageMixin:
                 keep_vae=_kh_keep_vae,
             )
 
+    def _zimage_encode_schedule(
+        self, steps, text_encoder, tokenizer, params, prompt, negative_prompt,
+        guidance_scale, max_length, quantization, model_key, keep_encoder,
+    ):
+        from core.inference.cancellation import raise_if_cancelled
+
+        nag = params.get("nag_negative_prompt") or "" if params.get("nag_enable") else ""
+        if not isinstance(prompt, str):
+            result = self._zimage_encode_conditioning(
+                text_encoder, tokenizer, params, prompt, negative_prompt,
+                guidance_scale, max_length, quantization, model_key, keep_encoder,
+            )
+            return None, result
+        schedule = build_prompt_schedule(steps, prompt, negative_prompt or "", nag)
+        kept = keep_encoder
+
+        def encode(texts):
+            nonlocal text_encoder, kept
+            raise_if_cancelled()
+            local_params = {**params, "nag_negative_prompt": texts.nag_negative}
+            pos, neg, cfg, nag_embeds, text_encoder, kept = self._zimage_encode_conditioning(
+                text_encoder, tokenizer, local_params, texts.positive, texts.negative,
+                guidance_scale, max_length, quantization, model_key, keep_encoder,
+            )
+            rows = self._zimage_negpip_rows(tokenizer, texts, pos, neg, nag_embeds)
+            return pos, neg, cfg, nag_embeds, rows
+
+        encoded = schedule.map(encode)
+        return encoded, (*encoded.values[0][:4], text_encoder, kept)
+
+    @staticmethod
+    def _zimage_negpip_rows(tokenizer, texts, *groups):
+        from core.inference.negpip_zimage import build_zimage_caption_weights
+        from core.prompts.prompt_parser import prompt_has_negative_weight
+
+        if not any(embeds and prompt_has_negative_weight(text) for text, embeds in zip(texts, groups)):
+            return None
+        return tuple([
+            build_zimage_caption_weights(text, tokenizer, row.shape[0], row.device, torch.float32)
+            for row in embeds
+        ] if embeds else None for text, embeds in zip(texts, groups))
+
     def _zimage_encode_conditioning(
         self, text_encoder, tokenizer, params, prompt, negative_prompt,
         guidance_scale, max_sequence_length, text_encoder_quantization,
@@ -1771,6 +1815,9 @@ class ZImageMixin:
             nag_scale = 1.0
         nag_active = bool(params.get("nag_enable", False)) and abs(nag_scale - 1.0) > 1e-5
         nag_prompt = (params.get("nag_negative_prompt", "") or "") if nag_active else None
+        from core.prompts.prompt_parser import prompt_has_negative_weight
+        use_negpip = any(prompt_has_negative_weight(text) for text in
+                         (*prompt_key, *(negative_key or ()), nag_prompt or ""))
         # Runtime quantization restores the CPU source before every request, so its
         # transient GPU copy cannot truthfully satisfy cross-request residency.
         keep_text_encoder = (
@@ -1780,7 +1827,7 @@ class ZImageMixin:
         cache_key = conditioning_cache_key(
             "zimage", model_key, tokenizer, self.device,
             next(text_encoder.parameters()).dtype,
-            prompt_key, negative_key, do_cfg, nag_prompt,
+            prompt_key, negative_key, do_cfg, nag_prompt, use_negpip,
             max_sequence_length, text_encoder_quantization,
             getattr(tokenizer, "chat_template", None),
         )
@@ -1802,11 +1849,11 @@ class ZImageMixin:
 
         prompt_embeds, negative_embeds, do_cfg = self._zimage_encode_prompt(
             text_encoder, tokenizer, prompt, negative_prompt,
-            branch_scale, max_sequence_length, text_encoder_quantization,
+            branch_scale, max_sequence_length, text_encoder_quantization, skip_emphasis=use_negpip,
         )
         nag_embeds = self._zimage_encode_nag_negative(
             text_encoder, tokenizer, params, prompt, max_sequence_length,
-            text_encoder_quantization,
+            text_encoder_quantization, skip_emphasis=use_negpip,
         )
         result = (prompt_embeds, negative_embeds, do_cfg, nag_embeds)
         generation_prompt_cache.put(cache_owner, cache_key, result)
@@ -1816,13 +1863,18 @@ class ZImageMixin:
         return (*result, text_encoder, keep_text_encoder)
 
     def _zimage_encode_single(self, text_encoder, tokenizer, prompts, max_sequence_length,
-                              has_fp8_weights, device):
+                              has_fp8_weights, device, *, skip_emphasis=False):
         """Encode a list of prompt strings with the Qwen text encoder (penultimate layer),
         returning a list of per-prompt embeddings masked by their attention mask. Shared
         helper so the NAG-negative prompt uses the exact same encoder path as pos/neg."""
+        from core.inference.negpip_zimage import build_zimage_caption_weights
+        from core.prompts.prompt_parser import parse_prompt_attention
+
         formatted = []
-        for p in prompts:
-            messages = [{"role": "user", "content": p}]
+        for prompt in prompts:
+            clean = ("".join(text for text, _ in parse_prompt_attention(prompt))
+                     if any(char in prompt for char in "()[]\\") else prompt)
+            messages = [{"role": "user", "content": clean}]
             formatted.append(tokenizer.apply_chat_template(
                 messages, tokenize=False, add_generation_prompt=True, enable_thinking=True,
             ))
@@ -1840,7 +1892,13 @@ class ZImageMixin:
             else:
                 embeds = text_encoder(input_ids=input_ids, attention_mask=masks,
                                       output_hidden_states=True).hidden_states[-2]
-        return [embeds[i][masks[i]] for i in range(len(embeds))]
+        rows = [row[mask] for row, mask in zip(embeds, masks)]
+        if not skip_emphasis:
+            for index, (text, row) in enumerate(zip(prompts, rows)):
+                if any(char in text for char in "()[]\\"):
+                    weights = build_zimage_caption_weights(text, tokenizer, row.shape[0], row.device, row.dtype)
+                    rows[index] = row * weights[:, None]
+        return rows
 
     @staticmethod
     def _zimage_has_fp8_weights(text_encoder, text_encoder_quantization):
@@ -1853,7 +1911,7 @@ class ZImageMixin:
         )
 
     def _zimage_encode_nag_negative(self, text_encoder, tokenizer, params, prompt,
-                                    max_sequence_length, text_encoder_quantization=None):
+                                    max_sequence_length, text_encoder_quantization=None, *, skip_emphasis=False):
         """Encode the NAG-negative prompt (only when NAG is active) using the same encoder
         path as the positive/negative prompts. Returns a list of embeddings (one per prompt)
         or None when NAG is off. Gated by nag_enable AND nag_scale>1.
@@ -1878,12 +1936,13 @@ class ZImageMixin:
         nag_neg_list = [nag_negative_prompt for _ in prompt_list]
         print(f"[Z-Image NAG] Encoding NAG-negative prompt (scale={nag_scale})")
         return self._zimage_encode_single(
-            text_encoder, tokenizer, nag_neg_list, max_sequence_length, has_fp8_weights, device
+            text_encoder, tokenizer, nag_neg_list, max_sequence_length, has_fp8_weights, device,
+            skip_emphasis=skip_emphasis
         )
 
     def _zimage_encode_prompt(
         self, text_encoder, tokenizer, prompt, negative_prompt,
-        guidance_scale, max_sequence_length, text_encoder_quantization=None
+        guidance_scale, max_sequence_length, text_encoder_quantization=None, *, skip_emphasis=False,
     ):
         """Encode the positive and optional CFG-negative prompt groups."""
         _t_phase = _time.perf_counter()
@@ -1899,7 +1958,7 @@ class ZImageMixin:
         print(f"[Z-Image] Encoding prompt with Text Encoder on {device}")
         prompt_embeds_list = self._zimage_encode_single(
             text_encoder, tokenizer, prompt_list, max_sequence_length,
-            has_fp8_weights, device,
+            has_fp8_weights, device, skip_emphasis=skip_emphasis,
         )
         negative_prompt_embeds_list = []
         if do_classifier_free_guidance:
@@ -1909,7 +1968,7 @@ class ZImageMixin:
                 negative_prompt = [negative_prompt]
             negative_prompt_embeds_list = self._zimage_encode_single(
                 text_encoder, tokenizer, list(negative_prompt), max_sequence_length,
-                has_fp8_weights, device,
+                has_fp8_weights, device, skip_emphasis=skip_emphasis,
             )
 
         print(f"[Z-Image] Text encoding complete: {len(prompt_embeds_list)} prompts encoded")
@@ -2232,6 +2291,7 @@ class ZImageMixin:
         style_eps_ref: Optional[torch.Tensor] = None,
         style_refs=None,
         style_combine_mode: str = "stack",
+        conditioning_schedule=None,
     ):
         """
         Stage 2: Denoising Loop for Z-Image
@@ -2388,55 +2448,20 @@ class ZImageMixin:
         if hasattr(transformer, "_nag_request"):
             transformer._nag_request = None
 
-        # NegPip (signed-value attention) setup. AUTO-ACTIVATES (no toggle) only when a prompt
-        # carries a NEGATIVE emphasis weight (e.g. "(worst quality:-1)"). When no negative weight
-        # is present, negpip_on is False and _negpip_request stays None -> the transformer forward
-        # is byte-identical (positive-only default path unchanged). Per-context signed weight
-        # rows are aligned to each caption's real token count (the encoder's masked length, i.e.
-        # the length of the corresponding embeds row), so a negatively-weighted token's V scale
-        # lands on exactly its caption token. Composes with NAG (image-prefix output guidance) and
-        # Spectrum (post-CFG forecast: NegPip only touches evaluated steps).
-        negpip_on = False
-        negpip_pos_rows = negpip_neg_rows = negpip_nag_rows = None
-        try:
-            from core.prompts.prompt_parser import prompt_has_negative_weight
-            from core.inference.negpip_zimage import build_zimage_caption_weights
-            _np = nag_params or {}
-            _pos_prompt = _np.get("prompt", "")
-            _neg_prompt = _np.get("negative_prompt", "") or ""
-            _nag_neg_prompt = _np.get("nag_negative_prompt", "") or ""
-            _pos_list = [_pos_prompt] if isinstance(_pos_prompt, str) else list(_pos_prompt)
-            _has_neg = (prompt_has_negative_weight(_pos_prompt)
-                        or prompt_has_negative_weight(_neg_prompt)
-                        or prompt_has_negative_weight(_nag_neg_prompt))
-            if _has_neg:
-                _tok = self.zimage_components["tokenizer"]
-                _wdtype = torch.float32
-
-                def _rows_for(prompt_str, embeds_list):
-                    # One weight row per caption item, length == that caption's real token count
-                    # (== embeds row length == encoder masked length). Same prompt string per item
-                    # in this pipeline (batch shares one prompt), so build once per item length.
-                    rows = []
-                    for e in (embeds_list or []):
-                        rows.append(build_zimage_caption_weights(
-                            prompt_str, _tok, e.shape[0], e.device, _wdtype))
-                    return rows
-
-                negpip_pos_rows = _rows_for(_pos_prompt if isinstance(_pos_prompt, str)
-                                            else (_pos_list[0] if _pos_list else ""),
-                                            prompt_embeds_list)
-                if do_classifier_free_guidance and negative_prompt_embeds_list:
-                    negpip_neg_rows = _rows_for(_neg_prompt, negative_prompt_embeds_list)
-                if nag_negative_embeds_list:
-                    negpip_nag_rows = _rows_for(_nag_neg_prompt, nag_negative_embeds_list)
-                negpip_on = True
-                print(f"[Z-Image NegPip] Active: negative emphasis weight detected "
-                      f"(pos={negpip_pos_rows is not None}, neg={negpip_neg_rows is not None}, "
-                      f"nag={negpip_nag_rows is not None})")
-        except Exception as _np_err:
-            print(f"[Z-Image NegPip] Setup skipped ({_np_err}); positive-only path unchanged")
-            negpip_on = False
+        conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
+        if conditioning is None:
+            raw = nag_params or {}
+            texts = tuple(raw.get(key) or "" for key in ("prompt", "negative_prompt", "nag_negative_prompt"))
+            texts = tuple(text[0] if isinstance(text, list) and text else text for text in texts)
+            rows = self._zimage_negpip_rows(
+                self.zimage_components.get("tokenizer"), texts,
+                prompt_embeds_list, negative_prompt_embeds_list, nag_negative_embeds_list,
+            )
+            negpip_on = rows is not None
+        else:
+            rows = conditioning.current[4]
+            negpip_on = any(value[4] is not None for value in conditioning_schedule.values)
+        negpip_pos_rows, negpip_neg_rows, negpip_nag_rows = rows or (None, None, None)
         if hasattr(transformer, "_negpip_request"):
             transformer._negpip_request = None
 
@@ -2460,6 +2485,11 @@ class ZImageMixin:
             if t_scalar == 0 and i == len(timesteps) - 1:
                 print(f"[Z-Image] Step {i+1}/{len(timesteps)} | t={t_scalar:.2f} | Skipping last step (flow matching termination)")
                 continue
+
+            if conditioning is not None and conditioning.advance(i, spectrum, fbcache):
+                (prompt_embeds_list, negative_prompt_embeds_list, _,
+                 nag_negative_embeds_list, rows) = conditioning.current
+                negpip_pos_rows, negpip_neg_rows, negpip_nag_rows = rows or (None, None, None)
 
             normalized_step = int((i / len(timesteps)) * num_inference_steps)
 

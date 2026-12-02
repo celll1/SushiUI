@@ -109,7 +109,7 @@ def build_zimage_caption_weights(prompt: str, tokenizer, formatted_token_len: in
     # is robust to whatever role/BOS/EOS tokens the template inserts (they all live in the fixed
     # prefix/suffix and keep weight 1.0).
     empty_ids = tok_ids(format_with(""))
-    full_ids = tok_ids(format_with(prompt))
+    full_ids = tok_ids(format_with("".join(text for text, _ in parsed)))
 
     # Common prefix length.
     prefix_len = 0

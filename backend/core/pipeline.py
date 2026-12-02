@@ -33,7 +33,8 @@ from extensions.base_extension import BaseExtension
 from core.model_loader import ModelLoader, ModelSource
 from core.models.ming_image_01.results import MingGenerationOutput
 from core.models.components.spatial_swap import image_token_stride
-from core.prompts.processors import PromptEditingProcessor
+from core.prompts.prompt_schedule import StepSchedule, build_prompt_schedule
+from core.inference.sd_prompt_schedule import SDConditioning, sd_img2img_start_step
 from core.inference.schedulers import get_scheduler
 from core.inference.custom_sampling import custom_sampling_loop, custom_img2img_sampling_loop, custom_inpaint_sampling_loop
 from core.inference.generation_timing import generation_timer
@@ -2804,7 +2805,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         return torch.tensor(token_weights, device=device, dtype=dtype)
 
-    def _negpip_eligible(self, prompt: str, negative_prompt: str, pipeline) -> bool:
+    def _negpip_eligible(self, prompt: str, negative_prompt: str, pipeline, nag_negative_prompt="") -> bool:
         """Whether NegPip should auto-activate for this prompt pair.
 
         Trigger: any negative emphasis weight (e.g. (worst:-1)) in either prompt.
@@ -2813,7 +2814,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         custom swapped text encoder (which bypasses CLIP/emphasis/chunking) falls back.
         """
         from core.prompts.prompt_parser import prompt_has_negative_weight
-        if not (prompt_has_negative_weight(prompt) or prompt_has_negative_weight(negative_prompt)):
+        if not any(prompt_has_negative_weight(text) for text in (prompt, negative_prompt, nag_negative_prompt)):
             return False
         if getattr(pipeline, "_sushi_te", None) is not None:
             print("[NegPip] Negative weight detected, but a custom text encoder is active -> "
@@ -2859,6 +2860,72 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         if nag_negative_prompt_embeds is not None:
             weights["nag_neg"] = _wv(nag_negative_prompt, nag_negative_prompt_embeds)
         return weights
+
+    def _sd_encode_schedule(
+        self, params, pipeline, steps, model_key, cpu_encoding, keep_encoder, *,
+        start_step=0, region_requested=False,
+    ):
+        from core.inference.cancellation import raise_if_cancelled
+
+        prompt = params.get("prompt") or ""
+        negative = params.get("negative_prompt") or ""
+        nag_enabled = bool(params.get("nag_enable"))
+        nag = (params.get("nag_negative_prompt") or negative) if nag_enabled else ""
+        active_steps = max(0, steps - start_step)
+        if any("[" in text and ":" in text for text in (prompt, negative, nag)):
+            pipeline.scheduler.set_timesteps(steps, device=torch.device("cpu"))
+            active_steps = len(pipeline.scheduler.timesteps[start_step:])
+        schedule = build_prompt_schedule(active_steps, prompt, negative, nag)
+        first = schedule.values[0]
+        signed = {texts: self._negpip_eligible(texts.positive, texts.negative, pipeline, texts.nag_negative)
+                  for texts in dict.fromkeys(schedule.values)}
+        keep_encoder = self._stage_sd_text_encoders_for_conditioning(
+            pipeline, first.positive, first.negative, signed[first], model_key, cpu_encoding, keep_encoder,
+            allow_cache_bypass=len(schedule.values) == 1 and not nag_enabled and not region_requested,
+        )
+
+        def encode(texts):
+            raise_if_cancelled()
+            use_negpip = signed[texts]
+            embeddings = self._encode_prompt_with_weights(
+                texts.positive, texts.negative, pipeline=pipeline, skip_emphasis=use_negpip,
+            )
+            nag_embeds = nag_pooled = weights = None
+            if nag_enabled:
+                _, nag_embeds, _, nag_pooled = self._encode_prompt_with_weights(
+                    "", texts.nag_negative, pipeline=pipeline, skip_emphasis=use_negpip,
+                )
+            if use_negpip:
+                weights = self._build_negpip_weights(
+                    texts.positive, texts.negative, pipeline, *embeddings[:2],
+                    getattr(pipeline, "dtype", torch.float16),
+                    nag_negative_prompt=texts.nag_negative, nag_negative_prompt_embeds=nag_embeds,
+                )
+            value = SDConditioning(*embeddings, nag_embeds, nag_pooled, weights)
+            return value.to("cpu") if len(schedule.values) > 1 else value
+
+        return schedule.map(encode), keep_encoder
+
+    def _sd_conditioning_with_vision(self, schedule, params, device):
+        first = schedule.values[0].to(device)
+        refs = params.get("ref_images")
+        if self.vision_encoder is None or not refs:
+            return first, schedule
+        positive, negative, nag = self._apply_vision_encoder(
+            first.positive, first.negative, refs, nag_negative_prompt_embeds=first.nag,
+        )
+        pos_suffix = positive[:, first.positive.shape[1]:].cpu()
+        neg_suffix = negative[:, first.negative.shape[1]:].cpu()
+        first = first._replace(positive=positive, negative=negative, nag=nag)
+        if len(schedule.values) > 1:
+            def append(value):
+                return value._replace(
+                    positive=torch.cat((value.positive, pos_suffix), dim=1),
+                    negative=torch.cat((value.negative, neg_suffix), dim=1),
+                    nag=torch.cat((value.nag, neg_suffix), dim=1) if value.nag is not None else None,
+                )
+            schedule = StepSchedule(schedule.ends, tuple(append(value) for value in schedule.values))
+        return first, schedule
 
     def _apply_controlnets(self, pipeline, controlnet_images, width, height, is_sdxl, *, partitioned=False):
         """Apply ControlNets to the pipeline"""
@@ -4616,117 +4683,15 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         is_sdxl = isinstance(self.txt2img_pipeline, StableDiffusionXLPipeline)
 
-        prompt_processor = None
-        has_prompt_editing = '[' in params["prompt"] and ':' in params["prompt"] and ']' in params["prompt"]
-
-        if has_prompt_editing:
-            print("[PromptEditing] Detected prompt editing syntax")
-            prompt_processor = PromptEditingProcessor()
-            num_steps = params.get("steps", settings.default_steps)
-            prompt_processor.parse(params["prompt"], num_steps)
-
-            initial_prompt = prompt_processor.current_prompt
-        else:
-            initial_prompt = params["prompt"]
-
         from core.vram_optimization import log_device_status, move_text_encoders_to_cpu
 
-        _negpip_neg_prompt = params.get("negative_prompt", "")
-        use_negpip = (prompt_processor is None) and self._negpip_eligible(
-            initial_prompt, _negpip_neg_prompt, self.txt2img_pipeline
-        )
         cpu_text_encoding = params.get("cpu_text_encoding", False)
-        _kh_keep_te = self._stage_sd_text_encoders_for_conditioning(
-            self.txt2img_pipeline, initial_prompt, _negpip_neg_prompt, use_negpip,
-            _kh_model_key, cpu_text_encoding, _kh_keep_te,
-            allow_cache_bypass=(prompt_processor is None and not params.get("nag_enable", False)),
-        )
-        log_device_status("Ready for text encoding", self.txt2img_pipeline, vision_encoder=getattr(self, 'vision_encoder', None))
-
-        # Encode prompts with weights if emphasis syntax is present
         with generation_timer.phase("text_encode"):
-            prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                initial_prompt,
-                params.get("negative_prompt", ""),
-                pipeline=self.txt2img_pipeline,
-                skip_emphasis=use_negpip,
+            conditioning, _kh_keep_te = self._sd_encode_schedule(
+                params, self.txt2img_pipeline, params.get("steps", settings.default_steps),
+                _kh_model_key, cpu_text_encoding, _kh_keep_te,
             )
-
-        # Log embedding shapes for debugging
-        if prompt_embeds is not None:
-            print(f"Prompt embeddings shape: {prompt_embeds.shape}")
-        if negative_prompt_embeds is not None:
-            print(f"Negative prompt embeddings shape: {negative_prompt_embeds.shape}")
-        if pooled_prompt_embeds is not None:
-            print(f"Pooled prompt embeddings shape: {pooled_prompt_embeds.shape}")
-        if negative_pooled_prompt_embeds is not None:
-            print(f"Negative pooled prompt embeddings shape: {negative_pooled_prompt_embeds.shape}")
-
-        # Encode NAG negative prompt if NAG is enabled
-        nag_negative_prompt_embeds = None
-        nag_negative_pooled_prompt_embeds = None
-        if params.get("nag_enable", False):
-            nag_negative_prompt = params.get("nag_negative_prompt", "")
-            # If NAG negative prompt is empty, use the main negative prompt
-            if not nag_negative_prompt:
-                nag_negative_prompt = params.get("negative_prompt", "")
-
-            print(f"[NAG] Encoding NAG negative prompt: '{nag_negative_prompt[:100]}...'")
-            # Encode NAG negative prompt (positive part is ignored, only need negative)
-            _, nag_negative_prompt_embeds, _, nag_negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                "",  # Empty positive prompt
-                nag_negative_prompt,
-                pipeline=self.txt2img_pipeline
-            )
-            print(f"[NAG] NAG negative embeddings shape: {nag_negative_prompt_embeds.shape if nag_negative_prompt_embeds is not None else None}")
-
-        negpip_weights = None
-        if use_negpip:
-            _negpip_dtype = self.txt2img_pipeline.dtype if hasattr(self.txt2img_pipeline, "dtype") else torch.float16
-            negpip_weights = self._build_negpip_weights(
-                initial_prompt, _negpip_neg_prompt, self.txt2img_pipeline,
-                prompt_embeds, negative_prompt_embeds, _negpip_dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt", "") or params.get("negative_prompt", ""),
-                nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-            )
-            print(f"[NegPip] Auto-activated (negative emphasis weights detected)")
-
-        # Pre-calculate all prompt editing embeddings if needed
-        embeds_cache = {}
-        if prompt_processor:
-            print("[PromptEditing] Pre-calculating all prompt variations...")
-            all_prompts = prompt_processor.get_all_prompts(params.get("steps", settings.default_steps))
-            for prompt_text in all_prompts:
-                if prompt_text not in embeds_cache:
-                    edit_embeds, edit_neg_embeds, edit_pooled, edit_neg_pooled = self._encode_prompt_with_weights(
-                        prompt_text,
-                        params.get("negative_prompt", ""),
-                        pipeline=self.txt2img_pipeline
-                    )
-                    # Keep prompt editing embeddings on CPU to save VRAM
-                    # They will be moved to GPU on-demand in the callback
-                    embeds_cache[prompt_text] = (
-                        edit_embeds.to('cpu') if edit_embeds is not None else None,
-                        edit_neg_embeds.to('cpu') if edit_neg_embeds is not None else None,
-                        edit_pooled.to('cpu') if edit_pooled is not None else None,
-                        edit_neg_pooled.to('cpu') if edit_neg_pooled is not None else None
-                    )
-            print(f"[PromptEditing] Pre-calculated {len(embeds_cache)} prompt variations (stored on CPU)")
-
-        # Ensure main embeddings are on GPU before offloading text encoders
-        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-        if prompt_embeds is not None:
-            prompt_embeds = prompt_embeds.to(device)
-        if negative_prompt_embeds is not None:
-            negative_prompt_embeds = negative_prompt_embeds.to(device)
-        if pooled_prompt_embeds is not None:
-            pooled_prompt_embeds = pooled_prompt_embeds.to(device)
-        if negative_pooled_prompt_embeds is not None:
-            negative_pooled_prompt_embeds = negative_pooled_prompt_embeds.to(device)
-        if nag_negative_prompt_embeds is not None:
-            nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device)
-        if nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device)
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
         # Offload text encoders to CPU after all encoding is complete (unless kept hot)
         if _kh_keep_te:
@@ -4734,22 +4699,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         else:
             move_text_encoders_to_cpu(self.txt2img_pipeline)
 
-        _ve_ref_images = params.get("ref_images", [])
-        if (
-            self.vision_encoder is not None
-            and _ve_ref_images
-            and prompt_embeds is not None
-            and negative_prompt_embeds is not None
-        ):
-            prompt_embeds, negative_prompt_embeds, nag_negative_prompt_embeds = \
-                self._apply_vision_encoder(
-                    prompt_embeds,
-                    negative_prompt_embeds,
-                    _ve_ref_images,
-                    nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-                )
-            print(f"[txt2img][VE] Combined prompt embeddings shape: {prompt_embeds.shape}")
-            print(f"[txt2img][VE] Combined negative embeddings shape: {negative_prompt_embeds.shape}")
+        first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
+        (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
+
 
         from core.vram_optimization import move_unet_to_gpu
 
@@ -4857,62 +4810,9 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             gen_params["callback"] = progress_callback
             gen_params["callback_steps"] = 1
 
-        if prompt_processor or step_callback:
-            embeds_cache = {}
-
-            def combined_step_callback(pipe, step_index, timestep, callback_kwargs):
-                if prompt_processor:
-                    new_prompt = prompt_processor.get_prompt_at_step(step_index, params.get("steps", settings.default_steps))
-
-                    if new_prompt is not None:
-                        print(f"[PromptEditing] Step {step_index}: Re-encoding prompt")
-
-                        if new_prompt not in embeds_cache:
-                            # Re-encode the new prompt
-                            new_embeds, new_neg_embeds, new_pooled, new_neg_pooled = self._encode_prompt_with_weights(
-                                new_prompt,
-                                params.get("negative_prompt", ""),
-                                pipeline=self.txt2img_pipeline
-                            )
-                            embeds_cache[new_prompt] = (new_embeds, new_neg_embeds, new_pooled, new_neg_pooled)
-                        else:
-                            new_embeds, new_neg_embeds, new_pooled, new_neg_pooled = embeds_cache[new_prompt]
-
-                        if 'prompt_embeds' in callback_kwargs:
-                            callback_kwargs['prompt_embeds'] = new_embeds
-                        if 'negative_prompt_embeds' in callback_kwargs:
-                            callback_kwargs['negative_prompt_embeds'] = new_neg_embeds
-                        if new_pooled is not None and 'pooled_prompt_embeds' in callback_kwargs:
-                            callback_kwargs['pooled_prompt_embeds'] = new_pooled
-                        if new_neg_pooled is not None and 'negative_pooled_prompt_embeds' in callback_kwargs:
-                            callback_kwargs['negative_pooled_prompt_embeds'] = new_neg_pooled
-
-                if step_callback:
-                    callback_kwargs = step_callback(pipe, step_index, timestep, callback_kwargs)
-
-                return callback_kwargs
-
-            gen_params["callback_on_step_end"] = combined_step_callback
-
         try:
             # Always use custom sampling loop for consistent behavior
             print("[Pipeline] Using custom sampling loop")
-
-            prompt_embeds_callback_fn = None
-            if prompt_processor:
-                def prompt_embeds_callback_fn(step_index):
-                    new_prompt = prompt_processor.get_prompt_at_step(step_index, params.get("steps", settings.default_steps))
-                    if new_prompt is not None and new_prompt in embeds_cache:
-                        cpu_embeds = embeds_cache[new_prompt]
-                        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-                        gpu_embeds = (
-                            cpu_embeds[0].to(device) if cpu_embeds[0] is not None else None,
-                            cpu_embeds[1].to(device) if cpu_embeds[1] is not None else None,
-                            cpu_embeds[2].to(device) if cpu_embeds[2] is not None else None,
-                            cpu_embeds[3].to(device) if cpu_embeds[3] is not None else None
-                        )
-                        return gpu_embeds
-                    return None
 
             controlnet_kwargs = {}
             print(f"[Pipeline] ControlNet check: controlnet_images={bool(controlnet_images)}, has_control_images={hasattr(pipeline_to_use, 'control_images')}, pipeline_type={type(pipeline_to_use).__name__}")
@@ -5010,7 +4910,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 generator=generator,
                 ancestral_generator=ancestral_generator,
                 latents=None,
-                prompt_embeds_callback=prompt_embeds_callback_fn,
+                conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                 progress_callback=progress_callback,
                 step_callback=step_callback,
                 developer_mode=params.get("developer_mode", False),
@@ -5118,17 +5018,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
             print("[VRAM] All components offloaded to CPU after txt2img generation")
 
-            # Clear embeds_cache to prevent VRAM leak from prompt editing closures
-            if 'embeds_cache' in dir() and embeds_cache:
-                for key in list(embeds_cache.keys()):
-                    tensors = embeds_cache[key]
-                    if tensors:
-                        for tensor in tensors:
-                            if tensor is not None:
-                                del tensor
-                    del embeds_cache[key]
-                embeds_cache.clear()
-                print("[VRAM] Cleared embeds_cache for prompt editing")
+            conditioning = first_conditioning = None
 
             # Final cache clear
             import gc
@@ -5429,18 +5319,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
                 init_image = init_image.resize((target_width, target_height), resampling)
 
-        prompt_processor = None
-        has_prompt_editing = '[' in params["prompt"] and ':' in params["prompt"] and ']' in params["prompt"]
-
-        if has_prompt_editing:
-            print("[PromptEditing] Detected prompt editing syntax in img2img")
-            prompt_processor = PromptEditingProcessor()
-            num_steps = params.get("steps", settings.default_steps)
-            prompt_processor.parse(params["prompt"], num_steps)
-            initial_prompt = prompt_processor.current_prompt
-        else:
-            initial_prompt = params["prompt"]
-
         from core.vram_optimization import log_device_status, move_text_encoders_to_cpu, move_vae_to_gpu, move_vae_to_cpu
 
         cpu_text_encoding = params.get("cpu_text_encoding", False)
@@ -5462,102 +5340,21 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 is_sdxl, partitioned=sd_partition_config(params.get("sd_partition"))["mode"] != "off"
             )
 
-        # NegPip auto-activation (same as txt2img): clean embeds + signed V weights
-        # when a negative emphasis weight is present (and not prompt-editing / chunked).
-        _negpip_neg_prompt = params.get("negative_prompt", "")
-        use_negpip = (prompt_processor is None) and self._negpip_eligible(
-            initial_prompt, _negpip_neg_prompt, pipeline_to_use
-        )
-        _kh_keep_te = self._stage_sd_text_encoders_for_conditioning(
-            pipeline_to_use, initial_prompt, _negpip_neg_prompt, use_negpip,
-            _kh_model_key, cpu_text_encoding, _kh_keep_te,
-            allow_cache_bypass=(prompt_processor is None and not params.get("nag_enable", False)),
-        )
-        log_device_status("Ready for text encoding (img2img)", pipeline_to_use, vision_encoder=getattr(self, 'vision_encoder', None))
+        requested_steps = params.get("steps", settings.default_steps)
+        denoising_strength = params.get("denoising_strength", 0.75)
+        fix_steps = params.get("img2img_fix_steps", True)
+        total_steps, t_start, actual_steps = self._setup_img2img_steps(requested_steps, denoising_strength, fix_steps)
 
-        # Encode prompts with weights if emphasis syntax is present
+        if fix_steps:
+            print(f"[img2img] Do full steps enabled: {requested_steps} requested -> {total_steps} scheduler steps, t_start={t_start}, actual={actual_steps}")
+
+        start_step = sd_img2img_start_step(total_steps, denoising_strength, t_start if fix_steps else None)
         with generation_timer.phase("text_encode"):
-            prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                initial_prompt,
-                params.get("negative_prompt", ""),
-                pipeline=pipeline_to_use,
-                skip_emphasis=use_negpip,
+            conditioning, _kh_keep_te = self._sd_encode_schedule(
+                params, pipeline_to_use, total_steps, _kh_model_key, cpu_text_encoding, _kh_keep_te,
+                start_step=start_step,
             )
-
-        # Log embedding shapes for debugging
-        if prompt_embeds is not None:
-            print(f"[img2img] Prompt embeddings shape: {prompt_embeds.shape}")
-        if negative_prompt_embeds is not None:
-            print(f"[img2img] Negative prompt embeddings shape: {negative_prompt_embeds.shape}")
-        if pooled_prompt_embeds is not None:
-            print(f"[img2img] Pooled prompt embeddings shape: {pooled_prompt_embeds.shape}")
-        if negative_pooled_prompt_embeds is not None:
-            print(f"[img2img] Negative pooled prompt embeddings shape: {negative_pooled_prompt_embeds.shape}")
-
-        # Encode NAG negative prompt if NAG is enabled
-        nag_negative_prompt_embeds = None
-        nag_negative_pooled_prompt_embeds = None
-        if params.get("nag_enable", False):
-            nag_negative_prompt = params.get("nag_negative_prompt", "")
-            # If NAG negative prompt is empty, use the main negative prompt
-            if not nag_negative_prompt:
-                nag_negative_prompt = params.get("negative_prompt", "")
-
-            print(f"[NAG] Encoding NAG negative prompt: '{nag_negative_prompt[:100]}...'")
-            # Encode NAG negative prompt (positive part is ignored, only need negative)
-            _, nag_negative_prompt_embeds, _, nag_negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                "",  # Empty positive prompt
-                nag_negative_prompt,
-                pipeline=pipeline_to_use
-            )
-            print(f"[NAG] NAG negative embeddings shape: {nag_negative_prompt_embeds.shape}")
-
-        negpip_weights = None
-        if use_negpip:
-            _negpip_dtype = pipeline_to_use.dtype if hasattr(pipeline_to_use, "dtype") else torch.float16
-            negpip_weights = self._build_negpip_weights(
-                initial_prompt, _negpip_neg_prompt, pipeline_to_use,
-                prompt_embeds, negative_prompt_embeds, _negpip_dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt", "") or params.get("negative_prompt", ""),
-                nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-            )
-            print(f"[NegPip] Auto-activated (img2img, negative emphasis weights detected)")
-
-        # Pre-calculate all prompt editing embeddings if needed
-        embeds_cache = {}
-        if prompt_processor:
-            print("[PromptEditing] Pre-calculating all prompt variations...")
-            all_prompts = prompt_processor.get_all_prompts(params.get("steps", settings.default_steps))
-            for prompt_text in all_prompts:
-                if prompt_text not in embeds_cache:
-                    edit_embeds, edit_neg_embeds, edit_pooled, edit_neg_pooled = self._encode_prompt_with_weights(
-                        prompt_text,
-                        params.get("negative_prompt", ""),
-                        pipeline=pipeline_to_use
-                    )
-                    # Keep prompt editing embeddings on CPU to save VRAM
-                    embeds_cache[prompt_text] = (
-                        edit_embeds.to('cpu') if edit_embeds is not None else None,
-                        edit_neg_embeds.to('cpu') if edit_neg_embeds is not None else None,
-                        edit_pooled.to('cpu') if edit_pooled is not None else None,
-                        edit_neg_pooled.to('cpu') if edit_neg_pooled is not None else None
-                    )
-            print(f"[PromptEditing] Pre-calculated {len(embeds_cache)} prompt variations (stored on CPU)")
-
-        # Ensure main embeddings are on GPU before offloading text encoders
-        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-        if prompt_embeds is not None:
-            prompt_embeds = prompt_embeds.to(device)
-        if negative_prompt_embeds is not None:
-            negative_prompt_embeds = negative_prompt_embeds.to(device)
-        if pooled_prompt_embeds is not None:
-            pooled_prompt_embeds = pooled_prompt_embeds.to(device)
-        if negative_pooled_prompt_embeds is not None:
-            negative_pooled_prompt_embeds = negative_pooled_prompt_embeds.to(device)
-        if nag_negative_prompt_embeds is not None:
-            nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device)
-        if nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device)
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
 
         # Offload text encoders to CPU after all encoding is complete (unless kept hot)
         if _kh_keep_te:
@@ -5565,22 +5362,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         else:
             move_text_encoders_to_cpu(pipeline_to_use)
 
-        _ve_ref_images = params.get("ref_images", [])
-        if (
-            self.vision_encoder is not None
-            and _ve_ref_images
-            and prompt_embeds is not None
-            and negative_prompt_embeds is not None
-        ):
-            prompt_embeds, negative_prompt_embeds, nag_negative_prompt_embeds = \
-                self._apply_vision_encoder(
-                    prompt_embeds,
-                    negative_prompt_embeds,
-                    _ve_ref_images,
-                    nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-                )
-            print(f"[img2img][VE] Combined prompt embeddings shape: {prompt_embeds.shape}")
-            print(f"[img2img][VE] Combined negative embeddings shape: {negative_prompt_embeds.shape}")
+        first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
+        (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
+
 
 
         if resize_mode == "latent" and target_width and target_height and init_latents_override is None:
@@ -5620,14 +5405,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                     move_vae_to_cpu(pipeline_to_use)
                     torch.cuda.empty_cache()
 
-        requested_steps = params.get("steps", settings.default_steps)
-        denoising_strength = params.get("denoising_strength", 0.75)
-        fix_steps = params.get("img2img_fix_steps", True)
-        total_steps, t_start, actual_steps = self._setup_img2img_steps(requested_steps, denoising_strength, fix_steps)
-
-        if fix_steps:
-            print(f"[img2img] Do full steps enabled: {requested_steps} requested -> {total_steps} scheduler steps, t_start={t_start}, actual={actual_steps}")
-
         gen_params = {
             "image": init_image,
             "strength": denoising_strength,
@@ -5659,22 +5436,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
         try:
             print("[Pipeline] Using custom img2img sampling loop")
-
-            prompt_embeds_callback_fn = None
-            if prompt_processor:
-                def prompt_embeds_callback_fn(step_index):
-                    new_prompt = prompt_processor.get_prompt_at_step(step_index, total_steps)
-                    if new_prompt is not None and new_prompt in embeds_cache:
-                        cpu_embeds = embeds_cache[new_prompt]
-                        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-                        gpu_embeds = (
-                            cpu_embeds[0].to(device) if cpu_embeds[0] is not None else None,
-                            cpu_embeds[1].to(device) if cpu_embeds[1] is not None else None,
-                            cpu_embeds[2].to(device) if cpu_embeds[2] is not None else None,
-                            cpu_embeds[3].to(device) if cpu_embeds[3] is not None else None
-                        )
-                        return gpu_embeds
-                    return None
 
             controlnet_kwargs = {}
             if controlnet_images and hasattr(pipeline_to_use, 'control_images'):
@@ -5787,7 +5548,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 generator=torch.Generator(device=self.device).manual_seed(actual_seed),
                 ancestral_generator=ancestral_generator,
                 t_start_override=t_start_override,
-                prompt_embeds_callback=prompt_embeds_callback_fn,
+                conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
                 progress_callback=progress_callback,
                 step_callback=step_callback,
                 developer_mode=params.get("developer_mode", False),
@@ -5891,17 +5652,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
             print("[VRAM] All components offloaded to CPU after img2img generation")
 
-            # Clear embeds_cache to prevent VRAM leak from prompt editing closures
-            if 'embeds_cache' in dir() and embeds_cache:
-                for key in list(embeds_cache.keys()):
-                    tensors = embeds_cache[key]
-                    if tensors:
-                        for tensor in tensors:
-                            if tensor is not None:
-                                del tensor
-                    del embeds_cache[key]
-                embeds_cache.clear()
-                print("[VRAM] Cleared embeds_cache for prompt editing")
+            conditioning = first_conditioning = None
 
             # Final cache clear
             import gc
@@ -6167,17 +5918,6 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         if fix_steps:
             print(f"[inpaint] Do full steps enabled: {requested_steps} requested -> {total_steps} scheduler steps, t_start={t_start}, actual={actual_steps}")
 
-        prompt_processor = None
-        has_prompt_editing = '[' in params["prompt"] and ':' in params["prompt"] and ']' in params["prompt"]
-
-        if has_prompt_editing:
-            print("[PromptEditing] Detected prompt editing syntax in inpaint")
-            prompt_processor = PromptEditingProcessor()
-            prompt_processor.parse(params["prompt"], total_steps)
-            initial_prompt = prompt_processor.current_prompt
-        else:
-            initial_prompt = params["prompt"]
-
         from core.vram_optimization import log_device_status, move_text_encoders_to_cpu, move_vae_to_gpu, move_vae_to_cpu
 
         cpu_text_encoding = params.get("cpu_text_encoding", False)
@@ -6202,46 +5942,19 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 is_sdxl, partitioned=sd_partition_config(params.get("sd_partition"))["mode"] != "off"
             )
 
-        # NegPip auto-activation (same as txt2img): clean embeds + signed V weights
-        # when a negative emphasis weight is present (and not prompt-editing / chunked).
-        _negpip_neg_prompt = params.get("negative_prompt", "")
-        use_negpip = (prompt_processor is None) and self._negpip_eligible(
-            initial_prompt, _negpip_neg_prompt, pipeline_to_use
-        )
         _region_requested = (
             params.get("region_prompt_strength", 1.0) > 0
             and bool((params.get("region_prompt", "") or "").strip()
                      or (params.get("region_negative_prompt", "") or "").strip())
         )
-        _kh_keep_te = self._stage_sd_text_encoders_for_conditioning(
-            pipeline_to_use, initial_prompt, _negpip_neg_prompt, use_negpip,
-            _kh_model_key, cpu_text_encoding, _kh_keep_te,
-            allow_cache_bypass=(
-                prompt_processor is None
-                and not params.get("nag_enable", False)
-                and not _region_requested
-            ),
+        start_step = 0 if params.get("_outpaint_noise_init") else sd_img2img_start_step(
+            total_steps, denoising_strength, t_start if fix_steps else None,
         )
-        log_device_status("Ready for text encoding (inpaint)", pipeline_to_use, vision_encoder=getattr(self, 'vision_encoder', None))
-
-        # Encode initial prompt
         with generation_timer.phase("text_encode"):
-            prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                initial_prompt,
-                params.get("negative_prompt", ""),
-                pipeline=pipeline_to_use,
-                skip_emphasis=use_negpip,
+            conditioning, _kh_keep_te = self._sd_encode_schedule(
+                params, pipeline_to_use, total_steps, _kh_model_key, cpu_text_encoding, _kh_keep_te,
+                start_step=start_step, region_requested=_region_requested,
             )
-
-        # Log embedding shapes for debugging
-        if prompt_embeds is not None:
-            print(f"[inpaint] Prompt embeddings shape: {prompt_embeds.shape}")
-        if negative_prompt_embeds is not None:
-            print(f"[inpaint] Negative prompt embeddings shape: {negative_prompt_embeds.shape}")
-        if pooled_prompt_embeds is not None:
-            print(f"[inpaint] Pooled prompt embeddings shape: {pooled_prompt_embeds.shape}")
-        if negative_pooled_prompt_embeds is not None:
-            print(f"[inpaint] Negative pooled prompt embeddings shape: {negative_pooled_prompt_embeds.shape}")
 
         # Regional additional prompt (STAGE R1, method "cfg"): an additional
         # positive/negative prompt that conditions ONLY the generated region
@@ -6274,65 +5987,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
                 pipeline=pipeline_to_use,
             )
 
-        # Pre-calculate all prompt editing embeddings if needed
-        embeds_cache = {}
-        if prompt_processor:
-            print("[PromptEditing] Pre-calculating all prompt variations...")
-            all_prompts = prompt_processor.get_all_prompts(total_steps)
-            for prompt_text in all_prompts:
-                if prompt_text not in embeds_cache:
-                    edit_embeds, edit_neg_embeds, edit_pooled, edit_neg_pooled = self._encode_prompt_with_weights(
-                        prompt_text,
-                        params.get("negative_prompt", ""),
-                        pipeline=pipeline_to_use
-                    )
-                    # Keep prompt editing embeddings on CPU to save VRAM
-                    embeds_cache[prompt_text] = (
-                        edit_embeds.to('cpu') if edit_embeds is not None else None,
-                        edit_neg_embeds.to('cpu') if edit_neg_embeds is not None else None,
-                        edit_pooled.to('cpu') if edit_pooled is not None else None,
-                        edit_neg_pooled.to('cpu') if edit_neg_pooled is not None else None
-                    )
-            print(f"[PromptEditing] Pre-calculated {len(embeds_cache)} prompt variations (stored on CPU)")
-
-        # Encode NAG negative prompt if NAG is enabled
-        nag_negative_prompt_embeds = None
-        nag_negative_pooled_prompt_embeds = None
-        if params.get("nag_enable", False):
-            nag_negative_prompt = params.get("nag_negative_prompt", "")
-            if not nag_negative_prompt:
-                nag_negative_prompt = params.get("negative_prompt", "")
-
-            print(f"[NAG] Encoding NAG negative prompt: '{nag_negative_prompt[:100]}...'")
-            _, nag_negative_prompt_embeds, _, nag_negative_pooled_prompt_embeds = self._encode_prompt_with_weights(
-                "",  # Empty positive prompt
-                nag_negative_prompt,
-                pipeline=pipeline_to_use
-            )
-            print(f"[NAG] NAG negative embeddings shape: {nag_negative_prompt_embeds.shape}")
-
-        negpip_weights = None
-        if use_negpip:
-            _negpip_dtype = pipeline_to_use.dtype if hasattr(pipeline_to_use, "dtype") else torch.float16
-            negpip_weights = self._build_negpip_weights(
-                initial_prompt, _negpip_neg_prompt, pipeline_to_use,
-                prompt_embeds, negative_prompt_embeds, _negpip_dtype,
-                nag_negative_prompt=params.get("nag_negative_prompt", "") or params.get("negative_prompt", ""),
-                nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-            )
-            print(f"[NegPip] Auto-activated (inpaint, negative emphasis weights detected)")
-
-        device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-        prompt_embeds = prompt_embeds.to(device)
-        negative_prompt_embeds = negative_prompt_embeds.to(device)
-        if pooled_prompt_embeds is not None:
-            pooled_prompt_embeds = pooled_prompt_embeds.to(device)
-        if negative_pooled_prompt_embeds is not None:
-            negative_pooled_prompt_embeds = negative_pooled_prompt_embeds.to(device)
-        if nag_negative_prompt_embeds is not None:
-            nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device)
-        if nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device)
+        device = torch.device("cuda:0" if torch.cuda.is_available() else "cpu")
         if region_prompt_embeds is not None:
             region_prompt_embeds = region_prompt_embeds.to(device)
         if region_negative_prompt_embeds is not None:
@@ -6348,38 +6003,10 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
         else:
             move_text_encoders_to_cpu(pipeline_to_use)
 
-        _ve_ref_images = params.get("ref_images", [])
-        if (
-            self.vision_encoder is not None
-            and _ve_ref_images
-            and prompt_embeds is not None
-            and negative_prompt_embeds is not None
-        ):
-            prompt_embeds, negative_prompt_embeds, nag_negative_prompt_embeds = \
-                self._apply_vision_encoder(
-                    prompt_embeds,
-                    negative_prompt_embeds,
-                    _ve_ref_images,
-                    nag_negative_prompt_embeds=nag_negative_prompt_embeds,
-                )
-            print(f"[inpaint][VE] Combined prompt embeddings shape: {prompt_embeds.shape}")
-            print(f"[inpaint][VE] Combined negative embeddings shape: {negative_prompt_embeds.shape}")
+        first_conditioning, conditioning = self._sd_conditioning_with_vision(conditioning, params, device)
+        (prompt_embeds, negative_prompt_embeds, pooled_prompt_embeds, negative_pooled_prompt_embeds,
+         nag_negative_prompt_embeds, nag_negative_pooled_prompt_embeds, negpip_weights) = first_conditioning
 
-        prompt_embeds_callback_fn = None
-        if prompt_processor:
-            def prompt_embeds_callback_fn(step_index):
-                new_prompt = prompt_processor.get_prompt_at_step(step_index, total_steps)
-                if new_prompt is not None and new_prompt in embeds_cache:
-                    cpu_embeds = embeds_cache[new_prompt]
-                    device = torch.device('cuda:0' if torch.cuda.is_available() else 'cpu')
-                    gpu_embeds = (
-                        cpu_embeds[0].to(device) if cpu_embeds[0] is not None else None,
-                        cpu_embeds[1].to(device) if cpu_embeds[1] is not None else None,
-                        cpu_embeds[2].to(device) if cpu_embeds[2] is not None else None,
-                        cpu_embeds[3].to(device) if cpu_embeds[3] is not None else None
-                    )
-                    return gpu_embeds
-                return None
 
         controlnet_kwargs = {}
         if controlnet_images and hasattr(pipeline_to_use, 'control_images'):
@@ -6491,7 +6118,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
             generator=torch.Generator(device=self.device).manual_seed(seed),
             ancestral_generator=ancestral_generator,
             t_start_override=t_start_override,
-            prompt_embeds_callback=prompt_embeds_callback_fn,
+            conditioning_schedule=conditioning if len(conditioning.values) > 1 else None,
             progress_callback=progress_callback,
             step_callback=step_callback,
             inpaint_fill_mode=params.get("inpaint_fill_mode", "original"),
@@ -6636,17 +6263,7 @@ class DiffusionPipelineManager(Iris3BMixin, ZImageMixin, Flux2Mixin, AnimaMixin,
 
             print("[VRAM] All components offloaded to CPU after inpaint generation")
 
-        # Clear embeds_cache to prevent VRAM leak from prompt editing closures
-        if 'embeds_cache' in dir() and embeds_cache:
-            for key in list(embeds_cache.keys()):
-                tensors = embeds_cache[key]
-                if tensors:
-                    for tensor in tensors:
-                        if tensor is not None:
-                            del tensor
-                del embeds_cache[key]
-            embeds_cache.clear()
-            print("[VRAM] Cleared embeds_cache for prompt editing")
+        conditioning = first_conditioning = None
 
         # Final cache clear
         import gc

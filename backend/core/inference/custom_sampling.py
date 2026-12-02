@@ -9,6 +9,7 @@ Based on diffusers' pipeline implementation but with added flexibility.
 """
 
 from core.inference.cancellation import GenerationCancelled
+from core.inference.sd_prompt_schedule import sd_img2img_start_step
 from core.inference.sd_partition import generation_unet, ControlNetConditioning
 
 import os
@@ -881,6 +882,39 @@ def _resolve_sdxl_original_size(default_h: int, default_w: int,
         return int(original_size_h), int(original_size_w)
     s = float(original_size_scale) if original_size_scale else 1.0
     return int(round(default_h * s)), int(round(default_w * s))
+
+
+def _prompt_attention_weights(unet, nag_active, weights, positive_context):
+    from core.inference.nag_processor import NAGAttnProcessor2_0
+    from core.inference.negpip_processor import NegPipAttnProcessor2_0
+
+    _, nag_weights, negpip_weights = _prepare_negpip_weights(weights, nag_active)
+    for processor in unet.attn_processors.values():
+        if isinstance(processor, NAGAttnProcessor2_0):
+            processor.token_weights = nag_weights
+        elif isinstance(processor, NegPipAttnProcessor2_0):
+            processor.token_weights = negpip_weights
+            processor.positive_context = positive_context
+
+
+def _install_prompt_attention(unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type):
+    if nag_active:
+        from core.inference.nag_processor import set_nag_processors
+        return set_nag_processors(unet, nag_scale, nag_tau, nag_alpha, attention_type=attention_type)
+    if negpip_active:
+        from core.inference.negpip_processor import set_negpip_processors
+        return set_negpip_processors(unet, None, attention_type=attention_type)
+    return None
+
+
+def _nag_context(negative, positive, nag_negative):
+    contexts = (negative, positive, nag_negative)
+    length = max(value.shape[1] for value in contexts)
+    return fixed_condition_cat([
+        torch.nn.functional.pad(value, (0, 0, 0, length - value.shape[1]))
+        if value.shape[1] < length else value
+        for value in contexts
+    ])
 
 
 def _prepare_negpip_weights(negpip_weights, nag_active):
@@ -1958,6 +1992,7 @@ def custom_sampling_loop(
     keep_vae_resident: bool = False,
     sd_partition=None,
     partition_record=None,
+    conditioning_schedule=None,
 ) -> Image.Image:
     """Custom sampling loop with prompt editing and ControlNet support
 
@@ -2081,41 +2116,18 @@ def custom_sampling_loop(
 
     # Setup NAG if enabled
     nag_active = nag_enable and nag_negative_prompt_embeds is not None
-    original_processors = None
-
-    # NegPip: auto-activated by the pipeline when the prompt(s) contain negative
-    # emphasis weights. Build the per-context signed weight rows aligned with the
-    # batch order the U-Net receives: [negative, positive] for CFG, plus nag_negative
-    # for NAG. When NAG is active the weights are folded into the NAG processor
-    # (single forward); otherwise a dedicated NegPip processor is installed.
-    negpip_active, nag_token_weights, negpip_token_weights = _prepare_negpip_weights(negpip_weights, nag_active)
-    if negpip_active:
-        if nag_active:
-            print(f"[CustomSampling] NegPip + NAG: signed V weighting folded into NAG processor (seq={nag_token_weights.shape[-1]})")
-        else:
-            print(f"[CustomSampling] NegPip active: signed V weighting on cross-attention (seq={negpip_token_weights.shape[-1]})")
-
+    negpip_active = negpip_weights is not None or (
+        conditioning_schedule is not None
+        and any(value.weights is not None for value in conditioning_schedule.values)
+    )
+    original_processors = _install_prompt_attention(
+        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+    )
+    if original_processors is not None:
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
     if nag_active:
-        from core.inference.nag_processor import set_nag_processors
-        print(f"[CustomSampling] NAG enabled: scale={nag_scale}, tau={nag_tau}, alpha={nag_alpha}, sigma_end={nag_sigma_end}, attention={attention_type}")
-
-        # Set NAG processors on cross-attention layers (with optional NegPip weights)
-        original_processors = set_nag_processors(
-            unet,
-            nag_scale=nag_scale,
-            nag_tau=nag_tau,
-            nag_alpha=nag_alpha,
-            attention_type=attention_type,
-            token_weights=nag_token_weights,
-        )
-
-        # Ensure NAG embeddings on correct device/dtype
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
-        if is_sdxl and nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device=device, dtype=dtype)
-    elif negpip_active:
-        from core.inference.negpip_processor import set_negpip_processors
-        original_processors = set_negpip_processors(unet, negpip_token_weights, attention_type=attention_type)
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
     scheduler.set_timesteps(num_inference_steps, device=device)
     timesteps = scheduler.timesteps
@@ -2325,19 +2337,25 @@ def custom_sampling_loop(
             # pipeline_manager not available (e.g., in training subprocess)
             pass
 
-        if nag_active and nag_sigma_end > 0.0:
-            if i < len(sigma_scalars):
-                current_sigma = sigma_scalars[i]
-                if current_sigma < nag_sigma_end:
-                    print(f"[CustomSampling] Deactivating NAG at step {i} (sigma={current_sigma:.4f} < {nag_sigma_end})")
-                    from core.inference.nag_processor import restore_original_processors
-                    restore_original_processors(unet, original_processors)
-                    nag_active = False
-                    # IMPORTANT: Clear NAG negative embeddings so they won't be concatenated in future steps
-                    # Following official implementation: prompt_embeds = prompt_embeds[:len(latent_model_input)]
-                    # After NAG ends, we only use [cfg_negative, cfg_positive] without nag_negative
-                    nag_negative_prompt_embeds = None
-                    print(f"[CustomSampling] NAG negative embeddings cleared for subsequent steps")
+        if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
+            value = conditioning.current.to(device, dtype)
+            (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+            if original_processors is not None:
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+
+        if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
+            from core.inference.nag_processor import restore_original_processors
+            restore_original_processors(unet, original_processors)
+            nag_active = False
+            original_processors = _install_prompt_attention(
+                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+            )
+            if negpip_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            for cache in (spectrum, fbcache_ctrl):
+                if cache is not None:
+                    cache.invalidate()
 
         if prompt_embeds_callback is not None:
             new_embeds = prompt_embeds_callback(i)
@@ -2368,43 +2386,11 @@ def custom_sampling_loop(
         do_classifier_free_guidance = (abs(current_guidance_scale - 1.0) > 1e-5) or nag_active or negpip_active
 
         if nag_active:
-            # NAG mode: Use batch approach (legacy, backward compatible)
-            # Both NAG and CFG use double batch structure: [negative, positive]
-            # NAG processors will apply guidance in attention space on positive batch
-            latent_model_input = torch.cat([latents] * 2)
-            latent_model_input = scheduler.scale_model_input(latent_model_input, t)
-
-            # Prepare prompt embeddings for NAG
-            # Official NAG implementation concatenates: [cfg_negative, cfg_positive] + [nag_negative]
-            # NAG mode (following official implementation):
-            # prompt_embeds = [cfg_negative, cfg_positive, nag_negative] (batch=3)
-            # Pad NAG negative embeddings to match the longest sequence length
-            max_seq_len = max(
-                current_negative_prompt_embeds.shape[1],
-                current_prompt_embeds.shape[1],
-                nag_negative_prompt_embeds.shape[1]
+            latent_model_input = scheduler.scale_model_input(torch.cat([latents] * 2), t)
+            prompt_embeds_input = _nag_context(
+                current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
             )
 
-            # Pad each embedding to max_seq_len with zeros
-            def pad_embeds(embeds, target_len):
-                if embeds.shape[1] < target_len:
-                    pad_len = target_len - embeds.shape[1]
-                    padding = torch.zeros(
-                        embeds.shape[0], pad_len, embeds.shape[2],
-                        dtype=embeds.dtype, device=embeds.device
-                    )
-                    return torch.cat([embeds, padding], dim=1)
-                return embeds
-
-            current_negative_prompt_embeds_padded = pad_embeds(current_negative_prompt_embeds, max_seq_len)
-            current_prompt_embeds_padded = pad_embeds(current_prompt_embeds, max_seq_len)
-            nag_negative_prompt_embeds_padded = pad_embeds(nag_negative_prompt_embeds, max_seq_len)
-
-            prompt_embeds_input = fixed_condition_cat([
-                current_negative_prompt_embeds_padded,
-                current_prompt_embeds_padded,
-                nag_negative_prompt_embeds_padded
-            ], dim=0)
         elif do_classifier_free_guidance:
             if style_active or style_refs_active:
                 # Active style transfer (single- or multi-reference) prepares a
@@ -2496,7 +2482,7 @@ def custom_sampling_loop(
                         for cn, ctrl_img, scale in zip(controlnet, control_image_tensors, active_scales):
                             if scale > 0:
                                 controlnet_kwargs = {
-                                    "encoder_hidden_states": prompt_embeds_input,
+                                    "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                     "controlnet_cond": ctrl_img.repeat(batch_multiplier, 1, 1, 1),
                                     "conditioning_scale": scale,
                                     "return_dict": False,
@@ -2523,7 +2509,7 @@ def custom_sampling_loop(
                         # Single ControlNet
                         if active_scales[0] > 0:
                             controlnet_kwargs = {
-                                "encoder_hidden_states": prompt_embeds_input,
+                                "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                 "controlnet_cond": control_image_tensors[0].repeat(batch_multiplier, 1, 1, 1),
                                 "conditioning_scale": active_scales[0],
                                 "return_dict": False,
@@ -3085,6 +3071,7 @@ def custom_img2img_sampling_loop(
     keep_vae_resident: bool = False,
     sd_partition=None,
     partition_record=None,
+    conditioning_schedule=None,
 ) -> Image.Image:
     """Custom img2img sampling loop with prompt editing and ControlNet support
 
@@ -3216,8 +3203,7 @@ def custom_img2img_sampling_loop(
         t_start = t_start_override
         print(f"[CustomSampling] Using explicit t_start={t_start} (Do full steps mode)")
     else:
-        init_timestep = min(int(num_inference_steps * strength), num_inference_steps)
-        t_start = max(num_inference_steps - init_timestep, 0)
+        t_start = sd_img2img_start_step(num_inference_steps, strength)
 
     timesteps = timesteps[t_start:]
 
@@ -3307,28 +3293,18 @@ def custom_img2img_sampling_loop(
 
     # Setup NAG if enabled
     nag_active = nag_enable and nag_negative_prompt_embeds is not None
-    original_processors = None
-
-    # NegPip: auto-activated by the pipeline when the prompt(s) contain negative
-    # emphasis weights (see custom_sampling_loop for details). Folded into the NAG
-    # processor when NAG is active; otherwise a dedicated NegPip processor is used.
-    negpip_active, nag_token_weights, negpip_token_weights = _prepare_negpip_weights(negpip_weights, nag_active)
-    if negpip_active:
-        seq = (nag_token_weights if nag_active else negpip_token_weights).shape[-1]
-        print(f"[CustomSampling] NegPip active (img2img): signed V weighting on cross-attention (seq={seq})")
-
+    negpip_active = negpip_weights is not None or (
+        conditioning_schedule is not None
+        and any(value.weights is not None for value in conditioning_schedule.values)
+    )
+    original_processors = _install_prompt_attention(
+        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+    )
+    if original_processors is not None:
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
     if nag_active:
-        from core.inference.nag_processor import set_nag_processors
-        print(f"[CustomSampling] NAG enabled: scale={nag_scale}, tau={nag_tau}, alpha={nag_alpha}, sigma_end={nag_sigma_end}")
-
-        original_processors = set_nag_processors(unet, nag_scale=nag_scale, nag_tau=nag_tau, nag_alpha=nag_alpha, attention_type=attention_type, token_weights=nag_token_weights)
-
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
-        if is_sdxl and nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device=device, dtype=dtype)
-    elif negpip_active:
-        from core.inference.negpip_processor import set_negpip_processors
-        original_processors = set_negpip_processors(unet, negpip_token_weights, attention_type=attention_type)
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
     # Spectrum (Adaptive Spectral Feature Forecasting) acceleration -- see the txt2img
     # loop for details. Auto-disabled for unstable per-step conditioning or very
@@ -3445,19 +3421,25 @@ def custom_img2img_sampling_loop(
             # pipeline_manager not available (e.g., in training subprocess)
             pass
 
-        if nag_active and nag_sigma_end > 0.0:
-            if i < len(sigma_scalars):
-                current_sigma = sigma_scalars[i]
-                if current_sigma < nag_sigma_end:
-                    print(f"[CustomSampling] Deactivating NAG at step {i} (sigma={current_sigma:.4f} < {nag_sigma_end})")
-                    from core.inference.nag_processor import restore_original_processors
-                    restore_original_processors(unet, original_processors)
-                    nag_active = False
-                    # IMPORTANT: Clear NAG negative embeddings so they won't be concatenated in future steps
-                    # Following official implementation: prompt_embeds = prompt_embeds[:len(latent_model_input)]
-                    # After NAG ends, we only use [cfg_negative, cfg_positive] without nag_negative
-                    nag_negative_prompt_embeds = None
-                    print(f"[CustomSampling] NAG negative embeddings cleared for subsequent steps")
+        if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
+            value = conditioning.current.to(device, dtype)
+            (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+            if original_processors is not None:
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+
+        if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
+            from core.inference.nag_processor import restore_original_processors
+            restore_original_processors(unet, original_processors)
+            nag_active = False
+            original_processors = _install_prompt_attention(
+                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+            )
+            if negpip_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            for cache in (spectrum, fbcache_ctrl):
+                if cache is not None:
+                    cache.invalidate()
 
         if prompt_embeds_callback is not None:
             new_embeds = prompt_embeds_callback(t_start + i)
@@ -3488,43 +3470,10 @@ def custom_img2img_sampling_loop(
         do_classifier_free_guidance = (abs(current_guidance_scale - 1.0) > 1e-5) or nag_active or negpip_active
 
         if nag_active:
-            # NAG mode: Use batch approach (legacy, backward compatible)
-            # Both NAG and CFG use double batch structure: [negative, positive]
-            # NAG processors will apply guidance in attention space on positive batch
-            latent_model_input = torch.cat([latents] * 2)
-            latent_model_input = scheduler.scale_model_input(latent_model_input, t)
-
-            # Prepare prompt embeddings based on CFG and NAG configuration
-            # Official NAG implementation concatenates: [cfg_negative, cfg_positive] + [nag_negative]
-            # NAG mode (following official implementation):
-            # prompt_embeds = [cfg_negative, cfg_positive, nag_negative] (batch=3)
-            # Pad NAG negative embeddings to match the longest sequence length
-            max_seq_len = max(
-                current_negative_prompt_embeds.shape[1],
-                current_prompt_embeds.shape[1],
-                nag_negative_prompt_embeds.shape[1]
+            latent_model_input = scheduler.scale_model_input(torch.cat([latents] * 2), t)
+            prompt_embeds_input = _nag_context(
+                current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
             )
-
-            # Pad each embedding to max_seq_len with zeros
-            def pad_embeds(embeds, target_len):
-                if embeds.shape[1] < target_len:
-                    pad_len = target_len - embeds.shape[1]
-                    padding = torch.zeros(
-                        embeds.shape[0], pad_len, embeds.shape[2],
-                        dtype=embeds.dtype, device=embeds.device
-                    )
-                    return torch.cat([embeds, padding], dim=1)
-                return embeds
-
-            current_negative_prompt_embeds_padded = pad_embeds(current_negative_prompt_embeds, max_seq_len)
-            current_prompt_embeds_padded = pad_embeds(current_prompt_embeds, max_seq_len)
-            nag_negative_prompt_embeds_padded = pad_embeds(nag_negative_prompt_embeds, max_seq_len)
-
-            prompt_embeds_input = fixed_condition_cat([
-                current_negative_prompt_embeds_padded,
-                current_prompt_embeds_padded,
-                nag_negative_prompt_embeds_padded
-            ], dim=0)
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active:
@@ -3620,7 +3569,7 @@ def custom_img2img_sampling_loop(
                         for cn, ctrl_img, scale in zip(controlnet, control_image_tensors, active_scales):
                             if scale > 0:
                                 controlnet_kwargs = {
-                                    "encoder_hidden_states": prompt_embeds_input,
+                                    "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                     "controlnet_cond": ctrl_img.repeat(batch_multiplier, 1, 1, 1),
                                     "conditioning_scale": scale,
                                     "return_dict": False,
@@ -3647,7 +3596,7 @@ def custom_img2img_sampling_loop(
                         # Single ControlNet
                         if active_scales[0] > 0:
                             controlnet_kwargs = {
-                                "encoder_hidden_states": prompt_embeds_input,
+                                "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                 "controlnet_cond": control_image_tensors[0].repeat(batch_multiplier, 1, 1, 1),
                                 "conditioning_scale": active_scales[0],
                                 "return_dict": False,
@@ -4410,6 +4359,7 @@ def custom_inpaint_sampling_loop(
     keep_vae_resident: bool = False,
     sd_partition=None,
     partition_record=None,
+    conditioning_schedule=None,
 ) -> Image.Image:
     """Custom inpaint sampling loop with prompt editing and ControlNet support"""
     # CRITICAL FIX: Use U-Net's device instead of pipeline.device
@@ -4624,8 +4574,7 @@ def custom_inpaint_sampling_loop(
         t_start = t_start_override
         print(f"[CustomSampling] Using explicit t_start={t_start} (Do full steps mode)")
     else:
-        init_timestep = min(int(num_inference_steps * strength), num_inference_steps)
-        t_start = max(num_inference_steps - init_timestep, 0)
+        t_start = sd_img2img_start_step(num_inference_steps, strength)
 
     # OUTPAINT B1 guard: the noise-init GENERATE-region start
     # (`noise * scheduler.init_noise_sigma`, below) assumes `timesteps[0]` IS
@@ -5003,28 +4952,18 @@ def custom_inpaint_sampling_loop(
 
     # Setup NAG if enabled
     nag_active = nag_enable and nag_negative_prompt_embeds is not None
-    original_processors = None
-
-    # NegPip: auto-activated by the pipeline when the prompt(s) contain negative
-    # emphasis weights. Folded into the NAG processor when NAG is active; otherwise
-    # a dedicated NegPip processor is used.
-    negpip_active, nag_token_weights, negpip_token_weights = _prepare_negpip_weights(negpip_weights, nag_active)
-    if negpip_active:
-        seq = (nag_token_weights if nag_active else negpip_token_weights).shape[-1]
-        print(f"[CustomSampling] NegPip active (inpaint): signed V weighting on cross-attention (seq={seq})")
-
+    negpip_active = negpip_weights is not None or (
+        conditioning_schedule is not None
+        and any(value.weights is not None for value in conditioning_schedule.values)
+    )
+    original_processors = _install_prompt_attention(
+        unet, nag_active, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+    )
+    if original_processors is not None:
+        _prompt_attention_weights(unet, nag_active, negpip_weights, prompt_embeds)
     if nag_active:
-        from core.inference.nag_processor import set_nag_processors
-        print(f"[CustomSampling] NAG enabled: scale={nag_scale}, tau={nag_tau}, alpha={nag_alpha}, sigma_end={nag_sigma_end}")
-
-        original_processors = set_nag_processors(unet, nag_scale=nag_scale, nag_tau=nag_tau, nag_alpha=nag_alpha, attention_type=attention_type, token_weights=nag_token_weights)
-
         nag_negative_prompt_embeds = nag_negative_prompt_embeds.to(device=device, dtype=dtype)
-        if is_sdxl and nag_negative_pooled_prompt_embeds is not None:
-            nag_negative_pooled_prompt_embeds = nag_negative_pooled_prompt_embeds.to(device=device, dtype=dtype)
-    elif negpip_active:
-        from core.inference.negpip_processor import set_negpip_processors
-        original_processors = set_negpip_processors(unet, negpip_token_weights, attention_type=attention_type)
+    conditioning = conditioning_schedule.cursor() if conditioning_schedule is not None else None
 
     # Spectrum (Adaptive Spectral Feature Forecasting) acceleration -- see the txt2img
     # loop for details. Auto-disabled for unstable per-step conditioning or very
@@ -5417,19 +5356,25 @@ def custom_inpaint_sampling_loop(
             # pipeline_manager not available (e.g., in training subprocess)
             pass
 
-        if nag_active and nag_sigma_end > 0.0:
-            if i < len(sigma_scalars):
-                current_sigma = sigma_scalars[i]
-                if current_sigma < nag_sigma_end:
-                    print(f"[CustomSampling] Deactivating NAG at step {i} (sigma={current_sigma:.4f} < {nag_sigma_end})")
-                    from core.inference.nag_processor import restore_original_processors
-                    restore_original_processors(unet, original_processors)
-                    nag_active = False
-                    # IMPORTANT: Clear NAG negative embeddings so they won't be concatenated in future steps
-                    # Following official implementation: prompt_embeds = prompt_embeds[:len(latent_model_input)]
-                    # After NAG ends, we only use [cfg_negative, cfg_positive] without nag_negative
-                    nag_negative_prompt_embeds = None
-                    print(f"[CustomSampling] NAG negative embeddings cleared for subsequent steps")
+        if conditioning is not None and conditioning.advance(i, spectrum, fbcache_ctrl):
+            value = conditioning.current.to(device, dtype)
+            (current_prompt_embeds, current_negative_prompt_embeds, current_pooled_prompt_embeds,
+             current_negative_pooled_prompt_embeds, nag_negative_prompt_embeds, _, negpip_weights) = value
+            if original_processors is not None:
+                _prompt_attention_weights(unet, nag_active, negpip_weights, current_prompt_embeds)
+
+        if nag_active and nag_sigma_end > 0.0 and i < len(sigma_scalars) and sigma_scalars[i] < nag_sigma_end:
+            from core.inference.nag_processor import restore_original_processors
+            restore_original_processors(unet, original_processors)
+            nag_active = False
+            original_processors = _install_prompt_attention(
+                unet, False, negpip_active, nag_scale, nag_tau, nag_alpha, attention_type,
+            )
+            if negpip_active:
+                _prompt_attention_weights(unet, False, negpip_weights, current_prompt_embeds)
+            for cache in (spectrum, fbcache_ctrl):
+                if cache is not None:
+                    cache.invalidate()
 
         if prompt_embeds_callback is not None:
             new_embeds = prompt_embeds_callback(t_start + i)
@@ -5459,12 +5404,7 @@ def custom_inpaint_sampling_loop(
         do_classifier_free_guidance = (abs(current_guidance_scale - 1.0) > 1e-5) or nag_active or negpip_active
 
         if nag_active:
-            # NAG mode: Use batch approach (legacy, backward compatible)
-            # Both NAG and CFG use double batch structure: [negative, positive]
-            # NAG processors will apply guidance in attention space on positive batch
-            latent_model_input = torch.cat([latents] * 2)
-            latent_model_input = scheduler.scale_model_input(latent_model_input, t)
-
+            latent_model_input = scheduler.scale_model_input(torch.cat([latents] * 2), t)
             # Only concatenate mask and masked image for inpaint-specific UNets
             # Regular UNets use post-processing masking instead (see after scheduler.step)
             if is_inpaint_unet:
@@ -5472,7 +5412,9 @@ def custom_inpaint_sampling_loop(
                 masked_image_latents = image_latents * (1 - mask_latent)
                 latent_model_input = torch.cat([latent_model_input, mask_latent.repeat(2, 1, 1, 1), masked_image_latents.repeat(2, 1, 1, 1)], dim=1)
 
-            prompt_embeds_input = fixed_condition_cat([nag_negative_prompt_embeds, current_prompt_embeds])
+            prompt_embeds_input = _nag_context(
+                current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
+            )
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active or outpaint_reference_active or region_attention_active:
@@ -5588,7 +5530,7 @@ def custom_inpaint_sampling_loop(
                         for cn, ctrl_img, scale in zip(controlnet, control_image_tensors, active_scales):
                             if scale > 0:
                                 controlnet_kwargs = {
-                                    "encoder_hidden_states": prompt_embeds_input,
+                                    "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                     "controlnet_cond": ctrl_img.repeat(batch_multiplier, 1, 1, 1),
                                     "conditioning_scale": scale,
                                     "return_dict": False,
@@ -5613,7 +5555,7 @@ def custom_inpaint_sampling_loop(
                     else:
                         if active_scales[0] > 0:
                             controlnet_kwargs = {
-                                "encoder_hidden_states": prompt_embeds_input,
+                                "encoder_hidden_states": prompt_embeds_input[:2] if nag_active else prompt_embeds_input,
                                 "controlnet_cond": control_image_tensors[0].repeat(batch_multiplier, 1, 1, 1),
                                 "conditioning_scale": active_scales[0],
                                 "return_dict": False,

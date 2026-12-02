@@ -74,6 +74,9 @@ class FBCacheBlockController:
     def _rel_l1(cur, prev):
         return FirstBlockCache._rel_l1(cur, prev)
 
+    def invalidate(self):
+        self._prev_indicator = self._cache_flat = self._reuse_items = None
+
     def begin_step(self, step_idx):
         """Reset the per-step decision and install the wrappers for one U-Net call.
 

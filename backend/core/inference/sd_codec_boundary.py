@@ -250,5 +250,11 @@ def aligned_sampling(function):
         pipeline=args[0] if args else kwargs["pipeline"]
         from core.inference.reference_style import style_bank_scope
         with style_bank_scope(pipeline.unet), sampling_boundary(pipeline.unet,pipeline.scheduler):
-            return function(*args,**kwargs)
+            original = getattr(pipeline.unet, "attn_processors", None)
+            try:
+                return function(*args,**kwargs)
+            except BaseException:
+                if original is not None and pipeline.unet.attn_processors != original:
+                    pipeline.unet.set_attn_processor(original.copy())
+                raise
     return run

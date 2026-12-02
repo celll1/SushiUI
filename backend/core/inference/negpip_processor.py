@@ -39,6 +39,7 @@ class NegPipAttnProcessor2_0:
         if not hasattr(F, "scaled_dot_product_attention"):
             raise ImportError("NegPipAttnProcessor2_0 requires PyTorch 2.0+")
         self.token_weights = token_weights
+        self.positive_context = None
         # Backend selector ("normal"/"sage"/"flash"); normalized and
         # capability-gated inside the unified conduit.
         self.attention_type = attention_type
@@ -98,7 +99,10 @@ class NegPipAttnProcessor2_0:
 
         # NegPip: scale V by signed per-token weights (cross-attention only).
         if is_cross and self.token_weights is not None:
-            w = self.token_weights.to(device=value.device, dtype=value.dtype)  # [Bw, seq_w]
+            w = self.token_weights
+            if context_batch == 1 and encoder_hidden_states is self.positive_context:
+                w = w[-1:] if w.ndim == 2 else w
+            w = w.to(device=value.device, dtype=value.dtype)
             kv_seq = value.shape[2]
             # Align batch: weights may be [context_batch, seq] (per-context) or [seq].
             if w.dim() == 1:

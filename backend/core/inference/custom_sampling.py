@@ -907,14 +907,15 @@ def _install_prompt_attention(unet, nag_active, negpip_active, nag_scale, nag_ta
     return None
 
 
-def _nag_context(negative, positive, nag_negative):
+def _nag_contexts(negative, positive, nag_negative):
+    """[cfg negative, cfg positive, NAG negative] zero-padded to one length."""
     contexts = (negative, positive, nag_negative)
     length = max(value.shape[1] for value in contexts)
-    return fixed_condition_cat([
+    return [
         torch.nn.functional.pad(value, (0, 0, 0, length - value.shape[1]))
         if value.shape[1] < length else value
         for value in contexts
-    ])
+    ]
 
 
 def _prepare_negpip_weights(negpip_weights, nag_active):
@@ -2387,9 +2388,9 @@ def custom_sampling_loop(
 
         if nag_active:
             latent_model_input = scheduler.scale_model_input(torch.cat([latents] * 2), t)
-            prompt_embeds_input = _nag_context(
+            prompt_embeds_input = fixed_condition_cat(_nag_contexts(
                 current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
-            )
+            ))
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active:
@@ -3471,9 +3472,9 @@ def custom_img2img_sampling_loop(
 
         if nag_active:
             latent_model_input = scheduler.scale_model_input(torch.cat([latents] * 2), t)
-            prompt_embeds_input = _nag_context(
+            prompt_embeds_input = fixed_condition_cat(_nag_contexts(
                 current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
-            )
+            ))
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active:
@@ -5412,9 +5413,9 @@ def custom_inpaint_sampling_loop(
                 masked_image_latents = image_latents * (1 - mask_latent)
                 latent_model_input = torch.cat([latent_model_input, mask_latent.repeat(2, 1, 1, 1), masked_image_latents.repeat(2, 1, 1, 1)], dim=1)
 
-            prompt_embeds_input = _nag_context(
+            prompt_embeds_input = fixed_condition_cat(_nag_contexts(
                 current_negative_prompt_embeds, current_prompt_embeds, nag_negative_prompt_embeds,
-            )
+            ))
 
         elif do_classifier_free_guidance:
             if style_active or style_refs_active or outpaint_reference_active or region_attention_active:

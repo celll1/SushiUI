@@ -905,6 +905,10 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded. Please load an Anima model first.")
 
         print("[Anima] Starting txt2img generation")
+        # The partition preflight refuses before any attention, GPU or text work.
+        num_inference_steps = int(params.get("steps", 28))
+        prompt_schedule = self._anima_prompt_schedule(params, num_inference_steps)
+        self._anima_partition_preflight(params, prompt_schedule)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
             sample_txt2img, vae_decode_latents,
@@ -930,10 +934,7 @@ class AnimaMixin:
 
         height = int(params.get("height", 512))
         width = int(params.get("width", 512))
-        num_inference_steps = int(params.get("steps", 28))
         guidance_scale = float(params.get("cfg_scale", 4.0))
-        prompt_schedule = self._anima_prompt_schedule(params, num_inference_steps)
-        self._anima_partition_preflight(params, prompt_schedule)
 
         # Optional FP8 quantization (matches FLUX.2 / Z-Image pattern)
         transformer_quantization = params.get("unet_quantization")
@@ -1169,9 +1170,16 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded.")
 
         print("[Anima] Starting img2img generation")
+        from core.models.anima.anima_pipeline_ops import img2img_start_step
+        # The partition preflight refuses before any attention, GPU or text work.
+        num_inference_steps = int(params.get("steps", 28))
+        denoising_strength = float(params.get("denoising_strength", 0.7))
+        active_steps = num_inference_steps - img2img_start_step(num_inference_steps, denoising_strength)
+        prompt_schedule = self._anima_prompt_schedule(params, active_steps)
+        self._anima_partition_preflight(params, prompt_schedule)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
-            img2img_start_step, sample_img2img, vae_encode_image, vae_decode_latents,
+            sample_img2img, vae_encode_image, vae_decode_latents,
         )
 
         device = self.device
@@ -1188,12 +1196,7 @@ class AnimaMixin:
         if seed == -1:
             seed = random.randint(0, 2**32 - 1)
 
-        num_inference_steps = int(params.get("steps", 28))
         guidance_scale = float(params.get("cfg_scale", 4.0))
-        denoising_strength = float(params.get("denoising_strength", 0.7))
-        active_steps = num_inference_steps - img2img_start_step(num_inference_steps, denoising_strength)
-        prompt_schedule = self._anima_prompt_schedule(params, active_steps)
-        self._anima_partition_preflight(params, prompt_schedule)
         transformer_quantization = params.get("unet_quantization")
         text_encoder_quantization = params.get("text_encoder_quantization")
 
@@ -1435,9 +1438,16 @@ class AnimaMixin:
             raise RuntimeError("Anima components not loaded.")
 
         print("[Anima] Starting inpaint generation")
+        from core.models.anima.anima_pipeline_ops import img2img_start_step
+        # The partition preflight refuses before any attention, GPU or text work.
+        num_inference_steps = int(params.get("steps", 28))
+        denoising_strength = float(params.get("denoising_strength", 0.8))
+        active_steps = num_inference_steps - img2img_start_step(num_inference_steps, denoising_strength)
+        prompt_schedule = self._anima_prompt_schedule(params, active_steps)
+        self._anima_partition_preflight(params, prompt_schedule)
         self._anima_set_attention_backend(params)
         from core.models.anima.anima_pipeline_ops import (
-            img2img_start_step, sample_inpaint, vae_encode_image, vae_decode_latents,
+            sample_inpaint, vae_encode_image, vae_decode_latents,
             make_mask_latents,
         )
 
@@ -1455,12 +1465,7 @@ class AnimaMixin:
         if seed == -1:
             seed = random.randint(0, 2**32 - 1)
 
-        num_inference_steps = int(params.get("steps", 28))
         guidance_scale = float(params.get("cfg_scale", 4.0))
-        denoising_strength = float(params.get("denoising_strength", 0.8))
-        active_steps = num_inference_steps - img2img_start_step(num_inference_steps, denoising_strength)
-        prompt_schedule = self._anima_prompt_schedule(params, active_steps)
-        self._anima_partition_preflight(params, prompt_schedule)
         mask_blur = int(params.get("mask_blur", 4))
         transformer_quantization = params.get("unet_quantization")
         text_encoder_quantization = params.get("text_encoder_quantization")

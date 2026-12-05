@@ -9,6 +9,7 @@ machine-local working material.
 | Document | Purpose |
 |---|---|
 | [README.md](../../README.md) | Project overview and setup. |
+| [Edge SR upscaler training](UPSCALER_TRAINING.md) | Train on registered images, fine-tune residual weights and upscale to 4K or 8K. |
 | [AGENTS.md](../../AGENTS.md) | Repository rules and task router for coding agents. |
 | [docs/README.md](../README.md) | Documentation taxonomy, privacy rules, and review checklist. |
 | [docs/audits/DOCUMENT_PUBLICATION_AUDIT_2026_11_03.md](../audits/DOCUMENT_PUBLICATION_AUDIT_2026_11_03.md) | Retrospective image/tag evidence audit, private retention, current-tree sanitation and history boundaries. |

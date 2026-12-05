@@ -4048,6 +4048,25 @@ def resolve_bundle_vae(value, arch: str, vae_swapped: bool = False) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Concept injection (ConceptInjectionRequest)
+# ---------------------------------------------------------------------------
+# docs/plans/CONCEPT_INJECTION_DESIGN_2026-12.md: tag-matched images inserted
+# into a running epoch at the next encoder seam, outside the batch order.
+
+CONCEPT_INJECTION_DEFAULTS: Dict[str, Any] = {
+    # Images to inject (one exposure each).
+    "count": 64,
+    # "off": datasets only; "fill": datasets first, Danbooru tops up the rest;
+    # "mix": danbooru_share of count from Danbooru even when datasets suffice.
+    "danbooru": "fill",
+    "danbooru_share": 0.25,
+    # Choice among more matches than count: "least_exposed" | "random".
+    "selection": "least_exposed",
+    # Upper bound of one request's count.
+    "max_count": 4096,
+}
+
+# ---------------------------------------------------------------------------
 # Runtime LR-schedule retarget (LrScheduleRetargetRequest)
 # ---------------------------------------------------------------------------
 # §19 of docs/guides/LR_SCHEDULER_DESIGN.md. The SCHEDULE the retarget switches

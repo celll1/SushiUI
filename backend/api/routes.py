@@ -68,6 +68,7 @@ from api.param_defaults import (
     LR_TRIGGER_DEFAULTS,
     TRAINING_MONITOR_MEDIA_DEFAULTS,
     CONCEPT_EXPOSURE_DEFAULTS,
+    CONCEPT_INJECTION_DEFAULTS,
     BUNDLE_VAE_DEFAULTS_BY_ARCH,
     VIDEO_GEN_ARCH_OVERLAYS,
     OUTPAINT_AUDIO_ARCH_OVERLAYS,
@@ -17812,6 +17813,81 @@ async def stop_concept_supplement_build(run_id: int, db: Session = Depends(get_t
     run, _ = _supplement_run(run_id, db)
     concept_supplement.request_stop(run.output_dir)
     return {"stop_requested": True}
+
+
+_INJECTION_DEFAULTS = CONCEPT_INJECTION_DEFAULTS
+
+
+class ConceptInjectionMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    tags: List[str] = Field(default_factory=list)
+    exclude_tags: List[str] = Field(default_factory=list)
+    caption_contains: Optional[str] = None
+
+
+class ConceptInjectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    match: ConceptInjectionMatch
+    count: int = Field(default=_INJECTION_DEFAULTS["count"], ge=1, le=_INJECTION_DEFAULTS["max_count"])
+    danbooru: Literal["off", "fill", "mix"] = _INJECTION_DEFAULTS["danbooru"]
+    danbooru_share: float = Field(default=_INJECTION_DEFAULTS["danbooru_share"], ge=0, le=1, allow_inf_nan=False)
+    selection: Literal["least_exposed", "random"] = _INJECTION_DEFAULTS["selection"]
+
+
+class ConceptInjectionPreviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    match: ConceptInjectionMatch
+
+
+@router.post("/training/runs/{run_id}/inject", status_code=202)
+def queue_concept_injection(run_id: int, request: ConceptInjectionRequest, db: Session = Depends(get_training_db)):
+    """Queue tag-matched images for the next encoder seam of a running concept-ordered run."""
+    from core.training.concept_injection import run_refusal, validate_request
+    from core.training.concept_injection_rpc import InjectionQueueFullError, queue_request
+    from core.training.training_process import training_process_manager
+    run, train = _supplement_run(run_id, db)
+    try:
+        normalized = validate_request(request.model_dump())
+    except ValueError as exc:
+        raise CustomValidationError("Invalid concept injection", detail=str(exc))
+    refusal = run_refusal(train)
+    if refusal:
+        raise HTTPException(status_code=409, detail=refusal)
+    proc = training_process_manager.processes.get(int(run_id))
+    if proc is None or not proc.is_running:
+        raise HTTPException(status_code=409, detail=f"Training run {run_id} is not executing")
+    try:
+        payload = queue_request(run.output_dir, normalized, run_id=int(run_id))
+    except InjectionQueueFullError as exc:
+        raise HTTPException(status_code=429, detail=str(exc))
+    return {"request_id": payload["request_id"], "run_id": int(run_id), "state": "queued",
+            "queued_at": payload["queued_at"], "request": normalized}
+
+
+@router.get("/training/runs/{run_id}/inject")
+def get_concept_injections(run_id: int, db: Session = Depends(get_training_db)):
+    """Queued requests and the trainer-written status of each injection, newest first."""
+    from core.training.concept_injection_rpc import statuses
+    run, _ = _supplement_run(run_id, db)
+    return {"requests": statuses(run.output_dir, int(run_id))}
+
+
+@router.post("/training/runs/{run_id}/inject/preview")
+def preview_concept_injection(run_id: int, request: ConceptInjectionPreviewRequest,
+                              db: Session = Depends(get_training_db),
+                              datasets_db: Session = Depends(get_datasets_db)):
+    """Estimated dataset matches of an injection, from the stored tag captions of the run's datasets."""
+    import yaml
+    from core.training.concept_injection import InjectionMatch, preview_counts
+    run, _ = _supplement_run(run_id, db)
+    try:
+        match = InjectionMatch.from_dict(request.match.model_dump())
+    except ValueError as exc:
+        raise CustomValidationError("Invalid concept injection match", detail=str(exc))
+    root = yaml.safe_load(run.config_yaml or "") or {}
+    process = (root.get("config", root).get("process") or [{}])[0] or {}
+    dataset_ids = [int(d["dataset_id"]) for d in process.get("datasets") or [] if d.get("dataset_id")]
+    return preview_counts(datasets_db, dataset_ids, match)
 
 
 def _write_danbooru_resume(output_dir: str) -> None:

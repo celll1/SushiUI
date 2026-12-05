@@ -9872,6 +9872,173 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/inject:
+    post:
+      tags:
+      - training
+      summary: Queue a concept injection for a running run
+      description: |
+        Tag-matched images are injected at the next encoder seam of the running epoch
+        (docs/plans/CONCEPT_INJECTION_DESIGN_2026-12.md). Images come from the run's datasets
+        first; with danbooru fill the shortfall, with mix danbooru_share of count, is downloaded
+        from Danbooru through the shared concept supplement cache. They first fill vacancies of
+        the coming planned batches whose bucket fits, the rest form new batches that extend the
+        epoch and total steps. Injected samples count in the exposure statistics but never enter
+        the concept batch order, so a resume restores the order without them; a run that stops
+        drops what it had not trained. Requires concept_batch_order, text and latent encoding
+        swap_onthefly or onthefly_gpu, and gradient accumulation 1.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConceptInjectionRequest'
+            example:
+              match: {tags: [sailor moon, white leotard], exclude_tags: [monochrome]}
+              count: 64
+              danbooru: fill
+              selection: least_exposed
+      responses:
+        '202':
+          description: Queued; the trainer claims it at its next batch
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: {type: string}
+                  run_id: {type: integer}
+                  state: {type: string, enum: [queued]}
+                  queued_at: {type: number}
+                  request: {$ref: '#/components/schemas/ConceptInjectionRequest'}
+              example:
+                request_id: 3f2a9c0d1b2e4f56
+                run_id: 185
+                state: queued
+                queued_at: 1796300000.0
+                request: {match: {tags: [sailor moon], exclude_tags: [], caption_contains: null}, count: 64,
+                          danbooru: fill, danbooru_share: 0.25, selection: least_exposed}
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The run is not executing or its settings do not support injection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Too many requests already waiting
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      tags:
+      - training
+      summary: List concept injections of a run
+      description: Queued requests and the trainer-written status of each injection, newest first.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      responses:
+        '200':
+          description: Injection statuses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ConceptInjectionStatus'
+              example:
+                requests:
+                - request_id: 3f2a9c0d1b2e4f56
+                  state: injected
+                  dataset_images: 40
+                  danbooru_images: 24
+                  shortfall: 0
+                  vacancy_samples: 18
+                  new_batches: 12
+                  trained_samples: 20
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/inject/preview:
+    post:
+      tags:
+      - training
+      summary: Estimate dataset matches of a concept injection
+      description: Counts matching items per dataset of the run from the stored tag captions, with the
+        trainer's matching rule. An estimate; the trainer counts its loaded training items.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [match]
+              properties:
+                match: {$ref: '#/components/schemas/ConceptInjectionMatch'}
+            example:
+              match: {tags: [sailor moon]}
+      responses:
+        '200':
+          description: Matches per dataset
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  per_dataset:
+                    type: object
+                    additionalProperties: {type: integer}
+                  total: {type: integer}
+              example:
+                per_dataset: {'27': 120, '45': 0}
+                total: 120
+        '400':
+          description: Invalid match
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Training run not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /training/runs/{run_id}/danbooru/resume:
     post:
       tags:
@@ -38408,6 +38575,79 @@ components:
               lift: {type: number, description: "P(target | anchor) / P(target)."}
               share: {type: number, description: "P(anchor | target)."}
               probability: {type: number, description: "Drop probability of the target when the anchor is present."}
+    ConceptInjectionMatch:
+      type: object
+      additionalProperties: false
+      description: Either tags (all must be present) or caption_contains (case-insensitive substring),
+        matched like Priority Training entries; exclude_tags rejects items carrying any of them.
+      properties:
+        tags:
+          type: array
+          items: {type: string}
+          default: []
+          example: [sailor moon, white leotard]
+        exclude_tags:
+          type: array
+          items: {type: string}
+          default: []
+          example: [monochrome]
+        caption_contains:
+          type: string
+          nullable: true
+          default: null
+          example: null
+    ConceptInjectionRequest:
+      type: object
+      additionalProperties: false
+      required: [match]
+      properties:
+        match: {$ref: '#/components/schemas/ConceptInjectionMatch'}
+        count:
+          type: integer
+          minimum: 1
+          maximum: 4096
+          default: 64
+          description: Images to inject, one exposure each.
+          example: 64
+        danbooru:
+          type: string
+          enum: ["off", fill, mix]
+          default: fill
+          description: off uses datasets only; fill tops up the dataset shortfall from Danbooru; mix takes
+            danbooru_share of count from Danbooru even when datasets suffice (the other source covers a
+            shortfall of either). Danbooru needs tags.
+          example: fill
+        danbooru_share:
+          type: number
+          minimum: 0
+          maximum: 1
+          default: 0.25
+          example: 0.25
+        selection:
+          type: string
+          enum: [least_exposed, random]
+          default: least_exposed
+          description: Choice among more dataset matches than count.
+          example: least_exposed
+    ConceptInjectionStatus:
+      type: object
+      properties:
+        request_id: {type: string}
+        state:
+          type: string
+          enum: [queued, accepted, collecting, ready, injected, done, rejected, dropped]
+        reason:
+          type: string
+          nullable: true
+          description: Why a request was rejected or dropped.
+        request: {$ref: '#/components/schemas/ConceptInjectionRequest'}
+        dataset_images: {type: integer, description: "Images taken from the datasets."}
+        danbooru_images: {type: integer, description: "Images taken from Danbooru."}
+        shortfall: {type: integer, description: "count minus the images found."}
+        vacancy_samples: {type: integer, description: "Samples placed into vacancies of planned batches."}
+        new_batches: {type: integer, description: "Batches added to the epoch for this request."}
+        trained_samples: {type: integer, description: "Injected samples trained so far."}
+        updated_at: {type: number}
     ConceptSupplementStatus:
       type: object
       properties:

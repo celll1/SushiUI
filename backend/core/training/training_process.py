@@ -270,6 +270,15 @@ class TrainingProcess:
         except Exception as e:   # noqa: BLE001
             print(f"[Training] WARNING: Failed to clear stale LR schedule commands before spawn: {e}")
 
+        # Concept injections are dropped when a run stops (they are outside the batch order).
+        try:
+            from core.training.concept_injection_rpc import drop_unfinished as _drop_injections
+            removed = _drop_injections(self.output_dir)
+            if removed:
+                print(f"[Training] Dropped {removed} unfinished concept injection(s) before spawn")
+        except Exception as e:   # noqa: BLE001
+            print(f"[Training] WARNING: Failed to drop unfinished concept injections before spawn: {e}")
+
         # Start asyncio subprocess (non-blocking)
         # Increase buffer limit to handle long tqdm progress bars (default is 64KB)
         self.process = await asyncio.create_subprocess_exec(

@@ -17,6 +17,8 @@ const TaggerTrainingMonitor = dynamic(() => import("@/components/training/tagger
 const VaeTrainingConfig = dynamic(() => import("@/components/training/vae/VaeTrainingConfig"));
 const StyleTrainingPanel = dynamic(() => import("@/components/training/style/StyleTrainingPanel"));
 const CaptionerTrainingWorkspace = dynamic(() => import("@/components/training/captioner/CaptionerTrainingWorkspace"));
+const UpscalerTraining = dynamic(() => import("@/components/training/UpscalerTraining"));
+type TrainingMode = "model" | "tagger" | "vae" | "style" | "captioner" | "upscaler";
 
 export default function TrainingPage() {
   return (
@@ -27,10 +29,11 @@ export default function TrainingPage() {
 }
 
 function TrainingPageContent() {
-  const [trainingMode, setTrainingMode] = useState<"model" | "tagger" | "vae" | "style" | "captioner">("model");
+  const [trainingMode, setTrainingMode] = useState<TrainingMode>("model");
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("section") === "captioner") setTrainingMode("captioner");
+    const section = new URLSearchParams(window.location.search).get("section");
+    if (section === "captioner" || section === "upscaler") setTrainingMode(section);
   }, []);
 
   // Model training state
@@ -293,7 +296,7 @@ function TrainingPageContent() {
   const selectedTaggerRun = taggerRuns.find(r => r.run_id === selectedTaggerRunId);
   const selectedVaeRun = vaeRuns.find(r => r.id === selectedVaeRunId);
 
-  const handleTabChange = (mode: "model" | "tagger" | "vae" | "style" | "captioner") => {
+  const handleTabChange = (mode: TrainingMode) => {
     setTrainingMode(mode);
     setShowMobileDetail(false);
     setShowConfig(false);
@@ -367,6 +370,10 @@ function TrainingPageContent() {
                 }`}
               >
                 {isMobile ? "Captioner" : "Captioner Training"}
+              </button>
+              <button onClick={() => handleTabChange("upscaler")}
+                className={`shrink-0 px-3 py-1.5 text-xs sm:text-sm border-l border-gray-600 ${trainingMode === "upscaler" ? "bg-violet-600 text-white" : "text-gray-400 hover:bg-gray-800"}`}>
+                {isMobile ? "Upscaler" : "Upscaler Training"}
               </button>
             </div>
 
@@ -460,6 +467,8 @@ function TrainingPageContent() {
                 )}
               </div>
             </>
+          ) : trainingMode === "upscaler" ? (
+            <UpscalerTraining />
           ) : trainingMode === "captioner" ? (
             <CaptionerTrainingWorkspace />
           ) : trainingMode === "style" ? (

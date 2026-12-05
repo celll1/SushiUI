@@ -405,7 +405,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
       return;
     }
 
-    if (params.upscaler_backend === "spandrel" && !params.upscaler_model) {
+    if ((params.upscaler_backend === "spandrel" || params.upscaler_backend === "edge_sr") && !params.upscaler_model) {
       alert("Please select an upscaler model");
       return;
     }
@@ -501,6 +501,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
   const backendOptions = [
     { value: "pil", label: "PIL resize (no model)" },
     { value: "spandrel", label: "GAN/transformer model (.pth/.safetensors)" },
+    { value: "edge_sr", label: "Edge SR (trained residual CNN)" },
     { value: "rtx_vsr", label: "NVIDIA Video Effects SDK" },
     { value: "diffusion", label: "Diffusion (img2img tile)" },
   ];
@@ -611,11 +612,13 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
           <Select
             label="Backend"
             value={params.upscaler_backend || "spandrel"}
-            onChange={(e) => setParams({ ...params, upscaler_backend: e.target.value })}
+            onChange={(e) => setParams({ ...params, upscaler_backend: e.target.value,
+              upscaler_model: (e.target.value === "edge_sr") === !!params.upscaler_model?.endsWith(".edgesr.safetensors")
+                ? params.upscaler_model : null })}
             options={backendOptions}
           />
 
-          {(params.upscaler_backend === "spandrel" ||
+          {(params.upscaler_backend === "spandrel" || params.upscaler_backend === "edge_sr" ||
             (params.upscaler_backend === "diffusion" && params.diffusion_pre_upscale_mode === "model")) && (
             <Select
               label="Model"
@@ -623,7 +626,8 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
               onChange={(e) => setParams({ ...params, upscaler_model: e.target.value })}
               options={[
                 { value: "", label: "Select a model..." },
-                ...upscalerModels.map((m) => ({ value: m.name, label: `${m.name} (${m.size_mb.toFixed(1)} MB)` })),
+                ...upscalerModels.filter(m => m.name.endsWith(".edgesr.safetensors") === (params.upscaler_backend === "edge_sr"))
+                  .map((m) => ({ value: m.name, label: `${m.name} (${m.size_mb.toFixed(1)} MB)` })),
               ]}
             />
           )}
@@ -652,7 +656,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
             />
           )}
 
-          {(params.upscaler_backend === "spandrel" || params.upscaler_backend === "diffusion") && (
+          {(params.upscaler_backend === "spandrel" || params.upscaler_backend === "edge_sr" || params.upscaler_backend === "diffusion") && (
             <div className="grid grid-cols-2 gap-2">
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Tile Size</label>
@@ -667,7 +671,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
                   className="w-full"
                 />
               </div>
-              <div>
+              {params.upscaler_backend !== "edge_sr" && <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">Tile Overlap</label>
                 <NumberInput
                   label="Tile Overlap"
@@ -679,7 +683,7 @@ export default function UpscalePanel({ onTabChange }: UpscalePanelProps = {}) {
                   parse="int"
                   className="w-full"
                 />
-              </div>
+              </div>}
             </div>
           )}
 

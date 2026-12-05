@@ -176,8 +176,9 @@ def save_image_with_metadata(
             metadata.add_text("scale_factor", str(scale_factor))
         if upscaler_backend == "pil" and params.get("pil_resample"):
             metadata.add_text("pil_resample", params["pil_resample"])
-        if upscaler_backend == "spandrel":
+        if upscaler_backend in ("spandrel", "edge_sr"):
             metadata.add_text("tile_size", str(params.get("tile_size", 0)))
+        if upscaler_backend == "spandrel":
             metadata.add_text("tile_overlap", str(params.get("tile_overlap", 0)))
         if upscaler_backend == "rtx_vsr" and params.get("rtx_vsr_quality"):
             metadata.add_text("rtx_vsr_quality", params["rtx_vsr_quality"])

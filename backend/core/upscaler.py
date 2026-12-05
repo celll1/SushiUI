@@ -486,7 +486,7 @@ def run_upscale(
     """
     backend = params.get("upscaler_backend", "spandrel")
     scale_factor = float(params.get("scale_factor", 2.0))
-    if scale_factor < 1.0 or scale_factor > 8.0:
+    if not 1.0 <= scale_factor <= 8.0:
         raise ValidationError(
             "Invalid scale_factor parameter",
             detail=f"scale_factor must be between 1.0 and 8.0, got {scale_factor}"
@@ -498,6 +498,21 @@ def run_upscale(
         result, warnings = _run_pil(input_image, params)
     elif backend == "spandrel":
         result, warnings = _run_spandrel(input_image, params, progress_callback)
+    elif backend == "edge_sr":
+        from core.edge_sr import load_model, upscale
+        import torch
+        path = params.get("_upscaler_model_path")
+        if not path or not os.path.isfile(path):
+            raise ValidationError("Select an Edge SR checkpoint")
+        from api.param_defaults import UPSCALE_DEFAULTS
+        tile = int(params.get("tile_size", UPSCALE_DEFAULTS["tile_size"]))
+        if tile < 0:
+            raise ValidationError("Edge SR tile size must be nonnegative")
+        model = load_model(path).to("cuda" if torch.cuda.is_available() else "cpu")
+        target = _resolve_target_dims(input_image.width, input_image.height, scale_factor)
+        result = upscale(input_image, target, model, tile, progress_callback)
+        params["upscaler_model_hash"] = _sha256_file(path)
+        warnings = []
     elif backend == "rtx_vsr":
         result, warnings = _run_rtx_vsr(input_image, params, progress_callback)
     elif backend == "diffusion":
@@ -509,7 +524,7 @@ def run_upscale(
     else:
         raise ValidationError(
             "Invalid upscaler_backend parameter",
-            detail=f"upscaler_backend must be 'pil', 'spandrel', 'rtx_vsr' or 'diffusion', got '{backend}'"
+            detail=f"Unknown upscale backend '{backend}'"
         )
 
     if params.get("unsharp_enable"):

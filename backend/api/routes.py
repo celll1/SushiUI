@@ -175,6 +175,7 @@ from api.schema_routes import (
     router as schema_router,
 )
 from api.style_training_routes import router as style_training_router
+from api.upscaler_training_routes import router as upscaler_training_router, resolve_model as _resolve_upscaler_model_path
 from api.captioner_routes import router as captioner_router
 from api.captioner_training_routes import router as captioner_training_router
 from api.captioner_batch_routes import router as captioner_batch_router
@@ -193,6 +194,7 @@ router = APIRouter()
 router.include_router(iris_downstream_router)
 router.include_router(schema_router)
 router.include_router(style_training_router)
+router.include_router(upscaler_training_router)
 router.include_router(captioner_router)
 router.include_router(captioner_training_router)
 router.include_router(captioner_batch_router)
@@ -3067,22 +3069,6 @@ async def generate_img2img(
         if lora_configs and pipeline_manager.img2img_pipeline:
             pipeline_manager.img2img_pipeline = lora_manager.unload_loras(pipeline_manager.img2img_pipeline)
 
-def _resolve_upscaler_model_path(model_name: str, db: Session) -> Optional[str]:
-    """Resolve an upscaler_model filename to an absolute path under
-    <models_dir>/upscalers/ or an additional model dir's upscalers/ subdir."""
-    settings_record = db.query(UserSettings).first()
-    additional_model_dirs = settings_record.model_dirs if settings_record else []
-    all_dirs = [settings.models_dir] + list(additional_model_dirs)
-    for base_dir in all_dirs:
-        candidate_dir = os.path.join(base_dir, "upscalers")
-        if not os.path.isdir(candidate_dir):
-            continue
-        candidate = os.path.join(candidate_dir, model_name)
-        if os.path.isfile(candidate):
-            return candidate
-    return None
-
-
 @router.post("/generate/upscale")
 async def generate_upscale(
     upscaler_backend: str = Form(UPSCALE_DEFAULTS["upscaler_backend"]),
@@ -3157,11 +3143,10 @@ async def generate_upscale(
 
         print(f"upscale generation params: {sanitize_params_for_logging(params)}")
 
-        if upscaler_backend == "spandrel" or (upscaler_backend == "diffusion" and diffusion_pre_upscale_mode == "model"):
+        if upscaler_backend in ("spandrel", "edge_sr") or (upscaler_backend == "diffusion" and diffusion_pre_upscale_mode == "model"):
             if not upscaler_model:
                 raise CustomValidationError(
-                    "upscaler_model is required when upscaler_backend='spandrel' "
-                    "(or diffusion_pre_upscale_mode='model')"
+                    "Select an upscaler model for the requested backend"
                 )
             model_path = _resolve_upscaler_model_path(upscaler_model, db)
             if not model_path:
@@ -3169,6 +3154,8 @@ async def generate_upscale(
                     "Upscaler model not found",
                     detail=f"model: {upscaler_model}"
                 )
+            if model_path.endswith(".edgesr.safetensors") != (upscaler_backend == "edge_sr"):
+                raise CustomValidationError("Selected weights do not match the upscale backend")
             params["_upscaler_model_path"] = model_path
 
         if upscaler_backend == "diffusion" and pipeline_manager.current_model_info is None:
@@ -11512,6 +11499,9 @@ async def save_generation_settings(
 @router.post("/system/restart-backend")
 async def restart_backend(background_tasks: BackgroundTasks):
     """Restart the backend server"""
+    from api.upscaler_training_routes import status as edge_training_status
+    if edge_training_status()["status"] in ("starting", "running", "stopping"):
+        raise HTTPException(status_code=409, detail="Wait for the upscaler training run to finish before restarting")
     from api.hybrid_initialization_job import job_is_running
     if job_is_running():
         raise HTTPException(status_code=409, detail="Cancel hybrid initialization and wait for cleanup before restarting the backend")

@@ -75,6 +75,62 @@ tags:
 - name: debug
   description: Developer-mode diagnostics (VRAM inspection)
 paths:
+  /schema/upscaler-training-defaults:
+    get:
+      tags: [training]
+      summary: Read Edge SR training defaults
+      responses:
+        '200':
+          description: Training settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpscalerTrainingOptions' }
+  /upscaler-training/run:
+    get:
+      tags: [training]
+      summary: Read latest Edge SR run status
+      responses:
+        '200':
+          description: Idle, active or terminal run
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpscalerTrainingStatus' }
+    post:
+      tags: [training]
+      summary: Train an Edge SR model from registered image datasets
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+              - { $ref: '#/components/schemas/UpscalerTrainingOptions' }
+              - type: object
+                required: [dataset_ids]
+                properties:
+                  dataset_ids: {type: array, minItems: 1, uniqueItems: true, items: {type: integer, minimum: 1}}
+            example: {dataset_ids: [1], steps: 3000, learning_rate: 0.0005, seed: 42}
+      responses:
+        '202':
+          description: Worker started
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpscalerTrainingStatus' }
+        '409': {description: An upscaler run is active}
+        '422': {description: Invalid settings, datasets or initial model}
+  /upscaler-training/run/{run_id}/stop:
+    post:
+      tags: [training]
+      summary: Stop the specified run at a batch boundary
+      parameters:
+      - {name: run_id, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: Current run state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UpscalerTrainingStatus' }
+        '404': {description: Unknown run}
   /models/moss-image/vae-decoder/rebind-adapter:
     get:
       tags:
@@ -3246,9 +3302,9 @@ paths:
       tags:
       - generation
       summary: Upscale an image
-      description: 'Upscales an input image using one of four backends: a plain PIL
+      description: 'Upscales an input image using one of five backends: a plain PIL
 
-        resample, a spandrel super-resolution model, RTX Video Super
+        resample, a spandrel super-resolution model, a trained Edge SR residual CNN, RTX Video Super
 
         Resolution (nvvfx), or a diffusion tile upscale (img2img per tile
 
@@ -3257,9 +3313,9 @@ paths:
 
         **Key parameters:**
 
-        - `upscaler_backend`: `pil` | `spandrel` | `rtx_vsr` | `diffusion`
+        - `upscaler_backend`: `pil` | `spandrel` | `edge_sr` | `rtx_vsr` | `diffusion`
 
-        - `upscaler_model`: filename under `models/upscalers/`, required when `upscaler_backend=spandrel`, or when `upscaler_backend=diffusion`
+        - `upscaler_model`: filename under `models/upscalers/`, required for Spandrel, Edge SR, or when `upscaler_backend=diffusion`
         and `diffusion_pre_upscale_mode=model`
 
         - `scale_factor`: 1.0-8.0; output dimensions = round(input dimensions * scale_factor)
@@ -7050,7 +7106,7 @@ paths:
       tags:
       - system
       summary: Restart backend server
-      description: Refuses restart while a training child is live or registered for startup, or while hybrid/depth conversion
+      description: Refuses restart while an Edge SR trainer is active, a training child is live or registered for startup, or while hybrid/depth conversion
         is running. Stop training or cancel the conversion and wait for cleanup first.
       operationId: restartBackend
       responses:
@@ -15735,7 +15791,7 @@ paths:
     get:
       tags:
       - models
-      summary: List upscaler model files (.pth/.safetensors) for the spandrel backend
+      summary: List Spandrel and Edge SR weights (Edge SR uses .edgesr.safetensors)
       description: Scans <models_dir>/upscalers/ (created if missing) and each additional model directory's upscalers/ subdirectory
         directly (no cache).
       operationId: listUpscalerModels
@@ -16323,6 +16379,26 @@ components:
       scheme: bearer
       bearerFormat: JWT
   schemas:
+    UpscalerTrainingOptions:
+      type: object
+      properties:
+        steps: {type: integer, minimum: 1, maximum: 100000, default: 3000}
+        learning_rate: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 0.01, default: 0.0005}
+        seed: {type: integer, minimum: 0, maximum: 2147483647, default: 42}
+        initial_model: {type: string, nullable: true, default: null, description: Optional Edge SR filename for fine-tuning}
+    UpscalerTrainingStatus:
+      type: object
+      required: [status]
+      properties:
+        status: {type: string, enum: [idle, starting, running, stopping, stopped, completed, failed]}
+        run_id: {type: string, format: uuid}
+        step: {type: integer}
+        steps: {type: integer}
+        images: {type: integer}
+        unreadable: {type: integer}
+        loss: {type: number}
+        model: {type: string}
+        error: {type: string}
     DatasetSourceItem:
       type: object
       required: [dataset_id, item_id, media_path, json_path, txt_path]
@@ -29354,17 +29430,18 @@ components:
           enum:
           - pil
           - spandrel
+          - edge_sr
           - rtx_vsr
           - diffusion
           default: spandrel
-          description: 'Which upscale backend to run: a PIL resample, a spandrel super-resolution model, RTX Video Super Resolution
+          description: 'Which upscale backend to run: a PIL resample, a spandrel model, a trained Edge SR residual CNN, RTX Video Super Resolution
             (nvvfx), or diffusion tile upscale (img2img per tile with the currently loaded model).'
           example: spandrel
         upscaler_model:
           type: string
           nullable: true
           default: null
-          description: Filename of the model under models/upscalers/. Required when upscaler_backend=spandrel, or when upscaler_backend=diffusion
+          description: Filename of the model under models/upscalers/. Required for spandrel and edge_sr, or when upscaler_backend=diffusion
             and diffusion_pre_upscale_mode=model.
           example: 4x-UltraSharp.pth
         scale_factor:

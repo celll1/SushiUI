@@ -1370,6 +1370,10 @@ OUTPAINT_DEFAULTS: Dict[str, Any] = {
 # Shared diffusion keys derive from GENERATION_DEFAULTS; the remaining keys
 # are owned by the upscale route.
 
+UPSCALER_TRAINING_DEFAULTS = {
+    "steps": 3000, "learning_rate": 0.0005, "seed": 42, "initial_model": None,
+}
+
 UPSCALE_DEFAULTS: Dict[str, Any] = {
     "upscaler_backend": "spandrel",       # "pil" | "spandrel" | "rtx_vsr"
     "upscaler_model": None,               # filename in models/upscalers/ (required for spandrel)

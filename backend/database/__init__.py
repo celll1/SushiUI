@@ -30,6 +30,19 @@ def _set_wal_mode(dbapi_conn, _):
 for _engine in (gallery_engine, datasets_engine, training_engine):
     event.listen(_engine, "connect", _set_wal_mode)
 
+_held_connections = []
+
+
+def hold_open(engine):
+    """Keep one idle connection to ``engine`` for the life of the process.
+
+    SQLite checkpoints the WAL into the database file and deletes it whenever its last
+    connection closes; with NullPool every short session is that last one, so each commit
+    also rewrote the database file and recreated the WAL.
+    """
+    _held_connections.append(engine.raw_connection())
+
+
 GallerySessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=gallery_engine)
 DatasetsSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=datasets_engine)
 TrainingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=training_engine)

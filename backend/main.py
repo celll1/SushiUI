@@ -65,11 +65,14 @@ register_error_handlers(app)
 async def startup_event():
     import asyncio
     from api.websocket import manager
-    from database import GallerySessionLocal
+    from database import GallerySessionLocal, datasets_engine, gallery_engine, hold_open, training_engine
     from database.models import UserSettings
     from core.extensions.lora_manager import lora_manager
     from core.extensions.controlnet_manager import controlnet_manager
     from core.pipeline import pipeline_manager
+
+    for _engine in (gallery_engine, datasets_engine, training_engine):
+        hold_open(_engine)
 
     # Install Windows exception handler to suppress WebSocket ConnectionResetError spam
     global _windows_exception_handler_installed

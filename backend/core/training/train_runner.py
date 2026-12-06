@@ -2841,8 +2841,26 @@ def _apply_training_progress(run, phase, step, total, epoch=0, loss=None,
         run.progress = phase_progress
 
 
+def _hold_history_dbs_open(run_id):
+    """Keep the catalogue and the run history DB open so commits do not checkpoint the WAL each time."""
+    from database import hold_open, training_engine
+    hold_open(training_engine)
+    try:
+        from core.training.status_store import history_session
+        with history_session(run_id) as history:
+            engine = history.get_bind()
+        if engine is not training_engine:
+            hold_open(engine)
+    except Exception as exc:  # noqa: BLE001 - only a write-volume optimization
+        print(f"[TrainRunner] Run history DB not held open: {exc}")
+
+
+# Seconds between progress commits; flush() and close() write at once.
+PROGRESS_INTERVAL = 5.0
+
+
 class TrainingProgressReporter:
-    """Persist only the latest progress snapshot off the training thread."""
+    """Persist only the latest progress snapshot off the training thread, at most every PROGRESS_INTERVAL."""
 
     def __init__(self, run_id, session_factory=TrainingSessionLocal):
         self.run_id = run_id
@@ -2852,6 +2870,7 @@ class TrainingProgressReporter:
         self._writing = False
         self._closing = False
         self._stopped = False
+        self._urgent = False
         self._thread = threading.Thread(
             target=self._run, name="training_progress", daemon=True)
         self._thread.start()
@@ -2867,6 +2886,8 @@ class TrainingProgressReporter:
 
     def flush(self):
         with self._condition:
+            self._urgent = True
+            self._condition.notify_all()
             self._condition.wait_for(
                 lambda: (self._pending is None and not self._writing)
                 or self._stopped)
@@ -2903,6 +2924,9 @@ class TrainingProgressReporter:
                     with self._condition:
                         self._writing = False
                         self._condition.notify_all()
+                with self._condition:
+                    self._condition.wait_for(lambda: self._closing or self._urgent, timeout=PROGRESS_INTERVAL)
+                    self._urgent = False
         finally:
             if db is not None:
                 db.close()
@@ -3132,6 +3156,7 @@ def main():
             print(f"[TrainRunner] ERROR: Training run {run_id} not found")
             sys.exit(1)
         progress_reporter = TrainingProgressReporter(run_id)
+        _hold_history_dbs_open(run_id)
 
         # Extract the process/train block before dataset discovery, scanning,
         # cache access, wrapper construction, or model loading. SenseNova's

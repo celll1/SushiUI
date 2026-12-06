@@ -15,6 +15,8 @@ from core.training.tag_group_utils import normalize_tag_for_matching
 DANBOORU_MODES = ("off", "fill", "mix")
 SELECTIONS = ("least_exposed", "random")
 ENCODING_MODES = ("swap_onthefly", "onthefly_gpu")
+# Ledger position (concept_supplement inject.jsonl) of an injected Danbooru post.
+INJECTION_SEQ = "_concept_injection_seq"
 
 
 @dataclass(frozen=True)
@@ -156,6 +158,11 @@ class InjectionRunner:
         self.seed = int(seed)
         self.refusal = refusal
         self.datasets = [ds for ds in datasets if str(ds.unique_id) != DATASET_ID]
+        # Danbooru posts train under the supplement's identity, as the stream's would.
+        self.post_dataset = next((ds for ds in datasets if str(ds.unique_id) == DATASET_ID), None)
+        self.source_cfg: Optional[dict] = None
+        self.dataset_keys: Optional[set] = None
+        self.ledger_seq: Optional[int] = None
         self.lock = threading.Lock()
         self.work = deque()
         self.ready = deque()
@@ -201,6 +208,9 @@ class InjectionRunner:
         if entry is None:
             return
         from collections import Counter
+        from core.training.concept_supplement import mark_injections
+        mark_injections(self.output_dir, [m[0][INJECTION_SEQ] for m, _ in entry["members"] if INJECTION_SEQ in m[0]],
+                        "done")
         for rid, samples in Counter(r for _, r in entry["members"]).items():
             record = self.records[rid]
             trained = record.get("trained_samples", 0) + samples
@@ -249,14 +259,14 @@ class InjectionRunner:
                 continue
             rid, request = job
             try:
-                pairs, shortfall = self._select(rid, request)
-                self._status(rid, state="ready", dataset_images=len(pairs), danbooru_images=0, shortfall=shortfall)
+                pairs, posts = self._compose(rid, request)
                 with self.lock:
-                    self.ready.append((rid, pairs))
+                    self.ready.append((rid, pairs, posts))
             except Exception as exc:  # noqa: BLE001 - a bad request must not stop training
                 self._status(rid, state="rejected", reason=f"{type(exc).__name__}: {exc}")
 
-    def _select(self, rid: str, request: dict):
+    def _ranked(self, rid: str, request: dict) -> list:
+        """Dataset matches in the order they are taken."""
         import random
         from core.training.sample_occurrence import stable_seed
         match = InjectionMatch.from_dict(request["match"])
@@ -266,8 +276,6 @@ class InjectionRunner:
                       and (item.get("bucket_width") or item.get("width"),
                            item.get("bucket_height") or item.get("height")) not in unfittable
                       and match.matches(item)]
-        count = request["count"]
-        wanted = count if request["danbooru"] != "mix" else count - round(count * request["danbooru_share"])
         rng = random.Random(stable_seed("concept-injection", self.seed, rid))
         rng.shuffle(candidates)
         if request["selection"] == "least_exposed":
@@ -276,8 +284,114 @@ class InjectionRunner:
                 from core.training.concept_priority import history_item_key
                 counts = tracker.item_counts
                 candidates.sort(key=lambda pair: counts.get(history_item_key(*pair), 0))
-        chosen = candidates[:wanted]
-        return chosen, count - len(chosen)
+        return candidates
+
+    def _compose(self, rid: str, request: dict):
+        """Dataset pairs and Danbooru raw items of a request.
+
+        ``fill`` downloads the dataset shortfall; ``mix`` reserves danbooru_share of count for
+        Danbooru and either source covers what the other lacks.
+        """
+        ranked = self._ranked(rid, request)
+        count, mode = request["count"], request["danbooru"]
+        reserved = round(count * request["danbooru_share"]) if mode == "mix" else 0
+        chosen = ranked[:count - reserved]
+        posts, note = [], None
+        wanted = count - len(chosen) if mode != "off" else 0
+        if wanted:
+            self._status(rid, state="collecting", dataset_images=len(chosen))
+            try:
+                posts, note = self._danbooru(rid, request, wanted)
+            except Exception as exc:  # noqa: BLE001 - the dataset part still goes in
+                note = f"Danbooru top-up failed: {type(exc).__name__}: {exc}"
+            if len(posts) < wanted:
+                chosen = ranked[:count - len(posts)]
+        self._status(rid, state="ready", dataset_images=len(chosen), danbooru_images=len(posts),
+                     shortfall=count - len(chosen) - len(posts), **({"reason": note} if note else {}))
+        return chosen, posts
+
+    def _source(self):
+        if self.source_cfg is None:
+            self.source_cfg = source_settings(self.trainer.config)
+        return self.source_cfg
+
+    def _dataset_keys(self) -> set:
+        from core.training.concept_supplement import file_keys
+        if self.dataset_keys is None:
+            self.dataset_keys = {key for ds in self.datasets for item in ds.items
+                                 for key in file_keys(item.get("image_path", ""))}
+        return self.dataset_keys
+
+    def _danbooru(self, rid: str, request: dict, wanted: int):
+        """Up to ``wanted`` Danbooru posts matching the request, through the shared supplement cache.
+
+        Posts in the datasets or the supplement journal are skipped; a cached file is reused
+        when its md5 matches. Returns (raw items, note).
+        """
+        import hashlib
+        import time
+        from core.tagger.download_speed_monitor import get_speed_monitor
+        from core.training import concept_supplement as cs
+        cfg = self._source()
+        match = InjectionMatch.from_dict(request["match"])
+        source = cs.make_source(cfg)
+        files = cs.cache_dir(self.output_dir, cfg)
+        files.mkdir(parents=True, exist_ok=True)
+        journal = cs.load_journal(self.output_dir)["entries"]
+        evicted = cs.load_evicted(self.output_dir)
+        taken = set(self._dataset_keys())
+        for entry in journal:
+            taken |= cs.post_keys(entry)
+        live_ids = {entry["id"] for seq, entry in enumerate(journal) if seq not in evicted}
+        journal_bytes = sum(int(entry.get("bytes", 0)) for seq, entry in enumerate(journal) if seq not in evicted)
+        cap = int(cfg["max_cache_gb"] * 1024 ** 3)
+        excluded = {t.replace(" ", "_") for t in cfg["exclude_tags"]}
+        caption = cs._tag_options(cfg, self.trainer.config)
+        monitor = get_speed_monitor()
+        # Anonymous Danbooru searches take two tags; the rest of the match is checked here.
+        query = " ".join(cs.DanbooruSource.query(tag) for tag in match.tags[:2])
+        if self.ledger_seq is None:
+            self.ledger_seq = len(cs.load_injections(self.output_dir))
+        raws = []
+        for page in range(1, cfg["max_pages_per_concept"] + 1):
+            posts = source.client.fetch_posts(query, page=page)
+            if not posts:
+                break
+            for post in posts:
+                if len(raws) >= wanted:
+                    return raws, None
+                ext = (post.get("file_ext") or "").lower()
+                tags = (post.get("tag_string") or "").split()
+                if (ext not in cs._ALLOWED_EXT or post.get("rating") not in cfg["ratings"]
+                        or not post.get("file_url") or not post.get("md5") or set(tags) & excluded
+                        or cs.post_keys(post) & taken or not post.get("image_width")
+                        or not match.matches({"tag_data": [{"tag": t} for t in tags], "is_tags_format": True})):
+                    continue
+                entry = {"id": int(post["id"]), "md5": str(post["md5"]).lower(), "ext": ext,
+                         "file_url": post["file_url"], "width": int(post["image_width"]),
+                         "height": int(post["image_height"]), "rating": post.get("rating"),
+                         "pixiv_id": int(post["pixiv_id"]) if post.get("pixiv_id") else None}
+                path = files / f"{entry['id']}.{ext}"
+                data = path.read_bytes() if path.exists() else None
+                if data is None or hashlib.md5(data).hexdigest() != entry["md5"]:
+                    while monitor.is_in_cooldown():
+                        time.sleep(5.0)
+                    usage = journal_bytes + cs.injection_bytes(self.output_dir)
+                    if usage >= cap:
+                        usage -= cs.evict_injections(self.output_dir, cfg, usage - cap + 1, keep_ids=live_ids)
+                    if usage >= cap:
+                        return raws, "The shared Danbooru cache is at max_cache_gb"
+                    data = source.download(entry)
+                    if data is None:
+                        continue
+                    path.write_bytes(data)
+                entry.update(rid=rid, bytes=len(data), post={k: post.get(k) for k in cs._POST_FIELDS},
+                             added_at=cs._now())
+                cs.append_injection(self.output_dir, entry)
+                taken |= cs.post_keys(post)
+                raws.append({**cs.post_raw_item(entry, path, caption), INJECTION_SEQ: self.ledger_seq})
+                self.ledger_seq += 1
+        return raws, (None if len(raws) >= wanted else "Danbooru has no more matching posts")
 
     # ---- insertion ------------------------------------------------------------------
     def take_ready(self) -> list:
@@ -367,14 +481,44 @@ class InjectionRunner:
         self._splice(batches, batch_idx, new_batches)
         return len(new_batches)
 
-    def insert(self, batches, batch_idx: int, epoch: int) -> int:
+    def _post_pairs(self, raws: list, epoch: int, prepare) -> list:
+        """Training pairs of downloaded posts; ``prepare`` buckets and classifies them and drops the unfittable."""
+        if not raws:
+            return []
+        from core.training import concept_supplement as cs
+        from core.training.train_runner import _process_cached_items
+        config = cs.caption_config(self._source())
+        items = _process_cached_items(raws, epoch, config)
+        for raw, item in zip(raws, items):
+            item["dataset_unique_id"] = cs.DATASET_ID
+            item[INJECTION_SEQ] = raw[INJECTION_SEQ]
+        if self.post_dataset is None:
+            self.post_dataset = _PostDataset(config)
+        kept = prepare([(item, self.post_dataset) for item in items])
+        kept_seqs = {item[INJECTION_SEQ] for item, _ in kept}
+        cs.mark_injections(self.output_dir, [raw[INJECTION_SEQ] for raw in raws
+                                             if raw[INJECTION_SEQ] not in kept_seqs], "done")
+        return kept
+
+    def insert(self, batches, batch_idx: int, epoch: int, prepare=None) -> int:
         """Place every ready request after the current batch; returns the number of new batches."""
         ready = self.take_ready()
         if not ready:
             return 0
         tagged = []
-        for rid, pairs in ready:
-            members = self._occurrences(rid, pairs, epoch)
+        for rid, pairs, raws in ready:
+            note = {}
+            try:
+                posts = self._post_pairs(raws, epoch, prepare)
+            except Exception as exc:  # noqa: BLE001 - a bad post must not stop training
+                from core.training.concept_supplement import mark_injections
+                mark_injections(self.output_dir, [raw[INJECTION_SEQ] for raw in raws], "done")
+                posts, note = [], {"reason": f"Danbooru posts could not be prepared: {type(exc).__name__}: {exc}"}
+            if len(posts) < len(raws):
+                record = self.records[rid]
+                self._status(rid, danbooru_images=len(posts),
+                             shortfall=record.get("shortfall", 0) + len(raws) - len(posts), **note)
+            members = self._occurrences(rid, list(pairs) + posts, epoch)
             tagged.extend((member, rid) for member in members)
             self._status(rid, state="injected" if members else "done", injected_samples=len(members),
                          vacancy_samples=0, new_batches=0)
@@ -411,3 +555,14 @@ class InjectionRunner:
         added = self._place(batches, batch_idx, tagged, tally)
         self._write_tally(tally)
         return added - before
+
+
+class _PostDataset:
+    """Stand-in dataset of Danbooru posts when the run has no concept supplement dataset."""
+
+    def __init__(self, caption_config: dict):
+        from core.training.concept_supplement import DATASET_ID
+        self.unique_id = DATASET_ID
+        self.dataset_name = "Concept injection"
+        self.items: list = []
+        self.caption_config = caption_config

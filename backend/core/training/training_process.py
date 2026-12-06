@@ -273,9 +273,11 @@ class TrainingProcess:
         # Concept injections are dropped when a run stops (they are outside the batch order).
         try:
             from core.training.concept_injection_rpc import drop_unfinished as _drop_injections
+            from core.training.concept_supplement import finish_injections
             removed = _drop_injections(self.output_dir)
             if removed:
                 print(f"[Training] Dropped {removed} unfinished concept injection(s) before spawn")
+            finish_injections(self.output_dir)
         except Exception as e:   # noqa: BLE001
             print(f"[Training] WARNING: Failed to drop unfinished concept injections before spawn: {e}")
 

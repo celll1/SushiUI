@@ -5852,6 +5852,23 @@ class BaseTrainer(ABC):
                 resolutions._sources = None
         return self._stream_round(plan, config, epoch, batch_size, cursor)
 
+    def _prepare_injected_posts(self, pairs, bucket_manager, config, plan):
+        """Bucket injected Danbooru posts and give them concept groups like streamed entries; drops unfittable ones."""
+        from core.training.concept_append import plan_concepts
+        from core.training.concept_batch_order import classify_late_items
+        kept = []
+        for item, dataset in pairs:
+            _, info = bucket_manager.assign_image_to_bucket(
+                image_path=item["image_path"], width=item.get("width", 1024), height=item.get("height", 1024),
+                caption=item.get("caption", ""), dataset_unique_id=dataset.unique_id,
+                item_metadata=self._sensenova_bucket_metadata(item))
+            item["width"], item["height"] = info["bucket_width"], info["bucket_height"]
+            item.update(info)
+            if (item["bucket_width"], item["bucket_height"]) not in self._unfittable_buckets:
+                kept.append((item, dataset))
+        classify_late_items(kept, config, plan_concepts(plan), self._concept_order_seed)
+        return kept
+
     def _attach_implied_position(self, pairs, position, epoch, *, eager):
         """Planned items of an epoch use the implied-tag dropout table at its journal position.
 
@@ -20526,7 +20543,9 @@ class BaseTrainer(ABC):
 
                     # Concept injections join at the same seam, after the stream round, outside the plan.
                     if batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step:
-                        _injected_batches += self._injection_runner.insert(batches, batch_idx, epoch)
+                        _injected_batches += self._injection_runner.insert(
+                            batches, batch_idx, epoch, prepare=lambda pairs: self._prepare_injected_posts(
+                                pairs, bucket_manager, concept_config, concept_plan))
                     if _injected_batches:
                         epoch_steps += _injected_batches * multi_noise_timesteps
                         actual_total_steps += _injected_batches * multi_noise_timesteps

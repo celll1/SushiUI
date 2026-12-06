@@ -8,6 +8,7 @@ the running epoch (``concept_append``) and records the position it consumed in
 stream.json and the entries it finished in retired.jsonl. Image files live in a
 disposable cache: missing ones are re-downloaded and md5-verified unless retired,
 and retired ones are deleted (evicted.jsonl) when the cache reaches its cap.
+Concept injections keep their posts in inject.jsonl, under the same cache and cap.
 """
 from __future__ import annotations
 
@@ -317,6 +318,91 @@ def append_entry(output_dir, entry: dict) -> None:
 
 
 # ---------------------------------------------------------------------------
+# Concept injection posts (concept_injection.py): a ledger beside the journal,
+# sharing the cache and its cap but never streamed or counted toward targets.
+# ---------------------------------------------------------------------------
+
+def load_injections(output_dir) -> list[dict]:
+    """Injected posts in arrival order; the position is the ledger seq."""
+    return _read_entries(store_dir(output_dir) / "inject.jsonl")
+
+
+def append_injection(output_dir, entry: dict) -> None:
+    store_dir(output_dir).mkdir(parents=True, exist_ok=True)
+    with (store_dir(output_dir) / "inject.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(entry, ensure_ascii=False, separators=(",", ":")) + "\n")
+        stream.flush()
+
+
+def mark_injections(output_dir, seqs, state: str) -> None:
+    """``done``: trained or dropped, so the file may be evicted; ``evicted``: the file was deleted."""
+    seqs = sorted(set(seqs))
+    if not seqs:
+        return
+    store_dir(output_dir).mkdir(parents=True, exist_ok=True)
+    with (store_dir(output_dir) / "inject_state.jsonl").open("a", encoding="utf-8") as stream:
+        stream.write("".join(json.dumps({"seq": seq, "state": state}) + "\n" for seq in seqs))
+        stream.flush()
+
+
+def injection_state(output_dir) -> tuple[set, set]:
+    done, evicted = set(), set()
+    for row in _read_entries(store_dir(output_dir) / "inject_state.jsonl"):
+        (done if row["state"] == "done" else evicted).add(row["seq"])
+    return done, evicted
+
+
+def finish_injections(output_dir) -> int:
+    """Mark every unfinished injected post done (a stopped run drops its injections)."""
+    done, _ = injection_state(output_dir)
+    open_seqs = [seq for seq in range(len(load_injections(output_dir))) if seq not in done]
+    mark_injections(output_dir, open_seqs, "done")
+    return len(open_seqs)
+
+
+def _injection_files(output_dir) -> tuple[dict, set]:
+    """Post id -> (bytes, seqs) of injected posts whose file is kept, and the ids still awaiting training."""
+    done, evicted = injection_state(output_dir)
+    files, open_ids = {}, set()
+    for seq, row in enumerate(load_injections(output_dir)):
+        if seq in evicted:
+            continue
+        files.setdefault(row["id"], [int(row.get("bytes", 0)), []])[1].append(seq)
+        if seq not in done:
+            open_ids.add(row["id"])
+    return files, open_ids
+
+
+def injection_bytes(output_dir) -> int:
+    return sum(size for size, _ in _injection_files(output_dir)[0].values())
+
+
+def open_injection_ids(output_dir) -> set:
+    """Post ids of injections not trained yet: their files must stay."""
+    return _injection_files(output_dir)[1]
+
+
+def evict_injections(output_dir, cfg: dict, excess: int, *, keep_ids=frozenset()) -> int:
+    """Delete files of trained injections, oldest first, until ``excess`` bytes are freed; returns the bytes freed.
+
+    A file still awaiting an injection or in ``keep_ids`` (live journal posts) stays.
+    """
+    files, open_ids = _injection_files(output_dir)
+    rows = load_injections(output_dir)
+    freed = 0
+    for post_id, (size, seqs) in sorted(files.items(), key=lambda pair: max(pair[1][1])):
+        if freed >= excess:
+            break
+        if post_id in open_ids or post_id in keep_ids:
+            continue
+        row = rows[seqs[0]]
+        (cache_dir(output_dir, cfg) / f"{row['id']}.{row['ext']}").unlink(missing_ok=True)
+        mark_injections(output_dir, seqs, "evicted")
+        freed += size
+    return freed
+
+
+# ---------------------------------------------------------------------------
 # Dataset side: concept counts and duplicate keys
 # ---------------------------------------------------------------------------
 
@@ -597,19 +683,25 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
         return sum(1 for e in journal["entries"][consumed:] if e.get("role") != "refresh")
 
     def make_room() -> bool:
-        """Delete files of the earliest retired entries until the cache is below its cap."""
+        """Delete files of trained injections, then of the earliest retired entries, until the cache is below its cap."""
         nonlocal total_bytes
+        injected = injection_bytes(output_dir)
+        if total_bytes + injected < cap:
+            return True
+        live = {e["id"] for seq, e in enumerate(journal["entries"]) if seq not in evicted}
+        injected -= evict_injections(output_dir, cfg, total_bytes + injected - cap + 1, keep_ids=live)
+        awaiting = open_injection_ids(output_dir)
         for _, seq in sorted((step, seq) for seq, step in retired.items() if seq not in evicted):
-            if total_bytes < cap:
+            if total_bytes + injected < cap:
                 break
-            if seq >= len(journal["entries"]):
+            if seq >= len(journal["entries"]) or journal["entries"][seq]["id"] in awaiting:
                 continue
             entry = journal["entries"][seq]
             (files / f"{entry['id']}.{entry['ext']}").unlink(missing_ok=True)
             append_evicted(output_dir, seq)
             evicted.add(seq)
             total_bytes -= int(entry.get("bytes", 0))
-        return total_bytes < cap
+        return total_bytes + injected < cap
 
     def collect(concept, have, index, total, role, posts_total, satisfied):
         """Download posts of ``concept`` until ``satisfied()``; returns the end state."""
@@ -757,7 +849,6 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
     tag_data is built here from the stored post fields with the current
     danbooru_aug_* caption settings.
     """
-    from core.training.danbooru_image_augment import post_tag_data
     caption = _tag_options(cfg, train_config)
     journal = load_journal(output_dir)
     files = cache_dir(output_dir, cfg)
@@ -778,20 +869,23 @@ def training_raw_items(output_dir, cfg: dict, train_config: dict, *, log: Callab
                 continue
             path.write_bytes(data)
             restored += 1
-        tag_data, flat = post_tag_data(entry["post"], **caption)
-        item = {"image_path": str(path),
-                "raw_caption": ", ".join(flat),
-                "tag_data": json.dumps(tag_data, ensure_ascii=False),
-                "is_tags_format": True, "width": entry["width"], "height": entry["height"],
-                "related_images": None,
-                # Journal position: the plan of a running epoch covers a prefix of the journal.
-                "_concept_supplement_seq": seq}
+        # Journal position: the plan of a running epoch covers a prefix of the journal.
+        item = {**post_raw_item(entry, path, caption), "_concept_supplement_seq": seq}
         if entry.get("role") == "refresh":
             item.update(_concept_refresh_only=True, _concept_refresh_concept=entry["concepts"][0])
         items.append(item)
     if restored or dropped:
         log(f"[ConceptSupplement] Cache restored {restored} file(s); {dropped} entry(ies) unavailable and skipped")
     return items
+
+
+def post_raw_item(entry: dict, path, caption: dict) -> dict:
+    """Raw dataset item of a stored post; ``caption`` are the _tag_options() of the run."""
+    from core.training.danbooru_image_augment import post_tag_data
+    tag_data, flat = post_tag_data(entry["post"], **caption)
+    return {"image_path": str(path), "raw_caption": ", ".join(flat),
+            "tag_data": json.dumps(tag_data, ensure_ascii=False),
+            "is_tags_format": True, "width": entry["width"], "height": entry["height"], "related_images": None}
 
 
 def journal_tag_data(output_dir, cfg: dict, train_config: dict, *, start: int = 0,

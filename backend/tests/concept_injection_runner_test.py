@@ -32,7 +32,7 @@ def _plan(sizes, bucket=(1024, 1024)):
 
 def _ready(runner, rid, pairs):
     runner._status(rid, state="ready")
-    runner.ready.append((rid, pairs))
+    runner.ready.append((rid, pairs, []))
 
 
 def test_selection_prefers_least_exposed_and_reports_shortfall(tmp_path):
@@ -43,10 +43,10 @@ def test_selection_prefers_least_exposed_and_reports_shortfall(tmp_path):
         item_counts={history_item_key(items[i], dataset): 5 for i in (0, 1)})
     request = {"match": {"tags": ["moon"]}, "count": 2, "danbooru": "off", "danbooru_share": 0.25,
                "selection": "least_exposed"}
-    chosen, shortfall = runner._select("r", request)
-    assert {item["image_path"] for item, _ in chosen} == {"m2", "m3"} and shortfall == 0
-    chosen, shortfall = runner._select("r", {**request, "count": 6})
-    assert len(chosen) == 4 and shortfall == 2
+    chosen, posts = runner._compose("r", request)
+    assert {item["image_path"] for item, _ in chosen} == {"m2", "m3"} and not posts
+    chosen, _ = runner._compose("s", {**request, "count": 6})
+    assert len(chosen) == 4 and runner.records["s"]["shortfall"] == 2
 
 
 def test_new_batches_are_same_bucket_and_plan_positions_skip_them(tmp_path):

@@ -65,6 +65,14 @@ def _source(pair):
     return str(getattr(pair[1], "unique_id", "")), str(source_identity(pair[0]))
 
 
+def plan_concepts(plan) -> set:
+    """Concept names the plan's batches are labelled with."""
+    names = set()
+    for label in plan.labels:
+        names.update(name for name in (label if isinstance(label, tuple) else (label,)) if isinstance(name, str))
+    return names
+
+
 def add_round(plan, stream, available, cursor, batch_size, config, epoch, seed, *, share, horizon):
     """Stream entries below ``available`` into [cursor, cursor + horizon); returns the record or None.
 
@@ -88,10 +96,7 @@ def add_round(plan, stream, available, cursor, batch_size, config, epoch, seed, 
             else:
                 local += 1
     budget = math.floor(share / (1 - share) * local) - streamed
-    eligible = set()
-    for label in plan.labels:
-        eligible.update(name for name in (label if isinstance(label, tuple) else (label,)) if isinstance(name, str))
-    named = classify_late_items(pending, config, eligible, seed)
+    named = classify_late_items(pending, config, plan_concepts(plan), seed)
     taken, upto = [], available
     for pair, name in named:
         count = (_segment_multiplicities([pair], config, epoch, seed)[_item_id(pair)]

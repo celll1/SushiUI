@@ -351,10 +351,13 @@ def process_caption_with_tag_data(
     epoch_num: int,
     item_path: str,
     caption_config: Dict,
-    *, caption_dropout_rng=None,
+    *, caption_dropout_rng=None, protected_tags=frozenset(),
 ) -> str:
     """
     Fast per-epoch caption processing using pre-categorized tag_data.
+
+    ``protected_tags`` are kept through tag dropout and written unnormalized (prompt tokens
+    typed by a user, weight syntax included).
 
     Args:
         tag_data: List of {"tag": "1girl", "category": "General"} dicts
@@ -410,7 +413,7 @@ def process_caption_with_tag_data(
         filtered_tags = []
         for idx, (tag, category) in enumerate(tags_with_categories):
             # Keep first N tags
-            if idx < tag_dropout_keep_first_n:
+            if idx < tag_dropout_keep_first_n or tag in protected_tags:
                 filtered_tags.append((tag, category))
                 continue
 
@@ -478,7 +481,7 @@ def process_caption_with_tag_data(
     normalize_tags = caption_config.get("normalize_tags", True)
     if normalize_tags:
         from core.training.tag_group_utils import normalize_tag_for_output
-        tags = [normalize_tag_for_output(tag) for tag in tags]
+        tags = [tag if tag in protected_tags else normalize_tag_for_output(tag) for tag in tags]
 
     caption_dropout_rate = caption_config.get("caption_dropout_rate", 0.0)
     return apply_caption_dropout(", ".join(tags), caption_dropout_rate, rng=caption_dropout_rng)

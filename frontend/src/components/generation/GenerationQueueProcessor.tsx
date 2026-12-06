@@ -992,6 +992,8 @@ export default function GenerationQueueProcessor() {
             height: result.image?.height ?? params.height,
             ...partitionResultParameters(result),
           },
+          ...(item.tipoWriteBack && !item.isLoopStep && result.image?.prompt
+            ? { tipo: { ...item.tipoWriteBack, prompt: result.image.prompt } } : {}),
         });
         appendImageResults(result, imageUrl);
       }

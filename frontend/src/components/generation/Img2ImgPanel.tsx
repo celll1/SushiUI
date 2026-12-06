@@ -86,6 +86,8 @@ import {
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
 import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
+import { useTipoWriteBack } from "@/hooks/useTipoWriteBack";
+import DatasetPromptControl from "./DatasetPromptControl";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
 import { wsClient, CFGMetrics } from "@/utils/websocket";
@@ -788,6 +790,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   const [useTrainingModel, setUseTrainingModel] = useState(false);
   const [savePreviewToGallery, setSavePreviewToGallery] = useState(false);
   const activeTraining = useActiveTraining();
+  const tipoWriteBack = useTipoWriteBack("img2img_tipo_write_back");
   useEffect(() => {
     if (!activeTraining && useTrainingModel) setUseTrainingModel(false);
   }, [activeTraining, useTrainingModel]);
@@ -2367,7 +2370,9 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     const { replaceWildcardsInPrompt } = await import("@/utils/wildcardStorage");
 
     // Replace wildcards in prompts
-    let processedPrompt = await replaceWildcardsInPrompt(params.prompt);
+    // TIPO expands the prompt the user wrote, not an expansion written back into the box.
+    const promptSource = params.feeling_lucky ? tipoWriteBack.sourceFor(params.prompt) : params.prompt;
+    let processedPrompt = await replaceWildcardsInPrompt(promptSource);
     const processedNegativePrompt = supportsNegativePrompt
       ? await replaceWildcardsInPrompt(params.negative_prompt)
       : "";
@@ -2399,6 +2404,14 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
         });
 
         processedPrompt = result.generated_prompt;
+        if (tipoWriteBack.enabled) {
+          const expanded = result.generated_prompt;
+          setParams((previous) => {
+            if (previous.prompt !== params.prompt) return previous;
+            tipoWriteBack.record(promptSource, expanded);
+            return { ...previous, prompt: expanded };
+          });
+        }
         console.log('[Img2Img] Feeling Lucky: Generated prompt:', processedPrompt.substring(0, 100) + '...');
       } catch (error) {
         console.error("TIPO generation failed in Feeling Lucky mode:", error);
@@ -4180,6 +4193,8 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
           enableWeightControl
         />
       </div>
+      <DatasetPromptControl prompt={params.prompt}
+        onApply={(prompt) => setParams((previous) => ({ ...previous, prompt }))} />
       {loadedArch === "minimax_h3" && (
         <H3PromptAssist
           prompt={params.prompt}
@@ -4248,6 +4263,16 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
             title="Treat input as natural language instead of tags"
           />
           <span className="text-xs text-gray-400">NL</span>
+        </label>
+        <label className="flex cursor-pointer items-center gap-1.5"
+          title="Replace the prompt box with the expanded prompt; while the box keeps it, the next generation expands the prompt it came from again">
+          <input
+            type="checkbox"
+            checked={tipoWriteBack.enabled}
+            onChange={(e) => tipoWriteBack.setEnabled(e.target.checked)}
+            className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-blue-500 focus:ring-2 focus:ring-blue-500"
+          />
+          <span className="text-xs text-gray-400">Write to prompt box</span>
         </label>
         <button
           onClick={() => setIsTIPODialogOpen(true)}

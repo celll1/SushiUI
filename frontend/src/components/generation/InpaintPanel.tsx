@@ -78,6 +78,8 @@ import VideoInpaintTimeline from "./VideoInpaintTimeline";
 import VideoMaskPreviewOverlay from "./VideoMaskPreviewOverlay";
 import VideoMaskFrameEditor from "./VideoMaskFrameEditor";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
+import { useTipoWriteBack } from "@/hooks/useTipoWriteBack";
+import DatasetPromptControl from "./DatasetPromptControl";
 import { useSnapshotHistory } from "@/hooks/useSnapshotHistory";
 import { useSmoothProgress } from "@/hooks/useSmoothProgress";
 import { useGenerationPanelProgress, useRestoreImageOnCancel } from "@/hooks/useGenerationPanelProgress";
@@ -1075,6 +1077,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
   const [useTrainingModel, setUseTrainingModel] = useState(false);
   const [savePreviewToGallery, setSavePreviewToGallery] = useState(false);
   const activeTraining = useActiveTraining();
+  const tipoWriteBack = useTipoWriteBack("inpaint_tipo_write_back");
   useEffect(() => {
     if (!activeTraining && useTrainingModel) setUseTrainingModel(false);
   }, [activeTraining, useTrainingModel]);
@@ -3408,7 +3411,9 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
     const { replaceWildcardsInPrompt } = await import("@/utils/wildcardStorage");
 
     // Replace wildcards in prompts
-    let processedPrompt = await replaceWildcardsInPrompt(params.prompt);
+    // TIPO expands the prompt the user wrote, not an expansion written back into the box.
+    const promptSource = params.feeling_lucky ? tipoWriteBack.sourceFor(params.prompt) : params.prompt;
+    let processedPrompt = await replaceWildcardsInPrompt(promptSource);
     const processedNegativePrompt = supportsNegativePrompt
       ? await replaceWildcardsInPrompt(params.negative_prompt)
       : "";
@@ -3440,6 +3445,14 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
         });
 
         processedPrompt = result.generated_prompt;
+        if (tipoWriteBack.enabled) {
+          const expanded = result.generated_prompt;
+          setParams((previous) => {
+            if (previous.prompt !== params.prompt) return previous;
+            tipoWriteBack.record(promptSource, expanded);
+            return { ...previous, prompt: expanded };
+          });
+        }
         console.log('[Inpaint] Feeling Lucky: Generated prompt:', processedPrompt.substring(0, 100) + '...');
       } catch (error) {
         console.error("TIPO generation failed in Feeling Lucky mode:", error);
@@ -4869,6 +4882,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
           enableWeightControl
         />
       </div>
+      <DatasetPromptControl prompt={params.prompt}
+        onApply={(prompt) => setParams((previous) => ({ ...previous, prompt }))} />
       {loadedArchType === "minimax_h3" && (
         <H3PromptAssist
           prompt={params.prompt}
@@ -4940,6 +4955,16 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               title="Treat input as natural language instead of tags"
             />
             <span className="text-xs text-gray-400">NL</span>
+          </label>
+          <label className="flex cursor-pointer items-center gap-1.5"
+            title="Replace the prompt box with the expanded prompt; while the box keeps it, the next generation expands the prompt it came from again">
+            <input
+              type="checkbox"
+              checked={tipoWriteBack.enabled}
+              onChange={(e) => tipoWriteBack.setEnabled(e.target.checked)}
+              className="h-4 w-4 rounded border-gray-600 bg-gray-700 text-blue-500 focus:ring-2 focus:ring-blue-500"
+            />
+            <span className="text-xs text-gray-400">Write to prompt box</span>
           </label>
           <button
             onClick={() => setIsTIPODialogOpen(true)}

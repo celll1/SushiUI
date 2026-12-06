@@ -17890,17 +17890,41 @@ def preview_concept_injection(run_id: int, request: ConceptInjectionPreviewReque
                               db: Session = Depends(get_training_db),
                               datasets_db: Session = Depends(get_datasets_db)):
     """Estimated dataset matches of an injection, from the stored tag captions of the run's datasets."""
-    import yaml
     from core.training.concept_injection import InjectionMatch, preview_counts
     run, _ = _supplement_run(run_id, db)
     try:
         match = InjectionMatch.from_dict(request.match.model_dump())
     except ValueError as exc:
         raise CustomValidationError("Invalid concept injection match", detail=str(exc))
+    return preview_counts(datasets_db, _run_dataset_ids(run), match)
+
+
+def _run_dataset_ids(run) -> list[int]:
+    """Dataset ids of a run's config (its datasets list)."""
+    import yaml
     root = yaml.safe_load(run.config_yaml or "") or {}
     process = (root.get("config", root).get("process") or [{}])[0] or {}
-    dataset_ids = [int(d["dataset_id"]) for d in process.get("datasets") or [] if d.get("dataset_id")]
-    return preview_counts(datasets_db, dataset_ids, match)
+    return [int(d["dataset_id"]) for d in process.get("datasets") or [] if d.get("dataset_id")]
+
+
+class DatasetPromptRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    prompt: str = Field(default="", max_length=20000)
+
+
+@router.post("/training/runs/{run_id}/dataset-prompt")
+def complete_prompt_from_run_datasets(run_id: int, request: DatasetPromptRequest,
+                                      db: Session = Depends(get_training_db),
+                                      datasets_db: Session = Depends(get_datasets_db)):
+    """A prompt drawn from the run's datasets, steered by and keeping the typed tags."""
+    from core.datasets.prompt_completion import complete_prompt
+    run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
+    if run is None:
+        raise HTTPException(status_code=404, detail="Training run not found")
+    try:
+        return complete_prompt(datasets_db, _run_dataset_ids(run), request.prompt)
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 def _write_danbooru_resume(output_dir: str) -> None:

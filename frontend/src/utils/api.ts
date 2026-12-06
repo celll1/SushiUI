@@ -8208,6 +8208,21 @@ export const previewConceptInjection = async (
   return response.data;
 };
 
+export interface DatasetPromptResult {
+  prompt: string;
+  dataset_id: number;
+  dataset_name: string;
+  item_id: number;
+  matched_tags: string[];
+  missing_tags: string[];
+  relaxed_tags: string[];
+}
+
+export const completeDatasetPrompt = async (runId: number, prompt: string): Promise<DatasetPromptResult> => {
+  const response = await api.post(`/training/runs/${runId}/dataset-prompt`, { prompt });
+  return response.data;
+};
+
 export interface ExposureResolutionPreviewRow {
   reference: number;
   bucket: [number, number];

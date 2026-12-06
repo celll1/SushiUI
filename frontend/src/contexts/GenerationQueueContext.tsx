@@ -106,6 +106,8 @@ export interface MediaGenerationResultSnapshot extends GenerationResultBase {
   // latent-only intermediate loop step), so a session gallery must not list it
   // -- it would show now and vanish on refresh.
   ephemeral?: boolean;
+  // A main generation's TIPO expansion, for a panel that writes it back into its prompt box.
+  tipo?: { source: string; textbox: string; prompt: string };
 }
 
 export interface TextGenerationResultSnapshot extends GenerationResultBase {
@@ -252,6 +254,9 @@ export interface QueueItem {
   // "use training model" checkbox is off) keep the base generation's choice.
   useTrainingModel?: boolean;
   trainingRunId?: number;
+  // Set when the panel writes TIPO's expansion back: the prompt TIPO expanded and the box
+  // text at enqueue time (an edited box is left alone).
+  tipoWriteBack?: { source: string; textbox: string };
   // Whether a training preview is persisted to the gallery. Frozen per item for
   // the same reason as useTrainingModel.
   savePreviewToGallery?: boolean;

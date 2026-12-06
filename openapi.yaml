@@ -9987,6 +9987,59 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+  /training/runs/{run_id}/dataset-prompt:
+    post:
+      tags:
+      - training
+      summary: Draw a generation prompt from a run's datasets
+      description: |
+        Picks a tags caption from the run's datasets and processes it with that dataset's
+        caption settings (category order, shuffle, tag dropout; whole-caption dropout is not
+        applied). Tags already typed in ``prompt`` steer the choice and are kept as typed:
+
+        - each typed tag weighs by its rarity in the dataset, so character names outweigh
+          generic tags;
+        - typed Character and Copyright tags must all appear in the chosen item; when no item
+          has them all, the least rare is relaxed first (``relaxed_tags``);
+        - one of the best-scoring items is drawn at random, so repeated calls vary;
+        - typed tags the item lacks are added (``missing_tags``) and never dropped.
+
+        An empty prompt draws any item.
+      parameters:
+      - name: run_id
+        in: path
+        required: true
+        schema:
+          type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DatasetPromptRequest'
+            example:
+              prompt: "(fixture character alpha:1.2), red ribbon"
+      responses:
+        '200':
+          description: The drawn prompt and where it came from
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DatasetPromptResponse'
+              example:
+                prompt: "(fixture character alpha:1.2), 1girl, smile, red ribbon"
+                dataset_id: 42
+                dataset_name: synthetic_prompt_fixture
+                item_id: 123456
+                matched_tags: ["(fixture character alpha:1.2)"]
+                missing_tags: ["red ribbon"]
+                relaxed_tags: []
+        '404':
+          description: Training run not found, or its datasets have no tags captions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /training/runs/{run_id}/inject/preview:
     post:
       tags:
@@ -38575,6 +38628,35 @@ components:
               lift: {type: number, description: "P(target | anchor) / P(target)."}
               share: {type: number, description: "P(anchor | target)."}
               probability: {type: number, description: "Drop probability of the target when the anchor is present."}
+    DatasetPromptRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        prompt:
+          type: string
+          maxLength: 20000
+          default: ""
+          description: The current positive prompt; its comma-separated tags steer the choice.
+          example: "(fixture character alpha:1.2), red ribbon"
+    DatasetPromptResponse:
+      type: object
+      properties:
+        prompt: {type: string, description: "The processed caption merged with the typed tags."}
+        dataset_id: {type: integer}
+        dataset_name: {type: string}
+        item_id: {type: integer}
+        matched_tags:
+          type: array
+          items: {type: string}
+          description: Typed tags the item carries, as typed.
+        missing_tags:
+          type: array
+          items: {type: string}
+          description: Typed tags the item lacks, added to the prompt.
+        relaxed_tags:
+          type: array
+          items: {type: string}
+          description: Typed Character/Copyright tags no item carried together with the others.
     ConceptInjectionMatch:
       type: object
       additionalProperties: false

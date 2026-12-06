@@ -131,3 +131,205 @@ def preview_counts(db, dataset_ids: Iterable[int], match: InjectionMatch) -> dic
                 items.add(item_id)
         per_dataset[int(dataset_id)] = len(items)
     return {"per_dataset": per_dataset, "total": sum(per_dataset.values())}
+
+
+class InjectionRunner:
+    """Trainer-side injections of one training session.
+
+    Requests are matched and selected on a worker thread; at an encoder seam the ready ones
+    are inserted into the epoch execution list right after the current batch. Inserted
+    batches never enter the concept plan, so plan positions (resume cursor, stream rounds,
+    retirement) count execution indices minus the inserted batches before them.
+    """
+
+    def __init__(self, trainer, datasets, batch_size: int, seed: int, *, refusal: Optional[str] = None):
+        import threading
+        from collections import deque
+        from core.training.concept_supplement import DATASET_ID
+        self.trainer = trainer
+        self.output_dir = trainer.output_dir
+        self.run_id = getattr(trainer, "run_id", None)
+        self.batch_size = int(batch_size)
+        self.seed = int(seed)
+        self.refusal = refusal
+        self.datasets = [ds for ds in datasets if str(ds.unique_id) != DATASET_ID]
+        self.lock = threading.Lock()
+        self.work = deque()
+        self.ready = deque()
+        self.records: dict[str, dict] = {}
+        self.inserted: list[int] = []
+        self.batch_samples: dict[int, dict[str, int]] = {}
+        self.counter = 0
+        self.steps_done = 0
+        self.entry_step: Optional[int] = None
+        self._wake = threading.Event()
+        if refusal is None:
+            threading.Thread(target=self._run, name="concept-injection", daemon=True).start()
+
+    # ---- plan positions -------------------------------------------------------------
+    def inserted_through(self, exec_index: int) -> int:
+        from bisect import bisect_right
+        return bisect_right(self.inserted, int(exec_index))
+
+    def is_inserted(self, exec_index: int) -> bool:
+        from bisect import bisect_left
+        i = bisect_left(self.inserted, int(exec_index))
+        return i < len(self.inserted) and self.inserted[i] == int(exec_index)
+
+    def trained_steps(self, global_step: int) -> int:
+        """Optimizer steps spent on injected batches, a running one included."""
+        running = int(global_step) - self.entry_step if self.entry_step is not None else 0
+        return self.steps_done + running
+
+    def _leave_batch(self, global_step: int) -> None:
+        self.steps_done = self.trained_steps(global_step)
+        self.entry_step = None
+
+    def start_epoch(self, global_step: int) -> None:
+        """The previous epoch ran every batch it held, including its last inserted ones."""
+        self._leave_batch(global_step)
+        for batch_id in list(self.batch_samples):
+            self._account(batch_id)
+        self.inserted = []
+
+    def _account(self, batch_id: int) -> None:
+        owners = self.batch_samples.pop(batch_id, None)
+        if not owners:
+            return
+        for rid, samples in owners.items():
+            record = self.records[rid]
+            trained = record.get("trained_samples", 0) + samples
+            done = trained >= record.get("injected_samples", 0)
+            self._status(rid, trained_samples=trained, **({"state": "done"} if done else {}))
+
+    # ---- status ---------------------------------------------------------------------
+    def _status(self, rid: str, **fields) -> None:
+        from core.training.concept_injection_rpc import write_status
+        record = self.records.setdefault(rid, {"request_id": rid, "run_id": self.run_id})
+        record.update(fields)
+        write_status(self.output_dir, rid, record)
+
+    # ---- intake ---------------------------------------------------------------------
+    def poll(self, batches, batch_idx: int, global_step: int) -> None:
+        """At a batch head: account the batch that just finished, then claim new requests."""
+        from core.training.concept_injection_rpc import claim_all
+        self._leave_batch(global_step)
+        if batch_idx > 0:
+            self._account(id(batches[batch_idx - 1]))
+        if self.is_inserted(batch_idx):
+            self.entry_step = int(global_step)
+        for claimed in claim_all(self.output_dir, self.run_id):
+            rid = claimed.get("request_id", "?")
+            if self.refusal is not None:
+                self._status(rid, state="rejected", reason=self.refusal, request=claimed.get("request"))
+                continue
+            try:
+                request = validate_request(claimed.get("request") or {})
+            except ValueError as exc:
+                self._status(rid, state="rejected", reason=str(exc), request=claimed.get("request"))
+                continue
+            self._status(rid, state="accepted", request=request, trained_samples=0)
+            with self.lock:
+                self.work.append((rid, request))
+            self._wake.set()
+
+    def _run(self) -> None:
+        while True:
+            self._wake.wait()
+            with self.lock:
+                job = self.work.popleft() if self.work else None
+                if not self.work:
+                    self._wake.clear()
+            if job is None:
+                continue
+            rid, request = job
+            try:
+                pairs, shortfall = self._select(rid, request)
+                self._status(rid, state="ready", dataset_images=len(pairs), danbooru_images=0, shortfall=shortfall)
+                with self.lock:
+                    self.ready.append((rid, pairs))
+            except Exception as exc:  # noqa: BLE001 - a bad request must not stop training
+                self._status(rid, state="rejected", reason=f"{type(exc).__name__}: {exc}")
+
+    def _select(self, rid: str, request: dict):
+        import random
+        from core.training.sample_occurrence import stable_seed
+        match = InjectionMatch.from_dict(request["match"])
+        unfittable = getattr(self.trainer, "_unfittable_buckets", set())
+        candidates = [(item, ds) for ds in self.datasets for item in ds.items
+                      if not item.get("_concept_refresh_only")
+                      and (item.get("bucket_width") or item.get("width"),
+                           item.get("bucket_height") or item.get("height")) not in unfittable
+                      and match.matches(item)]
+        count = request["count"]
+        wanted = count if request["danbooru"] != "mix" else count - round(count * request["danbooru_share"])
+        rng = random.Random(stable_seed("concept-injection", self.seed, rid))
+        rng.shuffle(candidates)
+        if request["selection"] == "least_exposed":
+            tracker = getattr(self.trainer, "_concept_exposure", None)
+            if tracker is not None and tracker.item_history_start_step is not None:
+                from core.training.concept_priority import history_item_key
+                counts = tracker.item_counts
+                candidates.sort(key=lambda pair: counts.get(history_item_key(*pair), 0))
+        chosen = candidates[:wanted]
+        return chosen, count - len(chosen)
+
+    # ---- insertion ------------------------------------------------------------------
+    def take_ready(self) -> list:
+        with self.lock:
+            ready = list(self.ready)
+            self.ready.clear()
+        return ready
+
+    def _occurrences(self, rid: str, pairs, epoch: int):
+        from core.training.sample_occurrence import make_occurrence
+        out = []
+        for pair in pairs:
+            out.append(make_occurrence(pair, epoch=epoch, seed=self.seed, segment=f"inject:{rid}",
+                                       index=self.counter, kind="inject"))
+            self.counter += 1
+        return out
+
+    def form_batches(self, members: list) -> list:
+        """Same-bucket batches of ``batch_size`` (a smaller last batch per bucket)."""
+        from core.training.concept_support import concept_batch_key
+        groups: dict = {}
+        for member in members:
+            groups.setdefault(concept_batch_key(member[0]), []).append(member)
+        batches = []
+        for group in groups.values():
+            batches.extend(group[i:i + self.batch_size] for i in range(0, len(group), self.batch_size))
+        return batches
+
+    def insert(self, batches, batch_idx: int, epoch: int) -> int:
+        """Insert every ready request after the current batch; returns the number of new batches."""
+        ready = self.take_ready()
+        if not ready:
+            return 0
+        new_batches, owners = [], []
+        for rid, pairs in ready:
+            members = self._occurrences(rid, pairs, epoch)
+            formed = self.form_batches(members)
+            owners.extend({rid: len(batch)} for batch in formed)
+            new_batches.extend(formed)
+            self._status(rid, state="injected" if members else "done", injected_samples=len(members),
+                         vacancy_samples=0, new_batches=len(formed))
+        self._splice(batches, batch_idx, new_batches)
+        for batch, owner in zip(new_batches, owners):
+            self.batch_samples[id(batch)] = owner
+        return len(new_batches)
+
+    def _splice(self, batches, batch_idx: int, new_batches: list) -> None:
+        if not new_batches:
+            return
+        k = len(new_batches)
+        batches[batch_idx + 1:batch_idx + 1] = new_batches
+        self.inserted = sorted([i + k if i > batch_idx else i for i in self.inserted]
+                               + list(range(batch_idx + 1, batch_idx + 1 + k)))
+
+    def rebuild_tail(self, batches, batch_idx: int, plan_tail: list) -> None:
+        """A stream round rebuilt the tail from the plan; inserted batches not trained yet go first."""
+        pending = [batches[i] for i in self.inserted if i > batch_idx]
+        self.inserted = [i for i in self.inserted if i <= batch_idx]
+        batches[batch_idx + 1:] = plan_tail
+        self._splice(batches, batch_idx, pending)

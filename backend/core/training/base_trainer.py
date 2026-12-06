@@ -5493,11 +5493,16 @@ class BaseTrainer(ABC):
         longer than one session then never completed and ``epoch`` never advanced
         (run 112 stayed at epoch 0 for ~70k steps with 954,880 batches/epoch).
         """
-        return int(batch_idx) + 1 + int(getattr(self, '_epoch_batch_offset', 0) or 0)
+        runner = getattr(self, "_injection_runner", None)
+        injected = runner.inserted_through(batch_idx) if runner is not None else 0
+        return int(batch_idx) + 1 + int(getattr(self, '_epoch_batch_offset', 0) or 0) - injected
 
     def _interrupted_batch_position(self, batch_idx, global_step, entry_step=None):
-        return self._epoch_batch_position(batch_idx) - int(
-            entry_step is not None and global_step == entry_step)
+        # An injected batch is outside the plan, so an unfinished one leaves the cursor where it is.
+        runner = getattr(self, "_injection_runner", None)
+        unfinished_plan_batch = (entry_step is not None and global_step == entry_step
+                                 and not (runner is not None and runner.is_inserted(batch_idx)))
+        return self._epoch_batch_position(batch_idx) - int(unfinished_plan_batch)
 
     def save_training_state(self, step: int, epoch: int, batch_idx: int, multi_noise_timesteps: int = 1):
         """
@@ -5540,6 +5545,10 @@ class BaseTrainer(ABC):
             "crop_plan_fingerprint": getattr(self, '_crop_plan_fingerprint', None),
             "moss_online_plan": getattr(self, '_moss_online_ref', None),
             "concept_batch_plan": getattr(self, '_concept_batch_plan_state', None),
+            # Steps trained on concept injections, which extend the step target past the plan.
+            "concept_injection_steps": (int(getattr(self, "_injection_saved_steps", 0) or 0)
+                                        + (self._injection_runner.trained_steps(step)
+                                           if getattr(self, "_injection_runner", None) is not None else 0)),
             "concept_exposure": (
                 self._concept_exposure.state()
                 if getattr(self, "_concept_exposure", None) is not None else None
@@ -5788,6 +5797,7 @@ class BaseTrainer(ABC):
             random_state_dict["gauss_next"],
         )
 
+        self._injection_saved_steps = int(state.get("concept_injection_steps") or 0)
         print(f"{self.log_prefix} Loaded training state: epoch={state['epoch']}, batch_idx={state['batch_idx']}")
         return state
 
@@ -19015,6 +19025,10 @@ class BaseTrainer(ABC):
                 print(f"{self.log_prefix} Metrics resume_seq = {self.resume_seq}")
 
             _rebase_target_total = None
+            if getattr(self, "_injection_saved_steps", 0):
+                actual_total_steps += self._injection_saved_steps
+                print(f"{self.log_prefix} [ConceptInjection] {self._injection_saved_steps} step(s) trained on "
+                      f"injections extend the target to {actual_total_steps}")
             for epoch in range(start_epoch, num_epochs):
                 _concept_late = []
                 # Recorded with each metric (for epoch-boundary markers in the UI).
@@ -20297,6 +20311,20 @@ class BaseTrainer(ABC):
                     and te_prefetcher is None and chimera_prefix_prefetcher is None
                     and len(batches) == len(concept_plan.batches) - _live_offset0
                     and all(a is b for a, b in zip(batches, concept_plan.batches[_live_offset0:])))
+                if getattr(self, "_injection_runner", None) is None:
+                    from core.training.concept_injection import ENCODING_MODES, InjectionRunner
+                    _injection_refusal = (
+                        "Concept injection requires concept_batch_order" if not concept_config
+                        else "Concept injection is not supported with this run's batching or encoding"
+                        if (_moss_online_concept or bucket_manager is None or self.crop_planner is not None
+                            or gradient_accumulation_steps != 1 or text_encoding_mode not in ENCODING_MODES
+                            or latent_encoding_mode not in ENCODING_MODES or te_prefetcher is not None
+                            or chimera_prefix_prefetcher is not None
+                            or getattr(self, "is_ming_image_01", False)) else None)
+                    self._injection_runner = InjectionRunner(
+                        self, datasets, batch_size, getattr(self, "_concept_order_seed", 0) or 0,
+                        refusal=_injection_refusal)
+                self._injection_runner.start_epoch(global_step)
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
                         desc=f"Epoch {epoch+1}/{num_epochs} ({epoch_steps} steps)")):
@@ -20304,6 +20332,7 @@ class BaseTrainer(ABC):
                     _exposure_items = batch
                     self._current_batch_position = (
                         int(batch_idx) + int(getattr(self, "_epoch_batch_offset", 0) or 0)
+                        - self._injection_runner.inserted_through(batch_idx - 1)
                     )
                     if chimera_prefix_prefetcher is not None:
                         chimera_prefix_prefetcher.activate_batch(batch_idx)
@@ -20469,13 +20498,14 @@ class BaseTrainer(ABC):
 
                     # Entries collected since the last round join the plan where neither
                     # encoder buffer has read yet: just before both refill this window.
+                    self._injection_runner.poll(batches, batch_idx, global_step)
                     if (_live_append and batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step):
-                        _live_offset = int(getattr(self, "_epoch_batch_offset", 0) or 0)
+                        _live_cursor = self._epoch_batch_position(batch_idx)
                         _live_round = self._append_live_supplement(
-                            concept_plan, datasets, bucket_manager, concept_config, epoch, batch_size,
-                            _live_offset + batch_idx + 1)
+                            concept_plan, datasets, bucket_manager, concept_config, epoch, batch_size, _live_cursor)
                         if _live_round is not None:
-                            batches[batch_idx + 1:] = concept_plan.batches[_live_offset + batch_idx + 1:]
+                            self._injection_runner.rebuild_tail(
+                                batches, batch_idx, concept_plan.batches[_live_cursor:])
                             self._concept_batch_plan_state = concept_plan.state(
                                 concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
                             self._batches_per_epoch = len(concept_plan.batches)
@@ -20487,6 +20517,18 @@ class BaseTrainer(ABC):
                                     update_total_steps_callback(actual_total_steps)
                             print(f"{self.log_prefix} [ConceptStream] epoch={epoch + 1} {_live_round}; "
                                   f"total_steps={actual_total_steps}")
+
+                    # Concept injections join at the same seam, after the stream round, outside the plan.
+                    if batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step:
+                        _injected_batches = self._injection_runner.insert(batches, batch_idx, epoch)
+                        if _injected_batches:
+                            epoch_steps += _injected_batches * multi_noise_timesteps
+                            actual_total_steps += _injected_batches * multi_noise_timesteps
+                            self._reanchor_lr_schedule_total(actual_total_steps, global_step)
+                            if update_total_steps_callback:
+                                update_total_steps_callback(actual_total_steps)
+                            print(f"{self.log_prefix} [ConceptInjection] epoch={epoch + 1} +{_injected_batches} "
+                                  f"batch(es); total_steps={actual_total_steps}")
 
                     # Coordinate coincident text/latent refills so the main model
                     # stays on CPU between them instead of making two round trips.

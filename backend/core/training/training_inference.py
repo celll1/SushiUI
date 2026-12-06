@@ -295,6 +295,7 @@ class TrainingPreviewGenerator:
             "is_lens": bool(getattr(t, "is_lens", False)),
             "is_ideogram4": bool(getattr(t, "is_ideogram4", False)),
             "is_minit2i": bool(getattr(t, "is_minit2i", False)),
+            "is_krea2": bool(getattr(t, "is_krea2", False)),
             # This run's VAE, which a swap may have replaced with one carrying a
             # different scaling factor than the architecture's own.
             "latent_scaling_factor": latent_scaling_of(getattr(t, "vae", None)),
@@ -336,6 +337,16 @@ class TrainingPreviewGenerator:
         seed_in = int(params.get("seed", -1))
         actual_seed = random.randint(0, 2**32 - 1) if seed_in < 0 else seed_in
         shift = float(params.get("timestep_shift") or 0) or None
+
+        def progress(completed, total):
+            pass
+        progress.latent_callback = self._make_preview_callback(
+            request_id=getattr(self, "_current_request_id", None), output_dir=str(t.output_dir),
+            width=width, height=height,
+            preview_interval=int(params.get("preview_interval", 4) or 4),
+            preview_predicted_x0=bool(params.get("preview_predicted_x0", False)),
+            preview_decoder=str(params.get("preview_decoder", "matrix")),
+        )
         image = t._dispatch_sample(
             prompt, width=width, height=height,
             num_inference_steps=int(params.get("steps", 28)),
@@ -359,6 +370,7 @@ class TrainingPreviewGenerator:
             nag_sigma_end=float(params.get("nag_sigma_end", 0.0)),
             nag_negative_prompt=params.get("nag_negative_prompt") or "",
             **({"anima_timestep_shift": shift, "sensenova_timestep_shift": shift} if shift else {}),
+            step_progress_callback=progress if progress.latent_callback is not None else None,
         )
         if image is None:
             raise ValueError(f"The {getattr(t.arch, 'name', 'current')} trainer cannot sample yet")

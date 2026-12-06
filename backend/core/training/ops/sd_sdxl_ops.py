@@ -1227,11 +1227,17 @@ def make_denoise_progress_callback(step_progress_callback):
     contract step_progress_callback(completed_steps, total_steps). Shared by
     every custom_sampling_loop() call site (plain SD/SDXL and both
     ControlNet variants) so they report through the same shape.
+
+    A ``latent_callback`` attribute on step_progress_callback receives the full
+    per-step call (live previews of in-training generations).
     """
     if step_progress_callback is None:
         return None
+    latent_callback = getattr(step_progress_callback, "latent_callback", None)
 
     def _adapter(i, total, latents, cfg_metrics=None, pred_original_sample=None):
+        if latent_callback is not None:
+            latent_callback(i, total, latents, cfg_metrics, pred_original_sample)
         if i < 0:
             return
         step_progress_callback(i + 1, total)

@@ -20545,7 +20545,7 @@ class BaseTrainer(ABC):
                     if batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step:
                         _injected_batches += self._injection_runner.insert(
                             batches, batch_idx, epoch, prepare=lambda pairs: self._prepare_injected_posts(
-                                pairs, bucket_manager, concept_config, concept_plan))
+                                pairs, bucket_manager, concept_config, concept_plan), concept=concept_config)
                     if _injected_batches:
                         epoch_steps += _injected_batches * multi_noise_timesteps
                         actual_total_steps += _injected_batches * multi_noise_timesteps

@@ -60,11 +60,13 @@ def item_tag_keys(item: Mapping) -> set[str]:
 def validate_request(request: Mapping) -> dict:
     """Normalized request with defaults; raises ValueError on an invalid field."""
     d = CONCEPT_INJECTION_DEFAULTS
-    out = {key: request.get(key, d[key]) for key in ("count", "danbooru", "danbooru_share", "selection")}
+    out = {key: request.get(key, d[key]) for key in ("count", "repeats", "danbooru", "danbooru_share", "selection")}
     out["match"] = InjectionMatch.from_dict(request.get("match") or {}).__dict__.copy()
     out["match"]["tags"], out["match"]["exclude_tags"] = list(out["match"]["tags"]), list(out["match"]["exclude_tags"])
     if type(out["count"]) is not int or not 1 <= out["count"] <= d["max_count"]:
         raise ValueError(f"count must be an integer in [1, {d['max_count']}]")
+    if out["repeats"] is not None and (type(out["repeats"]) is not int or not 1 <= out["repeats"] <= d["max_repeats"]):
+        raise ValueError(f"repeats must be null or an integer in [1, {d['max_repeats']}]")
     if out["danbooru"] not in DANBOORU_MODES:
         raise ValueError(f"danbooru must be one of {', '.join(DANBOORU_MODES)}")
     share = out["danbooru_share"]
@@ -163,6 +165,8 @@ class InjectionRunner:
         self.source_cfg: Optional[dict] = None
         self.dataset_keys: Optional[set] = None
         self.ledger_seq: Optional[int] = None
+        # Ledger seq -> exposures of the post not trained yet; its file is evictable at 0.
+        self.copies_left: dict[int, int] = {}
         self.lock = threading.Lock()
         self.work = deque()
         self.ready = deque()
@@ -209,8 +213,15 @@ class InjectionRunner:
             return
         from collections import Counter
         from core.training.concept_supplement import mark_injections
-        mark_injections(self.output_dir, [m[0][INJECTION_SEQ] for m, _ in entry["members"] if INJECTION_SEQ in m[0]],
-                        "done")
+        finished = []
+        for member, _ in entry["members"]:
+            seq = member[0].get(INJECTION_SEQ)
+            if seq is not None:
+                self.copies_left[seq] = self.copies_left.get(seq, 1) - 1
+                if self.copies_left[seq] <= 0:
+                    finished.append(seq)
+                    self.copies_left.pop(seq)
+        mark_injections(self.output_dir, finished, "done")
         for rid, samples in Counter(r for _, r in entry["members"]).items():
             record = self.records[rid]
             trained = record.get("trained_samples", 0) + samples
@@ -431,12 +442,37 @@ class InjectionRunner:
             self._status(rid, vacancy_samples=record.get("vacancy_samples", 0) + vacancy,
                          new_batches=record.get("new_batches", 0) + new)
 
+    def _target(self, batches, batch_idx: int, offset: int) -> int:
+        """Execution index ``offset`` planned batches after the current one (the epoch end at most)."""
+        idx, seen = batch_idx + 1, 0
+        while idx < len(batches) and seen < offset:
+            seen += not self.is_inserted(idx)
+            idx += 1
+        return idx
+
+    def _offset(self, batch_idx: int, idx: int) -> int:
+        return idx - batch_idx - 1 - (self.inserted_through(idx - 1) - self.inserted_through(batch_idx))
+
     def _place(self, batches, batch_idx: int, tagged: list, tally: dict) -> int:
-        """Put ``(member, request_id)`` pairs, in arrival order, into vacancies of the batches of the
-        next window, the rest into new same-bucket batches right after the current one.
+        """Place ``(member, request_id, offset)`` triples, each group of one offset at its target.
+
+        Later offsets go first so an insertion never moves an earlier target. Returns the number
+        of new batches.
+        """
+        groups: dict = {}
+        for member, rid, offset in tagged:
+            groups.setdefault(offset, []).append((member, rid))
+        added = 0
+        for offset in sorted(groups, reverse=True):
+            added += self._place_at(batches, self._target(batches, batch_idx, offset), groups[offset], tally)
+        return added
+
+    def _place_at(self, batches, at: int, tagged: list, tally: dict) -> int:
+        """Put ``(member, request_id)`` pairs, in arrival order, into vacancies of the window starting at
+        ``at``, the rest into new same-bucket batches inserted at ``at``.
 
         A planned batch is never mutated: its execution-list element becomes a copy holding the
-        injected members too. Returns the number of new batches.
+        injected members too.
         """
         from core.training.concept_support import concept_batch_key
         from core.training.sample_occurrence import source_identity
@@ -445,7 +481,7 @@ class InjectionRunner:
             return str(member[1].unique_id), str(source_identity(member[0]))
 
         slots: dict = {}
-        for idx in range(batch_idx + 1, min(len(batches), batch_idx + 1 + self.lookahead)):
+        for idx in range(at, min(len(batches), at + self.lookahead)):
             batch = batches[idx]
             if batch and len(batch) < self.batch_size:
                 slots.setdefault(concept_batch_key(batch[0][0]), []).append(idx)
@@ -478,7 +514,7 @@ class InjectionRunner:
             for rid in dict.fromkeys(r for _, r in group):
                 self._tally(tally, rid, new=1)
             new_batches.append(batch)
-        self._splice(batches, batch_idx, new_batches)
+        self._splice(batches, at, new_batches)
         return len(new_batches)
 
     def _post_pairs(self, raws: list, epoch: int, prepare) -> list:
@@ -500,8 +536,21 @@ class InjectionRunner:
                                              if raw[INJECTION_SEQ] not in kept_seqs], "done")
         return kept
 
-    def insert(self, batches, batch_idx: int, epoch: int, prepare=None) -> int:
-        """Place every ready request after the current batch; returns the number of new batches."""
+    def _repeats(self, request: dict, pair, epoch: int, concept) -> int:
+        """The request's repeats, else the concept batch multiplier for concept members (others once)."""
+        if request.get("repeats"):
+            return int(request["repeats"])
+        if concept is None or not concept.multiplied or not pair[0].get("_concept_exposure_groups"):
+            return 1
+        from core.training.concept_batch_order import _item_id, _segment_multiplicities
+        return _segment_multiplicities([pair], concept, epoch, self.seed)[_item_id(pair)]
+
+    def insert(self, batches, batch_idx: int, epoch: int, prepare=None, concept=None) -> int:
+        """Place every ready request after the current batch; returns the number of new batches.
+
+        Repeated exposures of an image go one encoder window apart: the k-th at ``k * lookahead``
+        planned batches after the current one.
+        """
         ready = self.take_ready()
         if not ready:
             return 0
@@ -518,8 +567,16 @@ class InjectionRunner:
                 record = self.records[rid]
                 self._status(rid, danbooru_images=len(posts),
                              shortfall=record.get("shortfall", 0) + len(raws) - len(posts), **note)
-            members = self._occurrences(rid, list(pairs) + posts, epoch)
-            tagged.extend((member, rid) for member in members)
+            request = self.records[rid].get("request") or {}
+            copies = []
+            for pair in list(pairs) + posts:
+                repeats = self._repeats(request, pair, epoch, concept)
+                if INJECTION_SEQ in pair[0]:
+                    self.copies_left[pair[0][INJECTION_SEQ]] = repeats
+                copies.extend((pair, k) for k in range(repeats))
+            copies.sort(key=lambda copy: copy[1])
+            members = self._occurrences(rid, [pair for pair, _ in copies], epoch)
+            tagged.extend((member, rid, k * self.lookahead) for member, (_, k) in zip(members, copies))
             self._status(rid, state="injected" if members else "done", injected_samples=len(members),
                          vacancy_samples=0, new_batches=0)
         tally: dict = {}
@@ -527,20 +584,19 @@ class InjectionRunner:
         self._write_tally(tally)
         return added
 
-    def _splice(self, batches, batch_idx: int, new_batches: list) -> None:
+    def _splice(self, batches, at: int, new_batches: list) -> None:
         if not new_batches:
             return
         k = len(new_batches)
-        batches[batch_idx + 1:batch_idx + 1] = new_batches
-        self.inserted = sorted([i + k if i > batch_idx else i for i in self.inserted]
-                               + list(range(batch_idx + 1, batch_idx + 1 + k)))
+        batches[at:at] = new_batches
+        self.inserted = sorted([i + k if i >= at else i for i in self.inserted] + list(range(at, at + k)))
 
     def rebuild_tail(self, batches, batch_idx: int, plan_tail: list) -> int:
-        """A stream round rebuilt the tail from the plan; injected members not trained yet are
-        placed again. Returns the change in the number of new batches."""
+        """A stream round rebuilt the tail from the plan; injected members not trained yet are placed
+        again at the same distance in planned batches. Returns the change in the number of new batches."""
         tagged, before, tally = [], 0, {}
-        for batch in batches[batch_idx + 1:]:
-            entry = self.pending.pop(id(batch), None)
+        for idx in range(batch_idx + 1, len(batches)):
+            entry = self.pending.pop(id(batches[idx]), None)
             if entry is None:
                 continue
             for rid in dict.fromkeys(r for _, r in entry["members"]):
@@ -549,7 +605,8 @@ class InjectionRunner:
                 else:
                     self._tally(tally, rid, new=-1)
             before += entry["kind"] == "new"
-            tagged.extend(entry["members"])
+            offset = self._offset(batch_idx, idx)
+            tagged.extend((member, rid, offset) for member, rid in entry["members"])
         self.inserted = [i for i in self.inserted if i <= batch_idx]
         batches[batch_idx + 1:] = plan_tail
         added = self._place(batches, batch_idx, tagged, tally)

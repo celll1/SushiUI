@@ -136,3 +136,31 @@ def test_running_injected_batch_counts_its_steps_so_far(tmp_path):
     runner.insert(batches, 0, epoch=0)
     runner.poll(batches, 1, 2)
     assert runner.trained_steps(3) == 1
+
+
+def _queue(runner, rid, pairs, **request):
+    runner._status(rid, state="ready", request={"repeats": None, **request})
+    runner.ready.append((rid, pairs, []))
+
+
+def test_repeats_go_one_window_apart_and_count_every_exposure(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=2, lookahead=3)
+    batches = _plan([2] * 10)
+    _queue(runner, "r", [(_item("a"), dataset), (_item("b"), dataset)], repeats=3)
+    assert runner.insert(batches, 0, epoch=0) == 3
+    placed = [idx for idx, batch in enumerate(batches) if any(m[0]["image_path"] == "a" for m in batch)]
+    assert placed == [1, 5, 9]
+    assert runner.records["r"]["injected_samples"] == 6
+    assert len({m[0]["_sample_occurrence"]["id"] for b in batches for m in b if m[0]["image_path"] == "a"}) == 3
+
+
+def test_unset_repeats_follow_the_concept_multiplier_for_concept_members(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=4, lookahead=2)
+    concept = SimpleNamespace(multiplied=True, batch_multiplier_mode="fixed", batch_multiplier=2)
+    member, other = _item("m"), _item("o")
+    member["_concept_exposure_groups"] = ("ultima",)
+    batches = _plan([4] * 6)
+    _queue(runner, "r", [(member, dataset), (other, dataset)])
+    runner.insert(batches, 0, epoch=0, concept=concept)
+    paths = [m[0]["image_path"] for b in batches for m in b if m[1] is dataset]
+    assert sorted(paths) == ["m", "m", "o"]

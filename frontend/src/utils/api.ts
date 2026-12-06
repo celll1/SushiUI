@@ -8164,6 +8164,7 @@ export type ConceptInjectionSelection = "least_exposed" | "random";
 export interface ConceptInjectionRequest {
   match: ConceptInjectionMatch;
   count?: number;
+  repeats?: number | null;
   danbooru?: ConceptInjectionDanbooruMode;
   danbooru_share?: number;
   selection?: ConceptInjectionSelection;

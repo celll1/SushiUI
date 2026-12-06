@@ -10,7 +10,7 @@ import {
 
 // Mirrors CONCEPT_INJECTION_DEFAULTS in backend/api/param_defaults.py.
 const DEFAULTS = { count: 64, danbooru: "fill" as ConceptInjectionDanbooruMode, danbooru_share: 0.25,
-  selection: "least_exposed" as ConceptInjectionSelection, max_count: 4096 };
+  selection: "least_exposed" as ConceptInjectionSelection, max_count: 4096, max_repeats: 16 };
 
 const STATE_LABELS: Record<ConceptInjectionState, string> = {
   queued: "Queued", accepted: "Accepted", collecting: "Downloading", ready: "Waiting for a seam",
@@ -56,6 +56,7 @@ export function ConceptInjectionPanel({ runId, active }: { runId: number; active
   const [excludeTags, setExcludeTags] = useState<string[]>([]);
   const [caption, setCaption] = useState("");
   const [count, setCount] = useState(DEFAULTS.count);
+  const [repeats, setRepeats] = useState("");
   const [danbooru, setDanbooru] = useState<ConceptInjectionDanbooruMode>(DEFAULTS.danbooru);
   const [share, setShare] = useState(DEFAULTS.danbooru_share);
   const [selection, setSelection] = useState<ConceptInjectionSelection>(DEFAULTS.selection);
@@ -92,7 +93,7 @@ export function ConceptInjectionPanel({ runId, active }: { runId: number; active
   };
   const submit = async () => {
     try {
-      await queueConceptInjection(runId, { match: match(), count, danbooru: mode, danbooru_share: share, selection });
+      await queueConceptInjection(runId, { match: match(), count, repeats: repeats ? Number(repeats) : null, danbooru: mode, danbooru_share: share, selection });
       setMessage("Queued; it joins training at the next encoder refill");
       refresh();
     } catch (error: unknown) {
@@ -120,6 +121,12 @@ export function ConceptInjectionPanel({ runId, active }: { runId: number; active
         <label>Images
           <input type="number" min={1} max={DEFAULTS.max_count} value={count} className={`${inputClass} block w-24`}
             onChange={e => setCount(Math.max(1, Math.min(DEFAULTS.max_count, Number(e.target.value) || 1)))} />
+        </label>
+        <label>Repeats per image
+          <input type="number" min={1} max={DEFAULTS.max_repeats} value={repeats} placeholder="Concept setting"
+            className={`${inputClass} block w-32`}
+            onChange={e => setRepeats(e.target.value === "" ? "" :
+              String(Math.max(1, Math.min(DEFAULTS.max_repeats, Math.trunc(Number(e.target.value)) || 1))))} />
         </label>
         <label>Danbooru
           <select value={mode} disabled={byCaption} className={`${inputClass} block`}
@@ -157,7 +164,7 @@ export function ConceptInjectionPanel({ runId, active }: { runId: number; active
           <table className="w-full text-left">
             <thead><tr className="text-gray-400">
               <th>Match</th><th>State</th><th>Dataset</th><th>Danbooru</th><th>Shortfall</th>
-              <th>Into vacancies</th><th>New batches</th><th>Trained</th>
+              <th>Into vacancies</th><th>New batches</th><th>Trained exposures</th>
             </tr></thead>
             <tbody>
               {requests.map(row => (

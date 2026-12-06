@@ -17829,6 +17829,7 @@ class ConceptInjectionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     match: ConceptInjectionMatch
     count: int = Field(default=_INJECTION_DEFAULTS["count"], ge=1, le=_INJECTION_DEFAULTS["max_count"])
+    repeats: Optional[int] = Field(default=_INJECTION_DEFAULTS["repeats"], ge=1, le=_INJECTION_DEFAULTS["max_repeats"])
     danbooru: Literal["off", "fill", "mix"] = _INJECTION_DEFAULTS["danbooru"]
     danbooru_share: float = Field(default=_INJECTION_DEFAULTS["danbooru_share"], ge=0, le=1, allow_inf_nan=False)
     selection: Literal["least_exposed", "random"] = _INJECTION_DEFAULTS["selection"]

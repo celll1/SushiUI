@@ -38607,8 +38607,17 @@ components:
           minimum: 1
           maximum: 4096
           default: 64
-          description: Images to inject, one exposure each.
+          description: Images to inject.
           example: 64
+        repeats:
+          type: integer
+          nullable: true
+          minimum: 1
+          maximum: 16
+          default: null
+          description: Exposures per image, one encoder refill window apart. Null uses the
+            concept_batch_order multiplier for images in a concept group and one exposure for others.
+          example: null
         danbooru:
           type: string
           enum: ["off", fill, mix]
@@ -38646,7 +38655,7 @@ components:
         shortfall: {type: integer, description: "count minus the images found."}
         vacancy_samples: {type: integer, description: "Samples placed into vacancies of planned batches."}
         new_batches: {type: integer, description: "Batches added to the epoch for this request."}
-        injected_samples: {type: integer, description: "Samples placed into the epoch."}
+        injected_samples: {type: integer, description: "Exposures placed into the epoch (images times repeats)."}
         trained_samples: {type: integer, description: "Injected samples trained so far."}
         updated_at: {type: number}
     ConceptSupplementStatus:

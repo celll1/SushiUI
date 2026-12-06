@@ -4054,8 +4054,11 @@ def resolve_bundle_vae(value, arch: str, vae_swapped: bool = False) -> bool:
 # into a running epoch at the next encoder seam, outside the batch order.
 
 CONCEPT_INJECTION_DEFAULTS: Dict[str, Any] = {
-    # Images to inject (one exposure each).
+    # Images to inject.
     "count": 64,
+    # Exposures per image; None uses the concept_batch_order multiplier for concept members
+    # (others once). Repeats go one encoder window apart.
+    "repeats": None,
     # "off": datasets only; "fill": datasets first, Danbooru tops up the rest;
     # "mix": danbooru_share of count from Danbooru even when datasets suffice.
     "danbooru": "fill",
@@ -4064,6 +4067,7 @@ CONCEPT_INJECTION_DEFAULTS: Dict[str, Any] = {
     "selection": "least_exposed",
     # Upper bound of one request's count.
     "max_count": 4096,
+    "max_repeats": 16,
 }
 
 # ---------------------------------------------------------------------------

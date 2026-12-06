@@ -187,6 +187,10 @@ def canonical_concept_history(saved: dict) -> dict:
     return out
 
 
+# Seconds between published snapshots (each rewrites the whole file); checkpoints publish too.
+PUBLISH_INTERVAL = 120.0
+
+
 class ConceptExposure:
     def __init__(self, output_dir: Path, mode: str, saved: dict | None = None, *, track_items=False, start_step=0, category=None):
         if saved is not None and saved.get("mode") != mode:
@@ -270,6 +274,7 @@ class ConceptExposure:
             self.distinct_images.clear()
         self.completed_batches = 0
         self._writer = None
+        self._published_at = time.monotonic()
 
     def set_epoch(self, target_items: dict, names: dict):
         for key, name in names.items():
@@ -345,7 +350,7 @@ class ConceptExposure:
                             self.timestep_loss_m2[group][bin_index] += delta * delta * (n * passes / new_n)
                         self.timestep_loss_variance_counts[group][bin_index] = new_n
         self.completed_batches += 1
-        if self.completed_batches % 25 == 0:
+        if time.monotonic() - self._published_at >= PUBLISH_INTERVAL:
             self.publish()
 
     def state(self, *, include_seen=True):
@@ -379,7 +384,10 @@ class ConceptExposure:
             if not wait:
                 return
             self._writer.join()
+        self._published_at = time.monotonic()
+        # The monitor reads per-group rows; the per-item history lives in the training state only.
         payload = {"version": 4, **self.state(include_seen=False)}
+        payload.pop("item_history", None)
         def write():
             pending = self.path.with_suffix(".json.tmp")
             pending.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")

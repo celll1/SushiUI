@@ -11,9 +11,11 @@ from core.training.ema_stash import EmaParameterStash
 from core.training.base_trainer import BaseTrainer
 
 
+@pytest.mark.parametrize("in_ram", [False, True])
 @pytest.mark.parametrize("failed", [False, True])
-def test_export_restores_weights_name_and_parameter_identity(tmp_path, monkeypatch, failed):
+def test_export_restores_weights_name_and_parameter_identity(tmp_path, monkeypatch, failed, in_ram):
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr("core.training.ema_stash._fits_in_ram", lambda total: in_ram)
     parameters = [torch.nn.Parameter(torch.arange(16, dtype=torch.bfloat16).reshape(4, 4).t()),
                   torch.nn.Parameter(torch.zeros(7))]
     original = [p.detach().clone() for p in parameters]
@@ -35,6 +37,7 @@ def test_export_restores_weights_name_and_parameter_identity(tmp_path, monkeypat
 
 def test_failed_capture_never_changes_live_weights(tmp_path, monkeypatch):
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr("core.training.ema_stash._fits_in_ram", lambda total: False)
     parameter = torch.nn.Parameter(torch.ones(16))
     stash = EmaParameterStash([("weight", parameter)])
     def fail(*args, **kwargs): raise OSError("injected disk failure")
@@ -46,6 +49,7 @@ def test_failed_capture_never_changes_live_weights(tmp_path, monkeypatch):
 
 def test_failed_restore_preserves_rollback_files(tmp_path, monkeypatch):
     monkeypatch.setattr("tempfile.gettempdir", lambda: str(tmp_path))
+    monkeypatch.setattr("core.training.ema_stash._fits_in_ram", lambda total: False)
     parameter = torch.nn.Parameter(torch.ones(16))
     stash = EmaParameterStash([("weight", parameter)])
     stash.capture()

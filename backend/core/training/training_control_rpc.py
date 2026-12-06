@@ -209,15 +209,36 @@ def list_results(output_dir: str | Path,
     return list_records(output_dir, RESULT_PREFIX, run_id)
 
 
-def write_status(output_dir: str | Path, status: Dict[str, Any]) -> None:
-    """Atomic-write the display-only schedule state (D19)."""
-    out = Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(status_path(out), dict(status))
+LR_STATUS_DOC = "lr_schedule"
 
 
-def read_status(output_dir: str | Path) -> Optional[Dict[str, Any]]:
-    return read_json(status_path(output_dir))
+def write_status(output_dir: str | Path, status: Dict[str, Any], *, run_id: Optional[int] = None,
+                 urgent: bool = False) -> None:
+    """Publish the display-only schedule state (D19): the run DB, a file for runs without an id."""
+    if run_id is None:
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(status_path(out), dict(status))
+        return
+    from core.training.status_store import publisher
+    publisher(run_id).publish(LR_STATUS_DOC, dict(status), urgent=urgent)
+
+
+def _read_doc_or_file(run_id: Optional[int], key: str, path: Path) -> Optional[Dict[str, Any]]:
+    """The run DB document; the file of a trainer that predates it or has no run id."""
+    if run_id is not None:
+        from core.training.status_store import read_doc
+        try:
+            doc = read_doc(run_id, key)
+        except Exception:  # noqa: BLE001 - display only; the file is the fallback
+            doc = None
+        if doc is not None:
+            return doc
+    return read_json(path)
+
+
+def read_status(output_dir: str | Path, run_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    return _read_doc_or_file(run_id, LR_STATUS_DOC, status_path(output_dir))
 
 
 def timestep_status_path(output_dir: str | Path) -> Path:
@@ -243,16 +264,7 @@ def write_timestep_status(output_dir: str | Path, status: Dict[str, Any], *, run
 
 
 def read_timestep_status(output_dir: str | Path, run_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
-    """The run DB document; the file of a trainer that predates it or has no run id."""
-    if run_id is not None:
-        from core.training.status_store import read_doc
-        try:
-            doc = read_doc(run_id, TIMESTEP_STATUS_DOC)
-        except Exception:  # noqa: BLE001 - display only; the file is the fallback
-            doc = None
-        if doc is not None:
-            return doc
-    return read_json(timestep_status_path(output_dir))
+    return _read_doc_or_file(run_id, TIMESTEP_STATUS_DOC, timestep_status_path(output_dir))
 
 
 def clear_all(output_dir: str | Path) -> int:

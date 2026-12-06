@@ -15,7 +15,7 @@ Covered here:
   an id answers what it answered the first time instead of acting twice;
 * a command belonging to another run sharing the output directory is left
   alone (``owns``);
-* ``.lr_schedule.json`` is refreshed when the state changes WITH TIME -- a
+* the LR status document is refreshed when the state changes WITH TIME -- a
   decay reaching its end becomes FLOOR with no event at all -- so a reader
   never sees a phase the run has left (§17.3);
 * the cancel of §5.4: a linear return over ``W`` steps, and a step change back
@@ -432,10 +432,10 @@ def test_the_status_file_is_written_on_the_first_poll(tmp_path):
     trainer = FakeTrainer(tmp_path, name="plateau_cosine_floor", T=100,
                           config=LATE_PLATEAU)
     trainer.seek(5)
-    assert control_rpc.read_status(tmp_path) is None
+    assert control_rpc.read_status(tmp_path, RUN_ID) is None
     poll(trainer, global_step=5)
 
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert status["state"] == "base"
     assert status["state_code"] == STATE_BASE
     assert status["run_id"] == RUN_ID
@@ -453,14 +453,14 @@ def test_the_status_file_follows_a_time_driven_transition_with_no_event(tmp_path
     trainer.seek(10)
     control_rpc.queue_request(tmp_path, command="start_decay", run_id=RUN_ID)
     poll(trainer, global_step=10)
-    assert control_rpc.read_status(tmp_path)["state"] == "decaying"
+    assert control_rpc.read_status(tmp_path, RUN_ID)["state"] == "decaying"
 
     events_before = [dict(e) for e in trainer.lr_timeline.events]
     trainer.seek(100)
     # The batch after the decay ran out. Nothing was queued.
     assert poll(trainer, global_step=100) == 0
 
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert trainer.lr_timeline.events == events_before
     assert status["state"] == "floor"
     assert status["state_code"] == STATE_FLOOR
@@ -477,11 +477,11 @@ def test_the_status_file_follows_a_recovery_ending_with_no_event(tmp_path):
     trainer.seek(80)
     control_rpc.queue_request(tmp_path, command="cancel_decay", run_id=RUN_ID)
     poll(trainer, global_step=80)
-    assert control_rpc.read_status(tmp_path)["state"] == "recovering"
+    assert control_rpc.read_status(tmp_path, RUN_ID)["state"] == "recovering"
 
     trainer.seek(100)
     poll(trainer, global_step=100)
-    assert control_rpc.read_status(tmp_path)["state"] == "base"
+    assert control_rpc.read_status(tmp_path, RUN_ID)["state"] == "base"
 
 
 def test_the_status_file_is_rewritten_only_when_the_state_moves(tmp_path):
@@ -489,16 +489,16 @@ def test_the_status_file_is_rewritten_only_when_the_state_moves(tmp_path):
                           config=LATE_PLATEAU)
     trainer.seek(10)
     poll(trainer, global_step=10)
-    first = control_rpc.status_path(tmp_path).read_bytes()
+    first, first_doc = status_written_at(), control_rpc.read_status(tmp_path, RUN_ID)
 
     for step in (11, 12, 13):
         trainer.seek(step)
         poll(trainer, global_step=step)
-    assert control_rpc.status_path(tmp_path).read_bytes() == first
+    assert status_written_at() == first
 
     control_rpc.queue_request(tmp_path, command="start_decay", run_id=RUN_ID)
     poll(trainer, global_step=13)
-    assert control_rpc.status_path(tmp_path).read_bytes() != first
+    assert control_rpc.read_status(tmp_path, RUN_ID) != first_doc
 
 
 def test_the_status_carries_per_group_state_as_well_as_the_representative(tmp_path):
@@ -516,7 +516,7 @@ def test_the_status_carries_per_group_state_as_well_as_the_representative(tmp_pa
     trainer.seek(55)
     poll(trainer, global_step=55)
 
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert len(status["groups"]) == 2
     assert [g["index"] for g in status["groups"]] == [0, 1]
     for group in status["groups"]:
@@ -535,7 +535,7 @@ def test_the_status_is_json_serialisable_and_carries_the_event_list(tmp_path):
                               request_id="e1")
     poll(trainer, global_step=10)
 
-    raw = json.loads(control_rpc.status_path(tmp_path).read_text(encoding="utf-8"))
+    raw = control_rpc.read_status(tmp_path, RUN_ID)
     kinds = [e["kind"] for e in raw["events"]]
     assert kinds == ["total_steps", "decay"]
     assert raw["events"][1]["request_id"] == "e1"
@@ -585,7 +585,7 @@ def test_clear_all_removes_commands_and_results_but_not_the_state(tmp_path):
     assert control_rpc.list_pending_requests(tmp_path) == []
     assert control_rpc.list_results(tmp_path) == []
     # The last known state is what GET serves for a stopped run.
-    assert control_rpc.read_status(tmp_path) == {"state": "floor"}
+    assert control_rpc.read_status(tmp_path, RUN_ID) == {"state": "floor"}
 
 
 
@@ -821,7 +821,7 @@ def test_the_status_file_carries_the_anchor_and_absolute_positions(tmp_path):
     queue_retarget(tmp_path, lr_warmup_steps=10, lr_decay_steps=0, length=20)
     poll(trainer, global_step=50)
 
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert status["anchor_step"] == 50
     # The spec's own warmup is a LENGTH from the anchor; the file also states
     # where it ends, so no reader has to know which of the two it was given.
@@ -837,7 +837,7 @@ def test_the_status_file_anchor_is_zero_without_a_retarget(tmp_path):
     trainer = FakeTrainer(tmp_path, name="constant", W=5, T=200)
     trainer.seek(50)
     refresh_lr_schedule_status(trainer, global_step=50, force=True)
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert (status["anchor_step"], status["warmup_end_step"]) == (0, 5)
     assert status["blend"] is None
 
@@ -849,7 +849,7 @@ def test_a_finished_blend_leaves_the_status_file(tmp_path):
     poll(trainer, global_step=50)
     trainer.seek(70)
     refresh_lr_schedule_status(trainer, global_step=70, force=True)
-    assert control_rpc.read_status(tmp_path)["blend"] is None
+    assert control_rpc.read_status(tmp_path, RUN_ID)["blend"] is None
 
 
 def test_a_reservation_firing_rewrites_the_status_file(tmp_path):
@@ -859,11 +859,11 @@ def test_a_reservation_firing_rewrites_the_status_file(tmp_path):
     trainer.seek(10)
     queue_retarget(tmp_path, at=100)
     poll(trainer, global_step=10)
-    assert control_rpc.read_status(tmp_path)["scheduler"] == "constant"
+    assert control_rpc.read_status(tmp_path, RUN_ID)["scheduler"] == "constant"
 
     trainer.seek(120)
     assert poll(trainer, global_step=120) == 0
-    status = control_rpc.read_status(tmp_path)
+    status = control_rpc.read_status(tmp_path, RUN_ID)
     assert (status["scheduler"], status["anchor_step"]) == ("wsd", 100)
 
 
@@ -1121,8 +1121,17 @@ def test_the_documented_defaults_are_the_ones_the_endpoint_uses():
 
 
 
+def status_written_at():
+    """When the published LR status document was last written."""
+    from core.training import status_store
+    from database.models import TrainingStatusDoc
+    with status_store.history_session(RUN_ID) as db:
+        row = db.get(TrainingStatusDoc, (RUN_ID, control_rpc.LR_STATUS_DOC))
+        return None if row is None else row.updated_at
+
+
 def publish(trainer, global_step: int = 0):
-    """Write `.lr_schedule.json`, which is all the API process gets to read."""
+    """Publish the LR status document, which is all the API process gets to read."""
     with redirect_stdout(io.StringIO()):
         refresh_lr_schedule_status(trainer, global_step=global_step, force=True)
 
@@ -1170,19 +1179,19 @@ def test_a_preview_writes_nothing_and_moves_no_state(routes, tmp_path):
     trainer = FakeTrainer(tmp_path, name="cosine", T=100)
     trainer.seek(20)
     publish(trainer, global_step=20)
-    status_before = control_rpc.status_path(tmp_path).read_bytes()
+    status_before = status_written_at()
     events_before = json.dumps(trainer.lr_timeline.dump(10 ** 9))
 
     for _ in range(2):
         call_preview(routes, tmp_path, run_id=RUN_ID,
                      events=[dict(RETARGET_TO_WSD), {"op": "hold"}])
 
-    assert control_rpc.status_path(tmp_path).read_bytes() == status_before
+    assert status_written_at() == status_before
     assert json.dumps(trainer.lr_timeline.dump(10 ** 9)) == events_before
     assert control_rpc.list_pending_requests(tmp_path) == []
     assert control_rpc.list_results(tmp_path) == []
-    # No file of any kind appeared beside the one the trainer had written.
-    assert [p.name for p in tmp_path.iterdir()] == [control_rpc.STATUS_FILENAME]
+    # No file of any kind appeared: the trainer publishes its status to the run DB.
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_a_preview_returns_the_selector_warning_instead_of_emitting_it(
@@ -1398,7 +1407,7 @@ def test_a_preview_reads_the_live_step_when_the_display_file_is_stale(
     publish(trainer, global_step=0)
     trainer.seek(60)
     # No second publish: nothing changed state, so the trainer writes nothing.
-    assert control_rpc.read_status(tmp_path)["step"] == 0
+    assert control_rpc.read_status(tmp_path, RUN_ID)["step"] == 0
 
     preview = call_preview(routes, tmp_path, live_step=60, run_id=RUN_ID,
                            n_points=8, events=[{"op": "hold"}])
@@ -1622,7 +1631,7 @@ def test_the_preview_warning_carries_d40s_reason(routes, tmp_path):
     trainer.lr_group_specs_ignored_reason = (
         "lr_group_schedules is ignored on a ReLoRA run")
     publish(trainer)
-    assert control_rpc.read_status(tmp_path)["ungrouped_reason"]
+    assert control_rpc.read_status(tmp_path, RUN_ID)["ungrouped_reason"]
 
     preview = call_preview(routes, tmp_path, run_id=RUN_ID, n_points=4, events=[
         {"lr_scheduler": "constant", "length": 0, "groups": ["unet"]}])

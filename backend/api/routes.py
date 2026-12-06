@@ -17713,13 +17713,20 @@ async def get_training_run(run_id: int, db: Session = Depends(get_training_db)):
 async def get_training_danbooru_metrics(run_id: int, db: Session = Depends(get_training_db)):
     """Return online Danbooru augmentation metrics for an image-generation run.
 
-    Reads ``{output_dir}/danbooru_metrics.json`` written periodically by the
-    trainer (every 25 base steps).  Returns ``enabled=false`` when the file is
-    missing (augmentation disabled or no steps written yet).
+    Reads the run DB document the trainer publishes (``{output_dir}/danbooru_metrics.json``
+    from older trainers).  Returns ``enabled=false`` when neither exists
+    (augmentation disabled or no steps written yet).
     """
     run = db.query(TrainingRun).filter(TrainingRun.id == run_id).first()
     if run is None:
         raise HTTPException(status_code=404, detail="Training run not found")
+    from core.training.status_store import read_doc
+    try:
+        doc = read_doc(int(run_id), "danbooru_metrics")
+    except Exception:  # noqa: BLE001 - the file of an older trainer is the fallback
+        doc = None
+    if doc is not None:
+        return {**doc, "enabled": True}
     if not run.output_dir or not os.path.isdir(run.output_dir):
         return {"enabled": False}
     path = os.path.join(run.output_dir, "danbooru_metrics.json")
@@ -21058,7 +21065,7 @@ async def get_lr_schedule_status(
         "run_id": int(run_id),
         "is_running": bool(proc is not None and proc.is_running),
         "max_pending": MAX_PENDING_REQUESTS,
-        "status": read_status(output_dir) if output_dir else None,
+        "status": read_status(output_dir, int(run_id)) if output_dir else None,
         "pending": [
             {
                 "request_id": r.get("request_id"),
@@ -21212,7 +21219,7 @@ async def get_lr_schedule_triggers(
 
     proc = training_process_manager.processes.get(int(run_id))
     output_dir = proc.output_dir if proc is not None else run.output_dir
-    status = read_status(output_dir) if output_dir else None
+    status = read_status(output_dir, int(run_id)) if output_dir else None
     results = list_results(output_dir, int(run_id)) if output_dir else []
 
     return {
@@ -21423,7 +21430,7 @@ async def preview_lr_schedule_events(
         run = db.query(TrainingRun).filter(TrainingRun.id == request.run_id).first()
         if not run:
             raise HTTPException(status_code=404, detail="Training run not found")
-        status = read_status(run.output_dir) if run.output_dir else None
+        status = read_status(run.output_dir, int(request.run_id)) if run.output_dir else None
         if not status or not status.get("spec"):
             raise HTTPException(
                 status_code=409,

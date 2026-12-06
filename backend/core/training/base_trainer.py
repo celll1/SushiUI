@@ -1016,7 +1016,7 @@ def refresh_lr_schedule_status(trainer, global_step: Optional[int] = None,
                      trigger_set(trainer).signature())
         if not force and signature == getattr(trainer, "_lr_status_signature", None):
             return False
-        control_rpc.write_status(trainer.output_dir, status)
+        control_rpc.write_status(trainer.output_dir, status, run_id=getattr(trainer, "run_id", None), urgent=force)
         trainer._lr_status_signature = signature
         return True
     except Exception as e:   # noqa: BLE001
@@ -20452,9 +20452,13 @@ class BaseTrainer(ABC):
                     if getattr(self, "_danbooru_collector", None) is not None and \
                             self._danbooru_metrics_path and batch_idx % 25 == 0:
                         try:
-                            import json as _dj
-                            with open(self._danbooru_metrics_path, "w", encoding="utf-8") as _mf:
-                                _dj.dump(self._danbooru_collector.get_metrics(), _mf, ensure_ascii=False)
+                            if getattr(self, "run_id", None) is not None:
+                                from core.training.status_store import publisher
+                                publisher(self.run_id).publish("danbooru_metrics", self._danbooru_collector.get_metrics())
+                            else:
+                                import json as _dj
+                                with open(self._danbooru_metrics_path, "w", encoding="utf-8") as _mf:
+                                    _dj.dump(self._danbooru_collector.get_metrics(), _mf, ensure_ascii=False)
                         except Exception:
                             pass
 

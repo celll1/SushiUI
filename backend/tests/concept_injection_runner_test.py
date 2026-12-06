@@ -3,6 +3,8 @@
 import json
 import os
 import sys
+
+import pytest
 import time
 from types import SimpleNamespace
 
@@ -11,6 +13,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from core.training import concept_injection_rpc as rpc
 from core.training.concept_injection import InjectionRunner
 from core.training.concept_priority import history_item_key
+
+
+@pytest.fixture(autouse=True)
+def _no_status_db(monkeypatch):
+    """Runner statuses stay in memory; the status thread must not reach a real training DB."""
+    monkeypatch.setattr(rpc, "write_statuses", lambda run_id, records: None)
+
 
 PLAN_DS = SimpleNamespace(unique_id="plan")
 
@@ -22,7 +31,7 @@ def _item(name, tags=(), size=(512, 512)):
 
 def _runner(tmp_path, items=(), *, batch_size=2, lookahead=256):
     dataset = SimpleNamespace(unique_id="ds", items=list(items))
-    trainer = SimpleNamespace(output_dir=tmp_path, run_id=1, _concept_exposure=None)
+    trainer = SimpleNamespace(output_dir=tmp_path, run_id=None, _concept_exposure=None)
     return InjectionRunner(trainer, [dataset], batch_size, seed=3, lookahead=lookahead), dataset
 
 

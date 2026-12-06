@@ -214,15 +214,19 @@ def run_db_session_factory(path: Path):
 def _ensure_run_detail_schema(path_text: str) -> None:
     """Reconcile an existing per-run DB once per process before ORM use."""
     from .auto_migrate import auto_migrate
-    from .models import TrainingCheckpoint, TrainingMetrics, TrainingRun, TrainingSample
+    from .models import (
+        TrainingCheckpoint, TrainingConceptInjection, TrainingMetrics, TrainingRun, TrainingSample,
+    )
 
     factory = _run_db_session_factory(path_text)
     engine = factory.kw["bind"]
+    # Run DBs created before this table existed gain it here (auto_migrate adds columns only).
+    TrainingConceptInjection.__table__.create(bind=engine, checkfirst=True)
     auto_migrate(
         engine,
         None,
         Path(path_text).name,
-        model_classes=(TrainingRun, TrainingMetrics, TrainingCheckpoint, TrainingSample),
+        model_classes=(TrainingRun, TrainingMetrics, TrainingCheckpoint, TrainingSample, TrainingConceptInjection),
     )
     with engine.connect() as conn:
         indices = conn.execute(text("PRAGMA index_list(training_metrics)")).fetchall()
@@ -257,6 +261,7 @@ def initialize_run_detail_database(run):
     """
     from .models import (
         TrainingCheckpoint,
+        TrainingConceptInjection,
         TrainingMetrics,
         TrainingRun,
         TrainingSample,
@@ -271,6 +276,7 @@ def initialize_run_detail_database(run):
         TrainingMetrics.__table__,
         TrainingCheckpoint.__table__,
         TrainingSample.__table__,
+        TrainingConceptInjection.__table__,
     ):
         table.create(bind=engine, checkfirst=True)
 

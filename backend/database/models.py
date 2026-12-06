@@ -1066,6 +1066,17 @@ class TrainingSample(TrainingBase):
         }
 
 
+class TrainingConceptInjection(TrainingBase):
+    """Status of one concept injection request: written by the trainer, read by the API."""
+    __tablename__ = "training_concept_injections"
+
+    request_id = Column(String(32), primary_key=True)
+    run_id = Column(Integer, ForeignKey("training_runs.id", ondelete="CASCADE"), nullable=False, index=True)
+    state = Column(String(16), nullable=False)
+    record = Column(JSON, nullable=False)
+    updated_at = Column(Float, nullable=False, index=True)
+
+
 class TrainingMetrics(TrainingBase):
     """Training metrics (loss, learning_rate, grad_norm) logged during training.
 

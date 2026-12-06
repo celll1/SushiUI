@@ -15,6 +15,8 @@ from core.training.tag_group_utils import normalize_tag_for_matching
 DANBOORU_MODES = ("off", "fill", "mix")
 SELECTIONS = ("least_exposed", "random")
 ENCODING_MODES = ("swap_onthefly", "onthefly_gpu")
+# Seconds between status writes that only carry progress (state changes are written at once).
+STATUS_INTERVAL = 30.0
 # Ledger position (concept_supplement inject.jsonl) of an injected Danbooru post.
 INJECTION_SEQ = "_concept_injection_seq"
 
@@ -178,6 +180,11 @@ class InjectionRunner:
         self.steps_done = 0
         self.entry_step: Optional[int] = None
         self._wake = threading.Event()
+        # Statuses go to the run DB from their own thread: a state change is written at once,
+        # progress alone at most every STATUS_INTERVAL seconds, so training never waits on the DB.
+        self._dirty: set[str] = set()
+        self._flush = threading.Event()
+        threading.Thread(target=self._write_statuses, name="concept-injection-status", daemon=True).start()
         if refusal is None:
             threading.Thread(target=self._run, name="concept-injection", daemon=True).start()
 
@@ -230,14 +237,30 @@ class InjectionRunner:
 
     # ---- status ---------------------------------------------------------------------
     def _status(self, rid: str, **fields) -> None:
-        from core.training.concept_injection_rpc import write_status
-        record = self.records.setdefault(rid, {"request_id": rid, "run_id": self.run_id})
-        record.update(fields)
-        try:
-            write_status(self.output_dir, rid, record)
-        except OSError as exc:
-            # The record stays in memory and goes out with the next write; status never stops training.
-            print(f"[ConceptInjection] Status of {rid} not written: {exc}")
+        with self.lock:
+            record = self.records.setdefault(rid, {"request_id": rid, "run_id": self.run_id})
+            changed = "state" in fields and fields["state"] != record.get("state")
+            record.update(fields)
+            self._dirty.add(rid)
+        if changed:
+            self._flush.set()
+
+    def _write_statuses(self) -> None:
+        from core.training import concept_injection_rpc as rpc
+        while True:
+            self._flush.wait(STATUS_INTERVAL)
+            self._flush.clear()
+            with self.lock:
+                batch = {rid: dict(self.records[rid]) for rid in self._dirty}
+                self._dirty.clear()
+            if not batch or self.run_id is None:
+                continue
+            try:
+                rpc.write_statuses(self.run_id, batch)
+            except Exception as exc:  # noqa: BLE001 - status never stops training; retried next round
+                print(f"[ConceptInjection] Status write failed, retrying: {exc}")
+                with self.lock:
+                    self._dirty.update(batch)
 
     # ---- intake ---------------------------------------------------------------------
     def poll(self, batches, batch_idx: int, global_step: int) -> None:

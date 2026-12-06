@@ -42,7 +42,10 @@
 - `selection`: 一致が `count` より多いときの選び方。`least_exposed`（既定、露出履歴の少ない順）/ `random`（シード付き）
 - `GET /training/runs/{id}/inject/preview?...`: データセット内の一致数（DB による概数）を返す
 - `GET /training/runs/{id}/inject`: リクエストの状態（queued / collecting / ready / injected / done / dropped、
-  データセット・Danbooru の枚数、不足数、空きへの充填数、新規バッチ数）
+  データセット・Danbooru の枚数、不足数、空きへの充填数、新規バッチ数）。
+  状態は run の履歴 DB（`training_concept_injections`）に置く。学習側は専用スレッドから書き、
+  状態の変化はすぐ、進捗だけの更新は 30 秒に 1 回にまとめる（学習を DB 待ちで止めず、書き込み回数も抑える）。
+  リクエスト本体は他の制御と同じファイルのキュー（学習側は取得時に削除するだけ）
 
 ## 学習プロセス側
 

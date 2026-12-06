@@ -19,17 +19,37 @@ def _tags(*names):
     return json.dumps([{"tag": name, "category": "General"} for name in names])
 
 
-def test_queue_claim_status_and_drop_on_spawn(tmp_path):
+@pytest.fixture
+def history_db(tmp_path, monkeypatch):
+    from contextlib import contextmanager
+    from database.models import TrainingConceptInjection
+    engine = create_engine(f"sqlite:///{tmp_path / 'training_run.db'}")
+    TrainingConceptInjection.__table__.create(bind=engine)
+    factory = sessionmaker(bind=engine)
+
+    @contextmanager
+    def session(run_id):
+        db = factory()
+        try:
+            yield db
+        finally:
+            db.close()
+    monkeypatch.setattr(rpc, "_history_session", session)
+
+
+def test_queue_claim_status_and_drop_on_spawn(tmp_path, history_db):
     first = rpc.queue_request(tmp_path, {"count": 4}, run_id=7)
     rpc.queue_request(tmp_path, {"count": 8}, run_id=8)
     assert [r["state"] for r in rpc.statuses(tmp_path, 7)] == ["queued"]
 
     claimed = rpc.claim_all(tmp_path, 7)
     assert [c["request_id"] for c in claimed] == [first["request_id"]]
-    rpc.write_status(tmp_path, first["request_id"], {"run_id": 7, "state": "injected"})
-    assert rpc.drop_unfinished(tmp_path) == 2
-    states = {r["request_id"]: r["state"] for r in rpc.statuses(tmp_path)}
-    assert states == {first["request_id"]: "dropped"}
+    rpc.write_statuses(7, {first["request_id"]: {"state": "injected", "trained_samples": 3}})
+    rpc.write_statuses(7, {first["request_id"]: {"state": "injected", "trained_samples": 5}})
+    assert [r["trained_samples"] for r in rpc.statuses(tmp_path, 7)] == [5]
+    assert rpc.drop_unfinished(tmp_path, 7) == 2
+    assert [(r["request_id"], r["state"]) for r in rpc.statuses(tmp_path, 7)] == [(first["request_id"], "dropped")]
+    assert rpc.statuses(tmp_path, 8) == []
 
 
 def test_queue_refuses_beyond_the_pending_cap(tmp_path):

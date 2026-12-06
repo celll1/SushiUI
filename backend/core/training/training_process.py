@@ -274,7 +274,7 @@ class TrainingProcess:
         try:
             from core.training.concept_injection_rpc import drop_unfinished as _drop_injections
             from core.training.concept_supplement import finish_injections
-            removed = _drop_injections(self.output_dir)
+            removed = _drop_injections(self.output_dir, self.run_id)
             if removed:
                 print(f"[Training] Dropped {removed} unfinished concept injection(s) before spawn")
             finish_injections(self.output_dir)

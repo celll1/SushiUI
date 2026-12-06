@@ -6,10 +6,20 @@ import os
 import sys
 from types import SimpleNamespace
 
+import pytest
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from core.training import concept_supplement as cs
+from core.training import concept_injection_rpc as rpc
 from core.training.concept_injection import INJECTION_SEQ, InjectionRunner
+
+
+@pytest.fixture(autouse=True)
+def _no_status_db(monkeypatch):
+    """Runner statuses stay in memory; the status thread must not reach a real training DB."""
+    monkeypatch.setattr(rpc, "write_statuses", lambda run_id, records: None)
+
 
 CONFIG = {"concept_batch_order": {"enabled": True, "category": "character"},
           "danbooru_cache_dir": ""}
@@ -37,7 +47,7 @@ def _runner(tmp_path, monkeypatch, posts, items=()):
     source = FakeSource(posts)
     monkeypatch.setattr(cs, "make_source", lambda cfg: source)
     dataset = SimpleNamespace(unique_id="ds", items=list(items))
-    trainer = SimpleNamespace(output_dir=tmp_path, run_id=1, _concept_exposure=None, config=CONFIG)
+    trainer = SimpleNamespace(output_dir=tmp_path, run_id=None, _concept_exposure=None, config=CONFIG)
     runner = InjectionRunner(trainer, [dataset], 2, seed=1, refusal="tests drive the runner directly")
     return runner, source
 

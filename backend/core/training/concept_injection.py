@@ -185,8 +185,11 @@ class InjectionRunner:
         self._dirty: set[str] = set()
         self._flush = threading.Event()
         threading.Thread(target=self._write_statuses, name="concept-injection-status", daemon=True).start()
+        self.downloads = deque()
+        self._download_wake = threading.Event()
         if refusal is None:
             threading.Thread(target=self._run, name="concept-injection", daemon=True).start()
+            threading.Thread(target=self._run_downloads, name="concept-injection-danbooru", daemon=True).start()
 
     # ---- plan positions -------------------------------------------------------------
     def inserted_through(self, exec_index: int) -> int:
@@ -297,9 +300,15 @@ class InjectionRunner:
                 continue
             rid, request = job
             try:
-                pairs, posts = self._compose(rid, request)
-                with self.lock:
-                    self.ready.append((rid, pairs, posts))
+                ranked, chosen, wanted = self._plan_sources(rid, request)
+                if wanted:
+                    # Downloads run on their own thread, so requests the datasets cover need not wait.
+                    self._status(rid, state="collecting", dataset_images=len(chosen))
+                    with self.lock:
+                        self.downloads.append((rid, request, ranked, chosen, wanted))
+                    self._download_wake.set()
+                else:
+                    self._ready(rid, request, ranked, chosen, [], None)
             except Exception as exc:  # noqa: BLE001 - a bad request must not stop training
                 self._status(rid, state="rejected", reason=f"{type(exc).__name__}: {exc}")
 
@@ -324,8 +333,24 @@ class InjectionRunner:
                 candidates.sort(key=lambda pair: counts.get(history_item_key(*pair), 0))
         return candidates
 
-    def _compose(self, rid: str, request: dict):
-        """Dataset pairs and Danbooru raw items of a request.
+    def _run_downloads(self) -> None:
+        while True:
+            self._download_wake.wait()
+            with self.lock:
+                job = self.downloads.popleft() if self.downloads else None
+                if not self.downloads:
+                    self._download_wake.clear()
+            if job is None:
+                continue
+            rid, request, ranked, chosen, wanted = job
+            try:
+                posts, note = self._download(rid, request, wanted)
+                self._ready(rid, request, ranked, chosen, posts, note)
+            except Exception as exc:  # noqa: BLE001 - a bad request must not stop training
+                self._status(rid, state="rejected", reason=f"{type(exc).__name__}: {exc}")
+
+    def _plan_sources(self, rid: str, request: dict):
+        """Ranked dataset matches, the dataset part taken and the number wanted from Danbooru.
 
         ``fill`` downloads the dataset shortfall; ``mix`` reserves danbooru_share of count for
         Danbooru and either source covers what the other lacks.
@@ -334,19 +359,34 @@ class InjectionRunner:
         count, mode = request["count"], request["danbooru"]
         reserved = round(count * request["danbooru_share"]) if mode == "mix" else 0
         chosen = ranked[:count - reserved]
-        posts, note = [], None
         wanted = count - len(chosen) if mode != "off" else 0
-        if wanted:
-            self._status(rid, state="collecting", dataset_images=len(chosen))
-            try:
-                posts, note = self._danbooru(rid, request, wanted)
-            except Exception as exc:  # noqa: BLE001 - the dataset part still goes in
-                note = f"Danbooru top-up failed: {type(exc).__name__}: {exc}"
-            if len(posts) < wanted:
-                chosen = ranked[:count - len(posts)]
+        return ranked, chosen, wanted
+
+    def _download(self, rid: str, request: dict, wanted: int):
+        try:
+            return self._danbooru(rid, request, wanted)
+        except Exception as exc:  # noqa: BLE001 - the dataset part still goes in
+            return [], f"Danbooru top-up failed: {type(exc).__name__}: {exc}"
+
+    def _ready(self, rid, request, ranked, chosen, posts, note, *, push=True):
+        count = request["count"]
+        if len(posts) < count - len(chosen):
+            chosen = ranked[:count - len(posts)]
         self._status(rid, state="ready", dataset_images=len(chosen), danbooru_images=len(posts),
                      shortfall=count - len(chosen) - len(posts), **({"reason": note} if note else {}))
+        if push:
+            with self.lock:
+                self.ready.append((rid, chosen, posts))
         return chosen, posts
+
+    def _compose(self, rid: str, request: dict):
+        """Dataset pairs and Danbooru raw items of a request, collected on the calling thread."""
+        ranked, chosen, wanted = self._plan_sources(rid, request)
+        posts, note = [], None
+        if wanted:
+            self._status(rid, state="collecting", dataset_images=len(chosen))
+            posts, note = self._download(rid, request, wanted)
+        return self._ready(rid, request, ranked, chosen, posts, note, push=False)
 
     def _source(self):
         if self.source_cfg is None:
@@ -438,12 +478,19 @@ class InjectionRunner:
             self.ready.clear()
         return ready
 
-    def _occurrences(self, rid: str, pairs, epoch: int):
-        from core.training.sample_occurrence import make_occurrence
+    def _occurrences(self, rid: str, pairs, epoch: int, *, repeats=None, resolutions=None):
+        """One exposure per pair; a repeat (``repeats[i] >= 1``) draws its resolution like a planned
+        multiplier exposure does, from its own random stream."""
+        from core.training.sample_occurrence import make_occurrence, stable_seed
+        from core.training.concept_batch_order import _item_id
         out = []
-        for pair in pairs:
+        for i, pair in enumerate(pairs):
+            k = repeats[i] if repeats is not None else 0
+            bucket = (resolutions.choose(pair, stable_seed(self.seed, epoch, *_item_id(pair), rid, k,
+                                                           "inject-resolution-v1"))
+                      if resolutions is not None and k >= 1 else None)
             out.append(make_occurrence(pair, epoch=epoch, seed=self.seed, segment=f"inject:{rid}",
-                                       index=self.counter, kind="inject"))
+                                       index=self.counter, kind="inject", bucket=bucket))
             self.counter += 1
         return out
 
@@ -581,6 +628,10 @@ class InjectionRunner:
         ready = self.take_ready()
         if not ready:
             return 0
+        resolutions = None
+        if concept is not None and getattr(concept, "varies_resolution", False):
+            from core.training.exposure_resolution import for_config
+            resolutions = for_config(concept)
         tagged = []
         for rid, pairs, raws in ready:
             note = {}
@@ -590,6 +641,9 @@ class InjectionRunner:
                 from core.training.concept_supplement import mark_injections
                 mark_injections(self.output_dir, [raw[INJECTION_SEQ] for raw in raws], "done")
                 posts, note = [], {"reason": f"Danbooru posts could not be prepared: {type(exc).__name__}: {exc}"}
+            if posts and resolutions is not None:
+                # Resolution choices read source sizes from the bucket records, which just grew.
+                resolutions._sources = None
             if len(posts) < len(raws):
                 record = self.records[rid]
                 self._status(rid, danbooru_images=len(posts),
@@ -609,7 +663,8 @@ class InjectionRunner:
                     self.copies_left[pair[0][INJECTION_SEQ]] = repeats
                 copies.extend((pair, k) for k in range(repeats))
             copies.sort(key=lambda copy: copy[1])
-            members = self._occurrences(rid, [pair for pair, _ in copies], epoch)
+            members = self._occurrences(rid, [pair for pair, _ in copies], epoch,
+                                        repeats=[k for _, k in copies], resolutions=resolutions)
             tagged.extend((member, rid, k * self.lookahead) for member, (_, k) in zip(members, copies))
             self._status(rid, state="injected" if members else "done", injected_samples=len(members),
                          vacancy_samples=0, new_batches=0)

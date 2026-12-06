@@ -191,3 +191,52 @@ def test_dataset_items_are_fitted_to_buckets_before_placement(tmp_path):
     assert [(m["image_path"], m["bucket_width"]) for m in placed] == [("big", 1664)]
     assert big["bucket_width"] == 4441
     assert runner.records["r"]["dataset_images"] == 1 and runner.records["r"]["shortfall"] == 1
+
+
+def test_repeats_draw_their_own_resolution_and_the_first_keeps_its_bucket(tmp_path):
+    from core.training.bucketing import BucketResolution
+    runner, dataset = _runner(tmp_path, batch_size=4, lookahead=2)
+    drawn = []
+
+    class Resolutions:
+        def choose(self, pair, seed):
+            drawn.append(seed)
+            return BucketResolution(768, 768)
+
+    concept = SimpleNamespace(multiplied=False, varies_resolution=True)
+    _queue(runner, "r", [(_item("a"), dataset)], repeats=3)
+    import core.training.exposure_resolution as er
+    original = er.for_config
+    er.for_config = lambda config: Resolutions()
+    try:
+        runner.insert(_plan([4] * 8), 0, epoch=0, concept=concept)
+    finally:
+        er.for_config = original
+    sizes = sorted((m[0]["bucket_width"], m[0].get("_sample_occurrence", {}).get("bucket"))
+                   for b in runner.pending.values() for m, _ in b["members"])
+    assert sizes == [(512, None), (768, [768, 768]), (768, [768, 768])]
+    assert len(set(drawn)) == 2
+
+
+def test_a_dataset_only_request_does_not_wait_for_a_download(tmp_path):
+    import threading
+    runner, dataset = _runner(tmp_path, [_item("m", ["moon"]), _item("s", ["sun"])])
+    release = threading.Event()
+
+    def slow(rid, request, wanted):
+        release.wait(5)
+        return [], None
+    runner._danbooru = slow
+    for rid, tag, mode in (("a", "moon", "fill"), ("b", "sun", "off")):
+        runner._status(rid, state="accepted")
+        runner.work.append((rid, {"match": {"tags": [tag]}, "count": 2, "danbooru": mode,
+                                  "danbooru_share": 0.25, "selection": "random", "repeats": None}))
+    runner._wake.set()
+    deadline = time.time() + 5
+    while not runner.ready and time.time() < deadline:
+        time.sleep(0.01)
+    assert [rid for rid, _, _ in runner.ready] == ["b"]
+    release.set()
+    while len(runner.ready) < 2 and time.time() < deadline:
+        time.sleep(0.01)
+    assert [rid for rid, _, _ in runner.ready] == ["b", "a"]

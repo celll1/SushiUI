@@ -233,7 +233,11 @@ class InjectionRunner:
         from core.training.concept_injection_rpc import write_status
         record = self.records.setdefault(rid, {"request_id": rid, "run_id": self.run_id})
         record.update(fields)
-        write_status(self.output_dir, rid, record)
+        try:
+            write_status(self.output_dir, rid, record)
+        except OSError as exc:
+            # The record stays in memory and goes out with the next write; status never stops training.
+            print(f"[ConceptInjection] Status of {rid} not written: {exc}")
 
     # ---- intake ---------------------------------------------------------------------
     def poll(self, batches, batch_idx: int, global_step: int) -> None:

@@ -124,6 +124,12 @@ const synthesizedPreviewResult = (
   },
 });
 
+// An item that generates with an active training run's model needs no loaded inference model.
+function claimable(item: QueueItem, modelLoaded: boolean): boolean {
+  return CLAIMED_TYPES.includes(item.type) &&
+    (modelLoaded || NO_MODEL_REQUIRED.includes(item.type) || !usesInferenceModel(item));
+}
+
 export default function GenerationQueueProcessor() {
   const {
     queue,
@@ -1067,10 +1073,7 @@ export default function GenerationQueueProcessor() {
   const process = useCallback(async () => {
     if (busyRef.current) return;
 
-    const claimable = modelLoaded
-      ? CLAIMED_TYPES
-      : CLAIMED_TYPES.filter((type) => NO_MODEL_REQUIRED.includes(type));
-    const nextItem = startNextInQueue(claimable);
+    const nextItem = startNextInQueue((item) => claimable(item, modelLoaded));
     if (!nextItem) return;
 
     busyRef.current = true;
@@ -1109,8 +1112,7 @@ export default function GenerationQueueProcessor() {
     const pausedGroupId = chainPause?.loopGroupId;
     const hasPending = queue.some((item) =>
       item.status === "pending" &&
-      CLAIMED_TYPES.includes(item.type) &&
-      (modelLoaded || NO_MODEL_REQUIRED.includes(item.type)) &&
+      claimable(item, modelLoaded) &&
       !(pausedGroupId !== undefined && item.loopGroupId === pausedGroupId));
 
     if (hasPending && currentItem === null && !busyRef.current) {

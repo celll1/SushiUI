@@ -329,6 +329,41 @@ class TrainingPreviewGenerator:
         return _cb
 
 
+    def _run_arch_sample(self, params: Dict[str, Any], prompt: str, width: int, height: int):
+        """txt2img through the run's own sampler, the one its periodic samples use."""
+        import random
+        t = self.trainer
+        seed_in = int(params.get("seed", -1))
+        actual_seed = random.randint(0, 2**32 - 1) if seed_in < 0 else seed_in
+        shift = float(params.get("timestep_shift") or 0) or None
+        image = t._dispatch_sample(
+            prompt, width=width, height=height,
+            num_inference_steps=int(params.get("steps", 28)),
+            guidance_scale=float(params.get("cfg_scale", 7.0)),
+            seed=actual_seed,
+            negative_prompt=params.get("negative_prompt") or "",
+            current_step=int(getattr(t, "global_step", 0) or 0),
+            sampler=params.get("sampler", "euler"),
+            schedule_type=params.get("schedule_type", "uniform"),
+            cfg_schedule_type=params.get("cfg_schedule_type", "constant"),
+            cfg_schedule_min=float(params.get("cfg_schedule_min", 1.0)),
+            cfg_schedule_max=params.get("cfg_schedule_max"),
+            cfg_schedule_power=float(params.get("cfg_schedule_power", 2.0)),
+            cfg_rescale_snr_alpha=float(params.get("cfg_rescale_snr_alpha", 0.0)),
+            dynamic_threshold_percentile=float(params.get("dynamic_threshold_percentile", 0.0)),
+            dynamic_threshold_mimic_scale=float(params.get("dynamic_threshold_mimic_scale", 1.0)),
+            nag_enable=bool(params.get("nag_enable", False)),
+            nag_scale=float(params.get("nag_scale", 5.0)),
+            nag_tau=float(params.get("nag_tau", 3.5)),
+            nag_alpha=float(params.get("nag_alpha", 0.25)),
+            nag_sigma_end=float(params.get("nag_sigma_end", 0.0)),
+            nag_negative_prompt=params.get("nag_negative_prompt") or "",
+            **({"anima_timestep_shift": shift, "sensenova_timestep_shift": shift} if shift else {}),
+        )
+        if image is None:
+            raise ValueError(f"The {getattr(t.arch, 'name', 'current')} trainer cannot sample yet")
+        return image, actual_seed
+
     def _run_sampling(
         self,
         params: Dict[str, Any],
@@ -360,6 +395,13 @@ class TrainingPreviewGenerator:
         height -= height % 8
         if width <= 0 or height <= 0:
             raise ValueError(f"invalid size after snap-to-8: {width}x{height}")
+
+        arch = getattr(getattr(t, "arch", None), "name", None)
+        if arch not in (None, "sd15", "sdxl"):
+            if init_image is not None or mask_image is not None:
+                raise ValueError(f"In-training img2img and inpaint previews support SD1.5 and SDXL runs; "
+                                 f"this run trains {arch}")
+            return self._run_arch_sample(params, prompt, width, height)
 
         if init_image is not None:
             init_image = init_image.resize((width, height), _Image.LANCZOS)

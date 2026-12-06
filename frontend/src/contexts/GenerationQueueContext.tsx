@@ -273,7 +273,7 @@ interface GenerationQueueContextType {
   getLoopGroupItems: (loopGroupId: string) => QueueItem[];
   cancelLoopGroup: (loopGroupId: string) => void;
   cancelRelatedItems: (itemId: string) => void;
-  startNextInQueue: (allowedTypes?: readonly QueueItem["type"][]) => QueueItem | null;
+  startNextInQueue: (allowed?: readonly QueueItem["type"][] | ((item: QueueItem) => boolean)) => QueueItem | null;
   completeCurrentItem: () => void;
   failCurrentItem: (error?: string) => void;
   clearQueue: () => void;
@@ -550,7 +550,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
     removeFromQueue(itemId);
   }, [removeFromQueue]);
 
-  const startNextInQueue = useCallback((allowedTypes?: readonly QueueItem["type"][]) => {
+  const startNextInQueue = useCallback((allowed?: readonly QueueItem["type"][] | ((item: QueueItem) => boolean)) => {
     // Access latest values from refs (synchronously updated)
     const currentQueue = queueRef.current;
     const currentItemValue = currentItemRef.current;
@@ -571,7 +571,7 @@ export function GenerationQueueProvider({ children }: { children: ReactNode }) {
     const pausedGroupId = chainPauseRef.current?.loopGroupId;
     const isDispatchable = (item: QueueItem) =>
       item.status === "pending" &&
-      (!allowedTypes || allowedTypes.includes(item.type)) &&
+      (!allowed || (typeof allowed === "function" ? allowed(item) : allowed.includes(item.type))) &&
       !(pausedGroupId !== undefined && item.loopGroupId === pausedGroupId);
 
     let nextItem: QueueItem | undefined;

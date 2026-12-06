@@ -2199,18 +2199,22 @@ async def get_active_training(training_db: Session = Depends(get_training_db)):
     rid, proc = max(active, key=lambda x: x[0])
     run_name: Optional[str] = None
     training_method: Optional[str] = None
+    # The trainer's progress row; the process's stdout-parsed step stays 0 for trainers
+    # that do not print "step: N".
+    current_step = getattr(proc, "current_step", 0)
     try:
         _row = training_db.query(TrainingRun).filter(TrainingRun.id == int(rid)).first()
         if _row is not None:
             run_name = getattr(_row, "name", None) or getattr(_row, "run_name", None)
             training_method = getattr(_row, "training_method", None)
+            current_step = max(int(_row.current_step or 0), int(current_step or 0))
     except Exception:
         pass
     return {
         "run_id": int(rid),
         "run_name": run_name,
         "training_method": training_method,
-        "current_step": getattr(proc, "current_step", 0),
+        "current_step": current_step,
         "is_running": True,
     }
 

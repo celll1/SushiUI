@@ -34,8 +34,9 @@ if not exist "backend\.requirements_hash" (
     :: Calculate current requirements.txt hash
     for /f %%A in ('certutil -hashfile backend\requirements.txt SHA256 ^| findstr /v "hash"') do set CURRENT_HASH=%%A
 
-    :: Read stored hash
-    set /p STORED_HASH=<backend\.requirements_hash
+    :: Older stamps include a trailing space after the digest.
+    set "STORED_HASH="
+    for /f "usebackq tokens=1" %%A in ("backend\.requirements_hash") do set "STORED_HASH=%%A"
 
     :: Compare hashes
     if not "!CURRENT_HASH!"=="!STORED_HASH!" (
@@ -56,7 +57,7 @@ if !INSTALL_DEPS!==1 (
     )
 
     :: Store hash of requirements.txt
-    for /f %%A in ('certutil -hashfile requirements.txt SHA256 ^| findstr /v "hash"') do echo %%A > .requirements_hash
+    for /f %%A in ('certutil -hashfile requirements.txt SHA256 ^| findstr /v "hash"') do >".requirements_hash" echo %%A
 
     cd ..
     echo [SUCCESS] Backend dependencies installed

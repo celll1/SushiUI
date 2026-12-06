@@ -3411,7 +3411,7 @@ def main():
             # Entries consumed before the saved epoch began are trained; only the refresh pool and later ones load.
             _supplement_raw = concept_supplement.training_raw_items(
                 training_output_dir, _supplement_cfg, train_config, check_stop=lambda: _check_init_stop(run.output_dir),
-                start=int(concept_supplement.read_stream(training_output_dir).get("epoch_start", 0)),
+                start=int(concept_supplement.read_stream(training_output_dir, run.id).get("epoch_start", 0)),
                 retired=set(concept_supplement.load_retired(training_output_dir)))
 
             class SupplementDataset(TrainRunnerDataset):
@@ -3472,7 +3472,7 @@ def main():
                             session, [c["dataset_id"] for c in dataset_configs], _supplement_cfg["category"])
                         session.close()
                         concept_supplement.build(training_output_dir, _supplement_cfg, counts, keys,
-                                                 owner=f"training:{os.getpid()}")
+                                                 owner=f"training:{os.getpid()}", run_id=run.id)
                     except Exception as exc:  # noqa: BLE001 - the build must never stop training
                         print(f"[ConceptSupplement] Builder stopped: {exc}")
                     finally:

@@ -224,14 +224,34 @@ def timestep_status_path(output_dir: str | Path) -> Path:
     return Path(output_dir) / TIMESTEP_STATUS_FILENAME
 
 
-def write_timestep_status(output_dir: str | Path, status: Dict[str, Any]) -> None:
-    """Atomic-write the display-only timestep distribution state."""
-    out = Path(output_dir)
-    out.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(timestep_status_path(out), dict(status))
+TIMESTEP_STATUS_DOC = "timestep_distribution"
 
 
-def read_timestep_status(output_dir: str | Path) -> Optional[Dict[str, Any]]:
+def write_timestep_status(output_dir: str | Path, status: Dict[str, Any], *, run_id: Optional[int] = None,
+                          urgent: bool = False) -> None:
+    """Publish the display-only timestep distribution state (the run DB; a file for runs without an id).
+
+    Written by the status publisher at most every few seconds: during a morph it changes every step.
+    """
+    if run_id is None:
+        out = Path(output_dir)
+        out.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(timestep_status_path(out), dict(status))
+        return
+    from core.training.status_store import publisher
+    publisher(run_id).publish(TIMESTEP_STATUS_DOC, dict(status), urgent=urgent)
+
+
+def read_timestep_status(output_dir: str | Path, run_id: Optional[int] = None) -> Optional[Dict[str, Any]]:
+    """The run DB document; the file of a trainer that predates it or has no run id."""
+    if run_id is not None:
+        from core.training.status_store import read_doc
+        try:
+            doc = read_doc(run_id, TIMESTEP_STATUS_DOC)
+        except Exception:  # noqa: BLE001 - display only; the file is the fallback
+            doc = None
+        if doc is not None:
+            return doc
     return read_json(timestep_status_path(output_dir))
 
 

@@ -69,7 +69,15 @@ def _write(path, value):
     temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
     try:
         temporary.write_text(json.dumps(value, allow_nan=False, indent=2), encoding='utf-8')
-        temporary.replace(path)
+        # Windows refuses the replace while the status endpoint has the target open.
+        for attempt in range(10):
+            try:
+                temporary.replace(path)
+                break
+            except PermissionError:
+                if attempt == 9:
+                    raise
+                time.sleep(0.1 * (attempt + 1))
     finally:
         temporary.unlink(missing_ok=True)
 

@@ -4,8 +4,8 @@ The journal is the authoritative, append-only record of accepted posts: one JSON
 line per post in <output_dir>/concept_supplement/entries.jsonl, with the per-concept
 summary in journal.json and the source tag listing in popularity.json, so each
 write stays small however large the journal grows. Training streams entries into
-the running epoch (``concept_append``) and records the position it consumed in
-stream.json and the entries it finished in retired.jsonl. Image files live in a
+the running epoch (``concept_append``) and records the position it consumed in the
+run's history DB (``read_stream``) and the entries it finished in retired.jsonl. Image files live in a
 disposable cache: missing ones are re-downloaded and md5-verified unless retired,
 and retired ones are deleted (evicted.jsonl) when the cache reaches its cap.
 Concept injections keep their posts in inject.jsonl, under the same cache and cap.
@@ -226,8 +226,10 @@ def save_popularity(output_dir, popularity: dict) -> None:
     _atomic_json(store_dir(output_dir) / "popularity.json", popularity)
 
 
-def read_stream(output_dir) -> dict:
-    """Trainer-written stream position: ``consumed`` (journal position fed to training) and ``epoch_start``."""
+STREAM_DOC = "concept_stream"
+
+
+def _read_stream_file(output_dir) -> dict:
     path = store_dir(output_dir) / "stream.json"
     try:
         return json.loads(path.read_text(encoding="utf-8"))
@@ -235,9 +237,28 @@ def read_stream(output_dir) -> dict:
         return {}
 
 
-def write_stream(output_dir, **fields) -> None:
-    store_dir(output_dir).mkdir(parents=True, exist_ok=True)
-    _atomic_json(store_dir(output_dir) / "stream.json", {**read_stream(output_dir), **fields})
+def read_stream(output_dir, run_id: int | None) -> dict:
+    """Trainer-written stream position: ``consumed`` (journal position fed to training) and ``epoch_start``.
+
+    Kept in the run's history DB; stream.json is read only until the DB holds the document
+    (runs that streamed before the move) and serves runs without an id.
+    """
+    if run_id is None:
+        return _read_stream_file(output_dir)
+    from core.training.status_store import read_doc
+    doc = read_doc(run_id, STREAM_DOC)
+    return _read_stream_file(output_dir) if doc is None else doc
+
+
+def write_stream(output_dir, run_id: int | None, **fields) -> None:
+    if run_id is None:
+        store_dir(output_dir).mkdir(parents=True, exist_ok=True)
+        _atomic_json(store_dir(output_dir) / "stream.json", {**_read_stream_file(output_dir), **fields})
+        return
+    from core.training.status_store import read_doc, write_doc
+    if read_doc(run_id, STREAM_DOC) is None:
+        fields = {**_read_stream_file(output_dir), **fields}
+    write_doc(run_id, STREAM_DOC, fields)
 
 
 def load_retired(output_dir) -> dict:
@@ -596,7 +617,7 @@ def request_stop(output_dir) -> None:
     (root / "stop").write_text(_now(), encoding="utf-8")
 
 
-def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: str,
+def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: str, run_id: int | None,
           stop: threading.Event | None = None, log: Callable[[str], None] = print) -> dict:
     """Keep every target concept at ``target_count`` with posts training has not retired, until stopped.
 
@@ -679,7 +700,7 @@ def build(output_dir, cfg: dict, counts: Counter, dataset_keys: set, *, owner: s
         row.update(dataset_count=counts[name], collected=collected[name], state=state, updated_at=_now(), **extra)
 
     def pending() -> int:
-        consumed = int(read_stream(output_dir).get("consumed", 0))
+        consumed = int(read_stream(output_dir, run_id).get("consumed", 0))
         return sum(1 for e in journal["entries"][consumed:] if e.get("role") != "refresh")
 
     def make_room() -> bool:
@@ -903,7 +924,8 @@ def journal_tag_data(output_dir, cfg: dict, train_config: dict, *, start: int = 
 STATUS_ORDERS = ("latest", "remaining", "collected")
 
 
-def status(output_dir, train_config: dict | None, *, order: str = "latest", limit: int = 50, q: str = "") -> dict:
+def status(output_dir, train_config: dict | None, *, run_id: int | None, order: str = "latest", limit: int = 50,
+           q: str = "") -> dict:
     """Journal summary with one page of concept rows.
 
     Collected counts come from the entry log, so the concept being collected shows
@@ -919,7 +941,7 @@ def status(output_dir, train_config: dict | None, *, order: str = "latest", limi
     collected = Counter(c for e in journal["entries"] if e.get("role") != "refresh" for c in e["concepts"])
     pooled = Counter(c for e in journal["entries"] if e.get("role") == "refresh" for c in e["concepts"])
     retired, evicted = load_retired(output_dir), load_evicted(output_dir)
-    stream = read_stream(output_dir)
+    stream = read_stream(output_dir, run_id)
     # Trained since the last checkpoint counts here too; the builder waits for the checkpoint record.
     trained = set(retired) | set(stream.get("trained", ()))
     active = Counter(c for seq, e in enumerate(journal["entries"])

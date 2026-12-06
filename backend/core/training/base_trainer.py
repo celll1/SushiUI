@@ -1261,7 +1261,8 @@ def refresh_timestep_status(trainer, global_step: Optional[int] = None,
                      adaptive.get("control_count"), adaptive.get("action"))
         if not force and signature == getattr(trainer, "_timestep_status_signature", None):
             return False
-        control_rpc.write_timestep_status(trainer.output_dir, status)
+        control_rpc.write_timestep_status(trainer.output_dir, status, run_id=getattr(trainer, "run_id", None),
+                                          urgent=force)
         trainer._timestep_status_signature = signature
         return True
     except Exception as e:   # noqa: BLE001
@@ -5833,7 +5834,12 @@ class BaseTrainer(ABC):
         dataset = next((d for d in datasets if str(d.unique_id) == DATASET_ID), None)
         if dataset is None or not hasattr(dataset, "load_new_entries"):
             return None
-        items = dataset.load_new_entries(epoch)
+        try:
+            items = dataset.load_new_entries(epoch)
+        except (OSError, ValueError) as exc:
+            # The builder replaces journal.json while it runs; the next seam reads it again.
+            print(f"{self.log_prefix} [ConceptStream] Journal not readable this round: {exc}")
+            items = []
         if items:
             for item in items:
                 _, info = bucket_manager.assign_image_to_bucket(
@@ -5919,7 +5925,7 @@ class BaseTrainer(ABC):
     def _stream_round(self, plan, config, epoch, batch_size, cursor):
         from core.training import concept_append, concept_supplement
         # For display only: retirement itself waits for a checkpoint, which eviction relies on.
-        concept_supplement.write_stream(self.output_dir, trained=[
+        self._write_stream(trained=[
             seq for seq in concept_append.trained(plan, cursor) if seq not in self._concept_retired])
         lower = concept_append.consumed(plan.append)
         record = concept_append.add_round(
@@ -5938,8 +5944,17 @@ class BaseTrainer(ABC):
         self._concept_stream_start = record["upto"]
         self._concept_stream_items = [pair for pair in self._concept_stream_items
                                       if pair[0][concept_append.SEQ] >= record["upto"]]
-        concept_supplement.write_stream(self.output_dir, consumed=record["upto"], epoch_start=plan.append["start"])
+        self._write_stream(consumed=record["upto"], epoch_start=plan.append["start"])
         return record
+
+    def _write_stream(self, **fields):
+        """Record the stream position; a failed write is reported, never raised into training."""
+        from core.training import concept_supplement
+        try:
+            concept_supplement.write_stream(self.output_dir, getattr(self, "run_id", None), **fields)
+        except Exception as exc:  # noqa: BLE001
+            emit_training_warning(f"Concept stream position not recorded: {exc}",
+                                  code="concept_stream_write_failed", prefix=self.log_prefix)
 
     def _record_stream_retirements(self, step, position):
         """Entries whose every exposure lies before the saved position are retired at this checkpoint."""
@@ -5951,8 +5966,7 @@ class BaseTrainer(ABC):
         if done:
             concept_supplement.append_retired(self.output_dir, done, step)
             self._concept_retired.update(done)
-        concept_supplement.write_stream(self.output_dir, consumed=concept_append.consumed(plan.append),
-                                        epoch_start=plan.append["start"], step=step)
+        self._write_stream(consumed=concept_append.consumed(plan.append), epoch_start=plan.append["start"], step=step)
 
     def _reanchor_lr_schedule_total(self, total_steps: int,
                                    global_step: Optional[int] = None) -> None:

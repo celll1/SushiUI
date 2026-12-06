@@ -1077,6 +1077,16 @@ class TrainingConceptInjection(TrainingBase):
     updated_at = Column(Float, nullable=False, index=True)
 
 
+class TrainingStatusDoc(TrainingBase):
+    """One JSON document of trainer state the API reads (core.training.status_store)."""
+    __tablename__ = "training_status_docs"
+
+    run_id = Column(Integer, ForeignKey("training_runs.id", ondelete="CASCADE"), primary_key=True)
+    key = Column(String(64), primary_key=True)
+    doc = Column(JSON, nullable=False)
+    updated_at = Column(Float, nullable=False)
+
+
 class TrainingMetrics(TrainingBase):
     """Training metrics (loss, learning_rate, grad_norm) logged during training.
 

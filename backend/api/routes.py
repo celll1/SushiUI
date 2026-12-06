@@ -17765,7 +17765,7 @@ def get_concept_supplement(
     """Journal summary, one page of per-concept progress and the builder state of a run's concept supplement."""
     from core.training import concept_supplement
     run, train = _supplement_run(run_id, db)
-    return concept_supplement.status(run.output_dir, train, order=order, limit=limit, q=q)
+    return concept_supplement.status(run.output_dir, train, run_id=int(run_id), order=order, limit=limit, q=q)
 
 
 @router.post("/training/runs/{run_id}/concept-supplement/build")
@@ -17793,7 +17793,8 @@ async def start_concept_supplement_build(run_id: int, db: Session = Depends(get_
         try:
             counts, keys = concept_supplement.dataset_concept_counts(session, dataset_ids, cfg["category"])
             session.close()
-            concept_supplement.build(output_dir, cfg, counts, keys, owner=f"api:{run_id}:{os.getpid()}")
+            concept_supplement.build(output_dir, cfg, counts, keys, owner=f"api:{run_id}:{os.getpid()}",
+                                     run_id=int(run_id))
         except Exception as exc:  # noqa: BLE001 - reported through the status endpoint log line
             print(f"[ConceptSupplement] Backend builder for run {run_id} stopped: {exc}")
         finally:
@@ -21031,7 +21032,7 @@ async def get_timestep_distribution_status(
     return {
         "run_id": int(run_id),
         "is_running": bool(proc is not None and proc.is_running),
-        "status": read_timestep_status(output_dir) if output_dir else None,
+        "status": read_timestep_status(output_dir, int(run_id)) if output_dir else None,
     }
 
 

@@ -21,7 +21,6 @@ statuses ``dropped`` and deletes unclaimed requests.
 from __future__ import annotations
 
 import time
-from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -83,20 +82,9 @@ def claim_all(output_dir: str | Path, run_id: Optional[int] = None) -> List[Dict
     return claimed
 
 
-@contextmanager
 def _history_session(run_id: int):
-    """The run's history DB session (the per-run training_run.db, or the central DB for older runs)."""
-    from database import TrainingSessionLocal
-    from database.training_detail_store import open_training_history_session
-    catalog = TrainingSessionLocal()
-    history, owned = None, False
-    try:
-        history, owned, _ = open_training_history_session(catalog, int(run_id))
-        yield history
-    finally:
-        if owned and history is not None:
-            history.close()
-        catalog.close()
+    from core.training.status_store import history_session
+    return history_session(run_id)
 
 
 def write_statuses(run_id: int, records: Dict[str, Dict[str, Any]]) -> None:

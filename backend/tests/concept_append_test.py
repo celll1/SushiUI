@@ -158,6 +158,7 @@ def test_live_round_replays_at_restart(tmp_path):
                             _sensenova_bucket_metadata=BaseTrainer._sensenova_bucket_metadata)
     owner._stream_round = BaseTrainer._stream_round.__get__(owner)
     owner._ensure_stream_files = BaseTrainer._ensure_stream_files.__get__(owner)
+    owner._write_stream = BaseTrainer._write_stream.__get__(owner)
     plan = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
     concept_append.start(plan, 0, 0)
     before = paths(plan)
@@ -166,7 +167,7 @@ def test_live_round_replays_at_restart(tmp_path):
     assert paths(plan)[:6] == before[:6]
     assert owner._concept_stream_start == record["upto"]
     from core.training import concept_supplement
-    assert concept_supplement.read_stream(tmp_path)["trained"] == []  # nothing before the cursor yet
+    assert concept_supplement.read_stream(tmp_path, None)["trained"] == []  # nothing before the cursor yet
     # A restart rebuilds the plan from the dataset and replays the recorded round.
     again = build_concept_batch_plan(local_items(), 4, cfg, 0, 11)
     concept_append.start(again, 0, 0)

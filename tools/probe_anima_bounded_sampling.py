@@ -12,6 +12,13 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def read_package_stamp():
+    try:
+        return (ROOT/'frontend/.package_hash').read_bytes()
+    except FileNotFoundError:
+        return None
+
+
 def api(path):
     with urllib.request.urlopen('http://127.0.0.1:8000/api/v1/'+path, timeout=20) as stream:
         return json.load(stream)
@@ -54,7 +61,7 @@ def main():
         raise RuntimeError('Plan model hash does not match the live Anima checkpoint')
     identity = model['generation_identity']
     last_model = (ROOT/'backend/last_model.json').read_bytes()
-    package_hash = hashlib.sha256((ROOT/'frontend/.package_hash').read_bytes()).hexdigest()
+    package_stamp = read_package_stamp()
     args.evidence.mkdir(parents=True, exist_ok=True)
     args.output.mkdir(parents=True, exist_ok=True)
     source_ids = sorted({c['image_id'] for c in plan['cases']})
@@ -257,7 +264,7 @@ def main():
     finally:
         final = dict(model=api('models/current'),training=api('training/active'),generation=api('generation/status'),
             last_model_unchanged=(ROOT/'backend/last_model.json').read_bytes()==last_model,
-            package_hash_unchanged=hashlib.sha256((ROOT/'frontend/.package_hash').read_bytes()).hexdigest()==package_hash)
+            package_hash_unchanged=read_package_stamp()==package_stamp)
         write(args.evidence/'final-state.json',final)
     idle(identity)
     if not final['last_model_unchanged'] or not final['package_hash_unchanged']:

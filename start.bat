@@ -79,8 +79,9 @@ if not exist "frontend\node_modules" (
         :: Calculate current package.json hash
         for /f %%A in ('certutil -hashfile frontend\package.json SHA256 ^| findstr /v "hash"') do set CURRENT_PKG_HASH=%%A
 
-        :: Read stored hash
-        set /p STORED_PKG_HASH=<frontend\.package_hash
+        :: Older stamps include a trailing space after the digest.
+        set "STORED_PKG_HASH="
+        for /f "usebackq tokens=1" %%A in ("frontend\.package_hash") do set "STORED_PKG_HASH=%%A"
 
         :: Compare hashes
         if not "!CURRENT_PKG_HASH!"=="!STORED_PKG_HASH!" (
@@ -102,7 +103,7 @@ if !INSTALL_FRONTEND!==1 (
     )
 
     :: Store hash of package.json
-    for /f %%A in ('certutil -hashfile package.json SHA256 ^| findstr /v "hash"') do echo %%A > .package_hash
+    for /f %%A in ('certutil -hashfile package.json SHA256 ^| findstr /v "hash"') do >".package_hash" echo %%A
 
     cd ..
     echo [SUCCESS] Frontend dependencies installed

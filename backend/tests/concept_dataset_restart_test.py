@@ -42,7 +42,7 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                             crop_planner=None, optimizer=object(), _concept_multiplier_active=False, is_moss_image=False,
                             _moss_crop_curriculum=None, _moss_concept_resolution=None)
     owner._check_dataset_fingerprint_changed = BaseTrainer._check_dataset_fingerprint_changed.__get__(owner)
-    return dict(self=owner, _iris_priority_counts=None, _moss_online_concept=False, resume_training_state=state, concept_config=ConceptFixture(
+    scope = dict(self=owner, _iris_priority_counts=None, _moss_online_concept=False, resume_training_state=state, concept_config=ConceptFixture(
                     fingerprint=lambda: "same", multiplied=False, plan_version=1) if concept else None,
                 priority_training=False, resume_dataset_change_policy=policy,
                 resume_from_checkpoint="latest", global_step=116, multi_noise_timesteps=1,
@@ -51,6 +51,10 @@ def context(tmp_path, *, changed=True, policy="existing", concept=True):
                 total_steps=None, num_epochs=5, steps_per_epoch=17683,
                 resolve_concept_resume_seed=resolve_concept_resume_seed, gradient_accumulation_steps=1,
                 progress_callback=None, _concept_preview_provisional=False)
+    # Estimates defer to the counting stub each test installs.
+    scope["_estimated_concept_counts"] = (lambda seed, start, report_progress=None, known=None:
+                                          scope["_preview_concept_counts"](seed, report_progress))
+    return scope
 
 
 @pytest.mark.parametrize("concept", [False, True])

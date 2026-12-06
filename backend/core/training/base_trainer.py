@@ -5873,6 +5873,9 @@ class BaseTrainer(ABC):
             if (item["bucket_width"], item["bucket_height"]) not in self._unfittable_buckets:
                 kept.append((item, dataset))
         classify_late_items(kept, config, plan_concepts(plan), self._concept_order_seed)
+        # Implied-tag dropout of posts uses the table for the journal entries seen so far, as streamed entries do.
+        from core.training.implied_tag_dropout import attach_position
+        attach_position([item for item, _ in kept], getattr(self, "_concept_supplement_entries", None) or 0)
         return kept
 
     def _prepare_injected_items(self, pairs, bucket_manager, config, plan):

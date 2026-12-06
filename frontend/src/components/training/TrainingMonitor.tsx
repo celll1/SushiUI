@@ -10,6 +10,7 @@ import TrainingMetricsChart from "./TrainingMetricsChart";
 import ResizableChartRow, { ChartPaneCount, useChartLayout } from "./ResizableChartRow";
 import DanbooruImageMetricsPanel from "./DanbooruImageMetricsPanel";
 import { ConceptSupplementStatusPanel } from "./ConceptSupplementControls";
+import { ConceptInjectionPanel } from "./ConceptInjectionPanel";
 import ConceptExposurePanel from "./ConceptExposurePanel";
 import CheckpointList from "./CheckpointList";
 import HubUploadStatus, { hubUploadInProgress } from "./HubUploadStatus";
@@ -1213,6 +1214,12 @@ function TrainingMonitorContent({ run, onClose, onStatusChange, onDelete, onEdit
                   />
                 )}
               />
+              <details className="mt-3 rounded border border-gray-700 p-2">
+                <summary className="cursor-pointer text-xs text-gray-300">Concept injection</summary>
+                <div className="mt-2">
+                  <ConceptInjectionPanel runId={currentRun.id} active={currentRun.status === "running"} />
+                </div>
+              </details>
               <details className="mt-3 rounded border border-gray-700 p-2">
                 <summary className="cursor-pointer text-xs text-gray-300">Dataset &amp; concept diagnostics</summary>
                 <div className="mt-2 grid grid-cols-1 gap-3 min-[1800px]:grid-cols-2 [&>*]:min-w-0">

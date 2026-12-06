@@ -38646,6 +38646,7 @@ components:
         shortfall: {type: integer, description: "count minus the images found."}
         vacancy_samples: {type: integer, description: "Samples placed into vacancies of planned batches."}
         new_batches: {type: integer, description: "Batches added to the epoch for this request."}
+        injected_samples: {type: integer, description: "Samples placed into the epoch."}
         trained_samples: {type: integer, description: "Injected samples trained so far."}
         updated_at: {type: number}
     ConceptSupplementStatus:

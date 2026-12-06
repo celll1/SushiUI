@@ -8152,6 +8152,61 @@ export const stopConceptSupplementBuild = async (runId: number): Promise<{ stop_
   return response.data;
 };
 
+export interface ConceptInjectionMatch {
+  tags?: string[];
+  exclude_tags?: string[];
+  caption_contains?: string | null;
+}
+
+export type ConceptInjectionDanbooruMode = "off" | "fill" | "mix";
+export type ConceptInjectionSelection = "least_exposed" | "random";
+
+export interface ConceptInjectionRequest {
+  match: ConceptInjectionMatch;
+  count?: number;
+  danbooru?: ConceptInjectionDanbooruMode;
+  danbooru_share?: number;
+  selection?: ConceptInjectionSelection;
+}
+
+export type ConceptInjectionState =
+  "queued" | "accepted" | "collecting" | "ready" | "injected" | "done" | "rejected" | "dropped";
+
+export interface ConceptInjectionStatus {
+  request_id: string;
+  state: ConceptInjectionState;
+  reason?: string | null;
+  request?: ConceptInjectionRequest;
+  dataset_images?: number;
+  danbooru_images?: number;
+  shortfall?: number;
+  vacancy_samples?: number;
+  new_batches?: number;
+  injected_samples?: number;
+  trained_samples?: number;
+  updated_at?: number;
+  queued_at?: number;
+}
+
+export const queueConceptInjection = async (
+  runId: number, request: ConceptInjectionRequest,
+): Promise<ConceptInjectionStatus> => {
+  const response = await api.post(`/training/runs/${runId}/inject`, request);
+  return response.data;
+};
+
+export const getConceptInjections = async (runId: number): Promise<{ requests: ConceptInjectionStatus[] }> => {
+  const response = await api.get(`/training/runs/${runId}/inject`);
+  return response.data;
+};
+
+export const previewConceptInjection = async (
+  runId: number, match: ConceptInjectionMatch,
+): Promise<{ per_dataset: Record<string, number>; total: number }> => {
+  const response = await api.post(`/training/runs/${runId}/inject/preview`, { match });
+  return response.data;
+};
+
 export interface ExposureResolutionPreviewRow {
   reference: number;
   bucket: [number, number];

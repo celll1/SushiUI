@@ -137,12 +137,14 @@ class InjectionRunner:
     """Trainer-side injections of one training session.
 
     Requests are matched and selected on a worker thread; at an encoder seam the ready ones
-    are inserted into the epoch execution list right after the current batch. Inserted
-    batches never enter the concept plan, so plan positions (resume cursor, stream rounds,
-    retirement) count execution indices minus the inserted batches before them.
+    fill vacancies of the coming batches, the rest are inserted into the epoch execution list
+    right after the current batch. Inserted batches never enter the concept plan, so plan
+    positions (resume cursor, stream rounds, retirement) count execution indices minus the
+    inserted batches before them.
     """
 
-    def __init__(self, trainer, datasets, batch_size: int, seed: int, *, refusal: Optional[str] = None):
+    def __init__(self, trainer, datasets, batch_size: int, seed: int, *, lookahead: int = 256,
+                 refusal: Optional[str] = None):
         import threading
         from collections import deque
         from core.training.concept_supplement import DATASET_ID
@@ -150,6 +152,7 @@ class InjectionRunner:
         self.output_dir = trainer.output_dir
         self.run_id = getattr(trainer, "run_id", None)
         self.batch_size = int(batch_size)
+        self.lookahead = max(1, int(lookahead))
         self.seed = int(seed)
         self.refusal = refusal
         self.datasets = [ds for ds in datasets if str(ds.unique_id) != DATASET_ID]
@@ -158,7 +161,8 @@ class InjectionRunner:
         self.ready = deque()
         self.records: dict[str, dict] = {}
         self.inserted: list[int] = []
-        self.batch_samples: dict[int, dict[str, int]] = {}
+        # id(execution-list batch) -> {"batch", "kind": "fill" | "new", "members": [(member, request_id)]}
+        self.pending: dict[int, dict] = {}
         self.counter = 0
         self.steps_done = 0
         self.entry_step: Optional[int] = None
@@ -188,15 +192,16 @@ class InjectionRunner:
     def start_epoch(self, global_step: int) -> None:
         """The previous epoch ran every batch it held, including its last inserted ones."""
         self._leave_batch(global_step)
-        for batch_id in list(self.batch_samples):
+        for batch_id in list(self.pending):
             self._account(batch_id)
         self.inserted = []
 
     def _account(self, batch_id: int) -> None:
-        owners = self.batch_samples.pop(batch_id, None)
-        if not owners:
+        entry = self.pending.pop(batch_id, None)
+        if entry is None:
             return
-        for rid, samples in owners.items():
+        from collections import Counter
+        for rid, samples in Counter(r for _, r in entry["members"]).items():
             record = self.records[rid]
             trained = record.get("trained_samples", 0) + samples
             done = trained >= record.get("injected_samples", 0)
@@ -295,29 +300,88 @@ class InjectionRunner:
         from core.training.concept_support import concept_batch_key
         groups: dict = {}
         for member in members:
-            groups.setdefault(concept_batch_key(member[0]), []).append(member)
+            groups.setdefault(concept_batch_key(member[0][0]), []).append(member)
         batches = []
         for group in groups.values():
             batches.extend(group[i:i + self.batch_size] for i in range(0, len(group), self.batch_size))
         return batches
 
+    def _tally(self, tally: dict, rid: str, *, vacancy: int = 0, new: int = 0) -> None:
+        counts = tally.setdefault(rid, [0, 0])
+        counts[0] += vacancy
+        counts[1] += new
+
+    def _write_tally(self, tally: dict) -> None:
+        for rid, (vacancy, new) in tally.items():
+            record = self.records[rid]
+            self._status(rid, vacancy_samples=record.get("vacancy_samples", 0) + vacancy,
+                         new_batches=record.get("new_batches", 0) + new)
+
+    def _place(self, batches, batch_idx: int, tagged: list, tally: dict) -> int:
+        """Put ``(member, request_id)`` pairs, in arrival order, into vacancies of the batches of the
+        next window, the rest into new same-bucket batches right after the current one.
+
+        A planned batch is never mutated: its execution-list element becomes a copy holding the
+        injected members too. Returns the number of new batches.
+        """
+        from core.training.concept_support import concept_batch_key
+        from core.training.sample_occurrence import source_identity
+
+        def source(member):
+            return str(member[1].unique_id), str(source_identity(member[0]))
+
+        slots: dict = {}
+        for idx in range(batch_idx + 1, min(len(batches), batch_idx + 1 + self.lookahead)):
+            batch = batches[idx]
+            if batch and len(batch) < self.batch_size:
+                slots.setdefault(concept_batch_key(batch[0][0]), []).append(idx)
+        rest = []
+        for member, rid in tagged:
+            placed = False
+            for idx in slots.get(concept_batch_key(member[0]), ()):
+                batch = batches[idx]
+                if len(batch) >= self.batch_size or source(member) in {source(m) for m in batch}:
+                    continue
+                entry = self.pending.get(id(batch))
+                if entry is None:
+                    batch = list(batch)
+                    batches[idx] = batch
+                    entry = self.pending[id(batch)] = {"batch": batch, "kind": "fill", "members": []}
+                batch.append(member)
+                if entry["kind"] == "fill":
+                    self._tally(tally, rid, vacancy=1)
+                elif rid not in {r for _, r in entry["members"]}:
+                    self._tally(tally, rid, new=1)
+                entry["members"].append((member, rid))
+                placed = True
+                break
+            if not placed:
+                rest.append((member, rid))
+        new_batches = []
+        for group in self.form_batches(rest):
+            batch = [member for member, _ in group]
+            self.pending[id(batch)] = {"batch": batch, "kind": "new", "members": list(group)}
+            for rid in dict.fromkeys(r for _, r in group):
+                self._tally(tally, rid, new=1)
+            new_batches.append(batch)
+        self._splice(batches, batch_idx, new_batches)
+        return len(new_batches)
+
     def insert(self, batches, batch_idx: int, epoch: int) -> int:
-        """Insert every ready request after the current batch; returns the number of new batches."""
+        """Place every ready request after the current batch; returns the number of new batches."""
         ready = self.take_ready()
         if not ready:
             return 0
-        new_batches, owners = [], []
+        tagged = []
         for rid, pairs in ready:
             members = self._occurrences(rid, pairs, epoch)
-            formed = self.form_batches(members)
-            owners.extend({rid: len(batch)} for batch in formed)
-            new_batches.extend(formed)
+            tagged.extend((member, rid) for member in members)
             self._status(rid, state="injected" if members else "done", injected_samples=len(members),
-                         vacancy_samples=0, new_batches=len(formed))
-        self._splice(batches, batch_idx, new_batches)
-        for batch, owner in zip(new_batches, owners):
-            self.batch_samples[id(batch)] = owner
-        return len(new_batches)
+                         vacancy_samples=0, new_batches=0)
+        tally: dict = {}
+        added = self._place(batches, batch_idx, tagged, tally)
+        self._write_tally(tally)
+        return added
 
     def _splice(self, batches, batch_idx: int, new_batches: list) -> None:
         if not new_batches:
@@ -327,9 +391,23 @@ class InjectionRunner:
         self.inserted = sorted([i + k if i > batch_idx else i for i in self.inserted]
                                + list(range(batch_idx + 1, batch_idx + 1 + k)))
 
-    def rebuild_tail(self, batches, batch_idx: int, plan_tail: list) -> None:
-        """A stream round rebuilt the tail from the plan; inserted batches not trained yet go first."""
-        pending = [batches[i] for i in self.inserted if i > batch_idx]
+    def rebuild_tail(self, batches, batch_idx: int, plan_tail: list) -> int:
+        """A stream round rebuilt the tail from the plan; injected members not trained yet are
+        placed again. Returns the change in the number of new batches."""
+        tagged, before, tally = [], 0, {}
+        for batch in batches[batch_idx + 1:]:
+            entry = self.pending.pop(id(batch), None)
+            if entry is None:
+                continue
+            for rid in dict.fromkeys(r for _, r in entry["members"]):
+                if entry["kind"] == "fill":
+                    self._tally(tally, rid, vacancy=-sum(1 for _, r in entry["members"] if r == rid))
+                else:
+                    self._tally(tally, rid, new=-1)
+            before += entry["kind"] == "new"
+            tagged.extend(entry["members"])
         self.inserted = [i for i in self.inserted if i <= batch_idx]
         batches[batch_idx + 1:] = plan_tail
-        self._splice(batches, batch_idx, pending)
+        added = self._place(batches, batch_idx, tagged, tally)
+        self._write_tally(tally)
+        return added - before

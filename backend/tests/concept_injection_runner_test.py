@@ -1,4 +1,4 @@
-"""Concept injection I2: selection, insertion into the execution list and accounting."""
+"""Concept injection: selection, placement into the execution list and accounting."""
 
 import json
 import os
@@ -12,20 +12,27 @@ from core.training import concept_injection_rpc as rpc
 from core.training.concept_injection import InjectionRunner
 from core.training.concept_priority import history_item_key
 
+PLAN_DS = SimpleNamespace(unique_id="plan")
 
-def _item(name, tags, size=(512, 512)):
+
+def _item(name, tags=(), size=(512, 512)):
     return {"image_path": name, "bucket_width": size[0], "bucket_height": size[1], "is_tags_format": True,
             "tag_data": json.dumps([{"tag": t, "category": "General"} for t in tags])}
 
 
-def _runner(tmp_path, items, *, tracker=None, batch_size=2):
-    dataset = SimpleNamespace(unique_id="ds", items=items)
-    trainer = SimpleNamespace(output_dir=tmp_path, run_id=1, _concept_exposure=tracker)
-    return InjectionRunner(trainer, [dataset], batch_size, seed=3), dataset
+def _runner(tmp_path, items=(), *, batch_size=2, lookahead=256):
+    dataset = SimpleNamespace(unique_id="ds", items=list(items))
+    trainer = SimpleNamespace(output_dir=tmp_path, run_id=1, _concept_exposure=None)
+    return InjectionRunner(trainer, [dataset], batch_size, seed=3, lookahead=lookahead), dataset
 
 
-def _plan(n):
-    return [[("plan", i)] for i in range(n)]
+def _plan(sizes, bucket=(1024, 1024)):
+    return [[(_item(f"p{i}-{j}", size=bucket), PLAN_DS) for j in range(n)] for i, n in enumerate(sizes)]
+
+
+def _ready(runner, rid, pairs):
+    runner._status(rid, state="ready")
+    runner.ready.append((rid, pairs))
 
 
 def test_selection_prefers_least_exposed_and_reports_shortfall(tmp_path):
@@ -42,26 +49,67 @@ def test_selection_prefers_least_exposed_and_reports_shortfall(tmp_path):
     assert len(chosen) == 4 and shortfall == 2
 
 
-def test_insert_forms_bucket_batches_and_plan_positions_skip_them(tmp_path):
-    runner, dataset = _runner(tmp_path, [])
-    pairs = [(_item(f"a{i}", []), dataset) for i in range(3)] + [(_item("b", [], (768, 512)), dataset)]
-    runner.ready.append(("r", pairs))
-    batches = _plan(5)
+def test_new_batches_are_same_bucket_and_plan_positions_skip_them(tmp_path):
+    runner, dataset = _runner(tmp_path)
+    pairs = [(_item(f"a{i}"), dataset) for i in range(3)] + [(_item("b", size=(768, 512)), dataset)]
+    _ready(runner, "r", pairs)
+    batches = _plan([2] * 5)
+    third = batches[2]
     assert runner.insert(batches, 1, epoch=0) == 3
-    assert runner.inserted == [2, 3, 4] and batches[5] == [("plan", 2)]
+    assert runner.inserted == [2, 3, 4] and batches[5] is third
     assert sorted(len(b) for b in batches[2:5]) == [1, 1, 2]
     assert all(len({(m[0]["bucket_width"], m[0]["bucket_height"]) for m in b}) == 1 for b in batches[2:5])
     assert runner.inserted_through(1) == 0 and runner.inserted_through(5) == 3
     assert runner.is_inserted(3) and not runner.is_inserted(5)
+    assert runner.records["r"]["new_batches"] == 3 and runner.records["r"]["vacancy_samples"] == 0
 
-    runner.rebuild_tail(batches, 2, [[("plan", 2)], [("new", 0)]])
-    assert runner.inserted == [2, 3, 4] and batches[5:] == [[("plan", 2)], [("new", 0)]]
+
+def test_vacancies_of_the_window_are_filled_without_touching_the_plan(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=4, lookahead=3)
+    plan = _plan([4, 2, 3, 1, 1])
+    batches = list(plan)
+    _ready(runner, "r", [(_item(f"a{i}", size=(1024, 1024)), dataset) for i in range(4)])
+    assert runner.insert(batches, 0, epoch=0) == 0
+    assert [len(b) for b in batches] == [4, 4, 4, 2, 1]
+    assert [len(b) for b in plan] == [4, 2, 3, 1, 1]
+    assert batches[1] is not plan[1] and batches[4] is plan[4]
+    assert runner.records["r"]["vacancy_samples"] == 4 and runner.inserted == []
+
+    # The only vacancy left in the window already holds a3, so a3 gets a new batch and a5 fills it.
+    _ready(runner, "s", [(_item("a3", size=(1024, 1024)), dataset), (_item("a5", size=(1024, 1024)), dataset)])
+    assert runner.insert(batches, 0, epoch=0) == 1
+    assert [len(b) for b in batches] == [4, 1, 4, 4, 3, 1]
+    assert runner.records["s"]["vacancy_samples"] == 1 and runner.records["s"]["new_batches"] == 1
+
+
+def test_requests_share_new_batches_by_bucket(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=4)
+    _ready(runner, "r", [(_item("a"), dataset)])
+    _ready(runner, "s", [(_item("b"), dataset), (_item("c", size=(768, 512)), dataset)])
+    batches = _plan([4, 4])
+    assert runner.insert(batches, 0, epoch=0) == 2
+    assert sorted(len(b) for b in batches[1:3]) == [1, 2]
+    assert runner.records["r"]["new_batches"] == 1 and runner.records["s"]["new_batches"] == 2
+
+
+def test_rebuilt_tail_places_pending_injections_again(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=2)
+    batches = _plan([2, 1, 2])
+    _ready(runner, "r", [(_item(f"a{i}", size=(1024, 1024)), dataset) for i in range(3)])
+    assert runner.insert(batches, 0, epoch=0) == 1
+    assert runner.records["r"]["vacancy_samples"] == 1
+
+    tail = _plan([2, 2, 1])[1:]
+    assert runner.rebuild_tail(batches, 0, tail) == 0
+    assert [len(b) for b in batches] == [2, 2, 2, 2]
+    assert runner.records["r"]["vacancy_samples"] == 1 and runner.records["r"]["new_batches"] == 1
+    assert sum(len(e["members"]) for e in runner.pending.values()) == 3
 
 
 def test_request_flows_to_done_and_counts_injected_steps(tmp_path):
     runner, _ = _runner(tmp_path, [_item(f"m{i}", ["moon"]) for i in range(3)])
     queued = rpc.queue_request(tmp_path, {"match": {"tags": ["moon"]}, "count": 3, "danbooru": "off"}, run_id=1)
-    batches, step = _plan(4), 0
+    batches, step = _plan([2] * 4), 0
     runner.start_epoch(step)
     runner.poll(batches, 0, step)
     deadline = time.time() + 5
@@ -80,9 +128,9 @@ def test_request_flows_to_done_and_counts_injected_steps(tmp_path):
 
 
 def test_running_injected_batch_counts_its_steps_so_far(tmp_path):
-    runner, dataset = _runner(tmp_path, [])
-    runner.ready.append(("r", [(_item("a", []), dataset)]))
-    batches = _plan(3)
+    runner, dataset = _runner(tmp_path)
+    _ready(runner, "r", [(_item("a"), dataset)])
+    batches = _plan([2] * 3)
     runner.start_epoch(0)
     runner.poll(batches, 0, 0)
     runner.insert(batches, 0, epoch=0)

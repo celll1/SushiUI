@@ -20321,9 +20321,14 @@ class BaseTrainer(ABC):
                             or latent_encoding_mode not in ENCODING_MODES or te_prefetcher is not None
                             or chimera_prefix_prefetcher is not None
                             or getattr(self, "is_ming_image_01", False)) else None)
+                    # Vacancies are filled within the batches the next encoder refill covers.
+                    _injection_lookahead = min(
+                        [text_encoding_swap_interval] * (text_encoding_mode == "swap_onthefly")
+                        + [latent_encoding_swap_interval] * (latent_encoding_mode == "swap_onthefly")
+                        or [text_encoding_swap_interval])
                     self._injection_runner = InjectionRunner(
                         self, datasets, batch_size, getattr(self, "_concept_order_seed", 0) or 0,
-                        refusal=_injection_refusal)
+                        lookahead=_injection_lookahead, refusal=_injection_refusal)
                 self._injection_runner.start_epoch(global_step)
                 for batch_idx, batch in enumerate(tqdm(
                         occurrence_batches(batches, self.device, rng_owner=self if self.is_iris_3b else None), total=len(batches),
@@ -20499,12 +20504,13 @@ class BaseTrainer(ABC):
                     # Entries collected since the last round join the plan where neither
                     # encoder buffer has read yet: just before both refill this window.
                     self._injection_runner.poll(batches, batch_idx, global_step)
+                    _injected_batches = 0
                     if (_live_append and batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step):
                         _live_cursor = self._epoch_batch_position(batch_idx)
                         _live_round = self._append_live_supplement(
                             concept_plan, datasets, bucket_manager, concept_config, epoch, batch_size, _live_cursor)
                         if _live_round is not None:
-                            self._injection_runner.rebuild_tail(
+                            _injected_batches += self._injection_runner.rebuild_tail(
                                 batches, batch_idx, concept_plan.batches[_live_cursor:])
                             self._concept_batch_plan_state = concept_plan.state(
                                 concept_config, self._concept_order_seed, self._crop_plan_fingerprint)
@@ -20520,15 +20526,15 @@ class BaseTrainer(ABC):
 
                     # Concept injections join at the same seam, after the stream round, outside the plan.
                     if batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step:
-                        _injected_batches = self._injection_runner.insert(batches, batch_idx, epoch)
-                        if _injected_batches:
-                            epoch_steps += _injected_batches * multi_noise_timesteps
-                            actual_total_steps += _injected_batches * multi_noise_timesteps
-                            self._reanchor_lr_schedule_total(actual_total_steps, global_step)
-                            if update_total_steps_callback:
-                                update_total_steps_callback(actual_total_steps)
-                            print(f"{self.log_prefix} [ConceptInjection] epoch={epoch + 1} +{_injected_batches} "
-                                  f"batch(es); total_steps={actual_total_steps}")
+                        _injected_batches += self._injection_runner.insert(batches, batch_idx, epoch)
+                    if _injected_batches:
+                        epoch_steps += _injected_batches * multi_noise_timesteps
+                        actual_total_steps += _injected_batches * multi_noise_timesteps
+                        self._reanchor_lr_schedule_total(actual_total_steps, global_step)
+                        if update_total_steps_callback:
+                            update_total_steps_callback(actual_total_steps)
+                        print(f"{self.log_prefix} [ConceptInjection] epoch={epoch + 1} {_injected_batches:+d} "
+                              f"batch(es); total_steps={actual_total_steps}")
 
                     # Coordinate coincident text/latent refills so the main model
                     # stays on CPU between them instead of making two round trips.

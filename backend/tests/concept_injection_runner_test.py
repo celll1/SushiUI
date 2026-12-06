@@ -173,3 +173,21 @@ def test_unset_repeats_follow_the_concept_multiplier_for_concept_members(tmp_pat
     runner.insert(batches, 0, epoch=0, concept=concept)
     paths = [m[0]["image_path"] for b in batches for m in b if m[1] is dataset]
     assert sorted(paths) == ["m", "m", "o"]
+
+
+def test_dataset_items_are_fitted_to_buckets_before_placement(tmp_path):
+    runner, dataset = _runner(tmp_path, batch_size=4)
+    big, small = _item("big", size=(4441, 6213)), _item("small")
+    _queue(runner, "r", [(big, dataset), (small, dataset)])
+    batches = _plan([4, 4])
+
+    def fit(pairs):
+        fitted = [({**item, "bucket_width": 1664, "bucket_height": 2304}, ds) for item, ds in pairs
+                  if item["image_path"] == "big"]
+        return fitted
+
+    runner.insert(batches, 0, epoch=0, prepare_items=fit)
+    placed = [m[0] for b in batches for m in b if m[1] is dataset]
+    assert [(m["image_path"], m["bucket_width"]) for m in placed] == [("big", 1664)]
+    assert big["bucket_width"] == 4441
+    assert runner.records["r"]["dataset_images"] == 1 and runner.records["r"]["shortfall"] == 1

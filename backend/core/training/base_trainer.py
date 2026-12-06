@@ -5875,6 +5875,31 @@ class BaseTrainer(ABC):
         classify_late_items(kept, config, plan_concepts(plan), self._concept_order_seed)
         return kept
 
+    def _prepare_injected_items(self, pairs, bucket_manager, config, plan):
+        """Copies of dataset items at the bucket their source size selects; unfittable ones dropped.
+
+        Dataset items reloaded for an epoch carry their source size, not a bucket, and an injected
+        exposure must be encoded and batched at its bucket like a planned one.
+        """
+        from core.training.concept_append import plan_concepts
+        from core.training.concept_batch_order import classify_late_items
+        kept = []
+        for item, dataset in pairs:
+            copy = dict(item)
+            try:
+                source_w, source_h = self._get_original_size_for_item(item)
+            except Exception:  # noqa: BLE001 - the stored size is the fallback
+                source_w, source_h = int(item.get("width") or 1024), int(item.get("height") or 1024)
+            bucket = bucket_manager.select_bucket(int(source_w), int(source_h))
+            copy["bucket_width"], copy["bucket_height"] = bucket.width, bucket.height
+            copy["width"], copy["height"] = bucket.width, bucket.height
+            if (bucket.width, bucket.height) not in self._unfittable_buckets:
+                kept.append((copy, dataset))
+        unclassified = [pair for pair in kept if "_concept_exposure_groups" not in pair[0]]
+        if unclassified:
+            classify_late_items(unclassified, config, plan_concepts(plan), self._concept_order_seed)
+        return kept
+
     def _attach_implied_position(self, pairs, position, epoch, *, eager):
         """Planned items of an epoch use the implied-tag dropout table at its journal position.
 
@@ -20583,7 +20608,9 @@ class BaseTrainer(ABC):
                     if batch_idx >= next_swap_at_step and batch_idx >= next_latent_swap_at_step:
                         _injected_batches += self._injection_runner.insert(
                             batches, batch_idx, epoch, prepare=lambda pairs: self._prepare_injected_posts(
-                                pairs, bucket_manager, concept_config, concept_plan), concept=concept_config)
+                                pairs, bucket_manager, concept_config, concept_plan), concept=concept_config,
+                            prepare_items=lambda pairs: self._prepare_injected_items(
+                                pairs, bucket_manager, concept_config, concept_plan))
                     if _injected_batches:
                         epoch_steps += _injected_batches * multi_noise_timesteps
                         actual_total_steps += _injected_batches * multi_noise_timesteps
@@ -21251,9 +21278,14 @@ class BaseTrainer(ABC):
                             else:
                                 # Fallback to on-the-fly encoding (image not in buffer)
                                 print(f"{self.log_prefix} WARNING: Image not in text swap buffer, encoding on-the-fly: {image_path}")
-                                embeddings, auxiliary = self.encode_caption(
-                                    caption, requires_grad=True, lyrics=item.get("lyrics", "")
-                                )
+                                # Between refills the swap mode keeps the text encoder on the CPU.
+                                self.move_text_encoder_to_gpu()
+                                try:
+                                    embeddings, auxiliary = self.encode_caption(
+                                        caption, requires_grad=True, lyrics=item.get("lyrics", "")
+                                    )
+                                finally:
+                                    self.move_text_encoder_to_cpu()
                                 text_embeddings_list.append(embeddings)
                                 auxiliary_data_list.append(auxiliary)
 

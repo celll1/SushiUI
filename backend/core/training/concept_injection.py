@@ -572,7 +572,7 @@ class InjectionRunner:
         from core.training.concept_batch_order import _item_id, _segment_multiplicities
         return _segment_multiplicities([pair], concept, epoch, self.seed)[_item_id(pair)]
 
-    def insert(self, batches, batch_idx: int, epoch: int, prepare=None, concept=None) -> int:
+    def insert(self, batches, batch_idx: int, epoch: int, prepare=None, concept=None, prepare_items=None) -> int:
         """Place every ready request after the current batch; returns the number of new batches.
 
         Repeated exposures of an image go one encoder window apart: the k-th at ``k * lookahead``
@@ -595,6 +595,13 @@ class InjectionRunner:
                 self._status(rid, danbooru_images=len(posts),
                              shortfall=record.get("shortfall", 0) + len(raws) - len(posts), **note)
             request = self.records[rid].get("request") or {}
+            if prepare_items is not None and pairs:
+                fitted = prepare_items(list(pairs))
+                if len(fitted) < len(pairs):
+                    record = self.records[rid]
+                    self._status(rid, dataset_images=len(fitted),
+                                 shortfall=record.get("shortfall", 0) + len(pairs) - len(fitted))
+                pairs = fitted
             copies = []
             for pair in list(pairs) + posts:
                 repeats = self._repeats(request, pair, epoch, concept)

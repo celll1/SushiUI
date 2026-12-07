@@ -40398,12 +40398,34 @@ components:
             with the full checkpoint and used in generation.
         anima_partition_execution:
           type: string
-          enum: [local, stagewise]
+          enum: [local, stagewise, global_kv]
           default: local
-          example: stagewise
-          description: Opt-in Anima native-codec Full partition execution with tiled fine stages and one full-canvas
-            hybrid middle stage. Requires zero halo and ordinary backward. Saved stagewise architecture restores
-            automatically; local does not remove a declaration already present in the source checkpoint.
+          example: global_kv
+          description: Opt-in Anima native-codec Full partition execution mode. `stagewise` tiles fine stages with one
+            full-canvas hybrid middle stage (zero halo required). `global_kv` executes all 28 blocks per tile (O(tile)
+            VRAM) coupled to a fixed-size SNR-matched global pass via learned spatial anchors and full-canvas RoPE
+            decoupled KV attention. Saved declarations restore automatically.
+        anima_global_kv_rank:
+          type: integer
+          minimum: 16
+          maximum: 512
+          default: 64
+          example: 64
+          description: Low-rank width for Anima Global-KV spatial anchors and decoupled KV residual projections.
+        anima_global_kv_max_tokens:
+          type: integer
+          minimum: 256
+          maximum: 4096
+          default: 2304
+          example: 2304
+          description: Maximum patch token budget for the fixed-size SNR-matched Anima Global-KV global pass.
+        anima_global_kv_lr_factor:
+          type: number
+          exclusiveMinimum: 0
+          maximum: 10000
+          default: 100.0
+          example: 100.0
+          description: Learning rate multiplier (relative to unet_lr) for the anima_global_kv parameter group.
         anima_partition_tile_budgets:
           type: array
           nullable: true

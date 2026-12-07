@@ -358,6 +358,9 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   anima_partition_position_enabled: false,
   // Resolved by /schema/training-defaults; omission preserves server ownership.
   anima_partition_execution: undefined,
+  anima_global_kv_rank: undefined,
+  anima_global_kv_max_tokens: undefined,
+  anima_global_kv_lr_factor: undefined,
   anima_partition_tile_budgets: undefined,
   anima_partition_max_regions: undefined,
   anima_partition_full_frame_mix_probability: undefined,

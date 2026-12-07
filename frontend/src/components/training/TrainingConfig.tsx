@@ -1206,7 +1206,8 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
    * Used by handleSubmit() and Loop generation stepParams.
    */
   const showAnimaFullFrameMix = isAnimaModel(baseModelPath) && trainingMethod === "full_finetune"
-    && params.dit_partition_training_enabled && params.anima_partition_execution === "stagewise"
+    && params.dit_partition_training_enabled
+    && (params.anima_partition_execution === "stagewise" || params.anima_partition_execution === "global_kv")
     && (params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) !== "fixed";
 
   const getRequestData = useCallback((): any => {
@@ -2647,9 +2648,15 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
       setError("Stagewise Anima requires Full partition training, DiT training, zero halo, torch.compile off and no new legacy learned position branch.");
       return;
     }
+    if (params.anima_partition_execution === "global_kv" && (!isAnimaModel(baseModelPath)
+        || trainingMethod !== "full_finetune" || !params.dit_partition_training_enabled || !trainUnet
+        || params.anima_partition_position_enabled)) {
+      setError("Anima Global-KV requires Full partition training, DiT training, and no legacy learned position branch.");
+      return;
+    }
     if (params.dit_partition_mode === "tile_budget") {
-      if (!isAnimaModel(baseModelPath) || params.anima_partition_execution !== "stagewise") {
-        setError("Tile budgets require stagewise Anima Full fine-tuning.");
+      if (!isAnimaModel(baseModelPath) || (params.anima_partition_execution !== "stagewise" && params.anima_partition_execution !== "global_kv")) {
+        setError("Tile budgets require stagewise or global_kv Anima Full fine-tuning.");
         return;
       }
       if (!animaTileBudgets.length || animaTileBudgets.some(({ max_tokens, weight }) =>
@@ -7969,7 +7976,7 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                       >
                         <option value="token_threshold">Full / 2 / 4 regions by latent tokens</option>
                         <option value="fixed">Every image (legacy fixed mode)</option>
-                        {isAnimaModel(baseModelPath) && <option value="tile_budget" disabled={params.anima_partition_execution !== "stagewise"}>Weighted tile budgets</option>}
+                        {isAnimaModel(baseModelPath) && <option value="tile_budget" disabled={params.anima_partition_execution !== "stagewise" && params.anima_partition_execution !== "global_kv"}>Weighted tile budgets</option>}
                       </select>
                     </div>
                     {(params.dit_partition_mode ?? DEFAULT_PARAMS.dit_partition_mode) !== "fixed" && (
@@ -8097,8 +8104,32 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                         <option value="">Server default</option>
                         <option value="local">Local regions</option>
                         <option value="stagewise">Fine tiles with shared coarse stage</option>
+                        <option value="global_kv">Tile-complete with Global-Pass KV &amp; anchors</option>
                       </select>
-                      <p className="text-xs text-gray-500">A saved stagewise checkpoint retains its architecture when Local regions is selected.</p>
+                      <p className="text-xs text-gray-500">A saved stagewise or global_kv checkpoint retains its architecture when Local regions is selected.</p>
+                      {params.anima_partition_execution === "global_kv" && <div className="grid grid-cols-3 gap-2 pt-1">
+                        <div>
+                          <label className="block text-xs text-gray-400">Global-KV rank</label>
+                          <input type="number" min={16} max={512} step={1}
+                            value={params.anima_global_kv_rank ?? ""} placeholder="Server default"
+                            onChange={e => updateParam("anima_global_kv_rank", Number.isFinite(e.target.valueAsNumber) ? Math.min(512, Math.max(16, Math.round(e.target.valueAsNumber))) : undefined)}
+                            className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-gray-400">Global max tokens</label>
+                          <input type="number" min={256} max={4096} step={64}
+                            value={params.anima_global_kv_max_tokens ?? ""} placeholder="Server default"
+                            onChange={e => updateParam("anima_global_kv_max_tokens", Number.isFinite(e.target.valueAsNumber) ? Math.min(4096, Math.max(256, Math.round(e.target.valueAsNumber))) : undefined)}
+                            className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                        </div>
+                        <div>
+                          <label className="block text-xs text-gray-400">Global-KV LR factor</label>
+                          <input type="number" min={0.1} max={10000} step={1}
+                            value={params.anima_global_kv_lr_factor ?? ""} placeholder="Server default"
+                            onChange={e => updateParam("anima_global_kv_lr_factor", Number.isFinite(e.target.valueAsNumber) ? e.target.valueAsNumber : undefined)}
+                            className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                        </div>
+                      </div>}
                       {params.anima_partition_execution === "stagewise" && <>
                         <p className="text-xs text-gray-500">Experimental native hybrid execution. Requires zero halo; saved global summaries are bypassed. Resource and quality acceptance are required before production.</p>
                         <label className="block text-xs text-gray-400">Fixed position coefficient</label>

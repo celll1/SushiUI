@@ -7743,7 +7743,10 @@ export interface TrainingRunCreateRequest {
   dit_partition_profile?: boolean;
   dit_partition_global_adapter_enabled?: boolean;
   anima_partition_position_enabled?: boolean;
-  anima_partition_execution?: "local" | "stagewise";
+  anima_partition_execution?: "local" | "stagewise" | "global_kv";
+  anima_global_kv_rank?: number;
+  anima_global_kv_max_tokens?: number;
+  anima_global_kv_lr_factor?: number;
   anima_partition_tile_budgets?: { max_tokens: number; weight: number }[] | null;
   anima_partition_max_regions?: number;
   anima_partition_full_frame_mix_probability?: number;

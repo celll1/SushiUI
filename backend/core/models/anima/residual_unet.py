@@ -61,11 +61,13 @@ def model_topology_metadata(model):
     spec = getattr(model, "_residual_unet_spec", None)
     metadata = {} if spec is None else checkpoint_metadata(validate_topology_identity(spec, model))
     from .stagewise_config import metadata as stagewise_metadata
-    return dict(metadata, **model_metadata(model), **stagewise_metadata(model))
+    from .partition_global_kv import metadata as global_kv_metadata
+    return dict(metadata, **model_metadata(model), **stagewise_metadata(model), **global_kv_metadata(model))
 
 
 def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
-                       rotary, adaln, fps, spec, *, partition_box=None):
+                       rotary, adaln, fps, spec, *, partition_box=None,
+                       global_kv_state=None, global_kv_capture=None):
     spec = validate_topology_identity(spec, model)
     if hidden.ndim != 5 or hidden.shape[1] != 1:
         raise ValueError("Anima rewiring requires a single 2D image frame")
@@ -100,11 +102,25 @@ def run_rewired_anima(model, hidden, embedding, text, attention, use_fp32,
             raise ValueError('Anima operator grid must align with full-canvas coordinates')
         if offloader is not None:
             offloader.wait_for_block(index)
+        gkv_coupling = getattr(model, "anima_global_kv", None)
+        blk_global_kv = None
+        blk_global_anchor = None
+        if global_kv_state is not None and gkv_coupling is not None:
+            key = str(index)
+            if key in gkv_coupling.kvs and index in global_kv_state.kvs:
+                blk_global_kv = (gkv_coupling.kvs[key], *global_kv_state.kvs[index])
+            if key in gkv_coupling.anchors and index in global_kv_state.anchors and partition_box is not None:
+                blk_global_anchor = (
+                    gkv_coupling.anchors[key], global_kv_state.anchors[index],
+                    partition_box, global_kv_state.full_h, global_kv_state.full_w,
+                )
         output = model.blocks[index](value.reshape(batch, 1, h, w, channels),
             embedding, text, attention, use_fp32, rope_emb_L_1_1_D=current_rotary,
             adaln_lora_B_T_3D=adaln, extra_per_block_pos_emb=None,
             operator_origin=(0, 0) if partition_box is None else
-                (partition_box.top*h//height, partition_box.left*w//width))
+                (partition_box.top*h//height, partition_box.left*w//width),
+            global_kv=blk_global_kv, global_anchor=blk_global_anchor,
+            global_kv_capture=global_kv_capture, block_index=index)
         if offloader is not None:
             offloader.submit_move_blocks_forward(index)
         return output.reshape(batch, h*w, channels)

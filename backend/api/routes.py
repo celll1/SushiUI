@@ -16624,8 +16624,11 @@ class TrainingRunCreateRequest(BaseModel):
         elif (self.dit_partition_mode == 'tile_budget'
               or self.anima_partition_full_frame_mix_probability
               or self.anima_partition_execution != TRAINING_DEFAULTS['anima_partition_execution']
-              or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']):
-            raise ValueError('Stagewise partition execution requires Anima')
+              or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']
+              or self.anima_global_kv_rank != TRAINING_DEFAULTS['anima_global_kv_rank']
+              or self.anima_global_kv_max_tokens != TRAINING_DEFAULTS['anima_global_kv_max_tokens']
+              or self.anima_global_kv_lr_factor != TRAINING_DEFAULTS['anima_global_kv_lr_factor']):
+            raise ValueError('Anima partition execution options require Anima')
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
             if architecture == "iris_3b" and self.training_method == "controlnet" and self.dit_rewiring_mode == "configure":
                 raise ValueError("Iris Control requires inherited topology; save a new Full base before Control training")
@@ -16657,9 +16660,21 @@ class TrainingRunCreateRequest(BaseModel):
     dit_partition_seed: int = TRAINING_DEFAULTS["dit_partition_seed"]
     dit_partition_profile: bool = TRAINING_DEFAULTS["dit_partition_profile"]
     dit_partition_global_adapter_enabled: bool = Field(default=TRAINING_DEFAULTS["dit_partition_global_adapter_enabled"], description="Enable the architecture adapter's full-canvas summary path when supported. Anima requires full_finetune, partition training and train_unet. Iris trainable summaries require Full or LoRA, partition training and train_unet; Full saves complete summary weights, LoRA saves a full-module payload alongside low-rank branches. Iris summary rank/tokens must match on resume. Iris Control reuses existing saved summaries frozen with matching rank/tokens, with or without region training; it cannot introduce new summaries. LoRA on a saved Iris global-summary Full base freezes the original summaries and trains an additive summary payload; generation and resume require matching base summary weight identity. Generation honors supported request strength and step ranges; hybrid structural payloads retain their stricter contract. CUDA quality and performance acceptance remain pending. Invalid combinations return 422 before configuration is written.")
-    anima_partition_execution: Literal["local", "stagewise"] = Field(
+    anima_partition_execution: Literal["local", "stagewise", "global_kv"] = Field(
         default=TRAINING_DEFAULTS["anima_partition_execution"],
-        description="Anima Full: tile fine stages and share one native hybrid middle stage; zero halo and ordinary backward required. Saved stagewise declarations restore automatically.",
+        description="Anima Full partition execution mode: local regions, stagewise shared hybrid middle, or tile-complete Global-Pass Decoupled KV (global_kv). Saved declarations restore automatically.",
+    )
+    anima_global_kv_rank: int = Field(
+        default=TRAINING_DEFAULTS["anima_global_kv_rank"], ge=16, le=512,
+        description="Low-rank width for Anima Global-KV spatial anchors and decoupled KV projections.",
+    )
+    anima_global_kv_max_tokens: int = Field(
+        default=TRAINING_DEFAULTS["anima_global_kv_max_tokens"], ge=256, le=4096,
+        description="Maximum patch token count for the fixed-size Anima Global-KV global pass.",
+    )
+    anima_global_kv_lr_factor: float = Field(
+        default=TRAINING_DEFAULTS["anima_global_kv_lr_factor"], gt=0, le=10000, allow_inf_nan=False,
+        description="Learning rate multiplier (relative to unet_lr) for the anima_global_kv parameter group.",
     )
     anima_partition_tile_budgets: Optional[List[AnimaTileBudgetRequest]] = Field(
         default=TRAINING_DEFAULTS["anima_partition_tile_budgets"], min_length=1)

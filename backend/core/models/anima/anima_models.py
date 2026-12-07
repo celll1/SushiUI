@@ -215,7 +215,8 @@ class Attention(nn.Module):
             project_kv, tag="anima_cross", extra=(self.n_heads, self.head_dim, self.qkv_format))
         return q, k, v
 
-    def forward(self, x, attn_params, context=None, rope_emb=None, operator_grid=None):
+    def forward(self, x, attn_params, context=None, rope_emb=None, operator_grid=None,
+                global_kv=None, global_kv_capture_sink=None):
         operator = getattr(self, 'spatial_operator', None)
         if operator is not None:
             if context is not None or operator_grid is None or self._style_ctx is not None:
@@ -230,7 +231,15 @@ class Attention(nn.Module):
                 result = operator(q.to(v.dtype), k.to(v.dtype), v, operator_grid,
                     backend=attention._resolve_backend(attn_params), mode=None if attn_params is None else attn_params.mode)
             return self.output_dropout(self.output_proj(result))
-        q, k, v = self.compute_qkv(x, context, rope_emb=rope_emb)
+        if global_kv_capture_sink is not None and self.is_selfattn:
+            q, k, v = self.compute_qkv(x, context, rope_emb=None)
+            capture_obj, block_idx, bh, bw = global_kv_capture_sink
+            capture_obj.kvs[block_idx] = (x.detach(), k.detach(), v.detach(), bh, bw)
+            if rope_emb is not None:
+                q = apply_rotary_pos_emb(q, rope_emb, tensor_format=self.qkv_format)
+                k = apply_rotary_pos_emb(k, rope_emb, tensor_format=self.qkv_format)
+        else:
+            q, k, v = self.compute_qkv(x, context, rope_emb=rope_emb)
         if q.dtype != v.dtype and torch.is_autocast_enabled():
             q = q.to(v.dtype)
             k = k.to(v.dtype)
@@ -308,6 +317,9 @@ class Attention(nn.Module):
 
         result = attention.attention([q, k, v], attn_params=attn_params,
             sparse_spatial=self.is_selfattn and self._style_ctx is None)
+        if global_kv is not None and self.is_selfattn:
+            kv_mod, g_hidden, k_raw, v_raw, g_rope = global_kv
+            result = result + kv_mod(q, g_hidden, k_raw, v_raw, g_rope, attn_params, self.qkv_format)
         return self.output_dropout(self.output_proj(result))
 
 
@@ -674,7 +686,8 @@ class Block(nn.Module):
 
     def forward(self, x_B_T_H_W_D, emb_B_T_D, crossattn_emb, attn_params,
                 use_fp32=False, rope_emb_L_1_1_D=None, adaln_lora_B_T_3D=None,
-                extra_per_block_pos_emb=None, operator_origin=(0, 0)):
+                extra_per_block_pos_emb=None, operator_origin=(0, 0),
+                global_kv=None, global_anchor=None, global_kv_capture=None, block_index=None):
         # Optional gradient checkpointing for training-time VRAM reduction.
         mode = self.gradient_checkpoint_mode if self.training else "none"
 
@@ -686,6 +699,10 @@ class Block(nn.Module):
                 adaln_lora_B_T_3D=adaln_lora_B_T_3D,
                 extra_per_block_pos_emb=extra_per_block_pos_emb,
                 operator_origin=operator_origin,
+                global_kv=global_kv,
+                global_anchor=global_anchor,
+                global_kv_capture=global_kv_capture,
+                block_index=block_index,
             )
 
         def _custom(x_in, emb_in, ctx_in, rope_in, adaln_in, extra_in):
@@ -699,6 +716,10 @@ class Block(nn.Module):
                 adaln_lora_B_T_3D=adaln_in,
                 extra_per_block_pos_emb=extra_in,
                 operator_origin=operator_origin,
+                global_kv=global_kv,
+                global_anchor=global_anchor,
+                global_kv_capture=global_kv_capture,
+                block_index=block_index,
             )
 
         from .training_pointwise import checkpoint_callable
@@ -793,11 +814,16 @@ class Block(nn.Module):
             adaln_lora_B_T_3D=adaln_lora_B_T_3D,
             extra_per_block_pos_emb=extra_per_block_pos_emb,
             operator_origin=operator_origin,
+            global_kv=global_kv,
+            global_anchor=global_anchor,
+            global_kv_capture=global_kv_capture,
+            block_index=block_index,
         )
 
     def _forward_impl(self, x_B_T_H_W_D, emb_B_T_D, crossattn_emb, attn_params,
                        use_fp32=False, rope_emb_L_1_1_D=None, adaln_lora_B_T_3D=None,
-                       extra_per_block_pos_emb=None, operator_origin=(0, 0)):
+                       extra_per_block_pos_emb=None, operator_origin=(0, 0),
+                       global_kv=None, global_anchor=None, global_kv_capture=None, block_index=None):
         if use_fp32:
             x_B_T_H_W_D = x_B_T_H_W_D.float()
         if extra_per_block_pos_emb is not None:
@@ -837,9 +863,15 @@ class Block(nn.Module):
         # 1. Self-attention
         normed = _adaln(x_B_T_H_W_D, self.layer_norm_self_attn, scale_sa_, shift_sa_,
                        (self.self_attn.q_proj, self.self_attn.k_proj, self.self_attn.v_proj), self.self_attn)
+        capture_sink = (
+            (global_kv_capture, block_index, H, W)
+            if global_kv_capture is not None and block_index in global_kv_capture.kv_blocks
+            else None
+        )
         result = rearrange(
             self.self_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, None,
-                rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin)),
+                rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin),
+                global_kv=global_kv, global_kv_capture_sink=capture_sink),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
         )
         x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_sa_, result)
@@ -863,6 +895,11 @@ class Block(nn.Module):
         else:
             result = self.mlp(normed)
         x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_mlp_, result)
+        if global_kv_capture is not None and block_index in global_kv_capture.anchor_blocks:
+            global_kv_capture.anchors[block_index] = x_B_T_H_W_D[:, 0].permute(0, 3, 1, 2).detach()
+        if global_anchor is not None:
+            anchor_mod, g_bchw, box, full_h, full_w = global_anchor
+            x_B_T_H_W_D = anchor_mod(x_B_T_H_W_D, g_bchw, box, full_h, full_w)
         return x_B_T_H_W_D
 
 
@@ -1375,7 +1412,8 @@ class Anima(nn.Module):
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None,
                                 return_refiner_inputs=False, return_clean_prediction=False,
-                                stagewise_boxes=None, stagewise_handoff=False, stagewise_cancelled=None):
+                                stagewise_boxes=None, stagewise_handoff=False, stagewise_cancelled=None,
+                                global_kv_state=None, global_kv_capture=None):
         from contextlib import nullcontext
         refiner = getattr(self, "latent_detail_refiner", None)
         if stagewise_boxes is not None and (refiner is not None or partition_box is not None):
@@ -1400,7 +1438,8 @@ class Anima(nn.Module):
             result = self._forward_mini_train_dit_base(
                 x_B_C_T_H_W, timesteps_B_T, crossattn_emb, fps, padding_mask, source_attention_mask,
                 t5_input_ids, t5_attn_mask, alignment_noise, partition_box, partition_full_latents, partition_full_noise,
-                return_clean_prediction, stagewise_boxes, stagewise_handoff, stagewise_cancelled)
+                return_clean_prediction, stagewise_boxes, stagewise_handoff, stagewise_cancelled,
+                global_kv_state=global_kv_state, global_kv_capture=global_kv_capture)
         if refiner is None or return_refiner_inputs:
             return result
         from .local_refiner import refine
@@ -1412,7 +1451,7 @@ class Anima(nn.Module):
                                 t5_input_ids=None, t5_attn_mask=None, alignment_noise=None,
                                 partition_box=None, partition_full_latents=None, partition_full_noise=None,
                                 return_clean_prediction=False, stagewise_boxes=None, stagewise_handoff=False,
-                                stagewise_cancelled=None):
+                                stagewise_cancelled=None, global_kv_state=None, global_kv_capture=None):
         from .vae_alignment import map_image, partition_noise_estimate
         external_x_t = x_B_C_T_H_W
         tile_estimate = partition_noise_estimate(self, partition_full_latents, partition_box, timesteps_B_T)
@@ -1423,7 +1462,9 @@ class Anima(nn.Module):
         x_B_C_T_H_W=map_image(self,x_B_C_T_H_W,sigma=timesteps_B_T,noise=alignment_noise,
                               estimate=tile_estimate)
         global_adapter = getattr(self, "anima_partition_global_adapter", None)
-        if partition_box is None or getattr(self, '_anima_stagewise', None) is not None:
+        if (partition_box is None or getattr(self, '_anima_stagewise', None) is not None
+                or getattr(self, 'anima_global_kv', None) is not None
+                or global_kv_state is not None or global_kv_capture is not None):
             global_adapter = None
         global_source = None
         if global_adapter is not None:
@@ -1524,7 +1565,9 @@ class Anima(nn.Module):
             x_B_T_H_W_D = run_rewired_anima(
                 self, x_B_T_H_W_D, t_embedding_B_T_D, crossattn_emb,
                 attn_params, use_fp32, rope_emb_L_1_1_D, adaln_lora_B_T_3D, fps, rewiring,
-                partition_box=partition_box)
+                partition_box=partition_box,
+                global_kv_state=global_kv_state,
+                global_kv_capture=global_kv_capture)
         elif blockskip is not None:
             x_B_T_H_W_D = self._blockskip_forward(
                 blockskip, x_B_T_H_W_D, t_embedding_B_T_D, crossattn_emb,
@@ -1672,12 +1715,28 @@ class Anima(nn.Module):
                 scale_delta = block_skip_active and (block_idx in eligible_set)
                 x_before = x_B_T_H_W_D if scale_delta else None
 
+                gkv_coupling = getattr(self, "anima_global_kv", None)
+                blk_global_kv = None
+                blk_global_anchor = None
+                if global_kv_state is not None and gkv_coupling is not None:
+                    key = str(block_idx)
+                    if key in gkv_coupling.kvs and block_idx in global_kv_state.kvs:
+                        blk_global_kv = (gkv_coupling.kvs[key], *global_kv_state.kvs[block_idx])
+                    if key in gkv_coupling.anchors and block_idx in global_kv_state.anchors and partition_box is not None:
+                        blk_global_anchor = (
+                            gkv_coupling.anchors[key], global_kv_state.anchors[block_idx],
+                            partition_box, global_kv_state.full_h, global_kv_state.full_w,
+                        )
                 x_B_T_H_W_D = block(
                     x_B_T_H_W_D, t_embedding_B_T_D, crossattn_emb, attn_params, use_fp32,
                     rope_emb_L_1_1_D=cur_rope,
                     adaln_lora_B_T_3D=adaln_lora_B_T_3D,
                     extra_per_block_pos_emb=cur_extra,
                     operator_origin=(0, 0) if partition_box is None else (partition_box.top, partition_box.left),
+                    global_kv=blk_global_kv,
+                    global_anchor=blk_global_anchor,
+                    global_kv_capture=global_kv_capture,
+                    block_index=block_idx,
                 )
 
                 if scale_delta:

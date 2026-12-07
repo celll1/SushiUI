@@ -730,7 +730,8 @@ def prepare_pairs(trainer, context, auxiliary, dropped, sigma=None):
 
 
 def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dropped,
-                   *, pairing=None, partition_box=None, full_noisy=None, full_noise=None, full_inputs=None):
+                   *, pairing=None, partition_box=None, full_noisy=None, full_noise=None, full_inputs=None,
+                   global_kv_state=None):
     pairing = pairing if pairing is not None else prepare_pairs(trainer, context, auxiliary, dropped, sigma)
     batch = len(noisy)
     expand = pairing.expand
@@ -741,6 +742,8 @@ def paired_forward(trainer, noisy, sigma, context, auxiliary, noise, padding, dr
         expanded_noisy, expanded_noise = full_inputs if full_inputs is not None else (expand(full_noisy), expand(full_noise))
         partition = dict(partition_box=partition_box, partition_full_latents=expanded_noisy,
                          partition_full_noise=expanded_noise)
+    if global_kv_state is not None:
+        partition['global_kv_state'] = global_kv_state
     from core.models.anima.vae_alignment import noise_kwargs
     precision = torch.autocast(device_type=trainer.device.type, dtype=trainer.training_dtype) if trainer.mixed_precision else nullcontext()
     with precision:

@@ -22,17 +22,19 @@ def config_value(config, name):
 def validate_training_options(config, *, method=None):
     from .stagewise_config import validate_request
     validate_request(config,method=method)
+    from .partition_global_kv import validate_request as validate_global_kv_request
+    validate_global_kv_request(config, method=method)
     probability, ceiling = full_frame_mix_options(config)
     if probability:
-        if config.get('anima_partition_execution') != 'stagewise' or config_value(config, 'mode') not in ('token_threshold', 'tile_budget'):
-            raise ValueError('Anima full-frame mixing requires stagewise token threshold or tile budget partition training')
+        if config.get('anima_partition_execution') not in ('stagewise', 'global_kv') or config_value(config, 'mode') not in ('token_threshold', 'tile_budget'):
+            raise ValueError('Anima full-frame mixing requires stagewise or global_kv token threshold or tile budget partition training')
         if not config.get('activation_dispatch_enable', TRAINING_DEFAULTS['activation_dispatch_enable']):
             raise ValueError('Anima full-frame mixing requires activation dispatch')
         if ceiling is None or ceiling <= config_value(config, 'full_frame_max_tokens'):
             raise ValueError('Anima full-frame mixing requires a token ceiling above the normal full-frame threshold')
     if config_value(config, "mode") == "tile_budget":
-        if config.get("anima_partition_execution") != "stagewise":
-            raise ValueError("Anima tile_budget requires stagewise execution")
+        if config.get("anima_partition_execution") not in ("stagewise", "global_kv"):
+            raise ValueError("Anima tile_budget requires stagewise or global_kv execution")
         _tile_budgets(config)
         if (not config.get("enable_bucketing", TRAINING_DEFAULTS["enable_bucketing"])
                 or config.get("bucket_strategy", TRAINING_DEFAULTS["bucket_strategy"]) != "resize"
@@ -176,8 +178,8 @@ def preflight_tile_buckets(trainer, manager):
         raise ValueError("Anima tile_budget requires static resize bucketing in max mode")
     from .vae_alignment import generation_token_stride
     model = getattr(trainer.transformer, "module", trainer.transformer)
-    if getattr(model, "_anima_stagewise", None) is None:
-        raise ValueError("Anima tile_budget requires a stagewise model")
+    if getattr(model, "_anima_stagewise", None) is None and getattr(model, "anima_global_kv", None) is None:
+        raise ValueError("Anima tile_budget requires a stagewise or global_kv model")
     stride = generation_token_stride(model)
     buckets = {key[0] if isinstance(key, tuple) else key
                for key, items in manager.buckets.items() if items}
@@ -256,7 +258,8 @@ def training_plan(trainer, clean):
         return _adaptive_plan(trainer, clean)
     value = lambda name: config_value(trainer.config, name)
     model = getattr(trainer.transformer, "module", trainer.transformer)
-    stagewise_enabled = getattr(model, '_anima_stagewise', None) is not None
+    global_kv_enabled = getattr(model, 'anima_global_kv', None) is not None
+    stagewise_enabled = not global_kv_enabled and getattr(model, '_anima_stagewise', None) is not None
     topology = getattr(model, "_residual_unet_spec", None)
     halo = value("halo_tokens")
     if stagewise_enabled and halo:
@@ -323,7 +326,9 @@ def activation_workload(trainer, clean):
             'anima_fusion_mode', TRAINING_DEFAULTS['anima_fusion_mode']))
     if paired:
         signature['cfg_pairs'] = pairs
-    if getattr(model, '_anima_stagewise', None) is not None:
+    if getattr(model, 'anima_global_kv', None) is not None:
+        signature['global_kv'] = model.anima_global_kv.metadata()
+    elif getattr(model, '_anima_stagewise', None) is not None:
         retained_bytes = max(
             torch.empty((), dtype=trainer.training_dtype).element_size(),
             max((p.element_size() for p in model.parameters() if p.is_floating_point()), default=0))
@@ -341,7 +346,7 @@ def activation_workload(trainer, clean):
                                    if p.requires_grad and p.grad is None)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
-        if getattr(model,'_anima_stagewise',None) is not None:
+        if getattr(model, 'anima_global_kv', None) is None and getattr(model,'_anima_stagewise',None) is not None:
             # Cold admission must reserve retained full-grid cuts, not just the largest tile.
             tokens=height*width//4
             cold_extra_bytes += 3 * (int(clean.shape[0]) + pairs) * tokens * model.model_channels * retained_bytes
@@ -391,7 +396,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     else:
         noisy = (1 - sigma_view) * clean + sigma_view * noise
     model = getattr(trainer.transformer, "module", trainer.transformer)
-    stagewise_enabled = getattr(model, '_anima_stagewise', None) is not None
+    global_kv_enabled = getattr(model, 'anima_global_kv', None) is not None
+    stagewise_enabled = not global_kv_enabled and getattr(model, '_anima_stagewise', None) is not None
     from .vae_alignment import noise_kwargs
     from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
     clean_head = predicts_clean(model)
@@ -417,6 +423,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
     region_hold = lambda box: None if hold is None else (hold[0], None if hold[1] is None else crop(hold[1], box))
     pairing = cap = survey_pairing = None
     stagewise = None
+    gkv_state = gkv_survey_state = None
     full_inputs = survey_inputs = None
     survey_noisy = survey_noise = survey_sigma = None
     penalty_weight = 0.
@@ -445,7 +452,8 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         return paired_forward(trainer, local.unsqueeze(2), labels, prompt_embeds, aux,
             crop(exposure, group.input), local.new_zeros(local.shape[0], 1, *local.shape[-2:]),
             cfg_drop_mask, pairing=conditions, partition_box=group.input,
-            full_noisy=canvas.unsqueeze(2), full_noise=exposure.unsqueeze(2), full_inputs=expanded)
+            full_noisy=canvas.unsqueeze(2), full_noise=exposure.unsqueeze(2), full_inputs=expanded,
+            global_kv_state=gkv_survey_state if survey else gkv_state)
     from .checkpointing import partition_scope
     crop = lambda value, box: value[..., 2*box.top:2*box.bottom, 2*box.left:2*box.right]
     shared_graph = any(value.grad_fn is not None for value in (clean, prompt_embeds, noise, noisy))
@@ -481,6 +489,30 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                        if trainer.mixed_precision else nullcontext())
             with context,timing.measure('forward'):
                 stagewise = StagewisePrediction(trainer,noisy,sigma,prompt_embeds,aux,pairing,groups)
+        elif global_kv_enabled:
+            from .partition_global_kv import capture_global_pass
+            context = (torch.autocast(device_type=clean.device.type, dtype=trainer.training_dtype)
+                       if trainer.mixed_precision else nullcontext())
+            with context, timing.measure('forward'):
+                if pairing is not None:
+                    g_x = full_inputs[0]
+                    g_t = pairing.expand(sigma)
+                    g_ctx, g_aux = pairing.context, pairing.auxiliary
+                else:
+                    g_x, g_t, g_ctx, g_aux = noisy.unsqueeze(2), sigma, prompt_embeds, aux
+                gkv_state = capture_global_pass(
+                    model, g_x, g_t, g_ctx,
+                    padding_mask=g_x.new_zeros(len(g_x), 1, *g_x.shape[-2:]),
+                    target_input_ids=g_aux["t5_input_ids"],
+                    target_attention_mask=g_aux["t5_attn_mask"],
+                    source_attention_mask=g_aux["source_mask"],
+                )
+                if pairing is not None and len(pairing.indices):
+                    survey_rows = torch.cat((
+                        pairing.indices.to(g_x.device),
+                        torch.arange(len(clean), len(clean) + len(pairing.indices), device=g_x.device),
+                    ))
+                    gkv_survey_state = gkv_state.select_rows(survey_rows)
         if cap is not None and penalty_weight > 0 and not shared_input:
             for group in groups:
                 if len(pairing.indices):
@@ -549,6 +581,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
                         target_input_ids=aux["t5_input_ids"], target_attention_mask=aux["t5_attn_mask"],
                         source_attention_mask=aux["source_mask"], partition_box=group.input,
                         partition_full_latents=noisy.unsqueeze(2), partition_full_noise=noise.unsqueeze(2),
+                        global_kv_state=gkv_state,
                         **prediction_kwargs,
                         **noise_kwargs(model, crop(noise, group.input)))
             if prediction.ndim != 5 or prediction.shape[2] != 1:

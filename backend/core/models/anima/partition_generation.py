@@ -34,11 +34,13 @@ def partition_geometry(model):
     if topology.get('method') == 'hybrid_unet_ssdit':
         halo = resolved_partition_halo(halo,
             codec_radius=spatial_codec_radius(getattr(model, 'vae_latent_bridge', None), 2))
+    has_global_kv = getattr(model, 'anima_global_kv', None) is not None
+    has_stagewise = not has_global_kv and getattr(model, '_anima_stagewise', None) is not None
     return dict(pixel_token_stride=generation_token_stride(model),
         grid_multiple=lcm(*model_grid_alignment(model, model.patch_spatial)),
         minimum_halo_tokens=(halo + 1)//2*2, token_multiplier=lift**2,
-        global_adapter=getattr(model, '_anima_stagewise', None) is None and getattr(model, 'anima_partition_global_adapter', None) is not None,
-        execution='stagewise_v1' if getattr(model,'_anima_stagewise',None) is not None else 'local')
+        global_adapter=not has_global_kv and not has_stagewise and getattr(model, 'anima_partition_global_adapter', None) is not None,
+        execution='global_kv_v1' if has_global_kv else 'stagewise_v1' if has_stagewise else 'local')
 
 
 def resolve_model_partition_plan(model, value, height, width):
@@ -97,7 +99,8 @@ class AnimaPartitionExecutor:
             return self.model(x, timesteps, context, padding_mask=padding_mask, **kwargs)
         if (ah, aw) != (1, 1) and (getattr(self.model, '_residual_unet_spec', None) or {}).get('token_lift'):
             raise ValueError('Anima lifted partition generation requires one parent-aligned U-Net level')
-        stagewise = getattr(self.model,'_anima_stagewise',None) is not None
+        global_kv_active = getattr(self.model, 'anima_global_kv', None) is not None
+        stagewise = not global_kv_active and getattr(self.model,'_anima_stagewise',None) is not None
         overlap = None
         if stagewise and plan.cores != plan.inputs:
             key = (plan, x.device)
@@ -113,6 +116,16 @@ class AnimaPartitionExecutor:
             raise ValueError("Nested Anima partition generation is unsupported")
         canvas = CanvasGeometry(h, w)
         source = SpatialCondition(x, canvas)
+        gkv_state = None
+        if global_kv_active:
+            from .partition_global_kv import capture_global_pass
+            gkv_state = capture_global_pass(
+                self.model, x, timesteps, context, padding_mask=padding_mask,
+                target_input_ids=kwargs.get("target_input_ids"),
+                target_attention_mask=kwargs.get("target_attention_mask"),
+                source_attention_mask=kwargs.get("source_attention_mask"),
+                fps=kwargs.get("fps"), alignment_noise=noise,
+            )
         stages = (self.model(x,timesteps,context,padding_mask=padding_mask,
             stagewise_boxes=overlap if overlap is not None else plan.cores,
             stagewise_cancelled=self.cancelled,**kwargs) if stagewise else None)
@@ -124,7 +137,8 @@ class AnimaPartitionExecutor:
                 partition_box=PartitionBox(box.top, box.left, box.bottom, box.right),
                 partition_full_latents=x, partition_full_noise=noise,
                 alignment_noise=None if noise is None else SpatialCondition(noise, canvas).crop(box),
-                return_refiner_inputs=refiner is not None, **kwargs)
+                return_refiner_inputs=refiner is not None,
+                global_kv_state=gkv_state, **kwargs)
             if overlap is not None:
                 overlap.add_prediction(output, index, value)
                 continue
@@ -146,8 +160,8 @@ class AnimaPartitionExecutor:
             largest_input_tokens=max(box.tokens for box in plan.inputs)*lift**2, patch_stride=2,
             token_lift_factor=lift,
             pixel_token_stride=parent['source_stride'] if parent else generation_token_stride(self.model)//lift, codec_scale=scale,
-            global_adapter=not stagewise and getattr(self.model, "anima_partition_global_adapter", None) is not None,
-            execution='stagewise_v1' if stagewise else 'local',
+            global_adapter=not global_kv_active and not stagewise and getattr(self.model, "anima_partition_global_adapter", None) is not None,
+            execution='global_kv_v1' if global_kv_active else 'stagewise_v1' if stagewise else 'local',
             refiner="assembled_canvas_tiled" if refiner is not None else None)
         if stagewise:
             self.options["anima_partition_actual"].update(

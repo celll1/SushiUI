@@ -316,10 +316,13 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
         io_params: List[nn.Parameter] = []
         bridge_params: List[nn.Parameter] = []
         refiner_params: List[nn.Parameter] = []
+        global_kv_params: List[nn.Parameter] = []
         for name, p in trainer.transformer.named_parameters():
             if not p.requires_grad:
                 continue
-            if name.startswith("latent_detail_refiner."):
+            if name.startswith("anima_global_kv."):
+                global_kv_params.append(p)
+            elif name.startswith("latent_detail_refiner."):
                 refiner_params.append(p)
             elif (direct or native_direct) and (name in ('x_embedder.proj.1.weight', 'final_layer.linear.weight',
                     'vae_latent_bridge.input_halo', 'vae_latent_bridge.output_halo', 'vae_latent_bridge.output_time')):
@@ -365,12 +368,17 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
             groups.append({"params": refiner_params, "lr": base_lr * float(trainer.config.get(
                 "latent_refiner_lr_factor", TRAINING_DEFAULTS["latent_refiner_lr_factor"])),
                 "name": "latent_detail_refiner", "component": "unet"})
+        if global_kv_params:
+            groups.append({"params": global_kv_params, "lr": base_lr * float(trainer.config.get(
+                "anima_global_kv_lr_factor", TRAINING_DEFAULTS["anima_global_kv_lr_factor"])),
+                "name": "anima_global_kv", "component": "unet"})
         total = sum(sum(p.numel() for p in g["params"]) for g in groups)
         print(f"[AnimaFullParameterAdapter] {len(groups)} param group(s), "
               f"{total:,} trainable params total "
               f"(base={len(base_params)} | attn_mlp={len(attn_mlp_params)} | "
               f"mod={len(mod_params)} | adapter={len(adapter_params)} | "
-              f"vae_swap_io={len(io_params)} | vae_swap_bridge={len(bridge_params)})")
+              f"vae_swap_io={len(io_params)} | vae_swap_bridge={len(bridge_params)} | "
+              f"global_kv={len(global_kv_params)})")
         return groups
 
     def write_checkpoint(self, step: int, epoch: int, output_path: Path):

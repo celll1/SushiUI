@@ -21,11 +21,11 @@ def frequency_ceiling(encoding,axis_length):
 def validate_request(config,*,method=None):
     mode=config.get('anima_partition_execution',TRAINING_DEFAULTS['anima_partition_execution'])
     scale=config.get('anima_stagewise_position_scale',TRAINING_DEFAULTS['anima_stagewise_position_scale'])
-    if mode not in ('local','stagewise'):
+    if mode not in ('local','stagewise','global_kv'):
         raise ValueError('Unknown Anima partition execution mode')
     if isinstance(scale,bool) or not isinstance(scale,(float,int)) or not math.isfinite(scale) or scale<0:
         raise ValueError('Stagewise position coefficient must be finite and nonnegative')
-    if mode=='local':
+    if mode!='stagewise':
         if scale:raise ValueError('Fixed stagewise positions require stagewise execution')
         return
     from .partition_training import config_value
@@ -66,10 +66,10 @@ def install(model,value):
 def configure_training(model,config):
     mode=config.get('anima_partition_execution',TRAINING_DEFAULTS['anima_partition_execution'])
     scale=config.get('anima_stagewise_position_scale',TRAINING_DEFAULTS['anima_stagewise_position_scale'])
-    if mode not in ('local','stagewise'):
+    if mode not in ('local','stagewise','global_kv'):
         raise ValueError('Unknown Anima partition execution mode')
     existing=getattr(model,ATTRIBUTE,None)
-    if mode=='local':
+    if mode!='stagewise':
         if scale:
             raise ValueError('Fixed stagewise positions require stagewise execution')
         return existing
@@ -82,6 +82,8 @@ def configure_training(model,config):
 
 
 def metadata(model):
+    if getattr(model, 'anima_global_kv', None) is not None:
+        return {}
     value=getattr(model,ATTRIBUTE,None)
     return {} if value is None else {KEY:json.dumps(validate(value),sort_keys=True,separators=(',',':'))}
 

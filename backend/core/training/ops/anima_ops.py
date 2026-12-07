@@ -100,8 +100,11 @@ def load_components(trainer) -> None:
     validate_loaded_hybrid_training(trainer, trainer.transformer)
     from core.models.anima.stagewise_config import configure_training as configure_stagewise
     configure_stagewise(trainer.transformer,trainer.config)
+    from core.models.anima.partition_global_kv import configure_training as configure_global_kv
+    configure_global_kv(trainer.transformer, trainer.config)
     from core.models.anima.partition_global import configure_training as configure_global
-    if getattr(trainer.transformer,'_anima_stagewise',None) is None:
+    if (getattr(trainer.transformer,'_anima_stagewise',None) is None
+            and getattr(trainer.transformer,'anima_global_kv',None) is None):
         configure_global(trainer.transformer, trainer.config)
     from core.models.anima.partition_training import validate_training_options
     validate_training_options(trainer.config)

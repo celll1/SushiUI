@@ -134,6 +134,7 @@ export const PARAM_KEYS: (keyof TrainingRunCreateRequest)[] = [
   "dit_partition_seed", "dit_partition_profile",
   "dit_partition_global_adapter_enabled", "anima_partition_position_enabled", "dit_partition_global_rank",
   "anima_partition_execution", "anima_stagewise_position_scale",
+  "anima_global_kv_rank", "anima_global_kv_max_tokens", "anima_global_kv_lr_factor",
   "anima_partition_tile_budgets", "anima_partition_max_regions",
   "anima_partition_full_frame_mix_probability", "anima_partition_full_frame_mix_max_tokens",
   "dit_partition_global_tokens",

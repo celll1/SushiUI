@@ -207,6 +207,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         install_from_metadata(model, artifact_metadata, config, alignment, topology=topology)
         from .stagewise_config import install as install_stagewise, KEY as STAGEWISE_KEY
         install_stagewise(model,artifact_metadata.get(STAGEWISE_KEY))
+        from .partition_global_kv import install as install_global_kv, METADATA_KEY as GLOBAL_KV_KEY
+        install_global_kv(model, artifact_metadata.get(GLOBAL_KV_KEY), dtype=dtype)
         from core.block_ops.ports import restore as restore_operators
         restore_operators(model, 'anima', artifact_metadata)
         model.to(dtype)
@@ -294,6 +296,8 @@ def load_anima_dit(dit_path: str, device: str = "cpu",
         raise ValueError("Anima hybrid module weights must be finite")
     from .partition_global import validate_loaded as validate_global_loaded
     validate_global_loaded(model, missing, unexpected)
+    from .partition_global_kv import validate_loaded as validate_global_kv_loaded
+    validate_global_kv_loaded(model, missing, unexpected)
     # Filter out buffers that are re-initialized in __init__ (not saved in checkpoint).
     expected_missing_substrings = ("seq", "dim_spatial_range", "dim_temporal_range", "inv_freq")
     real_missing = [k for k in missing if not any(s in k for s in expected_missing_substrings)]

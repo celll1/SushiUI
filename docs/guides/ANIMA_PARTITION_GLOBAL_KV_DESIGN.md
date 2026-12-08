@@ -95,7 +95,8 @@ $$Y_{\text{tile}} = X_{\text{tile}} + \tanh(\beta_l(e)) \odot \Delta + \text{Con
 | `anima_partition_execution` | `"local"` | `"local" \| "stagewise" \| "global_kv"` | Anima 分割実行方式の選択 |
 | `anima_global_kv_rank` | `64` | int `[16, 512]` | Anchor / KV 結合層の低ランク幅 |
 | `anima_global_kv_max_tokens` | `2304` | int `[256, 4096]` | グローバルパスの最大パッチトークン数（例: `48×48`） |
-| `anima_global_kv_lr_factor` | `100.0` | float `(0, 10000]` | `unet_lr` に対する結合層学習率倍率 |
+| `anima_global_kv_lr_factor` | `100.0` | float `(0, 10000]` | `unet_lr` に対する結合層初期学習率倍率 |
+| `anima_global_kv_lr_decay_steps` | `4000` | int `[0, 1000000]` | 結合層自身の分割更新回数（optimizer state の `step`）に応じて、対数コサインで近傍メイン成分（`attn_mlp`）の LR へ自動収束させる更新数。`0` で自動収束オフ |
 
 - **チェックポイント宣言**: メタデータキー `sushi.anima.partition_global_kv` に JSON（`schema_version: 1`, `algorithm: "global_kv_v1"`, `rank`, `max_tokens`, `anchor_blocks`, `kv_blocks`, `hidden_dim`, `num_heads`）を保存する。
 - **復元と互換性**:

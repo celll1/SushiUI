@@ -3197,6 +3197,7 @@ TRAINING_DEFAULTS: Dict[str, Any] = {
     "anima_global_kv_rank": 64,
     "anima_global_kv_max_tokens": 2304,
     "anima_global_kv_lr_factor": 100.0,
+    "anima_global_kv_lr_decay_steps": 4000,
     "dit_partition_global_rank": 64,
     "dit_partition_global_tokens": 16,
     # Qwen-Image 2.1 complete-coverage target partitioning. The first release

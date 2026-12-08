@@ -297,4 +297,68 @@ def test_metadata_transition_optimizer_groups_and_executor():
     with pytest.raises(ValueError):
         validate_request(dict(cfg, anima_global_kv_max_tokens=64), method="full_finetune")
     with pytest.raises(ValueError):
+        validate_request(dict(cfg, anima_global_kv_lr_decay_steps=-1), method="full_finetune")
+    with pytest.raises(ValueError):
         validate_request(cfg, method="lora")
+
+
+def test_global_kv_lr_auto_converges_to_main_component_and_survives_resume():
+    from core.training.lr_schedules import (
+        ScheduleTimeline, build_lr_scheduler, log_cosine_converge_multiplier, resolve_spec,
+    )
+
+    model = _tiny_anima(num_blocks=8, hybrid=True)
+    install(model, {
+        "schema_version": 1, "algorithm": ALGORITHM,
+        "hidden_dim": 64, "num_heads": 4, "rank": 16, "max_tokens": 256,
+        "anchor_blocks": [2, 5], "kv_blocks": [3, 6],
+    })
+    cfg = {
+        "anima_attn_mlp_lr_factor": 2.0,
+        "anima_global_kv_lr_factor": 200.0,
+        "anima_global_kv_lr_decay_steps": 100,
+    }
+    trainer = SimpleNamespace(transformer=model, config=cfg, unet_lr=1e-6, lr=1e-6)
+    param_groups = AnimaFullParameterAdapter(trainer).arch_param_groups()
+    opt = torch.optim.AdamW(param_groups)
+    spec = resolve_spec({}, name="constant", total_steps=1000, warmup_steps=0)
+    timeline = ScheduleTimeline()
+    timeline.set_total_steps(1000)
+    sched = build_lr_scheduler(opt, spec, timeline)
+
+    idx = {g["name"]: i for i, g in enumerate(opt.param_groups)}
+    gkv_i, attn_i = idx["anima_global_kv"], idx["attn_mlp"]
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"]) == 2e-4
+    assert pytest.approx(opt.param_groups[attn_i]["lr"]) == 2e-6
+
+    # Full-frame steps (no grad on anima_global_kv) must NOT advance coupling age
+    for _ in range(10):
+        opt.param_groups[attn_i]["params"][0].grad = torch.zeros_like(opt.param_groups[attn_i]["params"][0])
+        opt.step()
+        opt.zero_grad(set_to_none=True)
+        sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-4
+
+    # Advance anima_global_kv optimizer age to midpoint (50/100 -> geometric mean sqrt(2e-4 * 2e-6) = 2e-5)
+    for p in opt.param_groups[gkv_i]["params"]:
+        opt.state[p]["step"] = torch.tensor(50.0)
+    sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-5) == 2e-5
+    assert pytest.approx(opt.param_groups[attn_i]["lr"], rel=1e-6) == 2e-6
+
+    # Advance to maturity (age >= 100): matches nearest main component (attn_mlp = 2e-6)
+    for p in opt.param_groups[gkv_i]["params"]:
+        opt.state[p]["step"] = torch.tensor(100.0)
+    sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-6) == opt.param_groups[attn_i]["lr"]
+
+    # Resume simulation: fresh scheduler reading restored optimizer state preserves exact converged LR
+    saved_state = opt.state_dict()
+    opt2 = torch.optim.AdamW(AnimaFullParameterAdapter(trainer).arch_param_groups())
+    opt2.load_state_dict(saved_state)
+    sched2 = build_lr_scheduler(opt2, spec, ScheduleTimeline())
+    from core.training.base_trainer import BaseTrainer
+    BaseTrainer._fast_forward_one_lr_scheduler(sched2, 12)
+    assert pytest.approx(opt2.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-6
+    assert log_cosine_converge_multiplier(0, 100, 0.01) == 1.0
+    assert log_cosine_converge_multiplier(100, 100, 0.01) == 0.01

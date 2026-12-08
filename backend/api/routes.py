@@ -16627,7 +16627,8 @@ class TrainingRunCreateRequest(BaseModel):
               or self.anima_stagewise_position_scale != TRAINING_DEFAULTS['anima_stagewise_position_scale']
               or self.anima_global_kv_rank != TRAINING_DEFAULTS['anima_global_kv_rank']
               or self.anima_global_kv_max_tokens != TRAINING_DEFAULTS['anima_global_kv_max_tokens']
-              or self.anima_global_kv_lr_factor != TRAINING_DEFAULTS['anima_global_kv_lr_factor']):
+              or self.anima_global_kv_lr_factor != TRAINING_DEFAULTS['anima_global_kv_lr_factor']
+              or self.anima_global_kv_lr_decay_steps != TRAINING_DEFAULTS['anima_global_kv_lr_decay_steps']):
             raise ValueError('Anima partition execution options require Anima')
         if self.dit_rewiring_mode == "configure" or self.dit_rewiring_spec is not None:
             if architecture == "iris_3b" and self.training_method == "controlnet" and self.dit_rewiring_mode == "configure":
@@ -16675,6 +16676,10 @@ class TrainingRunCreateRequest(BaseModel):
     anima_global_kv_lr_factor: float = Field(
         default=TRAINING_DEFAULTS["anima_global_kv_lr_factor"], gt=0, le=10000, allow_inf_nan=False,
         description="Learning rate multiplier (relative to unet_lr) for the anima_global_kv parameter group.",
+    )
+    anima_global_kv_lr_decay_steps: int = Field(
+        default=TRAINING_DEFAULTS["anima_global_kv_lr_decay_steps"], ge=0, le=1000000,
+        description="Partitioned optimizer updates over which anima_global_kv LR smoothly log-cosine converges to the nearest main DiT component LR (attn_mlp). 0 disables automatic convergence.",
     )
     anima_partition_tile_budgets: Optional[List[AnimaTileBudgetRequest]] = Field(
         default=TRAINING_DEFAULTS["anima_partition_tile_budgets"], min_length=1)

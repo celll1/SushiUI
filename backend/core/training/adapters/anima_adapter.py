@@ -369,9 +369,21 @@ class AnimaFullParameterAdapter(BaseFullParameterAdapter):
                 "latent_refiner_lr_factor", TRAINING_DEFAULTS["latent_refiner_lr_factor"])),
                 "name": "latent_detail_refiner", "component": "unet"})
         if global_kv_params:
-            groups.append({"params": global_kv_params, "lr": base_lr * float(trainer.config.get(
-                "anima_global_kv_lr_factor", TRAINING_DEFAULTS["anima_global_kv_lr_factor"])),
-                "name": "anima_global_kv", "component": "unet"})
+            gkv_factor = float(trainer.config.get(
+                "anima_global_kv_lr_factor", TRAINING_DEFAULTS["anima_global_kv_lr_factor"]))
+            gkv_decay_steps = int(trainer.config.get(
+                "anima_global_kv_lr_decay_steps", TRAINING_DEFAULTS["anima_global_kv_lr_decay_steps"]) or 0)
+            gkv_group: Dict[str, Any] = {
+                "params": global_kv_params,
+                "lr": base_lr * gkv_factor,
+                "name": "anima_global_kv",
+                "component": "unet",
+            }
+            # Converge coupling LR smoothly toward its nearest main block component (attn_mlp).
+            if gkv_decay_steps > 0 and gkv_factor > attn_mlp_factor > 0.0:
+                gkv_group["lr_converge_steps"] = gkv_decay_steps
+                gkv_group["lr_converge_target_ratio"] = attn_mlp_factor / gkv_factor
+            groups.append(gkv_group)
         total = sum(sum(p.numel() for p in g["params"]) for g in groups)
         print(f"[AnimaFullParameterAdapter] {len(groups)} param group(s), "
               f"{total:,} trainable params total "

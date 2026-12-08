@@ -512,12 +512,15 @@ def validate_request(config: dict, *, method: Optional[str] = None) -> None:
     rank = config.get("anima_global_kv_rank", TRAINING_DEFAULTS["anima_global_kv_rank"])
     max_tokens = config.get("anima_global_kv_max_tokens", TRAINING_DEFAULTS["anima_global_kv_max_tokens"])
     lr_factor = config.get("anima_global_kv_lr_factor", TRAINING_DEFAULTS["anima_global_kv_lr_factor"])
+    decay_steps = config.get("anima_global_kv_lr_decay_steps", TRAINING_DEFAULTS["anima_global_kv_lr_decay_steps"])
     if type(rank) is not int or not 16 <= rank <= 512:
         raise ValueError("anima_global_kv_rank must be an integer between 16 and 512")
     if type(max_tokens) is not int or not 256 <= max_tokens <= 4096:
         raise ValueError("anima_global_kv_max_tokens must be an integer between 256 and 4096")
     if isinstance(lr_factor, bool) or not isinstance(lr_factor, (int, float)) or not math.isfinite(lr_factor) or not 0 < lr_factor <= 10000:
         raise ValueError("anima_global_kv_lr_factor must be a finite number in (0, 10000]")
+    if type(decay_steps) is not int or not 0 <= decay_steps <= 1000000:
+        raise ValueError("anima_global_kv_lr_decay_steps must be an integer between 0 and 1000000")
     if mode != "global_kv":
         return
     from .partition_training import config_value

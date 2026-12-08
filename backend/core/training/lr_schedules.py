@@ -89,7 +89,9 @@ __all__ = [
     "build_depth_map",
     "build_lr_scheduler",
     "describe_spec",
+    "group_optimizer_age",
     "is_refused_result",
+    "log_cosine_converge_multiplier",
     "make_lambda",
     "resolve_retarget_spec",
     "resolve_spec",
@@ -1817,6 +1819,63 @@ def sample_curve(spec: ScheduleSpec, timeline: ScheduleTimeline,
     return [(step, timeline.multiplier(spec, step)) for step in steps]
 
 
+def group_optimizer_age(optimizer, group: Mapping[str, Any]) -> int:
+    """Actual optimizer update count already applied to a param group's tensors."""
+    state = getattr(optimizer, "state", None)
+    if not state:
+        return 0
+    best = 0
+    for param in group.get("params") or ():
+        entry = state.get(param)
+        if not isinstance(entry, Mapping):
+            continue
+        raw = entry.get("step", 0)
+        if hasattr(raw, "item"):
+            try:
+                raw = raw.item()
+            except Exception:
+                continue
+        try:
+            val = int(raw)
+        except (TypeError, ValueError):
+            continue
+        if val > best:
+            best = val
+    return best
+
+
+def log_cosine_converge_multiplier(age: int, decay_steps: int, target_ratio: float) -> float:
+    """Smooth geometric cosine decay from 1.0 (age=0) to target_ratio (age>=decay_steps)."""
+    if decay_steps <= 0 or target_ratio <= 0.0 or target_ratio >= 1.0:
+        return 1.0
+    if age <= 0:
+        return 1.0
+    if age >= decay_steps:
+        return float(target_ratio)
+    progress = float(age) / float(decay_steps)
+    weight = 0.5 * (1.0 + math.cos(math.pi * progress))
+    return float(math.exp(math.log(target_ratio) * (1.0 - weight)))
+
+
+def _compose_group_converge_lambdas(optimizer, groups: Sequence[Mapping[str, Any]],
+                                    base_lambdas: Sequence[Callable[[int], float]]
+                                    ) -> List[Callable[[int], float]]:
+    """Wrap param-group lambdas that declare age-based convergence toward a target LR."""
+    out: List[Callable[[int], float]] = []
+    for group, base_fn in zip(groups, base_lambdas):
+        decay_steps = int(group.get("lr_converge_steps") or 0)
+        target_ratio = float(group.get("lr_converge_target_ratio") or 1.0)
+        if decay_steps > 0 and 0.0 < target_ratio < 1.0:
+            def _wrapped(step: int, _fn=base_fn, _opt=optimizer, _grp=group,
+                         _steps=decay_steps, _ratio=target_ratio) -> float:
+                age = group_optimizer_age(_opt, _grp)
+                return float(_fn(step)) * log_cosine_converge_multiplier(age, _steps, _ratio)
+            out.append(_wrapped)
+        else:
+            out.append(base_fn)
+    return out
+
+
 def build_lr_scheduler(
     optimizer,
     spec: ScheduleSpec,
@@ -1845,7 +1904,8 @@ def build_lr_scheduler(
     groups = list(optimizer.param_groups)
     if group_specs is None:
         lr_lambda = make_lambda(spec, timeline)
-        return LambdaLR(optimizer, lr_lambda=[lr_lambda] * len(groups))
+        lambdas = _compose_group_converge_lambdas(optimizer, groups, [lr_lambda] * len(groups))
+        return LambdaLR(optimizer, lr_lambda=lambdas)
 
     specs = list(group_specs)
     if len(specs) != len(groups):
@@ -1853,8 +1913,9 @@ def build_lr_scheduler(
             f"group_specs describes {len(specs)} param group(s) but the "
             f"optimizer has {len(groups)}: the lambdas are applied BY INDEX, so "
             f"a mismatch would give some group another group's schedule.")
-    return LambdaLR(optimizer,
-                    lr_lambda=[make_lambda(s, timeline) for s in specs])
+    lambdas = _compose_group_converge_lambdas(
+        optimizer, groups, [make_lambda(s, timeline) for s in specs])
+    return LambdaLR(optimizer, lr_lambda=lambdas)
 
 
 def build_depth_map(blocks: Optional[Sequence[Any]]

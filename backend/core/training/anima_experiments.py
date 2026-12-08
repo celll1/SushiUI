@@ -361,9 +361,12 @@ class Experiments:
                     budgets, cap = _tile_budgets(trainer.config)
                     plan.update(tile_budgets=[[tokens, weight] for tokens, weight in budgets.items()],
                                 max_regions=cap)
-                declaration=getattr(trainer.transformer_original,'_anima_stagewise',None)
-                if declaration is not None:
-                    self.partition_contract['execution']=dict(declaration)
+                gkv = getattr(trainer.transformer_original, 'anima_global_kv', None)
+                declaration = getattr(trainer.transformer_original, '_anima_stagewise', None)
+                if gkv is not None:
+                    self.partition_contract['execution'] = dict(gkv.metadata())
+                elif declaration is not None:
+                    self.partition_contract['execution'] = dict(declaration)
         model = trainer.transformer_original
         from core.models.components.target_channel_io import predicts_clean
         if predicts_clean(model):
@@ -605,27 +608,34 @@ def _compatible_contract(saved, current):
         strip = lambda contract: dict(contract, settings={
             key: value for key, value in contract['settings'].items() if not key.startswith(CFG_OBJECTIVE_PREFIXES)})
         pairs.append((strip(saved), strip(current)))
-    return any(old == new or _is_stagewise_policy_transition(old, new) for old, new in pairs)
+    return any(old == new or _is_partition_execution_transition(old, new) for old, new in pairs)
 
 
-def _is_stagewise_policy_transition(saved, current):
+def _is_partition_execution_transition(saved, current):
     if not isinstance(saved, dict):
         return False
     partition = current.get('partition', {})
     old_partition = saved.get('partition', {})
-    if partition.get('execution', {}).get('algorithm') != 'stagewise_v1':
+    new_algo = partition.get('execution', {}).get('algorithm')
+    if new_algo not in ('stagewise_v1', 'global_kv_v1'):
         return False
     old_plan = dict(old_partition.get('plan', {}))
-    plan = dict(partition['plan'])
+    plan = dict(partition.get('plan', {}))
     # An explicitly edited mixing band changes routing while preserving the CFG objective and RNG counters.
     old_plan.pop('full_frame_mix', None)
     plan.pop('full_frame_mix', None)
-    if plan['mode'] == 'tile_budget' and old_plan.get('mode') == 'token_threshold':
-        plan.pop('tile_budgets')
-        plan.pop('max_regions')
+    if plan.get('mode') == 'tile_budget' and old_plan.get('mode') == 'token_threshold':
+        plan.pop('tile_budgets', None)
+        plan.pop('max_regions', None)
         plan['mode'] = 'token_threshold'
-    return (dict(saved, partition=dict(old_partition, plan=old_plan))
-            == dict(current, partition=dict(partition, plan=plan)))
+    old_norm = dict(old_partition, plan=old_plan)
+    new_norm = dict(partition, plan=plan)
+    if new_algo == 'global_kv_v1':
+        old_algo = old_partition.get('execution', {}).get('algorithm')
+        if old_algo in (None, 'stagewise_v1', 'global_kv_v1'):
+            old_norm.pop('execution', None)
+            new_norm.pop('execution', None)
+    return dict(saved, partition=old_norm) == dict(current, partition=new_norm)
 
 
 def experiment_batch(function):

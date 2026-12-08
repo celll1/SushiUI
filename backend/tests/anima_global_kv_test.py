@@ -362,3 +362,34 @@ def test_global_kv_lr_auto_converges_to_main_component_and_survives_resume():
     assert pytest.approx(opt2.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-6
     assert log_cosine_converge_multiplier(0, 100, 0.01) == 1.0
     assert log_cosine_converge_multiplier(100, 100, 0.01) == 0.01
+
+
+def test_experiment_contract_allows_stagewise_to_global_kv_transition():
+    from core.training.anima_experiments import _compatible_contract
+    base = {
+        "version": 1,
+        "settings": {
+            "anima_cfg_penalty_mode": "terminal_lowfreq",
+            "anima_mlp_constraint_radius": 0.005,
+        },
+        "reference_sha256": "abc",
+        "cfg_null_drop_rate": 0.1,
+        "world_size": 1,
+        "targets": ["blocks.6.mlp.layer1.weight"],
+        "partition": {
+            "loss": "full_canvas_rms_replay_v1",
+            "plan": {"mode": "token_threshold", "full_frame_max_tokens": 4096, "halo_tokens": 0},
+            "execution": {"schema_version": 1, "algorithm": "stagewise_v1", "position_scale": 0.0},
+        },
+    }
+    migrated = {
+        **base,
+        "partition": {
+            "loss": "full_canvas_rms_replay_v1",
+            "plan": {"mode": "token_threshold", "full_frame_max_tokens": 4096, "halo_tokens": 0},
+            "execution": {"schema_version": 1, "algorithm": ALGORITHM, "rank": 64, "max_tokens": 2304},
+        },
+    }
+    assert _compatible_contract(base, migrated)
+    # Changing reference digest must still be rejected
+    assert not _compatible_contract(base, dict(migrated, reference_sha256="different"))

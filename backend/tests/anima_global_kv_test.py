@@ -393,3 +393,13 @@ def test_experiment_contract_allows_stagewise_to_global_kv_transition():
     assert _compatible_contract(base, migrated)
     # Changing reference digest must still be rejected
     assert not _compatible_contract(base, dict(migrated, reference_sha256="different"))
+
+
+def test_activation_dispatcher_oom_sentinel_does_not_inflate_offload_estimate():
+    from core.memory_management.activation_dispatcher import ActivationDispatcher
+
+    disp = ActivationDispatcher(budget_gb=30.0, seed_coef=6e-5, residual_frac=0.85, use_cross_bucket_fit=False)
+    disp.mark_overflow(180, 208, 5)
+    assert disp.decide(180, 208, 5, headroom_gb=30.0) == "escalate"
+    offload_gb = disp.predicted_offloadable(180, 208, 5)
+    assert 0.0 < offload_gb < 50.0

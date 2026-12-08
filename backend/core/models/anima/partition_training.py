@@ -346,7 +346,15 @@ def activation_workload(trainer, clean):
                                    if p.requires_grad and p.grad is None)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
-        if getattr(model, 'anima_global_kv', None) is None and getattr(model,'_anima_stagewise',None) is not None:
+        gkv = getattr(model, 'anima_global_kv', None)
+        if gkv is not None:
+            height, width = 2*largest.height, 2*largest.width
+            item_bytes = torch.empty((), dtype=trainer.training_dtype).element_size()
+            rows = int(clean.shape[0]) + pairs
+            g_tokens = min(int(clean.shape[-2] // 2) * int(clean.shape[-1] // 2), int(gkv.max_tokens))
+            cold_extra_bytes += (rows * g_tokens * (len(gkv.anchor_blocks) + 3 * len(gkv.kv_blocks))
+                                 * model.model_channels * item_bytes) // 2
+        elif getattr(model,'_anima_stagewise',None) is not None:
             # Cold admission must reserve retained full-grid cuts, not just the largest tile.
             tokens=height*width//4
             cold_extra_bytes += 3 * (int(clean.shape[0]) + pairs) * tokens * model.model_channels * retained_bytes

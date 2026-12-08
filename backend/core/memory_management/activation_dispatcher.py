@@ -469,14 +469,25 @@ class ActivationDispatcher:
           fallback: base_act * (1 - residual_frac). This is the ONLY remaining use
           of residual_frac and is superseded as soon as measurements accumulate.
         """
-        cached = self._offload_cache.get(self._bucket(lh, lw, bs, lt))
+        key = self._bucket(lh, lw, bs, lt)
+        cached = self._offload_cache.get(key)
         if cached is not None:
             return cached
         if not self.use_cross_bucket_fit:
-            reserve = self.cold_extra_gb if self._bucket(lh, lw, bs, lt) not in self._act_cache else 0.
-            return max(0., self.base_act(lh, lw, bs, lt) - reserve) * max(0.0, 1.0 - self.residual_frac)
+            # mark_overflow() caches a 1e6 GB sentinel without adding to _measured_base;
+            # never scale that sentinel into a bogus multi-terabyte host-RAM estimate.
+            if key in self._measured_base:
+                act_est = self._act_cache[key]
+            else:
+                act_est = bs * self.seed_coef * self._volume(lh, lw, lt)
+            return max(0.0, act_est) * max(0.0, 1.0 - self.residual_frac)
         if len(self._offload_samples) < 2:
-            return self.base_act(lh, lw, bs, lt) * max(0.0, 1.0 - self.residual_frac)
+            if key in self._measured_base:
+                act_est = self._act_cache[key]
+            else:
+                a, b = self._fit_2term(self._samples, self.seed_coef)
+                act_est = bs * (a + b * self._volume(lh, lw, lt))
+            return max(0.0, act_est) * max(0.0, 1.0 - self.residual_frac)
         # Seed slope 0: until the samples have volume spread, the fit degenerates to
         # a volume-independent constant (mean offloadable per sample). Extrapolation
         # to larger buckets stays flat, i.e. UNDER-predicts offloadable, which errs

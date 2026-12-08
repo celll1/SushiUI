@@ -16,8 +16,8 @@ from core.training.partition import PartitionBox
 NAME = "anima_global_kv"
 METADATA_KEY = "sushi.anima.partition_global_kv"
 ALGORITHM = "global_kv_v1"
-DEFAULT_ANCHOR_BLOCKS = (6, 11, 16, 21)
-DEFAULT_KV_BLOCKS = (0, 3, 6, 10, 14, 18, 21, 24, 26)
+DEFAULT_ANCHOR_BLOCKS = (3, 6, 11, 16, 21, 24)
+DEFAULT_KV_BLOCKS = (6, 8, 10, 12, 14, 16, 18, 20, 21)
 
 
 def resolve_global_grid(full_h: int, full_w: int, max_tokens: int) -> Tuple[int, int]:
@@ -137,22 +137,30 @@ def align_global_slice(
 
 
 class SpatialGlobalAnchor(nn.Module):
-    """Learned low-frequency spatial anchor from global pass into a tile block output.
+    """Timestep-gated dual-stream low-frequency spatial anchor from global pass into a tile.
 
     Zero-initialized at step 0 (exact identity) with immediate non-zero step-1
-    gradient on ``direct_gate`` and smooth 3x3 spatial refinement to remove
-    upsampling grid artifacts and bridge sigma_global <-> sigma shift.
+    gradients on both static and AdaLN timestep-conditioned gates, plus a
+    dual-stream FiLM bottleneck that bridges ``sigma_global <-> sigma`` mismatch.
     """
 
     def __init__(self, hidden_dim: int, rank: int, dtype: torch.dtype = torch.float32):
         super().__init__()
         self.hidden_dim = hidden_dim
         self.rank = rank
-        self.norm_weight = nn.Parameter(torch.ones(hidden_dim, dtype=dtype))
-        self.down = nn.Conv2d(hidden_dim, rank, 1, bias=False, dtype=dtype)
+        time_dim = min(32, rank)
+        self.norm_g = nn.Parameter(torch.ones(hidden_dim, dtype=dtype))
+        self.norm_l = nn.Parameter(torch.ones(hidden_dim, dtype=dtype))
+        self.down_g = nn.Conv2d(hidden_dim, rank, 1, bias=False, dtype=dtype)
+        self.down_l = nn.Conv2d(hidden_dim, rank, 1, bias=False, dtype=dtype)
         self.spatial = nn.Conv2d(rank, rank, 3, padding=1, bias=False, dtype=dtype)
         self.up = nn.Conv2d(rank, hidden_dim, 1, bias=False, dtype=dtype)
+        self.time_in = nn.Linear(hidden_dim, time_dim, bias=False, dtype=dtype)
+        self.time_film = nn.Linear(time_dim, 2 * rank, bias=False, dtype=dtype)
+        self.time_direct = nn.Linear(time_dim, hidden_dim, bias=False, dtype=dtype)
         nn.init.zeros_(self.up.weight)
+        nn.init.zeros_(self.time_film.weight)
+        nn.init.zeros_(self.time_direct.weight)
         self.direct_gate = nn.Parameter(torch.zeros(hidden_dim, dtype=dtype))
 
     def forward(
@@ -162,6 +170,7 @@ class SpatialGlobalAnchor(nn.Module):
         box: PartitionBox,
         full_h: int,
         full_w: int,
+        emb: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         b, t, h_t, w_t, d = x_tile.shape
         if t != 1 or d != self.hidden_dim:
@@ -175,26 +184,43 @@ class SpatialGlobalAnchor(nn.Module):
             size=(h_t, w_t), mode="bilinear", align_corners=False,
         )
         delta = g_aligned - low_tile
-        direct = torch.tanh(self.direct_gate).float()[None, :, None, None] * delta
 
         compute_dtype = (
             torch.get_autocast_dtype(x_tile.device.type)
             if torch.is_autocast_enabled(x_tile.device.type)
-            else self.down.weight.dtype
+            else self.down_g.weight.dtype
         )
-        delta_c = delta.to(compute_dtype)
-        normed = F.rms_norm(
-            delta_c.movedim(1, -1), (self.hidden_dim,), self.norm_weight.to(compute_dtype), 1e-6
+        t_hidden = None
+        if emb is not None:
+            e_in = emb[:, 0].to(compute_dtype if torch.is_autocast_enabled(x_tile.device.type) else self.time_in.weight.dtype)
+            t_hidden = F.silu(self.time_in(F.silu(e_in)))
+            gate_logits = self.direct_gate.float()[None, :] + self.time_direct(t_hidden).float()
+        else:
+            gate_logits = self.direct_gate.float()[None, :].expand(b, -1)
+        direct = torch.tanh(gate_logits)[:, :, None, None] * delta
+
+        g_c = g_aligned.to(compute_dtype)
+        l_c = low_tile.to(compute_dtype)
+        normed_g = F.rms_norm(
+            g_c.movedim(1, -1), (self.hidden_dim,), self.norm_g.to(compute_dtype), 1e-6
+        ).movedim(-1, 1)
+        normed_l = F.rms_norm(
+            l_c.movedim(1, -1), (self.hidden_dim,), self.norm_l.to(compute_dtype), 1e-6
         ).movedim(-1, 1)
         if not torch.is_autocast_enabled(x_tile.device.type):
-            normed = normed.to(self.down.weight.dtype)
-        refined = self.up(F.silu(self.spatial(self.down(normed))))
+            normed_g = normed_g.to(self.down_g.weight.dtype)
+            normed_l = normed_l.to(self.down_l.weight.dtype)
+        h = self.down_g(normed_g) + self.down_l(normed_l)
+        if t_hidden is not None:
+            scale, shift = self.time_film(t_hidden).chunk(2, dim=-1)
+            h = h * (1.0 + scale.to(h.dtype)[:, :, None, None]) + shift.to(h.dtype)[:, :, None, None]
+        refined = self.up(F.silu(self.spatial(h)))
         out = tile_bchw + direct + refined.float()
         return out.permute(0, 2, 3, 1).unsqueeze(1).to(x_tile.dtype)
 
 
 class DecoupledGlobalKV(nn.Module):
-    """Per-head gated FlashAttention branch over global-pass KV with full-canvas RoPE."""
+    """Per-head timestep-gated FlashAttention branch over global-pass KV with full-canvas RoPE."""
 
     def __init__(self, hidden_dim: int, num_heads: int, rank: int, dtype: torch.dtype = torch.float32):
         super().__init__()
@@ -209,8 +235,10 @@ class DecoupledGlobalKV(nn.Module):
         self.k_up = nn.Linear(rank, hidden_dim, bias=False, dtype=dtype)
         self.v_down = nn.Linear(hidden_dim, rank, bias=False, dtype=dtype)
         self.v_up = nn.Linear(rank, hidden_dim, bias=False, dtype=dtype)
+        self.time_gate = nn.Linear(hidden_dim, num_heads, bias=False, dtype=dtype)
         nn.init.zeros_(self.k_up.weight)
         nn.init.zeros_(self.v_up.weight)
+        nn.init.zeros_(self.time_gate.weight)
         self.head_gate = nn.Parameter(torch.zeros(num_heads, dtype=dtype))
 
     def forward(
@@ -222,6 +250,7 @@ class DecoupledGlobalKV(nn.Module):
         g_rope: torch.Tensor,
         attn_params,
         qkv_format: str,
+        emb: Optional[torch.Tensor] = None,
     ) -> torch.Tensor:
         from .anima_models import apply_rotary_pos_emb
         from . import anima_attention as attention
@@ -249,7 +278,12 @@ class DecoupledGlobalKV(nn.Module):
         if k_g.dtype != v_g.dtype:
             k_g = k_g.to(v_g.dtype)
         g_out = attention.attention([q_use, k_g, v_g], attn_params=attn_params, sparse_spatial=False)
-        gate = torch.tanh(self.head_gate).to(g_out.dtype)[None, None, :, None]
+        if emb is not None:
+            e_in = emb[:, 0].to(compute_dtype if torch.is_autocast_enabled(q_tile.device.type) else self.time_gate.weight.dtype)
+            gate_logits = self.head_gate.float()[None, :] + self.time_gate(F.silu(e_in)).float()
+        else:
+            gate_logits = self.head_gate.float()[None, :].expand(b, -1)
+        gate = torch.tanh(gate_logits).to(g_out.dtype)[:, None, :, None]
         return (g_out.view(b, q_tile.shape[1], self.num_heads, self.head_dim) * gate).flatten(2)
 
 

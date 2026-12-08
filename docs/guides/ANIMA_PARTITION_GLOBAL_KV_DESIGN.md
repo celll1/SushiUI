@@ -52,34 +52,35 @@
 
 `Anima` のサブモジュール `model.anima_global_kv` として保持する。対象ブロックは固定デフォルトとする（メタデータ宣言に記録）。
 
-- **Anchor 対象ブロック（4層）**: `anchor_blocks = (6, 11, 16, 21)`（middle 段の開始・中間・終端）
-- **KV 対象ブロック（9層）**: `kv_blocks = (0, 3, 6, 10, 14, 18, 21, 24, 26)`（fine 入口・middle・fine 出口を横断）
+- **Anchor 対象ブロック（6層）**: `anchor_blocks = (3, 6, 11, 16, 21, 24)`（fine 入口・middle 全域・fine 出口を横断し、`CNN256` 細部ブロックにも空間アンカーを直接供給）
+- **KV 対象ブロック（9層）**: `kv_blocks = (6, 8, 10, 12, 14, 16, 18, 20, 21)`（標準 self-attention を持つ coarse 中間層全域に配置し、`6F16C6F+CNN256` 上で全9層が確実に稼働）
 
-#### 経路 1: 空間整列・低周波特徴アンカー（`SpatialGlobalAnchor`）
-ブロック $l \in \text{anchor\_blocks}$ の出力 $X_{\text{tile}} \in \mathbb{R}^{B \times 1 \times h_t \times w_t \times D}$ に対し、グローバル出力 $G^{(l)} \in \mathbb{R}^{B \times D \times H_{gb} \times W_{gb}}$ からタイル領域 `box` をサブピクセル双線形サンプリング（`F.grid_sample(..., align_corners=False, padding_mode="border")`）して $G_{\text{tile}}$ を得る。
+#### 経路 1: 時刻条件付き・デュアルストリーム空間アンカー（`SpatialGlobalAnchor`）
+ブロック $l \in \text{anchor\_blocks}$ の出力 $X_{\text{tile}} \in \mathbb{R}^{B \times 1 \times h_t \times w_t \times D}$ と時刻埋め込み $e = \text{emb}_{B,T,D}$ に対し、グローバル出力 $G^{(l)} \in \mathbb{R}^{B \times D \times H_{gb} \times W_{gb}}$ からタイル領域 `box` をサブピクセル双線形サンプリングして $G_{\text{tile}}$ を得る。
 
-タイル側の対応低周波成分 $\text{low}(X_{\text{tile}})$（グローバル格子密度へ area 縮小後に双線形復元）との差分 $\Delta = G_{\text{tile}} - \text{low}(X_{\text{tile}})$ を作り、次式で残差加算する：
-$$Y_{\text{tile}} = X_{\text{tile}} + \tanh(\beta_l) \odot \Delta + \text{Conv}_{1\times 1}^{\text{up}}\!\left(\text{SiLU}\!\left(\text{Conv}_{3\times 3}\!\left(\text{Conv}_{1\times 1}^{\text{down}}(\text{RMSNorm}(\Delta))\right)\right)\right)$$
-- $\beta_l \in \mathbb{R}^D$ は `0` 初期化、`Conv_up` 重みも `0` 初期化。
+タイル側の対応低周波成分 $\text{low}(X_{\text{tile}})$（グローバル格子密度へ area 縮小後に双線形復元）と $G_{\text{tile}}$ を別個の RMSNorm＋1×1 射影で統合し、時刻 $e$ からの FiLM 変調（scale/shift）と 3×3 空間畳み込みを通すとともに、時刻条件付きダイレクトゲート $\beta_l(e) = \beta_l + W_{\text{direct}}\,\text{SiLU}(W_{\text{time}}\,\text{SiLU}(e))$ で差分 $\Delta = G_{\text{tile}} - \text{low}(X_{\text{tile}})$ を残差加算する：
+$$h = \text{Conv}_{1\times 1}^{g}(\text{RMSNorm}_g(G_{\text{tile}})) + \text{Conv}_{1\times 1}^{l}(\text{RMSNorm}_l(\text{low}(X_{\text{tile}})))$$
+$$Y_{\text{tile}} = X_{\text{tile}} + \tanh(\beta_l(e)) \odot \Delta + \text{Conv}_{1\times 1}^{\text{up}}\!\left(\text{SiLU}\!\left(\text{Conv}_{3\times 3}\!\left(h \odot (1 + s(e)) + b(e)\right)\right)\right)$$
+- $\beta_l$・$W_{\text{direct}}$・FiLM 出力・`Conv_up` 重みはすべて `0` 初期化。
 - **ステップ 0**: 厳密に $Y_{\text{tile}} = X_{\text{tile}}$（恒等保存）。
-- **ステップ 1**: $\Delta \neq 0$ であるため $\partial \mathcal{L} / \partial \beta_l \neq 0$ が即座に発生し、同時に 3×3 畳み込み付き低ランク層が双線形格子アーティファクトと $\sigma_{\text{global}} \leftrightarrow \sigma$ 帯域差を滑らかに吸収する。
+- **ステップ 1**: $\Delta \neq 0$ かつ $\text{SiLU}(e) \neq 0$ であるため $\beta_l$・$W_{\text{direct}}$・`Conv_up` に即座に非ゼロ勾配が流れ、高 $\sigma$（構図形成）で開き低 $\sigma$（細部精錬）で閉じる時刻選択的ゲーティングにより勾配相殺を防ぎつつ、デュアルストリーム＋FiLM が $\sigma_{\text{global}} \leftrightarrow \sigma$ の分布ずれと双線形格子を吸収する。
 
-#### 経路 2: 全画面 RoPE 付き分離 Global KV Attention（`DecoupledGlobalKV`）
+#### 経路 2: 時刻条件付き・全画面 RoPE 分離 Global KV Attention（`DecoupledGlobalKV`）
 ブロック $l \in \text{kv\_blocks}$ の `self_attn` 内部で、タイル側 self-attention 計算直後に、既存の `q`（`q_norm` 済み・タイル実座標 RoPE 済み）をそのまま流用する。
 
 - グローバルパスで捕捉した RoPE 適用前の `(k_raw, v_raw)` および `g_hidden` に対し、低ランク残差補正（`RMSNorm(g_hidden) → Linear(D, r) → Linear(r, D)`、出力ゼロ初期化）を加えた `k_g, v_g` を作る。
 - `k_g` に **全画面連続プール座標 RoPE**（$y_g = (i + 0.5)(H / H_{gb}) - 0.5$）を適用する。タイル `q` の実座標との差 $p_{\text{tile}} - p_{\text{global}}$ が平行移動不変でなくなるため、各タイルトークンはキャンバス全体における自分の位置と遠方オブジェクトの相対配置を直接参照できる。
-- マスク不要の純粋な FlashAttention を 1 回実行し、ヘッド別スカラーゲート $\gamma_l \in \mathbb{R}^{N_{\text{heads}}}$（`0` 初期化）で加算してから既存の `output_proj` へ渡す：
-  $$\text{attn\_out} = \text{Attn}(q, k_{\text{tile}}, v_{\text{tile}}) + \tanh(\gamma_l) \odot \text{Attn}(q, k_g, v_g)$$
+- マスク不要の純粋な FlashAttention を 1 回実行し、ヘッド別の時刻条件付きゲート $\gamma_l(e) = \gamma_l + W_{\text{kv\_time}}\,\text{SiLU}(e) \in \mathbb{R}^{B \times N_{\text{heads}}}$（`0` 初期化）で加算してから既存の `output_proj` へ渡す：
+  $$\text{attn\_out} = \text{Attn}(q, k_{\text{tile}}, v_{\text{tile}}) + \tanh(\gamma_l(e)) \odot \text{Attn}(q, k_g, v_g)$$
 - **ステップ 0**: $\tanh(0) = 0$ で厳密に恒等保存。
-- **ステップ 1**: 既存の学習済み `k_proj, v_proj` により $\text{Attn}(q, k_g, v_g) \neq 0$ であるため、$\partial \mathcal{L} / \partial \gamma_l \neq 0$ が即座に立つ。
+- **ステップ 1**: 既存の学習済み `k_proj, v_proj` により $\text{Attn}(q, k_g, v_g) \neq 0$ であるため、$\gamma_l$ と $W_{\text{kv\_time}}$ の双方に即座に非ゼロ勾配が立つ。
 - `training_pointwise.py` の `fused_norm` / `fused_residual` には hook や wrapper を一切挟まないため、既存の融合カーネルと Dynamo キャッシュをそのまま維持する。
 
 #### パラメータ規模と最適化設定
 `rank = 64`（既定）時：
-- Anchor 4層: 約 1.21M パラメータ
-- KV 9層: 約 4.74M パラメータ
-- 合計: **約 5.95M パラメータ（FP32 約 24 MiB、モデル全体の約 0.3%）**
+- Anchor 6層: 約 3.43M パラメータ
+- KV 9層: 約 5.03M パラメータ
+- 合計: **8,460,432 パラメータ（FP32 32.3 MiB、モデル全体の約 0.4%）**
 - `AnimaFullParameterAdapter.arch_param_groups()` に専用グループ `"anima_global_kv"` を追加し、`lr = unet_lr * anima_global_kv_lr_factor`（既定 `100.0`、`unet_lr = 7e-7` なら `7e-5`）で学習する。
 
 ### 3.3 Gradient Checkpointing との整合

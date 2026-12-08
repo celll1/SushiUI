@@ -137,11 +137,13 @@ def test_zero_init_equivalence_and_step1_nonzero_gradients(hybrid, use_bf16):
         assert anchor.direct_gate.grad is not None
         assert torch.isfinite(anchor.direct_gate.grad).all()
         assert float(anchor.direct_gate.grad.abs().sum()) > 0
+        assert float(anchor.time_direct.weight.grad.abs().sum()) > 0
         assert float(anchor.up.weight.grad.abs().sum()) > 0
     for kv in model.anima_global_kv.kvs.values():
         assert kv.head_gate.grad is not None
         assert torch.isfinite(kv.head_gate.grad).all()
         assert float(kv.head_gate.grad.abs().sum()) > 0
+        assert float(kv.time_gate.weight.grad.abs().sum()) > 0
 
     # Step 2: after gates move off zero, k_up/v_up and k_down/v_down also get non-zero grads
     opt.step()
@@ -164,9 +166,12 @@ def test_gradient_checkpointing_parity():
     with torch.no_grad():
         for a in model.anima_global_kv.anchors.values():
             a.direct_gate.fill_(0.15)
+            a.time_direct.weight.normal_(0, 0.02)
+            a.time_film.weight.normal_(0, 0.02)
             a.up.weight.normal_(0, 0.02)
         for k in model.anima_global_kv.kvs.values():
             k.head_gate.fill_(0.2)
+            k.time_gate.weight.normal_(0, 0.02)
             k.k_up.weight.normal_(0, 0.02)
             k.v_up.weight.normal_(0, 0.02)
     x_full = torch.randn(1, 4, 1, 16, 16)

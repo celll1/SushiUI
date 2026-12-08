@@ -318,8 +318,8 @@ class Attention(nn.Module):
         result = attention.attention([q, k, v], attn_params=attn_params,
             sparse_spatial=self.is_selfattn and self._style_ctx is None)
         if global_kv is not None and self.is_selfattn:
-            kv_mod, g_hidden, k_raw, v_raw, g_rope = global_kv
-            result = result + kv_mod(q, g_hidden, k_raw, v_raw, g_rope, attn_params, self.qkv_format)
+            kv_mod, g_hidden, k_raw, v_raw, g_rope, kv_emb = global_kv
+            result = result + kv_mod(q, g_hidden, k_raw, v_raw, g_rope, attn_params, self.qkv_format, emb=kv_emb)
         return self.output_dropout(self.output_proj(result))
 
 
@@ -868,10 +868,11 @@ class Block(nn.Module):
             if global_kv_capture is not None and block_index in global_kv_capture.kv_blocks
             else None
         )
+        kv_payload = (*global_kv, emb_B_T_D) if global_kv is not None else None
         result = rearrange(
             self.self_attn(rearrange(normed, "b t h w d -> b (t h w) d"), attn_params, None,
                 rope_emb=rope_emb_L_1_1_D, operator_grid=(H, W, 0, operator_origin),
-                global_kv=global_kv, global_kv_capture_sink=capture_sink),
+                global_kv=kv_payload, global_kv_capture_sink=capture_sink),
             "b (t h w) d -> b t h w d", t=T, h=H, w=W,
         )
         x_B_T_H_W_D = gated_residual(x_B_T_H_W_D, gate_sa_, result)
@@ -899,7 +900,7 @@ class Block(nn.Module):
             global_kv_capture.anchors[block_index] = x_B_T_H_W_D[:, 0].permute(0, 3, 1, 2).detach()
         if global_anchor is not None:
             anchor_mod, g_bchw, box, full_h, full_w = global_anchor
-            x_B_T_H_W_D = anchor_mod(x_B_T_H_W_D, g_bchw, box, full_h, full_w)
+            x_B_T_H_W_D = anchor_mod(x_B_T_H_W_D, g_bchw, box, full_h, full_w, emb=emb_B_T_D)
         return x_B_T_H_W_D
 
 

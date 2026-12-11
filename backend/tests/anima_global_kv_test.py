@@ -403,3 +403,124 @@ def test_activation_dispatcher_oom_sentinel_does_not_inflate_offload_estimate():
     assert disp.decide(180, 208, 5, headroom_gb=30.0) == "escalate"
     offload_gb = disp.predicted_offloadable(180, 208, 5)
     assert 0.0 < offload_gb < 50.0
+
+
+def _open_gates(model):
+    with torch.no_grad():
+        for a in model.anima_global_kv.anchors.values():
+            a.direct_gate.fill_(0.15)
+            a.up.weight.normal_(0, 0.02)
+        for k in model.anima_global_kv.kvs.values():
+            k.head_gate.fill_(0.2)
+            k.k_up.weight.normal_(0, 0.02)
+            k.v_up.weight.normal_(0, 0.02)
+
+
+@pytest.mark.parametrize("hold", [True, False])
+def test_backbone_hold_trains_only_the_coupling(hold):
+    from core.models.anima.partition_global_kv import backbone_hold
+    model = _tiny_anima(num_blocks=8, hybrid=True)
+    install(model, {
+        "schema_version": 1, "algorithm": ALGORITHM,
+        "hidden_dim": 64, "num_heads": 4, "rank": 16, "max_tokens": 256,
+        "anchor_blocks": [2, 5], "kv_blocks": [3, 6],
+    })
+    _open_gates(model)
+    model.train()
+    for block in model.blocks:
+        block.gradient_checkpoint_mode = "standard"
+    x_full = torch.randn(1, 4, 1, 16, 16)
+    sigma = torch.tensor([0.6])
+    ctx = torch.randn(1, 5, 32)
+    gkv = capture_global_pass(model, x_full, sigma, ctx, padding_mask=torch.zeros(1, 1, 16, 16))
+    with backbone_hold(model, hold):
+        out = model(x_full[..., 8:16, :], sigma, ctx, padding_mask=torch.zeros(1, 1, 8, 16),
+                    partition_box=PartitionBox(4, 0, 8, 8), global_kv_state=gkv)
+        out.square().mean().backward()
+    coupling = {id(p) for p in model.anima_global_kv.parameters()}
+    backbone = [p for p in model.parameters() if id(p) not in coupling]
+    assert all(p.requires_grad for p in model.parameters())
+    for kv in model.anima_global_kv.kvs.values():
+        assert float(kv.head_gate.grad.abs().sum()) > 0
+    for anchor in model.anima_global_kv.anchors.values():
+        assert float(anchor.direct_gate.grad.abs().sum()) > 0
+    assert all(p.grad is None for p in backbone) == hold
+
+
+def test_hold_arms_at_coupling_age_and_restarts_lr_convergence():
+    from core.models.anima.partition_global_kv import arm_hold, gate_openness, hold_active, hold_state, restore_hold
+    from core.training.lr_schedules import (
+        ScheduleTimeline, build_lr_scheduler, log_cosine_converge_multiplier, resolve_spec,
+    )
+    model = _tiny_anima(num_blocks=8, hybrid=True)
+    install(model, {
+        "schema_version": 1, "algorithm": ALGORITHM,
+        "hidden_dim": 64, "num_heads": 4, "rank": 16, "max_tokens": 256,
+        "anchor_blocks": [2, 5], "kv_blocks": [3, 6],
+    })
+    assert gate_openness(model) == (0.0, 0.0)
+    cfg = {"anima_attn_mlp_lr_factor": 2.0, "anima_global_kv_lr_factor": 200.0,
+           "anima_global_kv_lr_decay_steps": 100, "anima_global_kv_hold_steps": 30}
+    trainer = SimpleNamespace(transformer=model, config=cfg, unet_lr=1e-6, lr=1e-6, optimizer_warmup_steps=10)
+    opt = torch.optim.AdamW(AnimaFullParameterAdapter(trainer).arch_param_groups())
+    sched = build_lr_scheduler(opt, resolve_spec({}, name="constant", total_steps=1000, warmup_steps=0),
+                               ScheduleTimeline())
+    gkv_i = next(i for i, g in enumerate(opt.param_groups) if g["name"] == NAME)
+
+    def set_age(age):
+        for p in opt.param_groups[gkv_i]["params"]:
+            opt.state[p]["step"] = torch.tensor(float(age))
+
+    set_age(500)
+    opt.load_state_dict(opt.state_dict())  # a resume replaces every group dict
+    trainer.optimizer = opt
+    restore_hold(trainer, None)
+    assert arm_hold(trainer) == 0 and hold_state(trainer) == {"origin": 500}
+    sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-6
+    set_age(505)
+    sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-6 ** 0.5 * (
+        2e-4 * log_cosine_converge_multiplier(5, 100, 0.01)) ** 0.5
+    set_age(510)
+    sched.step()
+    assert pytest.approx(opt.param_groups[gkv_i]["lr"], rel=1e-6) == 2e-4 * log_cosine_converge_multiplier(10, 100, 0.01)
+    assert hold_active(trainer)
+    set_age(530)
+    assert not hold_active(trainer)
+    cfg["anima_global_kv_hold_steps"] = 40
+    assert hold_active(trainer) and hold_state(trainer) == {"origin": 500}
+    set_age(0)
+    assert arm_hold(trainer) == 0 and hold_state(trainer) == {"origin": 0}
+
+
+def test_hold_request_validation():
+    cfg = dict(TRAINING_DEFAULTS, dit_partition_training_enabled=True, train_unet=True,
+               anima_partition_execution="global_kv", anima_global_kv_hold_steps=4000)
+    validate_request(cfg, method="full_finetune")
+    with pytest.raises(ValueError):
+        validate_request(dict(cfg, anima_global_kv_hold_steps=-1), method="full_finetune")
+    with pytest.raises(ValueError):
+        validate_request(dict(cfg, train_text_encoder=True), method="full_finetune")
+    with pytest.raises(ValueError):
+        validate_request(dict(cfg, anima_partition_execution="stagewise"), method="full_finetune")
+    with pytest.raises(ValueError):
+        validate_request(dict(cfg, num_optimizer_groups=4), method="full_finetune")
+
+
+def test_disabled_hold_drops_restored_group_keys():
+    from core.models.anima.partition_global_kv import arm_hold
+    model = _tiny_anima(num_blocks=8, hybrid=True)
+    install(model, {
+        "schema_version": 1, "algorithm": ALGORITHM,
+        "hidden_dim": 64, "num_heads": 4, "rank": 16, "max_tokens": 256,
+        "anchor_blocks": [2, 5], "kv_blocks": [3, 6],
+    })
+    cfg = {"anima_global_kv_lr_decay_steps": 100, "anima_global_kv_hold_steps": 0}
+    trainer = SimpleNamespace(transformer=model, config=cfg, unet_lr=1e-6, lr=1e-6, optimizer_warmup_steps=10)
+    opt = torch.optim.AdamW(AnimaFullParameterAdapter(trainer).arch_param_groups())
+    for group in opt.param_groups:
+        group["lr_converge_origin"], group["lr_converge_rearm_steps"] = 500, 10
+    trainer.optimizer = opt
+    assert arm_hold(trainer) is None
+    assert all("lr_converge_origin" not in g and "lr_converge_rearm_steps" not in g for g in opt.param_groups)

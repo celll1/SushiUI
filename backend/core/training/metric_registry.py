@@ -141,6 +141,15 @@ EXTRA_METRIC_DEFS = {
     "anima_partition_batch_size": {
         "label": "Anima input batch size", "color": "#a78bfa", "dashed": True, **_COUNT,
     },
+    "anima_global_kv_hold": {
+        "label": "Global-KV backbone hold", "color": "#64748b", "dashed": True, **_UNIT_DIAG,
+    },
+    "anima_global_kv_anchor_gate": {
+        "label": "Global-KV anchor gate |tanh|", "color": "#22c55e", "dashed": False, **_UNIT_DIAG,
+    },
+    "anima_global_kv_kv_gate": {
+        "label": "Global-KV KV gate |tanh|", "color": "#14b8a6", "dashed": False, **_UNIT_DIAG,
+    },
     "param_update_norm_controlnet": {
         "label": "Update (Control branch)", "color": "#a78bfa", "dashed": False,
         "family": "param_change", "scale_group": "param_update", "range": _AUTO_0, "sampling": "periodic",

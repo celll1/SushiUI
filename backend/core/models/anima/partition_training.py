@@ -326,8 +326,13 @@ def activation_workload(trainer, clean):
             'anima_fusion_mode', TRAINING_DEFAULTS['anima_fusion_mode']))
     if paired:
         signature['cfg_pairs'] = pairs
+    frozen = False
     if getattr(model, 'anima_global_kv', None) is not None:
         signature['global_kv'] = model.anima_global_kv.metadata()
+        from .partition_global_kv import hold_active
+        if count > 1 and hold_active(trainer):
+            # A held backbone allocates no weight gradients; calibrate it as its own workload.
+            frozen = signature['global_kv_hold'] = True
     elif getattr(model, '_anima_stagewise', None) is not None:
         retained_bytes = max(
             torch.empty((), dtype=trainer.training_dtype).element_size(),
@@ -342,7 +347,8 @@ def activation_workload(trainer, clean):
         signature['input_groups'] = len(groups)
         signature['input_shapes'] = [[group.input.height, group.input.width] for group in groups]
         if len(groups) > 1:
-            cold_extra_bytes = sum(p.numel() * p.element_size() for p in model.parameters()
+            trainable = model.anima_global_kv.parameters() if frozen else model.parameters()
+            cold_extra_bytes = sum(p.numel() * p.element_size() for p in trainable
                                    if p.requires_grad and p.grad is None)
         largest = max(plan.regions, key=lambda item: item.input.tokens).input
         signature['full_canvas'] = [height, width]
@@ -483,11 +489,16 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         regions.append(selected_region)
     from core.training.partition import group_partition_inputs, can_share_partition_inputs
     groups = list(group_partition_inputs(regions, share=can_share_partition_inputs(model, trainer.config)))
+    if global_kv_enabled:
+        # Every tile touches all weights; run the largest one before their gradients exist.
+        groups.sort(key=lambda group: -group.input.tokens)
     if selected_region is not None:
         selected_group = next(group for group in groups if any(r is selected_region for _, r in group.members))
         groups.remove(selected_group)
         groups.append(selected_group)
-    with partition_scope(model, trainer.config):
+    from .partition_global_kv import backbone_hold, hold_active
+    backbone_frozen = global_kv_enabled and hold_active(trainer)
+    with partition_scope(model, trainer.config), backbone_hold(model, backbone_frozen):
         checkpoint_blocks = sum(block.gradient_checkpoint_mode != "none" for block in model.blocks) if model.training else 0
         if stagewise_enabled:
             if clean.requires_grad or noise.requires_grad:
@@ -501,7 +512,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
             from .partition_global_kv import capture_global_pass
             context = (torch.autocast(device_type=clean.device.type, dtype=trainer.training_dtype)
                        if trainer.mixed_precision else nullcontext())
-            with context, timing.measure('forward'):
+            with context, timing.measure('global'):
                 if pairing is not None:
                     g_x = full_inputs[0]
                     g_t = pairing.expand(sigma)
@@ -524,7 +535,7 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         if cap is not None and penalty_weight > 0 and not shared_input:
             for group in groups:
                 if len(pairing.indices):
-                    with torch.no_grad(), timing.measure('forward'):
+                    with torch.no_grad(), timing.measure('survey'):
                         _, (_, conditional, unconditional) = forward_pairs(group, survey=True)
                     for _, region in group.members:
                         cap.observe(crop(conditional, region.core_in_input), crop(unconditional, region.core_in_input),
@@ -699,6 +710,13 @@ def _backward_regions(trainer, *, clean, prompt_embeds, anima_aux, sigma, noise,
         rows = null_rows.nonzero(as_tuple=True)[0]
         held_null.observe((noisy.float() - sigma_view.float() * null_canvas)[rows], sigma[rows], trainer)
     timing.finish(plan, checkpoint_blocks, groups=groups)
+    emit = getattr(trainer, "log_extra_metric", None)
+    if global_kv_enabled and emit is not None:
+        from .partition_global_kv import gate_openness
+        anchor_gate, kv_gate = gate_openness(model)
+        emit("anima_global_kv_hold", float(backbone_frozen))
+        emit("anima_global_kv_anchor_gate", anchor_gate)
+        emit("anima_global_kv_kv_gate", kv_gate)
     if uncond is not None:
         normal, guided = guidance_totals.tolist()
         trainer.log_extra_metric(_guidance.PREFIX + "normal", normal)

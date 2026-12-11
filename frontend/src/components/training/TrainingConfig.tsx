@@ -8136,6 +8136,14 @@ export default function TrainingConfig({ onClose, onRunCreated, editRunId, onRun
                             onChange={e => updateParam("anima_global_kv_lr_decay_steps", Number.isFinite(e.target.valueAsNumber) ? Math.min(1000000, Math.max(0, Math.round(e.target.valueAsNumber))) : undefined)}
                             className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
                         </div>
+                        <div>
+                          <label className="block text-xs text-gray-400">Global-KV backbone hold steps</label>
+                          <input type="number" min={0} max={1000000} step={100}
+                            value={params.anima_global_kv_hold_steps ?? ""} placeholder="Server default"
+                            onChange={e => updateParam("anima_global_kv_hold_steps", Number.isFinite(e.target.valueAsNumber) ? Math.min(1000000, Math.max(0, Math.round(e.target.valueAsNumber))) : undefined)}
+                            className="w-full px-2 py-1 bg-gray-800 border border-gray-700 rounded text-xs text-gray-200" />
+                          <p className="text-xs text-gray-500">Partitioned updates that train only the Global-KV coupling; the backbone gets no gradient. Arming restarts the coupling LR convergence. 0 = off.</p>
+                        </div>
                       </div>}
                       {params.anima_partition_execution === "stagewise" && <>
                         <p className="text-xs text-gray-500">Experimental native hybrid execution. Requires zero halo; saved global summaries are bypassed. Resource and quality acceptance are required before production.</p>

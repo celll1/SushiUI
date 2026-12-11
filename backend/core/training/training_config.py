@@ -542,7 +542,8 @@ def _build_train_section(
                            or p.get('anima_global_kv_rank', _TD['anima_global_kv_rank']) != _TD['anima_global_kv_rank']
                            or p.get('anima_global_kv_max_tokens', _TD['anima_global_kv_max_tokens']) != _TD['anima_global_kv_max_tokens']
                            or p.get('anima_global_kv_lr_factor', _TD['anima_global_kv_lr_factor']) != _TD['anima_global_kv_lr_factor']
-                           or p.get('anima_global_kv_lr_decay_steps', _TD['anima_global_kv_lr_decay_steps']) != _TD['anima_global_kv_lr_decay_steps']):
+                           or p.get('anima_global_kv_lr_decay_steps', _TD['anima_global_kv_lr_decay_steps']) != _TD['anima_global_kv_lr_decay_steps']
+                           or p.get('anima_global_kv_hold_steps', _TD['anima_global_kv_hold_steps']) != _TD['anima_global_kv_hold_steps']):
         raise ValueError('Anima partition execution options require Anima')
     if arch == "anima":
         from core.models.anima.partition_training import validate_training_options
@@ -646,7 +647,7 @@ def _build_train_section(
         "anima_partition_position_enabled", _TD["anima_partition_position_enabled"])
     for key in ('anima_partition_execution','anima_stagewise_position_scale',
                 'anima_global_kv_rank', 'anima_global_kv_max_tokens',
-                'anima_global_kv_lr_factor', 'anima_global_kv_lr_decay_steps'):
+                'anima_global_kv_lr_factor', 'anima_global_kv_lr_decay_steps', 'anima_global_kv_hold_steps'):
         train[key] = p.get(key,_TD[key])
     if train['dit_partition_mode'] == 'tile_budget':
         for key in ('anima_partition_tile_budgets', 'anima_partition_max_regions'):

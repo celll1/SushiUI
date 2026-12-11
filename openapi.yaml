@@ -40433,6 +40433,13 @@ components:
           default: 4000
           example: 4000
           description: Partitioned optimizer updates over which anima_global_kv LR smoothly log-cosine converges toward the nearest main DiT component LR (attn_mlp). 0 disables automatic convergence.
+        anima_global_kv_hold_steps:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+          default: 0
+          example: 4000
+          description: Partitioned optimizer updates, counted from when the hold is first armed, on which only anima_global_kv is trained and the DiT backbone receives no gradient. Arming restarts the anima_global_kv LR convergence at its peak with an optimizer_warmup_steps ramp. Requires global_kv execution, a frozen text encoder and num_optimizer_groups 0. 0 disables the hold.
         anima_partition_tile_budgets:
           type: array
           nullable: true

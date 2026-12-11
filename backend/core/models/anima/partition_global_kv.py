@@ -1,6 +1,7 @@
 """Tile-complete Anima partition coupling via a fixed-size SNR-matched global pass."""
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import dataclass
 import json
 import math
@@ -521,8 +522,17 @@ def validate_request(config: dict, *, method: Optional[str] = None) -> None:
         raise ValueError("anima_global_kv_lr_factor must be a finite number in (0, 10000]")
     if type(decay_steps) is not int or not 0 <= decay_steps <= 1000000:
         raise ValueError("anima_global_kv_lr_decay_steps must be an integer between 0 and 1000000")
+    hold = config.get("anima_global_kv_hold_steps", TRAINING_DEFAULTS["anima_global_kv_hold_steps"])
+    if type(hold) is not int or not 0 <= hold <= 1000000:
+        raise ValueError("anima_global_kv_hold_steps must be an integer between 0 and 1000000")
     if mode != "global_kv":
+        if hold:
+            raise ValueError("anima_global_kv_hold_steps requires global_kv partition execution")
         return
+    if hold and config.get("train_text_encoder", TRAINING_DEFAULTS["train_text_encoder"]):
+        raise ValueError("The Anima Global-KV backbone hold requires a frozen text encoder")
+    if hold and config.get("num_optimizer_groups", TRAINING_DEFAULTS["num_optimizer_groups"]):
+        raise ValueError("The Anima Global-KV backbone hold requires ordinary optimizer updates (num_optimizer_groups 0)")
     from .partition_training import config_value
     if (
         (method is not None and method != "full_finetune")
@@ -562,3 +572,97 @@ def configure_training(model, config: dict) -> Optional[AnimaGlobalKVCoupling]:
         "kv_blocks": [i for i in DEFAULT_KV_BLOCKS if i < num_blocks],
     }
     return install(model, declaration)
+
+
+GATE_SIGMAS = tuple((index + 0.5) / 10 for index in range(10))
+
+
+def hold_steps(config: dict) -> int:
+    return int(config.get("anima_global_kv_hold_steps", TRAINING_DEFAULTS["anima_global_kv_hold_steps"]))
+
+
+def _coupling_groups(optimizer, coupling):
+    owned = {id(p) for p in coupling.parameters()}
+    groups = [g for g in optimizer.param_groups if g["params"] and all(id(p) in owned for p in g["params"])]
+    if sum(len(g["params"]) for g in groups) != len(owned):
+        raise ValueError("Anima Global-KV coupling parameters must form their own optimizer groups")
+    return groups
+
+
+def hold_state(trainer) -> Optional[dict]:
+    origin = getattr(trainer, "_anima_global_kv_hold_origin", None)
+    return None if origin is None else {"origin": origin}
+
+
+def restore_hold(trainer, state: Optional[dict]) -> None:
+    origin = None if state is None else state.get("origin")
+    if origin is not None and (type(origin) is not int or origin < 0):
+        raise ValueError("Invalid Anima Global-KV hold state")
+    trainer._anima_global_kv_hold_origin = origin
+
+
+def arm_hold(trainer) -> Optional[int]:
+    """Restart the coupling LR convergence at the coupling optimizer age where the hold began.
+
+    Returns the partitioned updates applied since then, or None without an active hold.
+    """
+    from core.training.lr_schedules import group_optimizer_age
+    transformer = getattr(trainer, "transformer", None)
+    coupling = getattr(getattr(transformer, "module", transformer), NAME, None)
+    optimizer = getattr(trainer, "optimizer", None)
+    if coupling is None or optimizer is None:
+        return None
+    if not hold_steps(trainer.config):
+        # A positional optimizer restore brings back a saved hold's group keys.
+        for group in optimizer.param_groups:
+            group.pop("lr_converge_origin", None)
+            group.pop("lr_converge_rearm_steps", None)
+        return None
+    groups = _coupling_groups(optimizer, coupling)
+    age = max(group_optimizer_age(optimizer, group) for group in groups)
+    origin = getattr(trainer, "_anima_global_kv_hold_origin", None)
+    if origin is None or origin > age:
+        # A reset optimizer cannot be older than the hold it belonged to.
+        origin = trainer._anima_global_kv_hold_origin = age
+    rearm = int(getattr(trainer, "optimizer_warmup_steps", 0) or 0)
+    for group in groups:
+        group["lr_converge_origin"], group["lr_converge_rearm_steps"] = origin, rearm
+    return age - origin
+
+
+def hold_active(trainer) -> bool:
+    elapsed = arm_hold(trainer)
+    return elapsed is not None and elapsed < hold_steps(trainer.config)
+
+
+@contextmanager
+def backbone_hold(model, active: bool):
+    """Leave only the coupling trainable for one partitioned forward/backward."""
+    if not active:
+        yield
+        return
+    owned = {id(p) for p in getattr(model, NAME).parameters()}
+    frozen = [p for p in model.parameters() if p.requires_grad and id(p) not in owned]
+    for parameter in frozen:
+        parameter.requires_grad_(False)
+    try:
+        yield
+    finally:
+        for parameter in frozen:
+            parameter.requires_grad_(True)
+
+
+@torch.no_grad()
+def gate_openness(model) -> Tuple[float, float]:
+    """Mean |tanh(gate)| of the anchor and KV pathways over a fixed sigma grid."""
+    coupling = getattr(model, NAME)
+    weight = next(model.t_embedder.parameters())
+    sigma = torch.tensor(GATE_SIGMAS, device=weight.device, dtype=weight.dtype)[:, None]
+    emb = F.silu(model.t_embedding_norm(model.t_embedder(sigma)[0])[:, 0].float())
+    anchor = [torch.tanh(m.direct_gate.float() + m.time_direct(F.silu(m.time_in(emb.to(m.time_in.weight.dtype)))).float())
+              for m in coupling.anchors.values()]
+    kv = [torch.tanh(m.head_gate.float() + m.time_gate(emb.to(m.time_gate.weight.dtype)).float())
+          for m in coupling.kvs.values()]
+    values = [torch.stack([gate.abs().mean() for gate in gates]).mean() if gates else emb.new_zeros(())
+              for gates in (anchor, kv)]
+    return tuple(torch.stack(values).tolist())

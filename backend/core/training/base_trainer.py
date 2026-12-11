@@ -5525,8 +5525,10 @@ class BaseTrainer(ABC):
         state_file = self.output_dir / f"{self.run_name}_step_{step:06d}_state.json"
 
         from core.training.anima_experiments import dump as dump_anima_experiments
+        from core.models.anima.partition_global_kv import hold_state as anima_global_kv_hold_state
         state = {
             "anima_experiments": dump_anima_experiments(self),
+            "anima_global_kv_hold": anima_global_kv_hold_state(self),
             "global_step": step,
             "epoch": epoch,
             "batch_idx": batch_idx,
@@ -5743,6 +5745,8 @@ class BaseTrainer(ABC):
         from core.training.anima_experiments import restore as restore_anima_experiments
         restore_anima_experiments(self, state, state_file.with_name(
             state_file.name.replace('_state.json', '.safetensors')))
+        from core.models.anima.partition_global_kv import restore_hold as restore_anima_global_kv_hold
+        restore_anima_global_kv_hold(self, state.get("anima_global_kv_hold"))
         from core.training.local_refiner import guard_resume_state
         guard_resume_state(self, state)
         from core.rewiring.transition import guard_resume
@@ -18254,6 +18258,8 @@ class BaseTrainer(ABC):
                     # it would silently reinstate the checkpoint's LR for the
                     # first step after a resume.
                     optimizer_restored = self.load_optimizer_state(checkpoint_step)
+                    from core.models.anima.partition_global_kv import arm_hold as arm_anima_global_kv_hold
+                    arm_anima_global_kv_hold(self)
 
                     # A fresh optimizer resuming past its warmup is the run-121
                     # failure; re-arm the ramp BEFORE the LR re-assertion below,
@@ -18331,6 +18337,8 @@ class BaseTrainer(ABC):
                     # branch: Optimizer.load_state_dict restores the checkpoint's
                     # 'lr' into every param group, so it must not run after it.
                     optimizer_restored = self.load_optimizer_state(checkpoint_step)
+                    from core.models.anima.partition_global_kv import arm_hold as arm_anima_global_kv_hold
+                    arm_anima_global_kv_hold(self)
 
                     # Same re-arm as the "latest" branch above -- see
                     # _rearm_warmup_after_optimizer_reset for why it must run

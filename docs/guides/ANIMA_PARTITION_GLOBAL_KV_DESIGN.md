@@ -97,6 +97,17 @@ $$Y_{\text{tile}} = X_{\text{tile}} + \tanh(\beta_l(e)) \odot \Delta + \text{Con
 | `anima_global_kv_max_tokens` | `2304` | int `[256, 4096]` | グローバルパスの最大パッチトークン数（例: `48×48`） |
 | `anima_global_kv_lr_factor` | `100.0` | float `(0, 10000]` | `unet_lr` に対する結合層初期学習率倍率 |
 | `anima_global_kv_lr_decay_steps` | `4000` | int `[0, 1000000]` | 結合層自身の分割更新回数（optimizer state の `step`）に応じて、対数コサインで近傍メイン成分（`attn_mlp`）の LR へ自動収束させる更新数。`0` で自動収束オフ |
+| `anima_global_kv_hold_steps` | `0` | int `[0, 1000000]` | 本体ホールドの分割更新数。下記 4.1 参照。`0` でオフ |
+
+### 4.1 本体ホールド（`anima_global_kv_hold_steps`）
+
+結合層のゲートが閉じたまま本体が分割更新を受けると、各タイルは全画面キャプションのまま独立した切り抜き画像として学習される（run185 step 524462 以降、切り抜き構図のサンプルを観測）。ホールド中の分割更新では本体を更新しない。
+
+- ホールド中の分割更新では `anima_global_kv` 以外のモデル全パラメータの `requires_grad` を forward/backward の間だけ外す。本体の勾配は `None` のままで optimizer は本体を更新しない（運動量・weight decay も進まない）。全画面混合の更新は従来どおり本体を学習する。テキストエンコーダ学習・`num_optimizer_groups > 0` とは併用不可。ホールド終了直後の本体の更新は、ホールド前の Adam モーメントから再開する。
+- Global-KV の分割更新は、ホールドの有無に関わらず入力の大きいタイルから処理する（重み勾配の確保前に最大のタイルを処理し、ピークを下げる）。
+- 時計は結合層の optimizer age。ホールド初回の arm 時の age を `origin` として学習 state（`*_state.json` の `anima_global_kv_hold`）に保存し、`age - origin < anima_global_kv_hold_steps` の間ホールドする。再開時は保存済み `origin` を使い、値を変えればホールドの終点だけが動く。optimizer state が失われて age が `origin` を下回った場合は現在の age で arm し直す。
+- arm 時に結合層 LR の収束を `origin` から再開する（ピーク倍率から `anima_global_kv_lr_decay_steps` で `attn_mlp` へ収束）。直前の LR から `optimizer_warmup_steps` 回の分割更新で幾何的にランプする。
+- 分割更新ごとに `anima_global_kv_hold`（0/1）と、σ 格子 10 点上の平均 `|tanh(gate)|`（`anima_global_kv_anchor_gate` / `anima_global_kv_kv_gate`）を記録する。
 
 - **チェックポイント宣言**: メタデータキー `sushi.anima.partition_global_kv` に JSON（`schema_version: 1`, `algorithm: "global_kv_v1"`, `rank`, `max_tokens`, `anchor_blocks`, `kv_blocks`, `hidden_dim`, `num_heads`）を保存する。
 - **復元と互換性**:

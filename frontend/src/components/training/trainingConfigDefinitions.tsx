@@ -362,6 +362,7 @@ export const DEFAULT_PARAMS: TrainingRunCreateRequest = {
   anima_global_kv_max_tokens: undefined,
   anima_global_kv_lr_factor: undefined,
   anima_global_kv_lr_decay_steps: undefined,
+  anima_global_kv_hold_steps: undefined,
   anima_partition_tile_budgets: undefined,
   anima_partition_max_regions: undefined,
   anima_partition_full_frame_mix_probability: undefined,

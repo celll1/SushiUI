@@ -26,7 +26,7 @@ class AnimaPartitionTiming:
         yield
         end.record(torch.cuda.current_stream(self.device))
         end.synchronize()
-        self.elapsed[name] += start.elapsed_time(end)
+        self.elapsed[name] = self.elapsed.get(name, 0.) + start.elapsed_time(end)
 
     def finish(self, plan, checkpoint_blocks, *, groups=None):
         emit = getattr(self.trainer, "log_extra_metric", None)

@@ -1857,18 +1857,39 @@ def log_cosine_converge_multiplier(age: int, decay_steps: int, target_ratio: flo
     return float(math.exp(math.log(target_ratio) * (1.0 - weight)))
 
 
+def restarted_converge_multiplier(age: int, origin: int, rearm_steps: int,
+                                  decay_steps: int, target_ratio: float) -> float:
+    """Convergence restarted at optimizer age ``origin``, ramping geometrically from the old value."""
+    value = log_cosine_converge_multiplier(age - origin, decay_steps, target_ratio)
+    if rearm_steps <= 0 or age - origin >= rearm_steps:
+        return value
+    start = log_cosine_converge_multiplier(origin, decay_steps, target_ratio)
+    progress = max(0, age - origin) / float(rearm_steps)
+    return float(math.exp(math.log(start) * (1.0 - progress) + math.log(value) * progress))
+
+
 def _compose_group_converge_lambdas(optimizer, groups: Sequence[Mapping[str, Any]],
                                     base_lambdas: Sequence[Callable[[int], float]]
                                     ) -> List[Callable[[int], float]]:
-    """Wrap param-group lambdas that declare age-based convergence toward a target LR."""
+    """Wrap param-group lambdas that declare age-based convergence toward a target LR.
+
+    A live ``lr_converge_origin`` (set after the group's optimizer age is known)
+    restarts the convergence at that age; ``lr_converge_rearm_steps`` ramps into it.
+    """
     out: List[Callable[[int], float]] = []
-    for group, base_fn in zip(groups, base_lambdas):
+    for index, (group, base_fn) in enumerate(zip(groups, base_lambdas)):
         decay_steps = int(group.get("lr_converge_steps") or 0)
         target_ratio = float(group.get("lr_converge_target_ratio") or 1.0)
         if decay_steps > 0 and 0.0 < target_ratio < 1.0:
-            def _wrapped(step: int, _fn=base_fn, _opt=optimizer, _grp=group,
+            def _wrapped(step: int, _fn=base_fn, _opt=optimizer, _index=index,
                          _steps=decay_steps, _ratio=target_ratio) -> float:
+                # Optimizer.load_state_dict replaces the group dicts; read the live one.
+                _grp = _opt.param_groups[_index]
                 age = group_optimizer_age(_opt, _grp)
+                origin = _grp.get("lr_converge_origin")
+                if origin is not None:
+                    return float(_fn(step)) * restarted_converge_multiplier(
+                        age, int(origin), int(_grp.get("lr_converge_rearm_steps") or 0), _steps, _ratio)
                 return float(_fn(step)) * log_cosine_converge_multiplier(age, _steps, _ratio)
             out.append(_wrapped)
         else:

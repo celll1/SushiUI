@@ -7748,6 +7748,7 @@ export interface TrainingRunCreateRequest {
   anima_global_kv_max_tokens?: number;
   anima_global_kv_lr_factor?: number;
   anima_global_kv_lr_decay_steps?: number;
+  anima_global_kv_hold_steps?: number;
   anima_partition_tile_budgets?: { max_tokens: number; weight: number }[] | null;
   anima_partition_max_regions?: number;
   anima_partition_full_frame_mix_probability?: number;

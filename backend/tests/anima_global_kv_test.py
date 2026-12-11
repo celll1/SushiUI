@@ -524,3 +524,34 @@ def test_disabled_hold_drops_restored_group_keys():
     trainer.optimizer = opt
     assert arm_hold(trainer) is None
     assert all("lr_converge_origin" not in g and "lr_converge_rearm_steps" not in g for g in opt.param_groups)
+
+
+def test_global_kv_checkpoint_returns_to_stagewise_without_the_coupling():
+    from core.models.anima.stagewise_config import configure_training as configure_stagewise
+    from core.training.anima_experiments import _compatible_contract
+    model = _tiny_anima(num_blocks=8, hybrid=True)
+    install(model, {
+        "schema_version": 1, "algorithm": ALGORITHM,
+        "hidden_dim": 64, "num_heads": 4, "rank": 32, "max_tokens": 256,
+        "anchor_blocks": [2, 5], "kv_blocks": [3, 6],
+    })
+    cfg = dict(TRAINING_DEFAULTS, dit_partition_training_enabled=True, train_unet=True,
+               anima_partition_execution="stagewise", unet_lr=7e-7, lr=7e-7)
+    validate_training_options(cfg, method="full_finetune")
+    configure_stagewise(model, cfg)
+    assert configure_training(model, cfg) is None
+    assert getattr(model, NAME, None) is None
+    assert not any(name.startswith(NAME + ".") for name in model.state_dict())
+    md = model_topology_metadata(model)
+    assert "sushi.anima.partition_stagewise" in md and METADATA_KEY not in md
+    trainer = SimpleNamespace(transformer=model, config=cfg, unet_lr=7e-7, lr=7e-7)
+    assert NAME not in {g["name"] for g in AnimaFullParameterAdapter(trainer).arch_param_groups()}
+
+    partition = {"loss": "full_canvas_rms_replay_v1",
+                 "plan": {"mode": "token_threshold", "full_frame_max_tokens": 4096, "halo_tokens": 0}}
+    base = {"version": 1, "settings": {"anima_cfg_penalty_mode": "terminal_lowfreq"}, "reference_sha256": "abc",
+            "cfg_null_drop_rate": 0.1, "world_size": 1, "targets": []}
+    saved = dict(base, partition=dict(partition, execution={"schema_version": 1, "algorithm": ALGORITHM}))
+    current = dict(base, partition=dict(partition, execution={"schema_version": 1, "algorithm": "stagewise_v1"}))
+    assert _compatible_contract(saved, current)
+    assert not _compatible_contract(saved, dict(current, reference_sha256="different"))

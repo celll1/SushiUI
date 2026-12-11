@@ -630,11 +630,11 @@ def _is_partition_execution_transition(saved, current):
         plan['mode'] = 'token_threshold'
     old_norm = dict(old_partition, plan=old_plan)
     new_norm = dict(partition, plan=plan)
-    if new_algo == 'global_kv_v1':
-        old_algo = old_partition.get('execution', {}).get('algorithm')
-        if old_algo in (None, 'stagewise_v1', 'global_kv_v1'):
-            old_norm.pop('execution', None)
-            new_norm.pop('execution', None)
+    old_algo = old_partition.get('execution', {}).get('algorithm')
+    if ((new_algo == 'global_kv_v1' and old_algo in (None, 'stagewise_v1', 'global_kv_v1'))
+            or (new_algo == 'stagewise_v1' and old_algo == 'global_kv_v1')):
+        old_norm.pop('execution', None)
+        new_norm.pop('execution', None)
     return dict(saved, partition=old_norm) == dict(current, partition=new_norm)
 
 

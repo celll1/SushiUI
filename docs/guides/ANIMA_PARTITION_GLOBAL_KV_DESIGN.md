@@ -114,6 +114,7 @@ $$Y_{\text{tile}} = X_{\text{tile}} + \tanh(\beta_l(e)) \odot \Delta + \text{Con
   - `load_anima_dit()` が `sushi.anima.partition_global_kv` を検出したら `model.anima_global_kv` を自動構築し、欠損・余剰・非有限値を厳格検査する。
   - 生成時の `AnimaPartitionExecutor` は `model.anima_global_kv` が存在すれば `global_kv_v1` 経路で自動実行する（旧 `anima_partition_global_adapter` や `_anima_stagewise` より優先し、旧重みの読み書き互換は維持する）。
   - 学習時の `dit_partition_mode = "tile_budget"` および `anima_partition_full_frame_mix_probability` は `anima_partition_execution in ("stagewise", "global_kv")` の両方で利用可能とする。
+  - `global_kv` の checkpoint から `anima_partition_execution = "stagewise"` で再開すると、結合モジュールをモデルから外し、以降の checkpoint は stagewise として保存する（結合層の重みは最後の `global_kv` checkpoint に残る）。実験契約は `global_kv_v1 → stagewise_v1` を許可し、本体の named optimizer state はそのまま復元される。
   - `global_kv` は halo 0 を既定とするが、タイル完結型のため任意の偶数 halo（例：生成時の halo 4〜8）とも矛盾なく動作する。
 
 ## 5. 検証ゲート（Step 1）

@@ -549,7 +549,9 @@ def configure_training(model, config: dict) -> Optional[AnimaGlobalKVCoupling]:
     existing = getattr(model, NAME, None)
     if mode != "global_kv":
         if mode == "stagewise" and existing is not None:
-            raise ValueError("Cannot switch a saved Global-KV checkpoint back to stagewise execution")
+            # Stagewise checkpoints carry no coupling; the last Global-KV checkpoint keeps it.
+            delattr(model, NAME)
+            return None
         return existing
     rank = int(config.get("anima_global_kv_rank", TRAINING_DEFAULTS["anima_global_kv_rank"]))
     max_tokens = int(config.get("anima_global_kv_max_tokens", TRAINING_DEFAULTS["anima_global_kv_max_tokens"]))

@@ -21,7 +21,8 @@ class LocalCorrection(nn.Module):
         value = value.to(self.spatial.weight.dtype)
         if self.norm is not None:
             value = self.norm(value.movedim(1, -1)).movedim(-1, 1)
-        return self.expand(F.silu(self.reduce(self.spatial(value))))
+        # cuDNN runtime-compiles this depthwise conv for every new channels-last shape (~0.4 s each).
+        return self.expand(F.silu(self.reduce(self.spatial(value.contiguous()))))
 
 
 class CompressedSkip(nn.Module):

@@ -9,6 +9,7 @@ import { useIrisGenerationReferences } from "./useIrisGenerationReferences";
 
 import RuntimeTextQuantization from "./RuntimeTextQuantization";
 import { runtimeInt8Description } from "@/utils/archConstraints";
+import { scheduleOptionsForArch, normalizeScheduleValueForArch, resolveAnimaEffectiveShift } from "@/utils/animaSchedule";
 
 
 import type { InpaintParams as ApiInpaintParams } from "@/utils/api";
@@ -5007,9 +5008,9 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       <div className="generation-settings space-y-2">
         <ModelLoadSection
           onModelLoad={(loadedModelInfo) => {
-            // Auto-adjust sampler/schedule for Flow Matching models (Z-Image, FLUX.2)
+            // Auto-adjust sampler/schedule for Flow Matching models (Z-Image, FLUX.2, Anima)
             const modelType = loadedModelInfo?.type;
-            if (modelType === "zimage" || modelType === "flux2" || modelType === "anima") {
+            if (modelType === "zimage" || modelType === "flux2") {
               // Flow Matching models: use Euler with flow schedule
               setParams(prev => ({
                 ...prev,
@@ -5017,6 +5018,12 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 schedule_type: "flow"
               }));
               console.log("[Inpaint] Auto-set sampler=euler, schedule_type=flow for Flow Matching model");
+            } else if (modelType === "anima") {
+              setParams(prev => ({
+                ...prev,
+                sampler: "euler",
+                schedule_type: prev.schedule_type === "adaptive_dual" ? "adaptive_dual" : "uniform",
+              }));
             }
           }}
           visionEncoderPath={params.vision_encoder_path ?? null}
@@ -5736,14 +5743,27 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
                 onChange={(e) => setParams({ ...params, cfg_scale: parseFloat(e.target.value) })}
               />
               {supportsTimestepShift && (
-                <Slider
-                  label="Timestep Shift"
-                  min={0.1}
-                  max={10.0}
-                  step={0.1}
-                  value={params.timestep_shift ?? generationDefaults?.inpaint?.timestep_shift ?? 3.0}
-                  onChange={(e) => setParams({ ...params, timestep_shift: parseFloat(e.target.value) })}
-                />
+                <div>
+                  <Slider
+                    label={loadedArchType === "anima" && params.schedule_type === "adaptive_dual" ? "Timestep Shift (1024px anchor)" : "Timestep Shift"}
+                    min={0.1}
+                    max={10.0}
+                    step={0.1}
+                    value={params.timestep_shift ?? generationDefaults?.inpaint?.timestep_shift ?? 3.0}
+                    onChange={(e) => setParams({ ...params, timestep_shift: parseFloat(e.target.value) })}
+                  />
+                  {loadedArchType === "anima" && params.schedule_type === "adaptive_dual" && (() => {
+                    const eff = resolveAnimaEffectiveShift(
+                      params.timestep_shift ?? generationDefaults?.inpaint?.timestep_shift ?? 3.0,
+                      params.schedule_type, params.width, params.height
+                    );
+                    return eff !== null ? (
+                      <p className="text-[11px] text-sky-300/90 mt-1">
+                        Effective shift at {params.width}×{params.height}: {eff.toFixed(2)} (dual-end curve)
+                      </p>
+                    ) : null;
+                  })()}
+                </div>
               )}
               {supportsImgCfgScale && (
                 <Slider
@@ -5921,8 +5941,8 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
               />
               <Select
                 label="Schedule Type"
-                options={scheduleTypes.map(s => ({ value: s.id, label: s.name }))}
-                value={params.schedule_type}
+                options={scheduleOptionsForArch(loadedArchType, scheduleTypes)}
+                value={normalizeScheduleValueForArch(loadedArchType, params.schedule_type)}
                 onChange={(e) => setParams({ ...params, schedule_type: e.target.value })}
               />
             </div>

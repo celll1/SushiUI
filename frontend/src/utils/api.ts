@@ -788,6 +788,8 @@ export interface GenerationParams {
   cfg_scale?: number;
   // Fixed sampling shift for Anima and SenseNova flow samplers.
   timestep_shift?: number;
+  anima_effective_shift?: number;
+  anima_effective_schedule_type?: string;
   // SenseNova U1.5 second CFG scale (it2i_generate reference-image editing path),
   // active only alongside cfg_scale when ref_images is supplied. Every other
   // architecture ignores it.
@@ -10850,5 +10852,5 @@ export const cancelMossMaterialization = async (id: number, jobId: string): Prom
   (await api.post(`/training/runs/${id}/materialize/cancel`, { job_id: jobId })).data;
 
 export interface GuidancePreviewPoint {sigma: number; dt: number; cfg: number; limit_window: boolean; guidance_off: boolean}
-export const previewGuidance = async (params: Partial<GenerationParams>, signal?: AbortSignal): Promise<{points: GuidancePreviewPoint[]}> =>
+export const previewGuidance = async (params: Partial<GenerationParams>, signal?: AbortSignal): Promise<{points: GuidancePreviewPoint[]; schedule_type?: string; effective_shift?: number}> =>
   (await api.post("/schema/guidance-preview", params, {signal})).data;

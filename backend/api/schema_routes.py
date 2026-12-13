@@ -1,6 +1,6 @@
 """Read-only API schemas backed by the canonical default and capability tables."""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from api.param_defaults import (
@@ -60,6 +60,9 @@ class GuidancePreviewRequest(BaseModel):
     steps: int = Field(default=TXT2IMG_DEFAULTS["steps"], ge=1, le=1000)
     cfg_scale: float = Field(default=TXT2IMG_DEFAULTS["cfg_scale"], ge=0, le=100, allow_inf_nan=False)
     timestep_shift: float = Field(default=TXT2IMG_DEFAULTS["timestep_shift"], gt=0, le=100, allow_inf_nan=False)
+    schedule_type: str = TXT2IMG_DEFAULTS["schedule_type"]
+    width: int = Field(default=TXT2IMG_DEFAULTS["width"], ge=64, le=16384)
+    height: int = Field(default=TXT2IMG_DEFAULTS["height"], ge=64, le=16384)
     cfg_schedule_type: str = TXT2IMG_DEFAULTS["cfg_schedule_type"]
     cfg_schedule_min: float = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_min"], ge=0, le=100, allow_inf_nan=False)
     cfg_schedule_max: float | None = Field(default=TXT2IMG_DEFAULTS["cfg_schedule_max"], ge=0, le=100, allow_inf_nan=False)
@@ -76,7 +79,14 @@ async def preview_guidance(request: GuidancePreviewRequest):
     from core.models.anima.anima_scheduler import AnimaFlowMatchScheduler
     from core.inference.custom_sampling import calculate_dynamic_cfg
     scheduler = AnimaFlowMatchScheduler()
-    scheduler.set_timesteps(request.steps, device=torch.device("cpu"), shift=request.timestep_shift)
+    tokens = max(1, (request.width // 16) * (request.height // 16))
+    try:
+        scheduler.set_timesteps(
+            request.steps, device=torch.device("cpu"), shift=request.timestep_shift,
+            schedule_type=request.schedule_type, tokens=tokens,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     sigmas = scheduler.sigmas.tolist()
     points = []
     for i, sigma in enumerate(sigmas[:-1]):
@@ -86,7 +96,10 @@ async def preview_guidance(request: GuidancePreviewRequest):
         guidance_off = request.cfg_guidance_interval_enabled and sigma > request.cfg_guidance_interval_sigma_max
         points.append({"sigma": sigma, "dt": sigmas[i+1]-sigma, "cfg": 1.0 if guidance_off else scale,
                        "limit_window": sigma >= request.cfg_initial_update_sigma_min, "guidance_off": guidance_off})
-    return {"architecture": "anima", "sampler": "euler", "points": points,
+    return {"architecture": "anima", "sampler": "euler",
+            "schedule_type": scheduler.effective_schedule_type,
+            "effective_shift": round(float(scheduler.effective_shift), 4),
+            "points": points,
             "note": "Nominal CFG only; branch-ratio adaptation and the update limit depend on predictions."}
 
 

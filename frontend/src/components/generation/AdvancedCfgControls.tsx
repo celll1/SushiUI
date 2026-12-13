@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useStartup } from "@/contexts/StartupContext";
 import { GenerationParams, previewGuidance, GuidancePreviewPoint } from "@/utils/api";
 
-type Values = Partial<Pick<GenerationParams, "steps" | "cfg_scale" | "sampler" | "timestep_shift" | "spectrum_enable"
+type Values = Partial<Pick<GenerationParams, "steps" | "cfg_scale" | "sampler" | "timestep_shift" | "schedule_type" | "width" | "height" | "spectrum_enable"
   | "cfg_schedule_type" | "cfg_schedule_min" | "cfg_schedule_max" | "cfg_schedule_power"
   | "cfg_rescale_snr_alpha" | "dynamic_threshold_percentile" | "dynamic_threshold_mimic_scale"
   | "cfg_initial_update_enabled" | "cfg_initial_update_max_rms" | "cfg_initial_update_sigma_min"
@@ -67,19 +67,21 @@ export default function AdvancedCfgControls({ values, onChange, arch }: Props) {
   const defaults = generationDefaults?.txt2img;
   const v = {...defaults, ...Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined))} as Values;
   const [points, setPoints] = useState<GuidancePreviewPoint[]>([]);
+  const [effectiveShift, setEffectiveShift] = useState<number | undefined>(undefined);
   const [error, setError] = useState("");
   const isAnima = (arch ?? modelInfo?.type) === "anima";
   const preview = JSON.stringify({steps: v.steps, cfg_scale: v.cfg_scale, timestep_shift: v.timestep_shift,
+    schedule_type: v.schedule_type, width: v.width, height: v.height,
     cfg_schedule_type: v.cfg_schedule_type, cfg_schedule_min: v.cfg_schedule_min,
     cfg_schedule_max: v.cfg_schedule_max, cfg_schedule_power: v.cfg_schedule_power,
     cfg_initial_update_sigma_min: v.cfg_initial_update_sigma_min,
     cfg_guidance_interval_enabled: v.cfg_guidance_interval_enabled, cfg_guidance_interval_sigma_max: v.cfg_guidance_interval_sigma_max});
   useEffect(() => {
-    setPoints([]); setError("");
+    setPoints([]); setEffectiveShift(undefined); setError("");
     if (!isAnima || !defaults) return;
     const controller = new AbortController();
     const timer = setTimeout(() => { previewGuidance(JSON.parse(preview), controller.signal)
-      .then(result => {if (!controller.signal.aborted) setPoints(result.points);})
+      .then(result => {if (!controller.signal.aborted) { setPoints(result.points); setEffectiveShift(result.effective_shift); }})
       .catch(() => {if (!controller.signal.aborted) setError("Schedule preview unavailable.");}); }, 250);
     return () => {clearTimeout(timer); controller.abort();};
   }, [preview, isAnima, defaults]);
@@ -112,7 +114,7 @@ export default function AdvancedCfgControls({ values, onChange, arch }: Props) {
         {points.filter(p => p.limit_window && v.cfg_initial_update_enabled && !p.guidance_off).map((p,i) => <rect key={i} x={(1-p.sigma)*320} y={0} width={Math.max(1,Math.abs(p.dt)*320)} height={90} fill="#503f18" />)}
         <polyline fill="none" stroke="#93c5fd" strokeWidth="2" points={points.map(p => `${(1-p.sigma)*320},${85-75*p.cfg/Math.max(1,...points.map(x => x.cfg))}`).join(" ")} />
       </svg>
-      Actual Anima sigma grid: noise → clean. Nominal CFG {points[0].cfg.toFixed(2)} → {points[points.length-1].cfg.toFixed(2)}. Gold marks the limit window; gray marks steps without CFG. Effective CFG depends on predictions; developer metrics show the applied limit.
+      Actual Anima sigma grid ({v.schedule_type === "adaptive_dual" ? `adaptive_dual, eff. shift ${effectiveShift?.toFixed(2) ?? "?"}` : "uniform"}): noise → clean. Nominal CFG {points[0].cfg.toFixed(2)} → {points[points.length-1].cfg.toFixed(2)}. Gold marks the limit window; gray marks steps without CFG. Effective CFG depends on predictions; developer metrics show the applied limit.
     </div>}
     {error && <p className="text-xs text-amber-300">{error}</p>}
   </div>;

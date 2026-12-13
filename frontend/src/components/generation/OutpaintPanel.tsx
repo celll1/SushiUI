@@ -7,6 +7,7 @@ import FixedConditionKVControls from "../common/FixedConditionKVControls";
 
 import RuntimeTextQuantization from "./RuntimeTextQuantization";
 import { runtimeInt8Description } from "@/utils/archConstraints";
+import { scheduleOptionsForArch, normalizeScheduleValueForArch } from "@/utils/animaSchedule";
 
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -3323,8 +3324,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
           onModelLoad={async () => {
             const loaded = await refreshModelInfo();
             const modelType = loaded?.type;
-            if (modelType === "zimage" || modelType === "flux2" || modelType === "anima") {
+            if (modelType === "zimage" || modelType === "flux2") {
               setParams(prev => ({ ...prev, sampler: "euler", schedule_type: "flow" }));
+            } else if (modelType === "anima") {
+              setParams(prev => ({ ...prev, sampler: "euler", schedule_type: prev.schedule_type === "adaptive_dual" ? "adaptive_dual" : "uniform" }));
             }
           }}
           visionEncoderPath={params.vision_encoder_path ?? null}
@@ -3937,8 +3940,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               />
               <Select
                 label="Schedule Type"
-                options={scheduleTypes.map(s => ({ value: s.id, label: s.name }))}
-                value={params.schedule_type || "uniform"}
+                options={scheduleOptionsForArch(loadedArchType, scheduleTypes)}
+                value={normalizeScheduleValueForArch(loadedArchType, params.schedule_type)}
                 onChange={(e) => setParams({ ...params, schedule_type: e.target.value })}
               />
             </div>

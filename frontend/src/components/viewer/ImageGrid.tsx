@@ -1438,11 +1438,15 @@ export default function ImageGrid() {
                           <span className="text-gray-400">Scheduler:</span> {selectedImage.parameters?.schedule_type || 'uniform'}
                         </div>
                       </div>
-                      {/* SenseNova U1.5 flow-matching time-shift; absent for every other architecture */}
+                      {/* Anima / SenseNova / Chimera flow-matching time-shift; absent for every other architecture */}
                       {selectedImage.parameters?.timestep_shift !== undefined
                         && (
                         <div>
                           <span className="text-gray-400">Timestep Shift:</span> {selectedImage.parameters.timestep_shift}
+                          {selectedImage.parameters?.anima_effective_shift !== undefined &&
+                            selectedImage.parameters.anima_effective_shift !== selectedImage.parameters.timestep_shift && (
+                            <span className="text-sky-300/90"> (eff. {selectedImage.parameters.anima_effective_shift})</span>
+                          )}
                         </div>
                       )}
                       {/* SenseNova U1.5 second CFG scale; absent for every other architecture */}

@@ -146,3 +146,84 @@ def test_other_architectures_cannot_set_anima_live_shift(tmp_path, monkeypatch):
         asyncio.run(routes.update_live_training_sample_config(2, request, Session(run)))
     assert refused.value.status_code == 400
     assert not (tmp_path / 'other_config.yaml').exists()
+
+
+@pytest.mark.parametrize('tokens,base,expected_shift', [
+    (4096, 3.0, 3.0),
+    (10752, 3.0, 3.0 * (10752 / 4096) ** 0.35),
+    (16384, 3.0, 3.0 * (16384 / 4096) ** 0.35),
+    (65536, 3.0, 5.5),
+    (256, 1.0, 1.5),
+])
+def test_adaptive_dual_schedule_oracle_and_clamps(tokens, base, expected_shift):
+    scheduler = AnimaFlowMatchScheduler()
+    scheduler.set_timesteps(28, torch.device('cpu'), shift=base, schedule_type='adaptive_dual', tokens=tokens)
+    assert scheduler.effective_schedule_type == 'adaptive_dual'
+    assert scheduler.effective_shift == pytest.approx(expected_shift, rel=1e-6)
+    u = torch.arange(28, 0, -1, dtype=torch.float64) / 28
+    up = u.pow(1.35)
+    oracle = (expected_shift * up) / (expected_shift * up + (1.0 - u))
+    torch.testing.assert_close(scheduler.sigmas[:-1].double(), oracle, rtol=2e-7, atol=1e-7)
+    assert scheduler.sigmas[0] == pytest.approx(1.0)
+    assert scheduler.sigmas[-1] == 0.0
+    assert bool(torch.all(scheduler.sigmas[:-1] > scheduler.sigmas[1:]))
+
+
+def test_adaptive_dual_normalizes_legacy_and_rejects_unknown():
+    s_flow = AnimaFlowMatchScheduler()
+    s_flow.set_timesteps(20, torch.device('cpu'), shift=3.0, schedule_type='flow', tokens=10752)
+    s_uni = AnimaFlowMatchScheduler()
+    s_uni.set_timesteps(20, torch.device('cpu'), shift=3.0, schedule_type='uniform', tokens=10752)
+    torch.testing.assert_close(s_flow.sigmas, s_uni.sigmas)
+    assert s_flow.effective_schedule_type == 'uniform'
+    with pytest.raises(ValueError):
+        AnimaFlowMatchScheduler().set_timesteps(20, torch.device('cpu'), shift=3.0, schedule_type='not_a_schedule')
+
+
+@pytest.mark.parametrize('route', ['txt2img', 'img2img', 'inpaint'])
+def test_every_sampler_honors_adaptive_dual_and_records_metadata(route):
+    observed = []
+    class Denoiser:
+        def modules(self): return ()
+        in_channels = 4
+        patch_spatial = 2
+        def __call__(self, *, x, timesteps, **kwargs):
+            observed.append(timesteps.float().item())
+            return torch.ones_like(x) * timesteps.flatten()[0]
+    scheduler = AnimaFlowMatchScheduler()
+    cond = dict(prompt_embeds=torch.zeros(1, 1, 1), t5_input_ids=None,
+                t5_attn_mask=None, source_mask=None)
+    meta = {}
+    kwargs = dict(transformer=Denoiser(), scheduler=scheduler, cond_embeds=cond,
+                  uncond_embeds=None, num_inference_steps=16, guidance_scale=1.,
+                  generator=torch.Generator().manual_seed(7), device='cpu', dtype=torch.float32,
+                  timestep_shift=3.0, schedule_type='adaptive_dual', spectrum_params=meta)
+    if route == 'txt2img':
+        kwargs.update(height=128, width=192)  # latent 16x24 -> patch 8x12 = 96 tokens
+        tokens = 96
+    else:
+        kwargs.update(init_latents=torch.zeros(1, 4, 1, 16, 24), denoising_strength=1.)
+        tokens = 96
+    if route == 'inpaint':
+        kwargs['mask_latents'] = torch.ones(1, 1, 1, 16, 24)
+    result = getattr(ops, 'sample_' + route)(**kwargs)
+    expected = AnimaFlowMatchScheduler()
+    expected.set_timesteps(16, torch.device('cpu'), shift=3.0, schedule_type='adaptive_dual', tokens=tokens)
+    assert observed == expected.timesteps.float().tolist()
+    assert meta['anima_effective_schedule_type'] == 'adaptive_dual'
+    assert meta['anima_effective_shift'] == round(expected.effective_shift, 4)
+    assert bool(torch.isfinite(result).all())
+
+
+def test_guidance_preview_supports_adaptive_dual():
+    from api import schema_routes
+    req = schema_routes.GuidancePreviewRequest(
+        steps=28, cfg_scale=4.5, timestep_shift=3.0,
+        schedule_type='adaptive_dual', width=1344, height=2048,
+    )
+    out = asyncio.run(schema_routes.preview_guidance(req))
+    assert out['schedule_type'] == 'adaptive_dual'
+    assert out['effective_shift'] == pytest.approx(round(3.0 * (10752 / 4096) ** 0.35, 4))
+    assert len(out['points']) == 28
+    assert out['points'][-1]['sigma'] < 0.06
+

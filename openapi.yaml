@@ -22572,6 +22572,9 @@ components:
         steps: {type: integer, minimum: 1, maximum: 1000, default: 20}
         cfg_scale: {type: number, minimum: 0, maximum: 100, default: 7}
         timestep_shift: {type: number, minimum: 0, exclusiveMinimum: true, maximum: 100, default: 3}
+        schedule_type: {type: string, default: uniform, description: "Anima sigma schedule (`uniform` fixed shift or `adaptive_dual` resolution-adaptive dual-end curve)."}
+        width: {type: integer, minimum: 64, maximum: 16384, default: 512}
+        height: {type: integer, minimum: 64, maximum: 16384, default: 512}
         cfg_schedule_type: {type: string, default: constant}
         cfg_schedule_min: {type: number, minimum: 0, maximum: 100, default: 1}
         cfg_schedule_max: {type: number, nullable: true, minimum: 0, maximum: 100, default: null}
@@ -22606,7 +22609,7 @@ components:
           type: string
           default: uniform
           example: karras
-          description: "MOSS generation accepts uniform, karras and exponential. Uniform preserves\nits native shifted nearest-training-grid\
+          description: "Anima accepts `uniform` (fixed `timestep_shift`; legacy `flow` aliases `uniform`) and `adaptive_dual` (scales `timestep_shift` from 1024px 4096 tokens by `(tokens/4096)^0.35` clamped to `[1.5, 5.5]` with `s*u^1.35 / (s*u^1.35 + (1-u))`; records `anima_effective_shift` and `anima_effective_schedule_type`).\n\nMOSS generation accepts uniform, karras and exponential. Uniform preserves\nits native shifted nearest-training-grid\
             \ schedule. The other schedules\ninterpolate the native shifted endpoints (Karras rho7 or logarithmic),\nsnap\
             \ to the native training grid and deduplicate repeated sigmas.\nFixed MOSS edits instead preserve the requested\
             \ outer-step count using\ndistinct native times within the active suffix; infeasible intervals\nreturn 400. See\

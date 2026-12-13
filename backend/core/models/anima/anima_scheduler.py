@@ -19,6 +19,15 @@ import math
 from api.param_defaults import GENERATION_DEFAULTS
 
 
+ANIMA_SCHEDULE_TYPES = ("uniform", "adaptive_dual")
+# Anchored at 1024x1024 (4096 patched tokens); calibrated so high-res layout and low-sigma detail coexist at fixed steps.
+ADAPTIVE_DUAL_BASE_TOKENS = 4096.0
+ADAPTIVE_DUAL_RESOLUTION_EXP = 0.35
+ADAPTIVE_DUAL_MIN_SHIFT = 1.5
+ADAPTIVE_DUAL_MAX_SHIFT = 5.5
+ADAPTIVE_DUAL_LOW_POWER = 1.35
+
+
 def validate_timestep_shift(value):
     if isinstance(value, bool):
         raise ValueError("Anima timestep shift must be finite and positive")
@@ -26,6 +35,38 @@ def validate_timestep_shift(value):
     if not math.isfinite(value) or value <= 0:
         raise ValueError("Anima timestep shift must be finite and positive")
     return value
+
+
+def normalize_anima_schedule_type(value) -> str:
+    if value is None or value == "":
+        return "uniform"
+    if not isinstance(value, str):
+        raise ValueError("Anima schedule_type must be a string")
+    key = value.strip().lower()
+    if key in ("", "uniform", "flow", "karras", "exponential"):
+        return "uniform"
+    if key == "adaptive_dual":
+        return "adaptive_dual"
+    raise ValueError(f"Unsupported Anima schedule_type '{value}'. Supported: {', '.join(ANIMA_SCHEDULE_TYPES)}")
+
+
+def resolve_anima_effective_shift(
+    shift: float,
+    schedule_type: str = "uniform",
+    *,
+    tokens: Optional[int] = None,
+) -> float:
+    shift = validate_timestep_shift(shift)
+    mode = normalize_anima_schedule_type(schedule_type)
+    if mode != "adaptive_dual":
+        return shift
+    if tokens is None:
+        scale = 1.0
+    else:
+        if isinstance(tokens, bool) or not math.isfinite(float(tokens)) or float(tokens) <= 0:
+            raise ValueError("Anima token count must be finite and positive")
+        scale = (float(tokens) / ADAPTIVE_DUAL_BASE_TOKENS) ** ADAPTIVE_DUAL_RESOLUTION_EXP
+    return min(ADAPTIVE_DUAL_MAX_SHIFT, max(ADAPTIVE_DUAL_MIN_SHIFT, shift * scale))
 
 
 class AnimaFlowMatchScheduler:
@@ -37,6 +78,8 @@ class AnimaFlowMatchScheduler:
         self.sigmas: Optional[torch.Tensor] = None
         self.timesteps: Optional[torch.Tensor] = None
         self.num_inference_steps: Optional[int] = None
+        self.effective_shift: float = self.shift
+        self.effective_schedule_type: str = "uniform"
 
     @staticmethod
     def time_shift(mu: float, sigma: float, t: torch.Tensor) -> torch.Tensor:
@@ -44,15 +87,22 @@ class AnimaFlowMatchScheduler:
         return mu * t / (1 + (mu - 1) * t) if mu != 1.0 else t
 
     def set_timesteps(self, num_inference_steps: int, device: torch.device,
-                       shift: Optional[float] = None) -> None:
+                       shift: Optional[float] = None,
+                       schedule_type: str = "uniform",
+                       *, tokens: Optional[int] = None) -> None:
         if shift is None:
             shift = self.shift
-        shift = validate_timestep_shift(shift)
-        self.effective_shift = shift
+        mode = normalize_anima_schedule_type(schedule_type)
+        effective_shift = resolve_anima_effective_shift(shift, mode, tokens=tokens)
+        self.effective_shift = effective_shift
+        self.effective_schedule_type = mode
         # sigmas linear from 1.0 -> 0.0 across N+1 boundaries, drop final 0.
         sigmas = torch.linspace(1.0, 1.0 / num_inference_steps, num_inference_steps, device=device, dtype=torch.float32)
-        if shift != 1.0:
-            sigmas = shift * sigmas / (1 + (shift - 1) * sigmas)
+        if mode == "adaptive_dual":
+            up = sigmas.pow(ADAPTIVE_DUAL_LOW_POWER)
+            sigmas = (effective_shift * up) / (effective_shift * up + (1.0 - sigmas))
+        elif effective_shift != 1.0:
+            sigmas = effective_shift * sigmas / (1 + (effective_shift - 1) * sigmas)
         # Append a final 0.0 so we can compute dt = sigmas[i] - sigmas[i+1]
         sigmas = torch.cat([sigmas, torch.zeros(1, device=device, dtype=torch.float32)])
         self.sigmas = sigmas

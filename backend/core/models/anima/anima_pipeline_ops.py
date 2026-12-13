@@ -48,6 +48,19 @@ def _unwrap_transformer(driver):
     return real
 
 
+def _anima_patch_tokens(transformer, latent_h: int, latent_w: int) -> int:
+    native = _unwrap_transformer(transformer)
+    patch = max(1, int(getattr(native, "patch_spatial", 2) or 2))
+    return max(1, latent_h // patch) * max(1, latent_w // patch)
+
+
+def _record_anima_schedule(spectrum_params, scheduler: AnimaFlowMatchScheduler) -> None:
+    if spectrum_params is None:
+        return
+    spectrum_params["anima_effective_shift"] = round(float(scheduler.effective_shift), 4)
+    spectrum_params["anima_effective_schedule_type"] = scheduler.effective_schedule_type
+
+
 def img2img_start_step(steps, strength):
     return int(steps * (1.0 - strength))
 
@@ -691,6 +704,7 @@ def sample_txt2img(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    schedule_type: str = GENERATION_DEFAULTS["schedule_type"],
     reference_guides=None,
     control_conditions=None,
 ) -> torch.Tensor:
@@ -764,7 +778,12 @@ def sample_txt2img(
     latent_h = height // scale
     latent_w = width // scale
 
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
+    scheduler.set_timesteps(
+        num_inference_steps, device=torch.device(device),
+        shift=timestep_shift, schedule_type=schedule_type,
+        tokens=_anima_patch_tokens(transformer, latent_h, latent_w),
+    )
+    _record_anima_schedule(spectrum_params, scheduler)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 
@@ -1007,6 +1026,7 @@ def sample_img2img(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    schedule_type: str = GENERATION_DEFAULTS["schedule_type"],
     reference_guides=None,
     control_conditions=None,
 ) -> torch.Tensor:
@@ -1056,7 +1076,12 @@ def sample_img2img(
 
     latent_h = init_latents.shape[-2]
     latent_w = init_latents.shape[-1]
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
+    scheduler.set_timesteps(
+        num_inference_steps, device=torch.device(device),
+        shift=timestep_shift, schedule_type=schedule_type,
+        tokens=_anima_patch_tokens(transformer, latent_h, latent_w),
+    )
+    _record_anima_schedule(spectrum_params, scheduler)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 
@@ -1281,6 +1306,7 @@ def sample_inpaint(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     timestep_shift: float = GENERATION_DEFAULTS["timestep_shift"],
+    schedule_type: str = GENERATION_DEFAULTS["schedule_type"],
     reference_guides=None,
     control_conditions=None,
     boundary_relax: Optional[Dict[str, Any]] = None,
@@ -1340,7 +1366,12 @@ def sample_inpaint(
 
     latent_h = init_latents.shape[-2]
     latent_w = init_latents.shape[-1]
-    scheduler.set_timesteps(num_inference_steps, device=torch.device(device), shift=timestep_shift)
+    scheduler.set_timesteps(
+        num_inference_steps, device=torch.device(device),
+        shift=timestep_shift, schedule_type=schedule_type,
+        tokens=_anima_patch_tokens(transformer, latent_h, latent_w),
+    )
+    _record_anima_schedule(spectrum_params, scheduler)
     sigma_scalars = snapshot_schedule_scalars(scheduler.sigmas)
     sigma_max_f = sigma_scalars[0]
 

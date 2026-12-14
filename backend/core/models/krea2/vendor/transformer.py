@@ -28,6 +28,10 @@
 #   * The PEFT / AttentionMixin machinery (LoRA) is dropped for the Phase A
 #     inference build; module and parameter NAMES are preserved verbatim so the
 #     published diffusers-format checkpoints load unchanged.
+#   * ``negative_attention_routing``: when SushiUI arms ``_krea2_negative_attention``
+#     for one inference forward, the negative and empty-prompt texts are fused on
+#     their own and appended to the text stream, and main-block attention routes
+#     through ``core.models.krea2.negative_attention``. Unarmed forwards are unchanged.
 # ---------------------------------------------------------------------------
 
 import math
@@ -86,6 +90,8 @@ class Krea2Attention(nn.Module):
 
     _style_ctx = None
     block_idx = None
+    # Stamped on main blocks only for a routed positive forward (core.models.krea2.negative_attention).
+    _negative_attention = None
 
     def __init__(
         self, hidden_size: int, num_heads: int, num_kv_heads: Optional[int] = None, eps: float = 1e-5
@@ -191,6 +197,14 @@ class Krea2Attention(nn.Module):
                             ref_len = ref_k.shape[1]
                             pad = attention_mask.new_ones(attention_mask.shape[0], 1, 1, ref_len)
                             attention_mask = torch.cat([attention_mask, pad], dim=-1)
+
+        routed = self._negative_attention
+        if routed is not None:
+            hidden_states = routed.attend(
+                query, key, value, backend=getattr(self, "_attn_backend", "native"),
+                mode=getattr(self, "_attn_mode", AttentionMode.INFERENCE),
+                enable_gqa=self.num_heads != self.num_kv_heads)
+            return self.to_out[0](hidden_states.flatten(2, 3) * torch.sigmoid(gate))
 
         operator = getattr(self, 'spatial_operator', None)
         if operator is not None:
@@ -556,7 +570,6 @@ class Krea2Transformer2DModel(ModelMixin, ConfigMixin):
             from core.models.components.spatial_swap import map_packed_image
             grid = image_grid(position_ids, text_seq_len, image_seq_len)
             hidden_states = map_packed_image(pair, hidden_states, grid, sigma=timestep, noise=alignment_noise)
-        self._stamp_style_context(text_seq_len, image_seq_len)
 
         temb = self.time_embed(timestep, dtype=hidden_states.dtype)
         temb_mod = self.time_mod_proj(F.gelu(temb, approximate="tanh"))
@@ -568,8 +581,17 @@ class Krea2Transformer2DModel(ModelMixin, ConfigMixin):
             image_mask = encoder_attention_mask.new_ones((batch_size, image_seq_len))
             attention_mask = torch.cat([encoder_attention_mask, image_mask], dim=1)[:, None, None, :]
 
-        encoder_hidden_states = self.text_fusion(encoder_hidden_states, attention_mask=text_attention_mask)
-        encoder_hidden_states = self.txt_in(encoder_hidden_states)
+        routed = getattr(self, "_krea2_negative_attention", None)
+        if routed is None:
+            encoder_hidden_states = self.text_fusion(encoder_hidden_states, attention_mask=text_attention_mask)
+            encoder_hidden_states = self.txt_in(encoder_hidden_states)
+        else:
+            # Appends the negative and empty-prompt texts; padding is dropped, so no mask remains.
+            encoder_hidden_states, position_ids = routed.pack(
+                self, encoder_hidden_states, encoder_attention_mask, position_ids, text_seq_len)
+            text_seq_len = encoder_hidden_states.shape[1]
+            attention_mask = None
+        self._stamp_style_context(text_seq_len, image_seq_len)
 
         hidden_states = self.img_in(hidden_states)
         hidden_states = torch.cat([encoder_hidden_states, hidden_states], dim=1)

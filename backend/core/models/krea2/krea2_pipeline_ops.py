@@ -400,8 +400,13 @@ def _run_loop(
     style_refs: Optional[List[Tuple[Any, torch.Tensor, torch.Tensor]]] = None,
     style_combine_mode: str = "stack",
     exposure_noise: Optional[torch.Tensor] = None,
+    negative_attention=None,
 ) -> torch.Tensor:
     """Shared flow-matching Euler loop (txt2img / img2img / inpaint).
+
+    ``negative_attention`` (``core.models.krea2.negative_attention.RoutedText``)
+    is armed on positive-prompt forwards only; style capture and CFG
+    unconditional forwards stay plain.
 
     Training-free reference-style transfer (``style_cfg`` is a
     ``core.inference.reference_style.StyleTransferConfig``, non-None only when
@@ -442,6 +447,10 @@ def _run_loop(
     style_active = style_cfg is not None and style_ref_x0 is not None and style_eps_ref is not None
     from .vae_alignment import noise_kwargs
     alignment_kwargs = noise_kwargs(transformer, exposure_noise)
+    from contextlib import nullcontext
+
+    def positive_pass():
+        return nullcontext() if negative_attention is None else negative_attention.armed(transformer)
 
     for i, t in enumerate(timesteps):
         raise_if_cancelled()
@@ -487,26 +496,28 @@ def _run_loop(
                     combine_mode=style_combine_mode, progress=overall_progress,
                 )
                 transformer._style_ctx = inject_ctx
-                v_cond = transformer(
-                    **alignment_kwargs,
-                    hidden_states=latents.to(t_dtype),
-                    encoder_hidden_states=prompt_embeds,
-                    timestep=timestep,
-                    position_ids=position_ids,
-                    encoder_attention_mask=prompt_embeds_mask,
-                    return_dict=False,
-                )[0].to(torch.float32)
+                with positive_pass():
+                    v_cond = transformer(
+                        **alignment_kwargs,
+                        hidden_states=latents.to(t_dtype),
+                        encoder_hidden_states=prompt_embeds,
+                        timestep=timestep,
+                        position_ids=position_ids,
+                        encoder_attention_mask=prompt_embeds_mask,
+                        return_dict=False,
+                    )[0].to(torch.float32)
                 transformer._style_ctx = None
             else:
-                v_cond = transformer(
-                    **alignment_kwargs,
-                    hidden_states=latents.to(t_dtype),
-                    encoder_hidden_states=prompt_embeds,
-                    timestep=timestep,
-                    position_ids=position_ids,
-                    encoder_attention_mask=prompt_embeds_mask,
-                    return_dict=False,
-                )[0].to(torch.float32)
+                with positive_pass():
+                    v_cond = transformer(
+                        **alignment_kwargs,
+                        hidden_states=latents.to(t_dtype),
+                        encoder_hidden_states=prompt_embeds,
+                        timestep=timestep,
+                        position_ids=position_ids,
+                        encoder_attention_mask=prompt_embeds_mask,
+                        return_dict=False,
+                    )[0].to(torch.float32)
         elif style_active and style_cfg.is_step_active(i, total_steps):
             # Re-noise the (fixed) style reference latent to the CURRENT sigma,
             # using the SAME noising convention as img2img/inpaint SDEdit
@@ -528,26 +539,28 @@ def _run_loop(
 
             inject_ctx = StyleContext(mode="inject", config=style_cfg, store=capture_ctx.store, progress=progress)
             transformer._style_ctx = inject_ctx
-            v_cond = transformer(
-                **alignment_kwargs,
-                hidden_states=latents.to(t_dtype),
-                encoder_hidden_states=prompt_embeds,
-                timestep=timestep,
-                position_ids=position_ids,
-                encoder_attention_mask=prompt_embeds_mask,
-                return_dict=False,
-            )[0].to(torch.float32)
+            with positive_pass():
+                v_cond = transformer(
+                    **alignment_kwargs,
+                    hidden_states=latents.to(t_dtype),
+                    encoder_hidden_states=prompt_embeds,
+                    timestep=timestep,
+                    position_ids=position_ids,
+                    encoder_attention_mask=prompt_embeds_mask,
+                    return_dict=False,
+                )[0].to(torch.float32)
             transformer._style_ctx = None
         else:
-            v_cond = transformer(
-                **alignment_kwargs,
-                hidden_states=latents.to(t_dtype),
-                encoder_hidden_states=prompt_embeds,
-                timestep=timestep,
-                position_ids=position_ids,
-                encoder_attention_mask=prompt_embeds_mask,
-                return_dict=False,
-            )[0].to(torch.float32)
+            with positive_pass():
+                v_cond = transformer(
+                    **alignment_kwargs,
+                    hidden_states=latents.to(t_dtype),
+                    encoder_hidden_states=prompt_embeds,
+                    timestep=timestep,
+                    position_ids=position_ids,
+                    encoder_attention_mask=prompt_embeds_mask,
+                    return_dict=False,
+                )[0].to(torch.float32)
 
         v_uncond = None
         if do_cfg:
@@ -625,15 +638,16 @@ def _run_loop(
             # Style context is already disarmed (set to None) right after the
             # styled forward above; re-clearing here is defensive/explicit.
             transformer._style_ctx = None
-            cond_ns = transformer(
-                **alignment_kwargs,
-                hidden_states=latents.to(t_dtype),
-                encoder_hidden_states=prompt_embeds,
-                timestep=timestep,
-                position_ids=position_ids,
-                encoder_attention_mask=prompt_embeds_mask,
-                return_dict=False,
-            )[0].to(torch.float32)
+            with positive_pass():
+                cond_ns = transformer(
+                    **alignment_kwargs,
+                    hidden_states=latents.to(t_dtype),
+                    encoder_hidden_states=prompt_embeds,
+                    timestep=timestep,
+                    position_ids=position_ids,
+                    encoder_attention_mask=prompt_embeds_mask,
+                    return_dict=False,
+                )[0].to(torch.float32)
             lam = style_cfg.style_guidance_scale
             cond_rewritten = cond_ns + (lam / cfg_now) * (cond_s - cond_ns)
             forced_advanced_cfg = dict(advanced_cfg or {})
@@ -680,7 +694,7 @@ def denoise_loop(
     grid_h, grid_w, patch_size, is_distilled, device,
     progress_callback=None, advanced_cfg=None,
     style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-    style_refs=None, style_combine_mode="stack",
+    style_refs=None, style_combine_mode="stack", negative_attention=None,
 ) -> torch.Tensor:
     """txt2img flow-matching loop."""
     timesteps = _set_scheduler_timesteps(scheduler, num_inference_steps, latents.shape[1], is_distilled, device)
@@ -697,6 +711,7 @@ def denoise_loop(
         exposure_noise=latents.detach().clone(),
         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        negative_attention=negative_attention,
     )
 
 
@@ -708,7 +723,7 @@ def denoise_loop_img2img(
     guidance, num_inference_steps, grid_h, grid_w, patch_size, is_distilled, device,
     seed=None, progress_callback=None, advanced_cfg=None,
     style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-    style_refs=None, style_combine_mode="stack",
+    style_refs=None, style_combine_mode="stack", negative_attention=None,
 ) -> torch.Tensor:
     """SDEdit-style img2img on the flow-matching schedule."""
     all_timesteps = _set_scheduler_timesteps(scheduler, num_inference_steps, init_latents.shape[1], is_distilled, device)
@@ -737,6 +752,7 @@ def denoise_loop_img2img(
         exposure_noise=noise,
         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        negative_attention=negative_attention,
     )
 
 
@@ -748,7 +764,7 @@ def denoise_loop_inpaint(
     guidance, num_inference_steps, grid_h, grid_w, patch_size, is_distilled, device,
     seed=None, progress_callback=None, advanced_cfg=None,
     style_cfg=None, style_ref_x0=None, style_eps_ref=None,
-    style_refs=None, style_combine_mode="stack",
+    style_refs=None, style_combine_mode="stack", negative_attention=None,
 ) -> torch.Tensor:
     """Repaint-style inpaint. mask_latent: (1, grid_h*grid_w, 1), 1=inpaint."""
     all_timesteps = _set_scheduler_timesteps(scheduler, num_inference_steps, init_latents.shape[1], is_distilled, device)
@@ -778,4 +794,5 @@ def denoise_loop_inpaint(
         exposure_noise=init_noise,
         style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
         style_refs=style_refs, style_combine_mode=style_combine_mode,
+        negative_attention=negative_attention,
     )

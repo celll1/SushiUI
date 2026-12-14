@@ -746,10 +746,11 @@ def test_contract_scope_openapi_and_capabilities():
     for defaults in (GENERATION_DEFAULTS, OUTPAINT_DEFAULTS):
         assert defaults["negative_attention_routing"] is False and defaults["negative_attention_scale"] == 1.0
     for key in ("negative_attention_routing", "negative_attention_scale"):
-        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("iris_3b", "anima", "qwen_image_21", "moss_image", "sd15", "sdxl")
+        assert IMAGE_PARAMETER_ARCHITECTURES[key] == (
+            "iris_3b", "anima", "krea2", "qwen_image_21", "moss_image", "sd15", "sdxl")
 
     for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("moss_image", True),
-                       ("iris_3b", True), ("flux2", False)):
+                       ("iris_3b", True), ("krea2", True), ("flux2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept

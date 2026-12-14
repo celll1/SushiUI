@@ -11,6 +11,7 @@
   "negative_attention_routing": [
     "iris_3b",
     "anima",
+    "krea2",
     "qwen_image_21",
     "moss_image",
     "sd15",
@@ -19,6 +20,7 @@
   "negative_attention_scale": [
     "iris_3b",
     "anima",
+    "krea2",
     "qwen_image_21",
     "moss_image",
     "sd15",

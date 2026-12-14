@@ -428,6 +428,23 @@ class Krea2Mixin:
         params["dit_rewiring_actual"] = {
             "spec": topology, "spec_sha256": digest(topology), "kv_cache": False}
 
+    @staticmethod
+    def _krea2_refuse_routing(transformer):
+        from core.models.krea2.negative_attention import unsupported
+        conflicts = unsupported(transformer)
+        if conflicts:
+            from api.error_handlers import ValidationError
+            raise ValidationError("Krea 2 negative attention routing cannot be combined with " + ", ".join(conflicts))
+
+    @staticmethod
+    def _krea2_negative_attention(cfg, routed, transformer):
+        """This generation's routing state, or None; checked after LoRA topology restore."""
+        if routed is None:
+            return None
+        from core.models.krea2.negative_attention import RoutedText
+        Krea2Mixin._krea2_refuse_routing(transformer)
+        return RoutedText(*routed, cfg["negative_attention_alpha"])
+
     def _krea2_style_triple(self, params: Dict[str, Any], style_dict: Dict[str, Any],
                              transformer, device, ref_index: int = 0):
         """Build a single (StyleTransferConfig, ref_x0, eps_ref) triple from one
@@ -544,11 +561,19 @@ class Krea2Mixin:
             params.get("cfg_schedule_max"),
         )
         default_steps = 8 if is_distilled else 28
+        from core.inference.negative_attention import routed_negative_prompt, routing_alpha, routing_enabled
+        routed = routed_negative_prompt(params)
+        if routed is not None:
+            # Refuse the loaded topology before encoding; LoRA-introduced topology is checked again later.
+            self._krea2_refuse_routing(self.krea2_components["transformer"])
 
         return {
             "seed": seed,
             "prompt": params.get("prompt", ""),
-            "negative_prompt": params.get("negative_prompt", "") or "",
+            # Routing moves the Negative Prompt out of CFG's unconditional branch.
+            "negative_prompt": "" if routing_enabled(params) else params.get("negative_prompt", "") or "",
+            "routed_negative_prompt": routed,
+            "negative_attention_alpha": routing_alpha(params) if routed is not None else None,
             "num_inference_steps": int(params.get("steps", default_steps)),
             "guidance": guidance,
             "cfg_branch_guidance": 0.0 if is_distilled else max(cfg_peak - 1.0, 0.0),
@@ -567,7 +592,8 @@ class Krea2Mixin:
     @torch.no_grad()
     def _krea2_encode(self, prompt, negative_prompt, cfg, device, dtype,
                        model_key: Optional[str] = None, keep_te: bool = False):
-        """Return positive/negative conditioning, encoding and staging on a miss."""
+        """Return positive/negative conditioning plus the routed ``(negative, mask,
+        null, mask)`` texts (or None), encoding and staging on a miss."""
         from core.models.krea2.krea2_pipeline_ops import encode_prompt
         from core.keep_hot import is_resident, mark_resident, discard_resident
 
@@ -577,13 +603,14 @@ class Krea2Mixin:
         te = self.krea2_components["text_encoder"]
         tok = self.krea2_components["tokenizer"]
         neg_prompt = negative_prompt if (negative_prompt and negative_prompt.strip()) else ""
+        routed_prompt = cfg.get("routed_negative_prompt")
         from core.inference.prompt_embedding_cache import (
             conditioning_cache_key, generation_prompt_cache,
         )
         cache_key = conditioning_cache_key(
             "krea2", model_key, tok, device, dtype,
             prompt, neg_prompt, cfg["cfg_branch_guidance"] > 0.0,
-            tuple(select_layers), max_len,
+            tuple(select_layers), max_len, routed_prompt,
         )
         cached, cache_hit = generation_prompt_cache.get(te, cache_key, device)
         if cache_hit:
@@ -603,8 +630,17 @@ class Krea2Mixin:
         if cfg["cfg_branch_guidance"] > 0.0:
             neg_embeds, neg_mask = encode_prompt(te, tok, neg_prompt, select_layers, max_len, device)
             neg_embeds = neg_embeds.to(dtype)
+        routed = None
+        if routed_prompt is not None:
+            routed_embeds, routed_mask = encode_prompt(te, tok, routed_prompt, select_layers, max_len, device)
+            if neg_embeds is not None and neg_prompt == "":
+                null = (neg_embeds, neg_mask)
+            else:
+                null_embeds, null_mask = encode_prompt(te, tok, "", select_layers, max_len, device)
+                null = (null_embeds.to(dtype), null_mask)
+            routed = (routed_embeds.to(dtype), routed_mask, *null)
 
-        result = (prompt_embeds.to(dtype), prompt_mask, neg_embeds, neg_mask)
+        result = (prompt_embeds.to(dtype), prompt_mask, neg_embeds, neg_mask, routed)
         generation_prompt_cache.put(te, cache_key, result)
 
         if keep_te and model_key is not None:
@@ -680,7 +716,7 @@ class Krea2Mixin:
 
         try:
             print("[Krea2] Stage 1: Text encoding...")
-            prompt_embeds, prompt_mask, neg_embeds, neg_mask = self._krea2_encode(
+            prompt_embeds, prompt_mask, neg_embeds, neg_mask, routed = self._krea2_encode(
                 cfg["prompt"], cfg["negative_prompt"], cfg, device, dtype,
                 model_key=_kh_model_key, keep_te=_kh_keep_te)
 
@@ -704,6 +740,7 @@ class Krea2Mixin:
             # both the INT8 conversion and the GPU stage above.
             self._load_lora_krea2(params.get("loras") or [])
             self._krea2_rewiring_metadata(params, cfg, transformer)
+            negative_attention = self._krea2_negative_attention(cfg, routed, transformer)
             block_offloader = self._krea2_maybe_install_block_offload(
                 params, transformer, device)
 
@@ -737,6 +774,7 @@ class Krea2Mixin:
                     progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=negative_attention,
                 )
             finally:
                 if block_offloader is not None:
@@ -796,7 +834,7 @@ class Krea2Mixin:
 
         try:
             print("[Krea2] Stage 1: Text encoding...")
-            prompt_embeds, prompt_mask, neg_embeds, neg_mask = self._krea2_encode(
+            prompt_embeds, prompt_mask, neg_embeds, neg_mask, routed = self._krea2_encode(
                 cfg["prompt"], cfg["negative_prompt"], cfg, device, dtype,
                 model_key=_kh_model_key, keep_te=_kh_keep_te)
 
@@ -826,6 +864,7 @@ class Krea2Mixin:
             # Must follow the INT8 conversion and the GPU stage (see txt2img).
             self._load_lora_krea2(params.get("loras") or [])
             self._krea2_rewiring_metadata(params, cfg, transformer)
+            negative_attention = self._krea2_negative_attention(cfg, routed, transformer)
             block_offloader = self._krea2_maybe_install_block_offload(
                 params, transformer, device)
 
@@ -853,6 +892,7 @@ class Krea2Mixin:
                     seed=cfg["seed"], progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=negative_attention,
                 )
             finally:
                 if block_offloader is not None:
@@ -921,7 +961,7 @@ class Krea2Mixin:
 
         try:
             print("[Krea2] Stage 1: Text encoding...")
-            prompt_embeds, prompt_mask, neg_embeds, neg_mask = self._krea2_encode(
+            prompt_embeds, prompt_mask, neg_embeds, neg_mask, routed = self._krea2_encode(
                 cfg["prompt"], cfg["negative_prompt"], cfg, device, dtype,
                 model_key=_kh_model_key, keep_te=_kh_keep_te)
 
@@ -953,6 +993,7 @@ class Krea2Mixin:
             # Must follow the INT8 conversion and the GPU stage (see txt2img).
             self._load_lora_krea2(params.get("loras") or [])
             self._krea2_rewiring_metadata(params, cfg, transformer)
+            negative_attention = self._krea2_negative_attention(cfg, routed, transformer)
             block_offloader = self._krea2_maybe_install_block_offload(
                 params, transformer, device)
 
@@ -980,6 +1021,7 @@ class Krea2Mixin:
                     seed=cfg["seed"], progress_callback=progress_callback, advanced_cfg=advanced_cfg,
                     style_cfg=style_cfg, style_ref_x0=style_ref_x0, style_eps_ref=style_eps_ref,
                     style_refs=style_refs, style_combine_mode=style_combine_mode,
+                    negative_attention=negative_attention,
                 )
             finally:
                 if block_offloader is not None:

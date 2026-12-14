@@ -1085,9 +1085,11 @@ for _a in [a for a in _ALL_ARCHS if a != "ming_image_01"]:
 
 for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima")]:
     _add(_a, "cross_attention_kv_cache", "Fixed cross-attention K/V reuse is implemented for SD1.5, SDXL and Anima only")
-for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima", "qwen_image_21", "moss_image", "iris_3b")]:
+_NEGATIVE_ATTENTION_ARCHS = ("sd15", "sdxl", "anima", "qwen_image_21", "moss_image", "iris_3b", "krea2")
+for _a in [a for a in _ALL_ARCHS if a not in _NEGATIVE_ATTENTION_ARCHS]:
     _add(_a, "negative_attention_routing",
-         "Negative attention routing is implemented for SD1.5, SDXL, Anima, Qwen-Image 2.1, MOSS-Image and Iris-3B only")
+         "Negative attention routing is implemented for SD1.5, SDXL, Anima, Qwen-Image 2.1, MOSS-Image, Iris-3B "
+         "and Krea 2 only")
 for _a in [a for a in _ALL_ARCHS if a != "yue2"]:
     _add(_a, "yue2_nar_kv_cache", "NAR fixed AR-prefix caching is a YuE2 generation control")
 

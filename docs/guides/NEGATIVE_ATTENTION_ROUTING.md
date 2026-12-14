@@ -62,6 +62,7 @@ scale 2 is still bounded.
 | Qwen-Image 2.1 | `QwenImage21AttnProcessor` target-image rows, in both the cached decode and the segmented prefill path (see below). |
 | MOSS-Image | Packed joint sequence with a routed attention context (`core/models/moss_image/negative_attention.py`; see below). |
 | Iris-3B | Packed text stream with routed trunk attention (`core/models/iris_3b/negative_attention.py`; see below). |
+| Krea 2 | Packed text stream with routed main-block attention (`core/models/krea2/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -69,10 +70,10 @@ Every other architecture declares the feature unsupported in
 - the parameters are pruned, and
 - the request gets an `unsupported_param` warning.
 
-The other joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I,
-Krea2) update text tokens inside every block. There, the negative and empty
-contexts would also have to carry their own text streams through every block.
-That is not implemented.
+The other joint-attention DiTs (FLUX.2, Z-Image, Lens, Ideogram4, MiniT2I)
+update text tokens inside every block. There, the negative and empty contexts
+would also have to carry their own text streams through every block. That is
+not implemented.
 
 ## Joint attention: log-sum-exp split (Qwen-Image 2.1)
 
@@ -174,6 +175,28 @@ trunk never masks it.
 Refused with routing on Iris-3B: NAG, style transfer and residual U-Net
 topologies. Training forwards never route.
 
+## Single-stream attention (Krea 2)
+
+Krea 2 runs `[text ; image]` through every main block with shared weights and
+per-sample modulation. Every text token sits at the rotary origin, so a text's
+rotary phase does not depend on its length or position.
+
+- A routed positive forward runs each text through the text fusion blocks and
+  `txt_in` on its own, then packs `[positive ; negative ; empty ; image]`.
+- Pad tokens are dropped before packing. They are never keys and never reach the
+  output, so the routed forward needs no attention mask.
+- Main-block attention: image queries go through `joint_routed_output`; each
+  text's queries attend `[own text ; image]`. Style-transfer reference keys,
+  appended after the image keys, are treated as image keys.
+- Cond and uncond already run as separate forwards. The positive forwards are
+  routed, including style guidance's unstyled conditional pass. The CFG
+  unconditional pass and the style reference capture are not.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on Krea 2: residual U-Net topologies and block spatial
+operators. The loaded topology is checked before text encoding, and again after
+LoRA loading. Style transfer composes. Training forwards never route.
+
 ## Encoding
 
 **Anima** (`pipeline_backends/anima.py`):
@@ -201,6 +224,12 @@ topologies. Training forwards never route.
 - The negative text and `""` are encoded with the positive prompt's template.
 - With CFG on, the CFG empty-prompt encoding is also the null context.
 - Text-adapter LoRA refreshes re-encode both.
+
+**Krea 2** (`pipeline_backends/krea2.py::_krea2_encode`):
+
+- The negative text and `""` are encoded with the positive prompt's template.
+- With CFG on, the CFG empty-prompt encoding is also the null context. CFG off,
+  including distilled models, encodes `""` on its own.
 
 **SD and Anima:**
 

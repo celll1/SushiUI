@@ -304,3 +304,7 @@ Proposed request fields (namespace `ace_music_*`; every default lives in `param_
 - A.2 Built `Qwen3_5ForCausalLM` (LM text config) and `Qwen3_5DecoderLayer` stacks (DiT `tower`, `text_tower`) on meta in transformers 5.17 and compared them with the safetensors headers (range-fetched): LM 0 missing / 0 unexpected / 0 shape mismatches; DiT towers 0 missing, extras = 18 refiner tensors.
 - A.3 Upstream `AceMusicFlashAudioDecoder` on CPU (fp32, compile off): 40 random latent frames → (76,800, 2) finite PCM; 2.0 s; RSS 3.33 GB.
 - A.4 `AutoTokenizer` (5.17) loaded `lm/` (280,845, music ids 248,077–280,844) and `dit/tokenizer` (248,077).
+- A.5 (P1a) Upstream `dit_tower.Tower.positions` passes 2-D position ids, which the 5.17 `Qwen3_5TextRotaryEmbedding` rejects (`IndexError`); upstream pins transformers 5.20. The upstream DiT therefore does not run unmodified in the SushiUI venv; the oracle probe expanded the ids to the three identical mRoPE axes.
+- A.6 (P1a) CPU parity of `backend/core/models/ace_music/vendor/` against the upstream clone:
+  - bit-equal: seeded noise, all samplers, chat prompt, plan/ABC helpers, condition text, window plan, decoder on the real weights (200 frames, full and suffix), text tower, and the DiT forward with refiner and reversed scans (real widths, random bf16 weights);
+  - LM with the real tokenizer and a random 24-layer tiny tower: plan, ABC and music stage token sequences identical over 60/60/80 tokens; prefill logits within 1.1e-5 (fp32).

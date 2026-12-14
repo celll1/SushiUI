@@ -548,3 +548,9 @@ clothes".
 The maid shows no black dress with an empty negative, so that case shows only
 the direction: routing moves the image the way the true-CFG negative does.
 Scale 0 reproduces the empty-negative image.
+
+**Ming-Image 0.1** (Design, int8 ConvRot, 1024×1024, 12 steps, CFG 1; 2026-12-15):
+routing took 22.0–23.5 s per image versus 19.2–20.6 s without a negative prompt,
+including the two extra MLLM conditioning passes. Its effect on image content was
+not assessed: in this configuration the plain output does not follow the prompt
+and renders chat-template words ("ASSISTANT", "HUMAN") with or without routing.

@@ -40,6 +40,8 @@ import ResizableColumns, {
 } from "../common/ResizableColumns";
 import OutpaintPlacementCanvas, { OutpaintPlacementParams } from "./OutpaintPlacementCanvas";
 import OutpaintTimeline from "./OutpaintTimeline";
+import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
+import { selectionToTrim, trimToSelection } from "@/utils/audioWaveform";
 import QuantizedGemmSelect from "./QuantizedGemmSelect";
 import IrisRuntimeQuantizationNotice from "./IrisRuntimeQuantizationNotice";
 import IrisCompileNotice from "./IrisCompileNotice";
@@ -1805,8 +1807,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     if (file) processAudioFile(file);
   };
 
-  const handleAudioLoadedMetadata = (e: React.SyntheticEvent<HTMLAudioElement>) => {
-    const duration = e.currentTarget.duration;
+  const handleAudioDuration = (duration: number) => {
     if (Number.isFinite(duration) && duration > 0) {
       setAudioDurationSec(duration);
     }
@@ -1826,6 +1827,29 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
   // only -- the backend re-validates/clamps regardless (see
   // OUTPAINT_AUDIO_DEFAULTS.total_duration).
   const clampAudioTotalDuration = (n: number): number => Math.min(240, Math.max(0.1, n));
+
+  // ACE-Step VAE latent frame; the Temporal Placement timeline's trim grid.
+  const audioTrimGridSec = 1 / 25;
+
+  // The waveform selection is the kept span [trim_start, duration - trim_end].
+  const inputAudioEditorBinding = ((): Omit<AudioWaveformEditorProps, "src"> => {
+    if (isMusic3) return { selectionMode: "none" };
+    const raw = audioDurationSec;
+    return {
+      selectionMode: "range",
+      selection: raw != null
+        ? trimToSelection(params.input_trim_start_sec ?? 0, params.input_trim_end_sec ?? 0, raw)
+        : null,
+      snapSeconds: audioTrimGridSec,
+      minLength: audioTrimGridSec,
+      selectionLabel: "Kept input",
+      onSelectionChange: (range) => {
+        if (raw == null) return;
+        const { trimStart, trimEnd } = selectionToTrim(range, raw, audioTrimGridSec, audioTrimGridSec);
+        setParams(prev => ({ ...prev, input_trim_start_sec: trimStart, input_trim_end_sec: trimEnd }));
+      },
+    };
+  })();
 
   const sendToTxt2Img = () => {
     if (!generatedImage) {
@@ -3542,11 +3566,10 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
               )}
             </div>
             {audioPreviewUrl ? (
-              <audio
+              <AudioWaveformEditor
                 src={audioPreviewUrl}
-                onLoadedMetadata={handleAudioLoadedMetadata}
-                className="w-full"
-                controls
+                onDurationChange={handleAudioDuration}
+                {...inputAudioEditorBinding}
               />
             ) : (
               <div className="bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 py-6">
@@ -3797,8 +3820,8 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
             onTrimEndChange={(v) => setParams(prev => ({ ...prev, input_trim_end_sec: v }))}
             offset={params.input_offset_sec ?? 0}
             onOffsetChange={(v) => setParams(prev => ({ ...prev, input_offset_sec: v }))}
-            gridSize={1 / 25}
-            minSegmentLength={1 / 25}
+            gridSize={audioTrimGridSec}
+            minSegmentLength={audioTrimGridSec}
             unitRate={1}
             unitLabel="s"
             unitParse="float"

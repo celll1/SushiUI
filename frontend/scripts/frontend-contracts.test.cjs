@@ -2331,3 +2331,26 @@ test('Candidate tag identity keeps prechange Unicode behavior and the public uti
   }
   assert.equal(fixture.cases.filter(row=>row.suggestion!==row.frontend_suggestion).length,2);
 });
+
+test('audio waveform helpers snap, clamp and map outpaint trims to the kept span', () => {
+  const w = load('utils/audioWaveform.ts');
+  assert.equal(w.snapTime(1.234, 0.04), 1.24);
+  assert.equal(w.snapTime(0.30000000000000004, 0), 0.3);
+  assert.equal(w.formatTimeMs(83.4567), '01:23.457');
+  assert.deepEqual(w.chooseTickSpacing(100, 84), {major: 1, minor: 0.2});
+  assert.deepEqual(w.normalizeNewRange(5, 4.99, 10, 0.1), {start: 4.99, end: 5.09});
+  assert.deepEqual(w.normalizeNewRange(9.98, 9.99, 10, 0.1), {start: 9.9, end: 10});
+  assert.deepEqual(w.resizeRangeEdge({start: 2, end: 3}, 'start', 2.95, 10, 0.1), {start: 2.9, end: 3});
+  assert.deepEqual(w.moveRange({start: 2, end: 3}, 9.5, 10), {start: 9, end: 10});
+  assert.deepEqual(w.clampView({start: -1, span: 0.001}, 5), {start: 0, span: 0.01});
+  assert.deepEqual(w.trimToSelection(1, 2, 10), {start: 1, end: 8});
+  assert.deepEqual(w.selectionToTrim({start: 1.01, end: 7.99}, 10, 0.04, 0.04), {trimStart: 1, trimEnd: 2});
+  assert.deepEqual(w.selectionToTrim({start: 9.99, end: 10}, 10, 0.04, 0.04), {trimStart: 9.96, trimEnd: 0});
+  const data = Float32Array.from([0, 0.5, -0.25, 1, -1, 0.2]), min = new Float32Array(3), max = new Float32Array(3);
+  w.computeBucketPeaks(data, 2, 0, 3, min, max);
+  assert.deepEqual([...min], [0, -0.25, -1].map(Math.fround));
+  assert.deepEqual([...max], [0.5, 1, 0.2].map(Math.fround));
+  const reduced = w.reducePeaks(min, max, 2);
+  assert.deepEqual([...reduced.min], [-0.25, -1].map(Math.fround));
+  assert.deepEqual([...reduced.max], [1, 0.2].map(Math.fround));
+});

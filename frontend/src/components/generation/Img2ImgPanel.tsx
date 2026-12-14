@@ -23,6 +23,7 @@ import Card from "../common/Card";
 import TabbedOptions from "../common/TabbedOptions";
 import Input from "../common/Input";
 import NumberInput from "../common/NumberInput";
+import AudioWaveformEditor, { type AudioWaveformEditorProps } from "../common/AudioWaveformEditor";
 import Textarea, {
   GENERATION_LYRICS_HEIGHT_KEY,
   GENERATION_NEGATIVE_PROMPT_HEIGHT_KEY,
@@ -1754,6 +1755,54 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
     setReferenceAudioFile(null);
     setReferenceAudioPreview(null);
   };
+
+  // Waveform binding for the reference clip; each branch applies the same
+  // commit rule as its repaint NumberInputs in the audio settings cards.
+  const referenceAudioEditorBinding = ((): Omit<AudioWaveformEditorProps, "src"> => {
+    const start = params.repaint_start ?? 0;
+    const end = params.repaint_end ?? 0;
+    if (isMusic3) {
+      // "regenerate": repaint_end is a total-length upper bound, not a point in the source.
+      if ((params.music3_repaint_mode ?? "regenerate") === "regenerate") {
+        return {
+          selectionMode: "point",
+          point: start,
+          onPointChange: (v) => setParams((prev) => ({ ...prev, repaint_start: v })),
+          regions: [
+            { start: 0, end: start, kind: "keep", label: "Preserved" },
+            { start, end: Number.MAX_VALUE, kind: "regenerate", label: "Regenerated" },
+          ],
+        };
+      }
+      return {
+        selectionMode: "range",
+        selection: { start, end },
+        minLength: 0.1,
+        selectionLabel: "Re-render range",
+        onSelectionChange: (range) => setParams((prev) => ({
+          ...prev,
+          repaint_start: range.start,
+          repaint_end: range.end <= range.start ? range.start + 0.1 : range.end,
+        })),
+      };
+    }
+    if ((params.mode ?? "cover") === "repaint") {
+      return {
+        selectionMode: "range",
+        selection: { start, end },
+        // ACE-Step's 25 Hz latent frame (acestep.py _acestep_repaint_frame_range).
+        snapSeconds: 0.04,
+        minLength: 0.04,
+        selectionLabel: "Repaint range",
+        onSelectionChange: (range) => setParams((prev) => ({
+          ...prev,
+          repaint_start: range.start,
+          repaint_end: range.end < range.start ? range.start : range.end,
+        })),
+      };
+    }
+    return { selectionMode: "none" };
+  })();
 
   const handleSaveEditedImage = async (editedImageUrl: string) => {
     setInputImagePreview(editedImageUrl);
@@ -4655,7 +4704,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
                 )}
               </div>
               {referenceAudioPreview ? (
-                <audio src={referenceAudioPreview} className="w-full" controls />
+                <AudioWaveformEditor src={referenceAudioPreview} {...referenceAudioEditorBinding} />
               ) : (
                 <div className="bg-gray-800 rounded-lg border-2 border-dashed border-gray-600 py-6">
                   <p className="text-gray-500 text-center text-sm px-4">

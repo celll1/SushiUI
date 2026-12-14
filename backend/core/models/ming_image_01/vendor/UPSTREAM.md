@@ -15,6 +15,8 @@ Additional adaptations preserve native default/partial RoPE, expose an explicit 
 
 - An optional global input residual is shape-checked and added only to target patch embeddings before refinement, leaving reference and padding embeddings intact.
 
+- DiT caption padding and caption embedding/refinement moved unchanged into `_pad_caption` / `_refine_captions`. When `../negative_attention.py` arms a forward, the unified rows pass through its `pack` before the main blocks, and `../attention.py`'s native processor delegates main-block attention to its `attend` (the rotary step is shared as `rotary`); unarmed forwards are unchanged.
+
 Local style attention integration lives outside this vendor directory: `../attention.py` retains its Apache-2.0 native processor notice and delegates scoped target-only K/V capture/injection to `../style_transfer.py`; `../residual_unet.py` reports current target token counts at coarse main layers. Shared style algebra and its retained community MIT notice are recorded in the provenance ledger. This does not enable public style generation by itself.
 
 The local pipeline rejects nonfinite decoded pixels before PNG postprocessing.

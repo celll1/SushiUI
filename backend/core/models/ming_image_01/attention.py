@@ -62,6 +62,12 @@ def joint_attention(query, key, value, mask, *, backend, query_chunk_tokens=None
     return torch.cat(outputs, dim=1)
 
 
+def rotary(value, freqs_cis):
+    with torch.amp.autocast(value.device.type, enabled=False):
+        complex_value = torch.view_as_complex(value.float().reshape(*value.shape[:-1], -1, 2))
+        return torch.view_as_real(complex_value * freqs_cis.unsqueeze(2)).flatten(3).type_as(value)
+
+
 class MingAttentionProcessor:
     def __init__(self, backend, query_chunk_tokens):
         self._attention_backend = backend
@@ -74,12 +80,14 @@ class MingAttentionProcessor:
             query = attn.norm_q(query)
         if attn.norm_k is not None:
             key = attn.norm_k(key)
+        routing = getattr(attn, "_ming_negative_attention", None)
+        if routing is not None:
+            output = routing.attend(query, key, value, freqs_cis, backend=self._attention_backend,
+                                    query_chunk_tokens=self._query_chunk_tokens)
+            output = attn.to_out[0](output.flatten(2, 3).to(query.dtype))
+            return attn.to_out[1](output) if len(attn.to_out) > 1 else output
         if freqs_cis is not None:
-            def rotary(value):
-                with torch.amp.autocast(value.device.type, enabled=False):
-                    complex_value = torch.view_as_complex(value.float().reshape(*value.shape[:-1], -1, 2))
-                    return torch.view_as_real(complex_value * freqs_cis.unsqueeze(2)).flatten(3).type_as(value)
-            query, key = rotary(query), rotary(key)
+            query, key = rotary(query, freqs_cis), rotary(key, freqs_cis)
         from .style_transfer import style_attention
         query, key, value, attention_mask = style_attention(attn, query, key, value, attention_mask)
         output = joint_attention(query, key, value, attention_mask, backend=self._attention_backend,

@@ -29,6 +29,7 @@ class MingTransformerBridge(torch.nn.Module):
         self.in_channels = transformer.in_channels if alignment is None else alignment.declaration["new_channels"]
         self.partition_executor = None
         self.style_executor = None
+        self.negative_attention = None
         self.alignment_noise = None
         self.forward_context = nullcontext
 
@@ -43,6 +44,10 @@ class MingTransformerBridge(torch.nn.Module):
     def forward(self, hidden_states, timestep, encoder_hidden_states, *,
                 ref_hidden_states=None, encoder_hidden_states_2=None, return_dict=False):
         with self.forward_context():
+            if self.negative_attention is not None:
+                return self.negative_attention.predict(self, hidden_states, timestep, encoder_hidden_states,
+                    ref_hidden_states=ref_hidden_states, encoder_hidden_states_2=encoder_hidden_states_2,
+                    return_dict=return_dict)
             return self._predict(hidden_states, timestep, encoder_hidden_states,
                 ref_hidden_states=ref_hidden_states,
                 encoder_hidden_states_2=encoder_hidden_states_2, return_dict=return_dict)
@@ -87,7 +92,11 @@ class MingSampler:
     def run(self, *, task: str, conditioning: MingConditioning, width: int, height: int,
             steps: int, cfg: float, seed: int, requested_layers: int,
             reference_pixels=None, negative_prompt: str = "", output_type: str = "pil",
-            cancelled: Callable[[], bool] | None = None, step_callback=None, reference_guides=None, partition_plan=None, styles=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None) -> list[MingResultGroup]:
+            cancelled: Callable[[], bool] | None = None, step_callback=None, reference_guides=None, partition_plan=None, styles=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None,
+            routed_negative: MingConditioning | None = None, routed_null: MingConditioning | None = None,
+            routing_alpha: float | None = None) -> list[MingResultGroup]:
+        """``routed_negative`` / ``routed_null``: the Negative Prompt and ``""`` encoded with the
+        positive's template and references for ``negative_attention_routing``; CFG keeps zero conditioning."""
         from api.param_defaults import GENERATION_DEFAULTS
         if color_flatten_strength is None:
             color_flatten_strength = GENERATION_DEFAULTS["color_flatten_strength"]
@@ -126,6 +135,16 @@ class MingSampler:
             raise ValueError("Ming references must be matching-size RGBA channel groups with the same batch")
         if type(seed) is not int or not 0 <= seed < 2**63:
             raise ValueError("Ming seed must be an integer in [0, 2**63)")
+        if (routed_negative is None) != (routed_null is None):
+            raise ValueError("Ming negative attention routing needs both the negative and the empty context")
+        if routed_negative is not None:
+            from .negative_attention import check_request
+            check_request(styles=styles, partition_plan=partition_plan, transformer=self.components.transformer,
+                          alpha=routing_alpha)
+            if any(value.queries.shape[0] != batch or value.direct.shape[0] != batch
+                   or value.queries.shape[-1] != conditioning.queries.shape[-1]
+                   or value.direct.shape[-1] != conditioning.direct.shape[-1] for value in (routed_negative, routed_null)):
+                raise ValueError("Ming routed contexts disagree with the positive batch/features")
 
         def check_cancel(*_args):
             if cancelled is not None and cancelled():
@@ -165,10 +184,15 @@ class MingSampler:
 
         check_cancel()
         negative = conditioning.zero()
+        positive = list(conditioning.queries.unbind(0))
         self.pipe._interrupt = False
         handle = self.components.transformer.register_forward_pre_hook(check_cancel)
         executor = style_executor = None
         try:
+            if routed_negative is not None:
+                from .negative_attention import RoutedCaptions
+                self.pipe.transformer.negative_attention = RoutedCaptions(
+                    routed_negative, routed_null, float(routing_alpha), positive)
             if partition_plan is not None:
                 from .partition_generation import MingPartitionExecutor
                 executor = MingPartitionExecutor(self.components.transformer,partition_plan,cancelled=cancelled or (lambda:False))
@@ -191,7 +215,7 @@ class MingSampler:
                     height=height, width=width, num_inference_steps=sampling.steps,
                     guidance_scale=sampling.cfg, generator=torch.Generator(device="cpu").manual_seed(seed),
                     num_frames_per_prompt=frames, ref_hidden_states=reference_pixels,
-                    prompt_embeds=list(conditioning.queries.unbind(0)),
+                    prompt_embeds=positive,
                     negative_prompt_embeds=list(negative.queries.unbind(0)),
                     prompt_embeds_2=list(conditioning.direct.unbind(0)),
                     negative_prompt_embeds_2=list(negative.direct.unbind(0)),
@@ -211,6 +235,8 @@ class MingSampler:
                     requested_layers, frames, seed, width, height, output_type))
             return groups
         finally:
+            if routed_negative is not None:
+                self.pipe.transformer.negative_attention = None
             if style_executor is not None:
                 self.pipe.transformer.style_executor = None
                 style_executor.close()

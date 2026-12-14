@@ -86,7 +86,7 @@ import {
   chainSegmentProvenance,
 } from "@/utils/videoChain";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
-import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
+import { Txt2VidParams, Ref2VidParams, OutpaintVideoParams, MiniMaxH3References, MiniMaxH3Keyframe, Txt2AudParams, GenerationParams as ApiGenerationParams, getSamplers, getScheduleTypes, tokenizePrompt, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archAcceptsNegativePrompt, archDisplayName, normalizeVideoFrames, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX, audioDefaultsForArch } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useTipoWriteBack } from "@/hooks/useTipoWriteBack";
 import DatasetPromptControl from "./DatasetPromptControl";
@@ -647,7 +647,7 @@ export default function Txt2ImgPanel({ onTabChange }: Txt2ImgPanelProps = {}) {
     (currentModelInfo?.model_info?.variant as string | undefined) === "ref2va";
   const supportsCfg = archSupportsFeature(archCapabilities, loadedArch, "cfg");
   const supportsNegativePrompt = !isAudio
-    && archSupportsFeature(archCapabilities, loadedArch, "negative_prompt");
+    && archAcceptsNegativePrompt(archCapabilities, loadedArch, params.negative_attention_routing);
   // Hide Spectrum/FBCache when the loaded sampler does not consume them; H3 now
   // supports both. This matches the other capability-gated leaf controls.
   const supportsSpectrum = archSupportsFeature(archCapabilities, loadedArch, "spectrum");

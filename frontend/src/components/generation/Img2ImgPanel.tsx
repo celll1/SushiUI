@@ -86,7 +86,7 @@ import {
   chainSegmentProvenance,
 } from "@/utils/videoChain";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective, prepareIrisLoopConditions, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
-import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
+import { getSamplers, getScheduleTypes, Img2VidParams, Txt2VidParams, MiniMaxH3Keyframe, MiniMaxH3References, Ref2VidParams, OutpaintVideoParams, Aud2AudParams, aud2audMusic3RepaintModes, toBase64, LoRAConfig, ControlNetConfig, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archAcceptsNegativePrompt, archDisplayName, normalizeVideoFrames, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoMinInferenceSteps, videoCanvasExceedsEnvelope, planVideoChain, snapUpValidVideoFrameCount, effectiveSegmentFrames, VideoChainManifest, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import { useActiveTraining } from "@/hooks/useActiveTraining";
 import { useTipoWriteBack } from "@/hooks/useTipoWriteBack";
 import DatasetPromptControl from "./DatasetPromptControl";
@@ -654,7 +654,7 @@ export default function Img2ImgPanel({ onTabChange }: Img2ImgPanelProps = {}) {
   };
   const supportsCfg = archSupportsFeature(archCapabilities, loadedArch, "cfg");
   const supportsNegativePrompt = !isAudio
-    && archSupportsFeature(archCapabilities, loadedArch, "negative_prompt");
+    && archAcceptsNegativePrompt(archCapabilities, loadedArch, params.negative_attention_routing);
   // Spectrum/FBCache: accepted-but-inert on an architecture whose sampler never
   // reads spectrum_enable/fbcache_enable. Hidden rather than shown-disabled,
   // the same convention as supportsCfg/supportsNegativePrompt above.

@@ -748,17 +748,23 @@ def test_contract_scope_openapi_and_capabilities():
     for key in ("negative_attention_routing", "negative_attention_scale"):
         assert IMAGE_PARAMETER_ARCHITECTURES[key] == (
             "iris_3b", "zimage", "flux2", "ideogram4", "lens", "minit2i", "anima", "krea2", "qwen_image_21",
-            "sensenova", "moss_image", "sd15", "sdxl")
+            "ming_image_01", "sensenova", "moss_image", "sd15", "sdxl")
 
     for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("moss_image", True),
                        ("iris_3b", True), ("krea2", True), ("ideogram4", True), ("flux2", True), ("lens", True),
-                       ("zimage", True), ("minit2i", True), ("sensenova", True), ("ltx2", False)):
+                       ("zimage", True), ("minit2i", True), ("sensenova", True), ("ming_image_01", True),
+                       ("ltx2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept
     with patch("api.generation_status.add_warning"):
         warned = check_arch_capabilities({"negative_attention_routing": True}, "ltx2")
+        # Ming's CFG has no negative branch; its negative prompt is accepted only with routing on.
+        routed = check_arch_capabilities({"negative_prompt": "hat", "negative_attention_routing": True}, "ming_image_01")
+        plain = check_arch_capabilities({"negative_prompt": "hat"}, "ming_image_01")
     assert any("negative_attention_routing" in w["message"] for w in warned)
+    assert not any("negative_prompt" in w["message"] for w in routed)
+    assert any("negative_prompt" in w["message"] for w in plain)
 
     routes = (ROOT / "backend/api/routes.py").read_text(encoding="utf-8")
     assert routes.count("negative_attention_routing: bool = Form(") == 4

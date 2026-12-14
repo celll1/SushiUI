@@ -74,7 +74,7 @@ import {
   MASK_WHITE_LUMINANCE_THRESHOLD,
 } from "@/utils/maskConventions";
 import { migrateLoopGenerationConfig, computeLoopDecodeDirective, loopDimensionMultiples, roundLoopDimension } from "@/utils/loopGenerationInheritance";
-import { getSamplers, getScheduleTypes, InpaintVideoParams, LoRAConfig, ControlNetConfig, MiniMaxH3References, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archDisplayName, inpaintVideoDefaultsForArch, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoCanvasExceedsEnvelope, largestValidVideoFrameCount, isValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
+import { getSamplers, getScheduleTypes, InpaintVideoParams, LoRAConfig, ControlNetConfig, MiniMaxH3References, generateTIPOPrompt, cancelGeneration, unetQuantizationOptions, normalizeUnetQuantization, normalizeIrisGenerationSwap, transformerQuantizationLabel, archSupportsFeature, archAcceptsNegativePrompt, archDisplayName, inpaintVideoDefaultsForArch, fitVideoCanvas, videoCanvasRule, videoCanvasAxisBounds, videoCanvasExceedsEnvelope, largestValidVideoFrameCount, isValidVideoFrameCount, latentGroupSpans, snapRangeToLatentGroups, VIDEO_BLOCK_SWAP_MAX } from "@/utils/api";
 import MiniMaxH3ReferenceSelector, { EMPTY_MINIMAX_H3_REFERENCES, countMiniMaxH3References } from "../common/MiniMaxH3ReferenceSelector";
 import VideoInpaintTimeline from "./VideoInpaintTimeline";
 import VideoMaskPreviewOverlay from "./VideoMaskPreviewOverlay";
@@ -878,7 +878,7 @@ export default function InpaintPanel({ onTabChange }: InpaintPanelProps = {}) {
       setH3References(EMPTY_MINIMAX_H3_REFERENCES);
     }
   }, [isH3Ref2VaInpaint]);
-  const supportsNegativePrompt = archSupportsFeature(archCapabilities, loadedArchType, "negative_prompt");
+  const supportsNegativePrompt = archAcceptsNegativePrompt(archCapabilities, loadedArchType, params.negative_attention_routing);
   // Hide Spectrum/FBCache when the loaded sampler does not consume them; H3 now
   // supports both. This matches the other panels' leaf-control convention.
   const supportsSpectrum = archSupportsFeature(archCapabilities, loadedArchType, "spectrum");

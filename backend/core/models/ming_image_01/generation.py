@@ -16,8 +16,12 @@ class MingGenerator:
 
     def run(self, *, prompts, references, task, width, height, resolution,
             steps, cfg, seed, requested_layers, negative_prompt="", output_type="pil",
-            cancelled=None, step_callback=None, phase_context=None, reference_guides=None, partition_plan=None, style_transfers=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None):
-        """Residency contexts belong to the caller; every exit releases their resources."""
+            cancelled=None, step_callback=None, phase_context=None, reference_guides=None, partition_plan=None, style_transfers=None, style_combine_mode=None, preview_callback=None, color_flatten_strength=None, partition_reference_tokens=None,
+            routed_negative_prompt=None, routing_alpha=None):
+        """Residency contexts belong to the caller; every exit releases their resources.
+
+        ``routed_negative_prompt`` and ``""`` (the routing's empty context) are encoded like a
+        positive prompt with the same references; CFG keeps its zero conditioning."""
         def check_cancel():
             if cancelled is not None and cancelled():
                 raise MingGenerationCancelled("Ming generation cancelled")
@@ -29,25 +33,39 @@ class MingGenerator:
         guides = normalize_guides(reference_guides)
         from .style_generation import normalize_styles, prepare_styles
         styles = normalize_styles(style_transfers)
+        if routed_negative_prompt is not None:
+            from .negative_attention import check_request
+            check_request(styles=styles, partition_plan=partition_plan, transformer=self.components.transformer,
+                          alpha=routing_alpha)
         prepared = prepare_inputs(self.components.processor, prompts, references=references,
                                   width=width, height=height, resolution=resolution)
         reference_pixels = prepared.generation_references()
+        # The routing's empty context is "" with the negative's template and references; CFG stays on zero.
+        routed_prepared = [] if routed_negative_prompt is None else [prepare_inputs(
+            self.components.processor, [text] * len(prompts), references=references,
+            width=width, height=height, resolution=resolution, vae_references=False)
+            for text in (routed_negative_prompt, "")]
         for images in references:
             self.sampler.profile.validate_task(task, has_reference_image=bool(images), num_layers=requested_layers)
         context = phase_context if phase_context is not None else lambda _phase: nullcontext()
         check_cancel()
         with context("conditioner"):
             check_cancel()
-            condition = encode_inputs(self.components.conditioner, prepared, requires_grad=False)
-            if not all(torch.isfinite(value).all() for value in (condition.queries, condition.direct)):
+            encoded = [encode_inputs(self.components.conditioner, prepared, requires_grad=False)]
+            for value in routed_prepared:
+                check_cancel()
+                encoded.append(encode_inputs(self.components.conditioner, value, requires_grad=False))
+            if not all(torch.isfinite(value).all() for item in encoded for value in (item.queries, item.direct)):
                 raise ValueError("Ming conditioner produced nonfinite conditioning")
         check_cancel()
         with context("denoising"):
             transformer = self.components.transformer
             if self.components.vae.device != transformer.device:
                 raise ValueError("Ming denoising context must place VAE and DiT on the same execution device")
-            condition = MingConditioning(condition.queries.to(device=transformer.device, dtype=transformer.dtype),
-                                         condition.direct.to(device=transformer.device, dtype=transformer.dtype))
+            condition, *routed = (MingConditioning(
+                item.queries.to(device=transformer.device, dtype=transformer.dtype),
+                item.direct.to(device=transformer.device, dtype=transformer.dtype)) for item in encoded)
+            routed_negative, routed_null = routed or (None, None)
             if reference_pixels is not None:
                 reference_pixels = reference_pixels.to(device=transformer.device, dtype=self.components.vae.dtype)
             check_cancel()
@@ -74,4 +92,5 @@ class MingGenerator:
                 reference_pixels=reference_pixels, negative_prompt=negative_prompt, output_type=output_type,
                 cancelled=cancelled, step_callback=step_callback, reference_guides=prepared_guides,partition_plan=partition_plan,
                 styles=prepared_styles,style_combine_mode=style_combine_mode,preview_callback=preview_callback,
-                color_flatten_strength=color_flatten_strength,partition_reference_tokens=partition_reference_tokens)
+                color_flatten_strength=color_flatten_strength,partition_reference_tokens=partition_reference_tokens,
+                routed_negative=routed_negative, routed_null=routed_null, routing_alpha=routing_alpha)

@@ -69,6 +69,7 @@ scale 2 is still bounded.
 | Z-Image | Packed unified rows with routed main-layer attention and per-caption frame re-rotation (`core/models/zimage_negative_attention.py`; see below). |
 | MiniT2I | Packed text stream with routed double-stream blocks; the empty prompt is the learned mask-token text (`core/models/minit2i/negative_attention.py`; see below). |
 | SenseNova U1.5 | Cached negative and empty prefixes read by the generation-branch image queries (`core/models/sensenova/negative_attention.py`; see below). |
+| Ming-Image 0.1 | Packed unified rows with routed main-layer attention and per-caption frame re-rotation (`core/models/ming_image_01/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -351,6 +352,35 @@ prefix, so its frame depends on the prefix length.
 
 Refused with routing on SenseNova U1.5: residual U-Net topologies (from the
 checkpoint or a LoRA) and a scaled RoPE.
+
+## Zero-conditioning CFG (Ming-Image 0.1)
+
+Ming's CFG unconditional branch is zero conditioning in both caption streams,
+so without routing it takes no negative prompt; the UI enables the Negative
+Prompt field for Ming only while routing is on. Like Z-Image, Ming refines the
+image and the caption (`[queries ; direct]`, padded to 32) on their own, then
+runs unified `[image ; caption]` rows. Caption tokens take frames 1..L, real
+image tokens frame L+1+f and image padding frame 0.
+
+- The negative and the empty prompt `""` are encoded with the positive
+  prompt's chat template and reference images, so the subtraction does not
+  remove what the three contexts share. CFG keeps zero conditioning.
+- A routed row packs `[image ; positive ; negative ; empty]`, each caption
+  padded, embedded and context-refined on its own.
+- Wherever a context of padded length L meets real image tokens, the key read
+  across is re-rotated on the frame axis by ±(P − L) from its pre-RoPE value.
+  Learned-padding (Layer) image padding reads each context at its own distance;
+  zero-masked (Design) padding keys stay masked.
+- Image queries take the log-sum-exp split and honor the full-KV query chunk;
+  each caption's queries attend `[own caption ; image]` through the selected
+  backend.
+- The batched `[positive ; zero]` CFG forward runs as two forwards: zero plain,
+  positive routed.
+- Routing adds one MLLM conditioning pass per prompt for the empty context.
+- The image-query path bypasses the selected `attention_type`.
+
+Refused with routing on Ming-Image 0.1: style transfer, partitioned generation
+and residual U-Net topologies (including one introduced by a LoRA).
 
 ## Encoding
 

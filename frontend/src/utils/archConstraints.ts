@@ -411,6 +411,16 @@ export const archSupportsFeature = (
   return (caps.supported_values?.[arch]?.[feature] ?? []).includes(value);
 };
 
+// The Negative Prompt also takes effect through negative attention routing on an
+// arch whose CFG has no negative-prompt branch (Ming-Image).
+export const archAcceptsNegativePrompt = (
+  caps: ArchCapabilities | null | undefined,
+  arch: string | null | undefined,
+  routing: boolean | null | undefined
+): boolean =>
+  archSupportsFeature(caps, arch, "negative_prompt")
+  || (routing === true && archSupportsFeature(caps, arch, "negative_attention_routing"));
+
 // True when `arch`'s transformer can be converted to the weight-only INT8
 // layout AT RUNTIME, in place, from an ordinary bf16 checkpoint.
 //

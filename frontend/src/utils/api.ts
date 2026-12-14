@@ -2829,6 +2829,7 @@ export const fetchArchCapabilities = async (): Promise<ArchCapabilities> =>
 // client. Re-exported so every existing import site is unchanged.
 export {
   VIDEO_BLOCK_SWAP_MAX,
+  archAcceptsNegativePrompt,
   archDisplayName,
   archSupportsFeature,
   archSupportsRuntimeInt8,

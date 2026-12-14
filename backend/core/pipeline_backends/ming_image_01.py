@@ -134,14 +134,26 @@ class MingImage01Mixin:
             normalize_guides(guides)
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
+        from core.inference.negative_attention import routed_negative_prompt, routing_alpha, routing_enabled
+        try:
+            routing = routing_enabled(resolved)
+            routed_negative = routed_negative_prompt(resolved)
+            alpha = None if routed_negative is None else routing_alpha(resolved)
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+        if resolved["negative_prompt"] and not routing:
+            raise ValidationError("Ming native CFG uses zero conditioning; negative prompts are unsupported")
+        if routed_negative is not None:
+            from core.models.ming_image_01.negative_attention import conflicts
+            found = conflicts(styles=styles, partition_plan=plan, transformer=components.transformer)
+            if found:
+                raise ValidationError("Ming negative attention routing cannot be combined with " + ", ".join(found))
         from core.models.ming_image_01.attention import install_attention
         try:
             install_attention(components.transformer, resolved["attention_type"])
         except ValueError as exc:
             raise ValidationError(str(exc)) from exc
         self.current_attention_type = resolved["attention_type"]
-        if resolved["negative_prompt"]:
-            raise ValidationError("Ming native CFG uses zero conditioning; negative prompts are unsupported")
         pending = [key for key in ("text_encoder_quantization", "enable_block_swap",
                                   "keep_models_hot", "loop_decode", "vae_tile_threshold", "vae_tile_mode",
                                   "vae_tile_global_norm")
@@ -167,6 +179,8 @@ class MingImage01Mixin:
                 resolve_path=lora_manager._resolve_lora_path,
                 warn=lambda message, code: add_warning(message, code)) as adapters:
             topology = getattr(components.transformer, "_residual_unet_spec", None)
+            if topology is not None and routed_negative is not None:
+                raise ValidationError("Ming negative attention routing cannot be combined with residual U-Net topology")
             if topology is not None:
                 from core.rewiring.spec import digest, preview_plan
                 try:
@@ -220,7 +234,8 @@ class MingImage01Mixin:
                 groups = generator.run(prompts=[resolved["prompt"]] * batch,
                     references=[list(images) for _ in range(batch)], task=task, width=width, height=height,
                     resolution=round(math.sqrt(width * height)), steps=steps, cfg=float(cfg), seed=seed,
-                    requested_layers=layers, negative_prompt=resolved["negative_prompt"], output_type="pil",
+                    requested_layers=layers, negative_prompt="" if routing else resolved["negative_prompt"], output_type="pil",
+                    routed_negative_prompt=routed_negative, routing_alpha=alpha,
                     cancelled=lambda: self.cancel_requested, step_callback=callback, phase_context=phase,
                     reference_guides=guides,partition_plan=plan,
                     partition_reference_tokens=resolved["ming_image_01_partition"]["max_target_tokens"],

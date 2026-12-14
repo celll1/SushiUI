@@ -451,6 +451,39 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
         grids = torch.meshgrid(axes, indexing="ij")
         return torch.stack(grids, dim=-1)
 
+    def _pad_caption(self, cap_feat, cap_feat_2, device):
+        cap_ori_len = 0
+        if cap_feat is not None:
+            cap_ori_len += len(cap_feat)
+
+        if cap_feat_2 is not None:
+            cap_ori_len += len(cap_feat_2)
+
+        cap_padding_len = (-cap_ori_len) % SEQ_MULTI_OF
+        # padded position ids
+        cap_padded_pos_ids = self.create_coordinate_grid(
+            size=(cap_ori_len + cap_padding_len, 1, 1),
+            start=(1, 0, 0),
+            device=device,
+        ).flatten(0, 2)
+        # pad mask
+        cap_pad_mask = torch.cat(
+            [
+                torch.zeros((cap_ori_len,), dtype=torch.bool, device=device),
+                torch.ones((cap_padding_len,), dtype=torch.bool, device=device),
+            ],
+            dim=0,
+        )
+        cap_pad_mask = (
+            cap_pad_mask if cap_padding_len > 0 else torch.zeros((cap_ori_len,), dtype=torch.bool, device=device)
+        )
+
+        if cap_feat_2 is not None:
+            cap_padded_feat = torch.cat([cap_feat_2, (cap_feat_2[-1:] * 0).repeat(cap_padding_len, 1)], dim=0)
+            return cap_feat, cap_padded_feat, cap_padded_pos_ids, cap_pad_mask
+        cap_padded_feat = torch.cat([cap_feat, cap_feat[-1:].repeat(cap_padding_len, 1)], dim=0)
+        return cap_padded_feat, None, cap_padded_pos_ids, cap_pad_mask
+
     def patchify_and_embed(
         self,
         all_image: List[torch.Tensor],
@@ -491,47 +524,20 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
 
         for i, (image, cap_feat, cap_feat_2, image_ref) in enumerate(zip(all_image, all_cap_feats, all_cap_feats_2, all_image_ref)):
             ### Process Caption
-            cap_ori_len = 0
-            if cap_feat is not None:
-                cap_ori_len += len(cap_feat)
-
-            if cap_feat_2 is not None:
-                cap_ori_len += len(cap_feat_2)
-
-            cap_padding_len = (-cap_ori_len) % SEQ_MULTI_OF
-            # padded position ids
-            cap_padded_pos_ids = self.create_coordinate_grid(
-                size=(cap_ori_len + cap_padding_len, 1, 1),
-                start=(1, 0, 0),
-                device=device,
-            ).flatten(0, 2)
+            cap_out, cap_out_2, cap_padded_pos_ids, cap_pad_mask = self._pad_caption(cap_feat, cap_feat_2, device)
             all_cap_pos_ids.append(cap_padded_pos_ids)
-            # pad mask
-            cap_pad_mask = torch.cat(
-                [
-                    torch.zeros((cap_ori_len,), dtype=torch.bool, device=device),
-                    torch.ones((cap_padding_len,), dtype=torch.bool, device=device),
-                ],
-                dim=0,
-            )
-            all_cap_pad_mask.append(
-                cap_pad_mask if cap_padding_len > 0 else torch.zeros((cap_ori_len,), dtype=torch.bool, device=device)
-            )
-
-            if cap_feat_2 is not None:
-                if cap_feat is not None:
-                    all_cap_feats_out.append(cap_feat)
-                cap_padded_feat = torch.cat([cap_feat_2, (cap_feat_2[-1:] * 0).repeat(cap_padding_len, 1)], dim=0)
-                all_cap_feats_2_out.append(cap_padded_feat)
-            else:
-                cap_padded_feat = torch.cat([cap_feat, cap_feat[-1:].repeat(cap_padding_len, 1)], dim=0)
-                all_cap_feats_out.append(cap_padded_feat)
+            all_cap_pad_mask.append(cap_pad_mask)
+            if cap_out is not None:
+                all_cap_feats_out.append(cap_out)
+            if cap_out_2 is not None:
+                all_cap_feats_2_out.append(cap_out_2)
+            cap_padded_len = len(cap_padded_pos_ids)
 
             ### Process Image
             if target_spatial_position_ids is not None:
                 from ...partition import patchify_partition_image
                 image, size, image_ori_pos_ids = patchify_partition_image(self, image, image_ref,
-                    cap_ori_len + cap_padding_len, patch_size, f_patch_size, target_spatial_position_ids)
+                    cap_padded_len, patch_size, f_patch_size, target_spatial_position_ids)
                 all_image_size.append(size)
             else:
                 if image_ref is not None:
@@ -551,7 +557,7 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
             if target_spatial_position_ids is None:
                 image_ori_pos_ids = self.create_coordinate_grid(
                     size=(F_tokens, H_tokens, W_tokens),
-                    start=(cap_ori_len + cap_padding_len + 1, 0, 0),
+                    start=(cap_padded_len + 1, 0, 0),
                     device=device,
                 ).flatten(0, 2)
             image_padded_pos_ids = torch.cat(
@@ -594,6 +600,56 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
             all_cap_pad_mask,
             all_cap_feats_2_out,
         )
+
+    def _refine_captions(self, cap_feats, cap_feats_2, cap_pos_ids, cap_inner_pad_mask, bsz, device):
+        if len(cap_feats) > 0:
+            # cap embed & refine
+            cap_item_seqlens = [len(_) for _ in cap_feats]
+            cap_feats = torch.cat(cap_feats, dim=0)
+            cap_feats = self.cap_embedder(cap_feats)
+
+            if len(cap_feats_2) > 0:
+                cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
+                assert len(cap_feats) == len(cap_feats_2)
+                assert cap_feats[0].ndim == 2
+                assert cap_feats_2[0].ndim == 2
+                cap_feats = [torch.cat([i, j], dim=0) for i, j in zip(cap_feats, cap_feats_2)]
+                cap_item_seqlens = [len(_) for _ in cap_feats]
+                cap_feats = torch.cat(cap_feats, dim=0)
+        else:
+            assert len(cap_feats_2) > 0
+            cap_item_seqlens = [len(_) for _ in cap_feats_2]
+            cap_feats = torch.cat(cap_feats_2, dim=0)
+
+        cap_max_item_seqlen = max(cap_item_seqlens)
+        if self.alignment_padding_mode == LEARNED_PADDING:
+            cap_feats[torch.cat(cap_inner_pad_mask)] = self.cap_pad_token
+        else:
+            cap_feats[torch.cat(cap_inner_pad_mask)] = 0.0
+
+        cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
+        cap_freqs_cis = list(
+            self.rope_embedder(torch.cat(cap_pos_ids, dim=0)).split([len(_) for _ in cap_pos_ids], dim=0)
+        )
+
+        cap_feats = pad_sequence(cap_feats, batch_first=True, padding_value=0.0)
+        cap_freqs_cis = pad_sequence(cap_freqs_cis, batch_first=True, padding_value=0.0)
+        # Clarify the length matches to satisfy Dynamo due to "Symbolic Shape Inference" to avoid compilation errors
+        cap_freqs_cis = cap_freqs_cis[:, : cap_feats.shape[1]]
+
+        cap_attn_mask = torch.zeros((bsz, cap_max_item_seqlen), dtype=torch.bool, device=device)
+        for i, seq_len in enumerate(cap_item_seqlens):
+            cap_attn_mask[i, :seq_len] = 1
+        if self.alignment_padding_mode == ZERO_MASKED_PADDING:
+            mask_out_alignment_padding(cap_attn_mask, cap_inner_pad_mask, [0] * bsz)
+
+        if torch.is_grad_enabled() and self.gradient_checkpointing:
+            for layer in self.context_refiner:
+                cap_feats = self._gradient_checkpointing_func(layer, cap_feats, cap_attn_mask, cap_freqs_cis)
+        else:
+            for layer in self.context_refiner:
+                cap_feats = layer(cap_feats, cap_attn_mask, cap_freqs_cis)
+        return cap_feats, cap_freqs_cis, cap_item_seqlens
 
     def forward(
         self,
@@ -691,53 +747,8 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
                 x = layer(x, x_attn_mask, x_freqs_cis, adaln_input)
 
 
-        if len(cap_feats) > 0:
-            # cap embed & refine
-            cap_item_seqlens = [len(_) for _ in cap_feats]
-            cap_feats = torch.cat(cap_feats, dim=0)
-            cap_feats = self.cap_embedder(cap_feats)
-
-            if len(cap_feats_2) > 0:
-                cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
-                assert len(cap_feats) == len(cap_feats_2)
-                assert cap_feats[0].ndim == 2
-                assert cap_feats_2[0].ndim == 2
-                cap_feats = [torch.cat([i, j], dim=0) for i, j in zip(cap_feats, cap_feats_2)]
-                cap_item_seqlens = [len(_) for _ in cap_feats]
-                cap_feats = torch.cat(cap_feats, dim=0)
-        else:
-            assert len(cap_feats_2) > 0
-            cap_item_seqlens = [len(_) for _ in cap_feats_2]
-            cap_feats = torch.cat(cap_feats_2, dim=0)
-
-        cap_max_item_seqlen = max(cap_item_seqlens)
-        if self.alignment_padding_mode == LEARNED_PADDING:
-            cap_feats[torch.cat(cap_inner_pad_mask)] = self.cap_pad_token
-        else:
-            cap_feats[torch.cat(cap_inner_pad_mask)] = 0.0
-
-        cap_feats = list(cap_feats.split(cap_item_seqlens, dim=0))
-        cap_freqs_cis = list(
-            self.rope_embedder(torch.cat(cap_pos_ids, dim=0)).split([len(_) for _ in cap_pos_ids], dim=0)
-        )
-
-        cap_feats = pad_sequence(cap_feats, batch_first=True, padding_value=0.0)
-        cap_freqs_cis = pad_sequence(cap_freqs_cis, batch_first=True, padding_value=0.0)
-        # Clarify the length matches to satisfy Dynamo due to "Symbolic Shape Inference" to avoid compilation errors
-        cap_freqs_cis = cap_freqs_cis[:, : cap_feats.shape[1]]
-
-        cap_attn_mask = torch.zeros((bsz, cap_max_item_seqlen), dtype=torch.bool, device=device)
-        for i, seq_len in enumerate(cap_item_seqlens):
-            cap_attn_mask[i, :seq_len] = 1
-        if self.alignment_padding_mode == ZERO_MASKED_PADDING:
-            mask_out_alignment_padding(cap_attn_mask, cap_inner_pad_mask, [0] * bsz)
-
-        if torch.is_grad_enabled() and self.gradient_checkpointing:
-            for layer in self.context_refiner:
-                cap_feats = self._gradient_checkpointing_func(layer, cap_feats, cap_attn_mask, cap_freqs_cis)
-        else:
-            for layer in self.context_refiner:
-                cap_feats = layer(cap_feats, cap_attn_mask, cap_freqs_cis)
+        cap_feats, cap_freqs_cis, cap_item_seqlens = self._refine_captions(
+            cap_feats, cap_feats_2, cap_pos_ids, cap_inner_pad_mask, bsz, device)
 
         # unified
         unified = []
@@ -762,6 +773,12 @@ class DiffusionTransformer(ModelMixin, ConfigMixin, PeftAdapterMixin, FromOrigin
             mask_out_alignment_padding(
                 unified_attn_mask, cap_inner_pad_mask, x_item_seqlens
             )
+
+        routing = getattr(self, "_ming_negative_attention", None)
+        if routing is not None:
+            unified, unified_freqs_cis, unified_attn_mask = routing.pack(
+                self, unified, unified_freqs_cis, x_item_seqlens, x_inner_pad_mask, cap_item_seqlens,
+                cap_inner_pad_mask, partitioned=target_spatial_position_ids is not None)
 
         if topology is not None:
             from ...residual_unet import run_rewired_ming

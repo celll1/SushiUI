@@ -91,6 +91,7 @@ import {
   videoMinInferenceSteps,
   videoCanvasExceedsEnvelope,
   archSupportsFeature,
+  archAcceptsNegativePrompt,
   snapUpValidVideoFrameCount,
   VIDEO_BLOCK_SWAP_MAX,
 } from "@/utils/api";
@@ -1531,7 +1532,7 @@ export default function OutpaintPanel({ onTabChange }: OutpaintPanelProps = {}) 
     (generationDefaults?.outpaint_vid as Record<string, unknown> | undefined)
       ?.blocks_to_swap_enabled_default as number ?? 40;
   const supportsNegativePrompt = !isAudio
-    && archSupportsFeature(archCapabilities, loadedArchType, "negative_prompt");
+    && archAcceptsNegativePrompt(archCapabilities, loadedArchType, params.negative_attention_routing);
   const outpaintPlacements = videoOutpaintPlacements(archCapabilities, loadedArchType);
   const boundaryPlacementOnly = !outpaintPlacements.includes("free");
   // The audio equivalent, for MiniMax Music 3's "Extend" card below. Empty

@@ -769,7 +769,7 @@ for _feature, _reason in {
     _add("qwen_image_21", _feature, _reason)
 
 for _feature, _reason in {
-    "negative_prompt": "Ming native guidance uses zero conditioning rather than a negative prompt",
+    "negative_prompt": "Ming native guidance uses zero conditioning; the negative prompt applies only through negative_attention_routing",
     "nag": "NAG is not implemented by the native Ming flow sampler",
     "controlnets": "Ming has no compatible ControlNet module",
     "cfg_schedule": "Ming native generation applies constant native CFG",
@@ -1053,11 +1053,10 @@ for _a in [a for a in _ALL_ARCHS if a != "ming_image_01"]:
 for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima")]:
     _add(_a, "cross_attention_kv_cache", "Fixed cross-attention K/V reuse is implemented for SD1.5, SDXL and Anima only")
 _NEGATIVE_ATTENTION_ARCHS = ("sd15", "sdxl", "anima", "qwen_image_21", "moss_image", "iris_3b", "krea2", "ideogram4",
-                             "flux2", "lens", "zimage", "minit2i", "sensenova")
+                             "flux2", "lens", "zimage", "minit2i", "sensenova", "ming_image_01")
 for _a in [a for a in _ALL_ARCHS if a not in _NEGATIVE_ATTENTION_ARCHS]:
     _add(_a, "negative_attention_routing",
-         "Negative attention routing is implemented for SD1.5, SDXL, Anima, Qwen-Image 2.1, MOSS-Image, Iris-3B, "
-         "Krea 2, Ideogram 4, FLUX.2, Lens, Z-Image, MiniT2I and SenseNova U1.5 only")
+         "Negative attention routing is implemented for the image architectures only")
 for _a in [a for a in _ALL_ARCHS if a != "yue2"]:
     _add(_a, "yue2_nar_kv_cache", "NAR fixed AR-prefix caching is a YuE2 generation control")
 
@@ -2507,6 +2506,9 @@ def check_arch_capabilities(params: Dict[str, Any], arch: str,
             from core.inference.qwen_image_21_partition import normalize_partition_config
             if normalize_partition_config(params.get(feature))["mode"] == "off":
                 continue
+        elif (feature == "negative_prompt" and arch in _NEGATIVE_ATTENTION_ARCHS
+              and params.get("negative_attention_routing") is True):
+            continue
         elif not any(_is_user_set(params, k, defaults) for k in trigger_keys):
             continue
         # A value this arch DOES honor (e.g. unet_quantization="int8" on Krea 2)

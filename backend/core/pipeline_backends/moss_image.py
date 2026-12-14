@@ -231,6 +231,20 @@ class MossImageMixin:
             params['moss_image_actual']['outpaint_reconciliation']=describe_outpaint(outpaint_options)
         params['moss_image_actual']['boundary_relaxation']=describe_boundary(boundary_options,mask_image is not None)
         region_active=mask_image is not None and region_requested(region_options)
+        from core.inference.negative_attention import routing_alpha,routing_enabled
+        try:
+            routing=routing_enabled(values)
+            routing_alpha_value=routing_alpha(values) if routing else 0.
+        except ValueError as exc:raise ValidationError(str(exc)) from exc
+        routed_negative=values['negative_prompt'] if routing and routing_alpha_value>0 and values['negative_prompt'].strip() else None
+        if routed_negative is not None:
+            conflicts=[name for name,active in (('NAG',nag_enabled(nag)),('style transfer',bool(style_entries)),
+                ('attention-method regional prompts',region_active and region_options['region_prompt_method']=='attention'),
+                ('outpaint known-image reference',reference_options is not None and reference_options['outpaint_reference_strength']>0),
+                ('spatial operators or residual U-Net topology',bool(getattr(model,'_block_operators',None))
+                 or getattr(model,'_residual_unet_spec',None) is not None)) if active]
+            if conflicts:
+                raise ValidationError('MOSS negative attention routing cannot be combined with '+', '.join(conflicts))
         drift_record=dict(enabled=drift,applied=False,reference_decodes=0,rgb_bias=None,
             input_basis='prepared_target_rgb',units='rgb_0_1',reason='disabled' if not drift else 'no_source' if init_image is None else 'no_generated_decode')
         params['moss_image_actual']['postprocessing']['vae_drift_correction']=drift_record
@@ -370,7 +384,10 @@ class MossImageMixin:
             te_device='cpu' if values['cpu_text_encoding'] else device
             from core.models.moss_image.conditioning_timeline import ConditioningTimeline
             prompts={'positive':[values['prompt']]*batch}
-            if needs_negative(cfg,guidance):prompts['negative']=[values['negative_prompt']]*batch
+            if needs_negative(cfg,guidance):prompts['negative']=[''if routing else values['negative_prompt']]*batch
+            if routed_negative is not None:
+                prompts['routed']=[routed_negative]*batch
+                prompts['routed_null']=['']*batch
             if nag_enabled(nag):prompts['nag_negative']=[nag['nag_negative_prompt'] or values['negative_prompt']]*batch
             if region_active:
                 if region_options['region_prompt'].strip():prompts['region_positive']=[region_options['region_prompt']]*batch
@@ -391,6 +408,8 @@ class MossImageMixin:
             positive,positive_mask=rows['positive'],rows['positive_mask']
             negative,negative_mask=rows.get('negative'),rows.get('negative_mask')
             nag_negative,nag_negative_mask=rows.get('nag_negative'),rows.get('nag_negative_mask')
+            negative_attention=None if routed_negative is None else dict(alpha=routing_alpha_value,
+                negative=rows['routed'],negative_mask=rows['routed_mask'],null=rows['routed_null'],null_mask=rows['routed_null_mask'])
             source,mask,initial_source=None,None,None
             regional=None
             seam=None
@@ -503,7 +522,7 @@ class MossImageMixin:
                 uncond_skip_layers=options['uncond_skip_layers'],slg_layers=options['slg_layers'],
                 slg_scale=options['slg_scale'],slg_start=options['slg_start'],slg_stop=options['slg_stop'],
                 source=source,strength=strength,mask=mask,initial_source=initial_source,regional=regional,seam=seam,boundary=boundary,outpaint=continuity,resampling=resampling,commit=commit,outpaint_reference=reference_attention,flatten=flattener,fix_steps=fix_steps,progress=progress if progress_callback is not None or step_callback is not None else None,cancel_check=cancel,reference_guides=guides,styles=styles,style_combine_mode=values.get('style_combine_mode'),
-                before_step=before_step,conditioning_at_step=conditioning,**extra)
+                before_step=before_step,conditioning_at_step=conditioning,negative_attention=negative_attention,**extra)
             if boundary is not None and boundary.record['applied']:
                 warn('MOSS boundary relaxation is experimental; width counts active packed latent cells','boundary_relax_active')
             finish_compile()

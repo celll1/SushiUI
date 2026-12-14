@@ -88,6 +88,8 @@ def _attention(q, k, v, rope, heads, *, backend=None, training=False, context=No
     q = _rotate(q.reshape(shape), rope).transpose(1, 2)
     k = _rotate(k.reshape(shape), rope).transpose(1, 2)
     v = v.reshape(shape).transpose(1, 2)
+    if context is not None and hasattr(context, 'routed'):
+        return context.routed(q, k, v, backend=backend, query_chunk_tokens=query_chunk_tokens)
     from core.attention import AttentionMode
     from core.models.moss_image.attention import full_kv_attention
     kwargs={} if context is None else dict(attn_mask=context.mask(q.transpose(1,2)))
@@ -238,20 +240,21 @@ class _RoPE(nn.Module):
         # Frequencies are derived constants; retain the key for checkpoint compatibility.
         self.bands = self._default_bands(self.bands.device)
 
-    def forward(self, height, width, text_length, device, partition=None):
+    def forward(self, height, width, text_length, device, partition=None, text_offset=0):
         # Diffusers/Accelerate can install tensors directly, bypassing load hooks.
         if self.bands.dtype != torch.float32:
             self.bands = self._default_bands(device)
         # Coordinates: (r, f, h, w); sequence order is image followed by text.
+        # text_offset moves the whole layout on f (relative positions unchanged).
         h, w = torch.meshgrid(torch.arange(height, device=device), torch.arange(width, device=device), indexing='ij')
-        image = torch.stack((torch.zeros_like(h), torch.full_like(h, text_length), h, w), -1).flatten(0, 1).float()
+        image = torch.stack((torch.zeros_like(h), torch.full_like(h, text_length + text_offset), h, w), -1).flatten(0, 1).float()
         image[:, 2] -= (height - 1) / 2
         image[:, 3] -= (width - 1) / 2
         if partition is not None:
             from core.models.moss_image.partition import positions
             image[:,2:4]=positions(height,width,partition,device)
         text = torch.zeros(text_length, 4, device=device, dtype=torch.float32)
-        text[:, 1] = torch.arange(text_length, device=device)
+        text[:, 1] = torch.arange(text_offset, text_offset + text_length, device=device)
         phase = torch.cat((image, text), 0).unsqueeze(-1) * self.bands
         return torch.cat((phase.sin(), phase.cos()), -2).flatten(-2).unsqueeze(0)
 
@@ -321,14 +324,14 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def forward(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
                 control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
-                _partition_refiner_features=None,_folded_base=False,return_clean_prediction=False):
+                _partition_refiner_features=None,_folded_base=False,return_clean_prediction=False,negative_attention=None):
         from core.models.components.target_channel_io import predicts_clean,velocity_from_clean
         clean=predicts_clean(self) and not getattr(getattr(self,'vae_latent_bridge',None),'_calibrating_velocity',False)
         if type(return_clean_prediction) is not bool or return_clean_prediction and not clean:
             raise ValueError('MOSS clean output requires its saved sample prediction head')
         result=self._forward_requested(hidden_states,timestep,encoder_hidden_states,
             encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
-            partition,full_canvas,_partition_refiner_features,_folded_base)[0]
+            partition,full_canvas,_partition_refiner_features,_folded_base,negative_attention=negative_attention)[0]
         if clean and not return_clean_prediction and not _folded_base:
             result=velocity_from_clean(result,hidden_states,torch.as_tensor(timestep,device=hidden_states.device)/1000)
         return Transformer2DModelOutput(sample=result) if return_dict else (result,)
@@ -336,18 +339,20 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
     def _forward_requested(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
                 control=None,control_images=None,control_strength=1.0,nag=None,partition=None,full_canvas=None,
-                _partition_refiner_features=None,_folded_base=False):
+                _partition_refiner_features=None,_folded_base=False,negative_attention=None):
         if _folded_base:
             from core.models.moss_image.training_depth import fold_base_active
             if not fold_base_active(self):raise ValueError('MOSS folded-base entry requires its internal execution scope')
             return self._forward_base(hidden_states,timestep,encoder_hidden_states,encoder_attention_mask,
                 return_dict,skip_layers,control,control_images,control_strength,nag,
-                _refiner_features=_partition_refiner_features,partition=partition,full_canvas=full_canvas)
+                _refiner_features=_partition_refiner_features,partition=partition,full_canvas=full_canvas,
+                negative_attention=negative_attention)
         if _partition_refiner_features is not None and (partition is None or getattr(self, "latent_detail_refiner", None) is None):
             raise ValueError("MOSS refiner feature export requires an equipped partition forward")
         if getattr(self, 'latent_detail_refiner', None) is None:
             return self._forward_training_base(hidden_states,timestep,encoder_hidden_states,
-                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition,**({} if full_canvas is None else dict(full_canvas=full_canvas)))
+                encoder_attention_mask,return_dict,skip_layers,control,control_images,control_strength,nag,partition=partition,
+                negative_attention=negative_attention,**({} if full_canvas is None else dict(full_canvas=full_canvas)))
         if partition is not None and _partition_refiner_features is None:
             raise ValueError("MOSS partition refiner requires full-canvas core assembly")
         from core.models.moss_image.local_refiner import validate_execution,base_context,refine
@@ -356,29 +361,36 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
         with base_context(self,conditioning_requires_grad=encoder_hidden_states.requires_grad):
             base=self._forward_training_base(hidden_states,timestep,encoder_hidden_states,
                 encoder_attention_mask,False,skip_layers,control,control_images,control_strength,nag,
-                _refiner_features=features,partition=partition,full_canvas=full_canvas)[0]
+                _refiner_features=features,partition=partition,full_canvas=full_canvas,
+                negative_attention=negative_attention)[0]
         sample=base if partition is not None else refine(self,hidden_states,base,features,timestep)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 
     def _forward_training_base(self,hidden_states,timestep,encoder_hidden_states,encoder_attention_mask=None,
                 return_dict=True,skip_layers=None,control=None,control_images=None,control_strength=1.,nag=None,
-                *,_refiner_features=None,partition=None,full_canvas=None):
+                *,_refiner_features=None,partition=None,full_canvas=None,negative_attention=None):
         from core.models.moss_image.training_depth import folded_unet_base
         def call(features):
             return self(hidden_states,timestep,encoder_hidden_states,encoder_attention_mask,False,
                 skip_layers,control,control_images,control_strength,nag,partition=partition,full_canvas=full_canvas,
-                _partition_refiner_features=features,_folded_base=True)[0]
-        sample=folded_unet_base(self,call,_refiner_features,skip_layers=skip_layers,control=control,nag=nag)
+                _partition_refiner_features=features,_folded_base=True,negative_attention=negative_attention)[0]
+        sample=folded_unet_base(self,call,_refiner_features,skip_layers=skip_layers,control=control,
+            nag=nag if negative_attention is None else negative_attention)
         if sample is None:
             return self._forward_base(hidden_states,timestep,encoder_hidden_states,encoder_attention_mask,
                 return_dict,skip_layers,control,control_images,control_strength,nag,
-                _refiner_features=_refiner_features,partition=partition,full_canvas=full_canvas)
+                _refiner_features=_refiner_features,partition=partition,full_canvas=full_canvas,
+                negative_attention=negative_attention)
         return Transformer2DModelOutput(sample=sample) if return_dict else (sample,)
 
     def _forward_base(self, hidden_states, timestep, encoder_hidden_states,
                 encoder_attention_mask=None, return_dict=True, skip_layers=None,
-                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None,full_canvas=None):
+                control=None,control_images=None,control_strength=1.0,nag=None,*,_refiner_features=None,partition=None,full_canvas=None,
+                negative_attention=None):
         skip_layers = _validate_skip_layers(skip_layers, len(self.layers))
+        if negative_attention is not None:
+            from core.models.moss_image.negative_attention import validate
+            validate(self, negative_attention, nag=nag, partition=partition, batch=hidden_states.shape[0])
         from core.models.moss_image.vae_alignment import input_boundary,output_boundary
         hidden_states,codec_context=input_boundary(self,hidden_states,timestep,partition=partition,full_canvas=full_canvas)
         if hidden_states.ndim != 4 or hidden_states.shape[1] != self.config.latent_channels:
@@ -438,7 +450,11 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             rope_kwargs={} if partition is None else dict(partition=partition)
             rope = self.rope(height, width, context.shape[1], hidden_states.device,**rope_kwargs).to(video.dtype)
             attention_context=None
-            if nag is None:
+            if negative_attention is not None:
+                from core.models.moss_image.negative_attention import prepare_joint as prepare_routed
+                x,rope,attention_context=prepare_routed(self,video,context,negative_attention,index,height,width)
+                routed_context=attention_context
+            elif nag is None:
                 text = self.text_embedder(context, rope[:, height * width:])
                 x = torch.cat((video, text), 1)
             else:
@@ -454,6 +470,9 @@ class MOSSImageTransformer(ModelMixin, ConfigMixin):
             if not self.training:
                 from core.models.moss_image.regional_attention import attach as attach_regional
                 attention_context=attach_regional(self,index,attention_context,x.shape[1]-height*width,height,width,partition)
+            if negative_attention is not None and attention_context is not routed_context:
+                raise ValueError('MOSS negative attention routing cannot share the joint attention with style, '
+                                 'outpaint reference or regional attention')
             origin=(0,0) if partition is None else (partition.box.top,partition.box.left)
             layer_kwargs=dict(operator_grid=(height,width,x.shape[1]-height*width,origin))
             if attention_context is not None:layer_kwargs['attention_context']=attention_context

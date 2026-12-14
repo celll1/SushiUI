@@ -552,6 +552,87 @@ def test_qwen_backend_routes_negative_and_refuses_partition():
              "qwen_image_21_partition": {"version": 1, "mode": "auto", "max_target_tokens": 1024, "halo_tokens": 0}})
 
 
+# ---------------------------------------------------------------- MOSS-Image
+
+def _tiny_moss(layers=2):
+    from core.models.moss_image.vendor.pipeline_moss_image import MOSSImageTransformer
+    torch.manual_seed(127)
+    return MOSSImageTransformer(dim=32, ffn_dim=64, freq_dim=8, latent_channels=8, num_heads=2,
+                                num_layers=layers, rope_base=10000., text_dim=16).eval()
+
+
+def _moss_request(negative, null, alpha):
+    return dict(alpha=alpha, negative=negative, negative_mask=torch.ones(negative.shape[:2], dtype=torch.bool),
+                null=null, null_mask=torch.ones(null.shape[:2], dtype=torch.bool))
+
+
+def test_moss_rope_offset_moves_the_layout_on_f_only():
+    model = _tiny_moss()
+    plain = model.rope(2, 3, 4, "cpu")
+    assert torch.equal(model.rope(2, 3, 4, "cpu", text_offset=0), plain)
+    shifted = model.rope(2, 3, 4, "cpu", text_offset=-3)
+    q = torch.randn(1, 6 + 4, 2, 16)
+    from core.models.moss_image.vendor.pipeline_moss_image import _rotate
+    scores = lambda rope: torch.einsum("bihd,bjhd->bhij", _rotate(q, rope), _rotate(q, rope))
+    torch.testing.assert_close(scores(shifted), scores(plain), atol=1e-4, rtol=1e-4)
+
+
+def test_moss_routing_identity_and_alignment():
+    model = _tiny_moss()
+    torch.manual_seed(5)
+    image, time = torch.randn(1, 8, 2, 3), torch.tensor([600.])
+    positive, negative, empty = torch.randn(1, 5, 16), torch.randn(1, 7, 16) * 3, torch.randn(1, 2, 16)
+    with torch.no_grad():
+        plain = model(image, time, positive).sample
+        unscaled = model(image, time, positive, negative_attention=_moss_request(negative, empty, 0.0)).sample
+        identity = model(image, time, positive, negative_attention=_moss_request(empty, empty, 1.0)).sample
+        moved = model(image, time, positive, negative_attention=_moss_request(negative, empty, 1.0)).sample
+    torch.testing.assert_close(unscaled, plain, atol=1e-5, rtol=1e-5)
+    torch.testing.assert_close(identity, plain, atol=1e-5, rtol=1e-5)
+    assert not torch.allclose(moved, plain, atol=1e-4)
+
+    one = _tiny_moss(layers=1)
+    captured = []
+    one.layers[0].register_forward_hook(lambda _module, _args, output: captured.append(output))
+    with torch.no_grad():
+        one(image, time, positive, negative_attention=_moss_request(negative, empty, 1.0))
+        one(image, time, negative)
+    routed, own = captured
+    torch.testing.assert_close(routed[:, 6 + 5:6 + 5 + 7], own[:, 6:], atol=1e-5, rtol=1e-5)
+
+
+def test_moss_routing_refuses_shared_attention_paths():
+    model = _tiny_moss()
+    image, positive = torch.randn(1, 8, 2, 3), torch.randn(1, 5, 16)
+    request = _moss_request(torch.randn(1, 3, 16), torch.randn(1, 2, 16), 0.5)
+    nag = dict(negative=torch.randn(1, 3, 16), mask=None, options=dict(scale=3., tau=2.5, alpha=.25))
+    with torch.no_grad(), pytest.raises(ValueError, match="NAG"):
+        model(image, torch.tensor([500.]), positive, nag=nag, negative_attention=request)
+
+
+def test_moss_runtime_routes_positive_forwards_only():
+    from core.models.moss_image.runtime import sample_latents
+    from core.models.moss_image.vendor.pipeline_moss_image import MOSSImageScheduler
+
+    model = _tiny_moss()
+    positive, negative = torch.randn(1, 5, 16), torch.randn(1, 2, 16)
+    request = _moss_request(torch.randn(1, 3, 16), negative, 0.5)
+    seen = []
+    original = model.forward
+
+    def spy(*args, **kwargs):
+        seen.append((args[2] is positive, kwargs.get("negative_attention") is not None))
+        return original(*args, **kwargs)
+
+    model.forward = spy
+    sample_latents(model, MOSSImageScheduler(), positive, None, negative=negative, negative_mask=None,
+                   height=32, width=48, steps=2, cfg=3., generator=torch.Generator().manual_seed(1),
+                   uncond_skip_layers=[], slg_layers=[], slg_scale=0., slg_start=0., slg_stop=1.,
+                   cancel_check=lambda: None, negative_attention=request)
+    assert seen and all(routed == is_positive for is_positive, routed in seen)
+    assert any(is_positive for is_positive, _ in seen) and not all(is_positive for is_positive, _ in seen)
+
+
 # ---------------------------------------------------------------- API contract
 
 def test_contract_scope_openapi_and_capabilities():
@@ -560,9 +641,10 @@ def test_contract_scope_openapi_and_capabilities():
     for defaults in (GENERATION_DEFAULTS, OUTPAINT_DEFAULTS):
         assert defaults["negative_attention_routing"] is False and defaults["negative_attention_scale"] == 1.0
     for key in ("negative_attention_routing", "negative_attention_scale"):
-        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("anima", "qwen_image_21", "sd15", "sdxl")
+        assert IMAGE_PARAMETER_ARCHITECTURES[key] == ("anima", "qwen_image_21", "moss_image", "sd15", "sdxl")
 
-    for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("flux2", False)):
+    for arch, kept in (("sdxl", True), ("anima", True), ("qwen_image_21", True), ("moss_image", True),
+                       ("flux2", False)):
         params = {"negative_attention_routing": True, "negative_attention_scale": 1.2}
         prune_image_parameters(params, arch)
         assert ("negative_attention_routing" in params) is kept

@@ -60,6 +60,7 @@ scale 2 is still bounded.
 | Anima | Patched `Block.cross_attn.forward` that NAG and NegPip also use (`nag_anima._patched_cross_attn_forward`). The routing step runs after NegPip's V scaling and before NAG. |
 | SD1.5 / SDXL | `attn2` NegPip and NAG processors. Routing installs the NegPip processors even when there are no signed weights. |
 | Qwen-Image 2.1 | `QwenImage21AttnProcessor` target-image rows, in both the cached decode and the segmented prefill path (see below). |
+| MOSS-Image | Packed joint sequence with a routed attention context (`core/models/moss_image/negative_attention.py`; see below). |
 
 Every other architecture declares the feature unsupported in
 `api/arch_capabilities.py`:
@@ -108,6 +109,30 @@ reference keys sit after the target keys and are treated as image keys. With
 
 Refused with routing on Qwen-Image 2.1: partitioned generation and residual U-Net
 topologies.
+
+## Joint attention with evolving text (MOSS-Image)
+
+MOSS text tokens are modulated by the timestep and updated in every joint
+block, so the negative and empty texts cannot be cached. Each positive forward
+packs `[image ; positive text ; negative text ; empty text]` into one sequence:
+
+- Token-wise work (norms, modulation, projections, FFN) covers the extra text
+  once. The image is never duplicated.
+- The routed attention context replaces the joint softmax:
+  - image queries: `joint_routed_output` over the image keys and the three
+    texts;
+  - each text's queries: `[image ; own text]`.
+- MOSS rotary places the image at `f = text length`. A text of length L
+  therefore takes `f` in `[positive length − L, positive length)`, which equals
+  its own forward relative to the image. Each text is still refined by the text
+  embedder at its own positions.
+- The request rides the same `nag_kwargs` path as NAG, so SLG, region-CFG
+  positive passes and the trajectory caches see it. The CFG unconditional and
+  null passes never do.
+
+Refused with routing on MOSS-Image: NAG, style transfer, attention-method
+regional prompts, the outpaint known-image reference, spatial operators and
+residual U-Net topologies.
 
 Per-layer attention time, RTX 6000 Ada, bf16, 32 heads × 128, positive /
 negative / empty prefixes of 256 / 128 / 64 tokens, random tensors:
@@ -213,3 +238,16 @@ On SDXL, scale 0 is pixel-identical to an empty-negative CFG image.
 
 A prompt that names a "wide red hat" keeps the hat under both true CFG and
 routing.
+
+**MOSS-Image** (SFT int8 ConvRot, 1024×1024, 28 steps, CFG 3). Exclusions tested:
+"hat, headwear" on a witch, and "black dress, dark clothes" on a maid.
+
+| Configuration | Hat / black dress | Time per image |
+|---|---|---|
+| True-CFG negative | Both kept | 24.8–25.5 s |
+| Routing at scale 1 | Both kept | 26.2–26.5 s |
+| Routing at scale 2 | Hat removed; dress white and light blue | 26.2–26.7 s |
+| Routing at scale 4 | Removed; the maid drifts to a mascot style and watermark text appears | 26.4–26.5 s |
+| Routing at scale 8 | The witch is gone | 26.8 s |
+
+At CFG 1, MOSS output degrades with or without a negative prompt.

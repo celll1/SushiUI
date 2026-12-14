@@ -1005,7 +1005,7 @@ _add("minimax_music3", "unet_quantization",
 _ALL_ARCHS = ["sd15", "sdxl", "sensenova_sdxl_chimera"] + _DIT_ARCHS
 
 for _feature in FEATURE_PARAMS:
-    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill", "initial_noise_lowfreq"}:
+    if _feature not in {"outpaint_reference", "outpaint_commit_front", "outpaint_resampling", "outpaint_continuity", "outpaint_reconciliation", "boundary_relax", "seam_structure", "regional_prompt", "flatten_in_loop", "use_torch_compile", "moss_image_options", "cfg", "attention_type", "negative_prompt", "cpu_text_encoding", "vae_tiling", "lora", "controlnets", "block_swap", "block_swap_pinned_memory", "block_swap_ring_size", "cfg_schedule", "advanced_cfg", "nag", "spectrum", "fbcache", "style_transfer", "vae_override", "te_override", "vae_drift_correction", "inpaint_fill", "initial_noise_lowfreq", "negative_attention_routing"}:
         _add("moss_image", _feature, "MOSS native generation wiring for this feature is pending")
 for _arch in _ALL_ARCHS:
     if _arch != "moss_image":
@@ -1085,10 +1085,9 @@ for _a in [a for a in _ALL_ARCHS if a != "ming_image_01"]:
 
 for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima")]:
     _add(_a, "cross_attention_kv_cache", "Fixed cross-attention K/V reuse is implemented for SD1.5, SDXL and Anima only")
-for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima", "qwen_image_21")]:
+for _a in [a for a in _ALL_ARCHS if a not in ("sd15", "sdxl", "anima", "qwen_image_21", "moss_image")]:
     _add(_a, "negative_attention_routing",
-         "Negative attention routing is implemented for SD1.5, SDXL, Anima (cross-attention) and Qwen-Image 2.1 "
-         "(cached text prefix) only")
+         "Negative attention routing is implemented for SD1.5, SDXL, Anima, Qwen-Image 2.1 and MOSS-Image only")
 for _a in [a for a in _ALL_ARCHS if a != "yue2"]:
     _add(_a, "yue2_nar_kv_cache", "NAR fixed AR-prefix caching is a YuE2 generation control")
 

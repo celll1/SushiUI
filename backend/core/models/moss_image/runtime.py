@@ -16,7 +16,10 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                    slg_layers, slg_scale, slg_start, slg_stop, source=None,
                    strength=None, mask=None, initial_source=None, regional=None, seam=None, boundary=None, outpaint=None, resampling=None, commit=None, outpaint_reference=None, flatten=None, fix_steps=None, progress=None, cancel_check=None, before_step=None,conditioning_at_step=None,
                    control=None,control_images=None,control_strength=1.0,
-                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None):
+                   sampler=None,schedule_type=None,ancestral_generator=None,receipt=None,guidance=None,nag=None,nag_negative=None,nag_negative_mask=None,cache_params=None,reference_guides=None,styles=None,style_combine_mode=None,
+                   negative_attention=None):
+    """``negative_attention``: ``{"alpha", "negative", "negative_mask", "null", "null_mask"}`` applied to
+    every positive forward; scheduled rows ``routed*`` replace the texts per step."""
     from api.param_defaults import GENERATION_DEFAULTS as D
     from .inference_cache import normalize as normalize_caches,TrajectoryCache
     cache_options=normalize_caches(cache_params,depth=len(model.layers))
@@ -156,6 +159,7 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
         nonlocal evaluations
         nag_active=use_nag and float(sigma)>=cutoff
         nag_kwargs={} if not nag_active else dict(nag=dict(negative=nag_negative,mask=nag_negative_mask,options=pair_options(nag)))
+        if negative_attention is not None:nag_kwargs=dict(nag_kwargs,negative_attention=negative_attention)
         @role_argument
         def evaluate(role,skips,forward,paired=False,reference=None,prefixes=None,exact=False,b3_reference=None):
             nonlocal evaluations
@@ -299,6 +303,9 @@ def sample_latents(model, scheduler, positive, positive_mask, *, negative, negat
                 positive,positive_mask=rows["positive"],rows["positive_mask"]
                 negative,negative_mask=rows.get("negative"),rows.get("negative_mask")
                 nag_negative,nag_negative_mask=rows.get("nag_negative"),rows.get("nag_negative_mask")
+                if negative_attention is not None:
+                    negative_attention=dict(negative_attention,negative=rows["routed"],negative_mask=rows["routed_mask"],
+                                            null=rows["routed_null"],null_mask=rows["routed_null_mask"])
                 if regional is not None:regional.bind(rows)
             if styler is not None:revision=(revision,tuple(style.index for style in styler.active(index,len(times))))
             if outpaint_reference is not None:revision=(revision,outpaint_reference.active(start+index,len(scheduler.timesteps)))

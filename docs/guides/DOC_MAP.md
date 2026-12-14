@@ -127,7 +127,7 @@ machine-local working material.
 | [docs/guides/CFG_UNCONDITIONAL_TRAINING.md](CFG_UNCONDITIONAL_TRAINING.md) | CFG and unconditional-training audit. |
 | [docs/guides/FBCACHE.md](FBCACHE.md) | FBCache acceptance rules and video safeguards. |
 | [docs/guides/NAG.md](NAG.md) | Normalized Attention Guidance behavior and hooks. |
-| [docs/guides/NEGATIVE_ATTENTION_ROUTING.md](NEGATIVE_ATTENTION_ROUTING.md) | Negative prompt as null-centered attention subtraction: formula, SD1.5/SDXL/Anima hooks, Qwen-Image 2.1 log-sum-exp split, composition and refusal boundary. |
+| [docs/guides/NEGATIVE_ATTENTION_ROUTING.md](NEGATIVE_ATTENTION_ROUTING.md) | Negative prompt as null-centered attention subtraction: formula, SD1.5/SDXL/Anima hooks, Qwen-Image 2.1 and MOSS-Image log-sum-exp split, composition and refusal boundary. |
 | [docs/guides/SPECTRUM.md](SPECTRUM.md) | Spectrum forecasting behavior and constraints. |
 | [docs/guides/MINIMAX_H3_HYBRID_LOADER_DESIGN.md](MINIMAX_H3_HYBRID_LOADER_DESIGN.md) | Current MiniMax-H3 hybrid-loader contract. |
 | [docs/guides/MINIMAX_MUSIC3_DESIGN.md](MINIMAX_MUSIC3_DESIGN.md) | Current MiniMax Music 3 integration and refusal boundary. |
